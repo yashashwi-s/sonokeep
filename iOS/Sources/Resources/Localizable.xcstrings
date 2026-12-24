@@ -25685,6 +25685,53 @@
         }
       }
     },
+    "Artist Radio": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Künstler-Radio"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artist Radio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio del artista"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio de l’artiste"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アーティストのラジオ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아티스트 라디오"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "艺人电台"
+          }
+        }
+      }
+    },
     "Artist grouping options": {
       "localizations": {
         "de": {
@@ -30012,6 +30059,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "B 微调 %@ dB"
+          }
+        }
+      }
+    },
+    "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Hintergrundaktualisierung ist aus, deshalb läuft der Nacht-Sync nicht. Schalte sie für SonoKeep in der App „Einstellungen“ ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La actualización en segundo plano está desactivada, así que no se puede sincronizar por la noche. Actívala para SonoKeep en la app Ajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「Appのバックグラウンド更新」がオフのため、夜間の同期を実行できません。「設定」アプリでSonoKeepに対してオンにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드 앱 새로 고침이 꺼져 있어 야간 동기화를 실행할 수 없습니다. 설정 앱에서 SonoKeep에 대해 켜세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“后台 App 刷新”已关闭，因此无法在夜间同步。请在“设置”App 中为 SonoKeep 打开它。"
           }
         }
       }
@@ -58525,6 +58618,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消全选"
+          }
+        }
+      }
+    },
+    "Destination song": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zieltitel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination song"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canción final"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morceau d’arrivée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最後の曲"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "도착 노래"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标歌曲"
           }
         }
       }
@@ -92384,6 +92524,52 @@
         }
       }
     },
+    "Its songs leave your library and your playlists, with their hearts, ratings and plays. The files stay in the folder. If the folder only has another place now, choose it again with “Link a Folder in Place” instead: then everything is kept.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seine Titel verschwinden aus deiner Mediathek und deinen Playlists, samt Herzen, Bewertungen und Wiedergaben. Die Dateien bleiben im Ordner. Liegt der Ordner jetzt nur an einem anderen Ort, wähle ihn stattdessen mit „Ordner am Speicherort verknüpfen“ neu aus: Dann bleibt alles erhalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its songs leave your library and your playlists, with their hearts, ratings and plays. The files stay in the folder. If the folder only has another place now, choose it again with “Link a Folder in Place” instead: then everything is kept."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus canciones desaparecen de tu biblioteca y de tus listas, con sus corazones, valoraciones y reproducciones. Los archivos se quedan en la carpeta. Si la carpeta solo ha cambiado de lugar, vuelve a elegirla con «Vincular carpeta en su ubicación»: así se conserva todo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ses morceaux disparaissent de votre bibliothèque et de vos playlists, avec leurs cœurs, leurs notes et leurs écoutes. Les fichiers restent dans le dossier. Si le dossier a seulement changé d’emplacement, choisissez-le à nouveau avec « Lier un dossier sur place » : tout est alors conservé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このフォルダの曲は、ハート、評価、再生回数とともにライブラリとプレイリストから削除されます。ファイルはフォルダに残ります。フォルダの場所が変わっただけの場合は、代わりに「フォルダをそのままリンク」でもう一度選択してください。すべてそのまま保持されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 폴더의 노래가 하트, 평점, 재생 횟수와 함께 라이브러리와 플레이리스트에서 제거됩니다. 파일은 폴더에 그대로 남습니다. 폴더 위치만 바뀌었다면 대신 ‘폴더를 원래 위치에 연결’에서 다시 선택하십시오. 그러면 모두 유지됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件夹中的歌曲会从你的资料库和播放列表中移除，连同红心、评分和播放次数。文件会保留在文件夹中。如果文件夹只是换了位置，请改用“原位关联文件夹”重新选择它，这样一切都会保留。"
+          }
+        }
+      }
+    },
     "Ivory dial with engraved black scale": {
       "extractionState": "manual",
       "localizations": {
@@ -121092,6 +121278,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "笔记"
+          }
+        }
+      }
+    },
+    "Nothing on your network can be reached. Check that Wi-Fi is on and that Local Network is turned on for SonoKeep in the Settings app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In deinem Netzwerk ist nichts erreichbar. Prüfe, ob WLAN an ist und ob „Lokales Netzwerk“ für SonoKeep in der App „Einstellungen“ eingeschaltet ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing on your network can be reached. Check that Wi-Fi is on and that Local Network is turned on for SonoKeep in the Settings app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede acceder a nada en tu red. Comprueba que el Wi-Fi esté activado y que Red local esté activada para SonoKeep en la app Ajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’est accessible sur votre réseau. Vérifiez que le Wi-Fi est activé et que Réseau local est activé pour SonoKeep dans l’app Réglages."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネットワーク上の機器に接続できません。Wi-Fiがオンになっていること、「設定」アプリでSonoKeepの「ローカルネットワーク」がオンになっていることを確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "네트워크의 기기에 연결할 수 없습니다. Wi-Fi가 켜져 있는지, 설정 앱에서 SonoKeep의 로컬 네트워크가 켜져 있는지 확인하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接你网络上的任何设备。请检查 Wi-Fi 是否已打开，以及“设置”App 中 SonoKeep 的“本地网络”是否已打开。"
           }
         }
       }
@@ -155207,6 +155439,146 @@
         }
       }
     },
+    "Seed artist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgangskünstler"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seed artist"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artista de partida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artiste de base"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もとになるアーティスト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기준 아티스트"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "种子艺人"
+          }
+        }
+      }
+    },
+    "Seed song": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgangstitel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seed song"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canción de partida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morceau de base"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もとになる曲"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기준 노래"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "种子歌曲"
+          }
+        }
+      }
+    },
+    "Skipped because they are still in iCloud: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersprungen, weil noch in iCloud: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped because they are still in iCloud: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitidas porque siguen en iCloud: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorés, car encore dans iCloud : %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloudにあるためスキップしました：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 iCloud에 있어 건너뜀: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍在 iCloud 中，已跳过：%@"
+          }
+        }
+      }
+    },
     "SLEEVE": {
       "extractionState": "manual",
       "localizations": {
@@ -171150,6 +171522,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "歌曲信息"
+          }
+        }
+      }
+    },
+    "Song Radio": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel-Radio"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Song Radio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio de la canción"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio du morceau"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲のラジオ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "노래 라디오"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歌曲电台"
           }
         }
       }
@@ -201296,6 +201715,53 @@
         }
       }
     },
+    "Unknown Album": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbekanntes Album"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown Album"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Álbum desconocido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album inconnu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不明なアルバム"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알 수 없는 앨범"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知专辑"
+          }
+        }
+      }
+    },
     "Unknown Artist": {
       "extractionState": "manual",
       "localizations": {
@@ -201339,6 +201805,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "未知艺人"
+          }
+        }
+      }
+    },
+    "Unknown Composer": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbekannter Komponist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown Composer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compositor desconocido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compositeur inconnu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不明な作曲者"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알 수 없는 작곡가"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知作曲家"
           }
         }
       }

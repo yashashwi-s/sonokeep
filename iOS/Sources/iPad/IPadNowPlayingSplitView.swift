@@ -338,6 +338,7 @@ public struct IPadNowPlayingSplitView<
     @State private var showingSignalPath = false
     @State private var showingPractice = false
     @State private var showingLivingRoomDisplay = false
+    @Environment(\.playerWindowID) private var windowID
 
     private var practiceMarkers: IPadPracticeMarkers {
         IPadPracticeMarkers(controller: playback ?? studio.playback, trackID: state.currentTrack?.id)
@@ -537,7 +538,8 @@ public struct IPadNowPlayingSplitView<
                 stackedSection = .player
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { note in
+            guard note.isMeant(forWindow: windowID) else { return }
             if !isCurrentlySplit {
                 stackedSection = .upNext
             }
@@ -1878,6 +1880,7 @@ public struct IPadDefaultUpNextPanel: View {
     @SceneStorage("music.queue.focus.track") private var lastFocusedTrack = ""
     @SceneStorage("music.queue.focus.index") private var lastFocusedIndex = -1
     @FocusState private var focusedQueueIndex: Int?
+    @Environment(\.playerWindowID) private var windowID
     @State private var editMode: EditMode = .inactive
     @State private var showingSavePrompt = false
     @State private var showingClearConfirm = false
@@ -2014,7 +2017,8 @@ public struct IPadDefaultUpNextPanel: View {
                         guard editMode != .active, entries.indices.contains(index) else { return }
                         proxy.scrollTo(entries[index].id)
                     }
-                    .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { _ in
+                    .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { note in
+                        guard note.isMeant(forWindow: windowID) else { return }
                         guard entries.indices.contains(state.currentQueueIndex) else { return }
                         withAnimation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion)) {
                             proxy.scrollTo(entries[state.currentQueueIndex].id, anchor: .center)
@@ -2476,6 +2480,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
     @State private var selectedPanel: IPadNowPlayingPanel = .upNext
     @State private var activeWindowSheet: ActiveWindowSheet?
     @State private var pendingPaletteCommand: IPadPaletteCommand?
+    @State private var windowID = UUID()
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobileSyncManager) private var syncManager
@@ -2590,6 +2595,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
             clock: clock,
             artwork: artwork
         )
+        .environment(\.playerWindowID, windowID)
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         .sheet(item: $activeWindowSheet, onDismiss: {
             guard let command = pendingPaletteCommand else { return }
@@ -2717,7 +2723,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                 },
                 onJumpToPlayingTrack: {
                     selectedPanel = .upNext
-                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: nil)
+                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: windowID)
                 }
             )
         )

@@ -219,10 +219,10 @@ public struct MobileLibraryView: View {
                                     .frame(width: 48, height: 48)
 
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(album.title)
+                                        Text(album.title.shownName)
                                             .font(.body)
                                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                        Text(album.albumArtist)
+                                        Text(album.albumArtist.shownName)
                                             .font(.caption)
                                             .foregroundStyle(palette.secondaryInk)
                                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)

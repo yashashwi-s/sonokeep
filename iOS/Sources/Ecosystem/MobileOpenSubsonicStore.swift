@@ -219,8 +219,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private var observedNetworkClass: OpenSubsonicNetworkClass = .wifi
     private var prefetchTask: Task<Void, Never>?
     private var prefetchGeneration: UInt64 = 0
+    /// How long the next song of an album waits after the connection was lost. It doubles up to a minute.
+    var prefetchRetryPause: Duration = .seconds(5)
     /// Its queue decides which downloaded songs may not be evicted yet.
-    private weak var queueOwner: MobilePlaybackController?
+    /// The player whose queue holds songs from here. It has to hear when one of their files moves.
+    weak var queueOwner: MobilePlaybackController?
     private var snapshotSaveTask: Task<Void, Never>?
     private var snapshotWrites: Task<Void, Never>?
     private var listDownloadTask: Task<Void, Never>?
@@ -625,6 +628,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         if isLoadingCatalog { loadedAlbumCount = count }
     }
 
+    /// iOS says "offline" when Local Network was refused, just as it does without Wi-Fi.
+    nonisolated static var localNetworkMessage: String {
+        String(localized: "Nothing on your network can be reached. Check that Wi-Fi is on and that Local Network is turned on for SonoKeep in the Settings app.")
+    }
+
     /// What went wrong with a music server and what to do about it.
     nonisolated static func plainMessage(_ error: any Error, fallback: String) -> String {
         let wrongSignIn = String(localized: "The server didn’t accept the user name or password. Check them under Edit.")
@@ -646,6 +654,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             return notAMusicServer
         case let error as URLError:
             switch error.code {
+            case .notConnectedToInternet where isLocalNetworkHost(error.failingURL?.host):
+                return localNetworkMessage
             case .timedOut:
                 return String(localized: "The server took too long to answer. Try again.")
             case .appTransportSecurityRequiresSecureConnection:
@@ -1105,7 +1115,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 try? fm.createDirectory(at: rollingCacheDirectory, withIntermediateDirectories: true)
                 let dest = rollingCacheDirectory.appendingPathComponent(existing.lastPathComponent)
                 try? fm.removeItem(at: dest)
-                try? fm.moveItem(at: existing, to: dest)
+                if (try? fm.moveItem(at: existing, to: dest)) != nil {
+                    queueOwner?.songFileDidMove(from: existing.path, to: dest.path)
+                }
             }
         }
         saveOfflineCatalogSnapshot()
@@ -1150,15 +1162,19 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                         !Task.isCancelled && self.prefetchGeneration == generation && self.activeProfile?.id == targetProfileID
                             && playback.queue.contains { $0.id == firstTrackID }
                     }
-                    for song in remaining {
+                    for (offset, song) in remaining.enumerated() {
                         // Twelve songs ahead of the one playing are enough, so a long playlist isn't downloaded at once.
                         while stillWanted(), playback.queue.count - playback.currentQueueIndex > 12 {
                             try? await Task.sleep(for: .seconds(5))
                         }
                         guard stillWanted() else { break }
-                        if let track = try? await self.downloadSongForOffline(song) {
+                        let later = Array(remaining.dropFirst(offset + 1))
+                        do {
+                            guard let track = try await self.nextSong(song, followedBy: later, while: stillWanted) else { continue }
                             guard stillWanted() else { break }
                             playback.enqueueLast([track])
+                        } catch {
+                            break
                         }
                     }
                     if self.prefetchGeneration == generation {
@@ -1172,6 +1188,41 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             if prefetchGeneration == generation {
                 lastError = Self.plainMessage(error, fallback: String(localized: "Couldn't stream song from server."))
             }
+        }
+    }
+
+    /// The next song of the album that is playing. When the connection is gone for a while, for example in a tunnel,
+    /// the song is asked for again instead of being left out. Throws once that took half an hour.
+    /// Returns nil for a song the server can't send, and when a later song is on this device already.
+    private func nextSong(
+        _ song: OpenSubsonicSong, followedBy later: [OpenSubsonicSong], while isWanted: @MainActor () -> Bool
+    ) async throws -> Track? {
+        let end = Date().addingTimeInterval(30 * 60)
+        var pause = prefetchRetryPause
+        while isWanted() {
+            do {
+                return try await downloadSongForOffline(song)
+            } catch let error as URLError where Self.isLostConnection(error) {
+                if later.contains(where: { isSongCachedOffline($0.id) }) { return nil }
+                repeat {
+                    guard Date() < end else { throw error }
+                    try await Task.sleep(for: pause)
+                    pause = min(pause * 2, .seconds(60))
+                } while isWanted() && currentNetworkClass() == .offline
+            } catch {
+                return nil
+            }
+        }
+        return nil
+    }
+
+    nonisolated private static func isLostConnection(_ error: URLError) -> Bool {
+        switch error.code {
+        case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost,
+             .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff:
+            return true
+        default:
+            return false
         }
     }
 
@@ -1426,6 +1477,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         }
         if (try? fm.moveItem(at: existingURL, to: dest)) != nil {
             cachedSongPathsByID[songID] = dest.path
+            queueOwner?.songFileDidMove(from: existingURL.path, to: dest.path)
             return dest
         }
         return existingURL

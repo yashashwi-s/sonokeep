@@ -530,6 +530,7 @@ public struct MobileMasteringAtlasView: View {
             }
             let analyzer = MasterFingerprintAnalyzer()
             var completed = 0
+            var leftInCloud = 0
             var chartedAt = Date()
             for track in pending {
                 await MobileBackgroundWork.waitUntilForeground()
@@ -550,19 +551,27 @@ public struct MobileMasteringAtlasView: View {
                     break
                 }
 
-                if let fp = try? await analyzer.analyze(track: track, cache: cache),
+                // Reading a song that iOS moved back to iCloud would download it, also over mobile data.
+                let isInCloud = MobileImportManager.isOnlyInCloud(URL(fileURLWithPath: track.filePath))
+                if isInCloud {
+                    leftInCloud += 1
+                } else if let fp = try? await analyzer.analyze(track: track, cache: cache),
                    fp.dynamicRangeDR > 0 {
                     guard !Task.isCancelled else { return }
-                    var updated = (try? await db.fetchTrack(id: track.id)) ?? track
-                    updated.dynamicRangeDR = max(1, Int(clamped: fp.dynamicRangeDR.rounded()))
-                    updated.peakToLoudnessRatio = fp.peakToLoudnessRatioDB
-                    try? await db.upsertTrack(updated)
+                    let range = max(1, Int(clamped: fp.dynamicRangeDR.rounded()))
+                    let ratio = fp.peakToLoudnessRatioDB
+                    // A song deleted while it was measured stays deleted.
+                    _ = try? await db.changeMobileTracks([track.id]) { song in
+                        song.dynamicRangeDR = range
+                        song.peakToLoudnessRatio = ratio
+                        return true
+                    }
                 }
 
                 completed += 1
                 let countSnapshot = completed
                 await MainActor.run {
-                    self.measuredIDs.insert(track.id)
+                    if !isInCloud { self.measuredIDs.insert(track.id) }
                     if self.scanID == id { self.scanCompleted = countSnapshot }
                 }
                 // Reading the whole chart again takes a while in a big library.
@@ -573,6 +582,9 @@ public struct MobileMasteringAtlasView: View {
             }
 
             guard !Task.isCancelled else { return }
+            if leftInCloud > 0, scanPauseReason == nil {
+                scanPauseReason = String(localized: "Skipped because they are still in iCloud: \(countText(leftInCloud, "song"))")
+            }
             await loadSummary()
             guard !Task.isCancelled else { return }
             await store.reload()

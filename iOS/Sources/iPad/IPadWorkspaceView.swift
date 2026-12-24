@@ -1457,6 +1457,7 @@ struct IPadListeningInspector: View {
     @State private var showingSignalPath = false
     @State private var booklets: [DigitalBookletAsset] = []
     @State private var openBooklet: [DigitalBookletAsset]?
+    @Environment(\.playerWindowID) private var windowID
 
     private var album: GroupedAlbum? {
         guard let track = state.currentTrack else { return nil }
@@ -1562,28 +1563,8 @@ struct IPadListeningInspector: View {
         }
     }
 
-    private struct InspectorQueueEntry: Identifiable {
-        let id: String
-        let index: Int
-        let track: Track
-    }
-
-    private var inspectorQueueEntries: [InspectorQueueEntry] {
-        var counts: [UUID: Int] = [:]
-        counts.reserveCapacity(state.queue.count)
-        return state.queue.enumerated().map { index, track in
-            let occurrence = counts[track.id, default: 0]
-            counts[track.id] = occurrence + 1
-            return InspectorQueueEntry(
-                id: "\(track.id.uuidString)#\(occurrence)",
-                index: index,
-                track: track
-            )
-        }
-    }
-
     private var queue: some View {
-        let entries = inspectorQueueEntries
+        let entries = IPadDefaultUpNextPanel.rows(for: state.queue)
         return VStack(spacing: 0) {
             if !state.savedQueues.isEmpty {
                 Menu {
@@ -1660,7 +1641,8 @@ struct IPadListeningInspector: View {
                         guard state.currentQueueIndex > 4, entries.indices.contains(state.currentQueueIndex) else { return }
                         proxy.scrollTo(entries[state.currentQueueIndex].id, anchor: .center)
                     }
-                    .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { _ in
+                    .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { note in
+                        guard note.isMeant(forWindow: windowID) else { return }
                         guard entries.indices.contains(state.currentQueueIndex) else { return }
                         proxy.scrollTo(entries[state.currentQueueIndex].id, anchor: .center)
                     }

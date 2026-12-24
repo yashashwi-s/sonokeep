@@ -540,7 +540,7 @@ public struct SongsListView: View {
                                 selectedArtistFacetLabel = nil
                             } else {
                                 selectedArtistFacetKey = artist.id
-                                selectedArtistFacetLabel = artist.name
+                                selectedArtistFacetLabel = artist.name.shownName
                             }
                         } label: {
                             VStack(spacing: 4) {
@@ -553,7 +553,7 @@ public struct SongsListView: View {
                                 )
                                 .frame(width: thumbPt, height: thumbPt)
                                 .overlay(Circle().stroke(isSelected ? palette.selectionBorder : palette.separator.opacity(0.6), lineWidth: isSelected ? 2 : 0.75))
-                                Text(artist.name)
+                                Text(artist.name.shownName)
                                     .font(palette.captionFont(.caption, baseSize: 12))
                                     .foregroundStyle(isSelected ? palette.primaryInk : palette.secondaryInk)
                                     .lineLimit(1)

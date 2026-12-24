@@ -520,6 +520,8 @@ public final class MobileLibraryStore: ObservableObject {
     /// For several songs at once, so the player looks through its queue once instead of once per song.
     var onTracksUpdated: (([Track]) -> Void)?
     public var onTracksDeleted: ((Set<UUID>) -> Void)?
+    /// Runs while the songs are still in the library.
+    var beforeTracksDeleted: ((Set<UUID>) async -> Void)?
 
     /// Tag edits that can still be undone. Watched only by the views that offer it.
     let tagUndo = MobileTagUndoHistory()
@@ -1105,6 +1107,7 @@ public final class MobileLibraryStore: ObservableObject {
                 self.folders, self.foldersByPath, self.smartPlaylistTracksByID, self.fuzzyIndex
             ] as [Any])
             defer { replaced.letGo() }
+            self.tellPlayerAboutMovedSongs(before: self.tracksByID, now: snapshot.tracks)
             self.objectWillChange.send()
             self.allTracks = snapshot.tracks
             self.tracksByID = snapshot.tracksByID
@@ -2309,6 +2312,21 @@ public final class MobileLibraryStore: ObservableObject {
         }
     }
 
+    /// The queue keeps the path each song had. After its folder or drive got another place, the player would not find it.
+    private func tellPlayerAboutMovedSongs(before: [UUID: Track], now songs: [Track]) {
+        guard !before.isEmpty else { return }
+        Task { [weak self] in
+            let moved = await Task.detached(priority: .userInitiated) {
+                songs.compactMap { song -> UUID? in
+                    guard let old = before[song.id], old.filePath != song.filePath else { return nil }
+                    return song.id
+                }
+            }.value
+            guard let self, !moved.isEmpty else { return }
+            self.tellPlayer(moved.compactMap { self.tracksByID[$0] })
+        }
+    }
+
     public func setStarRating(_ stars: Int, for trackIDs: [UUID]) async {
         let raw = MobileLibraryFormatting.rawRating(fromStars: stars)
         await setRawRating(raw, for: trackIDs)
@@ -3221,6 +3239,7 @@ public final class MobileLibraryStore: ObservableObject {
     public func deleteTracks(ids: [UUID], removeManagedLocalFiles: Bool = false) async throws {
         guard !ids.isEmpty else { return }
         let removed = ids.compactMap { tracksByID[$0] }
+        await beforeTracksDeleted?(Set(ids))
         let leftover = try await database.deleteMobileTracks(
             ids: ids, managedDirectory: removeManagedLocalFiles ? musicDirectoryURL : nil
         )

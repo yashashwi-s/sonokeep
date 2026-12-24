@@ -227,6 +227,28 @@ private final class MobileSyncStateWriter: @unchecked Sendable {
     }
 }
 
+/// One change in the log of the Mac, to recognise it again.
+struct MacChange: Codable, Sendable, Equatable {
+    let number: Int64
+    let entityID: String
+    let op: String
+    let date: Date
+
+    init(_ entry: ChangeLogEntry) {
+        number = entry.seq
+        entityID = entry.entityID
+        op = entry.op.rawValue
+        date = entry.updatedAt
+    }
+
+    /// The same number for something else: an older backup was restored on the Mac, and it went on counting from there.
+    func isContradicted(by entry: ChangeLogEntry) -> Bool {
+        guard entry.seq == number else { return false }
+        let isSameTime = abs(entry.updatedAt.timeIntervalSince(date)) < 1
+        return entry.entityID != entityID || entry.op.rawValue != op || !isSameTime
+    }
+}
+
 private struct MobilePeerSyncMetadata: Codable, Sendable {
     var scopeUpdatedAt: Date?
     var hasUnpushedScopeChange: Bool = false
@@ -244,13 +266,15 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var tracksToRetry: [Track] = []
     /// Songs from this Mac that the user deleted on this device. They stay away until the sync selection changes.
     var removedOnDeviceTrackIDs: Set<UUID> = []
+    /// The last change that came from this Mac. Its number alone does not say whether the Mac still has the same past.
+    var lastChange: MacChange?
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
         case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope, needsLosslessUpgrade, needsFullScopePull
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
-        case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs
+        case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs, lastChange
     }
 
     init(from decoder: Decoder) throws {
@@ -268,6 +292,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         lastSyncedStudioAppearanceAt = try c.decodeIfPresent(Date.self, forKey: .lastSyncedStudioAppearanceAt)
         tracksToRetry = (try? c.decodeIfPresent([Track].self, forKey: .tracksToRetry)) ?? []
         removedOnDeviceTrackIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .removedOnDeviceTrackIDs) ?? []
+        lastChange = try? c.decodeIfPresent(MacChange.self, forKey: .lastChange)
     }
 }
 
@@ -913,6 +938,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 availableStorageBytes: availableBytes
             ))
             peer.lastInSeq = Self.firstChangeToAskFor(known: peer.lastInSeq, latestOnMac: answer.latestChangeSeq)
+            if try await macHasAnotherPast(session: session, peer: peer) { peer.lastInSeq = 0 }
             try Task.checkCancellation()
 
             // 2. Bidirectional LWW scope sync
@@ -987,6 +1013,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 session: session,
                 peerID: peerID,
                 scope: negotiatedScope,
+                wasDeletedHere: { [weak self] trackID in
+                    guard let manager = self else { return false }
+                    return await MainActor.run {
+                        manager.persistedState.peerMetadata[peerID]?.removedOnDeviceTrackIDs.contains(trackID) == true
+                    }
+                },
                 onProgress: { [weak self] progress in
                     guard let manager = self else { return }
                     await MainActor.run {
@@ -1082,8 +1114,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange != true {
                 persistedState.peerMetadata[peerID]?.needsFullScopePull = retryRecordsAreOutdated
             }
-            persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].tracksToRetry =
-                execution.failedTracks + execution.tracksOverSpaceLimit
+            if let latestChange = pullOutcome.latestChange {
+                persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].lastChange = latestChange
+            }
+            let deletedHere = persistedState.peerMetadata[peerID]?.removedOnDeviceTrackIDs ?? []
+            let songsToRetry = (execution.failedTracks + execution.tracksOverSpaceLimit)
+                .filter { !deletedHere.contains($0.id) }
+            persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].tracksToRetry = songsToRetry
             let failures = [
                 Self.formatFailedSummary(tracks: execution.failedTracks),
                 Self.formatOverLimitSummary(tracks: execution.tracksOverSpaceLimit)
@@ -1190,6 +1227,23 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         await refreshScopeCatalog()
         if leftover > 0 { throw MusicCleanupError(count: leftover) }
         return decision
+    }
+
+    /// Called before the user deletes songs from this device. A song that was taken out of a playlist by hand is noted
+    /// now, while it is still here. Afterwards it would look like one that only made room, and those stay in the
+    /// playlist on the Mac.
+    func settlePlaylists(beforeRemoving ids: Set<UUID>) async {
+        for (playlistID, known) in persistedState.playlistSnapshots {
+            // A running sync changes playlists and their snapshots one after the other, so they may not fit together.
+            guard activeSyncPeerID == nil else { return }
+            guard !ids.isDisjoint(with: known.liveTrackIDs),
+                  let playlist = (try? await database.fetchManualPlaylist(id: playlistID)) ?? nil,
+                  let settled = try? await buildUpdatedPlaylistSnapshot(for: playlist),
+                  activeSyncPeerID == nil, persistedState.playlistSnapshots[playlistID] == known,
+                  settled != known else { continue }
+            persistedState.playlistSnapshots[playlistID] = settled
+        }
+        savePersistedStateInBackground()
     }
 
     /// Called when the user deletes songs in the library, so the next sync doesn't bring them back.
@@ -2210,6 +2264,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private struct RemotePullOutcome {
         let entriesCount: Int
         let latestServerSeq: Int64
+        /// The change with that number, when it was part of the answer.
+        let latestChange: MacChange?
         let metadataUpdatedCount: Int
         let tracksNeedingAudioOrCommit: [Track]
         /// Songs whose full record arrived, or that the Mac removed.
@@ -2225,6 +2281,37 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// device remembers, and asking for later ones would bring nothing for a long time. Then everything is asked for again.
     nonisolated static func firstChangeToAskFor(known: Int64, latestOnMac: Int64) -> Int64 {
         latestOnMac > 0 && latestOnMac < known ? 0 : known
+    }
+
+    /// After an older backup was restored, the Mac may have counted past the number this device remembers. The change with
+    /// that number is another one then, and everything has to be asked for again.
+    private func macHasAnotherPast(session: SyncClientSession, peer: SyncPeerRecord) async throws -> Bool {
+        let known = peer.lastInSeq
+        // Asking for what comes after change 0 would bring the whole library.
+        guard known > 1 else { return false }
+        let answer = try await session.fetchChangeLog(afterSeq: known - 1, limit: 1)
+        guard let entry = answer.entries.first, entry.seq == known else { return false }
+        if let last = persistedState.peerMetadata[peer.peerID]?.lastChange, last.number == known {
+            return last.isContradicted(by: entry)
+        }
+        // State of an older version, which only kept the number.
+        persistedState.peerMetadata[peer.peerID]?.lastChange = MacChange(entry)
+        return false
+    }
+
+    /// The songs that are gone from the Mac after all these changes. One that was removed there and came back with Undo
+    /// is on the Mac again, and this device must not offer to delete it.
+    nonisolated static func removedSongs(in entries: [ChangeLogEntry], listedByMac: Set<UUID>) -> Set<UUID> {
+        var removed = Set<UUID>()
+        for entry in entries where entry.entityType == .track {
+            guard let id = UUID(uuidString: entry.entityID) else { continue }
+            if entry.op == .delete {
+                removed.insert(id)
+            } else if listedByMac.contains(id) {
+                removed.remove(id)
+            }
+        }
+        return removed
     }
 
     private func pullRemoteChanges(
@@ -2334,9 +2421,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             guard let trackID = UUID(uuidString: entry.entityID) else { continue }
             switch entry.op {
             case .delete:
-                if localTracksByID[trackID] != nil {
-                    deletedCandidateIDs.insert(trackID)
-                }
+                break // Below, where the whole list is known.
 
             case .rating:
                 guard remoteTracksByID[trackID] == nil, var local = localTracksByID[trackID] else { continue }
@@ -2390,6 +2475,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 break
             }
         }
+
+        deletedCandidateIDs = Self.removedSongs(in: allEntries, listedByMac: presentRemoteIDs)
+            .filter { localTracksByID[$0] != nil }
 
         // Batch upsert metadata-only updates cleanly tagged with the Mac's origin so outbound sync never re-pushes them.
         if !metadataUpdatesToUpsert.isEmpty {
@@ -2505,6 +2593,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return RemotePullOutcome(
             entriesCount: allEntries.count,
             latestServerSeq: highestSeq,
+            latestChange: allEntries.last(where: { $0.seq == highestSeq }).map(MacChange.init),
             metadataUpdatedCount: metadataUpdatesToUpsert.count,
             tracksNeedingAudioOrCommit: tracksNeedingTransfer,
             replacedOrRemovedTrackIDs: Set(remoteTracksByID.keys).union(
@@ -2851,52 +2940,58 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 self?.handleContinuedTaskLaunched(handle)
             },
             onOvernightTopUp: { [weak self] in
-                guard let self else { return false }
-                try? await self.reloadPairedPeers()
-                let overnightPeers = self.pairedPeers.filter { $0.scope.allowOvernightChargingTopUp }
-                guard !overnightPeers.isEmpty else { return true }
-
-                let alreadyReachable = overnightPeers.contains { self.resolveSyncEndpoint(forPeerID: $0.peerID) != nil }
-                var startedDiscovery = false
-                if !alreadyReachable {
-                    startedDiscovery = true
-                    self.peerBrowser.start()
-                    let deadline = Date().addingTimeInterval(6.0)
-                    while Date() < deadline && !Task.isCancelled && !self.isBackgroundExpirationActive {
-                        if overnightPeers.contains(where: { self.resolveSyncEndpoint(forPeerID: $0.peerID) != nil }) {
-                            break
-                        }
-                        try? await Task.sleep(nanoseconds: 250_000_000)
-                    }
-                }
-                defer {
-                    if startedDiscovery && !self.isAppInForeground {
-                        self.peerBrowser.stop()
-                    }
-                }
-
-                var allSucceeded = true
-                for peer in overnightPeers {
-                    guard !Task.isCancelled && !self.isBackgroundExpirationActive else {
-                        allSucceeded = false
-                        break
-                    }
-                    guard self.resolveSyncEndpoint(forPeerID: peer.peerID) != nil else { continue }
-                    await self.syncNow(preferredPeerIDString: peer.peerID)
-                    if case .idle = self.phase {
-                        continue
-                    } else {
-                        allSucceeded = false
-                    }
-                }
-
-                await self.refreshOvernightScheduleFromPairedPeers()
-                return allSucceeded
+                await self?.runOvernightTopUp() ?? false
             },
             onExpiration: { [weak self] in
                 self?.handleBackgroundTaskExpiration()
             }
         )
+    }
+
+    /// The night task. The app can still be the one that iOS cut short in an earlier background sync, and what stopped
+    /// that one must not stop this one.
+    func runOvernightTopUp() async -> Bool {
+        isBackgroundExpirationActive = false
+        try? await reloadPairedPeers()
+        let overnightPeers = pairedPeers.filter { $0.scope.allowOvernightChargingTopUp }
+        guard !overnightPeers.isEmpty else { return true }
+
+        let alreadyReachable = overnightPeers.contains { resolveSyncEndpoint(forPeerID: $0.peerID) != nil }
+        var startedDiscovery = false
+        if !alreadyReachable {
+            startedDiscovery = true
+            peerBrowser.start()
+            let deadline = Date().addingTimeInterval(6.0)
+            while Date() < deadline && !Task.isCancelled && !isBackgroundExpirationActive {
+                if overnightPeers.contains(where: { resolveSyncEndpoint(forPeerID: $0.peerID) != nil }) {
+                    break
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+        defer {
+            if startedDiscovery && !isAppInForeground {
+                peerBrowser.stop()
+            }
+        }
+
+        var allSucceeded = true
+        for peer in overnightPeers {
+            guard !Task.isCancelled && !isBackgroundExpirationActive else {
+                allSucceeded = false
+                break
+            }
+            guard resolveSyncEndpoint(forPeerID: peer.peerID) != nil else { continue }
+            await syncNow(preferredPeerIDString: peer.peerID)
+            if case .idle = phase {
+                continue
+            } else {
+                allSucceeded = false
+            }
+        }
+
+        await refreshOvernightScheduleFromPairedPeers()
+        return allSucceeded
     }
 
     private func loadPersistedPeersAndCatalog() async {

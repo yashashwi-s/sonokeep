@@ -383,8 +383,8 @@ struct MobileChromaticArchive: View {
         let hairline: CGFloat = 1 / max(1, scale)
         return ChromaticWallCell(
             albumID: album.id,
-            title: album.title,
-            albumArtist: album.albumArtist,
+            title: album.title.shownName,
+            albumArtist: album.albumArtist.shownName,
             artworkHash: album.artworkHash,
             firstTrackPath: album.artworkFallbackFilePath,
             trackListFingerprint: Self.trackListFingerprint(for: album),
@@ -426,8 +426,8 @@ struct MobileChromaticArchive: View {
             HStack(spacing: 8) {
                 thumbnail(album, size: 48).frame(width: 48, height: 48).clipped()
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(album.title).font(.subheadline.bold())
-                    Text(album.albumArtist).font(.caption)
+                    Text(album.title.shownName).font(.subheadline.bold())
+                    Text(album.albumArtist.shownName).font(.caption)
                     Text(details).font(.caption2.monospacedDigit()).accessibilityLabel(Text(details))
                 }
                 .lineLimit(type.isAccessibilitySize ? 2 : 1)

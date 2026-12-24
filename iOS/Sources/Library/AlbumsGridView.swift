@@ -660,8 +660,8 @@ public struct AlbumsGridView: View {
                             MobileCatalogSleeveView(
                                 artworkHash: album.artworkHash,
                                 trackFilePath: album.artworkFallbackFilePath,
-                                title: album.title,
-                                subtitle: album.albumArtist,
+                                title: album.title.shownName,
+                                subtitle: album.albumArtist.shownName,
                                 targetPointSize: artworkSize,
                                 slotSize: slot.size.width,
                                 frameStyle: studio.value.artworkFrame,
@@ -674,12 +674,12 @@ public struct AlbumsGridView: View {
                     }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(album.title)
+                    Text(album.title.shownName)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
-                    Text(album.albumArtist)
+                    Text(album.albumArtist.shownName)
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
@@ -727,7 +727,7 @@ public struct AlbumsGridView: View {
     }
 
     private func albumAccessibilityLabel(_ album: GroupedAlbum) -> String {
-        var parts = [album.title, "by \(album.albumArtist)"]
+        var parts = [album.title.shownName, "by \(album.albumArtist.shownName)"]
         if let year = album.year {
             parts.append(String(year))
         }

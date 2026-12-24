@@ -117,8 +117,8 @@ struct MobileLookbookSample: Equatable {
                     return MobileLookbookSample(
                         image: img,
                         seed: seed,
-                        title: album.title,
-                        artist: album.albumArtist,
+                        title: album.title.shownName,
+                        artist: album.albumArtist.shownName,
                         technicalLine: tech,
                         sourceKey: "album:\(album.id):\(album.artworkHash ?? "")"
                     )

@@ -1,0 +1,310 @@
+import XCTest
+@testable import SonoKeepAudio
+import SonoKeepCore
+@testable import SonoKeepIntegrations
+@testable import SonoKeep
+
+/// Sends ten seconds of silence for every song.
+private final class SilentMusicServer: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "audio/wav"]
+              ) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: silentWave(seconds: 10))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+private func silentWave(seconds: Int) -> Data {
+    let size = seconds * 16_000
+    var file = Data()
+    func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+    func number<T: FixedWidthInteger>(_ value: T) {
+        withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+    }
+    text("RIFF"); number(UInt32(36 + size)); text("WAVE")
+    text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+    number(UInt32(8_000)); number(UInt32(16_000)); number(UInt16(2)); number(UInt16(16))
+    text("data"); number(UInt32(size))
+    file.append(Data(count: size))
+    return file
+}
+
+/// Faults a second reader found in the player.
+@MainActor
+final class MobilePlayerSecondReaderTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepSecondReader-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+        try await super.tearDown()
+    }
+
+    private func newDefaults() throws -> UserDefaults {
+        try XCTUnwrap(UserDefaults(suiteName: "audio.sonokeep.tests.secondreader.\(UUID().uuidString)"))
+    }
+
+    private func makePlayer(database: LibraryDatabase? = nil) throws -> MobilePlaybackController {
+        MobilePlaybackController(
+            database: try database ?? LibraryDatabase(inMemory: true),
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: folder, userDefaults: try newDefaults(), enableSystemIntegration: false
+        )
+    }
+
+    private func writeSong(_ title: String) throws -> Track {
+        let file = folder.appendingPathComponent("\(title).wav")
+        try silentWave(seconds: 60).write(to: file)
+        return Track(filePath: file.path, format: .wav, sampleRate: 8_000, bitDepth: 16, channels: 1,
+                     durationSeconds: 60, title: title, artists: ["Artist"], album: "Album")
+    }
+
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<1_000 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
+
+    // MARK: - Music servers
+
+    /// "Download All" and the pin moved the files of the album that was playing, and the music stopped after the song.
+    func testAnAlbumFromAServerPlaysOnWhileItIsPinnedAndUnpinned() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SilentMusicServer.self]
+        let store = MobileOpenSubsonicStore(
+            userDefaults: try newDefaults(),
+            cacheDirectory: folder.appendingPathComponent("Server", isDirectory: true),
+            urlSession: URLSession(configuration: config), networkClassProvider: { .wifi }
+        )
+        _ = try store.addOrUpdateProfile(
+            name: "Stub", serverURL: "https://music.example.local:4533", username: "listener", password: "secret"
+        )
+        let songs = try ["one", "two", "three"].map { id in
+            let json = #"{"id":"\#(id)","title":"\#(id)","album":"Album","artist":"Artist","duration":10,"suffix":"wav"}"#
+            return try JSONDecoder().decode(OpenSubsonicSong.self, from: Data(json.utf8))
+        }
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await store.playSongs(songs, via: player)
+        let isQueued = await eventually { player.queue.count == 3 }
+        XCTAssertTrue(isQueued)
+        player.pausePlayback()
+
+        func filesAreThere() -> Bool {
+            let paths = player.queue.map(\.filePath) + [player.currentTrack?.filePath ?? ""]
+            return paths.allSatisfy { FileManager.default.fileExists(atPath: $0) }
+        }
+        for song in songs { _ = try await store.pinSong(song) }
+        XCTAssertTrue(player.queue.allSatisfy { $0.filePath.hasPrefix(store.pinnedCacheDirectory.path) })
+        XCTAssertTrue(filesAreThere())
+        await player.nextTrack()
+        XCTAssertEqual(player.currentTrack?.title, "two")
+        XCTAssertNil(player.lastPlaybackError)
+
+        for song in songs { store.unpinSong(song.id) }
+        XCTAssertTrue(filesAreThere())
+        await player.nextTrack()
+        XCTAssertEqual(player.currentTrack?.title, "three")
+        XCTAssertNil(player.lastPlaybackError)
+    }
+
+    // MARK: - The radio
+
+    /// Heart, bookmark and Play/Pause in Control Center, widgets and CarPlay meant the song paused before the radio.
+    func testTheButtonsOutsideTheAppMeanTheStationWhileItIsOn() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let song = try writeSong("Before")
+        try await database.upsertTrack(song)
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        let router = MobileIntentRouter(database: database, registerSystemObservers: false)
+        router.attach(playbackController: player, database: database)
+        let radio = MobileRadioStore(userDefaults: try newDefaults())
+        radio.attach(playback: player)
+        player.enqueueLast([song])
+        XCTAssertNil(router.isStationSongSaved)
+
+        radio.player.play(station: InternetRadioStation(name: "Night Radio", streamURL: "https://radio.invalid/live.mp3"))
+        XCTAssertEqual(router.isStationSongSaved, false)
+        let loved = await router.toggleLoveCurrentTrack()
+        let marked = await router.bookmarkCurrentTrack()
+        XCTAssertFalse(loved, "The station has announced nothing yet")
+        XCTAssertFalse(marked)
+        XCTAssertTrue(radio.discoveryBookmarks.isEmpty, "The station's name is not a song")
+        XCTAssertFalse(player.isCurrentTrackLoved)
+        XCTAssertTrue(player.currentTrackBookmarks.isEmpty)
+        let stored = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(stored?.isLoved, false)
+
+        await router.togglePlayPause()
+        XCTAssertFalse(radio.isOn)
+        XCTAssertFalse(player.isPlaying, "The song before it stays quiet")
+        await router.setPlaying(true)
+        XCTAssertTrue(radio.isOn)
+        XCTAssertFalse(player.isPlaying)
+
+        // Without a station everything means the song again.
+        radio.stop()
+        let lovedSong = await router.toggleLoveCurrentTrack()
+        XCTAssertTrue(lovedSong)
+        XCTAssertTrue(player.isCurrentTrackLoved)
+    }
+
+    // MARK: - The queue
+
+    /// With Repeat All the first song is decoded before the last one ends. Songs added in this time came a round later.
+    func testSongsAddedAtTheEndOfARepeatedQueueFollowNext() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let first = try writeSong("First"), second = try writeSong("Second")
+        player.repeatMode = .all
+        await player.play(tracks: [one, two], startingAt: 1)
+        player.enqueueNext([first, second])
+        player.engine.onGaplessTrackAdvanced?(one, player.engine.currentFormatSnapshot)
+        let isShown = await eventually { player.currentTrack?.id == one.id }
+        XCTAssertTrue(isShown)
+        XCTAssertEqual(player.currentQueueIndex, 0)
+        XCTAssertEqual(player.queue.map(\.title), ["One", "First", "Second", "Two"])
+
+        // Without additions the queue simply begins again.
+        await player.playQueueIndex(3)
+        player.engine.onGaplessTrackAdvanced?(one, player.engine.currentFormatSnapshot)
+        let isBack = await eventually { player.currentTrack?.id == one.id }
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(player.currentQueueIndex, 0)
+        XCTAssertEqual(player.queue.map(\.title), ["One", "First", "Second", "Two"])
+    }
+
+    /// Every "Play Next" kept a whole copy of the queue. Now a step keeps only the songs it took out.
+    func testUndoAndRedoGoThroughEveryStepWithoutCopiesOfTheQueue() async throws {
+        let a = try writeSong("A"), b = try writeSong("B"), c = try writeSong("C"), d = try writeSong("D")
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [a, b], startingAt: 0)
+        player.pausePlayback()
+        var states = [player.queue.map(\.title)]
+        player.enqueueNext([c])
+        states.append(player.queue.map(\.title))
+        player.enqueueLast([a])
+        states.append(player.queue.map(\.title))
+        player.moveQueueItem(from: [2], to: 1)
+        states.append(player.queue.map(\.title))
+        XCTAssertEqual(player.songsKeptForUndo, 0, "Every song is still in the queue")
+        player.removeQueueItem(at: [2])
+        states.append(player.queue.map(\.title))
+        XCTAssertEqual(player.songsKeptForUndo, 1)
+        player.clearUpcoming()
+        states.append(player.queue.map(\.title))
+        await player.play(tracks: [d], startingAt: 0)
+        player.pausePlayback()
+        states.append(player.queue.map(\.title))
+        XCTAssertEqual(states, [
+            ["A", "B"], ["A", "C", "B"], ["A", "C", "B", "A"], ["A", "B", "C", "A"],
+            ["A", "B", "A"], ["A"], ["D"]
+        ])
+
+        for _ in 0..<2 {
+            for state in states.dropLast().reversed() {
+                player.undoLastQueueMutation()
+                XCTAssertEqual(player.queue.map(\.title), state)
+            }
+            XCTAssertFalse(player.canUndoQueueMutation)
+            for state in states.dropFirst() {
+                player.redoLastQueueMutation()
+                XCTAssertEqual(player.queue.map(\.title), state)
+            }
+            XCTAssertFalse(player.canRedoQueueMutation)
+        }
+    }
+
+    /// A step falls away with a deleted song. The one before it still finds the songs that step would have brought back.
+    func testUndoSkipsTheStepOfADeletedSongAndKeepsEdits() async throws {
+        let a = try writeSong("A"), b = try writeSong("B"), c = try writeSong("C")
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [a], startingAt: 0)
+        player.pausePlayback()
+        player.enqueueLast([b])
+        await player.play(tracks: [c], startingAt: 0)
+        player.pausePlayback()
+        player.removeTracks(withIDs: [b.id])
+        XCTAssertTrue(player.canUndoQueueMutation)
+        var edited = c
+        edited.title = "C, edited"
+        player.syncUpdatedTrack(edited)
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.title), ["A"])
+        XCTAssertFalse(player.canUndoQueueMutation)
+        player.redoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.title), ["C, edited"])
+
+        // A heart given after the change stays when the change is undone.
+        player.enqueueLast([a])
+        var loved = edited
+        loved.isLoved = true
+        player.syncUpdatedTrack(loved)
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.isLoved), [true])
+    }
+
+    // MARK: - Look files
+
+    /// Opening a look file set stage, meter, lyrics, waveform, saved colors and app icon back to their defaults.
+    func testALookFileLeavesAloneWhatItDoesNotSay() throws {
+        var current = StudioAppearancePreferences.default
+        current.recentCustomHexes = ["#112233"]
+        current.stageStyle = .vinylStage
+        current.meterFace = .precisionIvory
+        current.lyricsTreatment = .libretto
+        current.spectrogramPalette = .thermalMastering
+        current.waveformPresentation = .referenceSpectral
+        var shared = StudioAppearancePreferences.default
+        shared.scheme = .dark
+        shared.zebraStyle = try XCTUnwrap(StudioZebraStyle.allCases.first { $0 != .off })
+
+        let look = StudioThemeDocument(name: "Shared", appearance: shared).mobileLook(keeping: current)
+        XCTAssertEqual(look.scheme, .dark)
+        XCTAssertEqual(look.zebraStyle, shared.zebraStyle)
+        XCTAssertEqual(look.recentCustomHexes, ["#112233"])
+        XCTAssertEqual(look.stageStyle, .vinylStage)
+        XCTAssertEqual(look.meterFace, .precisionIvory)
+        XCTAssertEqual(look.lyricsTreatment, .libretto)
+        XCTAssertEqual(look.spectrogramPalette, .thermalMastering)
+        XCTAssertEqual(look.waveformPresentation, .referenceSpectral)
+    }
+
+    /// While a station was on, the widget showed the song paused before it, beside a button that meant the station.
+    @MainActor
+    func testTheWidgetShowsTheStation() {
+        func shown(_ announced: (artist: String, title: String)?, isPrivate: Bool = false) -> WidgetNowPlayingSnapshot {
+            MobilePlaybackController.widgetSnapshot(
+                station: "Night Radio", announced: announced, isOn: true, isPrivate: isPrivate,
+                accent: "system", skin: "standard", savedQueue: nil
+            )
+        }
+        XCTAssertEqual(shown(nil).title, "Night Radio")
+        XCTAssertTrue(shown(nil).isPlaying)
+        XCTAssertNil(shown(nil).trackID)
+        let song = shown((artist: "Mira Lind", title: "Low Tide"))
+        XCTAssertEqual([song.title, song.artist], ["Low Tide", "Mira Lind"])
+        XCTAssertEqual(shown((artist: "", title: "Low Tide")).artist, "Night Radio")
+        let hidden = shown((artist: "Mira Lind", title: "Low Tide"), isPrivate: true)
+        XCTAssertEqual([hidden.title, hidden.artist], ["SonoKeep", ""])
+    }
+}

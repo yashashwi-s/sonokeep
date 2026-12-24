@@ -713,7 +713,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private struct QueueUndoSnapshot {
         let label: String
-        let queue: [Track]
+        /// Only the IDs: whole songs would keep a copy of a long queue for every step.
+        let trackIDs: [UUID]
+        /// The songs that left the queue with this change. All others are still in it when the step is undone.
+        var leaving: [Track]
         let currentQueueIndex: Int
         let elapsedSeconds: Double
         let wasPlaying: Bool
@@ -738,6 +741,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     @Published public private(set) var queueRedoDescription: String? = nil
     private var undoStack: [QueueUndoSnapshot] = []
     private var redoStack: [QueueUndoSnapshot] = []
+    /// How many songs Undo and Redo hold on to.
+    var songsKeptForUndo: Int { (undoStack + redoStack).reduce(0) { $0 + $1.leaving.count } }
     private var destinationUndoTask: Task<Void, Never>?
     private var resumeWriteTask: Task<Void, Never>?
     private var playWriteTask: Task<Void, Never>?
@@ -874,6 +879,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var lastWidgetReloadDate: Date = .distantPast
     private var widgetReloadTask: Task<Void, Never>?
     private var lastNowPlayingProgressPush: Date = .distantPast
+    private var lastLoopCardRenewal: Date = .distantPast
     private var lastNotedPositionAt = Date.distantPast
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var outputVolumeObservation: NSKeyValueObservation?
@@ -1246,7 +1252,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         finalizePlaySessionDurationIfNeeded()
         storeSavedQueuePlaceBeforeLeaving()
 
-        if !queue.isEmpty { captureQueueUndoSnapshot(label: String(localized: "Replace Queue")) }
+        if !queue.isEmpty { captureQueueUndoSnapshot(label: String(localized: "Replace Queue"), leaving: queue) }
         saveResumePosition()
         queueSourceLabel = sourceLabel
         // Starting an explicit new queue replaces the active saved queue selection
@@ -1666,14 +1672,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func clearUpcoming() {
         let first = currentQueueIndex + 1
         guard first < queue.count else { return }
-        captureQueueUndoSnapshot(label: String(localized: "Clear Upcoming"), offersToast: true, keepsPlayingSong: true)
+        captureQueueUndoSnapshot(
+            label: String(localized: "Clear Upcoming"), leaving: Array(queue[first...]),
+            offersToast: true, keepsPlayingSong: true
+        )
         removeQueueItems(at: IndexSet(integersIn: first..<queue.count))
     }
 
     public func removeQueueItem(at offsets: IndexSet) {
         guard let last = offsets.last, last < queue.count else { return }
         let label = offsets.count == 1 ? String(localized: "Remove Song") : String(localized: "Remove \(offsets.count) Songs")
-        captureQueueUndoSnapshot(label: label, offersToast: true, keepsPlayingSong: !offsets.contains(currentQueueIndex))
+        captureQueueUndoSnapshot(
+            label: label, leaving: offsets.map { queue[$0] },
+            offersToast: true, keepsPlayingSong: !offsets.contains(currentQueueIndex)
+        )
         let previousIndex = currentQueueIndex
         removeQueueItems(at: offsets)
         noteIndexShift(from: previousIndex)
@@ -1716,8 +1728,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func removeTracks(withIDs ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
         // These songs are gone from the library. Undo in the queue must not bring back rows that cannot play.
-        undoStack.removeAll { snapshot in snapshot.queue.contains { ids.contains($0.id) } }
-        redoStack.removeAll { snapshot in snapshot.queue.contains { ids.contains($0.id) } }
+        undoStack = Self.steps(undoStack, without: ids)
+        redoStack = Self.steps(redoStack, without: ids)
         queueUndoDescription = undoStack.last?.label
         queueRedoDescription = redoStack.last?.label
         let offsets = IndexSet(queue.indices.filter { ids.contains(queue[$0].id) })
@@ -1730,7 +1742,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func clearQueue() {
         if !queue.isEmpty {
-            captureQueueUndoSnapshot(label: String(localized: "Clear Queue"), offersToast: true)
+            captureQueueUndoSnapshot(label: String(localized: "Clear Queue"), leaving: queue, offersToast: true)
         }
         resetQueue()
     }
@@ -1780,7 +1792,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         finalizePlaySessionDurationIfNeeded()
         storeSavedQueuePlaceBeforeLeaving()
 
-        if !queue.isEmpty { captureQueueUndoSnapshot(label: String(localized: "Album Session")) }
+        if !queue.isEmpty { captureQueueUndoSnapshot(label: String(localized: "Album Session"), leaving: queue) }
         saveResumePosition()
         queueSourceLabel = sourceLabel
         savedQueueSwitchGeneration += 1
@@ -1804,7 +1816,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public func reorderUpcomingTracks(_ orderedUpcoming: [Track], undoLabel: String = String(localized: "Arrange by Flow")) {
         let upcomingStart = currentQueueIndex + 1
         guard upcomingStart < queue.count, !orderedUpcoming.isEmpty else { return }
-        captureQueueUndoSnapshot(label: undoLabel, keepsPlayingSong: true)
+        let staying = Set(orderedUpcoming.map(\.id))
+        captureQueueUndoSnapshot(
+            label: undoLabel, leaving: queue[upcomingStart...].filter { !staying.contains($0.id) }, keepsPlayingSong: true
+        )
         let prefix = Array(queue.prefix(upcomingStart))
         queue = prefix + orderedUpcoming
         originalPositions = nil
@@ -2005,6 +2020,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             syncEngineDSPStagesToTelemetry()
         }
         engine.stop()
+        keepSongsForUndo(notIn: snapshot.queue)
         queue = snapshot.queue
         queueSourceLabel = snapshot.queueSourceLabel
         activeSavedQueueID = snapshot.activeSavedQueueID
@@ -2244,7 +2260,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             _ = await albumSessionController.endSession(playback: self)
             guard generation == savedQueueSwitchGeneration else { return }
         }
-        captureQueueUndoSnapshot(label: String(localized: "Switch Queue"))
+        captureQueueUndoSnapshot(label: String(localized: "Switch Queue"), leaving: queue)
         saveResumePosition()
         queueSourceLabel = saved.name
         let restoredSession = sessionState(forSavedQueue: saved.id)
@@ -2325,12 +2341,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
               let destination = savedQueues.first(where: { $0.id == queueID }) else { return }
         let track = queue[index]
         let snapshot = queueSnapshot(
-            label: String(localized: "Move Song"), destination: (destination, track),
+            label: String(localized: "Move Song"), leaving: [track], destination: (destination, track),
             keepsPlayingSong: index != currentQueueIndex
         )
         await copyTrack(track, toSavedQueue: queueID)
         guard queueError == nil else { return }
-        guard queue.map(\.id) == snapshot.queue.map(\.id), activeSavedQueueID == snapshot.activeSavedQueueID else {
+        guard queue.map(\.id) == snapshot.trackIDs, activeSavedQueueID == snapshot.activeSavedQueueID else {
             undoDestinationAppend(destination, trackID: track.id)
             return
         }
@@ -2391,7 +2407,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func undoLastQueueMutation() {
         guard let snap = undoStack.popLast() else { return }
-        var redoSnap = queueSnapshot(label: snap.label, destination: snap.destination, keepsPlayingSong: snap.keepsPlayingSong)
+        let staying = Set(snap.trackIDs)
+        var redoSnap = queueSnapshot(
+            label: snap.label, leaving: queue.filter { !staying.contains($0.id) },
+            destination: snap.destination, keepsPlayingSong: snap.keepsPlayingSong
+        )
         redoSnap.indexShift = -snap.indexShift
         if redoStack.count == 15 { redoStack.removeFirst() }
         redoStack.append(redoSnap)
@@ -2405,7 +2425,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func redoLastQueueMutation() {
         guard let snap = redoStack.popLast() else { return }
-        var undoSnap = queueSnapshot(label: snap.label, destination: snap.destination, keepsPlayingSong: snap.keepsPlayingSong)
+        let staying = Set(snap.trackIDs)
+        var undoSnap = queueSnapshot(
+            label: snap.label, leaving: queue.filter { !staying.contains($0.id) },
+            destination: snap.destination, keepsPlayingSong: snap.keepsPlayingSong
+        )
         undoSnap.indexShift = -snap.indexShift
         if undoStack.count == 15 { undoStack.removeFirst() }
         undoStack.append(undoSnap)
@@ -2418,19 +2442,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     private func applyQueueSnapshot(_ snap: QueueUndoSnapshot) {
-        guard !snap.queue.isEmpty else {
+        // Hearts, ratings and play counts given since the change stay: the queue's own songs come first.
+        let songs = Dictionary((queue + snap.leaving).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let restored = snap.trackIDs.compactMap { songs[$0] }
+        guard !restored.isEmpty else {
             resetQueue()
             return
         }
         savedQueueSwitchGeneration += 1
         let keptIndex: Int? = snap.keepsPlayingSong ? currentTrack.flatMap { playing in
-            Self.occurrence(of: playing.id, in: snap.queue.map(\.id), nearest: currentQueueIndex - snap.indexShift)
+            Self.occurrence(of: playing.id, in: snap.trackIDs, nearest: currentQueueIndex - snap.indexShift)
         } : nil
         if keptIndex == nil { saveResumePosition() }
-        // Hearts, ratings and play counts given since the change stay.
-        let latest = Dictionary(queue.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        queue = snap.queue.map { latest[$0.id] ?? $0 }
-        currentQueueIndex = keptIndex ?? max(0, min(snap.queue.count - 1, snap.currentQueueIndex))
+        queue = restored
+        currentQueueIndex = keptIndex ?? max(0, min(restored.count - 1, snap.currentQueueIndex))
         isShuffleEnabled = snap.isShuffleEnabled
         shuffleMode = snap.isShuffleEnabled ? (snap.shuffleMode == .off ? .tracks : snap.shuffleMode) : .off
         originalPositions = snap.originalPositions
@@ -2479,8 +2504,40 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
-    private func captureQueueUndoSnapshot(label: String, offersToast: Bool = false, keepsPlayingSong: Bool = false) {
-        pushUndo(queueSnapshot(label: label, keepsPlayingSong: keepsPlayingSong), offersToast: offersToast)
+    /// `leaving`: the songs that the change takes out of the queue. The step brings them back.
+    private func captureQueueUndoSnapshot(
+        label: String, leaving: [Track] = [], offersToast: Bool = false, keepsPlayingSong: Bool = false
+    ) {
+        pushUndo(queueSnapshot(label: label, leaving: leaving, keepsPlayingSong: keepsPlayingSong), offersToast: offersToast)
+    }
+
+    /// Leaves out the steps with songs that were deleted. What such a step would have brought back goes to the step
+    /// before it, which counted on it.
+    private static func steps(_ stack: [QueueUndoSnapshot], without deleted: Set<UUID>) -> [QueueUndoSnapshot] {
+        var kept: [QueueUndoSnapshot] = []
+        var handedOn: [Track] = []
+        for step in stack.reversed() {
+            let bringsBack = handedOn + step.leaving
+            if step.trackIDs.contains(where: { deleted.contains($0) }) {
+                handedOn = bringsBack.filter { !deleted.contains($0.id) }
+            } else {
+                var next = step
+                next.leaving = bringsBack
+                kept.append(next)
+                handedOn = []
+            }
+        }
+        return kept.reversed()
+    }
+
+    /// The queue is about to be exchanged without a step of its own. Its songs stay within reach of Undo and Redo.
+    private func keepSongsForUndo(notIn next: [Track]) {
+        guard canUndoQueueMutation || canRedoQueueMutation else { return }
+        let staying = Set(next.map(\.id))
+        let leaving = queue.filter { !staying.contains($0.id) }
+        guard !leaving.isEmpty else { return }
+        if let last = undoStack.indices.last { undoStack[last].leaving = leaving + undoStack[last].leaving }
+        if let last = redoStack.indices.last { redoStack[last].leaving = leaving + redoStack[last].leaving }
     }
 
     private func noteIndexShift(from previousIndex: Int) {
@@ -2490,11 +2547,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private func queueSnapshot(
         label: String,
+        leaving: [Track],
         destination: (queue: SavedQueue, track: Track)? = nil,
         keepsPlayingSong: Bool = false
     ) -> QueueUndoSnapshot {
         QueueUndoSnapshot(
-            label: label, queue: queue, currentQueueIndex: currentQueueIndex,
+            label: label, trackIDs: queue.map(\.id), leaving: leaving, currentQueueIndex: currentQueueIndex,
             elapsedSeconds: currentTime, wasPlaying: isPlaying, repeatMode: repeatMode,
             queueSourceLabel: queueSourceLabel, destination: destination,
             isShuffleEnabled: isShuffleEnabled, shuffleMode: shuffleMode, originalPositions: originalPositions,
@@ -3618,6 +3676,30 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         queue = next
     }
 
+    /// A download from a server changed its folder. The song that plays goes on, and the queue finds the others again.
+    func songFileDidMove(from oldPath: String, to newPath: String) {
+        if var playing = currentTrack, playing.filePath == oldPath {
+            playing.filePath = newPath
+            currentTrack = playing
+        }
+        for step in undoStack.indices {
+            for place in undoStack[step].leaving.indices where undoStack[step].leaving[place].filePath == oldPath {
+                undoStack[step].leaving[place].filePath = newPath
+            }
+        }
+        for step in redoStack.indices {
+            for place in redoStack[step].leaving.indices where redoStack[step].leaving[place].filePath == oldPath {
+                redoStack[step].leaving[place].filePath = newPath
+            }
+        }
+        let places = queue.indices.filter { queue[$0].filePath == oldPath }
+        guard !places.isEmpty else { return }
+        var next = queue
+        for place in places { next[place].filePath = newPath }
+        queue = next
+        if nextTrackCandidate()?.filePath == newPath { refreshPreloadedNextTrack() }
+    }
+
     // MARK: - Sleep Timer (Presets, Custom Minutes, Stop After N Songs, Extend, Fade-Out)
 
     public func setSleepTimer(minutes: Int?) {
@@ -4026,9 +4108,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     let path = healed.filePath
                     Task.detached(priority: .utility) {
                         // The queued copy may be older than the library's, so only its path is new.
-                        guard var current = try? await database.fetchTrack(id: original.id) else { return }
-                        current.filePath = path
-                        try? await database.upsertTracks([current])
+                        _ = try? await database.changeMobileTracks([original.id]) { song in
+                            song.filePath = path
+                            return true
+                        }
                     }
                 }
                 return (healed, true)
@@ -4071,7 +4154,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private func startPlayingCurrentQueueIndex(
         startAtSeconds: Double,
         startPaused: Bool,
-        autoSkipMissingCount: Int = 0
+        autoSkipMissingCount: Int = 0,
+        waitingPlace: QueuePlace? = nil
     ) async {
         guard queue.indices.contains(currentQueueIndex) else { return }
         /// When music is moving on by itself, a missing, damaged or unsupported song is skipped so the music goes on.
@@ -4087,7 +4171,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             await startPlayingCurrentQueueIndex(
                 startAtSeconds: 0.0,
                 startPaused: startPaused,
-                autoSkipMissingCount: autoSkipMissingCount - 1
+                autoSkipMissingCount: autoSkipMissingCount - 1,
+                waitingPlace: waitingPlace
             )
             return true
         }
@@ -4116,6 +4201,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             currentTime = 0.0
             duration = track.effectiveDurationSeconds
             lastPlaybackError = reason
+            waitAt(waitingPlace)
             isPlaying = false
             playbackStatus = .stopped
             MobileHaptics.error()
@@ -4139,7 +4225,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             logger.error("Missing audio file at \(track.filePath, privacy: .private) (relative: \(track.relativePath ?? "", privacy: .private))")
             if await skippedToNextSong() { return }
             engine.stop()
-            lastPlaybackError = missingFileMessage(for: track)
+            waitAt(waitingPlace)
+            lastPlaybackError = missingFileMessage(for: currentTrack ?? track)
             isPlaying = false
             playbackStatus = .stopped
             MobileHaptics.error()
@@ -4207,11 +4294,38 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             if !(error is CancellationError), await skippedToNextSong() { return }
             engine.stop()
             lastPlaybackError = sanitizedUserFacingPlaybackError(for: error, filePath: track.filePath)
+            waitAt(waitingPlace)
             isPlaying = false
             playbackStatus = .stopped
             MobileHaptics.error()
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
         }
+    }
+
+    /// Where the queue waits when a drive went away and none of the songs after it can be played.
+    private struct QueuePlace {
+        var index: Int
+        var trackID: UUID
+        var seconds: Double
+    }
+
+    /// Every song was tried in vain. The queue goes back to where the music stopped, not to its last song.
+    private func waitAt(_ place: QueuePlace?) {
+        guard let place, queue.indices.contains(place.index), queue[place.index].id == place.trackID else { return }
+        let track = queue[place.index]
+        currentQueueIndex = place.index
+        currentTrack = track
+        isCurrentTrackLoved = track.isLoved
+        currentTime = place.seconds
+        duration = track.effectiveDurationSeconds
+        restoreLyricsOffset(for: track)
+        resetPlaySession(for: track)
+        loadArtworkAndLyricsAsync(for: track)
+        Task { @MainActor [weak self] in
+            await self?.refreshBookmarksForCurrentTrack()
+            await self?.refreshPracticeLoopsForCurrentTrack()
+        }
+        persistActiveSavedQueueSnapshotAsync()
     }
 
     private func nextTrackCandidate() -> Track? {
@@ -4347,6 +4461,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     status: self.playbackStatus,
                     playbackRate: self.playbackRate
                 )
+                // A repeating passage goes on past the time at which the song would have ended. Without this, the card on
+                // the Lock Screen would take the music for stopped.
+                if self.engine.isEngineLoopArmed, Date().timeIntervalSince(self.lastLoopCardRenewal) >= 30 {
+                    self.lastLoopCardRenewal = Date()
+                    self.updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+                }
             }
         }
 
@@ -4479,7 +4599,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if repeatMode != .one || sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue {
             if currentQueueIndex + 1 < queue.count && queue[currentQueueIndex + 1].id == newTrack.id {
                 currentQueueIndex += 1
-            } else if repeatMode == .all && queue.first?.id == newTrack.id {
+            } else if repeatMode == .all, currentQueueIndex + 1 >= queue.count, queue.first?.id == newTrack.id {
                 currentQueueIndex = 0
             } else if currentQueueIndex + 1 < queue.count,
                       let forwardIdx = queue[(currentQueueIndex + 1)...].firstIndex(where: { $0.id == newTrack.id }) {
@@ -4487,6 +4607,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 currentQueueIndex += 1
                 originalPositions?.move(fromOffsets: IndexSet(integer: forwardIdx), toOffset: currentQueueIndex)
                 queue.move(fromOffsets: IndexSet(integer: forwardIdx), toOffset: currentQueueIndex)
+            } else if repeatMode == .all, currentQueueIndex + 1 < queue.count, queue.first?.id == newTrack.id {
+                // The queue began again before these songs were put behind its last one. They follow now, not a round later.
+                let added = IndexSet(integersIn: (currentQueueIndex + 1)..<queue.count)
+                currentQueueIndex = 0
+                originalPositions?.move(fromOffsets: added, toOffset: 1)
+                queue.move(fromOffsets: added, toOffset: 1)
             } else if let idx = queue.firstIndex(where: { $0.id == newTrack.id }) {
                 currentQueueIndex = idx
             }
@@ -4547,9 +4673,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     func handleStreamCompleted() async {
         let generation = playbackGeneration
         let finishedTrack = currentTrack
+        let brokeOff = engine.brokeOffBeforeTheEnd && duration - currentTime >= 15
+        // The place shown on the page is where Play goes on, so a song that broke off keeps it there too.
+        let place = brokeOff ? currentTime : 0.0
         if let finished = finishedTrack {
             // A drive that goes away ends a song too. Its place is kept, so that it can go on there later.
-            let brokeOff = engine.brokeOffBeforeTheEnd && duration - currentTime >= 15
             if brokeOff {
                 saveResumePosition()
             } else {
@@ -4562,7 +4690,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         finalizePlaySessionDurationIfNeeded()
         guard generation == playbackGeneration else { return }
-        currentTime = 0
+        currentTime = place
         persistImplicitSession()
 
         if stopAfterCurrentTrack {
@@ -4570,7 +4698,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             engine.stop()
             isPlaying = false
             playbackStatus = .stopped
-            currentTime = 0.0
+            currentTime = place
             persistActiveSavedQueueSnapshotAsync()
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
             return
@@ -4603,6 +4731,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let pendingSideBreakLabel: String? = finishedTrack.flatMap {
                 albumSessionController.upcomingSideBreakLabel(fromTrackID: $0.id, toTrackID: next.id)
             }
+            // Where the queue waits if nothing after this song can be played: here, or at the song that is next.
+            let brokenPlace: QueuePlace? = !brokeOff ? nil : finishedTrack.map {
+                QueuePlace(index: currentQueueIndex, trackID: $0.id, seconds: place)
+            }
             let advanceAndArmFinalSongIfNeeded: (Int) async -> Void = { autoSkipCount in
                 if let nextCount = pendingRemainingSongsAfterAdvance {
                     self.sleepTimerRemainingSongs = nextCount
@@ -4611,7 +4743,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 await self.startPlayingCurrentQueueIndex(
                     startAtSeconds: 0.0,
                     startPaused: shouldPauseForSideBreak,
-                    autoSkipMissingCount: autoSkipCount
+                    autoSkipMissingCount: autoSkipCount,
+                    waitingPlace: brokenPlace
+                        ?? QueuePlace(index: self.currentQueueIndex, trackID: next.id, seconds: 0.0)
                 )
                 guard self.playbackStatus != .stopped else {
                     if pendingRemainingSongsAfterAdvance != nil {
@@ -4660,7 +4794,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         engine.stop()
         isPlaying = false
         playbackStatus = .stopped
-        currentTime = 0.0
+        currentTime = place
+        if brokeOff, let currentTrack, !resolvePlayableTrack(currentTrack, queueIndex: nil).existsOnDisk {
+            lastPlaybackError = missingFileMessage(for: currentTrack)
+        }
         if albumSessionController.isSessionActive {
             _ = await albumSessionController.endSession(playback: self)
         }
@@ -4978,8 +5115,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             currentTrack = updated
         }
         if queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == track.id {
-            queue[currentQueueIndex].playCount += 1
-            queue[currentQueueIndex].lastPlayed = playedAt
+            // One assignment: each one copies the whole queue.
+            var played = queue[currentQueueIndex]
+            played.playCount += 1
+            played.lastPlayed = playedAt
+            queue[currentQueueIndex] = played
         }
 
         guard let database else { return }
@@ -5539,13 +5679,39 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     /// Called by the radio when it starts, stops or announces another song.
+    static func widgetSnapshot(
+        station: String, announced: (artist: String, title: String)?, isOn: Bool, isPrivate: Bool,
+        accent: String, skin: String, savedQueue: String?
+    ) -> WidgetNowPlayingSnapshot {
+        let title = announced?.title ?? station
+        let artist = announced.map { $0.artist.isEmpty ? station : $0.artist } ?? ""
+        return WidgetNowPlayingSnapshot(
+            trackID: nil,
+            title: isPrivate ? "SonoKeep" : title,
+            artist: isPrivate ? "" : artist,
+            album: "",
+            isPlaying: isOn,
+            isLoved: false,
+            formatSummary: "",
+            artworkFilePath: nil,
+            accentRawValue: accent,
+            widgetSkinRawValue: skin,
+            elapsedSeconds: 0,
+            durationSeconds: 0,
+            playbackRate: 1.0,
+            activeSavedQueueName: savedQueue,
+            hideTrackTitleOnLockScreen: isPrivate,
+            updatedAt: Date()
+        )
+    }
+
     func liveRadioDidChange() {
         if liveRadio?.isOn == true {
             resumeSleepTimerCountdownIfNeeded()
         } else if !isPlaying {
             pauseSleepTimerCountdownIfNeeded()
         }
-        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
     }
 
     private nonisolated static func reloadWidgets() {
@@ -5605,7 +5771,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         } ?? savedQueues.first
         let activeQueueName = hideTrackTitleOnLockScreen ? nil : widgetQueue?.name
         let snapshot: WidgetNowPlayingSnapshot
-        if let track = currentTrack {
+        if let radio = liveRadio?.player, let station = radio.systemStation {
+            // The widget's button means the station now, so the widget shows it and not the song paused before it.
+            snapshot = Self.widgetSnapshot(
+                station: station.name, announced: radio.announcedSong, isOn: radio.isOn, isPrivate: hideTrackTitleOnLockScreen,
+                accent: accentRaw, skin: widgetSkinRaw, savedQueue: activeQueueName
+            )
+        } else if let track = currentTrack {
             snapshot = WidgetNowPlayingSnapshot(
                 trackID: track.id,
                 title: hideTrackTitleOnLockScreen ? "SonoKeep" : track.displayTitle,

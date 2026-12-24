@@ -126,7 +126,7 @@ final class MobileAppContainer: ObservableObject {
             } catch {
                 openFailureMessage = UserFacingErrorFormatter.format(
                     error,
-                    fallback: "SonoKeep couldn't open your library database on this device."
+                    fallback: String(localized: "SonoKeep couldn't open your library database on this device.")
                 )
                 db = try? LibraryDatabase.inMemory()
             }
@@ -191,6 +191,7 @@ final class MobileAppContainer: ObservableObject {
             self.syncManager = sync
 
             library.attachPlaybackController(playback)
+            library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
             library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
                 playback?.removeTracks(withIDs: deletedIDs)
                 sync?.noteTracksRemovedOnDevice(deletedIDs)
@@ -285,6 +286,7 @@ final class MobileAppContainer: ObservableObject {
 
             radioStore.attach(playback: playback)
             library.attachPlaybackController(playback)
+            library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
             library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
                 playback?.removeTracks(withIDs: deletedIDs)
                 sync?.noteTracksRemovedOnDevice(deletedIDs)
@@ -1155,6 +1157,8 @@ private struct MobileSettingsSceneHost: View {
                     try await Task.detached(priority: .utility) {
                         try MobileStorageUsage.clearArtworkCacheDirectory()
                     }.value
+                    // Widget and Lock Screen show the cover of this song from a file that is gone now.
+                    if let playing = playback.currentTrack { playback.syncUpdatedTrack(playing) }
                     let refreshed = await Task.detached(priority: .utility) {
                         MobileStorageUsage.measure()
                     }.value
@@ -1394,11 +1398,11 @@ private struct MobileDeepLinkDestinationView: View {
                             .frame(width: 48, height: 48)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(album.title)
+                                Text(album.title.shownName)
                                     .font(.body)
                                     .foregroundStyle(palette.primaryInk)
                                     .lineLimit(1)
-                                Text(album.albumArtist)
+                                Text(album.albumArtist.shownName)
                                     .font(.caption)
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)

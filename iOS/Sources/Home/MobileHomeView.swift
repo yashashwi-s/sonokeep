@@ -739,7 +739,7 @@ public struct MobileHomeView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "music.mic").foregroundStyle(.secondary).accessibilityHidden(true)
                             VStack(alignment: .leading) {
-                                Text(artist.name)
+                                Text(artist.name.shownName)
                                 Text(MobileLibraryFormatting.songCountLabel(artist.tracks.count))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
@@ -1142,11 +1142,11 @@ public struct MobileHomeView: View {
                 )
                 .frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(album.title)
+                    Text(album.title.shownName)
                         .font(.headline)
                         .foregroundStyle(.primary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    Text(album.albumArtist)
+                    Text(album.albumArtist.shownName)
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
@@ -1181,12 +1181,12 @@ public struct MobileHomeView: View {
                 )
                 .frame(width: albumCardWidth, height: albumCardWidth)
 
-                Text(album.title)
+                Text(album.title.shownName)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
-                Text(album.albumArtist)
+                Text(album.albumArtist.shownName)
                     .font(.caption)
                     .foregroundStyle(palette.secondaryInk)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
@@ -1198,7 +1198,7 @@ public struct MobileHomeView: View {
         .mobilePointerHover(.lift)
         .contextMenu { albumMenu(for: album) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(album.title) by \(album.albumArtist)")
+        .accessibilityLabel("\(album.title.shownName) by \(album.albumArtist.shownName)")
     }
 
     private func compactTrackRow(
