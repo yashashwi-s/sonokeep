@@ -3702,7 +3702,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                     guard !Task.isCancelled else { return }
                     await MainActor.run { [weak self] in
-                        guard let self else { return }
+                        guard let self, !Task.isCancelled else { return }
                         if let stillVisible, !self.isScanning, self.selectedTrackIDs == selectedBefore,
                            stillVisible != selectedBefore {
                             self.selectedTrackIDs = stillVisible
@@ -3723,7 +3723,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     // Preserve last known window on cancellation/transient failure
                     guard !Task.isCancelled else { return }
                     await MainActor.run { [weak self] in
-                        guard let self, !self.isListReady else { return }
+                        guard let self, !Task.isCancelled, !self.isListReady else { return }
                         self.listedDestination = capturedDest
                         self.virtualizedQueryRevision &+= 1
                     }
@@ -3798,7 +3798,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     )
                     guard !Task.isCancelled else { return }
                     await MainActor.run { [weak self] in
-                        guard let self else { return }
+                        guard let self, !Task.isCancelled else { return }
                         self.tracksByID = self.tracksByID.merging(byID) { _, fresh in fresh }
                         self.cachedDestinationUnfilteredCount = computed.unfilteredCount
                         self.listedDestination = capturedDest
@@ -3959,7 +3959,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
-                guard let self else { return }
+                guard let self, !Task.isCancelled else { return }
                 self.cachedDestinationUnfilteredCount = resolvedUnfilteredCount
                 self.listedDestination = capturedDest
                 self.displayedTracksRevision &+= 1
