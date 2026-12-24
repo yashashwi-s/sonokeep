@@ -209,6 +209,13 @@ public actor MobileLoudnessBackgroundScanner {
         }
     }
 
+    /// iOS moved the song back to iCloud to make room. Reading it would download it again, also over mobile data.
+    private static func isOnlyInCloud(_ path: String) -> Bool {
+        let keys: Set<URLResourceKey> = [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]
+        guard let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: keys) else { return false }
+        return values.isUbiquitousItem == true && values.ubiquitousItemDownloadingStatus == .notDownloaded
+    }
+
     private func performScan(
         maxTracks: Int?,
         onProgress: (@Sendable (MobileLoudnessScanProgress) -> Void)?,
@@ -233,7 +240,7 @@ public actor MobileLoudnessBackgroundScanner {
             guard SupportedMobileFormats.isSupported(format: track.format) else { return false }
             let lease = resolver?(track.filePath)
             defer { lease?() }
-            return fm.fileExists(atPath: track.filePath)
+            return fm.fileExists(atPath: track.filePath) && !Self.isOnlyInCloud(track.filePath)
         }
 
         let total = candidates.count
