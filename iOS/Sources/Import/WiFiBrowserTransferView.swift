@@ -209,6 +209,7 @@ public struct WiFiBrowserTransferView: View {
         }
         .task {
             isViewActive = true
+            importManager.showWiFiTransfer(in: idleTimerToken)
             await importManager.startWiFiTransferServer()
             guard !Task.isCancelled, isViewActive else {
                 SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
@@ -227,13 +228,17 @@ public struct WiFiBrowserTransferView: View {
             case .background:
                 manualStartTask?.cancel()
                 manualStartTask = nil
-                if importManager.isWiFiTransferRunning {
-                    shouldRestartOnForeground = true
-                    importManager.stopWiFiTransferServer()
+                if isViewActive {
+                    if importManager.isWiFiTransferRunning || importManager.isStartingWiFiTransfer {
+                        shouldRestartOnForeground = true
+                    }
+                    importManager.hideWiFiTransfer(in: idleTimerToken)
                 }
                 SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
             case .active:
-                guard isViewActive, shouldRestartOnForeground, !importManager.isWiFiTransferRunning else { return }
+                guard isViewActive else { return }
+                importManager.showWiFiTransfer(in: idleTimerToken)
+                guard shouldRestartOnForeground else { return }
                 shouldRestartOnForeground = false
                 manualStartTask?.cancel()
                 manualStartTask = Task { @MainActor in
@@ -256,7 +261,7 @@ public struct WiFiBrowserTransferView: View {
             copyResetTask?.cancel()
             copyResetTask = nil
             SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
-            importManager.stopWiFiTransferServer()
+            importManager.hideWiFiTransfer(in: idleTimerToken)
         }
     }
 

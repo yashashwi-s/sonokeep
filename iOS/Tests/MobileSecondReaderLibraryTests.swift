@@ -5,7 +5,7 @@ import XCTest
 
 /// Faults that a second reader found after the pages were done.
 @MainActor
-final class MobileSecondReaderTests: XCTestCase {
+final class MobileSecondReaderLibraryTests: XCTestCase {
     private var folder: URL!
     private var database: LibraryDatabase!
 
@@ -147,5 +147,31 @@ final class MobileSecondReaderTests: XCTestCase {
         // Another number proves nothing.
         other.seq = 901
         XCTAssertFalse(known.isContradicted(by: other))
+    }
+
+    // MARK: - Two windows on iPad
+
+    func testClosingWiFiTransferInOneWindowKeepsItForTheOther() async throws {
+        let importer = MobileImportManager(
+            database: database,
+            musicDirectoryURL: folder.appendingPathComponent("Music", isDirectory: true),
+            artworkCacheDirectoryURL: folder.appendingPathComponent("Artwork", isDirectory: true),
+            shareInboxDirectoryURL: folder.appendingPathComponent("ShareInbox", isDirectory: true),
+            linkedFoldersStore: LinkedFoldersStore(storageURL: folder.appendingPathComponent("linked-folders.json")),
+            preferredWiFiPort: 0
+        )
+        defer { importer.stopWiFiTransferServer() }
+        let first = UUID()
+        let second = UUID()
+        importer.showWiFiTransfer(in: first)
+        importer.showWiFiTransfer(in: second)
+        await importer.startWiFiTransferServer()
+        XCTAssertTrue(importer.isWiFiTransferRunning)
+        importer.hideWiFiTransfer(in: first)
+        XCTAssertTrue(importer.isWiFiTransferRunning, "The other window may be in the middle of an upload")
+        importer.hideWiFiTransfer(in: first)
+        XCTAssertTrue(importer.isWiFiTransferRunning)
+        importer.hideWiFiTransfer(in: second)
+        XCTAssertFalse(importer.isWiFiTransferRunning)
     }
 }

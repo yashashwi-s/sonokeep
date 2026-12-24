@@ -175,6 +175,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private var wifiServer: WiFiBrowserTransferServer?
     private var pendingWiFiServer: WiFiBrowserTransferServer?
     private var wifiServerGeneration: UInt64 = 0
+    /// The windows that show the page of the transfer. An iPad can have several.
+    private var wifiTransferWindows = Set<UUID>()
     internal var onAfterWiFiServerStartAwaitForTesting: (@MainActor () async -> Void)?
 
     private nonisolated static let sidecarImageNames: [String] = [
@@ -1293,6 +1295,18 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let url = address.webAddress(port: port)
         if wifiTransferURL != url { wifiTransferURL = url }
         if isLocalWiFiAvailable != address.isLocalWiFi { isLocalWiFiAvailable = address.isLocalWiFi }
+    }
+
+    /// A window shows the page of the transfer, or is back on screen with it.
+    func showWiFiTransfer(in window: UUID) {
+        wifiTransferWindows.insert(window)
+    }
+
+    /// The page was closed or its window left the screen. Another window may still wait for an upload, and there is
+    /// only one server for all of them.
+    func hideWiFiTransfer(in window: UUID) {
+        guard wifiTransferWindows.remove(window) != nil, wifiTransferWindows.isEmpty else { return }
+        stopWiFiTransferServer()
     }
 
     public func stopWiFiTransferServer() {
