@@ -65,9 +65,7 @@ public struct CommandPaletteView: View {
         .onAppear {
             baseCandidates = buildCandidates()
             selectedIndex = 0
-            isQueryFocused = true
-            // The song table can hold on to the keyboard while the palette appears, so ask once more when it is there.
-            Task { @MainActor in isQueryFocused = true }
+            takeTheKeyboard()
             refreshResults(for: query)
             hasLoadedEntries = true
         }
@@ -94,6 +92,22 @@ public struct CommandPaletteView: View {
         .onKeyPressIfAvailable(.return) {
             executeSelected()
             return .handled
+        }
+    }
+
+    /// The page underneath can hold on to the keyboard while the palette appears; typing and Esc would then go nowhere.
+    /// So ask until the text field really has it.
+    private func takeTheKeyboard() {
+        isQueryFocused = true
+        Task { @MainActor in
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .milliseconds(30))
+                guard appState.isCommandPalettePresented else { return }
+                if NSApp.keyWindow?.firstResponder is NSTextView { return }
+                isQueryFocused = false
+                await Task.yield()
+                isQueryFocused = true
+            }
         }
     }
 
@@ -142,6 +156,7 @@ public struct CommandPaletteView: View {
                     )
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction) // Esc closes the palette wherever the keyboard is.
             .accessibilityLabel("Close Command Palette")
         }
         .padding(.horizontal, 14)
