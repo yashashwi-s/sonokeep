@@ -717,7 +717,18 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         var index = 0
         while nextCursor == nil, index < trackItems.count {
             let batch = trackItems[index..<min(index + 100, trackItems.count)]
-            let prepared = try await backfillContentHashesAndAlbumArtwork(for: batch.map { $0.track })
+            var prepared = try await backfillContentHashesAndAlbumArtwork(for: batch.map { $0.track })
+            // The library list leaves the lyrics out. Without them here, lyrics that are not in the file (the default)
+            // would only reach the phone after the next change to the song.
+            let withLyrics = try await database.fetchTracks(
+                ids: prepared.filter { $0.hasLyricsFlag == true }.map(\.id), includeBlobs: true
+            )
+            let lyricsByID = Dictionary(withLyrics.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for position in prepared.indices {
+                guard let full = lyricsByID[prepared[position].id] else { continue }
+                prepared[position].lyricsPlain = full.lyricsPlain
+                prepared[position].lyricsSyncedLRC = full.lyricsSyncedLRC
+            }
             for (item, track) in zip(batch, prepared) {
                 let bytes = try encoder.encode(track).count + 1
                 if lastKey != nil, usedBytes + bytes > maxChangeLogPageBytes {
