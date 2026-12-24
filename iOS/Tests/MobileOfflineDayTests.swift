@@ -1,0 +1,139 @@
+import SonoKeepAudio
+import SonoKeepCore
+import SonoKeepIntegrations
+import XCTest
+@testable import SonoKeep
+
+/// Sends every song, except "tunnel" as long as there is no connection.
+private final class TunnelMusicServer: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var offline = false
+    nonisolated(unsafe) private static var failures = 0
+    static var isOffline: Bool {
+        get { lock.withLock { offline } }
+        set { lock.withLock { offline = newValue; failures = 0 } }
+    }
+    static var failedRequests: Int { lock.withLock { failures } }
+
+    /// One second of silence, 8 kHz, mono, 16-bit.
+    private static let song: Data = {
+        func bytes<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        let size: UInt32 = 16_000
+        var data = Data("RIFF".utf8) + bytes(36 + size) + Data("WAVEfmt ".utf8)
+        data += bytes(UInt32(16)) + bytes(UInt16(1)) + bytes(UInt16(1))
+        data += bytes(UInt32(8_000)) + bytes(UInt32(16_000)) + bytes(UInt16(2)) + bytes(UInt16(16))
+        data += Data("data".utf8) + bytes(size) + Data(count: Int(size))
+        return data
+    }()
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        if Self.isOffline, url.absoluteString.contains("id=tunnel") {
+            Self.lock.withLock { Self.failures += 1 }
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        guard let response = HTTPURLResponse(
+            url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "audio/wav"]
+        ) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.song)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+/// A day with a bad connection or none, and permissions that were refused.
+@MainActor
+final class MobileOfflineDayTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MobileOfflineDayTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        TunnelMusicServer.isOffline = false
+        if let folder { try? FileManager.default.removeItem(at: folder) }
+        try super.tearDownWithError()
+    }
+
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<200 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return condition()
+    }
+
+    private func defaults() throws -> UserDefaults {
+        try XCTUnwrap(UserDefaults(suiteName: "MobileOfflineDayTests-\(UUID().uuidString)"))
+    }
+
+    private func makeServer() throws -> MobileOpenSubsonicStore {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [TunnelMusicServer.self]
+        let store = MobileOpenSubsonicStore(
+            userDefaults: try defaults(), cacheDirectory: folder.appendingPathComponent("Server", isDirectory: true),
+            urlSession: URLSession(configuration: config), networkClassProvider: { .wifi }
+        )
+        store.prefetchRetryPause = .milliseconds(20)
+        _ = try store.addOrUpdateProfile(
+            name: "Stub", serverURL: "https://music.example.com", username: "listener", password: "secret"
+        )
+        return store
+    }
+
+    private func song(_ id: String) throws -> OpenSubsonicSong {
+        let json = #"{"id":"\#(id)","title":"\#(id)","album":"Album","artist":"Artist","duration":1,"suffix":"wav"}"#
+        return try JSONDecoder().decode(OpenSubsonicSong.self, from: Data(json.utf8))
+    }
+
+    private func makePlayer() throws -> MobilePlaybackController {
+        MobilePlaybackController(
+            database: try LibraryDatabase.inMemory(), engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: try defaults(), enableSystemIntegration: false
+        )
+    }
+
+    // MARK: - Music servers
+
+    /// The train went through a tunnel while an album from a server played. The songs asked for in there were left out.
+    func testASongAskedForInATunnelStillPlays() async throws {
+        let store = try makeServer()
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        TunnelMusicServer.isOffline = true
+        await store.playSongs([try song("first"), try song("tunnel"), try song("last")], via: player)
+        player.pausePlayback()
+        let askedAgain = await eventually { TunnelMusicServer.failedRequests >= 2 }
+        XCTAssertTrue(askedAgain)
+        XCTAssertEqual(player.queue.map(\.title), ["first"])
+
+        TunnelMusicServer.isOffline = false
+        let complete = await eventually { player.queue.count == 3 }
+        XCTAssertTrue(complete)
+        XCTAssertEqual(player.queue.map(\.title), ["first", "tunnel", "last"])
+    }
+
+    /// Without a connection all day, the songs that are on the device play at once and don't wait for the others.
+    func testDownloadedSongsDoNotWaitForMissingOnes() async throws {
+        let store = try makeServer()
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let last = try song("last")
+        try await store.pinSong(last)
+        TunnelMusicServer.isOffline = true
+        await store.playSongs([try song("first"), try song("tunnel"), last], via: player)
+        player.pausePlayback()
+        let queued = await eventually { player.queue.count == 2 }
+        XCTAssertTrue(queued)
+        XCTAssertEqual(player.queue.map(\.title), ["first", "last"])
+    }
+}
