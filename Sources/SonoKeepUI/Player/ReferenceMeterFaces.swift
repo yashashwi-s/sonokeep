@@ -125,9 +125,13 @@ struct ReferenceMeterFaces: View {
                         Text(channel.label).font(.caption.monospaced())
                         segments(channel)
                         if channel.overload {
-                            Label("OVER", systemImage: "exclamationmark.triangle.fill")
-                                .font(.caption2.bold()).foregroundStyle(faceOverload)
-                                .frame(width: 52)
+                            // The German and Spanish words are too long; the sign alone does not push the meter around.
+                            ViewThatFits(in: .horizontal) {
+                                Label("OVER", systemImage: "exclamationmark.triangle.fill").fixedSize()
+                                Image(systemName: "exclamationmark.triangle.fill").help("OVER")
+                            }
+                            .font(.caption2.bold()).foregroundStyle(faceOverload)
+                            .frame(width: 52, alignment: .trailing)
                         } else {
                             Text(shownNumber("%5.1f", channel.held)).monospacedDigit()
                                 .frame(width: 52, alignment: .trailing)

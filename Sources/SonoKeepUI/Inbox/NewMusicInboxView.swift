@@ -1495,6 +1495,7 @@ public struct NewMusicInboxView: View {
                     Text("Integrity")
                         .frame(width: 136, alignment: .leading)
                     Text("Time")
+                        .fixedSize()
                         .frame(width: 48, alignment: .trailing)
                     Text("")
                         .frame(width: 28)

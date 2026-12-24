@@ -557,7 +557,7 @@ public struct ImportExportView: View {
                         Text("Track").frame(maxWidth: .infinity, alignment: .leading)
                         Text("Local").frame(width: 52, alignment: .trailing)
                         Text("Last.fm").frame(width: 56, alignment: .trailing)
-                        Text("Merged").frame(width: 56, alignment: .trailing)
+                        Text("Merged").fixedSize().frame(width: 56, alignment: .trailing)
                     }
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -809,7 +809,7 @@ public struct ImportExportView: View {
                             HStack(spacing: 8) {
                                 Text("Imported Track").frame(maxWidth: .infinity, alignment: .leading)
                                 Text("Local Match").frame(maxWidth: .infinity, alignment: .leading)
-                                Text("Status").frame(width: 56, alignment: .trailing)
+                                Text("Status").fixedSize().frame(width: 56, alignment: .trailing)
                             }
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
