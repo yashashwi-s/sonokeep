@@ -10,6 +10,19 @@ enum PlainText {
         }
     }
 
+    /// The same for bytes as SQLite holds them and a needle from `lowercasedBytes`.
+    static func contains(_ text: UnsafeBufferPointer<UInt8>, lowercased needle: [UInt8]) -> Bool? {
+        guard isPlain(text) else { return nil }
+        return needle.withUnsafeBufferPointer { contains(text, $0) }
+    }
+
+    /// Nil when the text is empty or has other than ordinary signs.
+    static func lowercasedBytes(_ text: String) -> [UInt8]? {
+        let bytes = Array(text.utf8)
+        guard !bytes.isEmpty, bytes.withUnsafeBufferPointer(isPlain) else { return nil }
+        return bytes.map(lower)
+    }
+
     /// Same answer as `text.compare(other, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame`.
     static func equals(_ text: String, _ other: String) -> Bool? {
         withPlainBytes(text) { text in
@@ -50,10 +63,14 @@ enum PlainText {
 
     private static func withPlainBytes<T>(_ text: String, _ body: (UnsafeBufferPointer<UInt8>) -> T?) -> T? {
         text.utf8.withContiguousStorageIfAvailable { bytes -> T? in
-            var isPlain = true
-            for byte in bytes { isPlain = isPlain && byte >= 0x20 && byte < 0x7F }
-            return isPlain ? body(bytes) : nil
+            isPlain(bytes) ? body(bytes) : nil
         } ?? nil
+    }
+
+    private static func isPlain(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        var isPlain = true
+        for byte in bytes { isPlain = isPlain && byte >= 0x20 && byte < 0x7F }
+        return isPlain
     }
 
     @inline(__always)
