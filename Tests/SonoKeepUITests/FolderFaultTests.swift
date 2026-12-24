@@ -128,4 +128,34 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertEqual(readings.first, true)
         XCTAssertFalse(state.isReadingMusicFolders)
     }
+
+    // MARK: - R-59
+
+    func testNoWindowKeepsTheFiltersOfTheLibraryBefore() async throws {
+        let (app, music) = try folders(songs: 0)
+        let state = await start(app)
+        let second = state.makeSecondaryBrowserState()
+        for window in [state, second] {
+            window.searchQuery = "left over"
+            window.columnBrowserSelections = [.genre: ["Jazz"]]
+            window.extraFacetSelections = ["year": ["1999"]]
+            window.openNewTab()
+            window.searchQuery = "another"
+        }
+        let other = LibraryCatalogEntry(name: "Other", directoryPath: music.path)
+        let outcome = await state.switchLibrary(to: other, stopActivePlayback: true, discardUnsavedEdits: true)
+        XCTAssertTrue(outcome.succeeded, outcome.errorMessage ?? "")
+        let opened = state.database
+        addTeardownBlock { opened.closeSynchronously() }
+        for (name, window) in [("first", state), ("second", second)] {
+            XCTAssertEqual(window.searchQuery, "", name)
+            XCTAssertTrue(window.columnBrowserSelections.isEmpty, name)
+            XCTAssertTrue(window.extraFacetSelections.isEmpty, name)
+            for tab in window.tabs {
+                XCTAssertEqual(tab.searchQuery, "", name)
+                XCTAssertTrue(tab.columnBrowserSelections.isEmpty, name)
+                XCTAssertTrue(tab.extraFacetSelections.isEmpty, name)
+            }
+        }
+    }
 }

@@ -1264,18 +1264,12 @@ extension AppState {
 
             // Reset ephemeral view & selection state cleanly
             self.currentTrack = nil
-            self.selectedTrackIDs = []
-            self.resolvedSelectedTracks = []
-            self.resolvedTrackCache = [:]
             self.queueTrackIDs = []
             self.queueCurrentIndex = nil
             self.queueTracksByID = [:]
             self.queueManager.clear()
             self.displayedTracks = []
-            self.searchQuery = ""
-            self.focusFilter = FocusFilterState()
-            self.metadataPivotFilters = []
-            self.columnBrowserSelections = [:]
+            self.forgetSelectionAndFilters()
 
             // Populate staged catalog state (M2: preserve DB-backed skipped automation IDs even in virtualized mode!)
             self.preferences = destPrefs

@@ -2841,7 +2841,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.albumNotesStore = primary.albumNotesStore
                 self.safeTagWriter = primary.safeTagWriter
                 self.isUsingInMemoryDatabase = primary.isUsingInMemoryDatabase
-                self.selectedTrackIDs = []
+                self.forgetSelectionAndFilters()
                 self.hasUnsavedInspectorChanges = false
                 self.hasUnsavedWorkbenchDrafts = false
                 self.discardPendingDeferredEditPrompts()
@@ -2850,6 +2850,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.recomputeDisplayedTracks()
             }
             .store(in: &cancellables)
+    }
+
+    /// What is selected, searched and filtered in this window, in every tab, belongs to the library that was open.
+    func forgetSelectionAndFilters() {
+        selectedTrackIDs = []
+        resolvedSelectedTracks = []
+        resolvedTrackCache = [:]
+        searchQuery = ""
+        focusFilter = FocusFilterState()
+        metadataPivotFilters = []
+        columnBrowserSelections = [:]
+        extraFacetSelections = [:]
+        var cleared = tabs
+        for index in cleared.indices {
+            cleared[index].searchQuery = ""
+            cleared[index].focusFilter = FocusFilterState()
+            cleared[index].metadataPivotFilters = []
+            cleared[index].columnBrowserSelections = [:]
+            cleared[index].extraFacetSelections = [:]
+        }
+        if cleared != tabs { tabs = cleared }
     }
 
     // MARK: - Bootstrap
