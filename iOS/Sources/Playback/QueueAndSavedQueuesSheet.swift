@@ -138,6 +138,15 @@ public struct QueueAndSavedQueuesSheet: View {
                 }
                 upNextList
             } else {
+                // The other tab says this above its songs. The menu works here too, so the answer has to show here.
+                if let savedPlaylistConfirmation {
+                    Text(savedPlaylistConfirmation)
+                        .font(.footnote)
+                        .foregroundStyle(palette.accentColor)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 6)
+                }
                 savedQueuesList
             }
         }
@@ -487,9 +496,11 @@ public struct QueueAndSavedQueuesSheet: View {
                             upNextRow(index: currentIdx, track: tracks[currentIdx])
                                 .id("current-queue-row")
                                 .swipeActions {
-                                    Button("Remove", role: .destructive) {
+                                    // Not destructive: this row stays and shows the next song.
+                                    Button("Remove") {
                                         controller.removeQueueItem(at: IndexSet(integer: currentIdx))
                                     }
+                                    .tint(.red)
                                 }
                         } header: {
                             VStack(alignment: .leading, spacing: 2) {
