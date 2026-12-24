@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:54:10Z",
- "now": "All six languages are read once, German twice. The second readers of French and Japanese are at work.",
+ "updated": "2026-12-24T14:56:10Z",
+ "now": "All six languages are read once, German and French twice. The second readers of Japanese and Spanish are at work.",
  "limits": {
-  "at": "2026-12-24T14:54:10Z",
-  "window": 85,
+  "at": "2026-12-24T14:56:10Z",
+  "window": 86,
   "reset": "2026-12-24T18:50:00Z",
   "week": 25
  },
@@ -14,8 +14,8 @@
    "title": "German reads as if written in German",
    "type": "polish",
    "status": "done",
-   "note": "100 % of the about 9,870 texts are read, 893 corrected. A second reader went through the new texts. Before and after: „Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round); „Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“; „Verbinden…“ → „Verbindung wird hergestellt …“; „Rip-Log“ → „Rip-Protokoll“; „Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“.",
-   "updated": "2026-12-24T14:54:10Z",
+   "note": "100 % of the about 9,870 texts are read, 893 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: „Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round); „Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“; „Verbinden…“ → „Verbindung wird hergestellt …“; „Rip-Log“ → „Rip-Protokoll“; „Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“.",
+   "updated": "2026-12-24T14:56:10Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -25,8 +25,8 @@
    "title": "Spanish reads as if written in Spanish",
    "type": "polish",
    "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 2154 corrected.",
-   "updated": "2026-12-24T14:33:18Z",
+   "note": "100 % of the about 9,870 texts are read, 2154 corrected. Not in the app yet: the corrections lie ready as a list.",
+   "updated": "2026-12-24T14:56:10Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -35,9 +35,9 @@
    "id": "LANG-3",
    "title": "French reads as if written in French",
    "type": "polish",
-   "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 729 corrected. Before and after: « Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book); « Graine actuelle » → « Morceau de départ actuel »; « Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault); « Rip » → « Extraction »; « Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture ».",
-   "updated": "2026-12-24T14:14:22Z",
+   "status": "done",
+   "note": "100 % of the about 9,870 texts are read, 736 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: « Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book); « Graine actuelle » → « Morceau de départ actuel »; « Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault); « Rip » → « Extraction »; « Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture ».",
+   "updated": "2026-12-24T14:56:10Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -47,8 +47,8 @@
    "title": "Japanese reads as if written in Japanese",
    "type": "polish",
    "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 1323 corrected.",
-   "updated": "2026-12-24T14:30:29Z",
+   "note": "100 % of the about 9,870 texts are read, 1323 corrected. Not in the app yet: the corrections lie ready as a list.",
+   "updated": "2026-12-24T14:56:10Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -58,8 +58,8 @@
    "title": "Korean reads as if written in Korean",
    "type": "polish",
    "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 3433 corrected.",
-   "updated": "2026-12-24T14:54:10Z",
+   "note": "100 % of the about 9,870 texts are read, 3433 corrected. Not in the app yet: the corrections lie ready as a list.",
+   "updated": "2026-12-24T14:56:10Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -69,8 +69,8 @@
    "title": "Chinese reads as if written in Chinese",
    "type": "polish",
    "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 2150 corrected.",
-   "updated": "2026-12-24T14:51:05Z",
+   "note": "100 % of the about 9,870 texts are read, 2150 corrected. Not in the app yet: the corrections lie ready as a list.",
+   "updated": "2026-12-24T14:56:10Z",
    "commits": [],
    "media": [],
    "comments": []

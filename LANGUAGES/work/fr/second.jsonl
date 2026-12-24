@@ -1,0 +1,10 @@
+{"id": "43f3d9d0", "form": "", "verdict": "better", "new": "Papier chiffon chaud, typographie suisse et une touche de vermillon", "why": "ink 'à la suisse' is meaningless; grotesque means the typeface"}
+{"id": "09497ac9", "form": "", "verdict": "better", "new": "Aller à une vue, une disposition, une liste, un morceau, une commande…", "why": "one article for four nouns, then another: ungrammatical"}
+{"id": "eb129783", "form": "", "verdict": "better", "new": "Contrôler les pochettes, les tags manquants et les extractions", "why": "one does not check a verification"}
+{"id": "1613e142", "form": "", "verdict": "better", "new": "Synchroniser les paroles en rythme et enregistrer un fichier .lrc pour le morceau en cours", "why": "chanson is barred by word list; says what is synced"}
+{"id": "034b569e", "form": "", "verdict": "better", "new": "Ajout de dossiers, protection des fichiers et importation XML", "why": "verb and nouns mixed in one list"}
+{"id": "8275ad01", "form": "", "verdict": "better", "new": "S’y ajoutent les filtres actifs.", "why": "'Plus les' alone reads as 'no more' or broken"}
+{"id": "b55e1fdb", "form": "", "verdict": "better", "new": "Cela supprimera l’image « %@ » de %lld pistes sélectionnées.", "why": "inserted name has no article: 'supprimera recto de la pochette'"}
+{"id": "3bae4082", "form": "", "verdict": "better", "new": "Effacer les morceaux à venir", "why": "same command is Effacer in menu, button and dialog"}
+{"id": "abc7ed73", "form": "", "verdict": "better", "new": "Verso de pochette", "why": "word list name, as on the Mac"}
+{"id": "9825be7f", "form": "", "verdict": "better", "new": "Choisissez d’abord un serveur, puis connectez-vous quand vous voulez parcourir son catalogue.", "why": "'sélectionnez localement' is literal and unclear"}

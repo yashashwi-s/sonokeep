@@ -36644,7 +36644,7 @@
   "language": "fr",
   "form": "",
   "old": "Papier chiffon chaud, encre grotesque et une touche vermillon",
-  "new": "Papier chiffon chaud, encre à la suisse et une touche vermillon",
+  "new": "Papier chiffon chaud, typographie suisse et une touche de vermillon",
   "why": "Grotesque reads as ridiculous in French"
  },
  {
@@ -36653,7 +36653,7 @@
   "language": "fr",
   "form": "",
   "old": "Papier chiffon chaud, encre grotesque et une touche vermillon",
-  "new": "Papier chiffon chaud, encre à la suisse et une touche vermillon",
+  "new": "Papier chiffon chaud, typographie suisse et une touche de vermillon",
   "why": "Grotesque reads as ridiculous in French"
  },
  {
@@ -38282,7 +38282,7 @@
   "language": "fr",
   "form": "",
   "old": "Aller à une vue, disposition, liste, piste ou commande…",
-  "new": "Aller à une vue, disposition, liste, commande, un morceau…",
+  "new": "Aller à une vue, une disposition, une liste, un morceau, une commande…",
   "why": "Songs you choose are morceaux"
  },
  {
@@ -38318,7 +38318,7 @@
   "language": "fr",
   "form": "",
   "old": "Vérifier pochettes, tags manquants et vérification d’extraction",
-  "new": "Contrôler les pochettes, les tags manquants et la vérification d’extraction",
+  "new": "Contrôler les pochettes, les tags manquants et les extractions",
   "why": "Vérifier … vérification was doubled"
  },
  {
@@ -38408,7 +38408,7 @@
   "language": "fr",
   "form": "",
   "old": "Synchroniser les repères en touchant et enregistrer un fichier .lrc pour la piste en cours",
-  "new": "Caler les repères au rythme de la chanson et enregistrer un fichier .lrc pour le morceau en cours",
+  "new": "Synchroniser les paroles en rythme et enregistrer un fichier .lrc pour le morceau en cours",
   "why": "En touchant made no sense on Mac"
  },
  {
@@ -38516,7 +38516,7 @@
   "language": "fr",
   "form": "",
   "old": "Ajouter des dossiers, règle de protection des fichiers et import XML",
-  "new": "Ajouter des dossiers, règle de protection des fichiers et importation XML",
+  "new": "Ajout de dossiers, protection des fichiers et importation XML",
   "why": "Importation is the noun"
  },
  {
@@ -38543,7 +38543,7 @@
   "language": "fr",
   "form": "",
   "old": "Plus les filtres de focus actifs.",
-  "new": "Plus les filtres actifs.",
+  "new": "S’y ajoutent les filtres actifs.",
   "why": "Filtres de focus means nothing"
  },
  {
@@ -39308,7 +39308,7 @@
   "language": "fr",
   "form": "",
   "old": "Cela supprimera %@ de %lld morceaux sélectionnés.",
-  "new": "Cela supprimera %@ de %lld pistes sélectionnées.",
+  "new": "Cela supprimera l’image « %@ » de %lld pistes sélectionnées.",
   "why": "Same word as the other counts"
  },
  {
@@ -39965,8 +39965,8 @@
   "language": "fr",
   "form": "",
   "old": "Placez au moins deux pistes dans la file pour voir les transitions harmoniques et ordonner par flux.",
-  "new": "Placez au moins deux morceaux dans la file pour voir les transitions harmoniques et ordonner par flux.",
-  "why": "Songs one queues are morceaux"
+  "new": "Placez au moins deux morceaux dans la file pour voir les transitions harmoniques et ordonner par enchaînement.",
+  "why": "flux is the radio stream, songs follow each other"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -40487,8 +40487,8 @@
   "language": "fr",
   "form": "",
   "old": "File d’attente organisée selon le flux",
-  "new": "File d’attente ordonnée par flux",
-  "why": "Same words as the button"
+  "new": "File d’attente ordonnée par enchaînement",
+  "why": "flux is the radio stream, songs follow each other"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -40523,16 +40523,7 @@
   "language": "fr",
   "form": "",
   "old": "Vider les titres à venir",
-  "new": "Retirer les morceaux à venir",
-  "why": "One name; songs are not erased"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Clear Upcoming",
-  "language": "fr",
-  "form": "",
-  "old": "Effacer les morceaux à venir",
-  "new": "Retirer les morceaux à venir",
+  "new": "Effacer les morceaux à venir",
   "why": "One name; songs are not erased"
  },
  {
@@ -41558,7 +41549,7 @@
   "language": "fr",
   "form": "",
   "old": "Sélectionnez un serveur localement. Connectez-vous lorsque vous êtes prêt à parcourir son catalogue.",
-  "new": "Sélectionnez un serveur localement. Connectez-vous quand vous voulez parcourir son catalogue.",
+  "new": "Choisissez d’abord un serveur, puis connectez-vous quand vous voulez parcourir son catalogue.",
   "why": "Prêt would only fit men"
  },
  {
@@ -41684,7 +41675,7 @@
   "language": "fr",
   "form": "",
   "old": "Dos de la pochette",
-  "new": "Verso de la pochette",
+  "new": "Verso de pochette",
   "why": "Counterpart of Recto on the same button"
  },
  {
@@ -41954,8 +41945,8 @@
   "language": "fr",
   "form": "",
   "old": "Organiser par flux",
-  "new": "Ordonner par flux",
-  "why": "Same verb as on the Mac"
+  "new": "Ordonner par enchaînement",
+  "why": "flux is the radio stream, songs follow each other"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -41963,8 +41954,8 @@
   "language": "fr",
   "form": "",
   "old": "Organiser selon le flux (%@)",
-  "new": "Ordonner par flux (%@)",
-  "why": "Same verb as on the Mac"
+  "new": "Ordonner par enchaînement (%@)",
+  "why": "flux is the radio stream, songs follow each other"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -43450,6 +43441,78 @@
   "old": "Votre rétrospective de l’année se débloque après 10 heures d’écoute.",
   "new": "Votre rétrospective annuelle se débloque après 10 heures d’écoute.",
   "why": "One name for Year in Review"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "HARMONIC FLOW",
+  "language": "fr",
+  "form": "",
+  "old": "FLUX HARMONIQUE",
+  "new": "ENCHAÎNEMENT HARMONIQUE",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Harmonic flow energy contour",
+  "language": "fr",
+  "form": "",
+  "old": "Courbe d’énergie du flux harmonique",
+  "new": "Courbe d’énergie de l’enchaînement harmonique",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Arrange Queue by Flow",
+  "language": "fr",
+  "form": "",
+  "old": "Ordonner la file par flux",
+  "new": "Ordonner la file par enchaînement",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Flow Shape",
+  "language": "fr",
+  "form": "",
+  "old": "Profil du flux",
+  "new": "Profil d’enchaînement",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library flow",
+  "language": "fr",
+  "form": "",
+  "old": "Flux de la bibliothèque",
+  "new": "Traversée de la bibliothèque",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Timbre flow",
+  "language": "fr",
+  "form": "",
+  "old": "Flux de timbres",
+  "new": "Enchaînement des timbres",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Timbre flow",
+  "language": "fr",
+  "form": "",
+  "old": "Flux de timbres",
+  "new": "Enchaînement des timbres",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This will remove %@ from \"%@\".",
+  "language": "fr",
+  "form": "",
+  "old": "Cela supprimera %1$@ de « %2$@ ».",
+  "new": "Cela supprimera l’image « %1$@ » de « %2$@ ».",
+  "why": "the inserted name has no article"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -47814,15 +47877,6 @@
   "form": "",
   "old": "Supprimer %@ ?",
   "new": "Supprimer %@ ?",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "This will remove %@ from \"%@\".",
-  "language": "fr",
-  "form": "",
-  "old": "Cela supprimera %1$@ de « %2$@ ».",
-  "new": "Cela supprimera %1$@ de « %2$@ ».",
   "why": "typography only"
  },
  {

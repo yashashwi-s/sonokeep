@@ -7,6 +7,7 @@ How sure is each entry:
 
 | English | French | Source or reason | Not |
 |---|---|---|---|
+| flow (order of songs) | enchaînement | own; flux is only the radio or data stream | flux |
 | library | bibliothèque | Apple | médiathèque |
 | track | piste | Mine. Tracks of an album, a list or a file: counts, numbers, tags, sound, CUE ("1 piste sur 5"), also "morceaux" next to such a count is to become "pistes" | |
 | song | morceau | Apple. The one thing you play, choose or love, also where the English says track: "morceau en cours", "morceau suivant", "Aimer le morceau", "Tous les morceaux" (view). Both words are right; do not swap a good one | chanson (except Siri variants), titre |
