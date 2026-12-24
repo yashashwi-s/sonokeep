@@ -333,6 +333,39 @@ final class PortableFolderSyncEngineTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: oldPlaylist.path), "Removed playlist must be pruned.")
     }
 
+    /// Stopped after the first of three playlists: the other two are still wanted and stay on the drive.
+    func testStoppingWhilePlaylistsAreWrittenKeepsTheOthers() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepStop-\(UUID().uuidString)", isDirectory: true)
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("song.flac")
+        try Data(repeating: 7, count: 2_000).write(to: file)
+        let song = Track(filePath: file.path, fileSize: 2_000, format: .flac, sampleRate: 44_100, bitDepth: 16, isLossless: true,
+                         title: "Song", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1)
+        var profile = PortableSyncProfile.defaultProfile(for: .rockboxIPod, destinationURL: drive)
+        profile.transcodeRule = .keepOriginal
+        let engine = PortableFolderSyncEngine()
+        let lists = ["A", "B", "C"].map { PortablePlaylistExportSpec(name: $0, trackIDs: [song.id]) }
+        func sync(stopAfterFirstList: Bool) async throws {
+            let plan = engine.planSync(profile: profile, tracks: [song], playlists: lists, destinationURL: drive)
+            let task = Task {
+                try await engine.executeSync(plan: plan, profile: profile, destinationURL: drive) { _, _, text in
+                    if stopAfterFirstList, text.hasSuffix(": A") { withUnsafeCurrentTask { $0?.cancel() } }
+                }
+            }
+            _ = try? await task.value
+        }
+        func onDrive() -> [String] { ["A", "B", "C"].filter { FileManager.default.fileExists(atPath: drive.appendingPathComponent("Playlists/\($0).m3u8").path) } }
+
+        try await sync(stopAfterFirstList: false)
+        XCTAssertEqual(onDrive(), ["A", "B", "C"])
+        try await sync(stopAfterFirstList: true)
+        XCTAssertEqual(onDrive(), ["A", "B", "C"])
+        // They are still known as the app's own, so the next sync writes no "B (2)".
+        XCTAssertEqual(engine.readManifest(at: drive)?.playlistPaths.sorted(), ["Playlists/A.m3u8", "Playlists/B.m3u8", "Playlists/C.m3u8"])
+    }
+
     func testP1_22_FAT32SanitizerEscapesDOSReservedControlCharsAndLeadingDots() {
         XCTAssertNotEqual(PortableFolderSyncEngine.sanitizePathComponent("CON", fat32Safe: true).uppercased(), "CON")
         XCTAssertNotEqual(PortableFolderSyncEngine.sanitizePathComponent("nul", fat32Safe: true).uppercased(), "NUL")

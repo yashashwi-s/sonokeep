@@ -407,7 +407,7 @@ extension LibraryDatabase {
                 notes = excluded.notes,
                 rating = excluded.rating,
                 collection_folder = excluded.collection_folder,
-                updated_at = excluded.updated_at;
+                updated_at = \(Self.laterEditTimeSQL("physical_editions.updated_at", "excluded.updated_at"));
             """)
             defer { sqlite3_finalize(stmt) }
             for e in editions {
@@ -436,7 +436,10 @@ extension LibraryDatabase {
                 Self.bindOptionalInt(stmt, 21, e.rating)
                 Self.bindOptionalText(stmt, 22, e.collectionFolder)
                 sqlite3_bind_double(stmt, 23, e.createdAt.timeIntervalSince1970)
-                sqlite3_bind_double(stmt, 24, e.updatedAt.timeIntervalSince1970)
+                let updatedAt = try editTime(
+                    afterDeletionOf: e.id.uuidString, entityKind: SidecarMergeEngine.EntityKind.physicalEdition, date: e.updatedAt
+                )
+                sqlite3_bind_double(stmt, 24, updatedAt.timeIntervalSince1970)
                 guard sqlite3_step(stmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
                 }
@@ -465,17 +468,17 @@ extension LibraryDatabase {
     }
 
     /// Deletes an edition; its links cascade.
-    public func deletePhysicalEdition(id: UUID) throws {
+    public func deletePhysicalEdition(id: UUID, now: Date = Date()) throws {
         let handle = try requireHandle()
         try withTransaction {
-            for sql in ["DELETE FROM physical_edition_links WHERE edition_id = ?;", "DELETE FROM physical_editions WHERE id = ?;"] {
-                let stmt = try prepare(sql)
-                defer { sqlite3_finalize(stmt) }
-                Self.bindText(stmt, 1, id.uuidString)
-                guard sqlite3_step(stmt) == SQLITE_DONE else {
-                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
-                }
+            let stmt = try prepare("DELETE FROM physical_edition_links WHERE edition_id = ?;")
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, id.uuidString)
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
             }
+            try deleteForSync(from: "physical_editions", id: id.uuidString, kind: SidecarMergeEngine.EntityKind.physicalEdition,
+                              columns: "updated_at, NULL, album_key", now: now)
         }
     }
 

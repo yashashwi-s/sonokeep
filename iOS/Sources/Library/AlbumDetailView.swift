@@ -1123,18 +1123,22 @@ private struct MobileAlbumNoteEditorSheet: View {
     private func saveNote(note: String, acquired: String, failureTitle: String) {
         change.perform(failureTitle) {
             let albumKey = LocalAlbumNotesStore.albumKey(for: album)
+            let previousDate = await notesStore.note(forKey: albumKey)?.updatedAt
             let updated = try await notesStore.save(
                 albumKey: albumKey,
                 albumTitle: album.title,
                 albumArtist: album.albumArtist,
                 note: note,
-                acquiredNote: acquired
+                acquiredNote: acquired,
+                updatedAt: (try? await database.editTime(
+                    afterDeletionOf: albumKey, entityKind: SidecarMergeEngine.EntityKind.albumNote
+                )) ?? Date()
             )
             if updated == nil {
                 try? await database.upsertSidecarTombstone(SidecarTombstone(
                     entityKind: SidecarMergeEngine.EntityKind.albumNote,
                     entityID: albumKey,
-                    deletedAt: Date(),
+                    deletedAt: SyncMergeEngine.nextMonotonicTimestamp(after: previousDate),
                     albumKey: albumKey
                 ))
             } else {

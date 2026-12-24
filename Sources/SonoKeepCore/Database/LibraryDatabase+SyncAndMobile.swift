@@ -366,7 +366,7 @@ extension LibraryDatabase {
             track_ids_json = excluded.track_ids_json,
             current_index = excluded.current_index,
             current_position_seconds = excluded.current_position_seconds,
-            updated_at = excluded.updated_at;
+            updated_at = \(Self.laterEditTimeSQL("saved_queues.updated_at", "excluded.updated_at"));
         """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, queue.id.uuidString)
@@ -427,14 +427,9 @@ extension LibraryDatabase {
         return Self.readSavedQueue(from: stmt)
     }
 
-    public func deleteSavedQueue(id: UUID) throws {
-        let handle = try requireHandle()
-        let stmt = try prepare("DELETE FROM saved_queues WHERE id = ?;")
-        defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, id.uuidString)
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
-        }
+    public func deleteSavedQueue(id: UUID, now: Date = Date()) throws {
+        try deleteForSync(from: "saved_queues", id: id.uuidString, kind: SidecarMergeEngine.EntityKind.savedQueue,
+                          columns: "updated_at, NULL, NULL", now: now)
     }
 
     private static func readSavedQueue(from stmt: OpaquePointer) -> SavedQueue {

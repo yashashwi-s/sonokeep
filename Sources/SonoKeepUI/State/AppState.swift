@@ -4074,72 +4074,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     private nonisolated static func staticSortTracks(_ tracks: [Track], by spec: TrackSortSpec, virtualTags: [VirtualTagDefinition]) -> [Track] {
-        let asc = spec.ascending
-        let vEngine = VirtualTagEngine.shared
-        return tracks.sorted { a, b in
-            let cmp: ComparisonResult
-            if spec.field.hasPrefix("virtual:") {
-                let key = String(spec.field.dropFirst("virtual:".count))
-                let def = virtualTags.first(where: { $0.key == key })
-                let va = def.map { vEngine.evaluate(definition: $0, for: a) } ?? ""
-                let vb = def.map { vEngine.evaluate(definition: $0, for: b) } ?? ""
-                cmp = va.localizedStandardCompare(vb)
-            } else {
-                switch spec.field {
-                case "trackNumber":
-                    let da = a.discNumber ?? 1, db = b.discNumber ?? 1
-                    if da != db { cmp = da < db ? .orderedAscending : .orderedDescending }
-                    else { cmp = (a.trackNumber ?? 0) < (b.trackNumber ?? 0) ? .orderedAscending : ((a.trackNumber ?? 0) > (b.trackNumber ?? 0) ? .orderedDescending : .orderedSame) }
-                case "title": cmp = (a.sortTitle ?? a.displayTitle).localizedStandardCompare(b.sortTitle ?? b.displayTitle)
-                case "artist": cmp = (a.sortArtist ?? a.artistDisplay).localizedStandardCompare(b.sortArtist ?? b.artistDisplay)
-                case "albumArtist": cmp = (a.sortAlbumArtist ?? a.albumArtistDisplay).localizedStandardCompare(b.sortAlbumArtist ?? b.albumArtistDisplay)
-                case "genre": cmp = a.genreDisplay.localizedStandardCompare(b.genreDisplay)
-                case "composer": cmp = (a.sortComposer ?? a.composerDisplay).localizedStandardCompare(b.sortComposer ?? b.composerDisplay)
-                case "work": cmp = (a.work ?? "").localizedStandardCompare(b.work ?? "")
-                case "movement": cmp = (a.movement ?? "").localizedStandardCompare(b.movement ?? "")
-                case "conductor": cmp = a.conductorDisplay.localizedStandardCompare(b.conductorDisplay)
-                case "year": cmp = compareOptional(a.year, b.year)
-                case "duration": cmp = a.effectiveDurationSeconds < b.effectiveDurationSeconds ? .orderedAscending : (a.effectiveDurationSeconds > b.effectiveDurationSeconds ? .orderedDescending : .orderedSame)
-                case "rating": cmp = a.rating < b.rating ? .orderedAscending : (a.rating > b.rating ? .orderedDescending : .orderedSame)
-                case "playCount": cmp = a.playCount < b.playCount ? .orderedAscending : (a.playCount > b.playCount ? .orderedDescending : .orderedSame)
-                case "bitrate": cmp = a.bitrateKbps < b.bitrateKbps ? .orderedAscending : (a.bitrateKbps > b.bitrateKbps ? .orderedDescending : .orderedSame)
-                case "sampleRate": cmp = a.sampleRate < b.sampleRate ? .orderedAscending : (a.sampleRate > b.sampleRate ? .orderedDescending : .orderedSame)
-                case "dynamicRange": cmp = compareOptional(a.dynamicRangeDR, b.dynamicRangeDR)
-                case "replayGain": cmp = compareOptional(a.replayGainTrackDb, b.replayGainTrackDb)
-                case "integrity":
-                    let ra = SpectralVerdict.resolved(from: a.spectralVerdict).severityRank
-                    let rb = SpectralVerdict.resolved(from: b.spectralVerdict).severityRank
-                    cmp = ra < rb ? .orderedAscending : (ra > rb ? .orderedDescending : .orderedSame)
-                case "format": cmp = a.format.displayName.localizedStandardCompare(b.format.displayName)
-                case "dateAdded": cmp = a.dateAdded < b.dateAdded ? .orderedAscending : (a.dateAdded > b.dateAdded ? .orderedDescending : .orderedSame)
-                default: // album
-                    let albCmp = (a.sortAlbum ?? a.album).localizedStandardCompare(b.sortAlbum ?? b.album)
-                    if albCmp != .orderedSame {
-                        cmp = albCmp
-                    } else if (a.discNumber ?? 1) != (b.discNumber ?? 1) {
-                        cmp = (a.discNumber ?? 1) < (b.discNumber ?? 1) ? .orderedAscending : .orderedDescending
-                    } else {
-                        cmp = (a.trackNumber ?? 0) < (b.trackNumber ?? 0) ? .orderedAscending : ((a.trackNumber ?? 0) > (b.trackNumber ?? 0) ? .orderedDescending : .orderedSame)
-                    }
-                }
-            }
-            if cmp == .orderedSame {
-                return a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
-            }
-            return asc ? (cmp == .orderedAscending) : (cmp == .orderedDescending)
-        }
-    }
-
-    private nonisolated static func compareOptional<T: Comparable>(_ a: T?, _ b: T?) -> ComparisonResult {
-        switch (a, b) {
-        case (nil, nil): return .orderedSame
-        case (nil, _): return .orderedDescending
-        case (_, nil): return .orderedAscending
-        case (let x?, let y?):
-            if x < y { return .orderedAscending }
-            if x > y { return .orderedDescending }
-            return .orderedSame
-        }
+        TrackListSorter.sorted(tracks, by: spec.field, ascending: spec.ascending, virtualTags: virtualTags)
     }
 
     // MARK: - Selection & Memoized Projections
@@ -5717,6 +5652,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         await setTracksRatingInternal(trackIDs: trackIDs, rating: rating, undoManager: initiatingUndo)
     }
 
+    /// Shown already, but not in the database yet. A scan that puts its songs on screen meanwhile must not show the old value.
+    private var ratingsBeingSaved: [UUID: Int] = [:]
+    private var heartsBeingSaved: [UUID: Bool] = [:]
+
     func setTracksRatingInternal(trackIDs: [UUID], rating: Int, undoManager: UndoManager?) async {
         guard !trackIDs.isEmpty else { return }
         // H7: Acquire write token BEFORE the first suspension and hold it across SQLite + cache updates!
@@ -5732,6 +5671,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let resolvedIDs = resolved.map(\.id)
         // Stars change at once; the database can be busy for seconds during a scan.
         let patched = updateTracksInMemory(resolved, refresh: .listeningMarks(saved: false)) { $0.rating = clamped }
+        for id in resolvedIDs { ratingsBeingSaved[id] = clamped }
+        defer { for id in resolvedIDs where ratingsBeingSaved[id] == clamped { ratingsBeingSaved[id] = nil } }
         do {
             try await database.setTracksRating(trackIDs: resolvedIDs, rating: clamped)
         } catch {
@@ -5816,6 +5757,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let resolvedIDs = resolved.map(\.id)
         // Same order as `setTracksRatingInternal`: show the change, save it, take it back if saving fails.
         updateTracksInMemory(resolved, refresh: .listeningMarks(saved: false)) { $0.isLoved = isLoved }
+        for id in resolvedIDs { heartsBeingSaved[id] = isLoved }
+        defer { for id in resolvedIDs where heartsBeingSaved[id] == isLoved { heartsBeingSaved[id] = nil } }
         do {
             try await database.setTracksLoved(trackIDs: resolvedIDs, isLoved: isLoved)
         } catch {
@@ -6863,14 +6806,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     let now = CFAbsoluteTimeGetCurrent()
                     let isFirst = !hasPublishedFirstBatch
                     guard isFirst || force || (now - lastUIPublishTime) >= throttleSeconds else { return }
-                    let uiBatch = pendingUIPublishTracks
+                    var uiBatch = pendingUIPublishTracks
                     pendingUIPublishTracks.removeAll(keepingCapacity: true)
                     hasPublishedFirstBatch = true
                     lastUIPublishTime = now
                     let stats = try? await db.fetchLibraryStats()
+                    // Saved a moment ago: a song may have been rated, played or edited since, and that must stay on screen.
+                    if let stored = try? await db.fetchTracks(ids: uiBatch.map(\.id)), !stored.isEmpty {
+                        uiBatch = stored
+                    }
+                    let shownBatch = uiBatch
                     await MainActor.run { [weak self] in
                         self?.publishIncrementalScanBatch(
-                            uiBatch,
+                            shownBatch,
                             refreshedStats: stats,
                             isFirstPlayableBatch: isFirst
                         )
@@ -6903,12 +6851,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     if !pendingBatch.isEmpty {
                         let batch = pendingBatch
                         pendingBatch.removeAll(keepingCapacity: true)
-                        try await db.upsertScannedTracks(batch)
+                        let saved = try await db.upsertScannedTracks(batch)
                         if spotlightEnabled {
-                            try? await spotlight.indexTracks(batch)
+                            try? await spotlight.indexTracks(saved)
                         }
-                        importedCount += batch.count
-                        pendingUIPublishTracks.append(contentsOf: batch)
+                        importedCount += saved.count
+                        pendingUIPublishTracks.append(contentsOf: saved)
                     }
                     await publishPendingUITracks(force: forceUIPublish)
                 }
@@ -7340,7 +7288,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isFirstPlayableBatch: Bool
     ) {
         guard !batch.isEmpty else { return }
-        applyUpsertedTracks(batch, refreshedStats: refreshedStats)
+        applyUpsertedTracks(batch.map { stored in
+            var track = stored
+            track.rating = ratingsBeingSaved[track.id] ?? track.rating
+            track.isLoved = heartsBeingSaved[track.id] ?? track.isLoved
+            return track
+        }, refreshedStats: refreshedStats)
 
         if isFirstPlayableBatch {
             var closedOnboarding = false
@@ -7978,7 +7931,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
                 guard !toSave.isEmpty, isStillBoundLibrary() else { return }
                 do {
-                    try await db.upsertTracks(toSave)
+                    toSave = try await db.upsertScannedTracks(toSave)
                     try await db.replaceTracks(replacedRows)
                 } catch {
                     return
@@ -8101,7 +8054,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard isStillBoundLibrary() else { return }
             }
             do {
-                try await db.upsertScannedTracks([t])
+                t = try await db.upsertScannedTracks([t]).first ?? t
             } catch {
                 return
             }
@@ -8120,13 +8073,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 defer { endWriteOperation() }
                 let existingTracks = (try? await db.fetchTracks(filePath: url.path)) ?? []
                 guard isStillBoundLibrary(), !existingTracks.isEmpty else { return }
-                let marked = existingTracks.map { tr -> Track in
+                var marked = existingTracks.map { tr -> Track in
                     var copy = tr
                     copy.isOffline = true
                     return copy
                 }
                 do {
-                    try await db.upsertScannedTracks(marked)
+                    marked = try await db.upsertScannedTracks(marked)
                 } catch {
                     return
                 }
@@ -8142,14 +8095,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             defer { endWriteOperation() }
             let existingTracks = (try? await db.fetchTracks(filePath: oldURL.path)) ?? []
             guard isStillBoundLibrary(), !existingTracks.isEmpty else { return }
-            let updated = existingTracks.map { tr -> Track in
+            var updated = existingTracks.map { tr -> Track in
                 var copy = tr
                 copy.filePath = newURL.path
                 copy.isOffline = false
                 return copy
             }
             do {
-                try await db.upsertScannedTracks(updated)
+                updated = try await db.upsertScannedTracks(updated)
             } catch {
                 return
             }

@@ -4063,7 +4063,14 @@ struct InspectorAlbumNotesSection: View {
         defer { isSavingNote = false }
         appState.unsavedAlbumNotes[key] = draft
         do {
-            let updated = try await capturedNotesStore.save(draft)
+            let previousDate = await capturedNotesStore.note(forKey: key)?.updatedAt
+            let updated = try await capturedNotesStore.save(
+                albumKey: key, albumTitle: draft.albumTitle, albumArtist: draft.albumArtist,
+                note: draft.note, acquiredNote: draft.acquiredNote,
+                updatedAt: (try? await capturedDB.editTime(
+                    afterDeletionOf: key, entityKind: SidecarMergeEngine.EntityKind.albumNote, date: draft.updatedAt
+                )) ?? draft.updatedAt
+            )
             guard !Task.isCancelled,
                   !appState.isSwitchingLibrary,
                   appState.activeLibraryGeneration == expectedGen,
@@ -4072,7 +4079,7 @@ struct InspectorAlbumNotesSection: View {
                 try? await capturedDB.upsertSidecarTombstone(SidecarTombstone(
                     entityKind: SidecarMergeEngine.EntityKind.albumNote,
                     entityID: key,
-                    deletedAt: Date(),
+                    deletedAt: SyncMergeEngine.nextMonotonicTimestamp(after: previousDate),
                     albumKey: key
                 ))
             } else {

@@ -768,8 +768,13 @@ public extension SyncPlaylistSnapshot {
     /// tracks get entries, removed tracks become tombstones, and an order key changes only when it has to.
     /// `self` must be the state before the edit: each change is stamped later than what it replaces, so the edit
     /// wins the merge even when the other device's clock runs ahead.
-    func reconciled(with playlist: ManualPlaylist, originDeviceID editorID: String) -> SyncPlaylistSnapshot {
-        guard liveTrackIDs != playlist.trackIDs
+    /// `absentTrackIDs` are songs that are not on this device: deleting a song from the device also takes it out of the
+    /// playlists stored there, which is no edit of the playlist, so their entries stay.
+    func reconciled(
+        with playlist: ManualPlaylist, originDeviceID editorID: String, absentTrackIDs: Set<UUID> = []
+    ) -> SyncPlaylistSnapshot {
+        let absent = absentTrackIDs.subtracting(playlist.trackIDs)
+        guard liveTrackIDs.filter({ !absent.contains($0) }) != playlist.trackIDs
                 || name != playlist.name
                 || description != playlist.description else {
             return self
@@ -781,11 +786,11 @@ public extension SyncPlaylistSnapshot {
             return lhs.entryID.uuidString < rhs.entryID.uuidString
         }
         var unmatched: [UUID: [SyncPlaylistEntry]] = [:]
-        for entry in live.reversed() {
+        for entry in live.reversed() where !absent.contains(entry.trackID) {
             unmatched[entry.trackID, default: []].append(entry)
         }
 
-        var next = entries.filter(\.isDeleted)
+        var next = entries.filter { $0.isDeleted || absent.contains($0.trackID) }
         var lastOrderKey = 0.0
         for trackID in playlist.trackIDs {
             if var entry = unmatched[trackID]?.popLast() {
@@ -812,12 +817,15 @@ public extension SyncPlaylistSnapshot {
             next.append(removed)
         }
 
+        // Only a new name or description gets a new time. Otherwise adding a song here undoes a new name given there.
+        let renamed = name != playlist.name || description != playlist.description
         return SyncPlaylistSnapshot(
             playlistID: playlistID,
             name: playlist.name,
             description: playlist.description,
-            metadataUpdatedAt: SyncMergeEngine.nextMonotonicTimestamp(after: metadataUpdatedAt, now: editedAt),
-            originDeviceID: editorID,
+            metadataUpdatedAt: renamed
+                ? SyncMergeEngine.nextMonotonicTimestamp(after: metadataUpdatedAt, now: editedAt) : metadataUpdatedAt,
+            originDeviceID: renamed ? editorID : originDeviceID,
             entries: next
         )
     }

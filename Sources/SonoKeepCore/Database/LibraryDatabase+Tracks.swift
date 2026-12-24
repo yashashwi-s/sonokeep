@@ -132,23 +132,32 @@ extension LibraryDatabase {
     }
 
     /// Saves songs as a scan has read them. Between reading a file and saving it the song may have been played, rated or
-    /// edited; what the library knows that is newer stays.
-    public func upsertScannedTracks(_ tracks: [Track]) throws {
+    /// edited; what the library knows that is newer stays. Returns the songs as they are stored now, for the lists on screen.
+    @discardableResult
+    public func upsertScannedTracks(_ tracks: [Track]) throws -> [Track] {
         try withTransaction {
             let stored = Dictionary(try fetchTracks(ids: tracks.map(\.id)).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             func isNewer(_ date: Date?, than other: Date?) -> Bool {
                 guard let date else { return false }
                 return date > other ?? .distantPast
             }
-            try upsertTracks(tracks.map { scanned in
+            let merged = try tracks.map { scanned -> Track in
                 guard let now = stored[scanned.id] else { return scanned }
                 var track = scanned
-                if isNewer(now.tagsUpdatedAt, than: scanned.tagsUpdatedAt), let edited = try fetchTrack(id: scanned.id) {
-                    track = edited
-                    track.isOffline = scanned.isOffline
-                    track.filePath = scanned.filePath
-                    track.relativePath = scanned.relativePath
-                    track.sourceID = scanned.sourceID
+                let editedFields = now.userEditedFields.union(scanned.userEditedFields)
+                if isNewer(now.tagsUpdatedAt, than: scanned.tagsUpdatedAt) || Self.fileWasWrittenAfterReading(scanned, stored: now) {
+                    if let edited = try fetchTrack(id: scanned.id) {
+                        track = edited
+                        track.isOffline = scanned.isOffline
+                        track.filePath = scanned.filePath
+                        track.relativePath = scanned.relativePath
+                        track.sourceID = scanned.sourceID
+                    }
+                } else if !editedFields.isEmpty, var edited = try fetchTrack(id: scanned.id) {
+                    // An edit that stays in the library changes no date. Fields whose edit was undone count too.
+                    edited.userEditedFields = editedFields
+                    track.copyUserEdits(from: edited)
+                    track.userEditedFields = now.userEditedFields
                 }
                 track.playCount = max(track.playCount, now.playCount)
                 track.skipCount = max(track.skipCount, now.skipCount)
@@ -162,8 +171,20 @@ extension LibraryDatabase {
                     track.lovedUpdatedAt = now.lovedUpdatedAt
                 }
                 return track
-            })
+            }
+            try upsertTracks(merged)
+            return merged
         }
+    }
+
+    /// True when the app has written tags into the file after the scan had read it: the library then holds the newer values.
+    /// An older copy put in place of the file is no such case, because then the file does not match the library.
+    private static func fileWasWrittenAfterReading(_ scanned: Track, stored: Track) -> Bool {
+        guard stored.cueSheetPath == nil, stored.dateModified.timeIntervalSince(scanned.dateModified) > 0.001,
+              stored.filePath == scanned.filePath,
+              let file = try? FileManager.default.attributesOfItem(atPath: scanned.filePath),
+              let size = (file[.size] as? NSNumber)?.int64Value, let date = file[.modificationDate] as? Date else { return false }
+        return size == stored.fileSize && abs(date.timeIntervalSince(stored.dateModified)) < 0.001
     }
 
     /// Batch upserts tracks in a single SQLite transaction using prepared statements,
@@ -1861,12 +1882,12 @@ extension LibraryDatabase {
         return results
     }
 
-    public func setRating(trackID: UUID, rating: Int) throws {
+    public func setRating(trackID: UUID, rating: Int, now: Date = Date()) throws {
         guard let track = try fetchTrack(id: trackID) else {
             throw SonoKeepError.databaseError("Track not found for setRating: \(trackID.uuidString)")
         }
         let clamped = max(0, min(100, rating))
-        let updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: track.ratingUpdatedAt)
+        let updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: track.ratingUpdatedAt, now: now)
         let handle = try requireHandle()
         try withTransaction {
             let upd = try prepare("UPDATE tracks SET rating = ?, rating_updated_at = ? WHERE id = ?;")
@@ -1905,9 +1926,9 @@ extension LibraryDatabase {
         }
     }
 
-    public func setLoved(trackID: UUID, isLoved: Bool) throws {
+    public func setLoved(trackID: UUID, isLoved: Bool, now: Date = Date()) throws {
         let existing = try fetchTrack(id: trackID)
-        let updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: existing?.lovedUpdatedAt)
+        let updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: existing?.lovedUpdatedAt, now: now)
         let handle = try requireHandle()
         try withTransaction {
             let upd = try prepare("UPDATE tracks SET is_loved = ?, loved_updated_at = ? WHERE id = ?;")
@@ -3120,7 +3141,17 @@ extension LibraryDatabase {
             )
         }
 
+        /// Songs of one album lie in one folder. A folder's node is looked up once for each source its songs name.
+        struct Place: Hashable { let folder: String; let sourceID: UUID? }
+        var nodes: [Place: MutableNode] = [:]
+
         for track in tracks {
+            let place = Place(folder: (track.filePath as NSString).deletingLastPathComponent, sourceID: track.sourceID)
+            if let known = nodes[place] {
+                known.directCount += 1
+                if track.isOffline { known.offlineCount += 1 }
+                continue
+            }
             let dirPath = URL(fileURLWithPath: track.filePath).deletingLastPathComponent().standardizedFileURL.path
 
             // Match to source by sourceID or path prefix
@@ -3159,6 +3190,7 @@ extension LibraryDatabase {
                 }
                 current.directCount += 1
                 if track.isOffline { current.offlineCount += 1 }
+                nodes[place] = current
             } else {
                 // Fallback: group by top-level directory component
                 let components = dirPath.split(separator: "/").map(String.init)
@@ -3186,6 +3218,7 @@ extension LibraryDatabase {
                 }
                 current.directCount += 1
                 if track.isOffline { current.offlineCount += 1 }
+                nodes[place] = current
             }
         }
 

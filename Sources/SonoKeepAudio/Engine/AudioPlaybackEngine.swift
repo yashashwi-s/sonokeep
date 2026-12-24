@@ -2940,6 +2940,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         return durationSeconds > 0 ? min(compensated, durationSeconds) : compensated
     }
 
+    /// Where the song goes on when its output is replaced. `currentTimeSeconds` alone is up to a quarter of a second old.
+    private var positionForRestart: Double {
+        let live = liveCurrentTimeSeconds
+        // At a join the device can be in the next song already while the old one is still the current one.
+        return live < currentTimeSeconds - 1 ? currentTimeSeconds : live
+    }
+
     /// Configures live `AudioRenderState` and ring-buffer read position without opening a CoreAudio device,
     /// enabling deterministic unit tests of real live-engine altered-speed bookmark capture and latency compensation.
     public func configureLiveRenderStateForTesting(
@@ -3635,7 +3642,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let wasPaused = (status == .paused)
         let interruptedLoad = (status == .loading) ? loadingRequest : nil
         let savedTrack = currentTrack
-        let savedPos = currentTimeSeconds
+        let savedPos = positionForRestart
         let deviceChanged = (activeOutputDeviceUID != target.uid || activeOutputDevice?.deviceID != target.deviceID)
 
         if deviceChanged {
@@ -5848,7 +5855,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let wasPaused = (status == .paused)
         let interruptedLoad = (status == .loading) ? loadingRequest : nil
         let savedTrack = currentTrack
-        let savedPos = currentTimeSeconds
+        let savedPos = positionForRestart
 
         deviceManager.releaseAllHogModes()
         isExclusiveModeActive = false
@@ -5915,7 +5922,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let wasPlaying = (status == .playing) || interruptedLoad != nil
         let wasPaused = (status == .paused)
         let savedTrack = interruptedLoad?.track ?? currentTrack
-        let savedPos = interruptedLoad.map { pendingLoadSeekSeconds ?? $0.startSeconds } ?? currentTimeSeconds
+        let savedPos = interruptedLoad.map { pendingLoadSeekSeconds ?? $0.startSeconds } ?? positionForRestart
         if interruptedLoad != nil {
             // Invalidate the load still opening the lost device.
             playbackGeneration &+= 1
@@ -5987,7 +5994,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             return
         }
         if status == .playing, let track = currentTrack {
-            let savedPos = currentTimeSeconds
+            let savedPos = positionForRestart
             if !engine.isRunning, pauseOnOutputDeviceDisconnect, pinnedOutputDeviceUID == nil,
                deviceManager.defaultOutputDevice()?.uid != activeOutputDeviceUID {
                 // Unplugged headphones move the default a moment before they vanish from the device list.

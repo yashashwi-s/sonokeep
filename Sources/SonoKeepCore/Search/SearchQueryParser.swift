@@ -247,7 +247,8 @@ public enum SearchTextMatcher: Sendable, Hashable {
         switch self {
         case .contains(let needle):
             if needle.isEmpty { return true }
-            return text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            return PlainText.contains(text, needle)
+                ?? (text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
         case .regex(let spec):
             return spec.matches(text)
         }

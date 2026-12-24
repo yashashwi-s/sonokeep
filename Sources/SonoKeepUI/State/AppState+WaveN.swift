@@ -1855,6 +1855,7 @@ public extension AppState {
         let expectedGen = activeLibraryGeneration
         let expectedWaveNGen = waveNLibraryGeneration
         let expectedDBID = ObjectIdentifier(capturedDB)
+        let deletedNoteDate = await capturedNotesStore.note(forKey: albumKey)?.updatedAt
         try await capturedNotesStore.delete(forKey: albumKey)
         guard !Task.isCancelled,
               !isSwitchingLibrary,
@@ -1866,7 +1867,7 @@ public extension AppState {
         try await capturedDB.upsertSidecarTombstone(SidecarTombstone(
             entityKind: SidecarMergeEngine.EntityKind.albumNote,
             entityID: albumKey,
-            deletedAt: Date(),
+            deletedAt: SyncMergeEngine.nextMonotonicTimestamp(after: deletedNoteDate),
             albumKey: albumKey
         ))
     }

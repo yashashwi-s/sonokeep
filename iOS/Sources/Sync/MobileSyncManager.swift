@@ -1930,7 +1930,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var playlistSnapshots: [SyncPlaylistSnapshot] = []
         for pid in changedManualPlaylistIDs {
             if let playlist = try await database.fetchManualPlaylist(id: pid) {
-                let snapshot = buildUpdatedPlaylistSnapshot(for: playlist)
+                let snapshot = try await buildUpdatedPlaylistSnapshot(for: playlist)
                 persistedState.playlistSnapshots[pid] = snapshot
                 playlistSnapshots.append(snapshot)
             }
@@ -2131,7 +2131,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
 
             if let local = localTracksByID[remoteTrack.id] {
-                let merged = mergeRemoteTrackIntoLocal(local: local, remote: remoteTrack, remoteOrigin: peer.peerID)
+                let merged = SyncMergeEngine.mergePulledTrack(
+                    local: local, localPeerID: localPeerID, remote: remoteTrack, remoteOrigin: peer.peerID
+                )
                 let remoteSHA = (remoteTrack.contentSHA256?.isEmpty == false ? remoteTrack.contentSHA256 : remoteTrack.fileHash)
                 let localSHA = (local.contentSHA256?.isEmpty == false ? local.contentSHA256 : local.fileHash)
                 let transcodeMatches = MobileSyncScheduler.localFileMatchesTranscodePreference(
@@ -2297,7 +2299,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let remoteSnapshot = remotePlaylistSnapshotsByID[remotePlaylist.id]
                 ?? makeSnapshot(from: remotePlaylist, originDeviceID: peer.peerID)
             if let localPlaylist = try await database.fetchManualPlaylist(id: remotePlaylist.id) {
-                let localSnapshot = buildUpdatedPlaylistSnapshot(for: localPlaylist)
+                let localSnapshot = try await buildUpdatedPlaylistSnapshot(for: localPlaylist)
                 let mergedSnapshot = SyncMergeEngine.mergePlaylist(local: localSnapshot, remote: remoteSnapshot)
                 persistedState.playlistSnapshots[remotePlaylist.id] = mergedSnapshot
                 let mergedManual = mergedSnapshot.toManualPlaylist(dateCreated: localPlaylist.dateCreated)
@@ -2528,96 +2530,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         savePersistedState()
     }
 
-    private func mergeRemoteTrackIntoLocal(local: Track, remote: Track, remoteOrigin: String) -> Track {
-        var merged = local
-
-        // Rating LWW
-        if let remoteRatingAt = remote.ratingUpdatedAt {
-            let ratingMerge = SyncMergeEngine.mergeRating(
-                localRating: local.rating,
-                localUpdatedAt: local.ratingUpdatedAt,
-                localOriginDeviceID: localPeerID,
-                incoming: SyncRatingUpdate(
-                    trackID: remote.id,
-                    rating: remote.rating,
-                    updatedAt: remoteRatingAt,
-                    originDeviceID: remoteOrigin
-                )
-            )
-            merged.rating = ratingMerge.rating
-            merged.ratingUpdatedAt = ratingMerge.updatedAt
-        } else if local.ratingUpdatedAt == nil {
-            merged.rating = remote.rating
-        }
-
-        // Loved LWW
-        if let remoteLovedAt = remote.lovedUpdatedAt {
-            let lovedMerge = SyncMergeEngine.mergeLoved(
-                localIsLoved: local.isLoved,
-                localUpdatedAt: local.lovedUpdatedAt,
-                localOriginDeviceID: localPeerID,
-                incoming: SyncLovedUpdate(
-                    trackID: remote.id,
-                    isLoved: remote.isLoved,
-                    updatedAt: remoteLovedAt,
-                    originDeviceID: remoteOrigin
-                )
-            )
-            merged.isLoved = lovedMerge.isLoved
-            merged.lovedUpdatedAt = lovedMerge.updatedAt
-        } else if local.lovedUpdatedAt == nil {
-            merged.isLoved = remote.isLoved
-        }
-
-        // Play count delta reconciliation (preserve any un-pushed local plays)
-        let pendingLocalPlays = SyncMergeEngine.pendingPlayCountDelta(for: local)
-        let remoteIncrease = max(0, remote.playCount - local.playCountSyncedBaseline)
-        if remoteIncrease > 0 {
-            merged.playCount = max(remote.playCount, local.playCountSyncedBaseline + remoteIncrease) + pendingLocalPlays
-            merged.playCountSyncedBaseline = local.playCountSyncedBaseline + remoteIncrease
-        }
-        if let remoteLast = remote.lastPlayed {
-            if let localLast = local.lastPlayed {
-                merged.lastPlayed = max(localLast, remoteLast)
-            } else {
-                merged.lastPlayed = remoteLast
-            }
-        }
-
-        // Tag metadata LWW (keeping local filePath & mobile audio copy properties intact).
-        // When local pending edits exist (`!userEditedFields.isEmpty`), compare explicit `tagsUpdatedAt` ONLY —
-        // never let a Mac file-rescan `dateModified` bump overwrite unsynced phone tag edits (M6).
-        let localTagTime = local.tagsUpdatedAt
-        let shouldTakeRemoteTags: Bool
-        if local.userEditedFields.isEmpty {
-            shouldTakeRemoteTags = true
-        } else if let remoteTagTime = remote.tagsUpdatedAt {
-            shouldTakeRemoteTags = (localTagTime == nil)
-                || remoteTagTime > (localTagTime ?? .distantPast)
-                || (remoteTagTime == localTagTime && remoteOrigin > localPeerID)
-        } else {
-            shouldTakeRemoteTags = false
-        }
-
-        if shouldTakeRemoteTags {
-            merged.copyDescriptiveTags(from: remote)
-            merged.replayGainTrackDb = remote.replayGainTrackDb ?? local.replayGainTrackDb
-            merged.replayGainTrackPeak = remote.replayGainTrackPeak ?? local.replayGainTrackPeak
-            merged.replayGainAlbumDb = remote.replayGainAlbumDb ?? local.replayGainAlbumDb
-            merged.replayGainAlbumPeak = remote.replayGainAlbumPeak ?? local.replayGainAlbumPeak
-            merged.tagsUpdatedAt = remote.tagsUpdatedAt ?? local.tagsUpdatedAt
-            merged.dateModified = max(local.dateModified, remote.dateModified)
-            merged.userEditedFields = []
-        }
-
-        if let remoteSHA = remote.contentSHA256, !remoteSHA.isEmpty {
-            merged.contentSHA256 = remoteSHA
-        }
-
-        return merged
-    }
-
-    private func buildUpdatedPlaylistSnapshot(for playlist: ManualPlaylist) -> SyncPlaylistSnapshot {
+    private func buildUpdatedPlaylistSnapshot(for playlist: ManualPlaylist) async throws -> SyncPlaylistSnapshot {
         let previous = persistedState.playlistSnapshots[playlist.id] ?? SyncPlaylistSnapshot(
             playlistID: playlist.id,
             name: "",
@@ -2625,7 +2538,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             originDeviceID: localPeerID,
             entries: []
         )
-        return previous.reconciled(with: playlist, originDeviceID: localPeerID)
+        // Songs deleted from this device are gone from its playlists too. They must stay in the playlist on the Mac.
+        let gone = Set(previous.liveTrackIDs).subtracting(playlist.trackIDs)
+        var absent = gone
+        if !gone.isEmpty {
+            let present = try await database.fetchTracks(ids: Array(gone))
+            absent.subtract(present.map(\.id))
+        }
+        return previous.reconciled(with: playlist, originDeviceID: localPeerID, absentTrackIDs: absent)
     }
 
     private func makeSnapshot(from playlist: ManualPlaylist, originDeviceID: String) -> SyncPlaylistSnapshot {

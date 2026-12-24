@@ -178,6 +178,7 @@ public enum AlbumGrouper {
 
     /// Normalizes a grouping token: Unicode NFC, trimmed, collapsed internal whitespace, lowercased.
     public static func normalizeGroupingToken(_ raw: String) -> String {
+        if PlainText.isTidy(raw) { return raw.lowercased() }
         let nfc = raw.precomposedStringWithCanonicalMapping
         let collapsed = nfc
             .components(separatedBy: .whitespacesAndNewlines)
@@ -188,7 +189,8 @@ public enum AlbumGrouper {
 
     /// Cleans whitespace for display while preserving original letter casing.
     public static func cleanDisplayString(_ raw: String) -> String {
-        raw.precomposedStringWithCanonicalMapping
+        if PlainText.isTidy(raw) { return raw }
+        return raw.precomposedStringWithCanonicalMapping
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
