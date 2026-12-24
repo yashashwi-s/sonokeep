@@ -164,4 +164,30 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertTrue(lovedSong)
         XCTAssertTrue(player.isCurrentTrackLoved)
     }
+
+    // MARK: - The queue
+
+    /// With Repeat All the first song is decoded before the last one ends. Songs added in this time came a round later.
+    func testSongsAddedAtTheEndOfARepeatedQueueFollowNext() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let first = try writeSong("First"), second = try writeSong("Second")
+        player.repeatMode = .all
+        await player.play(tracks: [one, two], startingAt: 1)
+        player.enqueueNext([first, second])
+        player.engine.onGaplessTrackAdvanced?(one, player.engine.currentFormatSnapshot)
+        let isShown = await eventually { player.currentTrack?.id == one.id }
+        XCTAssertTrue(isShown)
+        XCTAssertEqual(player.currentQueueIndex, 0)
+        XCTAssertEqual(player.queue.map(\.title), ["One", "First", "Second", "Two"])
+
+        // Without additions the queue simply begins again.
+        await player.playQueueIndex(3)
+        player.engine.onGaplessTrackAdvanced?(one, player.engine.currentFormatSnapshot)
+        let isBack = await eventually { player.currentTrack?.id == one.id }
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(player.currentQueueIndex, 0)
+        XCTAssertEqual(player.queue.map(\.title), ["One", "First", "Second", "Two"])
+    }
 }

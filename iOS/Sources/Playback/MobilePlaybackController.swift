@@ -4528,7 +4528,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if repeatMode != .one || sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue {
             if currentQueueIndex + 1 < queue.count && queue[currentQueueIndex + 1].id == newTrack.id {
                 currentQueueIndex += 1
-            } else if repeatMode == .all && queue.first?.id == newTrack.id {
+            } else if repeatMode == .all, currentQueueIndex + 1 >= queue.count, queue.first?.id == newTrack.id {
                 currentQueueIndex = 0
             } else if currentQueueIndex + 1 < queue.count,
                       let forwardIdx = queue[(currentQueueIndex + 1)...].firstIndex(where: { $0.id == newTrack.id }) {
@@ -4536,6 +4536,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 currentQueueIndex += 1
                 originalPositions?.move(fromOffsets: IndexSet(integer: forwardIdx), toOffset: currentQueueIndex)
                 queue.move(fromOffsets: IndexSet(integer: forwardIdx), toOffset: currentQueueIndex)
+            } else if repeatMode == .all, currentQueueIndex + 1 < queue.count, queue.first?.id == newTrack.id {
+                // The queue began again before these songs were put behind its last one. They follow now, not a round later.
+                let added = IndexSet(integersIn: (currentQueueIndex + 1)..<queue.count)
+                currentQueueIndex = 0
+                originalPositions?.move(fromOffsets: added, toOffset: 1)
+                queue.move(fromOffsets: added, toOffset: 1)
             } else if let idx = queue.firstIndex(where: { $0.id == newTrack.id }) {
                 currentQueueIndex = idx
             }
