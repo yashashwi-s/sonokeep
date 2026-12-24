@@ -2124,7 +2124,7 @@ public struct IPadDefaultUpNextPanel: View {
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
         .mobilePointerHover(.highlight)
-        .mobileDraggableTrack(track)
+        .mobileDraggableTrack(track, fromQueue: true)
         .contextMenu { queueRowMenu(index: index, isCurrent: isCurrent) } // a mouse cannot swipe a row
         .focused($focusedQueueIndex, equals: index)
         .id(entry.id)

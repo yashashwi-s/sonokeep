@@ -314,6 +314,11 @@ final class MobileTagUndoTests: XCTestCase {
         XCTAssertEqual(store.songsAlready(inManualPlaylist: playlist.id, of: [ids[1], ids[2]]), 1)
         XCTAssertEqual(store.songsAlready(inManualPlaylist: playlist.id, of: [ids[2]]), 0)
 
+        let question = try XCTUnwrap(RepeatedSongs([ids[1], ids[2]], in: playlist.id, store: store), "A drop asks as well")
+        XCTAssertEqual(question.count, 1)
+        XCTAssertEqual(question.trackIDs, [ids[1], ids[2]])
+        XCTAssertNil(RepeatedSongs([ids[2]], in: playlist.id, store: store), "A new song is added at once")
+
         try await store.addTracks([ids[1], ids[2]], toManualPlaylist: playlist.id, at: .bottom, leavingOutExisting: true)
         XCTAssertEqual(store.manualPlaylist(by: playlist.id)?.trackIDs, ids)
         try await store.addTracks([ids[0]], toManualPlaylist: playlist.id, at: .top)

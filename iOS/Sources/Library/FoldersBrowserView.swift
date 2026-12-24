@@ -375,6 +375,7 @@ public struct FolderNodeDetailView: View {
             }
         }
         .iPadNowPlayingToolbarItem()
+        .modifier(KeepsOpenPage(route: .folder(node.path)))
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },
             set: { if !$0 { tracksToEditTags = nil } }

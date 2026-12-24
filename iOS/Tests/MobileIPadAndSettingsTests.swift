@@ -72,6 +72,75 @@ final class MobileIPadAndSettingsTests: XCTestCase {
         XCTAssertFalse(place.isCovered)
     }
 
+    func testTheOpenPageIsPutOnTopOnlyOnce() {
+        let artist = IPadPageRoute.artist("tess arden")
+        let album = IPadPageRoute.album("low tide")
+        let one = NavigationPath().showing(artist)
+        XCTAssertEqual(one.count, 1)
+        XCTAssertEqual(one.showing(artist), one, "It is on top already")
+        XCTAssertEqual(one.showing(album).count, 2, "Back leads to the artist")
+
+        let list = NavigationPath([IPadSidebarDestination.library(.artists)])
+        XCTAssertEqual(list.showing(artist).count, 2)
+    }
+
+    func testAPlaylistFromTheSidebarIsNotOpenedTwice() {
+        let id = UUID()
+        XCTAssertTrue(IPadPageRoute.playlist(id).isFirstPage(of: .playlist(id)))
+        XCTAssertFalse(IPadPageRoute.playlist(id).isFirstPage(of: .playlist(UUID())))
+        XCTAssertFalse(IPadPageRoute.playlist(id).isFirstPage(of: .library(.playlists)))
+        XCTAssertTrue(IPadPageRoute.smartPlaylist(id).isFirstPage(of: .smartPlaylist(id)))
+        XCTAssertFalse(IPadPageRoute.album("low tide").isFirstPage(of: .library(.albums)))
+    }
+
+    func testThePlayerHidesTheOpenPageButDoesNotCloseIt() throws {
+        let workspace = try makeWorkspace()
+        let first = UUID()
+        workspace.openPage = IPadWorkspacePresentation.OpenPage(route: .artist("tess arden"), page: first)
+        workspace.isPlayerOpen = true
+        workspace.pageClosed(first)
+        XCTAssertEqual(workspace.openPage?.route, .artist("tess arden"))
+
+        workspace.isPlayerOpen = false
+        workspace.openPage = IPadWorkspacePresentation.OpenPage(route: .album("low tide"), page: UUID())
+        workspace.pageClosed(first)
+        XCTAssertEqual(workspace.openPage?.route, .album("low tide"), "The page that covers the artist is the open one")
+    }
+
+    func testALinkWaitsUntilTheTagEditorIsClosed() async throws {
+        let workspace = try makeWorkspace()
+        XCTAssertTrue(workspace.canOpen(.link(.loved)), "Nothing is open")
+        XCTAssertNil(workspace.waitingRequest)
+
+        let tagEditor = UUID()
+        workspace.sheetOpened(tagEditor)
+        XCTAssertFalse(workspace.canOpen(.link(.loved)), "The page below the editor has to stay")
+        XCTAssertFalse(workspace.canOpen(.link(.recentlyAdded)))
+
+        let opened = Task { @MainActor in await workspace.requestAfterSheets() }
+        await Task.yield()
+        XCTAssertEqual(workspace.waitingRequest, .link(.recentlyAdded), "Still kept while the editor is open")
+        workspace.sheetClosed(tagEditor)
+        let request = await opened.value
+        XCTAssertEqual(request, .link(.recentlyAdded), "The last wish counts")
+        XCTAssertNil(workspace.waitingRequest, "It is carried out once")
+    }
+
+    // MARK: - Dragging
+
+    func testSongsDraggedOutOfTheQueueAreNotAddedToItAgain() throws {
+        let song = Track(filePath: "/Music/Harbour.flac", format: .flac, title: "Harbour")
+        let other = Track(filePath: "/Music/Low Tide.flac", format: .flac, title: "Low Tide")
+        let fromList = MobileDraggableTrack(track: song)
+        let fromQueue = MobileDraggableTrack(track: song, additionalTrackIDs: [other.id], fromQueue: true)
+        XCTAssertEqual(MobileAudioDropHelper.trackIDsForQueue(from: [fromList]), [song.id])
+        XCTAssertEqual(MobileAudioDropHelper.trackIDsForQueue(from: [fromQueue]), [])
+        XCTAssertEqual(MobileAudioDropHelper.uniqueTrackIDs(from: [fromQueue]), [song.id, other.id], "A playlist takes them")
+
+        let carried = try JSONDecoder().decode(MobileDraggableTrack.self, from: JSONEncoder().encode(fromQueue))
+        XCTAssertEqual(MobileAudioDropHelper.trackIDsForQueue(from: [carried]), [], "Also from another window")
+    }
+
     // MARK: - Several windows
 
     func testARequestFromThePlayerWindowWaitsForALibraryWindow() {
