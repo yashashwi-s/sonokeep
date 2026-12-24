@@ -1,0 +1,16 @@
+{"id": "96e5508d", "form": "", "new": "Copier « Artiste – Titre [Format · DR] » pour le morceau sélectionné ou en cours", "why": "The song you play is morceau"}
+{"id": "7392e6e8", "form": "", "new": "Lancer la radio sonore ou par métadonnées à partir du morceau sélectionné ou en cours", "why": "The song you play is morceau"}
+{"id": "b689a215", "form": "", "new": "Lire le morceau sélectionné ou le premier", "why": "The song you play is morceau"}
+{"id": "deba0c0b", "form": "", "new": "Recommencer ou revenir au morceau précédent", "why": "Recommencer ou piste was broken grammar"}
+{"id": "87fad100", "form": "", "new": "Désactiver l’arrêt après le morceau en cours", "why": "The song you play is morceau"}
+{"id": "f658cae3", "form": "", "new": "Arrêter la lecture à la fin du morceau en cours", "why": "The song you play is morceau"}
+{"id": "7fc2c032", "form": "", "new": "Arrêt après le morceau en cours désactivé", "why": "The song you play is morceau"}
+{"id": "f981137d", "form": "", "new": "Arrêt après le morceau en cours activé", "why": "The song you play is morceau"}
+{"id": "a35a7d94", "form": "", "new": "Garder la sélection synchronisée avec le morceau en cours", "why": "The song you play is morceau"}
+{"id": "008e346e", "form": "", "new": "Lire le morceau sélectionné à la fin du morceau en cours", "why": "En surbrillance is literal; morceau"}
+{"id": "034b569e", "form": "", "new": "Ajouter des dossiers, règle de protection des fichiers et importation XML", "why": "Importation is the noun"}
+{"id": "bce3f8a5", "form": "", "new": "Effacer la recherche et les filtres (Échap)", "why": "Key is called Échap in French"}
+{"id": "c1033c6b", "form": "", "new": "Masquer les pistes signalées comme suréchantillonnées, faux Hi-Res ou issues d’une source avec pertes", "why": "Lossy is avec pertes everywhere"}
+{"id": "8275ad01", "form": "", "new": "Plus les filtres actifs.", "why": "Filtres de focus means nothing"}
+{"id": "6c40eba4", "form": "", "new": "Combine les filtres actifs en une liste intelligente dynamique.", "why": "Filtres de focus means nothing"}
+{"id": "dc67a845", "form": "", "new": "Verso de pochette", "why": "Same name as on the album page"}

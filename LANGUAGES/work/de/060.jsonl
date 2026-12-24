@@ -1,0 +1,10 @@
+{"id": "f95ed86e", "form": "", "new": "Schaltet Zufallswiedergabe, Überblendung, Stille kürzen und Wiederholung aus und erfasst Albumseiten sowie „Vollständig gehört“.", "why": "same name as the switch"}
+{"id": "befc2b5c", "form": "", "new": "Entfernt „%@“ (%@) aus deinem Plattenregal. Lokale Audiodateien bleiben unverändert.", "why": "word list: Plattenregal"}
+{"id": "6110ba4b", "form": "", "new": "Noch keine LP, CD, Kassette oder Tonbandspule mit diesem Album verknüpft.", "why": "“Tonband-Kopie” means a dub"}
+{"id": "3494f3d6", "form": "", "new": "Album aus Favoriten entfernen", "why": "“Album-Favorit entfernen” is unclear"}
+{"id": "6201e8d8", "form": "", "new": "Erworben bei", "why": "same name as in the album notes"}
+{"id": "dccbcc44", "form": "", "new": "An Startseite anheften", "why": "Home is Startseite"}
+{"id": "c45340f8", "form": "", "new": "%@ an die Startseite anheften", "why": "Home is Startseite"}
+{"id": "8b4d1767", "form": "", "new": "%@ von der Startseite entfernen", "why": "Home is Startseite"}
+{"id": "87a49e3e", "form": "", "new": "%lld-Bit / %@ verlustfrei", "why": "an adjective, small letter"}
+{"id": "d56a8cd3", "form": "", "new": "Diese gespeicherte Warteschlange konnte nicht gelöscht werden. Versuche es erneut.", "why": "same form as the other messages"}

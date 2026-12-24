@@ -1,0 +1,17 @@
+{"id": "3fa3b8b2", "form": "", "new": "Bedingung", "why": "wrong: condition of a rule, not a state"}
+{"id": "3cf5c4ca", "form": "", "new": "Hochgerechnet (44,1 auf 48 / unechtes Hi-Res)", "why": "same word as in the spectrum texts"}
+{"id": "73e3a5a1", "form": "", "new": "Unechtes Hi-Res", "why": "same word as in the spectrum texts"}
+{"id": "e5c236a7", "form": "", "new": "Unecht verlustfrei (verlustbehafteter Ursprung)", "why": "word list: verlustfrei"}
+{"id": "0eb1bca9", "form": "", "new": "Vervollständige diese Gruppe vor dem Sichern.", "why": "word list: sichern"}
+{"id": "1c209eff", "form": "", "new": "Füge mindestens eine Regel hinzu oder entferne diese Gruppe vor dem Sichern.", "why": "word list: sichern"}
+{"id": "27f13730", "form": "", "new": "Audioausgabe", "why": "word list: Ausgabe"}
+{"id": "238b309f", "form": "", "new": "Schleife aufheben", "why": "saved loops are not deleted"}
+{"id": "d70a5d30", "form": "", "new": "Übungsschleife sichern", "why": "word list: sichern"}
+{"id": "2bdcb3a9", "form": "", "new": "Tippe auf A oder B für die aktuelle Zeit, korrigiere in Viertelsekunden-Schritten oder sichere benannte Passagen für diesen Titel.", "why": "word list: sichern"}
+{"id": "f86e8b6a", "form": "", "new": "Schleifenpunkt %@ setzen", "why": "one name: Schleife"}
+{"id": "1b7ca9e7", "form": "", "new": "Schleifenpunkt %@ um 0,25 Sekunden vorziehen", "why": "one name: Schleife"}
+{"id": "0eb9ef7f", "form": "", "new": "Schleifenpunkt %@ um 0,25 Sekunden nach hinten verschieben", "why": "one name: Schleife"}
+{"id": "2279e996", "form": "", "new": "Gesicherte Schleifen", "why": "same words as on the Mac"}
+{"id": "a0df09e1", "form": "", "new": "Lernen / Üben", "why": "Studium means university"}
+{"id": "28fcc098", "form": "", "new": "Songtext folgen", "why": "word list: Songtext"}
+{"id": "d9abcf65", "form": "", "new": "Jetzt läuft: %1$@ von %2$@", "why": "word list: Jetzt läuft"}

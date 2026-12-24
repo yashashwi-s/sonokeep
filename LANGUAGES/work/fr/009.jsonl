@@ -1,0 +1,12 @@
+{"id": "3212f5d6", "form": "", "new": "Liste intelligente", "why": "Same name as in the sidebar"}
+{"id": "523d7215", "form": "", "new": "Reprendre la lecture, Ajouts récents, Albums, Aimés et Files enregistrées", "why": "Uses the real section names"}
+{"id": "c10a908f", "form": "", "new": "Reprendre la lecture, Signets, Albums et longues sessions", "why": "Uses the real section name"}
+{"id": "e3e00874", "form": "", "new": "Files enregistrées, Écoutés récemment, Les plus écoutés, Disponible hors ligne et Étagères intelligentes", "why": "Shelves are étagères elsewhere"}
+{"id": "f9f4efcb", "form": "", "new": "Casque filaire", "why": "Headphones are casque elsewhere"}
+{"id": "2506f17f", "form": "", "new": "Chemin du signal", "why": "One name for Signal Path"}
+{"id": "d92e179c", "form": "", "new": "BS2B par défaut (700 Hz / 4,5 dB)", "why": "Space before units, decimal comma"}
+{"id": "f007fb11", "form": "", "new": "Fichier endommagé ou tronqué : %@", "why": "Damaged files are endommagé everywhere"}
+{"id": "69d68121", "form": "", "new": "Fichiers endommagés ou tronqués", "why": "Damaged files are endommagé everywhere"}
+{"id": "c1096a1e", "form": "", "new": "Classe l’audio en Hi-Res, CD sans perte ou avec pertes selon le format, la fréquence d’échantillonnage et la profondeur de bits", "why": "Bit depth is profondeur de bits"}
+{"id": "7ff1bcd1", "form": "", "new": "Source avec pertes", "why": "Lossy is avec pertes everywhere"}
+{"id": "bf75e19f", "form": "", "new": "Lecture d’un fichier source compressé avec pertes.", "why": "Lossy is avec pertes everywhere"}

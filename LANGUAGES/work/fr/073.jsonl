@@ -1,0 +1,16 @@
+{"id": "cd1f197b", "form": "", "new": "Échec de l’exportation compagnon", "why": "Exportation is the noun"}
+{"id": "4d76327d", "form": "", "new": "Vue actuelle (%1$lld morceaux)", "why": "Views are vues elsewhere"}
+{"id": "a517decf", "form": "", "new": "Réception, %1$lld albums", "why": "Section is called Réception"}
+{"id": "2ae35def", "form": "", "new": "Réception ouverte dans SonoKeep.", "why": "Section is called Réception"}
+{"id": "bec80648", "form": "", "new": "Rétrospective annuelle ouverte dans SonoKeep.", "why": "Same name for Year in Review"}
+{"id": "ae6209bc", "form": "", "new": "Plage de sonie", "why": "Loudness is sonie"}
+{"id": "d2ffc408", "form": "", "new": "Alignement du niveau indisponible : ni tag ReplayGain ni empreinte de master mesurée. Les essais peuvent refléter des écarts de niveau.", "why": "Appariement and balise used nowhere else"}
+{"id": "e15ad09d", "form": "", "new": "Déplacer et renommer %1$lld fichiers dans « %3$@ » ? Un instantané sera enregistré pour pouvoir annuler depuis Instantanés.", "why": "Sous is literal for under"}
+{"id": "d145740d", "form": "", "new": "Fichiers reliés", "why": "Reliaison is no usual word"}
+{"id": "0689dc14", "form": "", "new": "Débit de conversion du reste non épinglé", "why": "Débit non épinglé had no sense"}
+{"id": "b3f5304d", "form": "", "new": "Débit du reste", "why": "Same word for tail everywhere"}
+{"id": "47e4e5f7", "form": "", "new": "Étape %lld sur %lld", "why": "Sound Map stop, not a halt"}
+{"id": "4f7c57ec", "form": "", "new": "Les morceaux à venir après le morceau en cours seront retirés (%1$@).", "why": "Songs in the queue are morceaux"}
+{"id": "731013ab", "form": "", "new": "Les albums et morceaux épinglés sont toujours placés en premier, dans leur qualité d’origine sans perte. Les autres morceaux sont convertis pour tenir dans l’espace restant.", "why": "Page says morceaux épinglés"}
+{"id": "b989fe84", "form": "", "new": "Le bleu indique les éléments épinglés sans perte dans l’espace prévu, le vert les morceaux convertis et le rouge ce qui dépasse.", "why": "Page says morceaux"}
+{"id": "9fc954c3", "form": "", "new": "Empreinte du fichier enregistrée ; décodage PCM indisponible", "why": "Digest is empreinte elsewhere"}

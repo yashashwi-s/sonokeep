@@ -127,6 +127,21 @@ How sure is each entry:
 | relink (moved files) | relier | Mine: "reconnecter" is for drives and folders | reconnexion |
 | rip log | journal d’extraction | Mine | log |
 | rip | extraction, extraire | Known | rip |
+| release (record) | parution | Mine: "sortie" is the audio output | sortie (except "année de sortie") |
+| physical copy / duplicate copy | exemplaire / copie | Mine | |
+| loudness-matched | à niveau égalisé | Mine | à sonie égalisée, à volume égal |
+| linked folder / unlink | dossier lié / délier | Mine | associé |
+| lossy | avec pertes (lossless: sans perte) | Mine: most used | avec perte |
+| portable player, portable sync | baladeur, synchro baladeurs | Mine | synchronisation portable |
+| Overnight Charging Top-Up | synchro de nuit pendant la charge | Mine | complément nocturne |
+| hearing dose | dose sonore | Mine: title of the page | dose auditive |
+| token in a naming pattern | variable (login token: jeton) | Mine | jeton |
+| Reverse Sleeve / Back Cover | verso de pochette / dos de pochette | Mine | |
+| Heard in Full Index | index des albums écoutés en entier | Mine | index des écoutes intégrales |
+| confidence of a check | fiabilité (AccurateRip: confiance) | Mine | |
+| incremental | incrémentiel | Mine: most used | incrémental |
+| Theater Mode | mode cinéma | Mine: most used | mode théâtre |
+| Reading (iPad view) | Textes | Mine: "Lecture" is playback | Lecture |
 
 ## Style
 - vous to the user; Siri phrases use the tu form ("Lis …"), as people speak to Siri.

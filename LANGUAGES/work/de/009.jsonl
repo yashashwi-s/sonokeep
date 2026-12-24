@@ -1,0 +1,5 @@
+{"id": "1cf61bef", "form": "", "new": "Bittiefe und Abtastrate entsprechen der aktiven iOS-Ausgabe, ohne DSP-Änderung.", "why": "word list: Ausgabe"}
+{"id": "d92e179c", "form": "", "new": "BS2B-Standard (700 Hz / 4,5 dB)", "why": "German number and unit format"}
+{"id": "c1096a1e", "form": "", "new": "Stuft Audio anhand von Format, Abtastrate und Bittiefe als Hi-Res, verlustfrei in CD-Qualität oder verlustbehaftet ein", "why": "word list: verlustfrei"}
+{"id": "fd535858", "form": "", "new": "Unterstriche durch Leerzeichen ersetzen, bereinigen, „Künstler - Titel“ aufteilen, Titel pro CD automatisch nummerieren", "why": "word list: CD"}
+{"id": "4bb36ead", "form": "", "new": "⚠ VIELLEICHT HOCHGERECHNET", "why": "same word as the longer badge"}

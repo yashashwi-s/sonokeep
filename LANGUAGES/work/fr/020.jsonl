@@ -1,0 +1,17 @@
+{"id": "57608ef9", "form": "", "new": "Signets du morceau", "why": "The song you play is morceau"}
+{"id": "09497ac9", "form": "", "new": "Aller à une vue, disposition, liste, commande, un morceau…", "why": "Songs you choose are morceaux"}
+{"id": "d618b318", "form": "", "new": "Aucune commande, aucune liste ni aucun morceau", "why": "Songs you choose are morceaux"}
+{"id": "608e7cc0", "form": "", "new": "Enregistré par disposition (%@). Faites glisser les lignes pour les réorganiser.", "why": "Rows are lignes elsewhere"}
+{"id": "41f299d2", "form": "", "new": "Découper les feuilles CUE et convertir les formats", "why": "CUE sheet is feuille CUE"}
+{"id": "eb129783", "form": "", "new": "Contrôler les pochettes, les tags manquants et la vérification d’extraction", "why": "Vérifier … vérification was doubled"}
+{"id": "71c5295f", "form": "", "new": "Statistiques de la collection et rétrospective annuelle", "why": "One name for Year in Review"}
+{"id": "2db3453f", "form": "", "new": "Courbe d’EQ interactive, IR de convolution, matrice stéréo, fondus intelligents et coupe-silence", "why": "Same name as the switch"}
+{"id": "61edcad5", "form": "", "new": "Contour nocturne et témoin d’écrêtage", "why": "Night Contour is Contour nocturne everywhere"}
+{"id": "cb2e3679", "form": "", "new": "Courbe isosonique ISO 226:2023, dose sonore NIOSH/OMS, voyant d’écrêtage et réglage fin du DAC", "why": "WHO is OMS; same name for dose"}
+{"id": "1abac4d9", "form": "", "new": "Console de tonalité et banc Ear-Match", "why": "Ear-Match is a name, as on the page"}
+{"id": "7263e241", "form": "", "new": "Folio annoté (annotations du morceau)", "why": "Marginalia is annotation"}
+{"id": "ff0d395d", "form": "", "new": "Notes d’écoute horodatées, repères de pages du livret PDF et exportation Markdown/JSON", "why": "Exportation is the noun"}
+{"id": "5fba0791", "form": "", "new": "Détecter le faux Hi-Res, le suréchantillonnage et les transcodages avec pertes dans les fichiers sans perte", "why": "Lossy is avec pertes everywhere"}
+{"id": "c7501cf6", "form": "", "new": "Décoder en lecture seule les fichiers sans perte pour détecter les pistes tronquées ou endommagées", "why": "Damaged files are endommagé everywhere"}
+{"id": "1613e142", "form": "", "new": "Caler les repères au rythme de la chanson et enregistrer un fichier .lrc pour le morceau en cours", "why": "En touchant made no sense on Mac"}
+{"id": "4620096f", "form": "", "new": "Assistant d’importation, réimportation incrémentielle, CSV/JSON et M3U8", "why": "One spelling, as in the sync texts"}

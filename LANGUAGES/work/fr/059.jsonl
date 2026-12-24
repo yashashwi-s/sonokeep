@@ -1,0 +1,8 @@
+{"id": "53a25973", "form": "", "new": "Ajouter un signet au morceau en cours dans SonoKeep", "why": "Same words as the title of the action"}
+{"id": "240f09b4", "form": "", "new": "Aimer ou ne plus aimer le morceau en cours dans SonoKeep", "why": "Same words as the title of the action"}
+{"id": "35acbce2", "form": "", "new": "Obtenir les infos du morceau en cours dans SonoKeep", "why": "Same words as the title of the action"}
+{"id": "bc5e5462", "form": "", "new": "Morceau en cours ajouté aux morceaux aimés dans SonoKeep.", "why": "Same words as in the app"}
+{"id": "30dd7295", "form": "", "new": "Morceau en cours retiré des morceaux aimés.", "why": "Same words as in the app"}
+{"id": "c09eaa59", "form": "", "new": "Activer/contourner l’EQ dans SonoKeep", "why": "Basculer le contournement is jargon; same as title"}
+{"id": "91f00b5d", "form": "", "new": "État de l’égaliseur modifié dans SonoKeep.", "why": "Égaliseur basculé is not French"}
+{"id": "20db98c3", "form": "", "new": "Active ou désactive l’égaliseur dans ${applicationName}", "why": "Bascule l’égaliseur is not French"}

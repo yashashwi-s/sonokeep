@@ -1,0 +1,11 @@
+{"id": "9b6db2ec", "form": "", "new": "Widerrufen des Ablagevorgangs im Nur-Lesen-Modus abgelehnt", "why": "word list: widerrufen"}
+{"id": "c5a7a696", "form": "", "new": "Ablagevorgang %@ nicht gefunden oder bereits widerrufen", "why": "word list: widerrufen"}
+{"id": "f0268092", "form": "", "new": "Songtext-Begleitdatei für „%@“ im Nur-Lesen-Modus nicht geschrieben", "why": "one spelling: Nur-Lesen-Modus"}
+{"id": "2001498a", "form": "", "new": "CD-Aufdruck", "why": "picture of the CD, not a data disk"}
+{"id": "bd622f5e", "form": "", "new": "Scannen", "why": "word list; “Suchen” is wrong for a scan"}
+{"id": "b97f6be7", "form": "plural.one", "new": "Ordnen der Dateien fehlgeschlagen (%@); beim Zurücksetzen trat %lld Fehler auf: %@", "why": "word list: ordnen"}
+{"id": "b97f6be7", "form": "plural.other", "new": "Ordnen der Dateien fehlgeschlagen (%@); beim Zurücksetzen traten %lld Fehler auf: %@", "why": "word list: ordnen"}
+{"id": "0108c2ac", "form": "plural.one", "new": "Im Nur-Lesen-Modus wurde %lld Datei nicht verschoben oder geordnet", "why": "word list: ordnen"}
+{"id": "0108c2ac", "form": "plural.other", "new": "Im Nur-Lesen-Modus wurden %lld Dateien nicht verschoben oder geordnet", "why": "word list: ordnen"}
+{"id": "12119f61", "form": "plural.one", "new": "Im Nur-Lesen-Modus wurde %lld Dateiverschiebung nicht widerrufen", "why": "word list: widerrufen"}
+{"id": "12119f61", "form": "plural.other", "new": "Im Nur-Lesen-Modus wurden %lld Dateiverschiebungen nicht widerrufen", "why": "word list: widerrufen"}

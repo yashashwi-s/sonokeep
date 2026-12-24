@@ -1,0 +1,7 @@
+{"id": "c347c95e", "form": "", "new": "Parution", "why": "Sortie also means audio output; parution elsewhere"}
+{"id": "d27e6c3a", "form": "", "new": "Rechercher titre, nº de catalogue, code-barres, matrice", "why": "Same words as the field"}
+{"id": "01645ff0", "form": "", "new": "MATRICE / SILLON FINAL", "why": "Runout was still English"}
+{"id": "2ddc7bf8", "form": "", "new": "Enregistrer le filtre comme liste intelligente", "why": "En liste is not said"}
+{"id": "9c6f04e0", "form": "", "new": "« %1$@ » importée avec %#@songs@ (%#@missing@ en local).", "why": "A playlist is feminine, as on the Mac"}
+{"id": "a88f6403", "form": "plural.one", "new": "« %@ » importée avec %lld morceau.", "why": "A playlist is feminine, as on the Mac"}
+{"id": "a88f6403", "form": "plural.other", "new": "« %@ » importée avec %lld morceaux.", "why": "A playlist is feminine, as on the Mac"}

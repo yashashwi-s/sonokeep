@@ -1,0 +1,10 @@
+{"id": "8e4140b8", "form": "", "new": "Un appel ou une autre app utilise le son. Touchez de nouveau Lire quand ce sera terminé.", "why": "Button is called Lire; terminé hung loose"}
+{"id": "2eb53a2f", "form": "", "new": "CHEMIN DU SIGNAL", "why": "Signal Path is chemin du signal"}
+{"id": "de538345", "form": "", "new": "%@ écoutes", "why": "Plays are écoutes everywhere"}
+{"id": "200dbca0", "form": "", "new": "1 écoute", "why": "Plays are écoutes everywhere"}
+{"id": "da20779b", "form": "", "new": "écoute", "why": "Plays are écoutes everywhere"}
+{"id": "11920c4b", "form": "", "new": "Morceau inconnu", "why": "The song you play is morceau"}
+{"id": "96b460fe", "form": "", "new": "Vitesse %@ %%", "why": "Space before the percent sign"}
+{"id": "fe39ff8c", "form": "", "new": "Artiste le plus écouté : %@.", "why": "Same words as the other summary"}
+{"id": "1c4efa3b", "form": "", "new": "MORCEAUX LES PLUS ÉCOUTÉS", "why": "Songs you listen to are morceaux"}
+{"id": "3be8630d", "form": "", "new": "SONOKEEP · INDEX DES ALBUMS ÉCOUTÉS EN ENTIER · %@ · CALCULÉ SUR L’APPAREIL", "why": "One name for the index"}

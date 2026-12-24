@@ -1,0 +1,8 @@
+{"id": "0607e888", "form": "", "new": "Hörprobenpegel %@ dB", "why": "shorter; level of the audition"}
+{"id": "ee4f46a1", "form": "", "new": "Feinabgleich %@ dB", "why": "word list: Feinabgleich"}
+{"id": "8e4140b8", "form": "", "new": "Ein Anruf oder eine andere App verwendet gerade den Ton. Tippe danach noch einmal auf „Abspielen“.", "why": "the button is called Abspielen"}
+{"id": "96b460fe", "form": "", "new": "%@ %% Tempo", "why": "space before the percent sign"}
+{"id": "3be8630d", "form": "", "new": "SONOKEEP · VOLLSTÄNDIG GEHÖRT · %@ · AUF DEM GERÄT BERECHNET", "why": "same name as the page"}
+{"id": "b7069212", "form": "", "new": "Vollständig gehörte Alben: %lld.", "why": "same name as the page"}
+{"id": "f4226790", "form": "", "new": "Hauptzeit: %@", "why": "busiest listening time, not a peak level"}
+{"id": "c1adb439", "form": "", "new": "Hauptzeit: keine Wiedergaben erfasst", "why": "same words as the line above"}

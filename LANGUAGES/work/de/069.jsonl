@@ -1,0 +1,12 @@
+{"id": "7e12b0fe", "form": "", "new": "Nacht-Sync konnte nicht geplant werden.", "why": "same name as the switch; “Nachladen beim Laden” is nonsense"}
+{"id": "b515b8f9", "form": "", "new": "Dein Mac liefert zwischengespeicherte AAC-256-kbps-Kopien für verlustfreie Dateien, während deine Originale auf dem Mac unverändert bleiben. Verlustbehaftete Dateien werden unverändert übertragen.", "why": "word list: verlustfrei"}
+{"id": "28139fe9", "form": "", "new": "Reiner Text", "why": "“Einfach” says nothing here"}
+{"id": "ea6b019d", "form": "", "new": "Reiner Songtext", "why": "same word as on the Mac"}
+{"id": "c5f7ff08", "form": "", "new": "Jede Auswahl gilt für alle %lld Titel. Reine und synchronisierte Songtexte werden getrennt bearbeitet.", "why": "same word as on the Mac"}
+{"id": "23c0c63b", "form": "", "new": "Gib einen neuen Songtext ein oder wähle „Vorhandenes beibehalten“. Nur „Löschen“ entfernt Songtexte.", "why": "must name the menu items as shown"}
+{"id": "110aabc4", "form": "", "new": "Änderungen sichern", "why": "word list: sichern"}
+{"id": "3b3042ca", "form": "", "new": "Deine ungesicherten Änderungen werden nicht behalten.", "why": "word list: sichern"}
+{"id": "7bd1ecd3", "form": "", "new": "CD-Nummer", "why": "word list: CD-Nummer"}
+{"id": "624218f3", "form": "", "new": "CD-Anzahl", "why": "word list: CD"}
+{"id": "c9501a5d", "form": "", "new": "Der Import ersetzt den synchronisierten Songtext in diesem Entwurf. „Jetzt läuft“ zeigt synchronisierte Songtexte zuerst an.", "why": "word list: Jetzt läuft"}
+{"id": "23c0c63b", "form": "", "new": "Gib einen neuen Songtext ein oder wähle „Vorhandenes beibehalten“. Nur „Leeren“ entfernt Songtexte.", "why": "must name the menu item as shown"}

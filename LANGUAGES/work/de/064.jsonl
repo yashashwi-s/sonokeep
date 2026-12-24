@@ -1,0 +1,27 @@
+{"id": "cebf7373", "form": "", "new": "Songtext-Stil", "why": "word list: Songtext"}
+{"id": "32c99552", "form": "", "new": "Player-Plaketten", "why": "Abzeichen are awards; one word: Plakette"}
+{"id": "703ce583", "form": "", "new": "Ausgabe", "why": "word list: Ausgabe"}
+{"id": "ea5bb333", "form": "", "new": "Audioausgabe", "why": "word list: Ausgabe"}
+{"id": "fd0649b1", "form": "", "new": "Du bearbeitest eine inaktive Ausgabe. Die Wiedergabe läuft weiter über %@.", "why": "word list: Ausgabe"}
+{"id": "9e34b322", "form": "", "new": "Das Deaktivieren dieses Profils entfernt seine Einstellungen und stellt das gemeinsame Ausgabeprofil wieder her.", "why": "word list: Ausgabe"}
+{"id": "d191c5b5", "form": "", "new": "Passend zum verbundenen Gerät", "why": "word list: no Ausgang; it is a headphone"}
+{"id": "8339e814", "form": "", "new": "0 VU = −18 dBFS RMS (Sinus-Referenz). Sample Peak nutzt 1 s Haltezeit, 20 dB/s Abfall und OVER ≥ −0,1 dBFS. Das Goniometer zeigt ein 45°-M/S-Vektorskop mit Pearson-Phasenkorrelation (−1 bis +1). Die Lautheit folgt ITU-R BS.1770-4 / EBU R128, True Peak (dBTP) mit 4× Oversampling.", "why": "“überabgetastet” is no usual word"}
+{"id": "0a8e595b", "form": "", "new": "„Jetzt läuft“ schließen", "why": "word list: Jetzt läuft"}
+{"id": "6183a3bb", "form": "", "new": "Lernen und Üben", "why": "Studium means university"}
+{"id": "83cead76", "form": "", "new": "Equalizer und Audio-Labor", "why": "one spelling: Audio-Labor"}
+{"id": "2728fad9", "form": "", "new": "EQ-Preset sichern", "why": "word list: Preset, sichern"}
+{"id": "018407d7", "form": "", "new": "Sichere Vorverstärkung, grafische und parametrische Bänder als wiederverwendbares eigenes Preset.", "why": "word list: Preset, Vorverstärkung, sichern"}
+{"id": "df8711f5", "form": "", "new": "Profil & Presets", "why": "word list: Preset"}
+{"id": "b55505d9", "form": "", "new": "Preset sichern", "why": "word list: Preset, sichern"}
+{"id": "5419568c", "form": "", "new": "Aktiviere den EQ, um die Vorverstärkung anzupassen.", "why": "word list: Vorverstärkung"}
+{"id": "d8fcee97", "form": "", "new": "Verringere den Pegel der Bänder für mehr Headroom.", "why": "Gain is Pegel here"}
+{"id": "62dedf12", "form": "", "new": "Ziehe ein Band nach oben oder unten, um den Pegel anzupassen.", "why": "Gain is Pegel here"}
+{"id": "942a2893", "form": "", "new": "Grafischer 10-Band-EQ", "why": "“Grafik-EQ” is no usual word"}
+{"id": "fa9b8057", "form": "", "new": "Kopfhörerkorrektur & Crossfeed", "why": "same name as everywhere else"}
+{"id": "f593a04e", "form": "", "new": "Bauform", "why": "wrong: form factor of a headphone"}
+{"id": "519ae5e3", "form": "", "new": "Kopfhörer oder In-Ear suchen", "why": "same word as on the Mac"}
+{"id": "0307cd71", "form": "", "new": "Automatischer Headroom", "why": "Trim is no German word"}
+{"id": "77bbdff6", "form": "", "new": "Alben lückenlos abspielen", "why": "same words as on the Mac"}
+{"id": "44747ed7", "form": "", "new": "0 übersteuerte Samples seit dem letzten Zurücksetzen", "why": "same word as the line beside it"}
+{"id": "d504325f", "form": "", "new": "Eine Anhebung von %@ kann den Limiter auslösen.", "why": "article was missing"}
+{"id": "8140fd98", "form": "", "new": "Sechs musikalische Mastering-Regler zusätzlich zu deinem aktiven EQ, jederzeit rücknehmbar und mit automatischem Headroom-Schutz.", "why": "“nicht-destruktiv” and macros are jargon"}

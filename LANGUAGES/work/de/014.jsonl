@@ -1,0 +1,15 @@
+{"id": "145b9ec7", "form": "", "new": "CD", "why": "word list: CD"}
+{"id": "61ab97e0", "form": "", "new": "CD-Nummer", "why": "word list: CD-Nummer"}
+{"id": "c87051a0", "form": "", "new": "Mitwirkende", "why": "same word as Performers"}
+{"id": "e86de17f", "form": "", "new": "Die Mediathek ist schreibgeschützt. Aktiviere „Sicheres Tag-Schreiben“ in den Einstellungen.", "why": "the switch's own name"}
+{"id": "ea79b322", "form": "", "new": "Kodierung des Wiederherstellungs-Schnappschusses für %@ konnte nicht überprüft werden.", "why": "word list: Schnappschuss"}
+{"id": "3e28affe", "form": "", "new": "Vorabprüfung des Wiederherstellungs-Schnappschusses fehlgeschlagen: %@", "why": "word list: Schnappschuss"}
+{"id": "dcc3351d", "form": "", "new": "Wiederherstellungs-Schnappschuss für „%@“ wurde nicht vorbereitet (%@)", "why": "word list: Schnappschuss"}
+{"id": "c512e90e", "form": "", "new": "Überprüfung des Wiederherstellungs-Schnappschusses für „%@“ fehlgeschlagen; Datei nicht verändert.", "why": "word list: Schnappschuss"}
+{"id": "bac92cbf", "form": "", "new": "Wiederherstellungs-Schnappschuss „%@“ ist beschädigt oder stammt aus einer neueren Version; „%@“ wurde nicht verändert.", "why": "word list: Schnappschuss"}
+{"id": "e63c4ac9", "form": "", "new": "Verschieben von %@ konnte nicht widerrufen werden: %@", "why": "word list: widerrufen"}
+{"id": "13129fa9", "form": "", "new": "Übereinstimmender Klang-Fingerabdruck (~%lld %% wahrgenommene Ähnlichkeit bei %lld Dateien)", "why": "space before the percent sign"}
+{"id": "3bdfb3ed", "form": "", "new": "Künstler & Titel stimmen normalisiert überein, Dauer auf %lld s genau", "why": "old sentence was hard to follow"}
+{"id": "35e71d2e", "form": "", "new": "Niedrige Bitrate, verlustbehaftet (%lld kbps)", "why": "a bit rate is not lossy"}
+{"id": "37020245", "form": "", "new": " Verlustfreie Kopie gegenüber verlustbehaftetem %@ bevorzugt.", "why": "leading space was lost"}
+{"id": "03a9e286", "form": "", "new": "Audiodateien wurden unter ihren indizierten Pfaden nicht gefunden, obwohl die Mediathekquelle erreichbar ist.", "why": "word list: indizieren"}

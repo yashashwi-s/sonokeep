@@ -1,0 +1,28 @@
+{"id": "7cb99497", "form": "", "new": "Tippe auf die Download-Taste neben einem Titel, um eine Offline-Kopie zu behalten.", "why": "Apple says Taste, not Button"}
+{"id": "c28fd9de", "form": "", "new": "Das Streaming startet beim Abspielen eines Senders. Verlustfreie Streams können mehr mobile Daten verbrauchen.", "why": "word list: verlustfrei"}
+{"id": "2e5a97cd", "form": "", "new": "Titel merken", "why": "same words as on the Mac"}
+{"id": "1ed1f969", "form": "", "new": "Titel gemerkt", "why": "same words as on the Mac"}
+{"id": "f7d124fd", "form": "", "new": ".pls- oder .m3u-Text einsetzen", "why": "Apple's word for Paste"}
+{"id": "9e45648b", "form": "", "new": "SonoKeep Hörtagebuch.csv", "why": "one name: Hörtagebuch"}
+{"id": "10ef69cf", "form": "", "new": "Spiele Musik aus deiner Mediathek ab, um ein Hörtagebuch zu beginnen.", "why": "one name: Hörtagebuch"}
+{"id": "0d31e6a5", "form": "", "new": "Hörtagebuch wird geladen", "why": "one name: Hörtagebuch"}
+{"id": "d54a4c36", "form": "", "new": "Hörtagebuch", "why": "one name: Hörtagebuch"}
+{"id": "69dc037e", "form": "", "new": "Regale der Startseite", "why": "Home is Startseite"}
+{"id": "ccac404f", "form": "", "new": "Änderungen an der Startseite verwerfen?", "why": "Home is Startseite"}
+{"id": "bda3f4e1", "form": "", "new": "Deine Änderungen an den Bereichen der Startseite wurden noch nicht gesichert.", "why": "Home is Startseite; sichern"}
+{"id": "0940cd45", "form": "", "new": "Startseite auf das Standardlayout zurücksetzen?", "why": "Home is Startseite"}
+{"id": "3c5b03e2", "form": "", "new": "Layout-Vorlagen", "why": "Start-Layouts was misleading"}
+{"id": "5bffcc65", "form": "", "new": "Wähle ein Layout, um die Bereiche in diesem Entwurf zu ersetzen. Tippe zum Sichern auf „Fertig“.", "why": "word list: sichern"}
+{"id": "68c36238", "form": "", "new": "%@ auf der Startseite anzeigen", "why": "Home is Startseite"}
+{"id": "f705a0cb", "form": "", "new": "Bereiche der Startseite", "why": "Home is Startseite"}
+{"id": "3935a0e0", "form": "", "new": "Erstelle eine Playlist oder importiere Ordner in der Mediathek, um sie direkt an die Startseite anzuheften.", "why": "Home is Startseite"}
+{"id": "a2aee6eb", "form": "", "new": "Erstelle eine intelligente Playlist in der Mediathek, um sie an die Startseite anzuheften.", "why": "Home is Startseite"}
+{"id": "98e6bb44", "form": "", "new": "Erstelle eine Playlist in der Mediathek, um sie an die Startseite anzuheften.", "why": "Home is Startseite"}
+{"id": "fba4a5f3", "form": "", "new": "Importiere oder verknüpfe Ordner in der Mediathek, um sie an die Startseite anzuheften.", "why": "Home is Startseite"}
+{"id": "d12a4a42", "form": "", "new": "Keine Bereiche", "why": "the page is the Startseite itself"}
+{"id": "df789699", "form": "", "new": "Wähle Bereiche für die Startseite.", "why": "Home is Startseite"}
+{"id": "c3204511", "form": "", "new": "Startseite anpassen …", "why": "Home is Startseite"}
+{"id": "6c3bbad7", "form": "", "new": "Kürzlich gespielte ausschließen", "why": "old text was broken German"}
+{"id": "cfd4b6f1", "form": "", "new": "Nur verlustfrei", "why": "word list: verlustfrei"}
+{"id": "63de8f08", "form": "", "new": "Findet Titel, die laut lokaler Statistik seltener gespielt wurden als der Rest ihres Albums.", "why": "Wiedergabezähler is not in the word list"}
+{"id": "87fa4d4c", "form": "", "new": "Höre weitere Titel desselben Albums, um verborgene Schätze zu entdecken.", "why": "name of the mix; doubled word"}

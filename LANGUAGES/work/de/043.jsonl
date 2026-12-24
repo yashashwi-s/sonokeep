@@ -4,7 +4,6 @@
 {"id": "2dd97630", "form": "", "new": "Warteschlange ersetzt", "why": "it is the queue, not a playlist"}
 {"id": "27545920", "form": "", "new": "Warteschlange wiederhergestellt", "why": "it is the queue, not a playlist"}
 {"id": "ca59b1fb", "form": "", "new": "Warteschlange neu ordnen", "why": "same words on Mac and iPhone"}
-{"id": "6cdf0e1f", "form": "", "new": "Gesicherte Warteschlange", "why": "word list: gesichert"}
 {"id": "2521eb92", "form": "", "new": "Wähle einen Titel, um im Songtext-Studio den Songtext zu synchronisieren.", "why": "word list: Songtext"}
 {"id": "a1a8d8a7", "form": "", "new": "A–B-Schleife aufgehoben", "why": "saved loops are not deleted"}
 {"id": "311289ac", "form": "", "new": "Schleife nicht gesichert", "why": "grammar"}

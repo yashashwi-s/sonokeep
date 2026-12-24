@@ -1,0 +1,15 @@
+{"id": "41dbbe04", "form": "", "new": " pistes", "why": "Counts are pistes in this chart"}
+{"id": "6edf88c9", "form": "", "new": "Artistes les plus écoutés", "why": "Top artistes par was half English"}
+{"id": "11c349b4", "form": "", "new": "Artistes avec le plus de pistes", "why": "Top artistes par was half English"}
+{"id": "800ec9d8", "form": "", "new": "Ouvrir l’artiste le plus écouté dans la bibliothèque", "why": "Phare is not the chart's word"}
+{"id": "4bc9286c", "form": "", "new": "Trier les artistes les plus écoutés", "why": "Phare is not the chart's word"}
+{"id": "7ce4db55", "form": "", "new": "Basculer entre les éditions A et B à niveau égalisé", "why": "Same words as elsewhere"}
+{"id": "5757dafe", "form": "", "new": "Sonie à court terme", "why": "Loudness is sonie"}
+{"id": "d039547f", "form": "", "new": "Écart B moins A à sonie normalisée sur 31 bandes ISO ; pente spectrale de %@ dB par octave.", "why": "Loudness is sonie"}
+{"id": "3f85d2c0", "form": "", "new": "Alignement du niveau : %@  ·  Touches : A / B / Tab / Espace", "why": "One name for loudness matching"}
+{"id": "8979b85c", "form": "", "new": "%@ · %@ · chaque piste écoutée à ≥ 90 %% dans l’ordre, aucune sautée", "why": "Spaces around the number and percent"}
+{"id": "fe47ccc6", "form": "", "new": "Année de l’index des albums écoutés en entier", "why": "One name for the index"}
+{"id": "0c407237", "form": "", "new": "Exporter l’index des albums écoutés en entier", "why": "One name for the index"}
+{"id": "ccec0432", "form": "", "new": "Index des albums écoutés en entier exporté", "why": "One name for the index"}
+{"id": "0d7f4cf4", "form": "sub.count.plural.one", "new": "%arg album mesuré sur %2$lld (%3$lld %%) · ligne : album type, bande : moitié centrale", "why": "Space before the percent sign"}
+{"id": "0d7f4cf4", "form": "sub.count.plural.other", "new": "%arg albums mesurés sur %2$lld (%3$lld %%) · ligne : album type, bande : moitié centrale", "why": "Space before the percent sign"}

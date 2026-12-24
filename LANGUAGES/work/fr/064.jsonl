@@ -1,0 +1,17 @@
+{"id": "4ec03575", "form": "", "new": "Éloignez le doigt de la barre de progression en glissant pour un réglage plus fin.", "why": "Défilement is scrolling; seekbar has one name"}
+{"id": "c89ae072", "form": "", "new": "Chemin du signal, %@", "why": "Signal path has one name"}
+{"id": "c53e232f", "form": "", "new": "Modes d’écoute et chemin du signal", "why": "Signal path has one name"}
+{"id": "ea0a3976", "form": "", "new": "Passer", "why": "Skips to the next song, not ignore"}
+{"id": "f98d192f", "form": "", "new": "Minuteur de veille, encore %@", "why": "Sleep timer has one name"}
+{"id": "853068a0", "form": "", "new": "Minuteur de veille, %@", "why": "Sleep timer has one name"}
+{"id": "1f62a7dc", "form": "", "new": "Minuteur de veille", "why": "Sleep timer has one name"}
+{"id": "6183a3bb", "form": "", "new": "Étude et entraînement", "why": "Same words as the title of the page"}
+{"id": "d8fcee97", "form": "", "new": "Réduisez le gain de la bande pour augmenter la marge de crête.", "why": "Headroom has one name"}
+{"id": "0307cd71", "form": "", "new": "Ajustement auto de la marge de crête", "why": "Headroom has one name"}
+{"id": "8140fd98", "form": "", "new": "Six macros musicales de mastering empilées de façon non destructive sur votre EQ actif avec protection automatique de la marge de crête.", "why": "Headroom has one name"}
+{"id": "0b57cf9d", "form": "", "new": "Marge de crête en sortie intacte", "why": "Headroom has one name"}
+{"id": "4989df5a", "form": "", "new": "Extrême grave (55 Hz)", "why": "Same names as on the Mac"}
+{"id": "cb9ebea4", "form": "", "new": "Dé-esseur (6,8 kHz)", "why": "Same names as on the Mac"}
+{"id": "9ca25a91", "form": "", "new": "Éclat des aigus (9,5 kHz)", "why": "Same names as on the Mac"}
+{"id": "80e3a210", "form": "", "new": "Air (14,5 kHz)", "why": "Same names as on the Mac"}
+{"id": "77bbdff6", "form": "", "new": "Garder les albums sans blanc", "why": "Gapless has one name; same as on the Mac"}

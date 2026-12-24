@@ -1,0 +1,13 @@
+{"id": "8ce3d9e5", "form": "", "new": "Enregistré. Scrobbling : %@.", "why": "The value is a status or names"}
+{"id": "54f764ee", "form": "", "new": "Sans compte, sans publicité, sans analyse d’audience. Zéro trafic réseau par défaut — aucune donnée ne quitte cet appareil, sauf si vous jumelez un Mac ou activez des serveurs OpenSubsonic, la Radio Internet ou le scrobbling.", "why": "Suivi analytique is a literal calque"}
+{"id": "e1c26524", "form": "", "new": "Nombres d’écoutes, notes et statistiques restent sur cet appareil et ne se synchronisent qu’avec votre Mac jumelé, sauf si vous activez Last.fm ou ListenBrainz.", "why": "Play counts are nombres d’écoutes"}
+{"id": "b70852e5", "form": "", "new": "Les paroles proviennent uniquement des tags de vos fichiers ou des fichiers .lrc correspondants sur l’appareil.", "why": "Matching was missing"}
+{"id": "1579bb75", "form": "", "new": "En pause, ouvrez SonoKeep pour terminer (reste %lld)", "why": "À traiter was stiff and unclear"}
+{"id": "25e52e82", "form": "", "new": "Contourné (bit-perfect)", "why": "Transparent au bit près is not used"}
+{"id": "983ceea8", "form": "", "new": "Sortie filaire directe casque / ligne", "why": "Ligne filaire directe read wrongly"}
+{"id": "49e85ae0", "form": "", "new": "Achat unique. Sans abonnement. Débloque les apparences Studio Pass sur Mac, iPhone et iPad.", "why": "Personnalisations esthétiques is heavy, apparence elsewhere"}
+{"id": "011f1950", "form": "", "new": "Apparences Studio Pass", "why": "Cosmetics are apparences elsewhere"}
+{"id": "e86bb691", "form": "", "new": "Enregistrement, duplication, changement et synchro des profils Studio en Wi-Fi local", "why": "Basculez had no sense; feature list"}
+{"id": "d480af72", "form": "", "new": "Jumelez une seule fois avec un code à 6 chiffres pour synchroniser musique sans perte, listes de lecture, notes et nombres d’écoutes directement en Wi-Fi.", "why": "Play counts are nombres d’écoutes"}
+{"id": "e6078dff", "form": "", "new": "Retirés de la portée du Mac (%lld)", "why": "Scope is portée everywhere"}
+{"id": "b0a4a7d6", "form": "", "new": "Ajuster la portée ou gagner de la place", "why": "Scope is portée everywhere"}

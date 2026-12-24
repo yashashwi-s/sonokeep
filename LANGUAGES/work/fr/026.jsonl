@@ -1,0 +1,12 @@
+{"id": "cdeea548", "form": "", "new": "VARIABLES", "why": "Jetons is programmers’ language"}
+{"id": "c03164f5", "form": "", "new": "Insérer la variable %@ (%@)", "why": "Jeton is programmers’ language"}
+{"id": "446c2ce1", "form": "", "new": "Insérer la variable %@", "why": "Jeton is programmers’ language"}
+{"id": "c2e7d587", "form": "", "new": "%@ des caractères qui seront remplacés.", "why": "Characters are replaced, not cleaned"}
+{"id": "8f602d5b", "form": "", "new": "Réception vide.", "why": "Section is called Réception, no article"}
+{"id": "c0a63cd1", "form": "", "new": "Retirer de Réception", "why": "Section is called Réception, no article"}
+{"id": "15aa70c0", "form": "", "new": "Dossiers surveillés de Réception", "why": "Same words as in the other texts"}
+{"id": "eafba382", "form": "", "new": "Fermer la notification", "why": "Dismiss closes the message"}
+{"id": "a103772e", "form": "", "new": "Extraction", "why": "Rip left in English"}
+{"id": "be7ca134", "form": "", "new": "Commence avec vos albums les plus écoutés de %@. Ajoutez-en d’autres depuis votre bibliothèque.", "why": "Top is most played, not best"}
+{"id": "d7ceddae", "form": "", "new": "Section de statistiques", "why": "Insights are Statistiques"}
+{"id": "ac3529dd", "form": "", "new": "Statistiques de la collection", "why": "Insights are Statistiques"}

@@ -1,0 +1,9 @@
+{"id": "4397d2c2", "form": "", "new": "Textes", "why": "Lecture reads as playback next to Lecteur"}
+{"id": "0edc66f1", "form": "", "new": "Remplacements du thème parent", "why": "Overrides are remplacements elsewhere"}
+{"id": "87371b5a", "form": "", "new": "Barre de progression en ligne minimale", "why": "Seekbar is barre de progression"}
+{"id": "06110b31", "form": "", "new": "Vinyle sombre · Ambre · interface teintée par la pochette · pochettes 224 pt · scène platine · ligne de progression fine", "why": "Seek line is progression, not lecture"}
+{"id": "028a5d3d", "form": "", "new": "Graphite sombre · Forêt · Album et pistes · pochette dans la barre latérale · infos du morceau au-dessus d’À suivre · forme d’onde studio", "why": "Same name as the panel"}
+{"id": "d8c45bce", "form": "", "new": "Papier clair · Vermillon · scène pochette · vue partagée Textes", "why": "Follows the new name of Reading"}
+{"id": "989e5a86", "form": "", "new": "Papier clair · Bleu ardoise · scène cinéma des paroles · vue partagée Textes · empattements", "why": "Follows the new name of Reading"}
+{"id": "b5479fbb", "form": "", "new": "3 éléments de détail au maximum.", "why": "Jetons is programmers’ language"}
+{"id": "0a3a0242", "form": "", "new": "Traitement du verso de pochette", "why": "Reverse Sleeve is Verso de pochette"}

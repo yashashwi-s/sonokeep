@@ -1,0 +1,14 @@
+{"id": "528fb2aa", "form": "", "new": "Mac-Ausgabe & DSP", "why": "word list: Ausgabe"}
+{"id": "5ec3f60f", "form": "", "new": "Mac-Ausgabe", "why": "word list: Ausgabe"}
+{"id": "7a906290", "form": "", "new": "Keine Mac-Ausgabegeräte gemeldet", "why": "word list: Ausgabegerät"}
+{"id": "bcc4c50d", "form": "", "new": "Ausgabegeräte laden", "why": "word list: Ausgabegerät"}
+{"id": "6545215d", "form": "", "new": "Ausgabe wählen", "why": "word list: Ausgabe"}
+{"id": "c401ffeb", "form": "", "new": "Mac-EQ ein-/ausschalten", "why": "“EQ-Bypass umschalten” is jargon"}
+{"id": "54b475e9", "form": "", "new": "UMGANGEN", "why": "same word as the label beside it"}
+{"id": "7a53136c", "form": "", "new": "Der Mac-Sync-Dienst ist hier nicht verfügbar.", "why": "“Ansichtskontext” is programmer talk"}
+{"id": "1185a996", "form": "", "new": "Alternative App-Symbole auf diesem Gerät nicht verfügbar", "why": "App-Symbol as everywhere else"}
+{"id": "3fa6a8b8", "form": "", "new": "Vorlagen", "why": "“Start-Vorlagen” reads as Startseite"}
+{"id": "393acbca", "form": "", "new": "Startseiten-Editor & Vorlagen", "why": "Home is Startseite"}
+{"id": "f0b21efd", "form": "", "new": "Übernimm oder verwirf deine Vorschau, bevor du ein Profil sicherst, duplizierst oder löschst.", "why": "word list: sichern"}
+{"id": "8ad32010", "form": "", "new": "Einzelne Farben · Studio Pass", "why": "tokens is developer talk"}
+{"id": "c5f78edd", "form": "", "new": "Tiefschwarzer Hintergrund (OLED)", "why": "three nouns in a chain"}

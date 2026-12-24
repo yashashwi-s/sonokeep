@@ -1,0 +1,11 @@
+{"id": "c0461d22", "form": "", "new": " (Clipping-Schutz aktiv)", "why": "word list: Clipping-Schutz"}
+{"id": "95afebb9", "form": "", "new": "Sicherheits-Vorverstärkung %@", "why": "word list: Vorverstärkung"}
+{"id": "370951a8", "form": "", "new": "Weder EQ, Audio Units, Kopfhörerkorrektur noch Crossfeed angewendet", "why": "grammar of the list"}
+{"id": "76d53cf6", "form": "", "new": "Übersteuerung erkannt (%@ bei 0,0 dBFS)", "why": "German decimal comma"}
+{"id": "f9b981a1", "form": "", "new": "Unity Gain (0,0 dB)", "why": "German decimal comma"}
+{"id": "661c48b9", "form": "", "new": "Digitaler Feinabgleich", "why": "word list: Feinabgleich"}
+{"id": "aa295f49", "form": "", "new": "Standard-Systemausgabe", "why": "word list: Ausgabe"}
+{"id": "cbdd4f0f", "form": "", "new": "Ausgabe", "why": "word list: Ausgabe"}
+{"id": "76efb81e", "form": "", "new": "Bei DoP-DSD-Ausgabe ist keine Pegelanzeige verfügbar", "why": "meters are level displays"}
+{"id": "463e42b0", "form": "", "new": "Messplatz und privates Probehören sind mit der aktuellen Ausgabe nicht verfügbar.", "why": "Bench was left in English"}
+{"id": "fb02e932", "form": "", "new": "Der erfasste Audioabschnitt ist nicht mehr aktuell.", "why": "Audioepoche means nothing in German"}

@@ -1,0 +1,12 @@
+{"id": "0ad7d2c6", "form": "", "new": "Alignement du niveau (ReplayGain)", "why": "Same name for leveling as elsewhere"}
+{"id": "f9ae800a", "form": "", "new": "Les fondus intelligents analysent la fin des morceaux pour des transitions fluides. Les pistes consécutives d’un même album restent toujours sans blanc.", "why": "Gapless is sans blanc everywhere"}
+{"id": "cdb08ced", "form": "", "new": "Les formats FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 et DSD64/128/256 (.dsf, .dff par décimation PCM en pur Swift) sont lus sans blanc sur l’appareil. Le format WMA (.wma) n’est pas pris en charge sur iPhone et iPad.", "why": "Gapless is sans blanc everywhere"}
+{"id": "a55794c5", "form": "", "new": "Le coupe-silence raccourcit les longs silences et les blancs avant les pistes cachées, tout en gardant sans blanc les pistes consécutives d’un album.", "why": "Gapless is sans blanc everywhere"}
+{"id": "28124429", "form": "", "new": "Retour au début du morceau", "why": "The song you play is morceau"}
+{"id": "275d682d", "form": "", "new": "Balayer la pochette pour changer d’album", "why": "Two verbs without a link"}
+{"id": "5ef39dc2", "form": "", "new": "Balayage depuis le bord gauche : %@.", "why": "Action name did not fit after pour"}
+{"id": "d32419f2", "form": "", "new": "Balayage depuis le bord droit : %@.", "why": "Action name did not fit after pour"}
+{"id": "566655e2", "form": "", "new": "Votre musique reste sur vos appareils, sans compte, sans publicité et sans dépendance au cloud.", "why": "Verrouillage cloud is a literal calque"}
+{"id": "9be4e2b8", "form": "", "new": "Niveau aligné", "why": "Loudness left in English"}
+{"id": "a669e9f8", "form": "", "new": "Désactivé par défaut, sans aucun trafic réseau tant que vous ne l’activez pas. L’enregistrement d’un service activé partage les titres, artistes, albums et heures d’écoute avec ce service, y compris les écoutes en attente.", "why": "Horaires means timetable, not listening times"}
+{"id": "3fb6ceea", "form": "", "new": "Le saut sur l’écran verrouillé remplace les boutons Suivant/Précédent par des sauts de ±10/15/30 s. La reprise automatique Bluetooth s’active uniquement appareil par appareil.", "why": "Opt-in per device was unclear"}

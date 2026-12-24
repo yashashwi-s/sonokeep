@@ -1,0 +1,10 @@
+{"id": "54a15ca6", "form": "", "new": "Unterstützt: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE und DSD (.dsf, .dff werden auf dem Gerät zu PCM dekodiert).", "why": "one spelling: dekodieren"}
+{"id": "c89d5634", "form": "", "new": "Unterstützt: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE und DSD (.dsf, .dff werden auf dem Gerät zu PCM dekodiert). Identische Dateien werden automatisch übersprungen. WMA-Dateien werden abgelehnt.", "why": "one spelling: dekodieren"}
+{"id": "7d4019f0", "form": "", "new": "Pausiert: Gib die 6-stellige PIN von deinem Gerät ein (%@ warten)", "why": "word list: pausieren"}
+{"id": "f5b59ce3", "form": "", "new": "Dieser Titel konnte nicht abgespielt werden.", "why": "word list: abspielen"}
+{"id": "235b764c", "form": "", "new": "Dieses Album konnte nicht abgespielt werden.", "why": "word list: abspielen"}
+{"id": "c7bb530a", "form": "", "new": "Diese Playlist konnte nicht abgespielt werden.", "why": "word list: abspielen"}
+{"id": "c94a2ce6", "form": "", "new": "Titel von %@ konnten nicht abgespielt werden.", "why": "word list: abspielen"}
+{"id": "240f09b4", "form": "", "new": "Favoritenstatus des aktuellen Titels in SonoKeep umschalten", "why": "a title cannot be toggled"}
+{"id": "dd62c77a", "form": "", "new": "EQ in SonoKeep ein- oder ausschalten", "why": "“EQ-Bypass umschalten” is jargon"}
+{"id": "c09eaa59", "form": "", "new": "EQ in SonoKeep ein- oder ausschalten", "why": "“EQ-Umgehung umschalten” is stiff"}

@@ -1,0 +1,5 @@
+{"id": "68221b88", "form": "", "new": "APERÇU DE FEUILLE CUE SONOKEEP", "why": "CUE sheet is feuille CUE"}
+{"id": "1bea19f3", "form": "sub.count.plural.one", "new": "%1$@ est tronqué : il n’en reste que %arg seconde sur %3$lld.", "why": "Seule 1 de ses secondes read broken"}
+{"id": "1bea19f3", "form": "sub.count.plural.other", "new": "%1$@ est tronqué : il n’en reste que %arg secondes sur %3$lld.", "why": "Seules N de ses secondes read broken"}
+{"id": "21983a22", "form": "", "new": "Remplacement par regex « %@ »", "why": "Remplacer avec was the wrong preposition"}
+{"id": "3494fd23", "form": "", "new": "Aucun jumelage en cours sur le Mac.", "why": "Session active is stiff"}

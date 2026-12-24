@@ -1,0 +1,12 @@
+{"id": "dc77ce39", "form": "", "new": "Protection anti-écrêtage et réglage fin", "why": "Clip Guard has one name"}
+{"id": "20a800c8", "form": "", "new": "Détecte l’écrêtage numérique post-DSP avec ajustement de la marge de crête en un geste, plus un réglage fin de volume numérique par pas de 0,5 dB (−24 à 0 dB) mémorisé par sortie pour les intras sensibles et les DAC USB.", "why": "Headroom has one name"}
+{"id": "5f4bef9a", "form": "", "new": "Marge de crête numérique", "why": "Headroom has one name"}
+{"id": "8348e444", "form": "", "new": "Impossible d’enregistrer la liste de lecture. Réessayez.", "why": "Playlist is liste de lecture in the app"}
+{"id": "e0978a89", "form": "", "new": "Enregistrer la file comme liste de lecture…", "why": "Playlist is liste de lecture in the app"}
+{"id": "05abc719", "form": "", "new": "Arrêt après un nombre de morceaux", "why": "Après des morceaux makes no sense"}
+{"id": "b754b702", "form": "", "new": "Enregistrer la file comme session…", "why": "Session de file is not understood"}
+{"id": "7f97d2f4", "form": "", "new": "Vos fichiers audio restent dans votre bibliothèque. Seule la file enregistrée est supprimée.", "why": "Liste de file is not understood"}
+{"id": "d5fdf364", "form": "", "new": "Activez la télécommande dans SonoKeep sur votre Mac, dans Réglages ▸ Intégrations. Cette connexion n’est pas chiffrée : utilisez-la uniquement sur un Wi-Fi de confiance, ou utilisez Studio Link ci-dessus. Elle reste active jusqu’à ce que vous touchiez Déconnecter.", "why": "Remote Control has one name"}
+{"id": "14970ba2", "form": "", "new": "Studio Link chiffré", "why": "Studio Link is a name, not translated elsewhere"}
+{"id": "8db79b24", "form": "", "new": "Impossible de trouver l’adresse de ce Mac. Saisissez-la manuellement.", "why": "Résoudre ce Mac is jargon"}
+{"id": "391229ad", "form": "", "new": "Répéter le morceau", "why": "Same words as on the Mac"}

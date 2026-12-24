@@ -1,0 +1,6 @@
+{"id": "5decc707", "form": "", "new": "Ersetzt die Warteschlange durch das ganze Album des angeklickten Titels in CD- und Titelreihenfolge.", "why": "word list: CD"}
+{"id": "7546ab0b", "form": "", "new": "⌘Leertaste ist von macOS für Spotlight reserviert.", "why": "the key is called Leertaste"}
+{"id": "937288cf", "form": "", "new": "Filterleiste", "why": "opens the bar the menu calls Filterleiste"}
+{"id": "44fdcb8b", "form": "", "new": "%@ Komma fünf von fünf.", "why": "“Eins einhalb” is no German"}
+{"id": "7450a841", "form": "", "new": "Equalizer und Auto-EQ werden während der %@-Ausgabe umgangen, damit die Wiedergabe bitperfekt bleibt. Deine Geräteregeln, Genreregeln und das manuelle Preset (%@) bleiben gesichert.", "why": "word list: bitperfekt"}
+{"id": "2b108158", "form": "", "new": "Brauchbar", "why": "Machbar means feasible"}

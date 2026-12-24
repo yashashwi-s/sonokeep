@@ -1,0 +1,4 @@
+{"id": "3fa3b8b2", "form": "", "new": "Condition", "why": "Means the rule operator, not the wear of a record"}
+{"id": "1cd59825", "form": "", "new": "Règles du groupe (niveau %lld)", "why": "A heading, not a command to group"}
+{"id": "1b7ca9e7", "form": "", "new": "Placer le point de boucle %@ 0,25 seconde plus tôt", "why": "Avancer is ambiguous, the Mac uses it the other way"}
+{"id": "0eb9ef7f", "form": "", "new": "Placer le point de boucle %@ 0,25 seconde plus tard", "why": "Reculer is ambiguous, the Mac uses it the other way"}

@@ -1,0 +1,14 @@
+{"id": "4590823b", "form": "", "new": "Plattenregal wird geladen …", "why": "word list: Plattenregal"}
+{"id": "cdc68201", "form": "", "new": "SonoKeep-Plattenregal (JSON)", "why": "word list: Plattenregal; hyphen"}
+{"id": "faede5b2", "form": "", "new": "SonoKeep-Plattenregal (CSV)", "why": "word list: Plattenregal; hyphen"}
+{"id": "e448ee19", "form": "", "new": "Aktionen für das Plattenregal", "why": "word list: Plattenregal"}
+{"id": "67343229", "form": "", "new": "„%@“ aus dem Plattenregal entfernen?", "why": "word list: Plattenregal"}
+{"id": "3f36fc8b", "form": "", "new": "Nicht bewertet", "why": "same words as on the Mac"}
+{"id": "e044a66b", "form": "", "new": "Neue Karteikarte", "why": "same word as on the Mac"}
+{"id": "219996fe", "form": "", "new": "Wird gesichert …", "why": "reads as a command; sichern"}
+{"id": "2ddc7bf8", "form": "", "new": "Filter als intelligente Playlist sichern", "why": "word list: sichern"}
+{"id": "dd77ad76", "form": "", "new": "Sichere in „Jetzt läuft“ eine Position, um von hier aus dorthin zurückzukehren.", "why": "word list; “hier dorthin” is clumsy"}
+{"id": "033db0da", "form": "sub.discs.plural.one", "new": "%arg CD", "why": "word list: CD"}
+{"id": "033db0da", "form": "sub.discs.plural.other", "new": "%arg CDs", "why": "word list: CD"}
+{"id": "d1e7200c", "form": "", "new": "Von der Startseite entfernen", "why": "Home is Startseite"}
+{"id": "848ddb82", "form": "", "new": "Vorhanden als %@", "why": "“im Besitz auf” is literal"}

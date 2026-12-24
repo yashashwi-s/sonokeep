@@ -1,0 +1,15 @@
+{"id": "a894adc2", "form": "", "new": "Dekodiertes PCM & Dateiprüfsumme erfasst", "why": "one spelling: dekodieren"}
+{"id": "c70e3d59", "form": "", "new": "SHA-256 des dekodierten PCM hat sich seit der letzten Prüfung geändert", "why": "one spelling; clumsy"}
+{"id": "46cc47de", "form": "", "new": "Dekodiertes PCM entspricht der Archiv-Prüfsumme", "why": "one spelling: dekodieren"}
+{"id": "9fc954c3", "form": "", "new": "Datei-Hash erfasst; PCM-Dekodierung nicht verfügbar", "why": "one spelling: dekodieren"}
+{"id": "4781da61", "form": "", "new": "Zuvor geprüfter PCM-Stream ließ sich nicht dekodieren (möglicher Bitfehler)", "why": "one spelling: dekodieren"}
+{"id": "8b9c39b7", "form": "", "new": "SHA-256 der Rohdatei hat sich seit der letzten Prüfung geändert (PCM-Dekodierung nicht verfügbar)", "why": "one spelling: dekodieren"}
+{"id": "07d5bfe9", "form": "", "new": "Startseite anpassen", "why": "Home is Startseite"}
+{"id": "b296034b", "form": "", "new": "Zum Spulen Plattenteller drehen", "why": "“scrubben” is no German word"}
+{"id": "d2ffc408", "form": "", "new": "Lautheitsabgleich nicht verfügbar: Weder ReplayGain-Tags noch ein gemessener Master-Fingerabdruck sind vorhanden. Durchgänge können Pegelunterschiede widerspiegeln.", "why": "same name as the switch"}
+{"id": "d8b0488d", "form": "", "new": "%1$lld Dateien (%3$@) in den Papierkorb legen", "why": "word list: in den Papierkorb legen"}
+{"id": "ea377ba1", "form": "", "new": "%1$lld Dateien in den Papierkorb legen", "why": "word list: in den Papierkorb legen"}
+{"id": "e15ad09d", "form": "", "new": "%1$lld Dateien unter „%3$@“ bewegen und umbenennen? Ein Schnappschuss wird angelegt, damit du den Vorgang unter „Schnappschüsse“ widerrufen kannst.", "why": "word list: widerrufen"}
+{"id": "035b95bd", "form": "", "new": "Lokale Wiedergaben von %1$lld Titeln durch Last.fm-Werte ersetzen? Höhere lokale Werte werden überschrieben.", "why": "word list: Wiedergaben"}
+{"id": "1bed2e7e", "form": "", "new": "Ausgaben", "why": "word list: Ausgabe"}
+{"id": "126ff285", "form": "", "new": "Nur Anzeige, lokal · Kein Internet nötig", "why": "“schreibgeschützte Anzeige” makes no sense"}

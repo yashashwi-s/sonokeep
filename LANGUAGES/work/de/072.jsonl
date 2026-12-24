@@ -1,0 +1,25 @@
+{"id": "72eedc4f", "form": "", "new": "Ansichtswechsler „Jetzt läuft“", "why": "word list: Jetzt läuft"}
+{"id": "60843a33", "form": "", "new": "Weitere Werkzeuge für „Jetzt läuft“", "why": "word list: Jetzt läuft"}
+{"id": "7a5b4f98", "form": "", "new": "„Jetzt läuft“ in eigenem Fenster öffnen", "why": "word list: Jetzt läuft"}
+{"id": "181ad090", "form": "", "new": "Bereich „Jetzt läuft“", "why": "word list: Jetzt läuft"}
+{"id": "d38432f4", "form": "", "new": "Seitenleiste „Jetzt läuft“", "why": "word list: Jetzt läuft"}
+{"id": "340b7483", "form": "", "new": "Vollansicht „Jetzt läuft“ öffnen", "why": "word list: Jetzt läuft"}
+{"id": "0ed5e3cf", "form": "", "new": "Jetzt läuft: keine Wiedergabe", "why": "word list: Jetzt läuft"}
+{"id": "644e4491", "form": "", "new": "Jetzt läuft: %@ von %@, Wiedergabe", "why": "word list: Jetzt läuft"}
+{"id": "9531b885", "form": "", "new": "Jetzt läuft: %@ von %@, pausiert", "why": "word list: Jetzt läuft, pausieren"}
+{"id": "b8e1d6ff", "form": "", "new": "Neues Fenster „Jetzt läuft“", "why": "word list: Jetzt läuft"}
+{"id": "05481d5d", "form": "", "new": "Equalizer pro Ausgabe", "why": "word list: Ausgabe"}
+{"id": "25ff7c0a", "form": "", "new": "Aktive Album-Sitzung, %@", "why": "one name: Album-Sitzung"}
+{"id": "5c3f12ca", "form": "", "new": "Sichere diese Titelreihenfolge und Wiedergabeposition für später.", "why": "word list: sichern"}
+{"id": "e237fd4b", "form": "", "new": "Sichere deine aktive Warteschlange, um zwischen Alben, Playlists oder Hörsitzungen zu wechseln.", "why": "word list: sichern"}
+{"id": "f0edfa16", "form": "", "new": "Hörtagebuch nicht verfügbar", "why": "one name: Hörtagebuch"}
+{"id": "28f37fe0", "form": "", "new": "Quellen ein-/ausblenden", "why": "“umschalten” does not say what happens"}
+{"id": "abf848dc", "form": "", "new": "Songtext ein-/ausblenden", "why": "“umschalten” does not say what happens"}
+{"id": "55b6eeca", "form": "", "new": "Warteschlange ein-/ausblenden", "why": "“umschalten” does not say what happens"}
+{"id": "1cc22f5f", "form": "", "new": "A–B-Schleife starten oder aufheben", "why": "saved loops are not deleted"}
+{"id": "46d64a63", "form": "", "new": "Zum Suchfeld", "why": "“fokussieren” is programmer talk"}
+{"id": "ff1ee1d0", "form": "", "new": "EQ ein-/ausschalten", "why": "“EQ-Bypass umschalten” is jargon"}
+{"id": "d61f543a", "form": "", "new": "%@ MARKIERUNGEN", "why": "PIN reads as a secret number"}
+{"id": "b0a68447", "form": "", "new": "%@ EINTRÄGE", "why": "wrong: ledger records, not vinyl records"}
+{"id": "624b9be1", "form": "", "new": "%1$lld Alben · %3$@ · jeder Titel zu ≥ 90 %% in Reihenfolge, nichts übersprungen", "why": "space before the percent sign"}
+{"id": "5ea92ddd", "form": "", "new": "Export mit gerätetauglichem Cover (eingebettetes JPEG, 600 px, Baseline)", "why": "“Cover-schonend” is nonsense"}

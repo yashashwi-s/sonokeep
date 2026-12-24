@@ -1,0 +1,7 @@
+{"id": "937288cf", "form": "", "new": "Barre de filtres", "why": "Menu command of ⇧⌘F, the filter bar"}
+{"id": "18ad764f", "form": "", "new": "Une", "why": "Counts étoiles: une et demie sur cinq"}
+{"id": "022309ea", "form": "", "new": "Jamais écoutés", "why": "Songs are écoutés everywhere"}
+{"id": "c28f27d7", "form": "", "new": "Sortie · %@ · %@", "why": "Appareil means iPhone or iPad here"}
+{"id": "6245daee", "form": "", "new": "Sortie · %@ · Désactivé", "why": "Appareil means iPhone or iPad here"}
+{"id": "0d2e6658", "form": "", "new": "Priorité 1 : le profil du périphérique de sortie « %@ » désactive explicitement l’EQ pour ce périphérique. Votre préréglage manuel (%@) est conservé.", "why": "Same device had two names"}
+{"id": "ffbe2ae5", "form": "", "new": "Les règles d’admissibilité ou la taille des sources ont limité %@ ; les places restantes proviennent d’autres sources admissibles, sans doublons.", "why": "May name several sources"}

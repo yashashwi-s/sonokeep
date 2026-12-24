@@ -1,0 +1,11 @@
+{"id": "4455b242", "form": "", "new": "Synchro de nuit pendant la charge", "why": "Complément nocturne says nothing in French"}
+{"id": "81a1c6b3", "form": "", "new": "La synchro de nuit s’exécute uniquement lorsque l’appareil est branché et en Wi-Fi. L’écran n’est plus maintenu allumé dès que la synchronisation se termine ou se met en pause.", "why": "Follows the new name; lighter sentence"}
+{"id": "7e12b0fe", "form": "", "new": "Impossible de programmer la synchro de nuit pendant la charge.", "why": "Same name as the switch"}
+{"id": "350a7d50", "form": "", "new": "Ajouts récents : %lld", "why": "Works for one as well"}
+{"id": "8dcd1b11", "form": "", "new": "La détection fonctionne sur le même réseau Wi-Fi ou directement d’appareil à appareil, sans compte cloud.", "why": "Découverte and pair-à-pair were literal"}
+{"id": "e3e34336", "form": "", "new": "Apparence Studio", "why": "Look is apparence, Studio a name"}
+{"id": "f354fd27", "form": "", "new": "Choisissez le contenu de cet appareil depuis votre Mac ou depuis l’appareil lui-même. La modification la plus récente s’applique automatiquement.", "why": "Holds was lost; clearer"}
+{"id": "28030f4a", "form": "", "new": "Ajouter un artiste par son nom", "why": "Section adds an artist, not a name"}
+{"id": "b515b8f9", "form": "", "new": "Votre Mac envoie des conversions AAC à 256 kbit/s mises en cache pour les fichiers sans perte tout en laissant vos originaux intacts sur le Mac. Les fichiers avec perte sont transférés tels quels.", "why": "French unit is kbit/s"}
+{"id": "23c0c63b", "form": "", "new": "Saisissez des paroles de remplacement ou choisissez Conserver l’existant. Seul Effacer supprime les paroles.", "why": "The choice is called Conserver l’existant"}
+{"id": "866ea74b", "form": "", "new": "Annuler la dernière modification", "why": "Last was missing"}

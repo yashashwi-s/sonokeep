@@ -1,0 +1,15 @@
+{"id": "43a09d37", "form": "", "new": "Lancez Relier les fichiers déplacés pour les retrouver par empreinte SHA-256, empreinte acoustique ou métadonnées.", "why": "File Relinker was left in English"}
+{"id": "357dcc10", "form": "", "new": "%@ fichiers endommagés ou tronqués", "why": "Damaged files are endommagé everywhere"}
+{"id": "db824cdb", "form": "", "new": "1 fichier endommagé ou tronqué", "why": "Damaged files are endommagé everywhere"}
+{"id": "a7203b40", "form": "", "new": "Ces pistes n’ont pas de pochette, mais une autre piste du même album en a une.", "why": "Tag pages say piste"}
+{"id": "01981bb7", "form": "", "new": "Les pistes sans numéro reçoivent les numéros libres, d’après le nom de fichier. Les numéros existants restent.", "why": "Tag pages say piste"}
+{"id": "a6bb439a", "form": "", "new": "Certaines pistes de cet album ne sont sans doute pas dans votre bibliothèque. Les numéros restent tels quels.", "why": "Tag pages say piste"}
+{"id": "6326a78d", "form": "", "new": "%@ avec pochette basse résolution (< %lld px)", "why": "Space before the unit"}
+{"id": "24e307f1", "form": "", "new": "Récupérez une pochette haute résolution (≥ 1000 px) et réintégrez-la.", "why": "Real sign, space before the unit"}
+{"id": "5f25945c", "form": "", "new": "Résolution de la pochette faible (%lld px ; ≥ 500 px recommandés)", "why": "Real sign, space before the unit"}
+{"id": "b926542c", "form": "plural.one", "new": "Détecté sur %2$lld piste : %1$@.", "why": "Reasons are plural, détecté did not agree"}
+{"id": "b926542c", "form": "plural.other", "new": "Détecté sur %2$lld pistes : %1$@.", "why": "Reasons are plural, détecté did not agree"}
+{"id": "09d636e4", "form": "", "new": "Vous avez déjà une liste intelligente « %@ » avec d’autres règles. La vôtre a été conservée.", "why": "Never playlist in French"}
+{"id": "ea850ed4", "form": "", "new": "Les listes de lecture sans aucun morceau stocké sur ce Mac ont été ignorées (%lld).", "why": "Never playlist in French"}
+{"id": "35911803", "form": "", "new": "Impossible de lire les règles de la liste intelligente « %@ ».", "why": "Never playlist in French"}
+{"id": "009cdcfa", "form": "", "new": "Certaines règles de la liste intelligente « %@ » n’existent pas dans SonoKeep et ont été ignorées.", "why": "Never playlist in French"}

@@ -1,0 +1,15 @@
+{"id": "170e7d91", "form": "", "new": "Reiner Songtext …", "why": "same word as on the Mac"}
+{"id": "84701be1", "form": "", "new": "CD-Nummer", "why": "word list: CD-Nummer"}
+{"id": "aaab47f9", "form": "", "new": "CD-Anzahl", "why": "word list: CD"}
+{"id": "6af416c0", "form": "", "new": "Tags werden gesichert: %1$@ von %2$@", "why": "word list: sichern"}
+{"id": "f390061a", "form": "", "new": "Die Klangkarte unterstützt bis zu 50 Titel (%lld ausgewählt)", "why": "name was still English"}
+{"id": "a5b4f192", "form": "", "new": "Importiere oder spiele einen Titel ab, um Randnotizen mit Zeitmarke festzuhalten.", "why": "“zeitcodierte Hörmarginalien verankern” is unreadable"}
+{"id": "c6964b9b", "form": "", "new": "Noch keine Randnotizen zu diesem Titel. Halte Mastering-Notizen, Partiturstellen oder Seitenverweise im Booklet fest.", "why": "one name: Randnotiz"}
+{"id": "424a6997", "form": "", "new": "Randnotiz mit Zeitmarke hinzufügen", "why": "one name: Randnotiz"}
+{"id": "de271826", "form": "", "new": "Randnotiz bearbeiten", "why": "one name: Randnotiz"}
+{"id": "8c49b65e", "form": "", "new": "Neue Randnotiz", "why": "one name: Randnotiz"}
+{"id": "c8fdea95", "form": "", "new": "Randnotiz gesichert.", "why": "word list: gesichert"}
+{"id": "8b6eb66a", "form": "", "new": "1 MARKIERUNG", "why": "PIN reads as a secret number"}
+{"id": "ea68c55e", "form": "", "new": "Tippe beim Durchlauf auf „Markierung setzen“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Pegel und Q du fein einstellen kannst.", "why": "must name the button as shown"}
+{"id": "fdcaa603", "form": "", "new": "Dieser Titel konnte nicht gemessen werden: %@", "why": "word list: Titel"}
+{"id": "43910a78", "form": "", "new": "%@ bei −3,0 dB markiert (Q 5,0).", "why": "pins are Markierungen here"}

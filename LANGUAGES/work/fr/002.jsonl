@@ -1,0 +1,10 @@
+{"id": "1a806f9d", "form": "", "new": "Contour nocturne et protection anti-écrêtage…", "why": "Night Contour is Contour nocturne everywhere"}
+{"id": "964dab2a", "form": "", "new": "Rapport sur l’état de la bibliothèque", "why": "Library Health is État de la bibliothèque"}
+{"id": "4a4c39a9", "form": "", "new": "Coupe-silence (fin %@ s, début %@ s)", "why": "Same name as the switch"}
+{"id": "aa440ae6", "form": "", "new": "Fondu intelligent %@ s (queue %@ s)", "why": "Sweet Fades are fondus intelligents"}
+{"id": "4b80765d", "form": "", "new": "Faux fichier sans perte suspecté (%@). Une partie des aigus apparaît et disparaît, ce qui est typique d’une source MP3 ou AAC.", "why": "Faux sans perte lacked its noun"}
+{"id": "e5595de1", "form": "", "new": "Faux fichier sans perte suspecté (%@). Le son s’arrête net à %@, ce qui est typique d’une source MP3 ou AAC. Certains enregistrements anciens sont limités de la même façon.", "why": "Faux sans perte lacked its noun"}
+{"id": "30045ce3", "form": "", "new": "Le périphérique %@ ne prend pas en charge le mode exclusif/Hog", "why": "Audio device is périphérique"}
+{"id": "a24e78f3", "form": "", "new": "Impossible de régler le mode exclusif/Hog sur le périphérique %@", "why": "Audio device is périphérique"}
+{"id": "dabc4080", "form": "", "new": "Impossible d’envoyer le son vers ce périphérique. Déconnectez-le, reconnectez-le, puis réessayez.", "why": "Audio device is périphérique"}
+{"id": "7a6bb9fd", "form": "", "new": "Console de tonalité et Ear-Match…", "why": "Ear-Match is a name, as on the page"}

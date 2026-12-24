@@ -1,0 +1,19 @@
+{"id": "a2b0b6c8", "form": "", "new": "LAUTSTÄRKE-FEINABGLEICH", "why": "“Feine Lautstärke” is no German term"}
+{"id": "913ec5ff", "form": "", "new": "Digitaler Lautstärke-Feinabgleich", "why": "“Feintrimm” is no word"}
+{"id": "7f1ee40b", "form": "", "new": "Feine Absenkung in 0,5-dB-Schritten zwischen den 16 groben Lautstärkestufen von iOS am USB-C-DAC. Wird für jedes Ausgabegerät getrennt gesichert.", "why": "word list: Ausgabegerät"}
+{"id": "ffa3b518", "form": "", "new": "Zählt digitale Übersteuerungen über 0 dBFS nach der Klangbearbeitung und senkt den Pegel davor ab. Dein Lautstärke-Feinabgleich je DAC bleibt erhalten.", "why": "one name: Feinabgleich"}
+{"id": "20bae00f", "form": "", "new": "0,0 dB unverändert", "why": "same word as in the header"}
+{"id": "5c906445", "form": "", "new": "CLIPPING-SCHUTZ", "why": "same name as on the Mac"}
+{"id": "0acfdecc", "form": "", "new": "Clipping-Schutz", "why": "same name as on the Mac"}
+{"id": "e3db3167", "form": "", "new": "Lautstärkeausgleich nach ISO 226:2023, Hördosis, Clipping-Schutz und DAC-Feinabgleich", "why": "same names as in the tool"}
+{"id": "0e3d0c5e", "form": "", "new": "0 übersteuerte Samples", "why": "same word as the other counts"}
+{"id": "41b771d6", "form": "", "new": "Noch frei: %@", "why": "storage space, not audio headroom"}
+{"id": "a31d2869", "form": "", "new": "1 EINTRAG", "why": "wrong: a ledger record, not a vinyl record"}
+{"id": "9f395b0a", "form": "", "new": "Dekodiertes PCM stimmt bitgenau überein", "why": "one spelling: dekodieren"}
+{"id": "bb0f25cb", "form": "", "new": "Merkt sich einen Fingerabdruck der Datei und ihres Tons. So entdeckt eine spätere Prüfung schleichende Schäden oder eine vertauschte Pressung.", "why": "“bemerkt unbemerkte” is clumsy"}
+{"id": "561bdaff", "form": "", "new": "Der Titel war bei einer früheren Prüfung lesbar, jetzt nicht mehr. Die Datei ist möglicherweise beschädigt.", "why": "word list: Titel"}
+{"id": "afe92a62", "form": "", "new": "Der Titel konnte nicht gelesen werden. Sein Ton wurde deshalb nicht geprüft.", "why": "word list: Titel"}
+{"id": "3695ffcc", "form": "", "new": "„Jetzt läuft“ im Vollbild öffnen", "why": "word list: Jetzt läuft"}
+{"id": "4566e851", "form": "", "new": "Fenster „Jetzt läuft“ öffnen", "why": "word list: Jetzt läuft"}
+{"id": "a7e2bf1a", "form": "", "new": "Ansicht „Jetzt läuft“", "why": "word list: Jetzt läuft"}
+{"id": "85bf0e19", "form": "", "new": "Hörinspektor ein-/ausblenden", "why": "same words as the other panels"}

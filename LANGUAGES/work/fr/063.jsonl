@@ -1,0 +1,12 @@
+{"id": "0ce2b004", "form": "", "new": "Écran de salon en veille", "why": "En veille de salon is not French"}
+{"id": "0d53a652", "form": "", "new": "Réinitialise la sonie intégrée LUFS, la plage de sonie et l’historique de crête vraie", "why": "Mixed up dynamic range and loudness range"}
+{"id": "6df44952", "form": "", "new": "Chemin du signal", "why": "Signal path has one name"}
+{"id": "33c1d830", "form": "", "new": "Progression", "why": "Playback timeline, not a chronology"}
+{"id": "59b72849", "form": "", "new": "Les morceaux DSD sont décodés proprement en PCM haute résolution sur iPhone et iPad pour une écoute à l’aveugle à niveau égalisé.", "why": "One wording for loudness-matched"}
+{"id": "eeefd417", "form": "", "new": "Retirer %lld morceaux", "why": "Only leaves the queue, nothing is deleted"}
+{"id": "4ec947c0", "form": "", "new": "Retirer le morceau", "why": "Only leaves the queue, nothing is deleted"}
+{"id": "74a00454", "form": "", "new": "Ordonner par flux", "why": "Same verb as on the Mac"}
+{"id": "b4b7a56c", "form": "", "new": "Ordonner par flux (%@)", "why": "Same verb as on the Mac"}
+{"id": "adfdd315", "form": "", "new": "Nouveau test à l’aveugle", "why": "Same words as everywhere else"}
+{"id": "d2a0a838", "form": "", "new": "Allumé", "why": "Screen stays on; éveillé is for people"}
+{"id": "bc2a1c66", "form": "", "new": "EQ contourné · Sortie neutre", "why": "Comparaison contournée says the wrong thing"}

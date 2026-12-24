@@ -1,0 +1,11 @@
+{"id": "c61e279b", "form": "", "new": "Correspondance peu fiable (%lld %%). Vérifiez soigneusement les champs.", "why": "Space before the percent sign"}
+{"id": "5fe8b3b5", "form": "", "new": "La pochette dépasse la taille maximale autorisée de 25 Mio (%lld octets)", "why": "French unit, as with Kio elsewhere"}
+{"id": "317f37e6", "form": "", "new": "Ouvrir Réception dans SonoKeep", "why": "Section is called Réception"}
+{"id": "8e7e9832", "form": "", "new": "Ouvre Réception pour examiner et classer les albums ajoutés.", "why": "Section is called Réception"}
+{"id": "ee16eb57", "form": "", "new": "Réception ouverte.", "why": "Wrong gender, stiff"}
+{"id": "94b07206", "form": "", "new": "Ouvrir Réception", "why": "Section is called Réception"}
+{"id": "624e2893", "form": "", "new": "Afficher la rétrospective annuelle dans SonoKeep", "why": "One name for Year in Review"}
+{"id": "58fa0148", "form": "", "new": "Ouvre votre rétrospective annuelle locale dans les statistiques de SonoKeep.", "why": "One name for Year in Review"}
+{"id": "19c0e5f2", "form": "", "new": "Rétrospective annuelle ouverte.", "why": "Wrong gender, stiff"}
+{"id": "5df59800", "form": "set.0", "new": "Lis ou mets en pause ${applicationName}", "why": "Siri is addressed with tu"}
+{"id": "5b43814a", "form": "set.1", "new": "Lis ou mets en pause ${applicationName}", "why": "Siri is addressed with tu"}

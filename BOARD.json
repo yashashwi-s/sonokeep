@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:00:55Z",
- "now": "German and French are being read. The other four languages follow as the usage limit allows.",
+ "updated": "2026-12-24T14:10:13Z",
+ "now": "French is read completely, German nearly. The other four languages follow as the usage limit allows.",
  "limits": {
-  "at": "2026-12-24T14:00:55Z",
-  "window": 21,
+  "at": "2026-12-24T14:10:13Z",
+  "window": 50,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 16
+  "week": 20
  },
  "cards": [
   {
@@ -14,8 +14,8 @@
    "title": "German reads as if written in German",
    "type": "polish",
    "status": "doing",
-   "note": "37 % of the about 9,870 texts are read, 333 corrected.",
-   "updated": "2026-12-24T14:00:55Z",
+   "note": "92 % of the about 9,870 texts are read, 829 corrected.",
+   "updated": "2026-12-24T14:10:13Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -36,8 +36,8 @@
    "title": "French reads as if written in French",
    "type": "polish",
    "status": "doing",
-   "note": "41 % of the about 9,870 texts are read, 267 corrected.",
-   "updated": "2026-12-24T14:00:55Z",
+   "note": "100 % of the about 9,870 texts are read, 729 corrected.",
+   "updated": "2026-12-24T14:10:13Z",
    "commits": [],
    "media": [],
    "comments": []

@@ -1,0 +1,15 @@
+{"id": "975e1493", "form": "", "new": "Sichern", "why": "word list: sichern"}
+{"id": "72fd6132", "form": "", "new": "Virtuelles Tag", "why": "word list: das Tag"}
+{"id": "cd51a97e", "form": "", "new": "Abspielen (%lld)", "why": "word list: abspielen"}
+{"id": "52f80bb2", "form": "", "new": "%@ zurücksetzen", "why": "same words as the number form"}
+{"id": "75c31084", "form": "", "new": "Zu den Geräten", "why": "grammar; like Zu den Einblicken"}
+{"id": "0e129566", "form": "", "new": "Warteschlange neu ordnen und Hörverlauf ansehen", "why": "word list: Hörverlauf"}
+{"id": "622f0b3c", "form": "", "new": "Gesamten Hörverlauf und Hörserien ansehen sowie CSV/JSON exportieren oder importieren", "why": "word list: Hörverlauf"}
+{"id": "019672ee", "form": "", "new": "Anpassbare lokale Hörzentrale, Sofort-Mixe und vergessene Schätze", "why": "the shelf is called Vergessene Schätze"}
+{"id": "2db3453f", "form": "", "new": "Interaktive EQ-Kurve, Faltungs-IR, Stereomatrix, Sanfte Übergänge & Stille kürzen", "why": "one name: Stille kürzen"}
+{"id": "cb2e3679", "form": "", "new": "Lautheitskontur nach ISO 226:2023, Hördosis nach NIOSH/WHO, Clipping-LED & Lautstärke-Feinabgleich", "why": "word list: Lautstärke-Feinabgleich"}
+{"id": "1abac4d9", "form": "", "new": "Klangkonsole & Ear-Match-Messplatz", "why": "the window's own name"}
+{"id": "7263e241", "form": "", "new": "Kommentiertes Folio (Titel-Randnotizen)", "why": "word list: Kommentiertes Folio"}
+{"id": "2b852a3c", "form": "", "new": "Zwei Audiodateien wissenschaftlich vergleichen, mit ReplayGain-Lautheitsabgleich und p-Wert-Bericht", "why": "word list: Lautheitsabgleich"}
+{"id": "c7501cf6", "form": "", "new": "Verlustfreie Dateien nur lesend dekodieren, um abgeschnittene oder beschädigte Titel zu finden", "why": "one spelling: dekodieren"}
+{"id": "5ba81d66", "form": "", "new": "Andere Kopien in den Papierkorb legen", "why": "files go to the trash, not away"}

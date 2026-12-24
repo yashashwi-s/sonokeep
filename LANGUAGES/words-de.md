@@ -15,6 +15,7 @@ How sure: **Apple** = seen in German text of Apple's support pages (24 December 
 | playlist | Playlist | Apple | Wiedergabeliste |
 | smart playlist | intelligente Playlist | known | Smart Playlist, smarte Playlist |
 | queue | Warteschlange | known | Queue, Wiedergabereihe |
+| saved queue | gespeicherte Warteschlange | own; most used | gesicherte Warteschlange |
 | Up Next (the list, a view) | Nächste Titel | Apple („Tippe auf Nächste Titel“) | Als Nächstes (as a name) |
 | Play Next (command) | Als Nächstes abspielen | own; Apple says „Als Nächstes wiedergeben“ | – |
 | Now Playing (the view) | Jetzt läuft | Apple („… auf den Miniplayer, um Jetzt läuft zu öffnen“) | Aktueller Titel, Aktuelle Wiedergabe |
@@ -64,7 +65,7 @@ How sure: **Apple** = seen in German text of Apple's support pages (24 December 
 | Get Info | Informationen | known | – |
 | mini player | Miniplayer | Apple | Mini-Player, MiniPlayer |
 | full screen | Vollbild | known | – |
-| Home (page) | Startseite | own | Home |
+| Home (page, tab) | Startseite | known (Apple Music) | Home, Start |
 | shelf (on Home) | Regal | own | – |
 | column browser | Spaltenbrowser | known | – |
 | inbox | Eingang | own | Inbox, Posteingang |
@@ -125,3 +126,9 @@ How sure: **Apple** = seen in German text of Apple's support pages (24 December 
 | Return key | Zeilenschalter | known (Apple's manuals) | Eingabetaste |
 | low shelf / high shelf / peak | Low-Shelf / High-Shelf / Glocke | own; usual in German audio software | Tiefenregler, Höhenregler, Shelving |
 | flat (EQ) | linear | own | flach |
+| harmonic dial | Harmonierad | own | Harmonie-Wählscheibe, Harmonie-Skala |
+| arrange by flow | harmonisch ordnen | own | nach Fluss anordnen |
+| look / skin / theme | Look bzw. Aussehen / Skin / Design | own | Thema |
+| app icon | App-Symbol | known | App-Icon |
+| fine volume trim | Lautstärke-Feinabgleich | own | Feintrimm, feine Lautstärke |
+| clip guard | Clipping-Schutz | own | Übersteuerungsschutz, Clip-Schutz |

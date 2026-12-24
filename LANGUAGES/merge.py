@@ -5,7 +5,7 @@ A line: {"id": "1a2b3c4d", "form": "", "new": "...", "why": "..."}. A second rea
 import collections, glob, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from apply import check
-from make_parts import ident, LANGS
+from make_parts import ident, LANGS, SHORT
 from typography import tidy
 
 def lines(p):
@@ -20,7 +20,7 @@ def main(src, only=None):
     for lang in LANGS:
         work = collections.OrderedDict()
         for p in sorted(glob.glob(f'{HERE}/work/{lang}/[0-9]*.jsonl')) + sorted(glob.glob(f'{HERE}/work/{lang}/fix*.jsonl')):
-            for r in lines(p): work[r['id'], r.get('form') or ''] = {**r, 'new': tidy(lang, r['new'])}
+            for r in lines(p): work[(r['id'], r.get('form') or '') + ((r['app'],) if r.get('app') else ())] = {**r, 'new': tidy(lang, r['new'])}
         for p in sorted(glob.glob(f'{HERE}/work/{lang}/second*.jsonl')):
             for r in lines(p):
                 k = r['id'], r.get('form') or ''
@@ -28,11 +28,13 @@ def main(src, only=None):
                 if r['verdict'] == 'no': del work[k]
                 elif r['verdict'] == 'better' and r.get('new'): work[k] = {**work[k], 'new': tidy(lang, r['new'])}
         n = 0
-        for (i, form), r in work.items():
+        for (i, form, *app), r in sorted(work.items(), key=lambda w: len(w[0])):      # a line with "app": "Mac" or "iPhone" counts for that file only
             x = d.get(i)
             if not x: print(lang, 'unknown id', i); bad += 1; continue
             hit = False
             for f, l in x['files'].items():
+                if app and SHORT[f] != app[0]: continue
+                if app: out[:] = [c for c in out if (c['file'], c['key'], c['language'], c['form']) != (f, x['key'], lang, form)]
                 have = l.get(lang, {}); split = False
                 old = have.get(form)
                 if old is None and form.startswith('plural.') and list(have) == ['']: old, split = have[''], True

@@ -1,0 +1,9 @@
+{"id": "37020245", "form": "", "new": " Copie sans perte préférée au %@ avec pertes.", "why": "Leading space was missing; pertes elsewhere"}
+{"id": "98a01bb0", "form": "", "new": "%@ avec pertes à %lld kbit/s", "why": "French unit is kbit/s"}
+{"id": "35e71d2e", "form": "", "new": "Débit avec pertes faible (%lld kbit/s)", "why": "French unit is kbit/s"}
+{"id": "d99e48dc", "form": "", "new": "Fichier audio endommagé (%@)", "why": "Damaged files are endommagé everywhere"}
+{"id": "42a476a1", "form": "", "new": "Fichier audio endommagé", "why": "Damaged files are endommagé everywhere"}
+{"id": "4a722d6e", "form": "", "new": "Pochette haute résolution (%@ px)", "why": "Space before the unit"}
+{"id": "e8dacc4d", "form": "", "new": "Master très compressé, dynamique écrasée (DR %lld)", "why": "Écrêté au mur is a literal calque"}
+{"id": "5d9c143c", "form": "", "new": "Date de parution", "why": "Release is parution"}
+{"id": "c05a35b3", "form": "", "new": "Codec natif non pris en charge : %@", "why": "Bac à sable reads absurd to users"}

@@ -1,0 +1,6 @@
+{"id": "0f860594", "form": "", "new": "Haupthörzeit", "why": "same spelling as on the Mac"}
+{"id": "5404e4b3", "form": "", "new": "Verborgene Perlen", "why": "same name as on the Mac card"}
+{"id": "23a653ef", "form": "", "new": "Beim Abspielen gesichert: %1$@ von %2$@", "why": "“vom Abspielen behalten” is not German"}
+{"id": "7d336f31", "form": "", "new": "Beim Abspielen gesicherte Musik löschen", "why": "“vom Abspielen behalten” is not German"}
+{"id": "4e6f47eb", "form": "", "new": "Platz für beim Abspielen gesicherte Musik", "why": "“vom Abspielen behalten” is not German"}
+{"id": "ceb0b93c", "form": "", "new": "Entfernt Offline-Kopien des gewählten Servers von diesem Gerät. Andere gespeicherte Server und die Dateien auf dem Server bleiben unberührt.", "why": "“entfernte Dateien” reads as deleted files"}

@@ -1,0 +1,15 @@
+{"id": "4ef25249", "form": "", "new": "CD-Anzahl", "why": "word list: CD"}
+{"id": "77b95902", "form": "", "new": "Zweigeteilte rechte Seitenleiste", "why": "word list; no “Panel”"}
+{"id": "9a6de09f", "form": "", "new": "Rechte Seitenleiste mit Tabs", "why": "word list; no “Panel”"}
+{"id": "d3a17777", "form": "", "new": "Coverkarte „Jetzt läuft“ in der Seitenleiste", "why": "word list: Jetzt läuft"}
+{"id": "87371b5a", "form": "", "new": "Zeitleiste als dünne Linie", "why": "word list: Zeitleiste"}
+{"id": "a6379f81", "form": "", "new": "Studio-Bühnen für „Jetzt läuft“", "why": "word list: Jetzt läuft"}
+{"id": "baf3026f", "form": "", "new": "Eigene Stile für Startseiten-Regale", "why": "Home is Startseite"}
+{"id": "a6770b4b", "form": "", "new": "Bühne für Theater & „Jetzt läuft“", "why": "word list: Jetzt läuft"}
+{"id": "528c6602", "form": "", "new": "Helles Papier · Zinnoberrot · 192-pt-Albumwand · nur „Nächste Titel“ · kompaktes Dock", "why": "single panel, not “einzelne”"}
+{"id": "06110b31", "form": "", "new": "Dunkles Vinyl · Bernstein · Covertönung der Oberfläche · 224-pt-Cover · Plattenspieler-Bühne · dünne Zeitleiste", "why": "word list: Zeitleiste"}
+{"id": "758e8fb5", "form": "", "new": "Rechts sind höchstens 2 Bereiche erlaubt.", "why": "word list: Bereich"}
+{"id": "1c8cd8e6", "form": "", "new": "Doppelte Bereichs-ID.", "why": "word list: Bereich"}
+{"id": "f8d319a1", "form": "", "new": "Ein Bereich muss mindestens einen Tab enthalten.", "why": "word list: Bereich"}
+{"id": "5c1b4601", "form": "", "new": "Doppelte Tab-ID im Bereich.", "why": "word list: Bereich"}
+{"id": "073f471f", "form": "", "new": "Doppeltes Modul „%@“ im Bereich.", "why": "word list: Bereich"}

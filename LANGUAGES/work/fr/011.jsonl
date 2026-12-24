@@ -1,0 +1,11 @@
+{"id": "1cccc6e8", "form": "", "new": "SONORE · sur l’appareil · %@ analysées", "why": "Sonic is sonore; counts pistes"}
+{"id": "a3d9c8fa", "form": "plural.one", "new": "L’affinité des métadonnées (genre, époque, artiste, compositeur et note) est utilisée, car votre bibliothèque compte %lld piste (le mode sonore s’active à partir de 10 000 pistes analysées).", "why": "Sonic is sonore everywhere"}
+{"id": "a3d9c8fa", "form": "plural.other", "new": "L’affinité des métadonnées (genre, époque, artiste, compositeur et note) est utilisée, car votre bibliothèque compte %lld pistes (le mode sonore s’active à partir de 10 000 pistes analysées).", "why": "Sonic is sonore everywhere"}
+{"id": "db42ce02", "form": "sub.count.plural.one", "new": "L’affinité des métadonnées est utilisée pendant l’analyse sonore sur l’appareil (%arg piste analysée sur %2$lld).", "why": "Sonic is sonore everywhere"}
+{"id": "db42ce02", "form": "sub.count.plural.other", "new": "L’affinité des métadonnées est utilisée pendant l’analyse sonore sur l’appareil (%arg pistes analysées sur %2$lld).", "why": "Sonic is sonore everywhere"}
+{"id": "3176f2be", "form": "", "new": "Cette station est composée à partir de votre historique d’écoute local, de vos notes et des dates de parution.", "why": "Release is parution"}
+{"id": "ae70c296", "form": "", "new": "Mix sonore", "why": "Sonic is sonore everywhere"}
+{"id": "c3eab1bd", "form": "", "new": "écoutes", "why": "Plays are écoutes everywhere"}
+{"id": "e926dd72", "form": "", "new": "Le nombre d’étapes %lld est hors de la plage %lld...%lld.", "why": "Sound Map stops are étapes"}
+{"id": "5c7d96c6", "form": "", "new": "L’indice d’étape épinglée %lld est hors limites.", "why": "Sound Map stops are étapes"}
+{"id": "27bdb0f4", "form": "", "new": "La piste %@ ne peut pas être épinglée à plusieurs étapes.", "why": "Sound Map stops are étapes"}

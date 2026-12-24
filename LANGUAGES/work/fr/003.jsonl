@@ -1,0 +1,15 @@
+{"id": "ca5e1015", "form": "", "new": "En-tête audio non reconnu ou endommagé dans %@", "why": "Damaged files are endommagé everywhere"}
+{"id": "f28e4120", "form": "", "new": "Échec de la liaison de l’AudioUnit HALOutput au périphérique %@ (OSStatus %@)", "why": "Audio device is périphérique"}
+{"id": "3efc0c94", "form": "", "new": "Le périphérique %@ a refusé le format de flux HAL entier direct à %@ Hz (OSStatus %@)", "why": "Audio device is périphérique"}
+{"id": "0000a131", "form": "", "new": "Le format de flux HAL physique du périphérique %@ n’est pas un entier signé 24 ou 32 bits vérifié ; sortie DoP refusée", "why": "Audio device is périphérique"}
+{"id": "b22e815c", "form": "", "new": "Le fondu enchaîné est contourné tant que DSD over PCM (DoP) est actif.", "why": "Bypass is contourner everywhere"}
+{"id": "895196ab", "form": "", "new": "Le fondu enchaîné est contourné tant que le mode exclusif bit-perfect est actif.", "why": "Bypass is contourner everywhere"}
+{"id": "138d777f", "form": "", "new": "Ce périphérique audio n’est plus connecté.", "why": "Audio device is périphérique"}
+{"id": "be37875e", "form": "", "new": "La sortie DoP nécessite un périphérique HAL direct", "why": "Audio device is périphérique"}
+{"id": "8b72de44", "form": "", "new": "Le périphérique de sortie ne prend pas en charge un format entier signé 24 bits vérifié pour le DoP", "why": "Audio device is périphérique"}
+{"id": "c0461d22", "form": "", "new": " (Protection anti-écrêtage active)", "why": "Same name everywhere"}
+{"id": "74448501", "form": "", "new": "Contourné pour un DoP bit-perfect", "why": "Transparent au bit près is not used"}
+{"id": "169bdf5e", "form": "", "new": "Matrice stéréo et marge de crête", "why": "Headroom is marge de crête"}
+{"id": "76d53cf6", "form": "", "new": "Écrêtage détecté (%@ à 0,0 dBFS)", "why": "French decimal comma"}
+{"id": "f9b981a1", "form": "", "new": "Gain unitaire (0,0 dB)", "why": "French decimal comma"}
+{"id": "fb02e932", "form": "", "new": "L’extrait audio capturé n’est plus à jour.", "why": "Époque audio is a literal calque"}

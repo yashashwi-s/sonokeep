@@ -1,0 +1,6 @@
+{"id": "1a471192", "form": "", "new": "Vue livret (L)", "why": "Matches Vue galerie, no English focus"}
+{"id": "fb898125", "form": "", "new": "Transcoder le sans perte en AAC %lld kbit/s", "why": "French unit is kbit/s"}
+{"id": "ae025ce3", "form": "", "new": "Convertir la haute résolution en ALAC 16/44,1", "why": "French decimal comma"}
+{"id": "eef52678", "form": "", "new": "Racine MUSIC/, pochettes JPEG baseline 600 px et listes M3U8 relatives compatibles Walkman", "why": "Space before the unit"}
+{"id": "e64874ae", "form": "", "new": "Synchronisation bit-perfect de dossiers FLAC/DSD haute résolution avec pochettes 1000 px et Playlists/*.m3u8", "why": "Bit-perfect is the word; space before px"}
+{"id": "075d2179", "form": "", "new": "Synchronisation FLAC/DSD haute résolution avec pochettes JPEG baseline 800 px et listes relatives", "why": "Space before the unit"}

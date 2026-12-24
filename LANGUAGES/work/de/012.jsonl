@@ -1,0 +1,16 @@
+{"id": "f23dd355", "form": "", "new": "Ausgelesener CD-Titel konnte nicht kodiert werden: %@", "why": "one spelling: kodieren"}
+{"id": "a2098e48", "form": "", "new": "%@ wird kodiert", "why": "one spelling: kodieren"}
+{"id": "31dade9d", "form": "", "new": "ffmpeg wurde weder in PATH noch in /opt/homebrew/bin gefunden; installiere ffmpeg, um %@ zu kodieren.", "why": "one spelling: kodieren"}
+{"id": "3fc7cf11", "form": "", "new": "%@ Titel aus dem Abo oder mit Kopierschutz", "why": "“Abo- oder kopiergeschützte” is broken grammar"}
+{"id": "173892ce", "form": "", "new": "1 Titel aus dem Abo oder mit Kopierschutz", "why": "same words as the plural"}
+{"id": "c61e279b", "form": "", "new": "Unsichere Übereinstimmung (%lld %%). Prüfe die Felder sorgfältig.", "why": "space before the percent sign"}
+{"id": "5fe8b3b5", "form": "", "new": "Das Cover überschreitet die maximale Größe von 25 MiB (%lld Byte)", "why": "unit has no plural s"}
+{"id": "1021659a", "form": "", "new": "Pausiert: %1$@ von %2$@, aus %3$@.", "why": "word list: pausieren"}
+{"id": "6e3c484c", "form": "", "new": "Pausiert: %1$@ von %2$@.", "why": "word list: pausieren"}
+{"id": "d06b3c1f", "form": "", "new": "Pausiert: %@.", "why": "word list: pausieren"}
+{"id": "be50f93e", "form": "", "new": "Vorheriger Titel in SonoKeep", "why": "same word as in the menu"}
+{"id": "3fb55223", "form": "", "new": "Kehrt zum vorherigen Titel zurück oder startet den aktuellen neu.", "why": "same word as in the menu"}
+{"id": "5df59800", "form": "set.0", "new": "${applicationName} abspielen oder pausieren", "why": "word list: pausieren"}
+{"id": "5df59800", "form": "set.1", "new": "${applicationName} pausieren", "why": "word list: pausieren"}
+{"id": "5b43814a", "form": "set.0", "new": "${applicationName} pausieren", "why": "word list: pausieren"}
+{"id": "5b43814a", "form": "set.1", "new": "${applicationName} abspielen oder pausieren", "why": "word list: pausieren"}

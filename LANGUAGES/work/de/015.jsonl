@@ -1,0 +1,6 @@
+{"id": "43a09d37", "form": "", "new": "Öffne „Verschobene Dateien neu verknüpfen“, um sie per SHA-256-Hash, akustischem Fingerabdruck oder Metadaten zu finden.", "why": "the tool's German name"}
+{"id": "56b61a5c", "form": "", "new": "%@: Cover fehlt (anderer Titel des Albums hat eins)", "why": "“Nachbartitel” is unclear"}
+{"id": "e1ef5377", "form": "", "new": "Alben ohne Album-Künstler-Tag können bei Compilations oder Gastbeiträgen ungünstig aufgeteilt werden.", "why": "word list: Compilation"}
+{"id": "6df77fa0", "form": "plural.one", "new": "Ablegen von %lld Album aus dem Eingang im Nur-Lesen-Modus abgelehnt", "why": "one spelling: Nur-Lesen-Modus"}
+{"id": "6df77fa0", "form": "plural.other", "new": "Ablegen von %lld Alben aus dem Eingang im Nur-Lesen-Modus abgelehnt", "why": "one spelling: Nur-Lesen-Modus"}
+{"id": "778c3c26", "form": "", "new": "Widerrufen der Ablage im Nur-Lesen-Modus abgelehnt", "why": "word list: widerrufen"}

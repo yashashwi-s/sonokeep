@@ -1,0 +1,16 @@
+{"id": "20bae00f", "form": "", "new": "0,0 dB neutre", "why": "Unitaire says nothing here"}
+{"id": "5c906445", "form": "", "new": "PROTECTION ANTI-ÉCRÊTAGE", "why": "Same name everywhere, shorter"}
+{"id": "0acfdecc", "form": "", "new": "Protection anti-écrêtage", "why": "Same name everywhere"}
+{"id": "e3db3167", "form": "", "new": "Compensation ISO 226:2023, dose sonore, protection anti-écrêtage et volume fin du DAC", "why": "Same name everywhere"}
+{"id": "17af82ea", "form": "", "new": "Marge de crête de la matrice stéréo en amont réglée sur %@ dB.", "why": "Headroom is marge de crête"}
+{"id": "98e940e6", "form": "", "new": "Baisser de %@ dB", "why": "Button that lowers the headroom"}
+{"id": "8da8bb45", "form": "", "new": "IDENTIQUE", "why": "Bit à bit names the method, not result"}
+{"id": "a31d2869", "form": "", "new": "1 VÉRIFICATION", "why": "A ledger record, not a vinyl record"}
+{"id": "bb0f25cb", "form": "", "new": "Garde une empreinte du fichier et de son audio, pour qu’une vérification ultérieure repère un dommage silencieux ou un pressage remplacé.", "why": "Échangé is a false friend of swapped"}
+{"id": "41b771d6", "form": "", "new": "Reste %@", "why": "Free storage space, not audio headroom"}
+{"id": "f9a7b1fb", "form": "", "new": "Espace hors ligne", "why": "Page says espace for budget"}
+{"id": "51c3b62e", "form": "", "new": "Espace de stockage prévu en gigaoctets", "why": "Page says espace prévu"}
+{"id": "68d70a69", "form": "", "new": "TIENT DANS L’ESPACE", "why": "Page says espace for budget"}
+{"id": "50677f35", "form": "", "new": "Morceaux épinglés", "why": "Page text says morceaux épinglés"}
+{"id": "4ffacf60", "form": "", "new": "Annotations horodatées et repères vers les pages du livret", "why": "Marginalia is annotation"}
+{"id": "fffc4892", "form": "", "new": "Ouvrir le chemin du signal", "why": "Signal Path is chemin du signal"}

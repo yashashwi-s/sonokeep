@@ -10,3 +10,28 @@
 {"id": "426a13f1", "form": "", "new": "AccurateRip et vérification des journaux", "why": "Rip logs are called journaux on their page"}
 {"id": "5f0cd899", "form": "", "new": "La vérification AccurateRip (sur activation) et le contrôle hors ligne des journaux EAC/XLD se trouvent dans État de la bibliothèque.", "why": "Rip logs are called journaux on their page"}
 {"id": "ffc6f9da", "form": "", "new": "PÉPITES CACHÉES", "why": "Same section is Pépites cachées on iPhone"}
+{"id": "8df0c239", "form": "", "new": "Masqué pendant un test à l’aveugle", "why": "Same words as everywhere else"}
+{"id": "f06b3299", "form": "", "new": "Synchro de nuit pendant la charge", "why": "Complément nocturne says nothing in French"}
+{"id": "2fc40e43", "form": "", "new": "Passer au morceau suivant", "why": "The song you play is morceau"}
+{"id": "0ebe42ab", "form": "", "new": "Morceau suivant / précédent", "why": "The song you play is morceau"}
+{"id": "f98d192f", "form": "", "new": "Minuteur de veille, encore %@", "why": "One name for the sleep timer"}
+{"id": "853068a0", "form": "", "new": "Minuteur de veille, %@", "why": "One name for the sleep timer"}
+{"id": "1f62a7dc", "form": "", "new": "Minuteur de veille", "why": "One name for the sleep timer"}
+{"id": "4d6676c5", "form": "set.0", "new": "Lance le minuteur de veille dans ${applicationName}", "why": "One name for the sleep timer"}
+{"id": "50434915", "form": "", "new": "Infos du morceau copiées", "why": "Same words as the menu item"}
+{"id": "7d8b5051", "form": "", "new": "Source avec pertes", "why": "Lossy is avec pertes everywhere"}
+{"id": "77683e5b", "form": "", "new": "Source peut-être avec pertes", "why": "Lossy is avec pertes everywhere"}
+{"id": "992a0e4c", "form": "", "new": "Aucun signe de compression avec pertes", "why": "Lossy is avec pertes everywhere"}
+{"id": "a4d4d2a4", "form": "", "new": "Compressé avec pertes", "why": "Lossy is avec pertes everywhere"}
+{"id": "b515b8f9", "form": "", "new": "Votre Mac envoie des conversions AAC à 256 kbit/s mises en cache pour les fichiers sans perte tout en laissant vos originaux intacts sur le Mac. Les fichiers avec pertes sont transférés tels quels.", "why": "Unit kbit/s; lossy is avec pertes"}
+{"id": "cb19b9f6", "form": "", "new": "Suivi automatiquement via les boutons de volume de l’appareil pour rester aligné avec la dose sonore.", "why": "Same name as the page"}
+{"id": "c982a54a", "form": "", "new": "Sans règle, tous les morceaux admissibles correspondent.", "why": "Éligible is a false friend here"}
+{"id": "bd76e356", "form": "", "new": "Fermer À l’écoute (Échap)", "why": "Key is called Échap in French"}
+{"id": "6ed50f77", "form": "", "new": "Cliquez sur Lire le morceau ci-dessus, puis appuyez sur T en rythme pour horodater chaque ligne surlignée.", "why": "The button now says Lire le morceau"}
+{"id": "42c8ad55", "form": "", "new": "Vue : %@", "why": "Views are vues elsewhere"}
+{"id": "578fef4c", "form": "", "new": "La mesure était incertaine (%lld %%), la tonalité enregistrée dans le fichier est donc affichée.", "why": "Space before the percent sign"}
+{"id": "1e9de556", "form": "", "new": "Décode les fichiers en lecture seule pour détecter les pistes tronquées, endommagées ou à l’en-tête endommagé dans votre collection.", "why": "Damaged files are endommagé everywhere"}
+{"id": "9856790c", "form": "", "new": "S’applique à partir du morceau suivant.", "why": "The song you play is morceau"}
+{"id": "371f1d32", "form": "plural.one", "new": "Le morceau en cours sur %@ n’est pas synchronisé ici ; %lld morceau disponible chargé.", "why": "The song you play is morceau"}
+{"id": "371f1d32", "form": "plural.other", "new": "Le morceau en cours sur %@ n’est pas synchronisé ici ; %lld morceaux disponibles chargés.", "why": "The song you play is morceau"}
+{"id": "6c38da4f", "form": "", "new": "Votre rétrospective annuelle se débloque après 10 heures d’écoute.", "why": "One name for Year in Review"}

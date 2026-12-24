@@ -1,0 +1,5 @@
+{"id": "f441c048", "form": "", "new": "Les morceaux sans tag d’album se trouvent dans Tous les morceaux. Ajoutez un nom d’album dans l’inspecteur pour les voir ici.", "why": "The view is called Tous les morceaux"}
+{"id": "5ce70532", "form": "", "new": "Filtrer les albums par type de parution", "why": "Release is parution"}
+{"id": "528122ea", "form": "", "new": "Aucun type de parution correspondant", "why": "Release is parution"}
+{"id": "672003ca", "form": "", "new": "Aucun album ne correspond au type de parution sélectionné.", "why": "Release is parution"}
+{"id": "92cc2b4f", "form": "", "new": "Appuyez pour lire le morceau", "why": "The song you play is morceau"}

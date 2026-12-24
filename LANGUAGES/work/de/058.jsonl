@@ -1,0 +1,6 @@
+{"id": "64b4f4c3", "form": "", "new": "Aus der App „Musik“ können nur lokale, DRM-freie Titel importiert werden, die auf dieses Gerät geladen wurden. Apple-Music-Streamingtitel und DRM-geschützte Käufe werden übersprungen.", "why": "hyphen was missing"}
+{"id": "8e533607", "form": "", "new": "Musik wird hinzugefügt", "why": "progress text, not a command"}
+{"id": "079bbdcf", "form": "", "new": "Verknüpfte Ordner neu scannen", "why": "word list: neu scannen"}
+{"id": "062ca81e", "form": "", "new": "Unterstützte Formate: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE und DSD (.dsf, .dff auf dem Gerät zu PCM dekodiert). WMA (.wma) wird auf iPhone und iPad nicht unterstützt.", "why": "one spelling: dekodieren"}
+{"id": "48c030bf", "form": "", "new": "Die Original-Audiodateien in diesem Ordner bleiben unverändert erhalten.", "why": "“auf dem Speicher” is odd"}
+{"id": "f2565840", "form": "", "new": "Per WLAN aus einem Webbrowser übertragen, aus der App „Musik“ importieren oder einen Ordner verknüpfen.", "why": "app name in quotation marks as elsewhere"}

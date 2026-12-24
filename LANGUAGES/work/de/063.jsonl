@@ -1,0 +1,27 @@
+{"id": "6da8c5d5", "form": "", "new": "Höre A, B, das verborgene X und sein Gegenstück Y in einer abgeschirmten Wiedergabe. Abtastrate und Anzeigen bleiben gesperrt, und was X ist, bleibt bis zum Ende der Sitzung geheim.", "why": "stiff and hard to read"}
+{"id": "59b72849", "form": "", "new": "DSD-Titel werden auf iPhone und iPad sauber in hochauflösendes PCM dekodiert, für einen Blindvergleich bei gleicher Lautheit.", "why": "“lautheitsangepasst” is unreadable"}
+{"id": "0cc07bc1", "form": "", "new": "Lautheitsabgleich", "why": "same name as on the Mac"}
+{"id": "0fe088c8", "form": "", "new": "Lautheitsabgleich AUS", "why": "same name as on the Mac"}
+{"id": "8565205e", "form": "", "new": "Pegelanpassung für B aus dem gemessenen Fingerabdruck: %@ dB", "why": "chain of English and German nouns"}
+{"id": "b16674a0", "form": "", "new": "B-Pegel %@ dB", "why": "Trim is no German word"}
+{"id": "079917fe", "form": "", "new": "Einseitiger Binomialtest p = %@", "why": "same words as on the Mac"}
+{"id": "cac06f2a", "form": "", "new": "DURCHGÄNGE", "why": "a trial is a Durchgang on this page"}
+{"id": "0d53a652", "form": "", "new": "Löscht integrierte LUFS, Lautheitsbereich und True-Peak-Verlauf", "why": "same word as the reading: Lautheitsbereich"}
+{"id": "385ed6d1", "form": "", "new": "Crossfeed R→L", "why": "“Kreuz” is wrong; as on the Mac"}
+{"id": "a203608c", "form": "", "new": "%@ als Nächstes abspielen", "why": "word list: abspielen"}
+{"id": "a587528e", "form": "", "new": "Gefrästes Jog-Rad", "why": "same word as on the Mac"}
+{"id": "6a8213fb", "form": "", "new": "Album-Sitzung, %@", "why": "one name: Album-Sitzung"}
+{"id": "b643fd5f", "form": "", "new": "Tippe doppelt, um einen Filter hinzuzufügen oder seinen Pegel auf null zu setzen. Ziehe einen Punkt für Frequenz und Pegel, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt.", "why": "clumsy; Gain is Pegel here"}
+{"id": "9c3acc37", "form": "", "new": "Profilvorschau · Inaktive Ausgabe", "why": "word list: Ausgabe"}
+{"id": "74a00454", "form": "", "new": "Harmonisch ordnen", "why": "same words as on the Mac"}
+{"id": "b4b7a56c", "form": "", "new": "Harmonisch ordnen (%@)", "why": "same words as on the Mac; “Verlauf” is history"}
+{"id": "a72045c5", "form": "", "new": "Gespeicherte Warteschlangen konnten nicht geladen werden. Versuche es erneut.", "why": "same form as the other messages"}
+{"id": "0866d71e", "form": "", "new": "Diese Warteschlange konnte nicht geladen werden. Versuche es erneut.", "why": "same form as the other messages"}
+{"id": "e269868d", "form": "", "new": "Die Ziel-Warteschlange wurde geändert. Versuche es erneut.", "why": "same form as the other messages"}
+{"id": "cebce3e6", "form": "", "new": "Diese Warteschlange konnte nicht umbenannt werden. Versuche es erneut.", "why": "same form as the other messages"}
+{"id": "78100f10", "form": "", "new": "Gib deinen Last.fm-API-Schlüssel, das API-Secret und den Sitzungsschlüssel ein.", "why": "Last.fm and the Mac field say API-Secret"}
+{"id": "fb700d1d", "form": "", "new": "Gib dein ListenBrainz-Benutzertoken ein.", "why": "word list: das Token"}
+{"id": "914247c4", "form": "", "new": "Plaketten", "why": "Abzeichen are awards; Plakette is used elsewhere"}
+{"id": "67cefa7c", "form": "", "new": "Im Hintergrund pausiert.", "why": "word list: pausieren"}
+{"id": "2c634f5b", "form": "", "new": "Im Stromsparmodus pausiert.", "why": "word list: pausieren"}
+{"id": "a13277c0", "form": "", "new": "Pausiert, damit dein Gerät nicht zu warm wird.", "why": "word list: pausieren"}

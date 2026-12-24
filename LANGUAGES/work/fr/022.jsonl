@@ -1,0 +1,9 @@
+{"id": "e874a4e3", "form": "", "new": "Tag", "why": "Balise is used nowhere else"}
+{"id": "b11e3792", "form": "", "new": "Exclure des termes (négation)", "why": "Nier des termes is no French"}
+{"id": "ae2a4948", "form": "", "new": "Recherche d’une valeur de tag virtuel", "why": "Correspondre à read like a glitch"}
+{"id": "59460adf", "form": "", "new": "Réception vide", "why": "Section is called Réception, no article"}
+{"id": "a14f2ee7", "form": "", "new": "Les fichiers ajoutés à votre dossier de réception apparaissent ici pour être tagués avant l’intégration.", "why": "Tagging is taguer everywhere"}
+{"id": "1457601b", "form": "", "new": "Morceau précédent", "why": "The song you play is morceau"}
+{"id": "3474f660", "form": "", "new": "Morceau suivant", "why": "The song you play is morceau"}
+{"id": "4531c5c4", "form": "", "new": "Aucune (avec pertes)", "why": "Lossy is avec pertes everywhere"}
+{"id": "a348e991", "form": "", "new": "Thèmes, accents, densité, dispositions et options d’affichage", "why": "The View menu is called Affichage"}

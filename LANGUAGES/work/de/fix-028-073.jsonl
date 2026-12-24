@@ -10,3 +10,8 @@
 {"id": "dc36242e", "form": "", "new": "Kommentiertes Folio … (%lld)", "why": "one name: Kommentiertes Folio"}
 {"id": "7e20d06c", "form": "", "new": "Optional. Alle 12 integrierten Formate (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE) werden ohne FFmpeg direkt in der App dekodiert. Wähle nur dann ein selbst installiertes ffmpeg-Programm (z. B. /opt/homebrew/bin/ffmpeg), wenn du ältere Formate wie WMA oder externe Formatkonvertierungen brauchst.", "why": "one spelling: dekodieren"}
 {"id": "b0034997", "form": "sub.tags.plural.one", "new": "%arg virtuelles Tag", "why": "das Tag, as in the tag editor"}
+{"id": "9235af6b", "form": "", "new": "Karteikarte", "why": "one name for the accession card"}
+{"id": "becbf949", "form": "", "new": "Im Stromsparmodus automatisch pausiert.", "why": "word list: pausieren"}
+{"id": "9a68e2fa", "form": "", "new": "Wegen der Gerätetemperatur automatisch pausiert.", "why": "word list: pausieren"}
+{"id": "0f2bc9bf", "form": "", "new": "Harmonierad. Noch keine Tonart erkannt.", "why": "one name on Mac and iPhone"}
+{"id": "eccb6f2f", "form": "", "new": "HARMONIERAD · CAMELOT-SYSTEM", "why": "one name; Camelot is no tuning"}

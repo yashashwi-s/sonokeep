@@ -1,0 +1,16 @@
+{"id": "90286528", "form": "", "new": "Feinabgleich (%@)", "why": "one name: Lautstärke-Feinabgleich"}
+{"id": "dc77ce39", "form": "", "new": "Clipping-Schutz & Feinabgleich", "why": "“Feintrimm” is no word; Clipping-Schutz as on the Mac"}
+{"id": "20a800c8", "form": "", "new": "Erkennt digitales Clipping nach dem DSP und senkt den Pegel auf Wunsch mit einem Tippen. Der digitale Lautstärke-Feinabgleich (−24 bis 0 dB in 0,5-dB-Schritten) wird pro Ausgabegerät gesichert, für empfindliche In-Ears und USB-DACs.", "why": "unreadable chain of nouns"}
+{"id": "21c56596", "form": "", "new": "Gleicht beim leisen Hören die geringere Empfindlichkeit des Ohrs für Bass und Höhen nach den Isophonen der ISO 226:2023 aus. Ab deinem Referenzpegel ändert sich nichts.", "why": "clumsy, partly literal"}
+{"id": "5f4bef9a", "form": "", "new": "Digitaler Headroom", "why": "word list: Headroom"}
+{"id": "502386be", "form": "", "new": "Mono-Downmix", "why": "same name as on the Mac"}
+{"id": "4538345d", "form": "", "new": "Warteschlange sichern", "why": "word list: sichern"}
+{"id": "d77996ec", "form": "", "new": "Sichert die aktuellen Titel, Position und Wiedergabezeit für später.", "why": "word list: sichern"}
+{"id": "b754b702", "form": "", "new": "Warteschlangen-Sitzung sichern …", "why": "word list: sichern"}
+{"id": "e0978a89", "form": "", "new": "Warteschlange als Playlist sichern …", "why": "word list: sichern"}
+{"id": "e4f4d00b", "form": "", "new": "Sichere deine aktuelle Warteschlange über die Symbolleiste, um ohne Positionsverlust zwischen mehreren Hörsitzungen zu wechseln.", "why": "word list: sichern"}
+{"id": "190199ba", "form": "", "new": "Keine passenden Titel unter „Nächste Titel“.", "why": "“passende nächste Titel” is clumsy"}
+{"id": "f0a08729", "form": "", "new": "Hardware & Ausgabe", "why": "word list: Ausgabe"}
+{"id": "4071f2ff", "form": "", "new": "Audio-Labor & EQ öffnen", "why": "one spelling: Audio-Labor"}
+{"id": "b1cfc1d1", "form": "", "new": "Nächste Titel am Mac (%lld)", "why": "word list: Nächste Titel"}
+{"id": "854d261d", "form": "", "new": "Verbindung wird hergestellt …", "why": "reads as a command"}

@@ -1,0 +1,8 @@
+{"id": "0fba73a6", "form": "", "new": "Faites glisser avec le doigt ou l’Apple Pencil. Éloignez-vous de la barre de progression pour un réglage plus fin.", "why": "Barre de lecture is the whole transport bar"}
+{"id": "102c4f12", "form": "", "new": "Progression du morceau", "why": "The song you play is morceau"}
+{"id": "9ffcf2ba", "form": "", "new": "Aller au morceau en cours", "why": "The song you play is morceau"}
+{"id": "a26bdd2b", "form": "", "new": "Basculer entre les éditions A et B", "why": "Article was missing, telegram style"}
+{"id": "5232ff39", "form": "", "new": "Lancer la lecture dans SonoKeep", "why": "Lire SonoKeep makes no sense"}
+{"id": "b0a68447", "form": "", "new": "%@ VÉRIFICATIONS", "why": "Ledger records, not vinyl records"}
+{"id": "5ea92ddd", "form": "", "new": "Exportation compatible pochettes (JPEG intégré, 600 px baseline)", "why": "Exportation as noun, space before px"}
+{"id": "2363be7e", "form": "", "new": "Analyse de %1$lld sur %2$lld…", "why": "Counts nothing wrong for one song"}

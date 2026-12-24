@@ -1,0 +1,7 @@
+{"id": "d2026d31", "form": "", "new": "Bei Automatik erlauben", "why": "word list: bei Automatik"}
+{"id": "e0837ab3", "form": "", "new": "Bei Automatik überspringen", "why": "word list: bei Automatik"}
+{"id": "1a6d9eec", "form": "", "new": "Bei Automatik übersprungen", "why": "describes a state, not a command"}
+{"id": "dd976386", "form": "", "new": "Aktueller Ausgangstitel", "why": "the seed is a track, not a value"}
+{"id": "9c62a37c", "form": "", "new": "%lld Titel aus den Dateien aktualisiert", "why": "nothing is synced with a disk here"}
+{"id": "95a03337", "form": "", "new": "1 Titel aus der Datei aktualisiert", "why": "nothing is synced with a disk here"}
+{"id": "b174e6dd", "form": "", "new": "Gesamt %lld %%", "why": "space before the percent sign"}

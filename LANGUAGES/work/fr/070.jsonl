@@ -1,0 +1,17 @@
+{"id": "b55b3ad7", "form": "", "new": "Avec crossfeed", "why": "Effect is called crossfeed everywhere"}
+{"id": "320d76f1", "form": "", "new": "Aucun morceau sélectionné", "why": "The button below says morceau"}
+{"id": "a5b4f192", "form": "", "new": "Importez ou écoutez un morceau pour y ancrer des annotations horodatées.", "why": "Marginalia is annotation"}
+{"id": "b159ad2e", "form": "", "new": "MORCEAU ANNOTÉ", "why": "Same song, morceau on this page"}
+{"id": "c6964b9b", "form": "", "new": "Aucune annotation ancrée à ce morceau. Notez des observations de mastering, des repères de partition ou des références de pages du livret.", "why": "Marginalia is annotation"}
+{"id": "4cdf5e93", "form": "", "new": "ARCHIVE EN FORMAT OUVERT", "why": "Read like an export that is open"}
+{"id": "ed3968aa", "form": "", "new": "Archive en format ouvert", "why": "Read like an export that is open"}
+{"id": "c718fe1e", "form": "", "new": "SANS DÉPENDANCE", "why": "Enfermement means confinement"}
+{"id": "424a6997", "form": "", "new": "Ajouter une annotation horodatée", "why": "Marginalia is annotation"}
+{"id": "de271826", "form": "", "new": "Modifier l’annotation", "why": "Marginalia is annotation"}
+{"id": "8c49b65e", "form": "", "new": "Nouvelle annotation", "why": "Marginalia is annotation"}
+{"id": "04670e09", "form": "", "new": "Les tonalités Ear-Match et l’application d’EQ de sortie sont mises en pause pendant un test ABX à l’aveugle ou une écoute comparative privée.", "why": "À l’aveugle everywhere"}
+{"id": "41eca6cc", "form": "", "new": "Terminez le test ABX à l’aveugle ou l’écoute comparative privée avant de lancer les tonalités Ear-Match.", "why": "À l’aveugle, same name for audition"}
+{"id": "a51495b9", "form": "", "new": "L’EQ de sortie ne peut pas être modifié pendant un test ABX à l’aveugle ou une écoute comparative privée.", "why": "À l’aveugle, same name for audition"}
+{"id": "c00da502", "form": "", "new": "Les réglages DSP sont mis en pause pendant un test ABX à l’aveugle ou une écoute comparative privée.", "why": "À l’aveugle everywhere"}
+{"id": "940b0ee4", "form": "", "new": "Niveau de test", "why": "Same word as its spoken label"}
+{"id": "ddcd3279", "form": "", "new": "Épingler une note à la position de lecture (%@)", "why": "Playhead was lost"}

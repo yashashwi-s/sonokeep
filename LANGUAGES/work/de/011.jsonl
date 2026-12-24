@@ -1,0 +1,10 @@
+{"id": "71112b31", "form": "", "new": "METADATENRADIO · Analyse %lld %%", "why": "space before the percent sign"}
+{"id": "9513b962", "form": "", "new": "Titel werden anhand 24-dimensionaler Akustikvektoren vom Gerät (%lld analysiert) mit sanften Klangübergängen zusammengestellt. Zu 100 %% lokal berechnet.", "why": "space before the percent sign"}
+{"id": "86d6da91", "form": "", "new": "Sanfter Klang- und Tempoübergang (%lld %% Übereinstimmung)", "why": "space before the percent sign"}
+{"id": "e2a1b284", "form": "", "new": "Große klangliche Nähe (%lld %%)", "why": "space before the percent sign"}
+{"id": "95be434a", "form": "", "new": "Klangtreffer auf dem Gerät (%lld %%)", "why": "space before the percent sign"}
+{"id": "3176f2be", "form": "", "new": "Dieser Sender wird aus deinem lokalen Hörverlauf, deinen Bewertungen und Erscheinungsdaten zusammengestellt.", "why": "word list: Hörverlauf"}
+{"id": "74dc93d7", "form": "", "new": "Die Wiedergabe konnte über die aktuelle Audioausgabe nicht gestartet werden. Versuche es erneut.", "why": "word list: Ausgabe"}
+{"id": "918ce415", "form": "", "new": "SonoKeep hat keine Berechtigung, die Mediathek-Datei zu aktualisieren.", "why": "one spelling: Mediathek-Datei"}
+{"id": "3e9d2742", "form": "", "new": "Nicht unterstütztes Wiedergabetempo: %@", "why": "one name: Wiedergabetempo"}
+{"id": "d589fbff", "form": "", "new": "Nicht unterstütztes Wiedergabetempo: %lf", "why": "one name: Wiedergabetempo"}
