@@ -63,7 +63,7 @@ final class StoreShots: XCTestCase {
         }
         try await state.database.upsertTracks(tracks)
         for p in try await old.fetchManualPlaylists() { try await state.database.upsertManualPlaylist(p) }
-        state.sources = try await state.database.fetchSources()
+        state.sources = try await state.database.fetchSources().map { var s = $0; s.isOnline = true; return s }
         state.manualPlaylists = try await state.database.fetchManualPlaylists()
         state.smartPlaylists = try await state.database.fetchSmartPlaylists()
         await state.reloadTracksFromDatabase()
@@ -123,6 +123,7 @@ final class StoreShots: XCTestCase {
             state.rightPanel = (shot["panel"] as? String).flatMap(RightPanelMode.init(rawValue:)) ?? .none
             state.showColumnBrowser = shot["browser"] as? Bool ?? false
             state.playbackProgress.currentTimeSeconds = 84
+            state.sources = state.sources.map { var s = $0; s.isOnline = true; return s }
             let palette = SKTokens.palette(appearance: state.studioAppearance, dark: dark, seed: state.activeArtworkSeed, increaseContrast: false)
             let inner: AnyView
             switch shot["view"] as? String {
