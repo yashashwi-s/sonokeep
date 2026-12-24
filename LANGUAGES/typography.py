@@ -12,6 +12,7 @@ def tidy(lang, t):
         t = re.sub(r'« (?=\S)', '«' + N, t)
     if lang == 'de': t = re.sub(r'(?<=[a-zäöüß]{2})(?: )?…$', N + '…', t)
     if lang in ('de', 'fr', 'es'): t = re.sub(r'(\d|%lld|%@|%arg|%\d\$(?:lld|@)) (?=%%|%(?![\d@dlha.]))', lambda m: m[1] + N, t)
+    if lang == 'ja': t = re.sub(r'(?<=[A-Za-z]) (?=(?:を|の|が|に|は|と|で|から|へ|も|または|バイパス中))', '', t)
     if lang in ('ja', 'zh-Hans'):
         H = JK if lang == 'ja' else '一-龥'
         t = re.sub(rf'(?<=[{H}])([:;?])(?: |(?=$|\n|[{H}%]))', lambda m: {':': '：', ';': '；', '?': '？'}[m[1]], t)

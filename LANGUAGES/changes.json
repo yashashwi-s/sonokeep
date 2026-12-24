@@ -69510,6 +69510,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Import Discogs CSV…",
+  "language": "ja",
+  "form": "",
+  "old": "Discogs CSV を読み込む…",
+  "new": "Discogs CSVを読み込む…",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Most common resolution: %@ with %@.",
   "language": "ja",
   "form": "",
@@ -69524,6 +69533,33 @@
   "form": "",
   "old": "現在のキー %@、%@、信頼度 %@%@%@。キュー内の相性の良い曲: %lld曲。",
   "new": "現在のキー %@、%@、信頼度 %@%@%@。キュー内の相性の良い曲：%lld曲。",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "EQ bypassed",
+  "language": "ja",
+  "form": "",
+  "old": "EQ バイパス中",
+  "new": "EQバイパス中",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "EQ bypassed",
+  "language": "ja",
+  "form": "",
+  "old": "EQ バイパス中",
+  "new": "EQバイパス中",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Write Key/BPM to Tags…",
+  "language": "ja",
+  "form": "",
+  "old": "キー/BPM をタグに書き込む…",
+  "new": "キー/BPMをタグに書き込む…",
   "why": "typography only"
  },
  {
@@ -69563,6 +69599,24 @@
   "why": "typography only"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Share PNG",
+  "language": "ja",
+  "form": "",
+  "old": "PNG を共有",
+  "new": "PNGを共有",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Share PNG",
+  "language": "ja",
+  "form": "",
+  "old": "PNG を共有",
+  "new": "PNGを共有",
+  "why": "typography only"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Shortcuts: A · B · Tab",
   "language": "ja",
@@ -69582,11 +69636,38 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.preparing",
+  "language": "ja",
+  "form": "",
+  "old": "Morning Light を準備中…",
+  "new": "Morning Lightを準備中…",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Supported: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD (.dsf, .dff decoded to PCM on device). Identical files are automatically skipped. WMA files are refused.",
   "language": "ja",
   "form": "",
   "old": "対応: FLAC、ALAC、AAC、MP3、WAV、AIFF、Ogg Vorbis、Opus、WavPack、APE、DSD（.dsf/.dffはデバイス上でPCMにデコード）。同一ファイルは自動でスキップされ、WMAファイルは受け付けられません。",
   "new": "対応：FLAC、ALAC、AAC、MP3、WAV、AIFF、Ogg Vorbis、Opus、WavPack、APE、DSD（.dsf/.dffはデバイス上でPCMにデコード）。同一ファイルは自動でスキップされ、WMAファイルは受け付けられません。",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Import Discogs CSV or Shelf Backup…",
+  "language": "ja",
+  "form": "",
+  "old": "Discogs CSV または棚バックアップを読み込む…",
+  "new": "Discogs CSVまたは棚バックアップを読み込む…",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Import Discogs CSV",
+  "language": "ja",
+  "form": "",
+  "old": "Discogs CSV を読み込む",
+  "new": "Discogs CSVを読み込む",
   "why": "typography only"
  },
  {
@@ -69605,6 +69686,15 @@
   "form": "",
   "old": "保管場所（例: 棚 B2）",
   "new": "保管場所（例：棚 B2）",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "EQ Bypassed",
+  "language": "ja",
+  "form": "",
+  "old": "EQ バイパス中",
+  "new": "EQバイパス中",
   "why": "typography only"
  },
  {
@@ -69641,6 +69731,15 @@
   "form": "",
   "old": "異なるアルバム名が見つかりました: %@",
   "new": "異なるアルバム名が見つかりました：%@",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/InfoPlist.xcstrings",
+  "key": "NSPhotoLibraryAddUsageDescription",
+  "language": "ja",
+  "form": "",
+  "old": "SonoKeep は、共有した画像を写真ライブラリに保存します。",
+  "new": "SonoKeepは、共有した画像を写真ライブラリに保存します。",
   "why": "typography only"
  },
  {
