@@ -17,6 +17,9 @@ For this branch: The iPhone and iPad app.
 ## State (25 December, fourth cloud run, since 00:42)
 
 R-32 (phone's half): 8c96e7e, a song that breaks off keeps its place (MobilePlaybackEdgeTests). R-22: 0fc9ac1, the same rule as bc6df64 on claude/sound-library (MobileSyncedDeletionTests). Both wait for their check.
+Read again by a second helper and repaired: 7b30a77 a281bde ee33a19 37ffb89 35242e3 5f8fb14 (MobileReviewedPlaybackTests, MobileReviewedSyncTests), and f09ea33 (servers, MobileConnectTests). a70b678: MobileToolScreenSizeTests opens player, settings and tools in five sizes. All wait for a check.
+Left until after the launch, with R-30: a Mac restored from a backup does not get the phone's older ratings, hearts and playlist edits again (pushOutboundMutations, lastOutSeq), and its new plays reach the phone only once they pass the old count (mergePulledTrack). Sending everything again could count plays twice.
+Small, open: Play Next in the last seconds of the last song with Repeat All is heard a round later (handleGaplessAdvance); AudioDecoder.swift:260 has an English message that shows for about two seconds.
 When claude/sound-library comes in: MobileSyncManager already uses SyncMergeEngine.mergePulledTrack; take its tests for it from there.
 wip branches: nothing in them is missing here; they can't be deleted from the cloud.
 Syntax check on Linux: `docker run --rm -v "$PWD":/w:ro -w /w swift:6.2-noble swiftc -frontend -parse FILES` (start dockerd first).

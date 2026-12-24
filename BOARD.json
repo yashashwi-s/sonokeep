@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T19:15:31Z",
- "now": "Two helpers play a reviewer's first day through the app and read last night's changes again. Two repairs are being checked.",
+ "updated": "2026-12-24T19:22:25Z",
+ "now": "The first reading of last night's changes found nine faults, all repaired. A check of the earlier repairs is running, these come next.",
  "limits": {
-  "at": "2026-12-24T19:12:29Z",
-  "window": 4,
+  "at": "2026-12-24T19:21:44Z",
+  "window": 20,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 27
+  "week": 29
  },
  "cards": [
   {
@@ -570,10 +570,12 @@
    "title": "A long recording keeps its place when its drive goes away",
    "type": "bug",
    "status": "testing",
-   "note": "If the drive disappeared in the middle of a song, the app took it for the end of the song and forgot your place. Now the place is kept. Written with a test, the check is running.",
-   "updated": "2026-12-24T19:13:13Z",
+   "note": "If the drive disappeared in the middle of a song, the app took it for the end of the song, forgot your place and ran on to the last song of the list. Now the queue waits at that song, at its place, and Play goes on there when the drive is back. Songs that can still be played are played. Written with tests, the check is to come.",
+   "updated": "2026-12-24T19:22:25Z",
    "commits": [
-    "8c96e7e"
+    "8c96e7e",
+    "7b30a77",
+    "a281bde"
    ],
    "media": [],
    "comments": []
@@ -584,9 +586,10 @@
    "type": "bug",
    "status": "testing",
    "note": "After you changed a title on the phone and corrected it on the Mac, the phone could keep its old title and send it back. Now the Mac's later correction wins. Written with a test, the check is running.",
-   "updated": "2026-12-24T19:13:13Z",
+   "updated": "2026-12-24T19:22:25Z",
    "commits": [
-    "0fc9ac1"
+    "0fc9ac1",
+    "5f8fb14"
    ],
    "media": [],
    "comments": []
@@ -606,10 +609,12 @@
    "id": "IOS-35",
    "title": "Last night's changes, read again by somebody else",
    "type": "test",
-   "status": "doing",
-   "note": "About sixty changes to the player, syncing, the iPad and the widgets are read again to find what they may have broken.",
-   "updated": "2026-12-24T19:13:13Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Done for the player, syncing, the iPad and Siri. The faults it found have tickets of their own. One small one: Siri read out an old error although the song started. The check is to come.",
+   "updated": "2026-12-24T19:22:25Z",
+   "commits": [
+    "37ffb89"
+   ],
    "media": [],
    "comments": []
   },
@@ -636,6 +641,31 @@
    "commits": [
     "a70b678"
    ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-38",
+   "title": "Syncing: a deleted song stays deleted, and the night sync works again",
+   "type": "bug",
+   "status": "testing",
+   "note": "A song deleted on the phone while its new file was arriving came back. A song that was removed on the Mac and brought back with Undo was offered for deletion on the phone. After iOS had cut one sync short, the overnight sync did nothing. Written with tests, the check is to come.",
+   "updated": "2026-12-24T19:22:25Z",
+   "commits": [
+    "ee33a19",
+    "35242e3"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-39",
+   "title": "Widgets, iPad pages and touch, read once more",
+   "type": "test",
+   "status": "doing",
+   "note": "Looking for buttons that do nothing, gestures that disturb each other and things that go stale.",
+   "updated": "2026-12-24T19:22:25Z",
+   "commits": [],
    "media": [],
    "comments": []
   }
