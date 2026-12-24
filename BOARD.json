@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T14:40:13Z",
- "now": "STORE: a first version of the lyrics video is ready to look at. Now all other pages are recorded, with a better way to scroll.",
+ "updated": "2026-12-24T15:32:57Z",
+ "now": "STORE: all pages are recorded, every step worked. The plan's limit is nearly used up, so the cutting goes on slowly until 00:22.",
  "cards": [
   {
    "id": "STORE-0",
@@ -132,9 +132,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T13:52:23Z",
-  "window": 2,
+  "at": "2026-12-24T15:30:40Z",
+  "window": 93,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 14
+  "week": 25
  }
 }
