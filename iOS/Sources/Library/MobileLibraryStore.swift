@@ -810,6 +810,18 @@ public final class MobileLibraryStore: ObservableObject {
         let fuzzyIndex: FuzzyLibrarySearchIndex
     }
 
+    /// The library that a reload replaced. Letting go of 50,000 songs and all their groups takes longer than a frame,
+    /// so it happens on another thread.
+    private final class ReplacedLibrary: @unchecked Sendable {
+        private var parts: [Any]
+
+        init(_ parts: [Any]) { self.parts = parts }
+
+        func letGo() {
+            DispatchQueue.global(qos: .utility).async { self.parts.removeAll() }
+        }
+    }
+
     /// Refreshes once for a burst of library changes. During a Wi-Fi transfer every song reports a change; restarting
     /// the refresh each time kept the phone busy and could leave new songs unseen until the transfer ended.
     private func reloadAfterLibraryChange() {
@@ -1048,6 +1060,14 @@ public final class MobileLibraryStore: ObservableObject {
             self.backgroundSmartRefreshGeneration &+= 1
             self.flightReceipt = intact ? receipt : nil
             let changedDuringReload = self.trackIDsPatchedDuringReload.compactMap { self.tracksByID[$0] }
+            let replaced = ReplacedLibrary([
+                self.allTracks, self.tracksByID, self.trackIndexByID, self.groupedAlbums, self.albumsByID, self.albumIDByTrackID,
+                self.artists, self.artistsByID, self.artistsByFuzzyName, self.artistKeysByTrackID,
+                self.genres, self.genresByID, self.genresByFuzzyName, self.genreKeysByTrackID,
+                self.composers, self.composersByID, self.composersByFuzzyName, self.composerKeysByTrackID,
+                self.folders, self.foldersByPath, self.smartPlaylistTracksByID, self.fuzzyIndex
+            ] as [Any])
+            defer { replaced.letGo() }
             self.objectWillChange.send()
             self.allTracks = snapshot.tracks
             self.tracksByID = snapshot.tracksByID
@@ -1665,12 +1685,27 @@ public final class MobileLibraryStore: ObservableObject {
         return keyed.prefix(max(1, limit)).map(\.album)
     }
 
-    private nonisolated static func computeRecentlyAddedTracks(from tracks: [Track], limit: Int) -> [Track] {
-        let sorted = tracks.sorted { lhs, rhs in
-            if lhs.dateAdded != rhs.dateAdded { return lhs.dateAdded > rhs.dateAdded }
-            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+    /// The first songs by plays, then by date, newest first, then by title. Songs without a key are left out.
+    /// Sorts small keys, because a song is more than a kilobyte and would be moved about sixteen times.
+    private nonisolated static func firstSongs(
+        of tracks: [Track], limit: Int, key: (Track) -> (plays: Int, date: Date)?
+    ) -> [Track] {
+        var keys: [(plays: Int, date: Date, index: Int)] = []
+        for (index, track) in tracks.enumerated() {
+            if let found = key(track) { keys.append((plays: found.plays, date: found.date, index: index)) }
         }
-        return Array(sorted.prefix(max(1, limit)))
+        keys.sort { lhs, rhs in
+            if lhs.plays != rhs.plays { return lhs.plays > rhs.plays }
+            if lhs.date != rhs.date { return lhs.date > rhs.date }
+            let titles = tracks[lhs.index].displayTitle.localizedStandardCompare(tracks[rhs.index].displayTitle)
+            if titles != .orderedSame { return titles == .orderedAscending }
+            return lhs.index < rhs.index
+        }
+        return keys.prefix(max(1, limit)).map { tracks[$0.index] }
+    }
+
+    nonisolated static func computeRecentlyAddedTracks(from tracks: [Track], limit: Int) -> [Track] {
+        firstSongs(of: tracks, limit: limit) { track in (plays: 0, date: track.dateAdded) }
     }
 
     private nonisolated static func isEffectiveHiRes(_ track: Track) -> Bool {
@@ -1678,35 +1713,22 @@ public final class MobileLibraryStore: ObservableObject {
         return track.computedIsHiRes || (lossless && (track.sampleRate > 48_000 || track.bitDepth > 16))
     }
 
-    private nonisolated static func computeRecentlyPlayedTracks(from tracks: [Track], limit: Int) -> [Track] {
-        let played = tracks.filter { $0.lastPlayed != nil }.sorted { lhs, rhs in
-            let lDate = lhs.lastPlayed ?? .distantPast
-            let rDate = rhs.lastPlayed ?? .distantPast
-            if lDate != rDate { return lDate > rDate }
-            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+    nonisolated static func computeRecentlyPlayedTracks(from tracks: [Track], limit: Int) -> [Track] {
+        firstSongs(of: tracks, limit: limit) { track in
+            track.lastPlayed.map { (plays: 0, date: $0) }
         }
-        return Array(played.prefix(max(1, limit)))
     }
 
-    private nonisolated static func computeMostPlayedTracks(from tracks: [Track], limit: Int) -> [Track] {
-        let played = tracks.filter { $0.playCount > 0 }.sorted { lhs, rhs in
-            if lhs.playCount != rhs.playCount { return lhs.playCount > rhs.playCount }
-            let lDate = lhs.lastPlayed ?? .distantPast
-            let rDate = rhs.lastPlayed ?? .distantPast
-            if lDate != rDate { return lDate > rDate }
-            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+    nonisolated static func computeMostPlayedTracks(from tracks: [Track], limit: Int) -> [Track] {
+        firstSongs(of: tracks, limit: limit) { track in
+            track.playCount > 0 ? (plays: track.playCount, date: track.lastPlayed ?? .distantPast) : nil
         }
-        return Array(played.prefix(max(1, limit)))
     }
 
-    private nonisolated static func computeLovedTracks(from tracks: [Track], limit: Int) -> [Track] {
-        let loved = tracks.filter(\.isLoved).sorted { lhs, rhs in
-            let lDate = lhs.lovedUpdatedAt ?? lhs.dateAdded
-            let rDate = rhs.lovedUpdatedAt ?? rhs.dateAdded
-            if lDate != rDate { return lDate > rDate }
-            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+    nonisolated static func computeLovedTracks(from tracks: [Track], limit: Int) -> [Track] {
+        firstSongs(of: tracks, limit: limit) { track in
+            track.isLoved ? (plays: 0, date: track.lovedUpdatedAt ?? track.dateAdded) : nil
         }
-        return Array(loved.prefix(max(1, limit)))
     }
 
     public func tracks(for smartPlaylist: SmartPlaylist) -> [Track] {

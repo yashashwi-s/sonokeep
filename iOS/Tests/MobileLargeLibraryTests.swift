@@ -1,3 +1,4 @@
+import Combine
 import SonoKeepCore
 import XCTest
 @testable import SonoKeep
@@ -252,20 +253,53 @@ final class MobileLargeLibraryTests: XCTestCase {
     func testASongLovedInTheListIsPlayedWithItsHeart() async throws {
         let store = try await makeStore(Self.songs(40))
         let list = store.tracks
-        let id = list[7].id
-        XCTAssertFalse(list[7].isLoved)
+        let place = try XCTUnwrap(list.firstIndex { !$0.isLoved })
+        let id = list[place].id
         await store.setLoved(true, for: [id])
 
         var played: [Track] = []
         store.onPlayTracks = { songs, _ in played = songs }
-        store.play(tracks: list, startingAt: 7)
+        store.play(tracks: list, startingAt: place)
         await eventually { !played.isEmpty }
         XCTAssertEqual(played.map(\.id), list.map(\.id))
         XCTAssertEqual(played.first { $0.id == id }?.isLoved, true)
 
         var queued: [Track] = []
         store.onEnqueueLast = { queued = $0 }
-        store.addToQueue([list[7]])
+        store.addToQueue([list[place]])
         XCTAssertEqual(queued.first?.isLoved, true)
+    }
+
+    func testHomeListsKeepTheirOrder() {
+        var library = Self.songs(1_500)
+        for index in library.indices {
+            if index % 3 == 0 { library[index].lastPlayed = Date(timeIntervalSince1970: Double(index % 40) * 3_600) }
+            if index % 26 == 0 { library[index].lovedUpdatedAt = Date(timeIntervalSince1970: Double(index % 7) * 3_600) }
+        }
+        func title(_ a: Track, _ b: Track) -> Bool {
+            a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
+        }
+        let added = library.sorted { $0.dateAdded == $1.dateAdded ? title($0, $1) : $0.dateAdded > $1.dateAdded }
+        let played = library.filter { $0.lastPlayed != nil }.sorted { a, b in
+            let first = a.lastPlayed ?? .distantPast
+            let second = b.lastPlayed ?? .distantPast
+            return first == second ? title(a, b) : first > second
+        }
+        let most = library.filter { $0.playCount > 0 }.sorted { a, b in
+            if a.playCount != b.playCount { return a.playCount > b.playCount }
+            let first = a.lastPlayed ?? .distantPast
+            let second = b.lastPlayed ?? .distantPast
+            return first == second ? title(a, b) : first > second
+        }
+        let loved = library.filter(\.isLoved).sorted { a, b in
+            let first = a.lovedUpdatedAt ?? a.dateAdded
+            let second = b.lovedUpdatedAt ?? b.dateAdded
+            return first == second ? title(a, b) : first > second
+        }
+        typealias Store = MobileLibraryStore
+        XCTAssertEqual(Store.computeRecentlyAddedTracks(from: library, limit: 64).map(\.id), added.prefix(64).map(\.id))
+        XCTAssertEqual(Store.computeRecentlyPlayedTracks(from: library, limit: 128).map(\.id), played.prefix(128).map(\.id))
+        XCTAssertEqual(Store.computeMostPlayedTracks(from: library, limit: 64).map(\.id), most.prefix(64).map(\.id))
+        XCTAssertEqual(Store.computeLovedTracks(from: library, limit: 128).map(\.id), loved.prefix(128).map(\.id))
     }
 }
