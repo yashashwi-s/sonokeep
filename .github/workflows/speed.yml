@@ -13,8 +13,11 @@ jobs:
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v7
-      - run: |
+      - shell: bash
+        run: |
           sysctl -n machdep.cpu.brand_string hw.memsize
-          swift build -c release --build-tests > build.log 2>&1 || { echo "=== plain release build failed"; tail -c 6000 build.log; F="-Xswiftc -enable-testing"; swift build -c release --build-tests $F > build2.log 2>&1; r=$?; echo "=== with testing enabled: $r"; tail -c 3000 build2.log; echo "F=$F" >> "$GITHUB_ENV"; exit $r; }
-      - run: SONOKEEP_RUN_500K_BENCHMARK=1 swift test -c release $F --skip-build --filter Scale500kTests 2>&1 | grep -v "^\[" | tail -60; SONOKEEP_RUN_500K_BENCHMARK=1 swift test -c release $F --skip-build --filter Scale500kTests 2>&1 | grep -E "IDS|Cold Open|p50|p95|phys_footprint|Insert|error"
-      - run: swift test -c release $F --skip-build --filter Scale200kBenchmarkTests 2>&1 | tail -30
+          export SONOKEEP_RUN_500K_BENCHMARK=1
+          swift test -c release -Xswiftc -DDEBUG --filter Scale500kTests > a.log 2>&1 || { grep -E "error" a.log | sort -u | head -40; exit 1; }
+          grep -v "^\[" a.log | tail -40; grep -E "IDS|Cold Open|p50|p95|phys_footprint|Insert" a.log
+          swift test -c release -Xswiftc -DDEBUG --filter Scale500kTests 2>&1 | grep -E "IDS|Cold Open|p50|p95|phys_footprint|Insert"
+          swift test -c release -Xswiftc -DDEBUG --filter Scale200kBenchmarkTests 2>&1 | tail -30
