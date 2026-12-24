@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T20:36:19Z",
- "now": "The third version is through: iPhone and iPad green, on the Mac four tests about small windows and panels are red, repaired since. The next version is put together before four in the morning and then goes to the Macs.",
+ "updated": "2026-12-24T20:38:29Z",
+ "now": "The fifth version, with all repairs up to two in the morning, is put together and goes to the Macs after four. The third one is green on iPhone and iPad; four red test groups on the Mac are repaired in the fifth.",
  "limits": {
-  "at": "2026-12-24T20:35:07Z",
-  "window": 85,
+  "at": "2026-12-24T20:38:29Z",
+  "window": 86,
   "reset": "2026-12-24T23:50:00Z",
   "week": 38
  },
@@ -271,8 +271,8 @@
    "title": "Two repairs of tonight went wrong: built-in radio stations vanish, and a phone's tag edit can get lost",
    "type": "bug",
    "status": "testing",
-   "note": "Both are repaired, read here and right: the built-in stations stay, and each field of a song is now decided by its own date, so a genre changed on the Mac no longer throws away a title changed on the phone. The check on a Mac is still to come.",
-   "updated": "2026-12-24T20:36:19Z",
+   "note": "Both are repaired, read here and right: the built-in stations stay, and each field of a song is now decided by its own date, so a genre changed on the Mac no longer throws away a title changed on the phone. Tried with twelve different orders of edits on Mac and phone, all came out right. The check on a Mac is still to come.",
+   "updated": "2026-12-24T20:38:29Z",
    "commits": [],
    "media": [],
    "comments": []
