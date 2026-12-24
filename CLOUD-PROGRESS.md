@@ -33,6 +33,9 @@ Pushed, waiting for its check (each with a test unless noted):
 - ce779cc a page still being read said "No Matching Tracks" or "Empty Playlist" for a moment (over 2,500 songs).
 - a38342c a drive unplugged or plugged in while SonoKeep was closed was shown the wrong way round until the next launch; scanning a missing folder said nothing.
 - 91b24d9 words that stayed English ("(empty)", "ON", "System", "Single"), with a test that reads the sources.
+- 3879d53 file patterns of a music folder: "*.flac" matched nothing and the next scan lost every song (`testFilePatternsOfAFolderWork`).
+- The import preview called songs "Removed" that stay; opening another CUE sheet lost unsaved edits without asking.
+- Away from the main thread: song pickers of radio and journey, Tag Workbench previews, Last.fm matching, files added to the converter, Trash copies of duplicates (App Store).
 - Covers and booklet pages are decoded away from the main thread (c20ab8a).
 
 Known limits: deleting a playlist or smart playlist asks but cannot be undone.
