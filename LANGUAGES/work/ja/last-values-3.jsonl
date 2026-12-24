@@ -1,0 +1,8 @@
+{"id": "be7dfeb2", "form": "", "new": "%2$@中%1$lld曲を処理した時点で変換をキャンセルしました。", "why": "value is \"10曲\": same counter"}
+{"id": "43ab2c5f", "form": "", "new": "%2$@中%1$lld曲を%3$@に変換しました。", "why": "value is \"10曲\": same counter"}
+{"id": "5189724a", "form": "", "new": "%@を整理予定", "why": "value brings its counter: \"3曲件\""}
+{"id": "f892dda3", "form": "", "new": "%@年との再生数比較", "why": "value is a bare year"}
+{"id": "9fc464ad", "form": "", "new": "%@年に最後まで再生した曲はありません。別の年を選んでください。", "why": "value is a bare year"}
+{"id": "d433249d", "form": "", "new": "%@年を振り返り中…", "why": "value is a bare year"}
+{"id": "feb8e96e", "form": "", "new": "年を選択、現在は%@年", "why": "value is a bare year"}
+{"id": "8ce3d9e5", "form": "", "new": "保存しました。スクロブル：%@。", "why": "value is オフ or Last.fm"}

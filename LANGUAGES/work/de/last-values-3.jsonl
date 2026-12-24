@@ -1,0 +1,13 @@
+{"id": "be7dfeb2", "form": "", "new": "Konvertierung abgebrochen: %2$@, davon %1$lld fertig.", "why": "\"von 10 Titel\" lacks the dative"}
+{"id": "43ab2c5f", "form": "", "new": "%2$@, davon %1$lld in %3$@ konvertiert.", "why": "\"von 10 Titel\" lacks the dative"}
+{"id": "215caeec", "form": "", "new": "Wird aufgeteilt: %@ …", "why": "\"3 CUE-Titel wird\" breaks the number"}
+{"id": "d93c5d1a", "form": "", "new": "Wird konvertiert: %@ …", "why": "\"3 Titel wird\" breaks the number"}
+{"id": "d42b04fd", "form": "", "new": "Lokale Playlist „%@“ erstellt (%@).", "why": "\"mit 3 zugeordnete Titel\" lacks the dative"}
+{"id": "ae1c0267", "form": "", "new": "Ordner werden durchsucht: %@ …", "why": "\"nach 3 fehlende Titel\" lacks the dative"}
+{"id": "e66669ea", "form": "", "new": "Bereit zur Suche: %@.", "why": "tracks are looked for; \"1 fehlender Titel\" breaks case"}
+{"id": "1281bc7a", "form": "", "new": "Verknüpft: %@", "why": "\"mit 3 lokale Titel\" lacks the dative"}
+{"id": "f2d6b65d", "form": "", "new": "Noch %@, dann Stopp", "why": "\"nach 3 Titel\" lacks the dative"}
+{"id": "7251eb23", "form": "", "new": "Noch %@, dann Stopp", "why": "\"nach 3 Titel\" lacks the dative"}
+{"id": "3cf37e6f", "form": "", "new": "Änderungen überprüfen (%@)", "why": "\"an 3 Titel\" lacks the dative"}
+{"id": "9fc464ad", "form": "", "new": "Keine vollständigen Wiedergaben im Jahr %@. Wähle ein anderes Jahr für deinen Rückblick.", "why": "value is a year: im Jahr 2025"}
+{"id": "8ce3d9e5", "form": "", "new": "Gesichert. Scrobbling: %@.", "why": "value is Aus or Last.fm"}

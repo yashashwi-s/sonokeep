@@ -1,0 +1,6 @@
+{"id": "c1252b7f", "form": "", "new": "저장된 대기열 · %lld%@", "why": "value is the counter 곡: no space"}
+{"id": "762010d0", "form": "", "new": "%lld%@ 셔플", "why": "value is the counter 곡: no space"}
+{"id": "a54080a1", "form": "", "new": "사용 중 · %lld%@", "why": "value is the counter 곡: no space"}
+{"id": "cd3eca08", "form": "", "new": "아티스트 · %lld%@", "why": "value is the counter 곡: no space"}
+{"id": "feb8e96e", "form": "", "new": "연도 선택, 현재 %@년", "why": "value is a bare year"}
+{"id": "37da5bfa", "form": "", "new": "음반 1장", "why": "plural is 음반 %@장"}

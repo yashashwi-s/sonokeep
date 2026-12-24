@@ -209,3 +209,24 @@ Found on 25 December by following plain texts to the screen: 172 different ones.
 
 ## The iPhone promises DSD and refuses it
 `Sources/SonoKeepAudio/Engine/AudioDecoder.swift:1178` refuses every .dsf and .dff file on iPhone and iPad (“not supported on iPhone and iPad”), and syncing leaves them out. But these texts promise that they play: MobilePlaybackSettingsView.swift:410 and 417, SupporterView.swift:66, ImportHubView.swift:340, WiFiBrowserTransferView.swift:191, WiFiBrowserTransferServer.swift:1924, MobileABXView.swift:211, MobilePressingForensicsView.swift:126, MobileSharedContainer.swift:647 and 694. Either the decoder is switched on there or the texts change, in English and in all languages.
+
+## Sentences the source glues together
+Here a translated sentence gets an English word, an internal name or a wrong form put into it, so no translation can make it right (newest Mac work, below Sources/).
+| Place | What is put in |
+|---|---|
+| SonoKeepAudio/Analysis/SpectralIntegrityAnalyzer.swift:807 | “high confidence” |
+| SonoKeepCore/Analytics/EditionCompareModels.swift:396; SonoKeepCore/Design/EditionCompareLayout.swift:358 | “louder”, “quieter”: two whole sentences are needed |
+| SonoKeepUI/Browser/RecordRackView.swift:503, 504 | “Owned”, “owned physically” |
+| SonoKeepUI/Browser/Wave2PowerViews.swift:872 | “percent” |
+| SonoKeepUI/Player/Wave4DSPLabView.swift:538 | “ (end cut off)” |
+| SonoKeepUI/Settings/RemoteControlSettingsCard.swift:39 | “Running on port …”, “Off” |
+| SonoKeepUI/Studio/StudioLook.swift:528 | “playing artwork” |
+| SonoKeepMetadata/Media/ArtworkManager.swift:184, 212; SonoKeepMetadata/Workbench/TagWorkbench.swift:427, 794; SonoKeepAudio/Engine/SignalPathBuilder.swift:176–183 | internal names such as frontCover, titleCase, the ReplayGain mode |
+| SonoKeepUI/Browser/AlbumGridView.swift:1310, 1312 | “Album Artist”: the words are in the text file but are not looked up |
+| SonoKeepUI/Browser/ColumnBrowserView.swift:90, 1538 | a field name in the singular after “All” (“All Genre”) |
+| SonoKeepIntegrations/Sync/MacCompanionSyncServer.swift:1915 and 1919 | says it twice: “3 unsupported files not supported” |
+| SonoKeepUI/Player/EQAndDSPView.swift:879 | “during Exclusive Output output” |
+| SonoKeepUI/Player/ABXComparatorView.swift:664 | “Choose Reference A search” |
+| Rarely seen: SonoKeepUI/Player/TransportBarView.swift:1866; SonoKeepUI/Inspector/InspectorDrawerView.swift:3033; SonoKeepUI/Devices/DevicesSyncHubView.swift:1919; iOS/Sources/Playback/QueueAndSavedQueuesSheet.swift:277 | “track”, “lyrics file”, “Device”, “Change” |
+
+Numbers with a point in every language (German, Spanish and French want a comma): SpectralIntegrityAnalyzer.swift:801–806 and 1048, SonoKeepMetadata/Health/DuplicateQualityRanker.swift:291, SonoKeepCore/Models/Wave2PowerModels.swift:486.

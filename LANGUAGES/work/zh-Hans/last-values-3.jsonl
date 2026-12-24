@@ -1,0 +1,15 @@
+{"id": "be7dfeb2", "form": "", "new": "转换已取消，已完成 %lld 首（共 %@）。", "why": "value is \"10 首曲目\": same counter"}
+{"id": "43ab2c5f", "form": "", "new": "已将 %2$@中的 %1$lld 首转换为 %3$@。", "why": "value is \"10 首曲目\": same counter"}
+{"id": "5189724a", "form": "", "new": "已计划 %@", "why": "value starts with a number: space"}
+{"id": "3de129fe", "form": "", "new": "已移动 %@", "why": "value starts with a number: space"}
+{"id": "007069ef", "form": "", "new": "停止前已扫描 %@。", "why": "value starts with a number: space"}
+{"id": "f3e50313", "form": "", "new": "停止前已调整 %@。", "why": "value starts with a number: space"}
+{"id": "abbe7aac", "form": "", "new": "已调整 %@", "why": "value starts with a number: space"}
+{"id": "3cf37e6f", "form": "", "new": "检查对 %@的更改", "why": "value starts with a number: space"}
+{"id": "a824aa6e", "form": "", "new": "%@ 份副本", "why": "singular is \"1 份副本\""}
+{"id": "d598e8c8", "form": "", "new": "正在传输文件：已完成 %@ 个，共 %@ 个", "why": "first value counts finished files, starts at 0"}
+{"id": "78e00787", "form": "", "new": "正在恢复标签：已完成 %@ 首，共 %@ 首", "why": "first value counts finished songs, starts at 0"}
+{"id": "6af416c0", "form": "", "new": "正在存储标签：已完成 %@ 首，共 %@ 首", "why": "first value counts finished songs, starts at 0"}
+{"id": "f892dda3", "form": "", "new": "播放次数（对比 %@ 年）", "why": "value is a bare year"}
+{"id": "d433249d", "form": "", "new": "正在回顾 %@ 年…", "why": "value is a bare year"}
+{"id": "feb8e96e", "form": "", "new": "选择年份，当前为 %@ 年", "why": "value is a bare year"}

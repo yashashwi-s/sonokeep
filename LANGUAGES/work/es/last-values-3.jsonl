@@ -1,0 +1,7 @@
+{"id": "13898062", "form": "", "new": " Sin tocar: %@. El archivo también contiene otras pistas.", "why": "\"No se ha tocado 3 pistas\" breaks the number"}
+{"id": "d7af230a", "form": "plural.one", "new": "%@ · %lld copia sobrante (%@)", "why": "singular was missing"}
+{"id": "d7af230a", "form": "plural.other", "new": "%@ · %lld copias sobrantes (%@)", "why": "singular was missing"}
+{"id": "064dd45f", "form": "", "new": "comparados los primeros %1$@ frames (%2$@)", "why": "value can be \"6 canales\""}
+{"id": "d70d5dde", "form": "", "new": "los %1$@ frames superpuestos (%2$@) coinciden exactamente", "why": "value can be \"6 canales\""}
+{"id": "f98d192f", "form": "", "new": "Temporizador, restante: %@", "why": "\"quedan 1 canción\" breaks the number"}
+{"id": "8ce3d9e5", "form": "", "new": "Guardado. Scrobbling: %@.", "why": "value is Desactivado or Last.fm"}

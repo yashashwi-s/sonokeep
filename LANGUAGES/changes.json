@@ -9655,6 +9655,429 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "de",
+  "form": "",
+  "old": "Audiodatei unter %@ nicht gefunden.",
+  "new": "Audiodatei %@ nicht gefunden.",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "de",
+  "form": "",
+  "old": "Audiodatei unter %@ nicht gefunden.",
+  "new": "Audiodatei %@ nicht gefunden.",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Refused batch tag write '%@' for %lld tracks",
+  "language": "de",
+  "form": "",
+  "old": "Stapelschreiben der Tags „%@“ für %lld Titel abgelehnt",
+  "new": "Tags für %2$lld Titel wurden nicht geschrieben („%1$@“)",
+  "why": "value is the operation name, not a tag"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Refused batch tag write '%@' for %lld tracks",
+  "language": "de",
+  "form": "",
+  "old": "Stapelschreiben der Tags „%@“ für %lld Titel abgelehnt",
+  "new": "Tags für %2$lld Titel wurden nicht geschrieben („%1$@“)",
+  "why": "value is the operation name, not a tag"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Lossy %@ at %lld kbps",
+  "language": "de",
+  "form": "",
+  "old": "Verlustbehaftet %@ mit %lld kbps",
+  "new": "Verlustbehaftetes %@ mit %lld kbps",
+  "why": "adjective needs its ending before the format"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Lossy %@ at %lld kbps",
+  "language": "de",
+  "form": "",
+  "old": "Verlustbehaftet %@ mit %lld kbps",
+  "new": "Verlustbehaftetes %@ mit %lld kbps",
+  "why": "adjective needs its ending before the format"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Lossy %@",
+  "language": "de",
+  "form": "",
+  "old": "Verlustbehaftet %@",
+  "new": "Verlustbehaftetes %@",
+  "why": "adjective needs its ending before the format"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Lossy %@",
+  "language": "de",
+  "form": "",
+  "old": "Verlustbehaftet %@",
+  "new": "Verlustbehaftetes %@",
+  "why": "adjective needs its ending before the format"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Detected %@ across %lld tracks.",
+  "language": "de",
+  "form": "plural.one",
+  "old": "%@ bei %lld Titel erkannt.",
+  "new": "Bei %2$lld Titel erkannt: %1$@.",
+  "why": "value is a list; sentence began in lower case"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Detected %@ across %lld tracks.",
+  "language": "de",
+  "form": "plural.one",
+  "old": "%@ bei %lld Titel erkannt.",
+  "new": "Bei %2$lld Titel erkannt: %1$@.",
+  "why": "value is a list; sentence began in lower case"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Detected %@ across %lld tracks.",
+  "language": "de",
+  "form": "plural.other",
+  "old": "%@ bei %lld Titeln erkannt.",
+  "new": "Bei %2$lld Titeln erkannt: %1$@.",
+  "why": "value is a list; sentence began in lower case"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Detected %@ across %lld tracks.",
+  "language": "de",
+  "form": "plural.other",
+  "old": "%@ bei %lld Titeln erkannt.",
+  "new": "Bei %2$lld Titeln erkannt: %1$@.",
+  "why": "value is a list; sentence began in lower case"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No pattern match for '%@'",
+  "language": "de",
+  "form": "",
+  "old": "Kein Treffer für das Muster „%@“",
+  "new": "Passt nicht zum Muster: „%@“",
+  "why": "value is the file name, not the pattern"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No pattern match for '%@'",
+  "language": "de",
+  "form": "",
+  "old": "Kein Treffer für das Muster „%@“",
+  "new": "Passt nicht zum Muster: „%@“",
+  "why": "value is the file name, not the pattern"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "de",
+  "form": "",
+  "old": "Tags aus Dateiname „%@“",
+  "new": "Tags aus Dateiname (Muster „%@“)",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "de",
+  "form": "",
+  "old": "Tags aus Dateiname „%@“",
+  "new": "Tags aus Dateiname (Muster „%@“)",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ ago",
+  "language": "de",
+  "form": "",
+  "old": "vor %@",
+  "new": "%@ her",
+  "why": "value is 5 Jahre; vor needs dative Jahren"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No %@ Albums",
+  "language": "de",
+  "form": "",
+  "old": "Keine %@-Alben",
+  "new": "Keine Alben: %@",
+  "why": "value is Lossless, capitalised adjective"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rate %@",
+  "language": "de",
+  "form": "",
+  "old": "%@ bewerten",
+  "new": "Bewertung: %@",
+  "why": "value is 3 stars, the rating itself"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Rate %@",
+  "language": "de",
+  "form": "",
+  "old": "%@ bewerten",
+  "new": "Bewertung: %@",
+  "why": "value is 3 stars, the rating itself"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rate %@ stars",
+  "language": "de",
+  "form": "",
+  "old": "Mit %@ Sternen bewerten",
+  "new": "Mit %@ von 5 Sternen bewerten",
+  "why": "value can be 1, ½ or 1½"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "All %@ (%@)",
+  "language": "de",
+  "form": "",
+  "old": "Alle %@ (%@)",
+  "new": "%@: alle (%@)",
+  "why": "value is the singular field name: Genre, Jahr"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ search",
+  "language": "de",
+  "form": "",
+  "old": "%@-Suche",
+  "new": "Suche: %@",
+  "why": "value is a button phrase: Choose Reference A"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Equalizer is bypassed during %@ output.",
+  "language": "de",
+  "form": "",
+  "old": "Der Equalizer wird bei %@-Ausgabe umgangen.",
+  "new": "Der Equalizer wird umgangen (%@).",
+  "why": "value already says Exclusive Output, noun doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top format: %@ with %@.",
+  "language": "de",
+  "form": "",
+  "old": "Häufigstes Format: %@ mit %@.",
+  "new": "Häufigstes Format: %@ (%@).",
+  "why": "dative after mit: 3 Titeln, not 3 Titel"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Most common resolution: %@ with %@.",
+  "language": "de",
+  "form": "",
+  "old": "Häufigste Auflösung: %@ mit %@.",
+  "new": "Häufigste Auflösung: %@ (%@).",
+  "why": "dative after mit: 3 Titeln, not 3 Titel"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Finished with %@",
+  "language": "de",
+  "form": "",
+  "old": "Abgeschlossen mit %@",
+  "new": "Abgeschlossen (%@)",
+  "why": "dative after mit: 3 Problemen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Portable Sync Finished with %@",
+  "language": "de",
+  "form": "",
+  "old": "Player-Sync abgeschlossen mit %@",
+  "new": "Player-Sync abgeschlossen (%@)",
+  "why": "dative after mit: 3 Problemen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld of %@ active",
+  "language": "de",
+  "form": "",
+  "old": "%lld von %@ aktiv",
+  "new": "%2$@, davon %1$lld aktiv",
+  "why": "dative after von: 3 Effekten"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Editing %@",
+  "language": "de",
+  "form": "",
+  "old": "%@ wird bearbeitet",
+  "new": "In Bearbeitung: %@",
+  "why": "value can be 3 Titel, verb was singular"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This will remove %@ from \"%@\".",
+  "language": "de",
+  "form": "",
+  "old": "Dadurch wird %1$@ aus „%2$@“ entfernt.",
+  "new": "Dadurch wird das Bild „%1$@“ aus „%2$@“ entfernt.",
+  "why": "value is a cover kind, article missing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This will remove %@ from %lld selected tracks.",
+  "language": "de",
+  "form": "",
+  "old": "Dadurch wird %@ aus %lld ausgewählten Titeln entfernt.",
+  "new": "Dadurch wird das Bild „%@“ aus %lld ausgewählten Titeln entfernt.",
+  "why": "value is a cover kind, article missing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Conversion cancelled after %lld of %@.",
+  "language": "de",
+  "form": "",
+  "old": "Konvertierung nach %lld von %@ abgebrochen.",
+  "new": "Konvertierung abgebrochen: %2$@, davon %1$lld fertig.",
+  "why": "\"von 10 Titel\" lacks the dative"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Converted %lld of %@ to %@.",
+  "language": "de",
+  "form": "",
+  "old": "%lld von %@ in %@ konvertiert.",
+  "new": "%2$@, davon %1$lld in %3$@ konvertiert.",
+  "why": "\"von 10 Titel\" lacks the dative"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Splitting %@…",
+  "language": "de",
+  "form": "",
+  "old": "%@ wird aufgeteilt…",
+  "new": "Wird aufgeteilt: %@ …",
+  "why": "\"3 CUE-Titel wird\" breaks the number"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Converting %@…",
+  "language": "de",
+  "form": "",
+  "old": "%@ wird konvertiert…",
+  "new": "Wird konvertiert: %@ …",
+  "why": "\"3 Titel wird\" breaks the number"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Created local playlist \"%@\" with %@.",
+  "language": "de",
+  "form": "",
+  "old": "Lokale Playlist „%@“ mit %@ erstellt.",
+  "new": "Lokale Playlist „%@“ erstellt (%@).",
+  "why": "\"mit 3 zugeordnete Titel\" lacks the dative"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Scanning folders for %@…",
+  "language": "de",
+  "form": "",
+  "old": "Ordner werden nach %@ durchsucht…",
+  "new": "Ordner werden durchsucht: %@ …",
+  "why": "\"nach 3 fehlende Titel\" lacks the dative"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Ready to scan %@.",
+  "language": "de",
+  "form": "",
+  "old": "Bereit, %@ zu durchsuchen.",
+  "new": "Bereit zur Suche: %@.",
+  "why": "tracks are looked for; \"1 fehlender Titel\" breaks case"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Linked to %@",
+  "language": "de",
+  "form": "",
+  "old": "Verknüpft mit %@",
+  "new": "Verknüpft: %@",
+  "why": "\"mit 3 lokale Titel\" lacks the dative"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Stop After %@",
+  "language": "de",
+  "form": "",
+  "old": "Stopp nach %@",
+  "new": "Noch %@, dann Stopp",
+  "why": "\"nach 3 Titel\" lacks the dative"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Stop after %@",
+  "language": "de",
+  "form": "",
+  "old": "Stopp nach %@",
+  "new": "Noch %@, dann Stopp",
+  "why": "\"nach 3 Titel\" lacks the dative"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Review changes to %@",
+  "language": "de",
+  "form": "",
+  "old": "Änderungen an %@ überprüfen",
+  "new": "Änderungen überprüfen (%@)",
+  "why": "\"an 3 Titel\" lacks the dative"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No completed plays in %@. Choose another year to revisit your listening.",
+  "language": "de",
+  "form": "",
+  "old": "Keine vollständigen Wiedergaben in %@. Wähle ein anderes Jahr für deinen Rückblick.",
+  "new": "Keine vollständigen Wiedergaben im Jahr %@. Wähle ein anderes Jahr für deinen Rückblick.",
+  "why": "value is a year: im Jahr 2025"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Saved. Scrobbling is %@.",
+  "language": "de",
+  "form": "",
+  "old": "Gesichert. Scrobbling ist %@.",
+  "new": "Gesichert. Scrobbling: %@.",
+  "why": "value is Aus or Last.fm"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "All %@",
+  "language": "de",
+  "form": "",
+  "old": "Alle %@",
+  "new": "%@: alle",
+  "why": "value is the singular field name: Genre, Jahr"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No %@",
+  "language": "de",
+  "form": "",
+  "old": "Keine Treffer: %@",
+  "new": "Kein Bild: %@",
+  "why": "empty cover slot, not a search"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Finishing tag writes…",
   "language": "de",
   "form": "",
@@ -12013,24 +12436,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Splitting %@…",
-  "language": "de",
-  "form": "",
-  "old": "%@ wird aufgeteilt…",
-  "new": "%@ wird aufgeteilt …",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Converting %@…",
-  "language": "de",
-  "form": "",
-  "old": "%@ wird konvertiert…",
-  "new": "%@ wird konvertiert …",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Preparing conversion…",
   "language": "de",
   "form": "",
@@ -12252,15 +12657,6 @@
   "form": "",
   "old": "Ordner auswählen …",
   "new": "Ordner auswählen …",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Scanning folders for %@…",
-  "language": "de",
-  "form": "",
-  "old": "Ordner werden nach %@ durchsucht…",
-  "new": "Ordner werden nach %@ durchsucht …",
   "why": "typography only"
  },
  {
@@ -19339,24 +19735,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Inbox filing transaction %@ not found or already undone",
-  "language": "es",
-  "form": "",
-  "old": "La operación de archivado %@ no existe o ya se ha deshecho",
-  "new": "El traslado desde Entrada %@ no existe o ya se ha deshecho",
-  "why": "\"operación de archivado\" is stiff"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Inbox filing transaction %@ not found or already undone",
-  "language": "es",
-  "form": "",
-  "old": "La operación de archivado %@ no existe o ya se ha deshecho",
-  "new": "El traslado desde Entrada %@ no existe o ya se ha deshecho",
-  "why": "\"operación de archivado\" is stiff"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Image has zero dimensions",
   "language": "es",
   "form": "",
@@ -22966,15 +23344,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "This will remove %@ from %lld selected tracks.",
-  "language": "es",
-  "form": "",
-  "old": "Se eliminará %@ de %lld canciones seleccionadas.",
-  "new": "Se eliminará %@ de %lld pistas seleccionadas.",
-  "why": "track is pista"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "No dimensions",
   "language": "es",
   "form": "",
@@ -23623,15 +23992,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Equalizer is bypassed during %@ output.",
-  "language": "es",
-  "form": "",
-  "old": "El ecualizador se omite durante la salida %@.",
-  "new": "El ecualizador se omite con la salida %@.",
-  "why": "natural Spanish"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Delete custom preset \"%@\"",
   "language": "es",
   "form": "",
@@ -24241,15 +24601,6 @@
   "old": "Bypass maestro activo · %@ en pausa",
   "new": "Bypass general activo · %@ en pausa",
   "why": "one name for master bypass"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%lld of %@ active",
-  "language": "es",
-  "form": "",
-  "old": "%lld de %@ en uso",
-  "new": "%lld de %@ activos",
-  "why": "status, same word as above"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -27565,24 +27916,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "compared first %@ %@ frames",
-  "language": "es",
-  "form": "",
-  "old": "comparados los primeros %@ fotogramas %@",
-  "new": "comparados los primeros %@ frames %@",
-  "why": "fotograma is a film frame"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "all %@ overlapping %@ frames match identically",
-  "language": "es",
-  "form": "",
-  "old": "los %@ fotogramas %@ superpuestos coinciden exactamente",
-  "new": "los %@ frames %@ superpuestos coinciden exactamente",
-  "why": "fotograma is a film frame"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "%lld differing samples across %@ compared %@ frames.",
   "language": "es",
   "form": "plural.one",
@@ -28074,15 +28407,6 @@
   "form": "",
   "old": "Copia que conservar de %3$@: %1$@ (%2$@).",
   "new": "De %3$@ se conserva: %1$@ (%2$@).",
-  "why": "natural Spanish"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": " Left %@ in place because the file also holds other tracks.",
-  "language": "es",
-  "form": "",
-  "old": " Sin mover: %@, porque el archivo también contiene otras pistas.",
-  "new": " No se ha tocado %@: el archivo también contiene otras pistas.",
   "why": "natural Spanish"
  },
  {
@@ -32026,15 +32350,6 @@
   "old": "Detener tras la canción actual activado",
   "new": "Se detendrá tras la canción actual",
   "why": "reads as a sentence"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Sleep timer, %@ remaining",
-  "language": "es",
-  "form": "",
-  "old": "Temporizador, restante: %@",
-  "new": "Temporizador, quedan %@",
-  "why": "natural Spanish"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -36310,6 +36625,287 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ and a half out of five.",
+  "language": "es",
+  "form": "",
+  "old": "%@ y media de cinco.",
+  "new": "%@ y medio de cinco.",
+  "why": "value is Uno, Dos: masculine number"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "%@ and a half out of five.",
+  "language": "es",
+  "form": "",
+  "old": "%@ y media de cinco.",
+  "new": "%@ y medio de cinco.",
+  "why": "value is Uno, Dos: masculine number"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "es",
+  "form": "",
+  "old": "No se ha encontrado el archivo de audio en %@.",
+  "new": "No se ha encontrado el archivo de audio %@.",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "es",
+  "form": "",
+  "old": "No se ha encontrado el archivo de audio en %@.",
+  "new": "No se ha encontrado el archivo de audio %@.",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Missing %@",
+  "language": "es",
+  "form": "",
+  "old": "Falta: %@",
+  "new": "Sin completar: %@",
+  "why": "Falta breaks with a plural phrase"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Missing %@",
+  "language": "es",
+  "form": "",
+  "old": "Falta: %@",
+  "new": "Sin completar: %@",
+  "why": "Falta breaks with a plural phrase"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Detected %@ across %lld tracks.",
+  "language": "es",
+  "form": "plural.one",
+  "old": "Se ha detectado %@ en %lld pista.",
+  "new": "Problema detectado en %2$lld pista: %1$@.",
+  "why": "value is a plural phrase or clause"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Detected %@ across %lld tracks.",
+  "language": "es",
+  "form": "plural.one",
+  "old": "Se ha detectado %@ en %lld pista.",
+  "new": "Problema detectado en %2$lld pista: %1$@.",
+  "why": "value is a plural phrase or clause"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Detected %@ across %lld tracks.",
+  "language": "es",
+  "form": "plural.other",
+  "old": "Se ha detectado %@ en %lld pistas.",
+  "new": "Problema detectado en %2$lld pistas: %1$@.",
+  "why": "value is a plural phrase or clause"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Detected %@ across %lld tracks.",
+  "language": "es",
+  "form": "plural.other",
+  "old": "Se ha detectado %@ en %lld pistas.",
+  "new": "Problema detectado en %2$lld pistas: %1$@.",
+  "why": "value is a plural phrase or clause"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ could not be read and may be damaged",
+  "language": "es",
+  "form": "",
+  "old": "No se ha podido leer y puede estar dañado: %@",
+  "new": "Error de lectura y posibles daños: %@",
+  "why": "value is 1 or many files"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "%@ could not be read and may be damaged",
+  "language": "es",
+  "form": "",
+  "old": "No se ha podido leer y puede estar dañado: %@",
+  "new": "Error de lectura y posibles daños: %@",
+  "why": "value is 1 or many files"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inbox filing transaction %@ not found or already undone",
+  "language": "es",
+  "form": "",
+  "old": "La operación de archivado %@ no existe o ya se ha deshecho",
+  "new": "El traslado %@ desde Entrada no existe o ya se ha deshecho",
+  "why": "value names the transfer, not the inbox"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Inbox filing transaction %@ not found or already undone",
+  "language": "es",
+  "form": "",
+  "old": "La operación de archivado %@ no existe o ya se ha deshecho",
+  "new": "El traslado %@ desde Entrada no existe o ya se ha deshecho",
+  "why": "value names the transfer, not the inbox"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "es",
+  "form": "",
+  "old": "Etiquetar desde el nombre de archivo «%@»",
+  "new": "Etiquetar desde el nombre de archivo (patrón «%@»)",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "es",
+  "form": "",
+  "old": "Etiquetar desde el nombre de archivo «%@»",
+  "new": "Etiquetar desde el nombre de archivo (patrón «%@»)",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No %@ for this artist.",
+  "language": "es",
+  "form": "",
+  "old": "No hay %@ de este artista.",
+  "new": "No hay nada en «%@» de este artista.",
+  "why": "value is a capitalised filter name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rate %@",
+  "language": "es",
+  "form": "",
+  "old": "Valorar %@",
+  "new": "Valorar con %@",
+  "why": "value is 3 stars, the rating itself"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Rate %@",
+  "language": "es",
+  "form": "",
+  "old": "Valorar %@",
+  "new": "Valorar con %@",
+  "why": "value is 3 stars, the rating itself"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rate %@ stars",
+  "language": "es",
+  "form": "",
+  "old": "Valorar con %@ estrellas",
+  "new": "Valorar con %@ de 5 estrellas",
+  "why": "value can be 1, ½ or 1½"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ search",
+  "language": "es",
+  "form": "",
+  "old": "Búsqueda de %@",
+  "new": "Búsqueda: %@",
+  "why": "value is a button phrase: Choose Reference A"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Equalizer is bypassed during %@ output.",
+  "language": "es",
+  "form": "",
+  "old": "El ecualizador se omite durante la salida %@.",
+  "new": "El ecualizador se omite (%@).",
+  "why": "value already says Exclusive Output, noun doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This will remove %@ from \"%@\".",
+  "language": "es",
+  "form": "",
+  "old": "Se eliminará %1$@ de «%2$@».",
+  "new": "Se eliminará la imagen «%1$@» de «%2$@».",
+  "why": "value is a cover kind, article missing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This will remove %@ from %lld selected tracks.",
+  "language": "es",
+  "form": "",
+  "old": "Se eliminará %@ de %lld canciones seleccionadas.",
+  "new": "Se eliminará la imagen «%@» de %lld pistas seleccionadas.",
+  "why": "value is a cover kind, article missing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld of %@ active",
+  "language": "es",
+  "form": "",
+  "old": "%lld de %@ en uso",
+  "new": "Activos: %lld de %@",
+  "why": "agreement broke: 1 de 1 efecto activos"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Left %@ in place because the file also holds other tracks.",
+  "language": "es",
+  "form": "",
+  "old": " Sin mover: %@, porque el archivo también contiene otras pistas.",
+  "new": " Sin tocar: %@. El archivo también contiene otras pistas.",
+  "why": "\"No se ha tocado 3 pistas\" breaks the number"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ · %lld non-kept (%@)",
+  "language": "es",
+  "form": "plural.one",
+  "old": "%@ · %lld sin conservar (%@)",
+  "new": "%@ · %lld copia sobrante (%@)",
+  "why": "singular was missing",
+  "split": true
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ · %lld non-kept (%@)",
+  "language": "es",
+  "form": "plural.other",
+  "old": "%@ · %lld sin conservar (%@)",
+  "new": "%@ · %lld copias sobrantes (%@)",
+  "why": "singular was missing",
+  "split": true
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "compared first %@ %@ frames",
+  "language": "es",
+  "form": "",
+  "old": "comparados los primeros %@ fotogramas %@",
+  "new": "comparados los primeros %1$@ frames (%2$@)",
+  "why": "value can be \"6 canales\""
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "all %@ overlapping %@ frames match identically",
+  "language": "es",
+  "form": "",
+  "old": "los %@ fotogramas %@ superpuestos coinciden exactamente",
+  "new": "los %1$@ frames superpuestos (%2$@) coinciden exactamente",
+  "why": "value can be \"6 canales\""
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Saved. Scrobbling is %@.",
+  "language": "es",
+  "form": "",
+  "old": "Guardado. El scrobbling está %@.",
+  "new": "Guardado. Scrobbling: %@.",
+  "why": "value is Desactivado or Last.fm"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
   "form": "",
@@ -38503,24 +39099,6 @@
   "old": "Synchronisation FLAC/DSD haute résolution avec pochettes JPEG baseline 800px et listes relatives",
   "new": "Synchronisation FLAC/DSD haute résolution avec pochettes JPEG baseline 800 px et listes relatives",
   "why": "Space before the unit"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": " Lossless copy preferred over lossy %@.",
-  "language": "fr",
-  "form": "",
-  "old": "Copie sans perte préférée au %@ avec perte.",
-  "new": " Copie sans perte préférée au %@ avec pertes.",
-  "why": "Leading space was missing; pertes elsewhere"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": " Lossless copy preferred over lossy %@.",
-  "language": "fr",
-  "form": "",
-  "old": "Copie sans perte préférée au %@ avec perte.",
-  "new": " Copie sans perte préférée au %@ avec pertes.",
-  "why": "Leading space was missing; pertes elsewhere"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -44715,6 +45293,186 @@
   "why": "the list is sorted by play count"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ and a half out of five.",
+  "language": "fr",
+  "form": "",
+  "old": "%@ et demie sur cinq.",
+  "new": "%@ et demi sur cinq.",
+  "why": "value is Un, Deux: masculine number"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "%@ and a half out of five.",
+  "language": "fr",
+  "form": "",
+  "old": "%@ et demie sur cinq.",
+  "new": "%@ et demi sur cinq.",
+  "why": "value is Un, Deux: masculine number"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "fr",
+  "form": "",
+  "old": "Fichier audio introuvable dans %@.",
+  "new": "Fichier audio introuvable : %@.",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "fr",
+  "form": "",
+  "old": "Fichier audio introuvable dans %@.",
+  "new": "Fichier audio introuvable : %@.",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Lossless copy preferred over lossy %@.",
+  "language": "fr",
+  "form": "",
+  "old": "Copie sans perte préférée au %@ avec perte.",
+  "new": " Copie sans perte préférée à la version %@ avec pertes.",
+  "why": "au breaks before AAC"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": " Lossless copy preferred over lossy %@.",
+  "language": "fr",
+  "form": "",
+  "old": "Copie sans perte préférée au %@ avec perte.",
+  "new": " Copie sans perte préférée à la version %@ avec pertes.",
+  "why": "au breaks before AAC"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ could not be read and may be damaged",
+  "language": "fr",
+  "form": "",
+  "old": "Lecture impossible, peut-être endommagé : %@",
+  "new": "Lecture impossible, dommages possibles : %@",
+  "why": "value is 1 or many files"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "%@ could not be read and may be damaged",
+  "language": "fr",
+  "form": "",
+  "old": "Lecture impossible, peut-être endommagé : %@",
+  "new": "Lecture impossible, dommages possibles : %@",
+  "why": "value is 1 or many files"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No pattern match for '%@'",
+  "language": "fr",
+  "form": "",
+  "old": "Aucune correspondance pour le motif « %@ »",
+  "new": "« %@ » ne correspond pas au motif",
+  "why": "value is the file name, not the pattern"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No pattern match for '%@'",
+  "language": "fr",
+  "form": "",
+  "old": "Aucune correspondance pour le motif « %@ »",
+  "new": "« %@ » ne correspond pas au motif",
+  "why": "value is the file name, not the pattern"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "fr",
+  "form": "",
+  "old": "Taguer d’après le nom de fichier « %@ »",
+  "new": "Taguer d’après le nom de fichier (motif « %@ »)",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "fr",
+  "form": "",
+  "old": "Taguer d’après le nom de fichier « %@ »",
+  "new": "Taguer d’après le nom de fichier (motif « %@ »)",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No %@ Albums",
+  "language": "fr",
+  "form": "",
+  "old": "Aucun album %@",
+  "new": "Aucun album : %@",
+  "why": "value is Lossless, capitalised adjective"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No %@ for this artist.",
+  "language": "fr",
+  "form": "",
+  "old": "Aucun élément %@ pour cet artiste.",
+  "new": "Rien dans « %@ » pour cet artiste.",
+  "why": "value is a capitalised filter name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rate %@ stars",
+  "language": "fr",
+  "form": "",
+  "old": "Noter %@ étoiles",
+  "new": "Noter %@ sur 5 étoiles",
+  "why": "value can be 1, ½ or 1½"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ search",
+  "language": "fr",
+  "form": "",
+  "old": "Recherche %@",
+  "new": "Recherche : %@",
+  "why": "value is a button phrase: Choose Reference A"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Equalizer is bypassed during %@ output.",
+  "language": "fr",
+  "form": "",
+  "old": "L’égaliseur est contourné pendant la sortie %@.",
+  "new": "L’égaliseur est contourné (%@).",
+  "why": "value already says Exclusive Output, noun doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ of %@ checked. Scan again to add the rest.",
+  "language": "fr",
+  "form": "",
+  "old": "%@ sur %@ vérifiés. Relancez l’analyse pour ajouter le reste.",
+  "new": "Vérifiés : %@ sur %@. Relancez l’analyse pour ajouter le reste.",
+  "why": "agreement broke: 1 sur 1 fichier vérifiés"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "compared first %@ %@ frames",
+  "language": "fr",
+  "form": "",
+  "old": "%@ premières trames %@ comparées",
+  "new": "%1$@ premières trames comparées (%2$@)",
+  "why": "value can be \"6 canaux\""
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "all %@ overlapping %@ frames match identically",
+  "language": "fr",
+  "form": "",
+  "old": "les %@ trames %@ communes sont identiques",
+  "new": "les %1$@ trames communes (%2$@) sont identiques",
+  "why": "value can be \"6 canaux\""
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Untitled Playlist",
   "language": "fr",
@@ -44740,6 +45498,15 @@
   "old": "Écoute isolée du signal croisé",
   "new": "Crossfeed seul · Écoute isolée",
   "why": "one name for crossfeed"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No %@",
+  "language": "fr",
+  "form": "",
+  "old": "Aucun élément : %@",
+  "new": "Aucune image : %@",
+  "why": "empty cover slot, not an element"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -47542,24 +48309,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%@ could not be read and may be damaged",
-  "language": "fr",
-  "form": "",
-  "old": "Lecture impossible, peut-être endommagé : %@",
-  "new": "Lecture impossible, peut-être endommagé : %@",
-  "why": "typography only"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "%@ could not be read and may be damaged",
-  "language": "fr",
-  "form": "",
-  "old": "Lecture impossible, peut-être endommagé : %@",
-  "new": "Lecture impossible, peut-être endommagé : %@",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "An album matching '%@ - %@' already exists in your library",
   "language": "fr",
   "form": "",
@@ -48015,42 +48764,6 @@
   "form": "",
   "old": "Formater %@ à partir de « %@ »",
   "new": "Formater %@ à partir de « %@ »",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "No pattern match for '%@'",
-  "language": "fr",
-  "form": "",
-  "old": "Aucune correspondance pour le motif « %@ »",
-  "new": "Aucune correspondance pour le motif « %@ »",
-  "why": "typography only"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "No pattern match for '%@'",
-  "language": "fr",
-  "form": "",
-  "old": "Aucune correspondance pour le motif « %@ »",
-  "new": "Aucune correspondance pour le motif « %@ »",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Tag from Filename '%@'",
-  "language": "fr",
-  "form": "",
-  "old": "Taguer d’après le nom de fichier « %@ »",
-  "new": "Taguer d’après le nom de fichier « %@ »",
-  "why": "typography only"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Tag from Filename '%@'",
-  "language": "fr",
-  "form": "",
-  "old": "Taguer d’après le nom de fichier « %@ »",
-  "new": "Taguer d’après le nom de fichier « %@ »",
   "why": "typography only"
  },
  {
@@ -49023,15 +49736,6 @@
   "form": "",
   "old": "Activer l’écriture sécurisée des tags ?",
   "new": "Activer l’écriture sécurisée des tags ?",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "No %@",
-  "language": "fr",
-  "form": "",
-  "old": "Aucun élément : %@",
-  "new": "Aucun élément : %@",
   "why": "typography only"
  },
  {
@@ -56188,15 +56892,6 @@
   "old": "レコードラックを所有するフィジカル盤に絞り込む",
   "new": "レコードラックをフィジカル盤のあるアルバムに絞り込む",
   "why": "one name: フィジカル盤"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Added %@",
-  "language": "ja",
-  "form": "",
-  "old": "%@を追加しました",
-  "new": "%@に追加",
-  "why": "stands after a time: 3日前に追加"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -67906,6 +68601,204 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "ja",
+  "form": "",
+  "old": "%@にオーディオファイルが見つかりません。",
+  "new": "オーディオファイル%@が見つかりません。",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "ja",
+  "form": "",
+  "old": "%@にオーディオファイルが見つかりません。",
+  "new": "オーディオファイル%@が見つかりません。",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Lossless copy preferred over lossy %@.",
+  "language": "ja",
+  "form": "",
+  "old": "非可逆の%@よりロスレスのコピーを優先。",
+  "new": " 非可逆の%@よりロスレスのコピーを優先。",
+  "why": "leading space lost, sentence sticks to previous"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": " Lossless copy preferred over lossy %@.",
+  "language": "ja",
+  "form": "",
+  "old": "非可逆の%@よりロスレスのコピーを優先。",
+  "new": " 非可逆の%@よりロスレスのコピーを優先。",
+  "why": "leading space lost, sentence sticks to previous"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "ja",
+  "form": "",
+  "old": "ファイル名「%@」からタグ付け",
+  "new": "ファイル名からタグ付け（パターン「%@」）",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "ja",
+  "form": "",
+  "old": "ファイル名「%@」からタグ付け",
+  "new": "ファイル名からタグ付け（パターン「%@」）",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Added %@",
+  "language": "ja",
+  "form": "",
+  "old": "%@を追加しました",
+  "new": "追加：%@",
+  "why": "value is a time or a finished count"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rate %@",
+  "language": "ja",
+  "form": "",
+  "old": "%@を評価",
+  "new": "%@で評価",
+  "why": "value is 3 stars, the rating itself"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Rate %@",
+  "language": "ja",
+  "form": "",
+  "old": "%@を評価",
+  "new": "%@で評価",
+  "why": "value is 3 stars, the rating itself"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rate %@ stars",
+  "language": "ja",
+  "form": "",
+  "old": "星%@つで評価",
+  "new": "星%@で評価",
+  "why": "value can be 1, ½ or 1½"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ waiting",
+  "language": "ja",
+  "form": "",
+  "old": "%@件が待機中",
+  "new": "%@が待機中",
+  "why": "value is 3 albums, counter was doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ search",
+  "language": "ja",
+  "form": "",
+  "old": "%@の検索",
+  "new": "検索：%@",
+  "why": "value is a button phrase: Choose Reference A"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Equalizer is bypassed during %@ output.",
+  "language": "ja",
+  "form": "",
+  "old": "%@出力中はイコライザがバイパスされます。",
+  "new": "イコライザはバイパスされています（%@）。",
+  "why": "value already says Exclusive Output, noun doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Analyzing %lld of %@…",
+  "language": "ja",
+  "form": "",
+  "old": "%2$@曲中%1$lld曲を解析中…",
+  "new": "%2$@中%1$lld曲を解析中…",
+  "why": "value is a finished phrase, counter was doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Conversion cancelled after %lld of %@.",
+  "language": "ja",
+  "form": "",
+  "old": "%2$@中%1$lld件を処理した時点で変換をキャンセルしました。",
+  "new": "%2$@中%1$lld曲を処理した時点で変換をキャンセルしました。",
+  "why": "value is \"10曲\": same counter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Converted %lld of %@ to %@.",
+  "language": "ja",
+  "form": "",
+  "old": "%2$@中%1$lld件を%3$@に変換しました。",
+  "new": "%2$@中%1$lld曲を%3$@に変換しました。",
+  "why": "value is \"10曲\": same counter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ planned",
+  "language": "ja",
+  "form": "",
+  "old": "%@件予定",
+  "new": "%@を整理予定",
+  "why": "value brings its counter: \"3曲件\""
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Plays vs. %@",
+  "language": "ja",
+  "form": "",
+  "old": "%@との再生数比較",
+  "new": "%@年との再生数比較",
+  "why": "value is a bare year"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No completed plays in %@. Choose another year to revisit your listening.",
+  "language": "ja",
+  "form": "",
+  "old": "%@に最後まで再生した曲はありません。別の年を選んでください。",
+  "new": "%@年に最後まで再生した曲はありません。別の年を選んでください。",
+  "why": "value is a bare year"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Looking back at %@…",
+  "language": "ja",
+  "form": "",
+  "old": "%@を振り返り中…",
+  "new": "%@年を振り返り中…",
+  "why": "value is a bare year"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Select year, currently %@",
+  "language": "ja",
+  "form": "",
+  "old": "年を選択、現在は%@",
+  "new": "年を選択、現在は%@年",
+  "why": "value is a bare year"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Saved. Scrobbling is %@.",
+  "language": "ja",
+  "form": "",
+  "old": "保存しました。スクロブルは%@です。",
+  "new": "保存しました。スクロブル：%@。",
+  "why": "value is オフ or Last.fm"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Indexing artwork",
   "language": "ja",
   "form": "",
@@ -70423,24 +71316,6 @@
   "old": "SonoKeep %@ 청취 인사이트(기기에서 로컬로 계산).",
   "new": "SonoKeep %@ 감상 인사이트(이 기기에서 계산).",
   "why": "word list"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%@ completed plays",
-  "language": "ko",
-  "form": "",
-  "old": "완료된 재생 %@회",
-  "new": "재생 %@회",
-  "why": "shorter"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "%@ completed plays",
-  "language": "ko",
-  "form": "",
-  "old": "완료된 재생 %@회",
-  "new": "재생 %@회",
-  "why": "shorter"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -78859,24 +79734,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Tag from Filename '%@'",
-  "language": "ko",
-  "form": "",
-  "old": "파일 이름 ‘%@’(으)로 태그 지정",
-  "new": "파일 이름으로 태그 지정 “%@”",
-  "why": "no doubled particle"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Tag from Filename '%@'",
-  "language": "ko",
-  "form": "",
-  "old": "파일 이름 ‘%@’(으)로 태그 지정",
-  "new": "파일 이름으로 태그 지정 “%@”",
-  "why": "no doubled particle"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "No active pairing session on Mac.",
   "language": "ko",
   "form": "",
@@ -79252,24 +80109,6 @@
   "old": "이 앨범의 커버 교체",
   "new": "이 앨범의 커버 대치",
   "why": "same verb as the button"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Jump to %@",
-  "language": "ko",
-  "form": "",
-  "old": "%@(으)로 이동",
-  "new": "%@ 항목으로 이동",
-  "why": "no doubled particle"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Jump to %@",
-  "language": "ko",
-  "form": "",
-  "old": "%@(으)로 이동",
-  "new": "%@ 항목으로 이동",
-  "why": "no doubled particle"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -80125,15 +80964,6 @@
   "old": "그룹 작업",
   "new": "그룹 동작",
   "why": "action, not work"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Rate %@ stars",
-  "language": "ko",
-  "form": "",
-  "old": "별 %@개로 평가",
-  "new": "별점 %@개 주기",
-  "why": "one name"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -84231,15 +85061,6 @@
   "why": "no doubled particle"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Remove %@?",
-  "language": "ko",
-  "form": "",
-  "old": "%@을(를) 제거하시겠습니까?",
-  "new": "%@ 항목을 제거하시겠습니까?",
-  "why": "no doubled particle"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Overwrite existing %@?",
   "language": "ko",
@@ -87226,15 +88047,6 @@
   "old": "클릭하여 엔진 세부사항 및 라이브러리 분석 옵션 보기",
   "new": "클릭하면 엔진 세부 정보와 라이브러리 분석 옵션을 볼 수 있습니다",
   "why": "natural"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Analyzing %lld of %@…",
-  "language": "ko",
-  "form": "",
-  "old": "%2$@곡 중 %1$lld곡 분석 중…",
-  "new": "트랙 %2$@개 중 %1$lld개 분석 중…",
-  "why": "counter"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -94965,15 +95777,6 @@
   "form": "",
   "old": "대기열을 보려면 음악 재생을 시작하세요.",
   "new": "음악을 재생하면 여기에 대기열이 표시됩니다.",
-  "why": "natural"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Active · %lld %@",
-  "language": "ko",
-  "form": "",
-  "old": "활성 · %lld %@",
-  "new": "사용 중 · %lld %@",
   "why": "natural"
  },
  {
@@ -105189,6 +105992,231 @@
   "why": "switch is 켜다 everywhere else"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Device %@ does not support Exclusive/Hog Mode",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 기기는 독점/Hog 모드를 지원하지 않습니다",
+  "new": "기기 %@에서 독점/Hog 모드를 지원하지 않습니다",
+  "why": "value is a device number, not a name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Exclusive/Hog Mode is not settable on device %@",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 기기에서는 독점/Hog 모드를 설정할 수 없습니다",
+  "new": "기기 %@에서는 독점/Hog 모드를 설정할 수 없습니다",
+  "why": "value is a device number, not a name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No albums heard in full in %@.",
+  "language": "ko",
+  "form": "",
+  "old": "%@에 끝까지 들은 앨범이 없습니다.",
+  "new": "%@년에 끝까지 들은 앨범이 없습니다.",
+  "why": "value is a year, needs 년"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No albums heard in full in %@.",
+  "language": "ko",
+  "form": "",
+  "old": "%@에 끝까지 들은 앨범이 없습니다.",
+  "new": "%@년에 끝까지 들은 앨범이 없습니다.",
+  "why": "value is a year, needs 년"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "ko",
+  "form": "",
+  "old": "%@에서 오디오 파일을 찾을 수 없습니다.",
+  "new": "오디오 파일을 찾을 수 없습니다: %@.",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "ko",
+  "form": "",
+  "old": "%@에서 오디오 파일을 찾을 수 없습니다.",
+  "new": "오디오 파일을 찾을 수 없습니다: %@.",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " Lossless copy preferred over lossy %@.",
+  "language": "ko",
+  "form": "",
+  "old": "손실 압축 %@보다 무손실 사본을 우선함.",
+  "new": " 손실 압축 %@보다 무손실 사본을 우선함.",
+  "why": "leading space lost, sentence sticks to previous"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": " Lossless copy preferred over lossy %@.",
+  "language": "ko",
+  "form": "",
+  "old": "손실 압축 %@보다 무손실 사본을 우선함.",
+  "new": " 손실 압축 %@보다 무손실 사본을 우선함.",
+  "why": "leading space lost, sentence sticks to previous"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "ko",
+  "form": "",
+  "old": "파일 이름 ‘%@’(으)로 태그 지정",
+  "new": "파일 이름으로 태그 지정(패턴 “%@”)",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "ko",
+  "form": "",
+  "old": "파일 이름 ‘%@’(으)로 태그 지정",
+  "new": "파일 이름으로 태그 지정(패턴 “%@”)",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Jump to %@",
+  "language": "ko",
+  "form": "",
+  "old": "%@(으)로 이동",
+  "new": "다음으로 이동: %@",
+  "why": "value can also be a playback time"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Jump to %@",
+  "language": "ko",
+  "form": "",
+  "old": "%@(으)로 이동",
+  "new": "다음으로 이동: %@",
+  "why": "value can also be a playback time"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rate %@",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 별점 주기",
+  "new": "%@ 주기",
+  "why": "value is 3 stars, the rating itself"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Rate %@",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 별점 주기",
+  "new": "%@ 주기",
+  "why": "value is 3 stars, the rating itself"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rate %@ stars",
+  "language": "ko",
+  "form": "",
+  "old": "별 %@개로 평가",
+  "new": "별점 %@점 주기",
+  "why": "value can be 1, ½ or 1½"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ waiting",
+  "language": "ko",
+  "form": "",
+  "old": "%@개 대기 중",
+  "new": "%@ 대기 중",
+  "why": "value is 3 albums, counter was doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ search",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 검색",
+  "new": "검색: %@",
+  "why": "value is a button phrase: Choose Reference A"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Equalizer is bypassed during %@ output.",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 출력 중에는 이퀄라이저가 바이패스됩니다.",
+  "new": "이퀄라이저가 바이패스됩니다(%@).",
+  "why": "value already says Exclusive Output, noun doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Analyzing %lld of %@…",
+  "language": "ko",
+  "form": "",
+  "old": "%2$@곡 중 %1$lld곡 분석 중…",
+  "new": "%2$@ 중 %1$lld개 분석 중…",
+  "why": "value is a finished phrase, counter was doubled"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Saved Queue · %lld %@",
+  "language": "ko",
+  "form": "",
+  "old": "저장된 대기열 · %lld %@",
+  "new": "저장된 대기열 · %lld%@",
+  "why": "value is the counter 곡: no space"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Shuffle %lld %@",
+  "language": "ko",
+  "form": "",
+  "old": "%lld %@ 셔플",
+  "new": "%lld%@ 셔플",
+  "why": "value is the counter 곡: no space"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Active · %lld %@",
+  "language": "ko",
+  "form": "",
+  "old": "활성 · %lld %@",
+  "new": "사용 중 · %lld%@",
+  "why": "value is the counter 곡: no space"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Artist · %lld %@",
+  "language": "ko",
+  "form": "",
+  "old": "아티스트 · %lld %@",
+  "new": "아티스트 · %lld%@",
+  "why": "value is the counter 곡: no space"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Select year, currently %@",
+  "language": "ko",
+  "form": "",
+  "old": "연도 선택, 현재 %@",
+  "new": "연도 선택, 현재 %@년",
+  "why": "value is a bare year"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "1 copy",
+  "language": "ko",
+  "form": "",
+  "old": "음반 1개",
+  "new": "음반 1장",
+  "why": "plural is 음반 %@장"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Record Sleeve",
   "language": "ko",
@@ -105403,6 +106431,15 @@
   "old": "이 앨범 3개를 보관함에 추가",
   "new": "이 앨범 3개를 라이브러리에 추가",
   "why": "albums are counted with 개"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Remove %@?",
+  "language": "ko",
+  "form": "",
+  "old": "%@을(를) 제거하시겠습니까?",
+  "new": "%@을 제거하시겠습니까?",
+  "why": "value is 노래 3곡, not an item name"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -115306,15 +116343,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Equalizer is bypassed during %@ output.",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "%@ 输出期间均衡器处于旁通状态。",
-  "new": "%@ 输出期间均衡器已旁通。",
-  "why": "shorter, less stiff"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "%@: %@. Double-click or use arrow keys to adjust.",
   "language": "zh-Hans",
   "form": "",
@@ -117740,24 +118768,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%@ frame changes",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "%@ 处帧更改",
-  "new": "更改了 %@ 个帧",
-  "why": "“处帧更改” is not Chinese"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "1 frame change",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "1 处帧更改",
-  "new": "更改了 1 个帧",
-  "why": "“处帧更改” is not Chinese"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Catalog copied to %@; media file references retained.",
   "language": "zh-Hans",
   "form": "",
@@ -119641,15 +120651,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Conversion cancelled after %lld of %@.",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "转换在完成 %lld 个（共 %@）后取消。",
-  "new": "转换已取消，已完成 %lld 个（共 %@）。",
-  "why": "clumsy"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Conversion Finished with Errors",
   "language": "zh-Hans",
   "form": "",
@@ -119746,15 +120747,6 @@
   "old": "未找到重复项分组。",
   "new": "未找到重复项。",
   "why": "分组 is an inner term"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "%@ copies",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "%@ 份副本",
-  "new": "%@ 个副本",
-  "why": "same counter as its neighbour"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -125817,24 +126809,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Restoring tags: %@ of %@",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "正在恢复标签：%1$@ / %2$@",
-  "new": "正在恢复标签：第 %@ 首，共 %@ 首",
-  "why": "slash form is not readable"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Saving tags: %@ of %@",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "正在保存标签：%1$@ / %2$@",
-  "new": "正在存储标签：第 %@ 首，共 %@ 首",
-  "why": "save is 存储; slash form"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "These tags were changed again since then. Nothing was undone.",
   "language": "zh-Hans",
   "form": "",
@@ -127997,15 +128971,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Transferring %@ of %@ files",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "正在传输 %@/%@ 个文件",
-  "new": "正在传输第 %@ 个文件，共 %@ 个",
-  "why": "slash form is not readable"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Finished %@ of %@ files",
   "language": "zh-Hans",
   "form": "",
@@ -128510,6 +129475,303 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "在 %@ 处未找到音频文件。",
+  "new": "未找到音频文件 %@。",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audio file not found on disk at %@.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "在 %@ 处未找到音频文件。",
+  "new": "未找到音频文件 %@。",
+  "why": "value is the file name, not a place"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Refused batch tag write '%@' for %lld tracks",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已拒绝对 %2$lld 首曲目批量写入标签“%1$@”",
+  "new": "未为 %2$lld 首曲目批量写入标签（%1$@）",
+  "why": "value is the operation name, not a tag"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Refused batch tag write '%@' for %lld tracks",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已拒绝对 %2$lld 首曲目批量写入标签“%1$@”",
+  "new": "未为 %2$lld 首曲目批量写入标签（%1$@）",
+  "why": "value is the operation name, not a tag"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ could not be read and may be damaged",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "无法读取 %@，该文件可能已损坏",
+  "new": "无法读取 %@，可能已损坏",
+  "why": "value is 1 or many files"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "%@ could not be read and may be damaged",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "无法读取 %@，该文件可能已损坏",
+  "new": "无法读取 %@，可能已损坏",
+  "why": "value is 1 or many files"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "根据文件名“%@”添加标签",
+  "new": "根据文件名添加标签（规则“%@”）",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tag from Filename '%@'",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "根据文件名“%@”添加标签",
+  "new": "根据文件名添加标签（规则“%@”）",
+  "why": "value is the pattern, not a file name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Added %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已添加 %@",
+  "new": "已添加：%@",
+  "why": "value is a time or a finished count"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rate %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "为%@评分",
+  "new": "评为 %@",
+  "why": "value is 3 stars, the rating itself"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Rate %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "为%@评分",
+  "new": "评为 %@",
+  "why": "value is 3 stars, the rating itself"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ waiting",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "%@ 个待处理",
+  "new": "%@待处理",
+  "why": "value is 3 albums, counter was doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ search",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "%@搜索",
+  "new": "搜索：%@",
+  "why": "value is a button phrase: Choose Reference A"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Equalizer is bypassed during %@ output.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "%@ 输出期间均衡器处于旁通状态。",
+  "new": "均衡器已旁通（%@）。",
+  "why": "value already says Exclusive Output, noun doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Analyzing %lld of %@…",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "正在分析第 %1$lld 首，共 %2$@ 首…",
+  "new": "正在分析第 %1$lld 首，共 %2$@…",
+  "why": "value is a finished phrase, counter was doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ paths contain",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "%@ 个路径包含",
+  "new": "%@ 个路径",
+  "why": "sentence goes on with 含有, verb doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ paths exceed",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "%@ 个路径超出",
+  "new": "%@ 个路径",
+  "why": "sentence goes on with 超过, verb doubled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ detected. Duplicate filenames will receive numeric suffixes.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "检测到%@。重复的文件名将添加数字后缀。",
+  "new": "检测到 %@。重复的文件名将添加数字后缀。",
+  "why": "value starts with a number, space missing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Chain paused · %@ saved",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "效果链已暂停 · 已存储%@",
+  "new": "效果链已暂停 · 已存储 %@",
+  "why": "value starts with a number, space missing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Conversion cancelled after %lld of %@.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "转换在完成 %lld 个（共 %@）后取消。",
+  "new": "转换已取消，已完成 %lld 首（共 %@）。",
+  "why": "value is \"10 首曲目\": same counter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Converted %lld of %@ to %@.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已将 %2$@中的 %1$lld 个转换为 %3$@。",
+  "new": "已将 %2$@中的 %1$lld 首转换为 %3$@。",
+  "why": "value is \"10 首曲目\": same counter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ planned",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "计划%@",
+  "new": "已计划 %@",
+  "why": "value starts with a number: space"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Moved %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已移动%@",
+  "new": "已移动 %@",
+  "why": "value starts with a number: space"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ scanned before stopping.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "停止前已扫描%@。",
+  "new": "停止前已扫描 %@。",
+  "why": "value starts with a number: space"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Adjusted %@ before stopping.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "停止前已调整%@。",
+  "new": "停止前已调整 %@。",
+  "why": "value starts with a number: space"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Adjusted %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已调整%@",
+  "new": "已调整 %@",
+  "why": "value starts with a number: space"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Review changes to %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "检查对%@的更改",
+  "new": "检查对 %@的更改",
+  "why": "value starts with a number: space"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Transferring %@ of %@ files",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "正在传输 %@/%@ 个文件",
+  "new": "正在传输文件：已完成 %@ 个，共 %@ 个",
+  "why": "first value counts finished files, starts at 0"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Restoring tags: %@ of %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "正在恢复标签：%1$@ / %2$@",
+  "new": "正在恢复标签：已完成 %@ 首，共 %@ 首",
+  "why": "first value counts finished songs, starts at 0"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Saving tags: %@ of %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "正在保存标签：%1$@ / %2$@",
+  "new": "正在存储标签：已完成 %@ 首，共 %@ 首",
+  "why": "first value counts finished songs, starts at 0"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Plays vs. %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "播放次数（对比 %@）",
+  "new": "播放次数（对比 %@ 年）",
+  "why": "value is a bare year"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Looking back at %@…",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "正在回顾 %@…",
+  "new": "正在回顾 %@ 年…",
+  "why": "value is a bare year"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Select year, currently %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "选择年份，当前为 %@",
+  "new": "选择年份，当前为 %@ 年",
+  "why": "value is a bare year"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Performers",
   "language": "zh-Hans",
   "form": "",
@@ -128804,5 +130066,32 @@
   "old": "无匹配 · 扩大范围",
   "new": "没有匹配 · 扩大范围",
   "why": "same wording as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Add %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "添加“%@”",
+  "new": "添加%@",
+  "why": "value is a field name, no quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Add %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "添加“%@”",
+  "new": "添加 %@",
+  "why": "value is 3 首歌曲, no quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Remove %@?",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "要移除%@吗？",
+  "new": "要移除 %@吗？",
+  "why": "value starts with a number, space"
  }
 ]
