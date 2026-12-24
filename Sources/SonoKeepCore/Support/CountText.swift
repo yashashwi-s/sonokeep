@@ -35,3 +35,24 @@ public func transferSpeedText(_ bytesPerSecond: Double) -> String {
     formatter.zeroPadsFractionDigits = true
     return formatter.string(fromByteCount: Int64(clamped: max(0, bytesPerSecond))) + "/s"
 }
+
+/// "1970s", "1970er", "1970年代".
+public func decadeText(_ decade: Int) -> String {
+    NSLocalizedString("%@s", value: "%@s", comment: "A decade, such as 1970s").replacingOccurrences(of: "%@", with: String(decade))
+}
+
+/// "1d 5h", "3h 20m", "42m", "30s" — the two largest units that matter, in the short form each language uses.
+public func shortTimeText(_ seconds: Double) -> String {
+    let total = max(0, Int(clamped: seconds))
+    let units: Set<Duration.UnitsFormatStyle.Unit> = total >= 86_400 ? [.days, .hours]
+        : total >= 3_600 ? [.hours, .minutes]
+        : total >= 60 ? [.minutes] : [.seconds]
+    return shortTimeText(seconds, in: units)
+}
+
+/// The same in given units: "5m 30s", or "12d" for a streak of days.
+public func shortTimeText(_ seconds: Double, in units: Set<Duration.UnitsFormatStyle.Unit>) -> String {
+    Duration.seconds(max(0, Int(clamped: seconds))).formatted(.units(
+        allowed: units, width: .narrow, zeroValueUnits: .show(length: 1), fractionalPart: .hide(rounded: .down)
+    ))
+}

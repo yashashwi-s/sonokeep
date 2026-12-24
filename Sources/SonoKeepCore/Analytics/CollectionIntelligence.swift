@@ -388,7 +388,7 @@ public struct CollectionFocusFilter: Codable, Sendable, Hashable {
             parts.append("\(bd)-bit")
         }
         for dec in decades.sorted(by: >).prefix(2) {
-            parts.append("\(dec)s")
+            parts.append(decadeText(dec))
         }
         for yr in years.sorted(by: >).prefix(2) {
             parts.append("\(yr)")
@@ -573,7 +573,7 @@ public struct CollectionFormatSummary: Sendable, Hashable {
         let decades = decadeAcc.map { key, acc in
             CollectionFacetCount(
                 value: key,
-                label: "\(key)s",
+                label: decadeText(key),
                 trackCount: acc.trackCount,
                 albumCount: acc.albums.count,
                 totalDurationSeconds: acc.duration,

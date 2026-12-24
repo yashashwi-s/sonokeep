@@ -79,8 +79,8 @@ public struct ListeningJournalView: View {
             if !activeHistory.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        streakChip(String(localized: "Streak"), "\(summary.currentStreakDays)d")
-                        streakChip(String(localized: "Best"), "\(summary.longestStreakDays)d")
+                        streakChip(String(localized: "Streak"), shortTimeText(Double(summary.currentStreakDays) * 86_400, in: [.days]))
+                        streakChip(String(localized: "Best"), shortTimeText(Double(summary.longestStreakDays) * 86_400, in: [.days]))
                         streakChip(String(localized: "Plays"), "\(summary.completedPlays)")
                         if summary.skippedPlays > 0 {
                             streakChip(String(localized: "Skips"), "\(summary.skippedPlays)")

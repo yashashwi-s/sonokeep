@@ -213,7 +213,7 @@ public struct FilterBar: View {
             } else {
                 ForEach(availableDecades, id: \.self) { decade in
                     Toggle(
-                        "\(String(decade))s",
+                        decadeText(decade),
                         isOn: Binding(
                             get: { appState.focusFilter.decades.contains(decade) },
                             set: { isOn in
@@ -231,7 +231,7 @@ public struct FilterBar: View {
                 Menu("Exclude Decade (NOT)") {
                     ForEach(availableDecades, id: \.self) { decade in
                         Toggle(
-                            "\(String(decade))s",
+                            decadeText(decade),
                             isOn: Binding(
                                 get: { appState.focusFilter.excludedDecades.contains(decade) },
                                 set: { isOn in
@@ -378,7 +378,7 @@ public struct FilterBar: View {
         }
         ForEach(appState.focusFilter.decades.sorted(), id: \.self) { decade in
             invertibleFocusChip(
-                label: "\(String(decade))s",
+                label: decadeText(decade),
                 isExcluded: false,
                 accessibilityTitle: String(localized: "Year \(String(decade))s. Click to invert to NOT \(String(decade))s."),
                 onToggleInvert: {
@@ -530,7 +530,7 @@ public struct FilterBar: View {
         else if appState.focusFilter.onlyLossless { parts.append(String(localized: "Lossless")) }
         if appState.focusFilter.minDR > 0 { parts.append(String(localized: "DR\(appState.focusFilter.minDR)+")) }
         if !appState.focusFilter.genres.isEmpty { parts.append(appState.focusFilter.genres.sorted().prefix(2).joined(separator: ", ")) }
-        if !appState.focusFilter.decades.isEmpty { parts.append(appState.focusFilter.decades.sorted().map { "\($0)s" }.joined(separator: ", ")) }
+        if !appState.focusFilter.decades.isEmpty { parts.append(appState.focusFilter.decades.sorted().map(decadeText).joined(separator: ", ")) }
         if appState.focusFilter.onlyUnplayed { parts.append(String(localized: "Unplayed")) }
         if appState.focusFilter.hideSuspectFiles { parts.append(String(localized: "Hiding suspect")) }
         return parts.isEmpty ? String(localized: "Focused Mix") : parts.joined(separator: " ")

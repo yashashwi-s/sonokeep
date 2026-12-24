@@ -401,9 +401,10 @@ enum ActiveFilterRules {
         .group(SmartRuleGroup(matchMode: .all, children: nodes))
     }
 
-    /// The word a list shows for a value. The app's own words, such as "(No Genre)", are translated.
+    /// The word a list shows for a value. The app's own words, such as "(No Genre)" and "1970s", are translated.
     static func shownValue(_ value: String) -> String {
-        value.hasPrefix("(") || ["Hi-Res", "CD Lossless", "Lossy"].contains(value) ? NSLocalizedString(value, comment: "") : value
+        if value.count == 5, value.hasSuffix("0s"), let decade = Int(value.dropLast()) { return decadeText(decade) }
+        return value.hasPrefix("(") || ["Hi-Res", "CD Lossless", "Lossy"].contains(value) ? NSLocalizedString(value, comment: "") : value
     }
 
     /// `missing` is the row the Column Browser shows for songs without a value, such as "(No Genre)".

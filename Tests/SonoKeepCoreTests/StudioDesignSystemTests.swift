@@ -1232,6 +1232,12 @@ final class StudioDesignSystemTests: XCTestCase {
         XCTAssertEqual(transferSpeedText(48_600_000), "48.6 MB/s")
         XCTAssertEqual(transferSpeedText(51_000_000), "51.0 MB/s")
         XCTAssertEqual(transferSpeedText(.infinity).suffix(2), "/s")
+        XCTAssertEqual([0, 42, 59.9, 60, 3_599, 3_600, 5_400, 86_400, 104_400].map { shortTimeText($0) },
+                       ["0s", "42s", "59s", "1m", "59m", "1h 0m", "1h 30m", "1d 0h", "1d 5h"])
+        XCTAssertEqual(shortTimeText(330, in: [.minutes, .seconds]), "5m 30s")
+        XCTAssertEqual(shortTimeText(12 * 86_400, in: [.days]), "12d")
+        XCTAssertEqual(shortTimeText(.nan), "0s")
+        XCTAssertEqual(decadeText(1970), "1970s")
     }
 
     /// A translation with a missing or wrong placeholder shows nonsense or crashes, and only in that language.

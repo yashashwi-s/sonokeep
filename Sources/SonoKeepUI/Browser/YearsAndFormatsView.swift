@@ -278,7 +278,7 @@ public struct YearsAndDecadesView: View {
         }
 
         var decades = decadeCounts.keys.sorted().map { d in
-            DecadeBucket(decade: d, label: "\(d)s", trackCount: decadeCounts[d] ?? 0)
+            DecadeBucket(decade: d, label: decadeText(d), trackCount: decadeCounts[d] ?? 0)
         }
         if unknownCount > 0 {
             decades.append(DecadeBucket(decade: nil, label: String(localized: "Unknown"), trackCount: unknownCount))

@@ -1245,7 +1245,7 @@ public struct TransportBarView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("\(Int(clamped: sleepFadeSeconds.rounded()))s")
+                    Text(shortTimeText(sleepFadeSeconds.rounded(), in: [.seconds]))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -1992,9 +1992,9 @@ private struct SleepTimerButtonLabel: View {
     private func formattedCountdown(_ remaining: Double?) -> String? {
         guard let rem = remaining else { return nil }
         if rem < 60 {
-            return "\(Int(clamped: rem.rounded()))s"
+            return shortTimeText(rem.rounded(), in: [.seconds])
         }
-        return "\(Int(clamped: ceil(rem / 60.0)))m"
+        return shortTimeText(ceil(rem / 60) * 60, in: [.minutes])
     }
 }
 

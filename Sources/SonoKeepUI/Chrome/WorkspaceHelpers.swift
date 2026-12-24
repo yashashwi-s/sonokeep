@@ -96,18 +96,8 @@ enum SonoKeepFormatters {
     }
 
     static func longDuration(_ seconds: Double) -> String {
-        guard seconds.isFinite && seconds > 0 else { return "0m" }
-        let totalMinutes = Int(clamped: (seconds / 60.0).rounded())
-        let days = totalMinutes / (60 * 24)
-        let hours = (totalMinutes % (60 * 24)) / 60
-        let mins = totalMinutes % 60
-        if days > 0 {
-            return "\(days)d \(hours)h"
-        }
-        if hours > 0 {
-            return "\(hours)h \(mins)m"
-        }
-        return "\(max(1, mins))m"
+        guard seconds.isFinite && seconds > 0 else { return shortTimeText(0, in: [.minutes]) }
+        return shortTimeText(max(1, (seconds / 60).rounded()) * 60)
     }
 
     static func byteCount(_ bytes: Int64) -> String {

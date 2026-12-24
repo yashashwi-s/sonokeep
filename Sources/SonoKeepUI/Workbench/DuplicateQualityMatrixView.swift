@@ -590,7 +590,7 @@ public struct DuplicateQualityMatrixView: View {
                         .frame(width: 76)
                         .accessibilityLabel("Duration tolerance")
                         .accessibilityValue("\(Int(durationToleranceSeconds)) seconds")
-                    Text("±\(Int(durationToleranceSeconds))s")
+                    Text(verbatim: "±" + shortTimeText(durationToleranceSeconds, in: [.seconds]))
                         .font(SKTokens.monoCaption(textSize).monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
                         .frame(width: 32, alignment: .trailing)

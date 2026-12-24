@@ -295,11 +295,6 @@ public struct StatusBarView: View {
         guard seconds > 0 else { return nil }
         let total = Int(clamped: seconds.rounded())
         if total < 60 { return String(localized: "<1 min") }
-        let days = total / 86_400
-        let hours = (total % 86_400) / 3600
-        let mins = (total % 3600) / 60
-        if days > 0 { return "\(days)d \(hours)h" }
-        if hours > 0 { return "\(hours)h \(mins)m" }
-        return String(localized: "\(mins) min")
+        return total >= 3600 ? shortTimeText(seconds.rounded()) : String(localized: "\(total / 60) min")
     }
 }
