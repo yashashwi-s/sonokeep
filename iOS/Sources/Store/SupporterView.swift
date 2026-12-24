@@ -49,11 +49,14 @@ public struct SupporterView: View {
                     Button("Buy Once · \(price)") { Task { await supporterManager.purchase() } }
                         .buttonStyle(.borderedProminent).mobileProminentButtonTint()
                 } else if supporterManager.isLoadingProduct {
-                    ProgressView()
+                    ProgressView("Waiting for the App Store…")
                 } else {
                     Button("Retry App Store Connection") { Task { await supporterManager.loadProduct() } }
                 }
                 Button("Restore Purchases") { Task { await supporterManager.restorePurchases() } }
+                if supporterManager.isPurchasing || supporterManager.isRestoring {
+                    ProgressView("Waiting for the App Store…")
+                }
                 if let error = supporterManager.errorMessage { Text(error).foregroundStyle(palette.criticalColor) }
                 if let status = supporterManager.statusMessage { Text(status) }
             }
@@ -73,6 +76,13 @@ public struct SupporterView: View {
                 Label("Physical Artwork Frames, Theater & Now Playing stages, widget skins and alternate icons", systemImage: "photo.artframe")
                 Text("Use these looks in your synced Studio Profiles. Profile sync and duplication stay free.")
                     .font(.footnote).foregroundStyle(.secondary)
+            }
+            if let privacyURL = MobileSettingsView.privacyPolicyURL {
+                Section {
+                    Link(destination: privacyURL) {
+                        Label("Privacy Policy", systemImage: "hand.raised").frame(minHeight: 44)
+                    }
+                }
             }
         }
         .mobileGroupedListSurface()

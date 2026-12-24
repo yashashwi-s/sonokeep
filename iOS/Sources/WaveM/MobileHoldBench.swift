@@ -116,7 +116,7 @@ struct MobileHoldBench: View {
                         if let id = workspace.selection?.trackID, let row = workspace.store.track(by: id) {
                             Task { await workspace.player.play(tracks: [row], startingAt: 0) }
                         }
-                    }.buttonStyle(MobileTextButtonStyle())
+                    }.buttonStyle(MobileTextButtonStyle()).disabled(workspace.selection == nil)
                 }
             }
         }

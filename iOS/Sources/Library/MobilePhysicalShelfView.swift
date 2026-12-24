@@ -432,7 +432,7 @@ public struct MobilePhysicalShelfView: View {
 
     private func deleteEdition(_ edition: PhysicalEdition) async {
         do {
-            try await store.database.deletePhysicalEdition(id: edition.id)
+            try await store.database.deletePhysicalEditionForGood(edition)
             await reloadShelf()
         } catch {
             statusMessage = String(localized: "Couldn't remove physical copy: \(error.plainText)")

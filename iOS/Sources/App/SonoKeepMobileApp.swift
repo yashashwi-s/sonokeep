@@ -283,6 +283,7 @@ final class MobileAppContainer: ObservableObject {
                 albumNotesStore: library.albumNotesStore
             )
 
+            radioStore.attach(playback: playback)
             library.attachPlaybackController(playback)
             library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
                 playback?.removeTracks(withIDs: deletedIDs)
@@ -671,6 +672,7 @@ private struct SonoKeepMainSceneRoot: View {
 
     @StateObject private var presentation = MobileScenePresentationState()
     @StateObject private var dropChange = LibraryChange()
+    @State private var repeatedDrop: RepeatedSongs?
 
     @Environment(\.openWindow) private var openWindow
     @State private var sidebarSyncPhase: MobileSyncPhase
@@ -708,8 +710,25 @@ private struct SonoKeepMainSceneRoot: View {
 
     var body: some View {
         mainShellContent.modifier(SavedQueueResumeFeedback())
+            .asksAboutRepeatedSongs($repeatedDrop, add: addDropped)
             .musicHost()
             .environment(\.musicWorkspace, music)
+    }
+
+    private func drop(_ trackIDs: [UUID], on playlistID: UUID) {
+        if let found = RepeatedSongs(trackIDs, in: playlistID, store: libraryStore) {
+            repeatedDrop = found
+        } else {
+            addDropped(trackIDs, to: playlistID, leavingOutExisting: false)
+        }
+    }
+
+    private func addDropped(_ trackIDs: [UUID], to playlistID: UUID, leavingOutExisting: Bool) {
+        dropChange.perform(String(localized: "Could not add the dropped songs")) {
+            try await libraryStore.addTracks(
+                trackIDs, toManualPlaylist: playlistID, at: .bottom, leavingOutExisting: leavingOutExisting
+            )
+        }
     }
 
     /// "Add your music" says itself what happened. Every other page would keep quiet about files that were left out.
@@ -758,9 +777,7 @@ private struct SonoKeepMainSceneRoot: View {
                 }
             },
             onDropTracksToPlaylist: { trackIDs, playlistID in
-                dropChange.perform(String(localized: "Could not add the dropped songs")) {
-                    try await libraryStore.addTracks(trackIDs, toManualPlaylist: playlistID)
-                }
+                drop(trackIDs, on: playlistID)
             },
             onImportFromFiles: {
                 presentation.presentFilePickerForImport()
@@ -936,6 +953,7 @@ private struct SonoKeepMainSceneRoot: View {
         .environment(\.mobileRadioStore, container.radioStore)
         .environment(\.mobilePlaybackController, playback)
         .environment(\.mobileSyncManager, syncManager)
+        .environment(\.windowImporter, importManager)
     }
 }
 
@@ -1256,6 +1274,9 @@ private struct MobileDeepLinkDestinationView: View {
     let destination: MobileDeepLinkDestination
     @ObservedObject var store: MobileLibraryStore
     @Environment(\.mobileThemePalette) private var palette
+    @State private var tracksToEditTags: [Track]?
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var removal: SongRemoval?
 
     var body: some View {
         switch destination {
@@ -1305,43 +1326,17 @@ private struct MobileDeepLinkDestinationView: View {
 
                 Section {
                     ForEach(NumberedRows(lovedTracks)) { row in
-                        let index = row.index
-                        let track = row.item
-                        Button {
-                            store.play(tracks: lovedTracks, startingAt: index)
-                        } label: {
-                            HStack(spacing: 12) {
-                                MobileArtworkImage(
-                                    artworkHash: track.artworkHash,
-                                    trackFilePath: track.filePath,
-                                    size: 44,
-                                    cornerRadius: 6,
-                                    cache: store.artworkCache
-                                )
-                                .frame(width: 44, height: 44)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(track.displayTitle)
-                                        .font(.body)
-                                        .foregroundStyle(palette.primaryInk)
-                                        .lineLimit(1)
-                                    Text(track.artistDisplay)
-                                        .font(.caption)
-                                        .foregroundStyle(palette.secondaryInk)
-                                        .lineLimit(1)
-                                }
-
-                                Spacer()
-
-                                Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(palette.secondaryInk)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                        MobileRichTrackRow(
+                            track: row.item,
+                            isPlayingThis: store.nowPlayingTrackID == row.item.id,
+                            isPlaybackPlaying: store.isPlaybackPlaying,
+                            store: store,
+                            onPlay: { store.play(tracks: lovedTracks, startingAt: row.index) },
+                            onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+                            onEditTags: { tracksToEditTags = $0 },
+                            onRequestRemoval: { removal = $0 }
+                        )
                         .listRowBackground(palette.canvasBackground)
-                        .mobilePointerHover(.highlight)
                     }
                 }
             }
@@ -1351,6 +1346,26 @@ private struct MobileDeepLinkDestinationView: View {
         .background(palette.canvasBackground)
         .navigationTitle("Loved")
         .iPadNowPlayingToolbarItem()
+        .sheet(isPresented: Binding(
+            get: { tracksToEditTags != nil },
+            set: { if !$0 { tracksToEditTags = nil } }
+        )) {
+            if let chosen = tracksToEditTags {
+                MobileTagEditorSheet(tracks: chosen, store: store)
+                    .mobileSheetTheme()
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { trackIDsToAddToPlaylist != nil },
+            set: { if !$0 { trackIDsToAddToPlaylist = nil } }
+        )) {
+            if let ids = trackIDsToAddToPlaylist {
+                AddToPlaylistSheet(trackIDs: ids, store: store)
+                    .mobileSheetTheme()
+            }
+        }
+        .opensSongPages(store: store)
+        .confirmSongRemoval($removal, store: store)
     }
 
     private var recentlyAddedList: some View {

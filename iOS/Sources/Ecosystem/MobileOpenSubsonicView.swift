@@ -678,6 +678,8 @@ private struct ServerListDownloadRow: View {
                         .buttonStyle(.bordered)
                 }
                 ProgressView(value: Double(download.done), total: Double(max(1, download.total)))
+                Text("When you leave SonoKeep, iOS can pause this. It goes on when you come back.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             .padding(.vertical, 4)
         }
@@ -698,7 +700,8 @@ private struct ServerSongRows: View {
         // Playlist entries may reference the same recording more than once.
         ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
             let cached = servers.isSongCachedOffline(song.id)
-            let downloading = servers.downloadingSongIDs.contains(song.id)
+            let stoppable = servers.stoppableSongIDs.contains(song.id)
+            let downloading = stoppable || servers.downloadingSongIDs.contains(song.id)
             HStack(spacing: 10) {
                 Button {
                     guard let playback, servers.activeProfile?.id == profileID else { return }
@@ -731,7 +734,15 @@ private struct ServerSongRows: View {
                 .buttonStyle(.plain)
                 .disabled(playback == nil || downloading)
                 .accessibilityHint(offlineOnly ? "Plays this download" : "Plays from this song")
-                if downloading {
+                if stoppable {
+                    ProgressView()
+                    Button { servers.stopSongDownload(song.id) } label: {
+                        Image(systemName: "stop.circle").font(.title3)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Stop")
+                } else if downloading {
                     ProgressView().frame(width: 44, height: 44)
                         .accessibilityLabel("Downloading \(song.title)")
                 } else if servers.isSongPinned(song.id) {
@@ -747,7 +758,7 @@ private struct ServerSongRows: View {
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Unpin \(song.title) from permanent offline cache")
                 } else if offlineOnly || (cached && downloadedIDs.contains(song.id)) {
-                    Button { download(song, pinned: true) } label: {
+                    Button { download(song) } label: {
                         Image(systemName: "arrow.down.circle.fill").frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
@@ -755,7 +766,7 @@ private struct ServerSongRows: View {
                     .accessibilityLabel("Pin \(song.title) permanently offline")
                 } else {
                     // A prefetched song may already have audio but no entry in Downloads.
-                    Button { download(song, pinned: true) } label: {
+                    Button { download(song) } label: {
                         Image(systemName: cached ? "arrow.down.circle.fill" : "pin.circle").font(.title3)
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -788,21 +799,20 @@ private struct ServerSongRows: View {
         return parts.joined(separator: " · ")
     }
 
-    private func download(_ song: OpenSubsonicSong, pinned: Bool = false) {
+    private func download(_ song: OpenSubsonicSong) {
         guard servers.activeProfile?.id == profileID else { return }
-        Task {
-            do {
-                try await servers.downloadSongForOffline(song, pinned: pinned)
-                guard servers.isSongCachedOffline(song.id) else {
-                    message = String(localized: "The song didn’t fit in the offline cache.")
-                    return
-                }
-                ServerDownloads.record(song, profileID: profileID, paths: servers.cachedSongPathsByID)
-                downloadedIDs.insert(song.id)
-                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-            } catch {
-                message = MobileOpenSubsonicStore.plainMessage(error, fallback: String(localized: "Couldn’t download this song."))
+        servers.downloadSong(song) { problem in
+            if let problem {
+                message = MobileOpenSubsonicStore.plainMessage(problem, fallback: String(localized: "Couldn’t download this song."))
+                return
             }
+            guard servers.isSongCachedOffline(song.id) else {
+                message = String(localized: "The song didn’t fit in the offline cache.")
+                return
+            }
+            ServerDownloads.record(song, profileID: profileID, paths: servers.cachedSongPathsByID)
+            downloadedIDs.insert(song.id)
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         }
     }
 }

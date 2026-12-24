@@ -482,6 +482,7 @@ private struct CategoryBrowser: View {
             }
         }
         .navigationTitle(LocalizedStringKey(title))
+        .opensSongPages(store: store)
     }
 
     private func detail(for group: MobileCategoryGroup) -> some View {
@@ -601,6 +602,7 @@ public struct MobileCategoryDetailView: View {
             }
         }
         .iPadNowPlayingToolbarItem()
+        .modifier(KeepsOpenPage(route: allowPinGenreToHome ? .genre(group.id) : .composer(group.id)))
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },
             set: { if !$0 { tracksToEditTags = nil } }

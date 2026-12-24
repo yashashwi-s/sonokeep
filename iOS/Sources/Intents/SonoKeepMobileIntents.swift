@@ -35,6 +35,13 @@ private func openPlayer() async throws {
     guard isReady else { throw SonoKeepIntentError.libraryUnavailable }
 }
 
+/// The heart and bookmarks belong to songs. While the radio plays, they would change the song paused before it.
+private func requireNoRadio() async throws {
+    let isRadioOn = await MainActor.run { MobileIntentRouter.shared.isRadioOnAir }
+    guard isRadioOn else { return }
+    throw SonoKeepIntentError.notFound(String(localized: "The radio is playing. This works only with songs from your library."))
+}
+
 /// Shortcuts asks again for every letter typed, and grouping a big library takes a while. The answer is kept until
 /// the library changes.
 private actor IntentAlbumList {
@@ -581,13 +588,6 @@ public struct TogglePlaybackIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
-        // While a radio station is on, "play or pause" is about the station.
-        if let radioIsOn = await MainActor.run(body: { () -> Bool? in
-            let radio = MobileAppContainer.shared.radioStore
-            return radio.answer(.toggle) ? radio.isOn : nil
-        }) {
-            return .result(dialog: radioIsOn ? "Playing SonoKeep." : "Paused SonoKeep.")
-        }
         try await openPlayer()
         guard let isPlaying = await MobileIntentRouter.shared.togglePlayPauseAndWait() else {
             throw await playbackProblem(String(localized: "Nothing is currently playing in SonoKeep."))
@@ -621,7 +621,7 @@ public struct SwitchSavedQueueIntent: AudioPlaybackIntent {
         try await openPlayer()
         let switched = await MobileIntentRouter.shared.switchSavedQueue(id: savedQueue.id)
         guard switched else {
-            throw SonoKeepIntentError.notFound(String(localized: "Saved queue \(savedQueue.name) was not found."))
+            throw await playbackProblem(String(localized: "Saved queue \(savedQueue.name) was not found."))
         }
         return .result(dialog: "Switched to \(savedQueue.name).")
     }
@@ -654,6 +654,7 @@ public struct BookmarkCurrentTrackIntent: AudioPlaybackIntent {
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         try await openPlayer()
+        try await requireNoRadio()
         let added = await MobileIntentRouter.shared.bookmarkCurrentTrack(note: note)
         guard added else {
             throw SonoKeepIntentError.notFound(String(localized: "Nothing is currently playing in SonoKeep."))
@@ -678,6 +679,7 @@ public struct ToggleLoveCurrentTrackIntent: AudioPlaybackIntent {
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         try await openPlayer()
+        try await requireNoRadio()
         let ok = await MobileIntentRouter.shared.toggleLoveCurrentTrack()
         guard ok else {
             throw SonoKeepIntentError.notFound(String(localized: "Nothing is currently playing in SonoKeep."))

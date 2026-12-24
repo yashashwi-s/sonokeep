@@ -27,12 +27,21 @@ enum SongPage: Hashable, Identifiable {
 @MainActor
 final class SongPageOpener: ObservableObject {
     @Published var page: SongPage?
+    /// The song whose details are shown.
+    @Published var info: Track?
+    /// The songs of an artist, a genre or a folder that go into a playlist.
+    @Published var songsForPlaylist: SongPick?
     /// The page the song is on. Its menu does not offer to open that one again.
     let current: SongPage?
 
     init(current: SongPage? = nil) {
         self.current = current
     }
+}
+
+struct SongPick: Identifiable {
+    let id = UUID()
+    let trackIDs: [UUID]
 }
 
 private struct SongPageOpenerKey: EnvironmentKey {
@@ -49,10 +58,12 @@ extension EnvironmentValues {
 
 private struct SongPagesModifier: ViewModifier {
     let store: MobileLibraryStore
+    let onOpen: () -> Void
     @StateObject private var opener: SongPageOpener
 
-    init(store: MobileLibraryStore, current: SongPage?) {
+    init(store: MobileLibraryStore, current: SongPage?, onOpen: @escaping () -> Void) {
         self.store = store
+        self.onOpen = onOpen
         _opener = StateObject(wrappedValue: SongPageOpener(current: current))
     }
 
@@ -61,6 +72,17 @@ private struct SongPagesModifier: ViewModifier {
             .environment(\.songPageOpener, opener)
             .navigationDestination(item: $opener.page) { page in
                 destination(page)
+            }
+            .sheet(item: $opener.info) { track in
+                SongInfoSheet(track: track, store: store)
+                    .mobileSheetTheme()
+            }
+            .sheet(item: $opener.songsForPlaylist) { pick in
+                AddToPlaylistSheet(trackIDs: pick.trackIDs, store: store)
+                    .mobileSheetTheme()
+            }
+            .onChange(of: opener.page) { _, page in
+                if page != nil { onOpen() }
             }
     }
 
@@ -75,8 +97,10 @@ private struct SongPagesModifier: ViewModifier {
 
 extension View {
     /// Song menus on this page get "Go to Album" and "Go to Artist". The page has to be inside a navigation stack.
-    func opensSongPages(store: MobileLibraryStore, from current: SongPage? = nil) -> some View {
-        modifier(SongPagesModifier(store: store, current: current))
+    func opensSongPages(
+        store: MobileLibraryStore, from current: SongPage? = nil, onOpen: @escaping () -> Void = {}
+    ) -> some View {
+        modifier(SongPagesModifier(store: store, current: current, onOpen: onOpen))
     }
 }
 

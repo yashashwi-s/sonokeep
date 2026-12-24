@@ -747,7 +747,12 @@ final class MobileImportTests: XCTestCase {
         XCTAssertEqual(titles, ["First"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Second.wav").path))
 
-        // Unlinking the folder and linking it again brings the song back.
+        // Choosing the same folder once more brings the song back.
+        await manager.importFileURLs([folder], linkFolderIfPossible: true)
+        titles = try await database.fetchAllTracks().map(\.title)
+        XCTAssertEqual(Set(titles), ["First", "Second"])
+
+        // So does unlinking the folder and linking it again.
         let link = try XCTUnwrap(manager.linkedFolders.first)
         await manager.unlinkFolder(id: link.id)
         await manager.importFileURLs([folder], linkFolderIfPossible: true)
@@ -941,6 +946,13 @@ final class MobileImportTests: XCTestCase {
         )
         XCTAssertTrue(summaryText.contains("Imported 1 song"))
         XCTAssertTrue(summaryText.contains("Skipped 3 streaming or DRM-protected items"))
+        XCTAssertFalse(summaryText.contains("storage space"))
+
+        let fullText = AppleMusicAppImporter.formatSummaryMessage(
+            totalInspected: 9, imported: 1, skippedDRMOrCloud: 0, duplicatesSkipped: 0, failed: 1, ranOutOfSpace: true
+        )
+        XCTAssertTrue(fullText.contains("There isn't enough storage space available."))
+        XCTAssertTrue(AppleMusicAppImporter.isStorageFull(at: tempRootURL, forBytes: Int64.max / 2))
     }
 
     // MARK: - Fixture Helper

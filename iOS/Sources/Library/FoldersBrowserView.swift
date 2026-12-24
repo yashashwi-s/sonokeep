@@ -188,6 +188,7 @@ public struct FoldersBrowserView: View {
         }
         .searchable(text: $searchText, prompt: "Search folders")
         .navigationTitle("Folders")
+        .opensSongPages(store: store)
         .task(id: folderQueryKey) {
             let key = folderQueryKey
             if !key.searchText.isEmpty && hasComputedFolders {
@@ -375,6 +376,7 @@ public struct FolderNodeDetailView: View {
             }
         }
         .iPadNowPlayingToolbarItem()
+        .modifier(KeepsOpenPage(route: .folder(node.path)))
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },
             set: { if !$0 { tracksToEditTags = nil } }

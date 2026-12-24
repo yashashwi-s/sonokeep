@@ -200,6 +200,38 @@ final class MobileCloudImportTests: XCTestCase {
     }
 
     @MainActor
+    func testACopyProtectedSongSaysWhereItPlays() async throws {
+        let files = folder.appendingPathComponent("Files", isDirectory: true)
+        try writeTone("Bought.m4p", pitch: 440, in: files)
+        let importer = makeImporter()
+        await importer.importFileURLs([files], linkFolderIfPossible: true)
+        XCTAssertEqual(importer.lastImportReport?.refusedCount, 1)
+        XCTAssertEqual(importer.lastRefusalMessage, SupportedMobileFormats.protectedRefusalReason)
+        let count = try await database.fetchTrackCount()
+        XCTAssertEqual(count, 0)
+
+        // Looking for new songs at the next start does not say it again, and keeps the page of the last import.
+        let before = try XCTUnwrap(importer.latestReceipt)
+        await importer.rescanLinkedFolders()
+        XCTAssertEqual(importer.latestReceipt, before)
+    }
+
+    @MainActor
+    func testFilesThatNeverWorkCanBeDeleted() async throws {
+        let inbox = folder.appendingPathComponent("ShareInbox", isDirectory: true)
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        try Data("not music".utf8).write(to: inbox.appendingPathComponent("00000001__Broken.mp3"))
+        let importer = makeImporter()
+        await importer.ingestShareExtensionInbox()
+        XCTAssertEqual(importer.retryableFileCount, 1)
+        await importer.retryFailedImports()
+        XCTAssertEqual(importer.retryableFileCount, 1)
+        await importer.deleteFailedImports()
+        XCTAssertEqual(importer.retryableFileCount, 0)
+        XCTAssertEqual(names(in: folder.appendingPathComponent("ImportRetry", isDirectory: true)), [])
+    }
+
+    @MainActor
     func testOnlyAnImportWithoutSurprisesNeedsNoExplanation() async throws {
         let importer = makeImporter()
         let song = try writeTone("Song.wav", pitch: 440, in: folder.appendingPathComponent("Files"))

@@ -513,7 +513,6 @@ public final class MobileSyncScheduler: Sendable {
                     height: artResp.meta.height,
                     data: artResp.imageData
                 )
-                writeArtworkCacheFile(hash: artResp.meta.artworkSHA256, mimeType: artResp.meta.mimeType, data: artResp.imageData)
                 downloadedArtworkCount += 1
             } catch where Self.concernsOneFileOnly(error) && !Task.isCancelled {
                 // A missing or unreadable cover must not keep the music from arriving.
@@ -999,13 +998,6 @@ public final class MobileSyncScheduler: Sendable {
             return false
         }
         return true
-    }
-
-    private func writeArtworkCacheFile(hash: String, mimeType: String, data: Data) {
-        let ext = mimeType.lowercased().contains("png") ? "png" : "jpg"
-        let sanitized = Self.sanitizeHashToken(hash)
-        let url = artworkCacheDirectoryURL.appendingPathComponent("\(sanitized).\(ext)")
-        try? data.write(to: url, options: .atomic)
     }
 
     private func notifyLibraryDidChange(trackID: UUID) async {

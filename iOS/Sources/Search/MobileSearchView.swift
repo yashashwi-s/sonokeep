@@ -28,7 +28,6 @@ public struct MobileSearchView: View {
     @State private var tracksForTagEditor: [Track] = []
     @State private var showingTagEditor = false
     @State private var pendingRemoval: SongRemoval?
-    @State private var albumKeyForNavigation: String?
 
     private var searchPresentation: Binding<Bool>?
 
@@ -207,9 +206,7 @@ public struct MobileSearchView: View {
             store.recordRecentSearch(trimmedQuery)
         }
         .modifier(KeepsTypedSearch(text: $query))
-        .navigationDestination(item: $albumKeyForNavigation) { albumKey in
-            AlbumDetailView(albumID: albumKey, store: store)
-        }
+        .opensSongPages(store: store) { store.recordRecentSearch(trimmedQuery) }
         .sheet(isPresented: $showingAddToPlaylist) {
             AddToPlaylistSheet(trackIDs: trackIDsForPlaylistPicker, store: store)
                 .mobileSheetTheme()
@@ -580,6 +577,7 @@ public struct MobileSearchView: View {
             }
             .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
+            .songGroupMenu(store: store) { artistSongs(destinationKey) }
 
         case .composer(let match):
             if let composer = store.composer(byNormalizedKey: match.normalizedKey) {
@@ -610,6 +608,7 @@ public struct MobileSearchView: View {
                 }
                 .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
+                .songGroupMenu(store: store) { composer.tracks }
             }
 
         case .playlist(let match):
@@ -645,6 +644,7 @@ public struct MobileSearchView: View {
             }
             .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
+            .songGroupMenu(store: store) { playlistSongs(match) }
 
         case .song(let match):
             let resolvedTrack = store.track(by: match.trackID)
@@ -884,6 +884,7 @@ public struct MobileSearchView: View {
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
+        .songGroupMenu(store: store) { artistSongs(destinationKey) }
     }
 
     @ViewBuilder
@@ -981,6 +982,7 @@ public struct MobileSearchView: View {
             }
             .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
+            .songGroupMenu(store: store) { composer.tracks }
         }
     }
 
@@ -1001,6 +1003,7 @@ public struct MobileSearchView: View {
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
+        .songGroupMenu(store: store) { playlistSongs(match) }
     }
 
     @ViewBuilder
@@ -1070,14 +1073,17 @@ public struct MobileSearchView: View {
                 pendingRemoval = removal
             }
         )
-        if let album = store.album(containing: track.id) {
-            Button {
-                store.recordRecentSearch(trimmedQuery)
-                albumKeyForNavigation = album.id
-            } label: {
-                Label("Go to Album", systemImage: "square.stack")
-            }
+    }
+
+    private func artistSongs(_ key: String) -> [Track] {
+        store.artist(byNormalizedKey: key)?.tracks ?? []
+    }
+
+    private func playlistSongs(_ match: FuzzyPlaylistMatch) -> [Track] {
+        if match.isSmart {
+            return store.smartPlaylist(by: match.playlistID).map { store.tracks(for: $0) } ?? []
         }
+        return store.manualPlaylist(by: match.playlistID).map { store.tracks(for: $0) } ?? []
     }
 
     private func nameRow(_ name: String, icon: String, detail: String) -> some View {

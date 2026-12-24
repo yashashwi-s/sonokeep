@@ -104,7 +104,7 @@ public struct AlbumDetailView: View {
         }
         .opensSongPages(store: store, from: .album(albumID))
         .iPadNowPlayingToolbarItem()
-        .modifier(KeepsOpenAlbum(albumID: albumID))
+        .modifier(KeepsOpenPage(route: .album(albumID)))
         .environment(\.songPageOpener, nil) // the page below must not answer for this one
         .musicHost()
         .toolbar {
@@ -205,7 +205,7 @@ public struct AlbumDetailView: View {
                 physicalEditionToDelete = nil
                 Task {
                     do {
-                        try await store.database.deletePhysicalEdition(id: edition.id)
+                        try await store.database.deletePhysicalEditionForGood(edition)
                         if let currentAlbum = album {
                             await reloadPhysicalEditions(for: currentAlbum)
                         }

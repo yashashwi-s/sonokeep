@@ -220,9 +220,15 @@ public struct HomeSectionEditorSheet: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(sectionTitle(for: item))
                                 let schedule = pres.timeOfDayRule == .always ? "" : " · \(pres.timeOfDayRule.displayName)"
-                                Text("\(item.rule.limit) items · \(pres.displayStyle.displayName)\(schedule)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                Group {
+                                    if item.kind.hasDisplayStyles {
+                                        Text("\(item.rule.limit) items · \(pres.displayStyle.displayName)\(schedule)")
+                                    } else {
+                                        Text(countText(item.rule.limit, "item") + schedule)
+                                    }
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                             }
                         } icon: {
                             Image(systemName: item.kind.systemImage).foregroundStyle(.secondary)
@@ -649,6 +655,16 @@ public struct HomeSectionEditorSheet: View {
     }
 }
 
+extension HomeSectionKind {
+    /// Artists, bookmarks and queues are always rows. Offering a style for them would change nothing on Home.
+    var hasDisplayStyles: Bool {
+        switch self {
+        case .favoriteArtists, .bookmarks, .savedQueues: return false
+        default: return true
+        }
+    }
+}
+
 private struct HomeSectionRuleEditorView: View {
     @Binding var item: HomeSectionItem
     @Binding var presentation: MobileHomeSectionPresentation
@@ -662,9 +678,11 @@ private struct HomeSectionRuleEditorView: View {
                 ))
             }
             Section("Presentation & Schedule") {
-                Picker("Display Style", selection: $presentation.displayStyle) {
-                    ForEach(MobileHomeSectionDisplayStyle.allCases) { style in
-                        Label(style.displayName, systemImage: style.systemImage).tag(style)
+                if item.kind.hasDisplayStyles {
+                    Picker("Display Style", selection: $presentation.displayStyle) {
+                        ForEach(MobileHomeSectionDisplayStyle.allCases) { style in
+                            Label(style.displayName, systemImage: style.systemImage).tag(style)
+                        }
                     }
                 }
                 Picker("Show During", selection: $presentation.timeOfDayRule) {

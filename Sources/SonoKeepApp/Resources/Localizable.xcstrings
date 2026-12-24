@@ -281630,6 +281630,53 @@
         }
       }
     },
+    "Songs with copy protection (.m4p) can only be played in the Music app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs with copy protection (.m4p) can only be played in the Music app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones con protección anticopia (.m4p) solo se pueden reproducir en la app Música."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux protégés contre la copie (.m4p) ne peuvent être lus que dans l’app Musique."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コピー防止付きの曲（.m4p）は「ミュージック」アプリでのみ再生できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복사 방지된 노래(.m4p)는 음악 앱에서만 재생할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受版权保护的歌曲（.m4p）只能在“音乐”App 中播放。"
+          }
+        }
+      }
+    },
     "Songs without an album tag are in All Tracks. Add an album name in the Inspector to see them here.": {
       "extractionState": "manual",
       "localizations": {

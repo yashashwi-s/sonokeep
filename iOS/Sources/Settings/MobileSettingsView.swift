@@ -171,7 +171,7 @@ public struct MobileSettingsActions {
 /// Mac Sync, Storage & Privacy, optional Supporter cosmetics, and SonoKeep Charter.
 public struct MobileSettingsView: View {
     private static let githubURL = URL(string: "https://github.com/yashashwi-s/sonokeep")
-    private static let privacyPolicyURL = URL(string: "https://sonokeep.com/privacy")
+    static let privacyPolicyURL = URL(string: "https://sonokeep.com/privacy")
 
     @Binding public var cosmetics: CosmeticPreferences
     @Binding public var loudnessLevellingEnabled: Bool
@@ -995,6 +995,9 @@ private struct MobileScrobblePreferences: View {
     @ObservedObject var playback: MobilePlaybackController
     @State private var draft: MobileScrobbleSettings
     @State private var message: String?
+    @Environment(\.dismiss) private var dismiss
+
+    private var hasChanges: Bool { draft != playback.scrobbleSettings }
 
     init(playback: MobilePlaybackController) {
         self.playback = playback
@@ -1083,6 +1086,18 @@ private struct MobileScrobblePreferences: View {
         .textInputAutocapitalization(.never)
         .mobileGroupedListSurface()
         .navigationTitle("Scrobbling")
+        // Going back would throw typed keys away without a word. Cancel and Save say what happens.
+        .navigationBarBackButtonHidden(hasChanges)
+        .toolbar {
+            if hasChanges {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save(draft) }
+                }
+            }
+        }
     }
 
     private func save(_ settings: MobileScrobbleSettings) {

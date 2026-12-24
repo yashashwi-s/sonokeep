@@ -943,6 +943,17 @@ extension LibraryDatabase {
         return results
     }
 
+    /// How many songs `fetchTracksMissingReplayGain` would return, without reading them.
+    public func countTracksMissingReplayGain() throws -> Int {
+        let stmt = try prepare("""
+        SELECT COUNT(*) FROM tracks
+        WHERE replaygain_track_db IS NULL AND is_offline = 0 AND is_corrupt = 0;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return 0 }
+        return Self.columnInt(stmt, 0)
+    }
+
     /// Targeted query returning only tracks whose local play count exceeds the synced baseline
     /// so incremental delta sync never loads all 50k tracks into RAM.
     public func fetchTracksWithPendingPlayCountDelta() throws -> [Track] {

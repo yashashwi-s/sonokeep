@@ -284,6 +284,7 @@ public struct IPadNowPlayingSplitView<
     private let airPlayBuilder: () -> AirPlayContent
 
     @State private var isScrubbing = false
+    @State private var isTurningDisc = false
     @State private var scrubbingTime: Double = 0
     @State private var stackedSection: StackedNowPlayingSection = .player
     @State private var isCurrentlySplit = true
@@ -586,7 +587,7 @@ public struct IPadNowPlayingSplitView<
                             .padding(.top, MobileDesignTokens.space16)
                             .padding(.bottom, MobileDesignTokens.space24)
                     }
-                    .scrollDisabled(isScrubbing)
+                    .scrollDisabled(isScrubbing || isTurningDisc)
                     .background(paneBackground)
                 case .upNext:
                     upNextBuilder()
@@ -637,6 +638,7 @@ public struct IPadNowPlayingSplitView<
                         .font(.body)
                         .foregroundStyle(palette.accentColor)
                         .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
@@ -656,7 +658,7 @@ public struct IPadNowPlayingSplitView<
                         .font(.subheadline)
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.small)
+                .controlSize(.regular)
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel("Show Library window")
             }
@@ -766,7 +768,7 @@ public struct IPadNowPlayingSplitView<
                             .font(.subheadline)
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .controlSize(.regular)
                     .mobilePointerHover(.highlight)
                     .accessibilityLabel("Open Now Playing in a separate window")
                 }
@@ -844,7 +846,7 @@ public struct IPadNowPlayingSplitView<
             .background(paneBackground)
             // A vertical move changes scrubbing precision. Keep the scroll view stationary
             // while the timeline owns a finger or Pencil drag.
-            .scrollDisabled(isScrubbing)
+            .scrollDisabled(isScrubbing || isTurningDisc)
             .scrollBounceBehavior(.basedOnSize)
         }
     }
@@ -898,10 +900,11 @@ public struct IPadNowPlayingSplitView<
                         face: studio.value.look.meterFace,
                         palette: studio.value.spectrogramPalette,
                         hasStudioPass: studio.owned || studio.isLockedPreview,
+                        isCovered: showingLivingRoomDisplay,
                         onOpenReferenceLab: { showingInstruments = true }
                     )
                 } else {
-                    MobileSpectrum(levels: true)
+                    MobileSpectrum(levels: true, isCovered: showingLivingRoomDisplay)
                 }
             }
 
@@ -1030,14 +1033,14 @@ public struct IPadNowPlayingSplitView<
         case .reelToReel:
             if let edge = stackedStageWidth(available: available, paneHeight: paneHeight, stageRatio: 304.0 / 480) {
                 VStack(spacing: 16) {
-                    MobileOpenReelStage(controller: playback ?? studio.playback).frame(width: edge)
+                    MobileOpenReelStage(controller: playback ?? studio.playback, isCovered: showingLivingRoomDisplay).frame(width: edge)
                     stageCover(edge: edge, liveImage: liveImage, gesturePreferences: gesturePreferences)
                 }
             } else if available >= 360 && !dynamicTypeSize.isAccessibilitySize {
                 let width = min(available, 860)
                 let side = (width - 16) * 0.38
                 HStack(spacing: 16) {
-                    MobileOpenReelStage(controller: playback ?? studio.playback)
+                    MobileOpenReelStage(controller: playback ?? studio.playback, isCovered: showingLivingRoomDisplay)
                         .frame(width: (width - 16) * 0.62)
                     framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
@@ -1157,7 +1160,8 @@ public struct IPadNowPlayingSplitView<
             let albumDuration = state.currentTrack.flatMap { library?.album(containing: $0.id)?.totalDurationSeconds }
             if let edge = stackedStageWidth(available: available, paneHeight: paneHeight, stageRatio: 318.0 / 500) {
                 VStack(spacing: 16) {
-                    MobileCassetteDeckStage(controller: playback ?? studio.playback, programSeconds: albumDuration)
+                    MobileCassetteDeckStage(controller: playback ?? studio.playback, programSeconds: albumDuration,
+                                            isCovered: showingLivingRoomDisplay)
                         .frame(width: edge)
                     stageCover(edge: edge, liveImage: liveImage, gesturePreferences: gesturePreferences)
                 }
@@ -1167,7 +1171,8 @@ public struct IPadNowPlayingSplitView<
                 HStack(spacing: 16) {
                     MobileCassetteDeckStage(
                         controller: playback ?? studio.playback,
-                        programSeconds: albumDuration
+                        programSeconds: albumDuration,
+                        isCovered: showingLivingRoomDisplay
                     )
                     .frame(width: (width - 16) * 0.64)
                     framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
@@ -1178,7 +1183,8 @@ public struct IPadNowPlayingSplitView<
                 VStack(spacing: 12) {
                     MobileCassetteDeckStage(
                         controller: playback ?? studio.playback,
-                        programSeconds: albumDuration
+                        programSeconds: albumDuration,
+                        isCovered: showingLivingRoomDisplay
                     )
                     .frame(maxWidth: min(available, 420))
                     framedIPadArtwork(edge: min(artworkEdge, 140), cornerRadius: palette.radius, liveImage: liveImage)
@@ -1198,6 +1204,8 @@ public struct IPadNowPlayingSplitView<
                         externalDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
                         externalIsPlaying: state.isPlaying,
                         externalTrack: state.currentTrack,
+                        isCovered: showingLivingRoomDisplay,
+                        onScrubbingChanged: { isTurningDisc = $0 },
                         onSeek: actions.onSeek
                     )
                     .frame(width: edge)
@@ -1214,6 +1222,8 @@ public struct IPadNowPlayingSplitView<
                         externalDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
                         externalIsPlaying: state.isPlaying,
                         externalTrack: state.currentTrack,
+                        isCovered: showingLivingRoomDisplay,
+                        onScrubbingChanged: { isTurningDisc = $0 },
                         onSeek: actions.onSeek
                     )
                     .frame(width: discWidth)
@@ -1229,6 +1239,8 @@ public struct IPadNowPlayingSplitView<
                         externalDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
                         externalIsPlaying: state.isPlaying,
                         externalTrack: state.currentTrack,
+                        isCovered: showingLivingRoomDisplay,
+                        onScrubbingChanged: { isTurningDisc = $0 },
                         onSeek: actions.onSeek
                     )
                     .frame(maxWidth: min(available, 320))
@@ -1309,6 +1321,7 @@ public struct IPadNowPlayingSplitView<
                     .font(.title3)
                     .foregroundStyle(track.isLoved ? palette.accentColor : palette.secondaryInk)
                     .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                    .contentShape(Rectangle())
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.plain)
@@ -1321,7 +1334,7 @@ public struct IPadNowPlayingSplitView<
     private func iPadVinylStageArtwork(width: CGFloat, liveImage: UIImage?) -> some View {
         MobileVinylStageArtwork(
             stageWidth: width,
-            isPlaying: state.isPlaying,
+            isPlaying: state.isPlaying && !showingLivingRoomDisplay,
             artworkPrimary: activeArtworkSeed?.primary,
             accentColor: palette.studio.accent.fill
         ) {
@@ -1347,7 +1360,8 @@ public struct IPadNowPlayingSplitView<
             MobileVinylPlatter(
                 image: liveImage,
                 diameter: edge,
-                playing: state.isPlaying
+                playing: state.isPlaying,
+                isCovered: showingLivingRoomDisplay
             )
             .accessibilityLabel(artworkAccessibilityLabel)
 
@@ -1478,6 +1492,7 @@ public struct IPadNowPlayingSplitView<
                         .font(.title3)
                         .foregroundStyle(track.isLoved ? palette.accentColor : palette.secondaryInk)
                         .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        .contentShape(Rectangle())
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
@@ -1509,9 +1524,10 @@ public struct IPadNowPlayingSplitView<
                     isScrubbing = editing
                     if editing {
                         scrubbingTime = state.currentTime
-                    } else {
-                        actions.onSeek(min(effectiveDuration, max(0, scrubbingTime)))
                     }
+                },
+                onCommit: { target in
+                    actions.onSeek(min(effectiveDuration, max(0, target)))
                 }
             )
             .disabled(state.currentTrack == nil || effectiveDuration <= 0)
@@ -1546,6 +1562,7 @@ public struct IPadNowPlayingSplitView<
                     .font(.body)
                     .foregroundStyle(state.isShuffleEnabled ? palette.accentColor : palette.secondaryInk)
                     .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(state.currentTrack == nil)
@@ -1562,6 +1579,7 @@ public struct IPadNowPlayingSplitView<
                 Image(systemName: "backward.fill")
                     .font(.title2)
                     .frame(minWidth: 48, minHeight: 48)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(state.currentTrack == nil)
@@ -1592,6 +1610,7 @@ public struct IPadNowPlayingSplitView<
                 Image(systemName: "forward.fill")
                     .font(.title2)
                     .frame(minWidth: 48, minHeight: 48)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!state.canSkipForward)
@@ -1607,6 +1626,7 @@ public struct IPadNowPlayingSplitView<
                     .font(.body)
                     .foregroundStyle(state.repeatMode == .off ? palette.secondaryInk : palette.accentColor)
                     .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(state.currentTrack == nil)
@@ -1778,6 +1798,8 @@ private struct IPadSessionSideBadge: View {
                 .frame(minHeight: 32)
                 .background(palette.surfaceBackground, in: Capsule())
                 .overlay(Capsule().stroke(palette.separator, lineWidth: 0.5))
+                .frame(minHeight: MobileDesignTokens.minTapTarget)
+                .contentShape(Rectangle())
             }
             .accessibilityLabel("Active album session, \(glance)")
         }
@@ -1877,20 +1899,26 @@ public struct IPadDefaultUpNextPanel: View {
         return album.isEmpty ? String(localized: "Queue \(state.savedQueues.count + 1)") : album
     }
 
-    private struct QueueRowEntry: Identifiable {
-        let id: String
+    struct QueueRowEntry: Identifiable {
+        /// Not a text: a queue of 50,000 songs would write 50,000 of them at every change of song.
+        struct ID: Hashable {
+            let track: UUID
+            let occurrence: Int
+        }
+
+        let id: ID
         let index: Int
         let track: Track
     }
 
-    private var queueEntries: [QueueRowEntry] {
+    static func rows(for queue: [Track]) -> [QueueRowEntry] {
         var counts: [UUID: Int] = [:]
-        counts.reserveCapacity(state.queue.count)
-        return state.queue.enumerated().map { index, track in
+        counts.reserveCapacity(queue.count)
+        return queue.enumerated().map { index, track in
             let occurrence = counts[track.id, default: 0]
             counts[track.id] = occurrence + 1
             return QueueRowEntry(
-                id: "\(track.id.uuidString)#\(occurrence)",
+                id: QueueRowEntry.ID(track: track.id, occurrence: occurrence),
                 index: index,
                 track: track
             )
@@ -1898,7 +1926,7 @@ public struct IPadDefaultUpNextPanel: View {
     }
 
     public var body: some View {
-        let entries = queueEntries
+        let entries = Self.rows(for: state.queue)
         VStack(spacing: 0) {
             queueHeader(count: entries.count)
                 .padding(.horizontal, MobileDesignTokens.space16)
@@ -2124,7 +2152,7 @@ public struct IPadDefaultUpNextPanel: View {
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
         .mobilePointerHover(.highlight)
-        .mobileDraggableTrack(track)
+        .mobileDraggableTrack(track, fromQueue: true)
         .contextMenu { queueRowMenu(index: index, isCurrent: isCurrent) } // a mouse cannot swipe a row
         .focused($focusedQueueIndex, equals: index)
         .id(entry.id)
@@ -2192,7 +2220,7 @@ public struct IPadDefaultSavedQueuesPanel: View {
                             .font(.footnote.weight(.medium))
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .controlSize(.regular)
                     .mobilePointerHover(.highlight)
                 }
             }
@@ -2750,9 +2778,10 @@ private struct IPadClockScrubberView: View {
                     isScrubbing = editing
                     if editing {
                         scrubbingTime = clock.currentTime
-                    } else {
-                        onSeek(min(effectiveDuration, max(0, scrubbingTime)))
                     }
+                },
+                onCommit: { target in
+                    onSeek(min(effectiveDuration, max(0, target)))
                 }
             )
             .disabled(isDisabled || effectiveDuration <= 0)

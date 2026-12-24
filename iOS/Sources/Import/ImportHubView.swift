@@ -48,6 +48,8 @@ public struct ImportHubView: View {
     @State private var activeFilePickerMode: FilePickerMode = .audioFiles
     @State private var pickerErrorMessage: String?
     @State private var appleMusicStatusMessage: String?
+    @State private var rescanNote: String?
+    @State private var isConfirmingDeletion = false
     @State private var folderPendingUnlink: LinkedFolderRecord?
 
     public init(
@@ -135,13 +137,7 @@ public struct ImportHubView: View {
                     }
                 }
             }
-            if importManager.retryableFileCount > 0 {
-                Section("Files to Try Again (\(importManager.retryableFileCount))") {
-                    Button("Retry Failed", systemImage: "arrow.clockwise") {
-                        Task { await importManager.retryFailedImports() }
-                    }.disabled(importManager.isImporting)
-                }
-            }
+            retrySection
             if !importManager.isImporting,
                let summary = Self.generalSummary(importManager.lastImportSummary, shownBelow: appleMusicStatusMessage) {
                 Text(summary).font(.footnote).foregroundStyle(.secondary)
@@ -269,9 +265,7 @@ public struct ImportHubView: View {
                         .accessibilityElement(children: .combine)
                         .contextMenu {
                             Button {
-                                Task {
-                                    await importManager.rescanLinkedFoldersNow()
-                                }
+                                rescanFolders()
                             } label: {
                                 Label("Rescan Linked Folders", systemImage: "arrow.clockwise")
                             }
@@ -293,9 +287,7 @@ public struct ImportHubView: View {
                     }
 
                     Button {
-                        Task {
-                            await importManager.rescanLinkedFoldersNow()
-                        }
+                        rescanFolders()
                     } label: {
                         Label("Rescan Linked Folders", systemImage: "arrow.clockwise")
                     }
@@ -303,6 +295,8 @@ public struct ImportHubView: View {
                     .mobilePointerHover(.highlight)
                 } header: {
                     Text("Linked Folders")
+                } footer: {
+                    if let rescanNote, !importManager.isImporting { Text(rescanNote) }
                 }
             }
 
@@ -399,11 +393,46 @@ public struct ImportHubView: View {
         }
     }
 
+    @ViewBuilder
+    private var retrySection: some View {
+        if importManager.retryableFileCount > 0 {
+            Section("Files to Try Again (\(importManager.retryableFileCount))") {
+                Button("Retry Failed", systemImage: "arrow.clockwise") {
+                    Task { await importManager.retryFailedImports() }
+                }.disabled(importManager.isImporting)
+                Button("Delete These Files", systemImage: "trash", role: .destructive) {
+                    isConfirmingDeletion = true
+                }
+                .disabled(importManager.isImporting)
+                .confirmationDialog("Delete these files?", isPresented: $isConfirmingDeletion, titleVisibility: .visible) {
+                    Button("Delete These Files", role: .destructive) {
+                        Task { await importManager.deleteFailedImports() }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("SonoKeep deletes its own copies. The originals stay where they are.")
+                }
+            }
+        }
+    }
+
     private var resolvedMacSyncAction: (() -> Void)? {
         if horizontalSizeClass == .regular, !showsDoneButton, let selectSidebar = iPadSelectSidebarDestination {
             return { selectSidebar(.macSync) }
         }
         return onOpenMacSync
+    }
+
+    private func rescanFolders() {
+        rescanNote = nil
+        Task {
+            let before = importManager.latestReceipt?.timestamp
+            await importManager.rescanLinkedFoldersNow()
+            rescanNote = MobileSettingsState.rescanNote(
+                saidSomething: importManager.latestReceipt?.timestamp != before,
+                unreachableFolders: importManager.linkedFolders.filter { !$0.isCurrentlyAvailable }.map(\.displayName)
+            )
+        }
     }
 
     private func presentFilePicker(_ mode: FilePickerMode) {

@@ -33,6 +33,8 @@ public struct MobileImportReport: Sendable, Equatable {
     public var refusalMessages: [String]
     /// Songs that are only in iCloud and could not be downloaded now.
     public var stillInCloudCount = 0
+    /// A folder, or something in it, did not open: no connection, or a drive that is not ready.
+    var hasUnreadFolder = false
     public var wasStopped = false
 
     public init(
@@ -53,7 +55,7 @@ public struct MobileImportReport: Sendable, Equatable {
 
     /// Something was left out, or nothing was added. The new songs in the library would not tell.
     var needsExplanation: Bool {
-        failedCount + refusedCount + stillInCloudCount > 0 || (importedCount == 0 && !wasStopped)
+        hasUnreadFolder || failedCount + refusedCount + stillInCloudCount > 0 || (importedCount == 0 && !wasStopped)
     }
 
     public var firstRefusalMessage: String? {
@@ -80,6 +82,9 @@ public struct MobileImportReport: Sendable, Equatable {
         if stillInCloudCount > 0 {
             let songs = countText(stillInCloudCount, "song")
             parts.append(String(localized: "Could not download \(songs) from iCloud. Check your internet connection and free storage, then try again."))
+        }
+        if hasUnreadFolder {
+            parts.append(String(localized: "Part of the folder couldn’t be opened. Check its drive or your connection, then add the folder again."))
         }
         if wasStopped {
             parts.append(String(localized: "Stopped before the end."))
@@ -482,6 +487,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     switch linkResult {
                     case .linked(let record, let resolvedURL):
                         try? await database.upsertSource(record.asLibrarySource())
+                        // Choosing the folder again asks for all of its songs, also for those removed from the library.
+                        RemovedLinkedSongs.forget(folder: record.id)
                         let folderResult = await scanDirectory(
                             at: resolvedURL,
                             database: database,
@@ -491,6 +498,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                             downloadsFromICloud: true,
                             seenHashes: &seenHashes
                         )
+                        report.hasUnreadFolder = report.hasUnreadFolder || folderResult.hasUnreadFolder
                         report.importedCount += folderResult.report.importedCount
                         report.duplicatesSkipped += folderResult.report.duplicatesSkipped
                         report.refusedCount += folderResult.report.refusedCount
@@ -513,7 +521,6 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         linkedFolders = linkedFoldersStore.allRecords()
 
                     case .fallbackToCopy(let reason):
-                        report.linkedFolderFallbackNotice = reason
                         let folderResult = await scanDirectory(
                             at: rawURL,
                             database: database,
@@ -523,6 +530,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                             downloadsFromICloud: true,
                             seenHashes: &seenHashes
                         )
+                        report.hasUnreadFolder = report.hasUnreadFolder || folderResult.hasUnreadFolder
                         report.importedCount += folderResult.report.importedCount
                         report.duplicatesSkipped += folderResult.report.duplicatesSkipped
                         report.refusedCount += folderResult.report.refusedCount
@@ -531,6 +539,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         report.refusalMessages.append(contentsOf: folderResult.report.refusalMessages)
                         report.stillInCloudCount += folderResult.report.stillInCloudCount
                         report.wasStopped = report.wasStopped || folderResult.report.wasStopped
+                        // It says that the files were copied.
+                        if !folderResult.tracks.isEmpty { report.linkedFolderFallbackNotice = reason }
                         managedCopies.formUnion(folderResult.tracks.map(\.id))
                         newlyImportedTracks.append(contentsOf: folderResult.tracks)
                     }
@@ -544,6 +554,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         downloadsFromICloud: true,
                         seenHashes: &seenHashes
                     )
+                    report.hasUnreadFolder = report.hasUnreadFolder || folderResult.hasUnreadFolder
                     report.importedCount += folderResult.report.importedCount
                     report.duplicatesSkipped += folderResult.report.duplicatesSkipped
                     report.refusedCount += folderResult.report.refusedCount
@@ -625,6 +636,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var removedAnyTracks = false
         var updatedOfflineState = false
         var seenHashes = Set<String>()
+        // Removed at the end: a song missing in one folder may have been moved to the next one.
+        var missingTrackIDs: [UUID] = []
+        var otherPlaces: [UUID: SongPlace] = [:]
 
         let knownSources = (try? await database.fetchSources()) ?? []
         let knownRoots = Dictionary(knownSources.map { ($0.id, $0.rootPath) }, uniquingKeysWith: { first, _ in first })
@@ -640,14 +654,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 continue
             }
 
-            let isAccessible: Bool = LinkedFoldersStore.withSecurityScopedAccess(to: resolved.url) { scopedURL in
-                var isDir: ObjCBool = false
-                return FileManager.default.fileExists(atPath: scopedURL.path, isDirectory: &isDir)
-                    && isDir.boolValue
-                    && FileManager.default.isReadableFile(atPath: scopedURL.path)
-            }
-
-            guard isAccessible else {
+            guard Self.canReadFolder(resolved.url) else {
                 try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
                 linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
                 continue
@@ -686,6 +693,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             report.stillInCloudCount += folderResult.report.stillInCloudCount
             report.wasStopped = report.wasStopped || folderResult.report.wasStopped
             newlyImportedTracks.append(contentsOf: folderResult.tracks)
+            for (id, path) in folderResult.duplicatePaths {
+                otherPlaces[id] = SongPlace(path: path, rootPath: newRoot, sourceID: record.id)
+            }
+            // The drive can be pulled out, or its server go away, in the middle of the scan.
+            let isStillThere = Self.canReadFolder(resolved.url)
 
             // Mark evicted iCloud Drive placeholders (`*.icloud` / `.notDownloaded`) offline instead of
             // deleting them from SQLite so play counts, ratings, playlists, and bookmarks are preserved.
@@ -693,42 +705,54 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             var evictedTrackIDs: [UUID] = []
             var staleTrackIDs: [UUID] = []
             for (path, fingerprints) in existingManifest where !folderResult.discoveredPaths.contains(path) {
-                let ids = fingerprints.map(\.id).filter { !folderResult.refreshedTrackIDs.contains($0) }
-                if folderResult.isIncomplete || folderResult.evictedPaths.contains(path) {
-                    evictedTrackIDs.append(contentsOf: ids)
-                } else {
-                    staleTrackIDs.append(contentsOf: ids)
+                let isUncertain = folderResult.isIncomplete || !isStillThere || folderResult.evictedPaths.contains(path)
+                for known in fingerprints where !folderResult.refreshedTrackIDs.contains(known.id) {
+                    if isUncertain || folderResult.mayBeUnreadable(known) {
+                        evictedTrackIDs.append(known.id)
+                    } else {
+                        staleTrackIDs.append(known.id)
+                    }
                 }
             }
             if !folderResult.refreshedTrackIDs.isEmpty { updatedOfflineState = true }
-            if !evictedTrackIDs.isEmpty {
-                if let fetched = try? await database.fetchTracks(ids: evictedTrackIDs) {
-                    var toMarkOffline: [Track] = []
-                    for var track in fetched where !track.isOffline {
-                        track.isOffline = true
-                        toMarkOffline.append(track)
-                    }
-                    if !toMarkOffline.isEmpty {
-                        try? await database.upsertTracks(toMarkOffline)
-                        updatedOfflineState = true
-                    }
-                }
-            }
-            if !staleTrackIDs.isEmpty {
-                try? await database.deleteTracks(ids: staleTrackIDs)
-                removedAnyTracks = true
+            if await markOffline(evictedTrackIDs, in: database) { updatedOfflineState = true }
+            missingTrackIDs.append(contentsOf: staleTrackIDs)
+            if !isStillThere {
+                try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
+                updatedOfflineState = true
             }
 
             let knownCount = existingManifest.values.reduce(0) { $0 + $1.count }
             let remainingExisting = knownCount - staleTrackIDs.count
             let updatedTotal = remainingExisting + folderResult.tracks.count
-            linkedFoldersStore.updateScanStats(id: record.id, trackCount: updatedTotal, isAvailable: true)
+            linkedFoldersStore.updateScanStats(id: record.id, trackCount: updatedTotal, isAvailable: isStillThere)
             if let refreshed = linkedFoldersStore.record(id: record.id) {
                 try? await database.upsertSource(refreshed.asLibrarySource())
             }
         }
 
+        if !missingTrackIDs.isEmpty {
+            if report.wasStopped {
+                // The folders that were not looked at may have them.
+                if await markOffline(missingTrackIDs, in: database) { updatedOfflineState = true }
+            } else {
+                await removeMissingSongs(missingTrackIDs, otherPlaces: otherPlaces, database: database)
+                removedAnyTracks = true
+            }
+        }
+
         linkedFolders = linkedFoldersStore.allRecords()
+        if !downloadsFromICloud {
+            // Nobody asked for this scan. The files it leaves out are the same ones every time the app is opened, so
+            // it only speaks about new songs, and the last import stays on its page.
+            report = MobileImportReport()
+            if newlyImportedTracks.isEmpty {
+                if removedAnyTracks || updatedOfflineState {
+                    NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+                }
+                return
+            }
+        }
         if !newlyImportedTracks.isEmpty || report != MobileImportReport() || removedAnyTracks || updatedOfflineState {
             await finishBatch(
                 newlyImportedTracks,
@@ -737,6 +761,58 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 removedTracks: removedAnyTracks || updatedOfflineState
             )
         }
+    }
+
+    /// Where the same music was found while the song's own file was missing.
+    private struct SongPlace {
+        let path: String
+        let rootPath: String
+        let sourceID: UUID
+    }
+
+    private nonisolated static func canReadFolder(_ url: URL) -> Bool {
+        LinkedFoldersStore.withSecurityScopedAccess(to: url) { scopedURL in
+            var isDirectory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: scopedURL.path, isDirectory: &isDirectory)
+                && isDirectory.boolValue
+                && FileManager.default.isReadableFile(atPath: scopedURL.path)
+        }
+    }
+
+    /// Songs that can't be found now keep their hearts, ratings, plays and playlists. Returns whether anything changed.
+    private func markOffline(_ ids: [UUID], in database: LibraryDatabase) async -> Bool {
+        guard !ids.isEmpty, let found = try? await database.fetchTracks(ids: ids) else { return false }
+        var changed: [Track] = []
+        for var track in found where !track.isOffline {
+            track.isOffline = true
+            changed.append(track)
+        }
+        guard !changed.isEmpty else { return false }
+        try? await database.upsertTracks(changed)
+        return true
+    }
+
+    /// Every folder was read completely. A song that was moved from one linked folder to another stays the same song.
+    private func removeMissingSongs(
+        _ ids: [UUID], otherPlaces: [UUID: SongPlace], database: LibraryDatabase
+    ) async {
+        let movedIDs = ids.filter { otherPlaces[$0] != nil }
+        if !movedIDs.isEmpty, let found = try? await database.fetchTracks(ids: movedIDs) {
+            var moved: [Track] = []
+            for var track in found {
+                guard let place = otherPlaces[track.id] else { continue }
+                track.filePath = place.path
+                track.sourceID = place.sourceID
+                if place.path.hasPrefix(place.rootPath + "/") {
+                    track.relativePath = String(place.path.dropFirst(place.rootPath.count + 1))
+                }
+                track.isOffline = false
+                moved.append(track)
+            }
+            try? await database.upsertTracks(moved)
+        }
+        let goneIDs = ids.filter { otherPlaces[$0] == nil }
+        if !goneIDs.isEmpty { try? await database.deleteTracks(ids: goneIDs) }
     }
 
     /// Removes a linked folder bookmark and optionally removes its indexed tracks from the library database.
@@ -782,9 +858,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 importProgressText = nil
             }
             let root = musicDirectoryURL.appendingPathComponent("ListeningRoom-v1", isDirectory: true)
-            let cache = artworkCacheDirectoryURL
             let task = Task.detached(priority: .userInitiated) {
-                try await Self.stageFlight(flight, root: root, database: database, cache: cache) { [weak self] step, total in
+                try await Self.stageFlight(flight, root: root, database: database) { [weak self] step, total in
                     await self?.showProgress(String(localized: "Importing \(step) of \(total)"), step - 1, of: total)
                     await onStep(step, total)
                 }
@@ -803,7 +878,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     }
 
     private nonisolated static func stageFlight(_ requested: ListeningFlight?, root: URL,
-                                                database: LibraryDatabase, cache: URL,
+                                                database: LibraryDatabase,
                                                 onStep: @Sendable (Int, Int) async -> Void) async throws -> (FlightReceipt, [Track]) {
         let fm = FileManager.default
         let prior = try await database.fetchFlightReceipt(packID: flightPackID)
@@ -914,7 +989,6 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             mapMeasurements: measurements, sonicFeatures: features)
         let receipt = try await database.commitFlight(payload)
         committed = true
-        for artwork in art.values { writeArtworkToDiskCache(artwork, cacheDirectory: cache) }
         return (receipt, added)
     }
 
@@ -1250,6 +1324,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
     }
 
+    /// Files that will never be readable would otherwise ask to be tried again for ever.
+    func deleteFailedImports() async {
+        await runSerializedImport {
+            for file in stagedFiles(in: retryDirectory) { try? FileManager.default.removeItem(at: file) }
+            retryableFileCount = stagedFiles(in: retryDirectory).count
+        }
+    }
+
     // Enumerate only our private directories. A receipt is never authority to delete an arbitrary path.
     private func stagedFiles(in directory: URL) -> [URL] {
         let entries = (try? FileManager.default.contentsOfDirectory(
@@ -1363,8 +1445,20 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var totalKnownTrackCount: Int
         /// Songs already in the library whose file was edited, renamed or moved inside the folder.
         var refreshedTrackIDs: Set<UUID>
-        /// Part of the folder could not be read, so a song that was not seen may still be there.
+        /// Part of the folder was not read, so a song that was not seen may still be there under another name.
         var isIncomplete: Bool
+        var hasUnreadFolder: Bool
+        /// Files with the same music as a song in the library, by the song's ID.
+        var duplicatePaths: [UUID: String]
+        /// Files that could not be read this time.
+        var unreadableNames: Set<String>
+        var unreadableSizes: Set<Int64>
+
+        /// A renamed song is only recognised by reading its file. A name or a size that fits is reason enough to wait.
+        func mayBeUnreadable(_ known: TrackScanFingerprint) -> Bool {
+            unreadableSizes.contains(known.fileSize)
+                || unreadableNames.contains(URL(fileURLWithPath: known.filePath).lastPathComponent)
+        }
     }
 
     private func scanDirectory(
@@ -1397,6 +1491,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         // All of them, also when the user stops before the end: a file that was not read yet is still there.
         var discoveredPaths = scan.localPaths
         var refreshedTrackIDs = Set<UUID>()
+        var duplicatePaths: [UUID: String] = [:]
+        var unreadableNames = Set<String>()
+        var unreadableSizes = Set<Int64>()
         var failedDownloads = 0
 
         for (idx, candidate) in candidates.enumerated() {
@@ -1457,10 +1554,25 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 refreshedTrackIDs.insert(refreshedID)
                 continue
             }
+            switch outcome {
+            case .duplicate(let match) where match.cueTrackNumber == nil:
+                duplicatePaths[match.id] = standardizedPath
+            case .failed:
+                unreadableNames.insert(fileURL.lastPathComponent)
+                let size = LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
+                    try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
+                }
+                if let size, size > 0 { unreadableSizes.insert(Int64(size)) }
+            case .imported, .duplicate, .refused:
+                break
+            }
             applySingleOutcome(outcome, filename: fileURL.lastPathComponent, to: &report, newlyImported: &tracks)
             await saveOnTheWay(tracks, in: database)
         }
 
+        // A renamed song that is only in iCloud looks like a new one until it was downloaded.
+        let hasUnreadCloudFiles = evictedPaths.contains { existingManifest[$0] == nil && !removedPaths.contains($0) }
+        let foundNothing = scan.isEmpty && evictedPaths.isEmpty && !existingManifest.isEmpty
         return DirectoryScanResult(
             report: report,
             tracks: tracks,
@@ -1468,7 +1580,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             evictedPaths: evictedPaths,
             totalKnownTrackCount: scan.unchangedCount + refreshedTrackIDs.count + tracks.count,
             refreshedTrackIDs: refreshedTrackIDs,
-            isIncomplete: scan.isIncomplete || (scan.isEmpty && evictedPaths.isEmpty && !existingManifest.isEmpty)
+            isIncomplete: scan.isIncomplete || report.wasStopped || hasUnreadCloudFiles || foundNothing,
+            hasUnreadFolder: scan.isIncomplete,
+            duplicatePaths: duplicatePaths,
+            unreadableNames: unreadableNames,
+            unreadableSizes: unreadableSizes
         )
     }
 
@@ -1670,7 +1786,6 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
         // 4. Read metadata, copy into app music container if not linked in place, load sidecar lyrics & artwork
         let musicDir = self.musicDirectoryURL
-        let artCacheDir = self.artworkCacheDirectoryURL
         let copies = unsavedCopies
 
         let preparedResult: Result<(track: Track, artworkToCache: CachedArtwork?, note: URL?), Error> = await Task.detached(priority: .userInitiated) {
@@ -1756,7 +1871,6 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                             height: dims.height,
                             data: artData
                         )
-                        Self.writeArtworkToDiskCache(cachedArt!, cacheDirectory: artCacheDir)
                     }
 
                     return .success((track, cachedArt, note))
@@ -1951,7 +2065,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
         let isUbiquitous = values?.isUbiquitousItem == true
         let isPlaceholder = url.lastPathComponent.hasPrefix(".") && url.lastPathComponent.hasSuffix(".icloud")
-        guard isUbiquitous || isPlaceholder else {
+        // Dropbox and others also hand out files that only arrive when a coordinated read asks for them.
+        guard isUbiquitous || isPlaceholder || !FileManager.default.isReadableFile(atPath: url.path) else {
             return body(url)
         }
         if values?.ubiquitousItemDownloadingStatus != .current {
@@ -2090,6 +2205,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             if name.hasPrefix(".") || name.hasPrefix("._") {
                 continue
             }
+            // A file whose facts can't be read is there, but it can't be compared: the drive may be on its way out.
+            if vals == nil { isIncomplete = true }
             guard vals?.isRegularFile == true else {
                 continue
             }
@@ -2219,14 +2336,6 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
         return nil
-    }
-
-    private nonisolated static func writeArtworkToDiskCache(_ artwork: CachedArtwork, cacheDirectory: URL) {
-        let ext = artwork.mimeType.lowercased().contains("png") ? "png" : "jpg"
-        let dest = cacheDirectory.appendingPathComponent("\(artwork.hash).\(ext)")
-        guard !FileManager.default.fileExists(atPath: dest.path) else { return }
-        try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-        try? artwork.data.write(to: dest, options: .atomic)
     }
 
     private nonisolated static func stripInboxTimestampPrefix(from filename: String) -> String {

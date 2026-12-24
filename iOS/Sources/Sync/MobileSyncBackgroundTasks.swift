@@ -536,6 +536,8 @@ public final class MobileSyncBackgroundTasks {
             Task { @MainActor [weak self] in
                 self?.restoreIdleTimer()
                 self?.onExpiration?()
+                // iOS doesn't repeat a task that ran out of time, and may suspend the app right after the next line.
+                await self?.updateOvernightTopUpSchedule(enabled: true)
                 finishOnce(false)
             }
         }

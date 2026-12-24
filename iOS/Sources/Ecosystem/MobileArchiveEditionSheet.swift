@@ -80,7 +80,10 @@ struct MobileArchiveEditionSheet: View {
                         ForEach(ArchiveEditionOrdering.allCases, id: \.self) { Text(LocalizedStringKey($0.displayName)).tag($0) }
                     }
                     if !ready { ProgressView("Reading local artwork…") }
-                    if request.items.count < options.requiredAlbumCount {
+                    if albums.count < options.requiredAlbumCount {
+                        Text("An edition of this size needs \(options.requiredAlbumCount) albums. There are \(albums.count) here.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if request.items.count < options.requiredAlbumCount {
                         Text("Choose \(options.requiredAlbumCount - request.items.count) more albums to complete this edition.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }

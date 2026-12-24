@@ -120,12 +120,18 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
     @ObservationIgnored var shownTier: MobileLayoutTier?
     /// What is typed in Search, for the next time its page is built.
     @ObservationIgnored var searchText = ""
-    /// The album page on screen. Most pages open it with links that no navigation path records.
-    @ObservationIgnored var openAlbum: OpenAlbum?
+    /// The page on screen, when it can be opened again. Most links that lead to it are recorded by no navigation path.
+    @ObservationIgnored var openPage: OpenPage?
+    /// The full-screen player hides the pages, but they are still open.
+    @ObservationIgnored var isPlayerOpen = false
 
-    struct OpenAlbum: Equatable {
-        let id: String
+    struct OpenPage: Equatable {
+        let route: IPadPageRoute
         let page: UUID
+    }
+
+    func pageClosed(_ page: UUID) {
+        if openPage?.page == page && !isPlayerOpen { openPage = nil }
     }
 
     func sheetOpened(_ id: UUID, isStillOpen: @escaping @MainActor () -> Bool = { true }) {
@@ -142,6 +148,25 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
 
     @MainActor func forgetClosedSheets() {
         for (id, isStillOpen) in openSheets where !isStillOpen() { openSheets[id] = nil }
+    }
+
+    /// What was asked for from outside while a sheet was open. The last wish counts.
+    @ObservationIgnored private(set) var waitingRequest: MobileLibraryWindowRequest?
+
+    /// False while a sheet is open: then the request is kept for `requestAfterSheets`.
+    @MainActor func canOpen(_ request: MobileLibraryWindowRequest) -> Bool {
+        guard hasOpenSheet else { return true }
+        waitingRequest = request
+        return false
+    }
+
+    /// The kept request, as soon as no sheet is open any more.
+    @MainActor func requestAfterSheets() async -> MobileLibraryWindowRequest? {
+        while hasOpenSheet {
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        defer { waitingRequest = nil }
+        return waitingRequest
     }
 
     /// The narrow and the wide layout are two different sets of pages, and a sheet closes with the page it belongs to.
@@ -164,8 +189,99 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
     }
 }
 
-struct IPadAlbumRoute: Hashable {
-    let id: String
+/// A page inside the library that the window can open by itself.
+enum IPadPageRoute: Hashable {
+    case album(String)
+    case artist(String)
+    case genre(String)
+    case composer(String)
+    case folder(String)
+    case playlist(UUID)
+    case smartPlaylist(UUID)
+
+    /// The part of the library whose list leads to this page.
+    var category: MobileLibraryCategory {
+        switch self {
+        case .album: return .albums
+        case .artist: return .artists
+        case .genre: return .genres
+        case .composer: return .composers
+        case .folder: return .folders
+        case .playlist, .smartPlaylist: return .playlists
+        }
+    }
+
+    /// The sidebar opens playlists directly, so this page may be the first one already.
+    func isFirstPage(of destination: IPadSidebarDestination) -> Bool {
+        switch (self, destination) {
+        case (.playlist(let id), .playlist(let chosen)): return id == chosen
+        case (.smartPlaylist(let id), .smartPlaylist(let chosen)): return id == chosen
+        default: return false
+        }
+    }
+}
+
+struct IPadPageRouteView: View {
+    let route: IPadPageRoute
+    let store: MobileLibraryStore
+
+    var body: some View {
+        switch route {
+        case .album(let id):
+            AlbumDetailView(albumID: id, store: store)
+        case .artist(let key):
+            ArtistDetailView(artistKey: key, store: store)
+        case .genre(let key):
+            if let group = store.genre(byNormalizedKey: key) {
+                MobileCategoryDetailView(group: group, store: store, allowPinGenreToHome: true)
+            } else {
+                ContentUnavailableView(
+                    "Genre Not Found",
+                    systemImage: "guitars",
+                    description: Text("No songs in your library match this entry anymore.")
+                )
+            }
+        case .composer(let key):
+            if let group = store.composer(byNormalizedKey: key) {
+                MobileCategoryDetailView(group: group, store: store)
+            } else {
+                ContentUnavailableView(
+                    "Composer Not Found",
+                    systemImage: "music.quarternote.3",
+                    description: Text("No songs in your library match this entry anymore.")
+                )
+            }
+        case .folder(let path):
+            if let node = store.folder(byPath: path) {
+                FolderNodeDetailView(node: node, store: store)
+            } else {
+                ContentUnavailableView(
+                    "Folder Not Found",
+                    systemImage: "folder",
+                    description: Text("This folder no longer contains any songs in your library.")
+                )
+            }
+        case .playlist(let id):
+            ManualPlaylistDetailView(playlistID: id, store: store)
+        case .smartPlaylist(let id):
+            SmartPlaylistDetailView(playlistID: id, store: store)
+        }
+    }
+}
+
+extension NavigationPath {
+    /// The path with this page on top. Nothing changes when it is there already.
+    func showing(_ route: IPadPageRoute) -> NavigationPath {
+        var path = self
+        if !path.isEmpty {
+            path.removeLast()
+            path.append(route)
+            if path == self { return self }
+        }
+        path = self
+        path.append(route)
+        return path
+    }
 }
 
 /// Tells the window that a sheet is open, for as long as the sheet is on screen.
@@ -264,20 +380,18 @@ struct KeepsTypedSearch: ViewModifier {
     }
 }
 
-/// Lets the window find the open album again when its width class changes.
-struct KeepsOpenAlbum: ViewModifier {
-    let albumID: String
+/// Lets the window find the open page again when its width class changes.
+struct KeepsOpenPage: ViewModifier {
+    let route: IPadPageRoute
     @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
     @State private var page = UUID()
 
     func body(content: Content) -> some View {
         content
-            .onAppear { workspace?.openAlbum = IPadWorkspacePresentation.OpenAlbum(id: albumID, page: page) }
+            .onAppear { workspace?.openPage = IPadWorkspacePresentation.OpenPage(route: route, page: page) }
             .onDisappear {
                 // The page goes in the same moment as the old layout, and the new one still has to read this.
-                Task { @MainActor in
-                    if workspace?.openAlbum?.page == page { workspace?.openAlbum = nil }
-                }
+                Task { @MainActor in workspace?.pageClosed(page) }
             }
     }
 }
@@ -344,6 +458,7 @@ public struct IPadWorkspaceView<
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
+    @Environment(\.windowImporter) private var importer
 
     public init(
         selection: Binding<IPadSidebarDestination>,
@@ -409,6 +524,7 @@ public struct IPadWorkspaceView<
             VStack(spacing: 0) {
                 workspaceToolbar(metrics)
                 Divider()
+                if let importer, !showsImportItself { WindowImportBar(importer: importer) }
                 columns(metrics)
 
                 if nowPlayingState.isMiniPlayerVisible {
@@ -484,6 +600,14 @@ public struct IPadWorkspaceView<
         }
     }
 
+    /// Home, Add Music, Settings and "Add your music" have their own progress.
+    private var showsImportItself: Bool {
+        switch selection {
+        case .home, .importMusic, .settings: return true
+        default: return isLibraryEmpty
+        }
+    }
+
     // MARK: - Sidebar
 
     private var sidebarList: some View {
@@ -533,6 +657,7 @@ public struct IPadWorkspaceView<
                             }
                         }
                         .mobilePointerHover(.highlight)
+                        .modifier(SidebarPlaylistMenu(isEmpty: playlist.trackIDs.isEmpty) { $0.tracks(for: playlist) })
                         .mobilePlaylistTrackDropTarget(
                             playlistID: playlist.id,
                             playlistName: playlist.name,
@@ -549,6 +674,7 @@ public struct IPadWorkspaceView<
                                 .lineLimit(1)
                         }
                         .mobilePointerHover(.highlight)
+                        .modifier(SidebarPlaylistMenu { $0.tracks(for: smart) })
                         .accessibilityLabel("\(smart.name) smart playlist")
                     }
                 }
@@ -745,8 +871,8 @@ public struct IPadWorkspaceView<
                             .navigationDestination(for: MobileDeepLinkDestination.self) { destination in
                                 deepLinkDestinationContent(destination)
                             }
-                            .navigationDestination(for: IPadAlbumRoute.self) { route in
-                                if let library { AlbumDetailView(albumID: route.id, store: library) }
+                            .navigationDestination(for: IPadPageRoute.self) { route in
+                                if let library { IPadPageRouteView(route: route, store: library) }
                             }
                     }
                     // Most pages open with links that the path does not record, so clearing the path
@@ -986,6 +1112,51 @@ public struct IPadWorkspaceView<
         }
         .padding(.horizontal, 10)
         .background(palette.canvasBackground) // the page starts right below, so a bar material would show as a band
+    }
+}
+
+private struct WindowImporterKey: EnvironmentKey {
+    static let defaultValue: MobileImportManager? = nil
+}
+
+extension EnvironmentValues {
+    /// Imports that a page of the iPad window started, for example by a drop of files.
+    var windowImporter: MobileImportManager? {
+        get { self[WindowImporterKey.self] }
+        set { self[WindowImporterKey.self] = newValue }
+    }
+}
+
+/// Says how far a longer import is, and stops it, while another page is open.
+private struct WindowImportBar: View {
+    @ObservedObject var importer: MobileImportManager
+
+    var body: some View {
+        if importer.isLongImport {
+            ImportProgressRow(
+                text: importer.importProgressText ?? String(localized: "Importing audio"),
+                fraction: importer.importFraction,
+                onStop: importer.canStopImport ? { importer.stopImport() } : nil
+            )
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            Divider()
+        }
+    }
+}
+
+/// A right-click or long press on a playlist in the sidebar offers the same as on the Playlists page.
+private struct SidebarPlaylistMenu: ViewModifier {
+    var isEmpty = false
+    let songs: @MainActor (MobileLibraryStore) -> [Track]
+    @Environment(\.nowPlayingLibrary) private var library
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            if let library {
+                SongGroupMenuContent(store: library, isEmpty: isEmpty) { songs(library) }
+            }
+        }
     }
 }
 
@@ -1464,7 +1635,7 @@ struct IPadListeningInspector: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .mobileDraggableTrack(track)
+                            .mobileDraggableTrack(track, fromQueue: true)
                             .contextMenu { // a mouse cannot swipe a row
                                 Button("Play", systemImage: "play") {
                                     guard state.queue.indices.contains(index) else { return }
@@ -1497,7 +1668,7 @@ struct IPadListeningInspector: View {
                 if state.queue.count > 1 {
                     Label("Drag all \(state.queue.count) songs", systemImage: "rectangle.stack.fill")
                         .font(.footnote).frame(maxWidth: .infinity, minHeight: 44)
-                        .mobileDraggableTracks(state.queue)
+                        .mobileDraggableTracks(state.queue, fromQueue: true)
                         .accessibilityHint("Drag to a playlist to add the queue.")
                 }
             }

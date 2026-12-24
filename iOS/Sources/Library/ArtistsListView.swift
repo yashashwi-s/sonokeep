@@ -223,6 +223,7 @@ public struct ArtistsListView: View {
             }
         }
         .navigationTitle("Artists")
+        .opensSongPages(store: store)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
@@ -326,6 +327,7 @@ public struct ArtistDetailView: View {
         }
         .opensSongPages(store: store, from: .artist(artistKey))
         .iPadNowPlayingToolbarItem()
+        .modifier(KeepsOpenPage(route: .artist(artistKey)))
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },
             set: { if !$0 { tracksToEditTags = nil } }

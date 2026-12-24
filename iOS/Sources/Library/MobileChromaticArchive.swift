@@ -337,7 +337,9 @@ struct MobileChromaticArchive: View {
                                           progress: { progress.show($0, of: $1) }) { next, scanning in
                 guard !Task.isCancelled else { return }
                 busy = scanning
-                if browsing { update = next } else { wall = next }
+                // Before the first result there is nothing on the wall that a new order could disturb.
+                let isBlank = wall.sleeves.isEmpty && wall.pending.isEmpty && wall.missing.isEmpty
+                if browsing && !isBlank { update = next } else { wall = next }
             }
         }
         .onChange(of: focused) { _, id in

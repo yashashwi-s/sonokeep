@@ -701,6 +701,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             userDefaults.set(hideTrackTitleOnLockScreen, forKey: key)
             UserDefaults(suiteName: MobileAppGroup.identifier)?.set(hideTrackTitleOnLockScreen, forKey: key)
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+            // The Lock Screen gave the cover away while it was hidden.
+            if oldValue, !hideTrackTitleOnLockScreen, let currentTrack { loadArtworkAndLyricsAsync(for: currentTrack) }
         }
     }
 
@@ -862,6 +864,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var assetLoadTask: Task<Void, Never>?
     private var lyricsLoadTask: Task<Void, Never>?
     private var loadedArtworkHash: String?
+    /// The cover that the colours of the player and the picture of the widgets belong to.
+    private var colouredArtworkHash: String?
     private var lastLoadedLyricsTrackID: UUID?
     private var persistSavedQueueTask: Task<Void, Never>?
     private var savedQueueSwitchGeneration: Int = 0
@@ -1317,7 +1321,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         isMiniPlayerDismissed = false
         if playbackStatus == .stopped || engine.status == .stopped {
             if queue.indices.contains(currentQueueIndex) {
+                // The place shown on the page counts: a song whose file was missing for a while keeps it.
+                let place = currentTime
                 Task { @MainActor in
+                    await startPlayingCurrentQueueIndex(startAtSeconds: place, startPaused: false)
+                }
+            }
+            return
+        }
+        if engine.hasPlayedToEnd {
+            // The sleep timer stopped the music between two songs. Nothing is left of the one that was heard.
+            Task { @MainActor in
+                if nextTrackCandidate() != nil {
+                    await handleStreamCompleted()
+                } else {
                     await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
                 }
             }
@@ -1572,6 +1589,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if queue.isEmpty {
             queue = tracks
             currentQueueIndex = 0
+            showWaitingSong()
             persistImplicitSession()
             return
         }
@@ -1599,10 +1617,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         queue.append(contentsOf: tracks)
         if queue.count == tracks.count {
             currentQueueIndex = 0
+            showWaitingSong()
         } else if wasAtLastTrack {
             refreshPreloadedNextTrack()
         }
         persistActiveSavedQueueSnapshotAsync()
+    }
+
+    /// The first song of an empty queue waits in the player. Without it nothing would show that there is a queue now.
+    private func showWaitingSong() {
+        guard currentTrack == nil, !hasPrivateAudition, let first = queue.first else { return }
+        isMiniPlayerDismissed = false
+        currentTrack = first
+        isCurrentTrackLoved = first.isLoved
+        currentTime = 0.0
+        duration = first.effectiveDurationSeconds
+        playbackStatus = .stopped
+        loadArtworkAndLyricsAsync(for: first)
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
     }
 
     public func moveQueueItem(from source: IndexSet, to destination: Int) {
@@ -4044,8 +4076,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard queue.indices.contains(currentQueueIndex) else { return }
         /// When music is moving on by itself, a missing, damaged or unsupported song is skipped so the music goes on.
         func skippedToNextSong() async -> Bool {
-            guard autoSkipMissingCount > 0, currentQueueIndex + 1 < queue.count else { return false }
-            currentQueueIndex += 1
+            guard autoSkipMissingCount > 0 else { return false }
+            if currentQueueIndex + 1 < queue.count {
+                currentQueueIndex += 1
+            } else if repeatMode == .all, sleepTimerMode != .endOfQueue {
+                currentQueueIndex = 0
+            } else {
+                return false
+            }
             await startPlayingCurrentQueueIndex(
                 startAtSeconds: 0.0,
                 startPaused: startPaused,
@@ -4130,6 +4168,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         loadArtworkAndLyricsAsync(for: track)
         isPlaying = !startPaused
+        // The song before may have been the last one of a sleep timer. This one ends as the timer wants it now.
+        applyStopAtEnd(next: rawNext)
 
         do {
             try await engine.play(
@@ -4209,14 +4249,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let crossesSideBreak = next.map {
             albumSessionController.upcomingSideBreakLabel(fromTrackID: currentTrack.id, toTrackID: $0.id) != nil
         } ?? false
+        applyStopAtEnd(next: next)
+        engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: currentTrack, next: next)
+        engine.preloadNextTrack(crossesSideBreak ? nil : next)
+    }
+
+    /// Whether the song fades out and the music stops with it, or the next one follows.
+    private func applyStopAtEnd(next: Track?) {
         let shouldStopAtEnd = stopAfterCurrentTrack
             || (sleepTimerMode == .endOfSong)
             || (sleepTimerRemainingSongs == 1)
             || ((sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && next == nil)
         let fadeDuration = stopAfterCurrentTrack ? 0.25 : sleepTimerFadeOutSeconds
         engine.setStopAtEndOfCurrentTrack(shouldStopAtEnd, fadeOutSeconds: fadeDuration)
-        engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: currentTrack, next: next)
-        engine.preloadNextTrack(crossesSideBreak ? nil : next)
     }
 
     private func isSequentialAlbumContext(current: Track, next: Track?) -> Bool {
@@ -4407,13 +4452,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         to newTrack: Track,
         formatSnapshot: MobileEngineFormatSnapshot
     ) async {
-        if sleepTimerEndOfSong
+        // The next song is decoded two to three seconds ahead. Whoever asks in this time to stop after the song
+        // gets the next one all the same, so it is shown and waits at its beginning.
+        let endsSleepTimer = sleepTimerEndOfSong
             || sleepTimerMode == .endOfSong
             || sleepTimerRemainingSongs == 1
-            || ((sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && nextTrackCandidate() == nil) {
-            completeSleepTimerStop()
-            return
-        }
+            || ((sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && nextTrackCandidate() == nil)
+        let stopsHere = endsSleepTimer || stopAfterCurrentTrack
         let generation = playbackGeneration
         let finishedTrack = currentTrack
         if let finished = finishedTrack {
@@ -4434,7 +4479,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 currentQueueIndex = 0
             } else if currentQueueIndex + 1 < queue.count,
                       let forwardIdx = queue[(currentQueueIndex + 1)...].firstIndex(where: { $0.id == newTrack.id }) {
-                currentQueueIndex = forwardIdx
+                // It was decoded before other songs were put in front of it. They follow now and are not left out.
+                currentQueueIndex += 1
+                originalPositions?.move(fromOffsets: IndexSet(integer: forwardIdx), toOffset: currentQueueIndex)
+                queue.move(fromOffsets: IndexSet(integer: forwardIdx), toOffset: currentQueueIndex)
             } else if let idx = queue.firstIndex(where: { $0.id == newTrack.id }) {
                 currentQueueIndex = idx
             }
@@ -4443,7 +4491,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         currentTrack = newTrack
         isMiniPlayerDismissed = false
         isCurrentTrackLoved = newTrack.isLoved
-        currentTime = 0.0
+        // After a crossfade the song has been heard for some seconds, and the Lock Screen counts on from here.
+        let heard = engine.currentTrack?.id == newTrack.id ? engine.currentPlaybackTimeSeconds : 0.0
+        currentTime = heard.isFinite ? max(0.0, min(heard, max(0.0, newTrack.effectiveDurationSeconds))) : 0.0
         duration = newTrack.effectiveDurationSeconds
         clearABLoop()
         restoreLyricsOffset(for: newTrack)
@@ -4470,19 +4520,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             await self?.refreshBookmarksForCurrentTrack()
             await self?.refreshPracticeLoopsForCurrentTrack()
         }
-        if let remainingSongs = sleepTimerRemainingSongs {
+        if stopsHere {
+            engine.pause()
+            engine.seek(to: 0.0)
+            currentTime = 0.0
+            stopAfterCurrentTrack = false
+            if endsSleepTimer { completeSleepTimerStop() }
+        } else if let remainingSongs = sleepTimerRemainingSongs {
             let nextCount = remainingSongs - 1
-            if nextCount <= 0 {
-                completeSleepTimerStop()
-                return
-            } else {
-                sleepTimerRemainingSongs = nextCount
-                if nextCount == 1 {
-                    sleepTimerEndOfSong = true
-                    sleepTimerMode = .endOfSong
-                }
-                syncSleepTimerLiveSnapshot()
+            sleepTimerRemainingSongs = nextCount
+            if nextCount == 1 {
+                sleepTimerEndOfSong = true
+                sleepTimerMode = .endOfSong
             }
+            syncSleepTimerLiveSnapshot()
         }
         refreshPreloadedNextTrack()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
@@ -4581,7 +4632,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
             if currentQueueIndex + 1 < queue.count {
                 currentQueueIndex += 1
-                await advanceAndArmFinalSongIfNeeded(max(0, queue.count - currentQueueIndex - 1))
+                let others = repeatMode == .all ? queue.count - 1 : queue.count - currentQueueIndex - 1
+                await advanceAndArmFinalSongIfNeeded(max(0, others))
                 return
             } else if repeatMode == .all && next.id == queue.first?.id {
                 currentQueueIndex = 0
@@ -4618,8 +4670,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSongs = nil
         sleepTimerMode = .off
         sleepFadeTriggered = false
-        engine.cancelSleepFadeOut()
+        // The fade goes on under the pause. Calling it off first would bring the full loudness back for the last moment.
         engine.pause()
+        engine.setStopAtEndOfCurrentTrack(stopAfterCurrentTrack, fadeOutSeconds: 0.25)
         liveRadio?.stop()
         if albumSessionController.isSessionActive {
             albumSessionController.handlePaused()
@@ -5210,13 +5263,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         let sameArtworkHash = (track.artworkHash != nil && track.artworkHash == loadedArtworkHash && currentArtworkImage != nil)
         if !sameArtworkHash {
-            artworkSeed = nil
             // A cover that a list or the mini player already drew stands in until the full-size one is ready.
             currentArtworkImage = [600, 300, 160, 96].lazy.compactMap {
                 MobileArtworkCache.shared.cachedImage(forHash: track.artworkHash, trackFilePath: track.filePath, maxPixelSize: $0)
             }.first
-            currentArtworkTintColor = nil
-            currentWidgetArtworkPath = nil
+            // Coming back to the app only brings back the picture. Its colours are still right and must not flicker.
+            if track.artworkHash == nil || track.artworkHash != colouredArtworkHash {
+                artworkSeed = nil
+                currentArtworkTintColor = nil
+                currentWidgetArtworkPath = nil
+                colouredArtworkHash = nil
+            }
             loadedArtworkHash = nil
         }
         engine.telemetryTap.requestFlush()
@@ -5310,6 +5367,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 self.currentArtworkTintColor = processedArt.tint
                 self.currentWidgetArtworkPath = processedArt.widgetPath
                 self.loadedArtworkHash = artworkHash
+                self.colouredArtworkHash = artworkHash
                 self.updateSystemNowPlaying(
                     includeArtwork: true,
                     artworkData: processedArt.downscaledData,
@@ -5385,6 +5443,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private func wireRemoteCommands() {
         nowPlayingController.onPlay = { [weak self] in
             guard let self, self.liveRadio?.answer(.play) != true else { return }
+            guard self.currentTrack != nil else { return self.playWhatWasThere() }
             self.resumePlayback()
         }
         nowPlayingController.onPause = { [weak self] in
@@ -5393,6 +5452,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         nowPlayingController.onTogglePlayPause = { [weak self] in
             guard let self, self.liveRadio?.answer(.toggle) != true else { return }
+            guard self.currentTrack != nil else { return self.playWhatWasThere() }
             self.togglePlayPause()
         }
         nowPlayingController.onStop = { [weak self] in
@@ -5449,6 +5509,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         nowPlayingController.activate()
     }
 
+    /// Headphone buttons can start the app without showing it. The press then comes before the last queue is back.
+    private func playWhatWasThere() {
+        Task { @MainActor in
+            await restoreLastSessionIfNeeded()
+            if !isPlaying { togglePlayPause() }
+        }
+    }
+
     /// Called by the radio when it starts, stops or announces another song.
     func liveRadioDidChange() {
         if liveRadio?.isOn == true {
@@ -5490,9 +5558,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 title: song?.title ?? "", artist: song?.artist ?? "", isPlaying: radio.isOn
             )
         } else if enableSystemIntegration {
+            // While the next song opens, the button shows what the listener asked for and doesn't jump to Play and back.
+            let shownStatus = playbackStatus == .loading && isPlaying ? PlaybackStatus.playing : playbackStatus
             nowPlayingController.updateNowPlaying(
                 track: hideTrackTitleOnLockScreen && currentTrack != nil ? privateNowPlayingTrack : currentTrack,
-                status: playbackStatus,
+                status: shownStatus,
                 elapsedSeconds: currentTime,
                 durationSeconds: duration,
                 artworkData: includeArtwork && !hideTrackTitleOnLockScreen ? artworkData : nil,

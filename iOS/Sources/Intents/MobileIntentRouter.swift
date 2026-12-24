@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import ImageIO
 import SonoKeepCore
+import SonoKeepIntegrations
 import UIKit
 
 /// Deep-link navigation targets routed from Widgets, Control Center, or external triggers.
@@ -449,6 +450,17 @@ public final class MobileIntentRouter: ObservableObject {
         lastCommandError = nil
         guard let controller = playbackController else { return nil }
         let concrete = controller as? MobilePlaybackController
+        // A station that is on or paused is what the listener means, not the song before it.
+        if let radio = concrete?.liveRadio {
+            let wasOn = radio.isOn
+            if radio.answer(.toggle) {
+                guard wasOn || radio.isOn else {
+                    lastCommandError = radio.lastError
+                    return nil
+                }
+                return radio.isOn
+            }
+        }
         await concrete?.restoreLastSessionIfNeeded()
         guard controller.currentTrack != nil || !controller.queue.isEmpty else { return nil }
         let shouldPlay = !controller.isPlaying
@@ -688,13 +700,33 @@ public final class MobileIntentRouter: ObservableObject {
         }
     }
 
+    /// The station that can be heard now. "The current song" is then not the song paused before it.
+    var stationOnAir: InternetRadioStation? {
+        guard let radio = (playbackController as? MobilePlaybackController)?.liveRadio, radio.isOn else { return nil }
+        return radio.player.systemStation
+    }
+
+    var isRadioOnAir: Bool { stationOnAir != nil }
+
+    private func stationSummary(_ station: InternetRadioStation, from controller: MobilePlaybackController) -> String {
+        if controller.hideTrackTitleOnLockScreen {
+            let listening = String(localized: "Private Listening")
+            return "SonoKeep · \(listening)"
+        }
+        var parts: [String] = [station.name]
+        if let song = controller.liveRadio?.player.announcedSong {
+            if !song.artist.isEmpty { parts.append(song.artist) }
+            parts.append(song.title)
+        }
+        return parts.joined(separator: " · ")
+    }
+
     /// Returns a concise formatted metadata summary of the currently playing song for Shortcuts / Action Button.
     /// Respects Lock Screen Privacy Mode (`hideTrackTitleOnLockScreen`) so titles/artists are never leaked.
     public func currentTrackInfoSummary() -> String? {
-        guard let concrete = playbackController as? MobilePlaybackController,
-              let track = concrete.currentTrack else {
-            return nil
-        }
+        guard let concrete = playbackController as? MobilePlaybackController else { return nil }
+        if let station = stationOnAir { return stationSummary(station, from: concrete) }
+        guard let track = concrete.currentTrack else { return nil }
         let elapsed = MobileLibraryFormatting.trackDuration(concrete.currentTime)
         let total = MobileLibraryFormatting.trackDuration(concrete.duration > 0 ? concrete.duration : track.effectiveDurationSeconds)
         if concrete.hideTrackTitleOnLockScreen {

@@ -45,7 +45,8 @@ public struct MobileRemoteControlView: View {
                 macSearchSection
                 if !client.snapshot.queue.isEmpty {
                     Section("Mac Up Next (\(client.snapshot.queue.count))") {
-                        ForEach(client.snapshot.queue) { item in
+                        // The same song can be in the queue twice.
+                        ForEach(Array(client.snapshot.queue.enumerated()), id: \.offset) { _, item in
                             Button {
                                 Task { await client.send(.init(action: .playTrack, trackID: item.id)) }
                             } label: {
@@ -236,6 +237,13 @@ public struct MobileRemoteControlView: View {
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel(showsToken ? "Hide pairing token" : "Show pairing token")
+                }
+
+                // A Mac picked in the list fills in its address. Without a token nothing else happens yet.
+                if !client.hostAddress.isEmpty, client.pairingToken.isEmpty {
+                    Text("Enter the pairing token shown on your Mac.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
 
                 Button("Connect to Mac") { client.connectAndStartPolling() }

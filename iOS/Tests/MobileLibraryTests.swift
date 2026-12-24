@@ -626,6 +626,19 @@ final class MobileLibraryTests: XCTestCase {
 
     // MARK: - 6. Supporter Store & Zero Functional Feature Gating
 
+    /// "Purchase is pending approval." stayed on the page after the purchase had been approved.
+    @MainActor
+    func testAnApprovedPurchaseClearsTheMessageFromBefore() async {
+        let manager = SupporterStoreManager(
+            userDefaults: makeIsolatedDefaults(), initialEntitlement: .free, startStoreKitListeners: false
+        )
+        var prefs = CosmeticPreferences()
+        _ = await manager.applyAppIcon(.braunDial, updating: &prefs)
+        XCTAssertNotNil(manager.statusMessage)
+        manager.setEntitlementForTesting(SupporterEntitlement(isSupporter: true))
+        XCTAssertNil(manager.statusMessage)
+    }
+
     @MainActor
     func testSupporterUnlocksCosmeticsOnlyAndAllFiveMacAccentsStayFree() {
         let manager = SupporterStoreManager(
