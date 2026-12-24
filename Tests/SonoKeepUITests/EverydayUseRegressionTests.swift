@@ -364,6 +364,62 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertTrue(state.preferences.sidebarConfig.hiddenSections.contains(.tools))
     }
 
+    func testNotesLoopsRecordsPresetsAndStationsComeBackWithUndo() async throws {
+        let (state, songs) = try await makeState(songs: 2)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        state.currentTrack = songs[0]
+
+        let added = await state.addTrackMarginalia(trackID: songs[0].id, timestampSeconds: 12, note: "Listen to the bass")
+        let note = try XCTUnwrap(added)
+        await state.deleteTrackMarginalia(id: note.id, trackID: songs[0].id)
+        XCTAssertTrue(state.trackMarginalia.isEmpty)
+        undo.undo()
+        let noteIsBack = await eventually { state.trackMarginalia.map(\.note) == ["Listen to the bass"] }
+        XCTAssertTrue(noteIsBack)
+        undo.redo()
+        let noteIsGone = await eventually { state.trackMarginalia.isEmpty }
+        XCTAssertTrue(noteIsGone)
+
+        let edition = PhysicalEdition(albumKey: "band|night", artist: "Band", title: "Night", format: .reel, formatDescription: "LP")
+        await state.savePhysicalEdition(edition, linkedTrackIDs: [songs[1].id])
+        await state.deletePhysicalEdition(id: edition.id)
+        XCTAssertTrue(state.physicalEditions.isEmpty)
+        undo.undo()
+        let recordIsBack = await eventually { state.physicalEditions.map(\.id) == [edition.id] && state.physicalEditionLinksByEditionID[edition.id]?.map(\.trackID) == [songs[1].id] }
+        XCTAssertTrue(recordIsBack)
+
+        let loop = TrackPracticeLoop(trackID: songs[0].id, trackPath: songs[0].filePath, name: "Solo", startSeconds: 1, endSeconds: 5)
+        try await state.database.upsertPracticeLoop(loop)
+        await state.deletePracticeLoop(id: loop.id)
+        XCTAssertTrue(state.currentTrackPracticeLoops.isEmpty)
+        undo.undo()
+        let loopIsBack = await eventually { state.currentTrackPracticeLoops.map(\.name) == ["Solo"] }
+        XCTAssertTrue(loopIsBack)
+
+        var preset = try XCTUnwrap(state.eqPresets.first)
+        preset.id = "own-preset"
+        preset.name = "Living Room"
+        preset.isBuiltIn = false
+        state.eqPresets.append(preset)
+        state.preferences.selectedEQPresetID = preset.id
+        state.deleteEQPreset(id: preset.id)
+        XCTAssertFalse(state.eqPresets.contains { $0.id == preset.id })
+        undo.undo()
+        XCTAssertEqual(state.eqPresets.last, preset)
+        XCTAssertEqual(state.preferences.selectedEQPresetID, preset.id)
+        undo.redo()
+        XCTAssertFalse(state.eqPresets.contains { $0.id == preset.id })
+
+        let name = "SonoKeepStationTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let station = try XCTUnwrap(InternetRadioStation.curatedDefaults.first)
+        XCTAssertEqual(InternetRadioTunerView.putBack(station, at: 3, in: defaults).map(\.id), [station.id])
+        XCTAssertEqual(InternetRadioTunerView.putBack(station, at: 0, in: defaults).map(\.id), [station.id], "Only once")
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")

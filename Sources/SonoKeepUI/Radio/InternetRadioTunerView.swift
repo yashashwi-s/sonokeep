@@ -187,8 +187,7 @@ public struct InternetRadioTunerView: View {
                                 if player.activeStation?.id == station.id {
                                     appState.stopInternetRadio()
                                 }
-                                stations.removeAll { $0.id == station.id }
-                                persistStations()
+                                delete(station)
                             }
                         }
                     }
@@ -442,15 +441,35 @@ public struct InternetRadioTunerView: View {
     private static let stationsKey = "audio.sonokeep.internetRadioStations.v1"
     private static let bookmarksKey = "audio.sonokeep.internetRadioBookmarks.v1"
 
+    private static func storedStations(in defaults: UserDefaults) -> [InternetRadioStation]? {
+        guard let data = defaults.data(forKey: stationsKey),
+              let decoded = try? JSONDecoder().decode([InternetRadioStation].self, from: data),
+              !decoded.isEmpty else { return nil }
+        return InternetRadioStation.replacingUnplayableBuiltIns(in: decoded)
+    }
+
+    /// Works on what is stored, because the page may be closed or changed by the time of an undo.
+    static func putBack(_ station: InternetRadioStation, at place: Int, in defaults: UserDefaults = .standard) -> [InternetRadioStation] {
+        var list = storedStations(in: defaults) ?? []
+        if !list.contains(where: { $0.id == station.id }) { list.insert(station, at: min(place, list.count)) }
+        if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: stationsKey) }
+        return list
+    }
+
     private func loadPersistedState() {
-        if let data = UserDefaults.standard.data(forKey: Self.stationsKey),
-           let decoded = try? JSONDecoder().decode([InternetRadioStation].self, from: data),
-           !decoded.isEmpty {
-            stations = InternetRadioStation.replacingUnplayableBuiltIns(in: decoded)
-        }
+        if let stored = Self.storedStations(in: .standard) { stations = stored }
         if let data = UserDefaults.standard.data(forKey: Self.bookmarksKey),
            let decoded = try? JSONDecoder().decode([RadioDiscoveryBookmark].self, from: data) {
             bookmarks = decoded
+        }
+    }
+
+    private func delete(_ station: InternetRadioStation) {
+        guard let place = stations.firstIndex(where: { $0.id == station.id }) else { return }
+        stations.remove(at: place)
+        persistStations()
+        appState.registerCustomisationUndo(actionName: String(localized: "Delete Station")) { _ in
+            stations = Self.putBack(station, at: place)
         }
     }
 

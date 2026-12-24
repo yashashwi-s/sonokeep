@@ -6723,6 +6723,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return loop
     }
 
+    private func reloadPracticeLoopsOfCurrentTrack() async {
+        guard let track = currentTrack,
+              let loops = try? await database.fetchPracticeLoops(
+                  forTrackID: track.id, trackPath: track.filePath, cueSheetPath: track.cueSheetPath, cueTrackNumber: track.cueTrackNumber
+              ), currentTrack?.id == track.id else { return }
+        currentTrackPracticeLoops = loops
+    }
+
     /// Sets both loop endpoints atomically and seeks playback to point A.
     public func applyPracticeLoop(_ loop: TrackPracticeLoop) {
         if let primary = primaryState {
@@ -6833,19 +6841,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    public func deletePracticeLoop(id: UUID) async {
+    public func deletePracticeLoop(id: UUID, registerUndo: Bool = true) async {
         if let primary = primaryState {
-            await primary.deletePracticeLoop(id: id)
+            await primary.deletePracticeLoop(id: id, registerUndo: registerUndo)
             return
         }
         guard !isSwitchingLibrary else { return }
         let targetDB = database
         let expectedGen = activeLibraryGeneration
         let expectedDBID = ObjectIdentifier(targetDB)
-        var capturedTrackID = currentTrackPracticeLoops.first(where: { $0.id == id })?.trackID
-        if capturedTrackID == nil {
-            capturedTrackID = (try? await targetDB.fetchAllPracticeLoops())?.first(where: { $0.id == id })?.trackID
+        var removed = currentTrackPracticeLoops.first(where: { $0.id == id })
+        if removed == nil {
+            removed = (try? await targetDB.fetchAllPracticeLoops())?.first(where: { $0.id == id })
         }
+        let capturedTrackID = removed?.trackID
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               activeLibraryGeneration == expectedGen,
@@ -6865,6 +6874,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             deletedAt: Date(),
             trackID: capturedTrackID
         ))
+        if registerUndo, let removed {
+            registerLibraryUndo(String(localized: "Delete Loop")) { state in
+                try? await state.database.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.practiceLoop, entityID: id.uuidString)
+                try? await state.database.upsertPracticeLoop(removed)
+                await state.reloadPracticeLoopsOfCurrentTrack()
+            } redo: { state in
+                await state.deletePracticeLoop(id: id, registerUndo: false)
+            }
+        }
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               activeLibraryGeneration == expectedGen,
@@ -8761,6 +8779,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         guard let target = eqPresets.first(where: { $0.id == id }), !target.isBuiltIn else { return }
+        let place = eqPresets.firstIndex(of: target) ?? eqPresets.count
+        let selected = preferences.selectedEQPresetID, routing = preferences.autoEQRouting
+        registerCustomisationUndo(actionName: String(localized: "Delete Preset")) { state in
+            guard !state.eqPresets.contains(where: { $0.id == id }) else { return }
+            state.registerCustomisationUndo(actionName: String(localized: "Delete Preset")) { $0.deleteEQPreset(id: id) }
+            state.eqPresets.insert(target, at: min(place, state.eqPresets.count))
+            state.preferences.selectedEQPresetID = selected
+            state.preferences.autoEQRouting = routing
+            state.persistCustomAudioProfiles()
+            state.recomputeAutoEQRouting()
+            state.savePreferences()
+        }
         eqPresets.removeAll { $0.id == id }
         // Only what pointed at the deleted preset falls back to Flat. A preset used by one device rule
         // must not reset the manual choice. `recomputeAutoEQRouting` below picks the new active preset.
