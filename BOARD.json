@@ -68,7 +68,7 @@
    "title": "DSD music lost some of its highest treble",
    "type": "bug",
    "status": "testing",
-   "note": "When DSD is played as normal sound, the highest tones came out up to 1.6 dB too quiet, 0.4 dB in the usual case. Now everything up to 20 kHz is right within 0.02 dB. The iPhone also named a wrong filter length; it now says what happens without a number. Measured here; the test on Apple's machines is still to come.",
+   "note": "When DSD is played as normal sound, the highest tones came out up to 1.6 dB too quiet, 0.4 dB in the usual case. Now everything up to 20 kHz is right within 0.02 dB, also for DSD128 and DSD256. The iPhone also named a wrong filter length; it now says what happens without a number. Measured here; the test on Apple's machines is still to come.",
    "updated": "2026-12-24T13:53:02Z",
    "commits": [
     "44d6d9d"
@@ -160,7 +160,9 @@
    "status": "testing",
    "note": "The iPhone had a compare button, but the side without equalizer was up to 6 dB louder, and louder always seems better. Now both sides are about equally loud. The Mac did not have the button at all; it is now above the equalizer curve. The sound is measured here; the buttons still have to be built and tested on Apple's machines.",
    "updated": "2026-12-24T14:07:21Z",
-   "commits": [],
+   "commits": [
+    "0cfa9df"
+   ],
    "media": [],
    "comments": []
   }
