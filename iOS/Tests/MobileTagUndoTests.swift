@@ -178,6 +178,25 @@ final class MobileTagUndoTests: XCTestCase {
         XCTAssertTrue(store.tagUndo.edits.isEmpty)
     }
 
+    func testUndoKeepsLyricsOfTheOtherKindThatCameLater() async throws {
+        var track = song("One")
+        track.lyricsPlain = "Old words"
+        try await load([track])
+        var draft = MobileTagEditDraft()
+        draft.lyricsPlain = .set("New words")
+        try await store.applyTagEdits(draft, to: [track.id])
+
+        // As a sync or a lyrics search would do it, outside the history of edits.
+        var row = try await stored(track.id)
+        row.lyricsSyncedLRC = "[00:01.00]New words"
+        try await database.upsertTracks([row])
+
+        try await store.undoTagEdit(newestEdit())
+        let after = try await stored(track.id)
+        XCTAssertEqual(after.lyricsPlain, "Old words")
+        XCTAssertEqual(after.lyricsSyncedLRC, "[00:01.00]New words")
+    }
+
     func testDeletedSongsStayDeleted() async throws {
         let kept = song("Kept", number: 1), deleted = song("Deleted", number: 2)
         try await load([kept, deleted])

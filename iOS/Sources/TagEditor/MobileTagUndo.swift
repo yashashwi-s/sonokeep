@@ -243,6 +243,17 @@ final class MobileTagEditRecord: Identifiable, Sendable {
         }
         return song.fields.subtracting(changedSince)
     }
+
+    func restore(_ fields: Set<String>, of song: Song, in track: inout Track) {
+        let plain = track.lyricsPlain
+        let synced = track.lyricsSyncedLRC
+        song.before.restore(fields, in: &track)
+        // Both kinds of lyrics count as one field. The kind this edit left alone may have come later.
+        guard fields.contains(TrackMetadataField.lyrics.rawValue) else { return }
+        if draft.lyricsPlain == .unchanged { track.lyricsPlain = plain }
+        if draft.lyricsSyncedLRC == .unchanged { track.lyricsSyncedLRC = synced }
+        track.hasLyricsFlag = MobileTagValues.hasText(track.lyricsPlain) || MobileTagValues.hasText(track.lyricsSyncedLRC)
+    }
 }
 
 /// How far a change of many songs is. Lists do not watch it, only the progress display does.
@@ -444,7 +455,7 @@ extension LibraryDatabase {
             let fields = edit.undoableFields(of: song, now: row)
             guard !fields.isEmpty else { continue }
             var track = row
-            song.before.restore(fields, in: &track)
+            edit.restore(fields, of: song, in: &track)
             if mayBeOnMac {
                 track.userEditedFields.formUnion(fields)
             } else {
