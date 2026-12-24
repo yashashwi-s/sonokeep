@@ -9,8 +9,8 @@ public enum MobileFolderBrowseMode: String, CaseIterable, Identifiable, Sendable
 
     public var title: String {
         switch self {
-        case .hierarchical: return String(localized: "Hierarchical")
-        case .flat: return String(localized: "Flat / Linear")
+        case .hierarchical: return String(localized: "Folder by Folder")
+        case .flat: return String(localized: "All in One List")
         }
     }
 
@@ -167,7 +167,7 @@ public struct FoldersBrowserView: View {
                     ContentUnavailableView(
                         "No Folders With Songs",
                         systemImage: "folder",
-                        description: Text("No folders directly contain songs in Flat mode. Switch to Hierarchical view to browse subfolders.")
+                        description: Text("Choose “Folder by Folder” to open the folders inside.")
                     )
                 }
             } else {

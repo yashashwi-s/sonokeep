@@ -140,7 +140,7 @@ public struct PlaylistsView: View {
                 ContentUnavailableView {
                     Label("No Playlists", systemImage: "list.bullet")
                 } description: {
-                    Text("Create a manual playlist or a rule-based smart playlist.")
+                    Text("Choose the songs yourself, or let a smart playlist collect them by your rules.")
                 } actions: {
                     let buttonLayout = dynamicTypeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(spacing: 10))
