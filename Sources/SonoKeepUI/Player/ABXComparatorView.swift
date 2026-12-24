@@ -52,12 +52,12 @@ public struct ABXComparatorView: View {
 
     private var trackA: Track? {
         guard let id = trackAID else { return nil }
-        return appState.allTracks.first(where: { $0.id == id })
+        return appState.tracksByID[id]
     }
 
     private var trackB: Track? {
         guard let id = trackBID else { return nil }
-        return appState.allTracks.first(where: { $0.id == id })
+        return appState.tracksByID[id]
     }
 
     public var body: some View {

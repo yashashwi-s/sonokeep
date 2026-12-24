@@ -687,6 +687,16 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(state.manualPlaylists.last?.trackIDs, [songs[1].id])
     }
 
+    func testSongPickersFindByTitleArtistAlbumAndFormat() {
+        let songs = MacRobot.songs(300)
+        XCTAssertEqual(songsFound(for: "", in: songs, limit: 40).map(\.id), songs.prefix(40).map(\.id))
+        XCTAssertEqual(songsFound(for: "track 00123", in: songs, limit: 40).map(\.id), [songs[123].id])
+        XCTAssertEqual(songsFound(for: "artist 39", in: songs, limit: 40).count, 7)
+        XCTAssertEqual(songsFound(for: "album 0002", in: songs, limit: 5).map(\.id), songs[24..<29].map(\.id))
+        XCTAssertEqual(songsFound(for: "flac", in: songs, limit: 40).count, 40)
+        XCTAssertTrue(songsFound(for: "nowhere", in: songs, limit: 40).isEmpty)
+    }
+
     /// Swift takes `Text(name.isEmpty ? "(empty)" : name)` as plain text, so the words stayed English in every language.
     func testWordsBesideAVariableAreTranslated() throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
