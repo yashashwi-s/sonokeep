@@ -138,6 +138,22 @@ final class RunningWorkTests: XCTestCase {
         XCTAssertEqual(read.unreadableCount, 0)
     }
 
+    func testAStoppedDuplicateSearchKeepsWhatItRead() async throws {
+        let urls = try writeSongs(6, in: "Same")
+        let tracks = try urls.map { try MetadataIO.readTrack(at: $0).track }
+        let work = WorkCounter(total: 6)
+        let search = Task.detached {
+            await DuplicateFinder.findDuplicatesComputingMissing(tracks: tracks, method: .exactHash, onProgress: { index in
+                work.set(done: index)
+                if index == 2 { withUnsafeCurrentTask { $0?.cancel() } }
+            })
+        }
+        let result = await search.value
+        XCTAssertTrue(result.groups.isEmpty)
+        XCTAssertEqual(work.count.done, 2, "Stop must end the reading, not only hide it")
+        XCTAssertEqual(result.enrichedTracks.filter { $0.fileHash?.isEmpty == false }.count, 3)
+    }
+
     // MARK: - Stop puts files back
 
     func testStoppingATagEditPutsTheFilesBack() async throws {

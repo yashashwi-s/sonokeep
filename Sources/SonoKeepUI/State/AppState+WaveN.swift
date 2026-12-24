@@ -1450,12 +1450,14 @@ public extension AppState {
 
         isRunningVaultIntegrityScan = true
         vaultIntegrityScanProgress = (0, min(sourceTracks.count, max(1, limit)))
+        let work = runningWork.begin(String(localized: "Checking files for damage…"), total: min(sourceTracks.count, max(1, limit)))
         let expectedGen = waveNLibraryGeneration
         let db = database
         let expectedDBID = ObjectIdentifier(db)
 
         let task = Task { @MainActor [weak self] () -> [VaultLedgerEntry] in
             defer {
+                self?.runningWork.end(work)
                 if let self,
                    self.waveNLibraryGeneration == expectedGen,
                    ObjectIdentifier(self.database) == expectedDBID,
@@ -1497,6 +1499,7 @@ public extension AppState {
                    ObjectIdentifier(self.database) == expectedDBID,
                    self.vaultScanOperationID == operationID {
                     self.vaultIntegrityScanProgress = (idx + 1, batch.count)
+                    work.set(done: idx + 1, total: batch.count)
                 }
             }
 
@@ -1515,6 +1518,7 @@ public extension AppState {
             }
             return recorded
         }
+        runningWork.whenStopped(work) { task.cancel() }
         vaultIntegrityScanTask = Task {
             await withTaskCancellationHandler {
                 _ = await task.value

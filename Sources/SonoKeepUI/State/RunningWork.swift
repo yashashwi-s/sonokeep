@@ -59,7 +59,7 @@ final class RunningWork: ObservableObject {
 
     /// Work a page must recognise again when somebody comes back to it.
     enum Kind: Sendable {
-        case conversion, cueSplit, portableSync
+        case conversion, cueSplit, portableSync, duplicates
     }
 
     /// What is ready within this time shows no progress at all.

@@ -217,7 +217,10 @@ extension AppState {
         }
         isScanning = true
         let total = candidates.count
-        scanStatusText = String(localized: "Checking spectral integrity (0/\(total))…")
+        scanStatusText = String(localized: "Integrity Scan")
+        let work = runningWork.begin(String(localized: "Checking spectral integrity…"), total: total) { [weak self] in
+            self?.cancelLibraryIntegrityScan()
+        }
 
         let task = Task { [weak self] in
             guard let self else { return }
@@ -225,6 +228,7 @@ extension AppState {
                 self.isScanning = false
                 self.scanStatusText = ""
                 self.integrityScanTask = nil
+                self.runningWork.end(work)
             }
             let analyzer = SpectralIntegrityAnalyzer()
             var scannedCount = 0
@@ -254,9 +258,9 @@ extension AppState {
                     if res.verdict.isSuspect { suspectCount += 1 }
                 }
                 scannedCount += 1
+                work.set(done: scannedCount)
                 if scannedCount % 25 == 0 || scannedCount == total {
                     flushBatch()
-                    self.scanStatusText = String(localized: "Checking spectral integrity (\(scannedCount)/\(total))…")
                 }
             }
             flushBatch()
@@ -284,12 +288,16 @@ extension AppState {
         sonicAnalysisCompleted = 0
         sonicAnalysisTotal = tracksToScan.count
         isScanning = true
-        scanStatusText = String(localized: "Analyzing sonic vectors (0/\(tracksToScan.count))…")
+        scanStatusText = String(localized: "Sonic analysis in progress")
+        let work = runningWork.begin(String(localized: "Analyzing how songs sound…"), total: tracksToScan.count) { [weak self] in
+            self?.cancelSonicLibraryAnalysis()
+        }
 
         let db = database
         let engine = SonicAnalysisEngine()
         sonicAnalysisTask?.cancel()
-        sonicAnalysisTask = Task.detached(priority: .utility) { [weak self] in
+        sonicAnalysisTask = Task.detached(priority: .utility) { [weak self, runningWork] in
+            defer { Task { @MainActor in runningWork.end(work) } }
             var done = 0
             var totalWithVectors = 0
             for track in tracksToScan {
@@ -314,14 +322,13 @@ extension AppState {
                     totalWithVectors += 1
                 }
                 done += 1
+                work.set(done: done)
                 if done % 5 == 0 || done == tracksToScan.count {
                     let snapDone = done
-                    let snapTotal = tracksToScan.count
                     let snapVecs = totalWithVectors
                     await MainActor.run { [weak self] in
                         self?.sonicAnalysisCompleted = snapDone
                         self?.sonicAnalyzedTrackCount = snapVecs
-                        self?.scanStatusText = String(localized: "Analyzing sonic vectors (\(snapDone)/\(snapTotal))…")
                     }
                 }
             }
@@ -335,6 +342,7 @@ extension AppState {
                 self.isScanning = false
                 self.scanStatusText = ""
                 self.sonicAnalysisTask = nil
+                self.showMeasuredToast(failed: tracksToScan.count - finalVecs, total: tracksToScan.count)
             }
         }
     }

@@ -6046,7 +6046,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         isScanning = true
         scanStatusText = String(localized: "Generating playable Sample Library…")
-        defer { isScanning = false; scanStatusText = "" }
+        let work = runningWork.begin(scanStatusText, canStop: false)
+        defer { isScanning = false; scanStatusText = ""; runningWork.end(work) }
         do {
             let targetDir = appDataDirectory
             let result = try await Task.detached(priority: .userInitiated) {

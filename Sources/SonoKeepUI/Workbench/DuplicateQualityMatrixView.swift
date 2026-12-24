@@ -358,7 +358,6 @@ public struct DuplicateQualityMatrixView: View {
 
     @State private var statusBanner: String?
     @State private var errorBanner: String?
-    @State private var scanTask: Task<Void, Never>?
 
     private var isLibraryOnly: Bool {
         appState.preferences.tagWritePolicy == .neverModifyFiles
@@ -437,14 +436,6 @@ public struct DuplicateQualityMatrixView: View {
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                             Spacer()
-                            Button("Cancel") {
-                                scanTask?.cancel()
-                                scanTask = nil
-                                isScanning = false
-                                statusBanner = String(localized: "Duplicate scan cancelled.")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
                         }
                         .padding(SKTokens.space12)
                         .skCard(padding: SKTokens.space8)
@@ -516,9 +507,13 @@ public struct DuplicateQualityMatrixView: View {
             guard note.isMeant(for: appState) else { return }
             promptTrashForFocusedCluster()
         }
-        .onDisappear {
-            scanTask?.cancel()
-            scanTask = nil
+        // The search goes on while the user is on another page. Back here, the page still knows it.
+        .task {
+            let running = appState.musicRoot.runningWork
+            guard running.isRunning(.duplicates) else { return }
+            isScanning = true
+            await running.waitUntilDone(.duplicates)
+            if !Task.isCancelled { isScanning = false }
         }
         .sheet(isPresented: $showBulkTrashConfirmSheet) {
             trashConfirmationSheet(
@@ -600,18 +595,12 @@ public struct DuplicateQualityMatrixView: View {
             }
 
             if isScanning {
-                Button("Cancel") {
-                    scanTask?.cancel()
-                    scanTask = nil
-                    isScanning = false
-                    statusBanner = String(localized: "Duplicate scan cancelled.")
-                }
+                Button("Cancel") { appState.musicRoot.runningWork.stop(.duplicates) }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
             } else {
                 Button("Scan") {
-                    scanTask?.cancel()
-                    scanTask = Task { await runDuplicateScan() }
+                    startDuplicateScan()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -1112,8 +1101,21 @@ public struct DuplicateQualityMatrixView: View {
 
     // MARK: - Scanning, Safe macOS Trash (NSWorkspace.shared.recycle), & Session Undo
 
-    private func runDuplicateScan() async {
+    private func startDuplicateScan() {
+        guard !isScanning else { return }
         isScanning = true
+        let running = appState.musicRoot.runningWork
+        let work = running.begin(String(localized: "Looking for duplicates…"), total: appState.allTracks.count, kind: .duplicates)
+        let state = appState
+        let task = Task {
+            await runDuplicateScan(work: work, appState: state)
+            running.end(work)
+        }
+        running.whenStopped(work) { task.cancel() }
+    }
+
+    /// Goes on while the user is on another page. `appState` is handed in, because this page may be closed by then.
+    private func runDuplicateScan(work: WorkCounter, appState: AppState) async {
         statusBanner = nil
         errorBanner = nil
         keepOverrides = [:]
@@ -1122,14 +1124,17 @@ public struct DuplicateQualityMatrixView: View {
         defer { isScanning = false }
 
         let tracks = appState.allTracks
+        let library = appState.musicRoot.activeLibraryGeneration
         let (foundGroups, enriched) = await DuplicateFinder.findDuplicatesComputingMissing(
             tracks: tracks,
             method: method,
             fingerprintThreshold: fingerprintThreshold,
-            durationToleranceSeconds: durationToleranceSeconds
+            durationToleranceSeconds: durationToleranceSeconds,
+            onProgress: { work.set(done: $0) }
         )
-        guard !Task.isCancelled else { return }
+        guard appState.musicRoot.activeLibraryGeneration == library else { return }
 
+        // Reading every file takes long, so what was read is kept, also after Stop.
         let newlyEnriched = zip(tracks, enriched).compactMap { orig, upd -> Track? in
             (orig.fileHash != upd.fileHash || orig.audioFingerprint != upd.audioFingerprint) ? upd : nil
         }
@@ -1137,12 +1142,18 @@ public struct DuplicateQualityMatrixView: View {
             try? await appState.database.updateContentIdentifiers(of: newlyEnriched)
             await appState.reloadTracksFromDatabase()
         }
+        guard !work.stopRequested else {
+            statusBanner = String(localized: "Duplicate scan cancelled.")
+            return
+        }
 
         sessionStore.hasScanned = true
         appState.latestDuplicateGroups = foundGroups
-        statusBanner = foundGroups.isEmpty
+        let summary = foundGroups.isEmpty
             ? String(localized: "No duplicate clusters found across \(tracks.count) tracks.")
             : String(localized: "Found \(countText(foundGroups.count, "duplicate cluster")).")
+        statusBanner = summary
+        if appState.destination != .duplicateFinder { appState.showToast(summary) }
     }
 
     private func trashNonKeptDuplicates(in targetClusters: [DuplicateMatrixCluster]) async {
