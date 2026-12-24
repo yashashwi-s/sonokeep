@@ -894,6 +894,55 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertNil(after, "The user removed this song from the phone")
     }
 
+    /// A first sync that was stopped starts with everything again. Songs deleted in between came back with it.
+    func testASongDeletedAfterAnInterruptedSyncStaysDeleted() async throws {
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        let first = try writeFixtureAudio(name: "Early.flac", byteCount: 40_000, seed: 91)
+        let second = try writeFixtureAudio(name: "Late.flac", byteCount: 40_000, seed: 92)
+        let early = makeTrack(title: "Early", trackNumber: 1, fileSize: 40_000, contentSHA256: first.sha256)
+        let late = makeTrack(title: "Late", trackNumber: 2, fileSize: 40_000, contentSHA256: second.sha256)
+        await handler.setFile(sha256: first.sha256, url: first.url)
+        await handler.setFile(sha256: second.sha256, url: second.url)
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 1, entityType: .track, entityID: early.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 2, entityType: .track, entityID: late.id.uuidString, op: .upsert)
+            ],
+            tracks: [early, late]
+        )
+        await handler.armGate(sha256: second.sha256)
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: InMemorySyncPSKStore())
+        try await manager.pair(
+            with: SyncDiscoveredMac(
+                peerID: handler.serverPeerID, displayName: handler.serverDisplayName,
+                endpoint: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!), txtRecords: ["pair": "1"]
+            ),
+            sixDigitCode: pairSession.code
+        )
+        let syncPort = await server.syncPort
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: try XCTUnwrap(syncPort))!)
+        let peerID = handler.serverPeerID
+        let interrupted = Task { _ = try? await manager.syncWithPeer(peerID: peerID, endpoint: endpoint) }
+        let arrived = await eventually { ((try? await db.fetchTrack(id: early.id)) ?? nil) != nil }
+        XCTAssertTrue(arrived)
+        interrupted.cancel()
+        await handler.releaseAllGates()
+        await interrupted.value
+
+        _ = try await db.deleteMobileTracks(ids: [early.id], managedDirectory: musicDir)
+        manager.noteTracksRemovedOnDevice([early.id])
+        _ = try await manager.syncWithPeer(peerID: peerID, endpoint: endpoint)
+        let deleted = try await db.fetchTrack(id: early.id)
+        XCTAssertNil(deleted, "The user removed this song from the phone")
+        let finished = try await db.fetchTrack(id: late.id)
+        XCTAssertNotNil(finished)
+    }
+
     /// Deleting a song to free space on the phone and then renaming a playlist took the song out of the Mac's playlist.
     func testASongDeletedOnThePhoneStaysInTheMacsPlaylist() async throws {
         let handler = LoopbackMacServerHandler()
