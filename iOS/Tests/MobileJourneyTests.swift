@@ -168,4 +168,29 @@ final class MobileJourneyTests: XCTestCase {
         let path = try XCTUnwrap(songs.first?.filePath)
         XCTAssertTrue(path.hasSuffix("/Music/From Mail.wav") && FileManager.default.fileExists(atPath: path))
     }
+
+    /// Paths on an iPhone begin with /private/var, those in the library with /var.
+    @MainActor
+    func testASongThatWentBackToICloudIsRecognisedAndDoesNotHideARemovedOne() async throws {
+        let drive = URL(fileURLWithPath: "/private/tmp/SonoKeepJourney-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: drive) }
+        for index in 0..<3 { try writeTone("Song \(index).wav", pitch: 300 + Double(index) * 40, in: drive) }
+        let importer = makeImporter()
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let count = try await database.fetchTrackCount()
+        XCTAssertEqual(count, 3)
+
+        // iOS made room, and the user deleted another song.
+        try FileManager.default.removeItem(at: drive.appendingPathComponent("Song 0.wav"))
+        try Data("stand-in".utf8).write(to: drive.appendingPathComponent(".Song 0.wav.icloud"))
+        try FileManager.default.removeItem(at: drive.appendingPathComponent("Song 1.wav"))
+        importer.downloadFromCloud = { _ in
+            XCTFail("A song the library knows is not downloaded again")
+            return false
+        }
+        await importer.rescanLinkedFoldersNow()
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.count, 2)
+        XCTAssertEqual(songs.filter(\.isOffline).map { URL(fileURLWithPath: $0.filePath).lastPathComponent }, ["Song 0.wav"])
+    }
 }

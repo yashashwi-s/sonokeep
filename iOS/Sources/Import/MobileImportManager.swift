@@ -1664,7 +1664,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
         var hasDownloads = false
         for url in found.evicted {
-            let path = canonicalPath(url)
+            // The song itself may not exist, only its stand-in. iOS gives such a path another beginning (/private/var
+            // instead of /var) than the library has, so the folder is asked.
+            let path = canonicalPath(url.deletingLastPathComponent()) + "/" + url.lastPathComponent
             scan.evictedPaths.insert(path)
             // A song the library already knows is not downloaded again: iOS may have removed it to make room.
             guard downloadsFromICloud, manifest[path] == nil else { continue }
