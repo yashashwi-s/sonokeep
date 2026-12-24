@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 import SonoKeepAudio
 import SonoKeepCore
@@ -79,7 +80,92 @@ final class MobileRealDeviceTests: XCTestCase {
         XCTAssertNotNil(measured?.replayGainTrackDb, "The scan goes on when the app is back")
     }
 
+    // MARK: - Calls
+
+    @MainActor
+    private func startSong() async throws -> (MobileAudioEngine, MobilePlaybackController) {
+        let url = try writeTone("Song.wav", pitch: 440)
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "SonoKeep.calls.\(UUID().uuidString)"))
+        let player = MobilePlaybackController(
+            database: database, engine: engine, userDefaults: defaults, enableSystemIntegration: false
+        )
+        let track = Track(filePath: url.path, format: .wav, durationSeconds: 1, title: "Song")
+        await player.play(tracks: [track], startingAt: 0)
+        return (engine, player)
+    }
+
+    @MainActor
+    private func beginCall(_ engine: MobileAudioEngine) {
+        engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.began.rawValue, optionsRaw: nil
+        )
+    }
+
+    @MainActor
+    private func endCall(_ engine: MobileAudioEngine) {
+        engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.ended.rawValue,
+            optionsRaw: AVAudioSession.InterruptionOptions.shouldResume.rawValue
+        )
+    }
+
+    @MainActor
+    func testMusicStaysSilentWhenTheHeadphonesWentAwayDuringACall() async throws {
+        let (engine, player) = try await startSong()
+        defer { player.stopPlayback() }
+        beginCall(engine)
+        XCTAssertFalse(player.isPlaying)
+        engine.handleRouteChangeNotification(
+            reasonRaw: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+        )
+        engine.applyDetectedRoute(kind: .speaker, name: "Speaker")
+        endCall(engine)
+        XCTAssertFalse(player.isPlaying, "The music must not start on the speaker by itself")
+    }
+
+    @MainActor
+    func testPausingDuringACallIsKeptAndASecondCallIsNot() async throws {
+        let (engine, player) = try await startSong()
+        defer { player.stopPlayback() }
+        beginCall(engine)
+        engine.pause()
+        endCall(engine)
+        XCTAssertFalse(player.isPlaying, "Pause during the call wins")
+
+        engine.resume()
+        XCTAssertTrue(player.isPlaying)
+        beginCall(engine)
+        beginCall(engine)
+        endCall(engine)
+        XCTAssertTrue(player.isPlaying, "Music that was playing before two calls goes on after them")
+    }
+
+    func testAnOutputTakenByACallIsExplained() {
+        let taken = NSError(domain: NSOSStatusErrorDomain, code: AVAudioSession.ErrorCode.insufficientPriority.rawValue)
+        let other = NSError(domain: NSOSStatusErrorDomain, code: -1)
+        XCTAssertNotEqual(MobileAudioEngine.outputProblem([taken, other]), MobileAudioEngine.outputProblem([other]))
+        XCTAssertFalse(MobileAudioEngine.outputProblem([other]).contains("-1"), "No system codes")
+    }
+
     // MARK: - Songs that are still in iCloud, and long imports
+
+    @MainActor
+    func testPlayingASongThatWentBackToICloudSaysSo() async throws {
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        try leaveInCloud("Gone.wav", in: drive)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "SonoKeep.cloud.\(UUID().uuidString)"))
+        let player = MobilePlaybackController(
+            database: database, engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: defaults, enableSystemIntegration: false
+        )
+        let gone = Track(filePath: drive.appendingPathComponent("Gone.wav").path, format: .wav, title: "Gone")
+        await player.play(tracks: [gone], startingAt: 0)
+        XCTAssertEqual(player.lastPlaybackError?.contains("iCloud"), true)
+        let missing = Track(filePath: drive.appendingPathComponent("Never.wav").path, format: .wav, title: "Never")
+        await player.play(tracks: [missing], startingAt: 0)
+        XCTAssertEqual(player.lastPlaybackError?.contains("iCloud"), false)
+    }
 
     private actor Calls {
         private(set) var urls: [URL] = []

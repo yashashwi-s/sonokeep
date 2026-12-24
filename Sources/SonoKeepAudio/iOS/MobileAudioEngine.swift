@@ -1572,6 +1572,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private var resetObserver: NSObjectProtocol?
     private var engineConfigObserver: NSObjectProtocol?
     private var wasPlayingBeforeInterruption: Bool = false
+    /// Headphones that went away during a call must not bring the music back on the speaker.
+    private var outputLeftDuringInterruption = false
+    private var isInterrupted = false
+    private var resumeRetry: Task<Void, Never>?
+    private var isTryingToResumeAfterInterruption = false
+    private var sessionActivationError: Error?
     private let enableAudioSession: Bool
 
     public init(enableAudioSession: Bool = true) {
@@ -2190,6 +2196,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     }
 
     public func pause() {
+        resumeRetry?.cancel()
+        // Pressing Pause during a call means that the music stays silent after it.
+        wasPlayingBeforeInterruption = false
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
         if status == .loading { pauseRequestedWhileOpening = true }
@@ -2247,6 +2256,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         ctx.cancelSleepFade()
         ctx.isPlayingFlag.store(true, ordering: .releasing)
         if startAudioEngineIfNeeded() {
+            // iOS does not promise to say when an interruption is over.
+            isInterrupted = false
             status = .playing
             startPollTimer()
             signalDecodeWake()
@@ -2258,6 +2269,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     }
 
     public func stop() {
+        resumeRetry?.cancel()
+        wasPlayingBeforeInterruption = false
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
         isPrivateOnlyEngineRunning = false
@@ -3482,9 +3495,25 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 return true
             }
             #endif
-            onError?(String(localized: "Unable to start audio output: \(error.localizedDescription)"))
+            // Right after a call the output can still be taken for a moment. The second attempt reports it.
+            if !isTryingToResumeAfterInterruption {
+                onError?(Self.outputProblem([sessionActivationError, error].compactMap { $0 }))
+            }
             return false
         }
+    }
+
+    /// What to say when the sound output does not start.
+    public nonisolated static func outputProblem(_ errors: [Error]) -> String {
+        let inUse: Set<Int> = [
+            AVAudioSession.ErrorCode.insufficientPriority.rawValue,
+            AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue,
+            AVAudioSession.ErrorCode.isBusy.rawValue
+        ]
+        if errors.contains(where: { inUse.contains(($0 as NSError).code) }) {
+            return String(localized: "A call or another app is using the sound. Press Play again when it has ended.")
+        }
+        return String(localized: "Playback couldn't start on the current audio output. Try again.")
     }
 
     private func reapplyPreferredHardwareSampleRateIfNeeded() {
@@ -3521,7 +3550,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if preferredSampleRate >= 44_100 {
             try? session.setPreferredSampleRate(preferredSampleRate)
         }
-        try? session.setActive(true)
+        do {
+            try session.setActive(true)
+            sessionActivationError = nil
+        } catch {
+            sessionActivationError = error
+        }
     }
 
     private func resolvedOutputSampleRate(fallbackTrackRate: Double) -> Double {
@@ -3637,6 +3671,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if reason == .oldDeviceUnavailable {
             // Pause cleanly on headphone unplug or Bluetooth disconnect
             benchProbe.stopListening()
+            if isInterrupted { outputLeftDuringInterruption = true }
             if status == .playing || status == .loading {
                 pause()
             }
@@ -3718,24 +3753,43 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         switch type {
         case .began:
             benchProbe.stopListening()
-            wasPlayingBeforeInterruption = (status == .playing || status == .loading)
-            if wasPlayingBeforeInterruption {
+            // A second call during the first one finds the music paused already.
+            let wasPlaying = (status == .playing || status == .loading)
+                || (isInterrupted && wasPlayingBeforeInterruption)
+            if !isInterrupted { outputLeftDuringInterruption = false }
+            isInterrupted = true
+            if status == .playing || status == .loading {
                 pause()
                 onInterruptionStateChanged?(true)
             }
+            wasPlayingBeforeInterruption = wasPlaying
         case .ended:
             let options = optionsRaw.map { AVAudioSession.InterruptionOptions(rawValue: $0) } ?? []
-            if wasPlayingBeforeInterruption && options.contains(.shouldResume) {
-                wasPlayingBeforeInterruption = false
-                resume()
-                if status == .playing {
-                    onInterruptionStateChanged?(false)
-                }
-            } else {
-                wasPlayingBeforeInterruption = false
-            }
+            let isOnSpeakerNow = outputLeftDuringInterruption && currentRouteKind == .speaker
+            let goesOn = wasPlayingBeforeInterruption && options.contains(.shouldResume) && !isOnSpeakerNow
+            wasPlayingBeforeInterruption = false
+            outputLeftDuringInterruption = false
+            isInterrupted = false
+            if goesOn && status != .playing { resumeAfterInterruption() }
         @unknown default:
             break
+        }
+    }
+
+    private func resumeAfterInterruption() {
+        isTryingToResumeAfterInterruption = true
+        resume()
+        isTryingToResumeAfterInterruption = false
+        if status == .playing {
+            onInterruptionStateChanged?(false)
+            return
+        }
+        resumeRetry?.cancel()
+        resumeRetry = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard let self, !Task.isCancelled, !self.isInterrupted, self.status == .paused else { return }
+            self.resume()
+            if self.status == .playing { self.onInterruptionStateChanged?(false) }
         }
     }
 

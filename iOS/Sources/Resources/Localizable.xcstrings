@@ -9510,64 +9510,6 @@
         }
       }
     },
-    "%lld staged": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld bereitgestellt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld staged"
-          }
-        },
-        "es": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld preparado"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld preparados"
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld en attente"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld件準備完了"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld개 대기 중"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已暂存 %lld 个"
-          }
-        }
-      }
-    },
     "%lld tracks": {
       "extractionState": "manual",
       "localizations": {
@@ -11276,64 +11218,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "0 分钟"
-          }
-        }
-      }
-    },
-    "0 staged · %lld failed\nCouldn’t access the shared inbox. Open SonoKeep and import from Files.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 bereitgestellt · %lld fehlgeschlagen\nZugriff auf den geteilten Eingang nicht möglich. Öffne SonoKeep und importiere aus „Dateien“."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 staged · %lld failed\nCouldn’t access the shared inbox. Open SonoKeep and import from Files."
-          }
-        },
-        "es": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "0 preparados · %lld fallido\nNo se pudo acceder a la bandeja compartida. Abre SonoKeep e importa desde Archivos."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "0 preparados · %lld fallidos\nNo se pudo acceder a la bandeja compartida. Abre SonoKeep e importa desde Archivos."
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 en attente · %lld en échec\nImpossible d’accéder à la boîte de réception partagée. Ouvrez SonoKeep et importez depuis Fichiers."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0件準備完了 · %lld件失敗\n共有インボックスにアクセスできませんでした。SonoKeepを開いて「ファイル」から読み込んでください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0개 대기 중 · %lld개 실패\n공유 받은 편지함에 접근할 수 없습니다. SonoKeep을 열고 파일 앱에서 가져오세요."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已暂存 0 个 · %lld 个失败\n无法访问共享收件箱。请打开 SonoKeep 并从“文件”导入。"
           }
         }
       }
@@ -15134,6 +15018,52 @@
         }
       }
     },
+    "A call or another app is using the sound. Press Play again when it has ended.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A call or another app is using the sound. Press Play again when it has ended."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Anruf oder eine andere App verwendet gerade den Ton. Tippe danach noch einmal auf „Wiedergabe“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una llamada u otra app está usando el sonido. Vuelve a pulsar Reproducir cuando termine."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un appel ou une autre app utilise le son. Appuyez de nouveau sur Lecture une fois terminé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通話またはほかのアプリが音声を使用しています。終了したら、もう一度再生を押してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "통화 또는 다른 앱이 사운드를 사용하고 있습니다. 끝난 후 재생을 다시 누르십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通话或其他 App 正在使用声音。结束后请再次按播放。"
+          }
+        }
+      }
+    },
     "A file with that name already exists.": {
       "extractionState": "manual",
       "localizations": {
@@ -18891,6 +18821,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加音乐"
+          }
+        }
+      }
+    },
+    "Adding to SonoKeep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding to SonoKeep"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird zu SonoKeep hinzugefügt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadiendo a SonoKeep"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajout à SonoKeep"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepに追加中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep에 추가하는 중"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在添加到 SonoKeep"
           }
         }
       }
@@ -73450,6 +73426,52 @@
         }
       }
     },
+    "Files to Try Again (%lld)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files to Try Again (%lld)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien für einen neuen Versuch (%lld)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos para reintentar (%lld)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers à réessayer (%lld)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再試行できるファイル（%lld）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시도할 파일(%lld)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可重试的文件（%lld）"
+          }
+        }
+      }
+    },
     "Fill Album Artist & Sort": {
       "extractionState": "manual",
       "localizations": {
@@ -92844,6 +92866,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "无论使用何种皮肤，始终在此设备上保持播放器背景为纯黑。"
+          }
+        }
+      }
+    },
+    "Keep this open until all files are copied.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep this open until all files are copied."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lass dieses Fenster offen, bis alle Dateien kopiert sind."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja esto abierto hasta que se copien todos los archivos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laissez cette fenêtre ouverte jusqu’à la fin de la copie."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのファイルがコピーされるまで開いたままにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 파일이 복사될 때까지 이 화면을 열어 두십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请保持此窗口打开，直到所有文件复制完成。"
           }
         }
       }
@@ -113985,52 +114053,6 @@
         }
       }
     },
-    "No Files Staged": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Dateien bereitgestellt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Files Staged"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No hay archivos preparados"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucun fichier en attente"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "準備済みのファイルはありません"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "대기 중인 파일 없음"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无暂存文件"
-          }
-        }
-      }
-    },
     "No Folders": {
       "localizations": {
         "de": {
@@ -120115,6 +120137,52 @@
         }
       }
     },
+    "Nothing Was Added": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing Was Added"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts wurde hinzugefügt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se añadió nada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’a été ajouté"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何も追加されませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가된 항목 없음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未添加任何内容"
+          }
+        }
+      }
+    },
     "Nothing is currently playing in SonoKeep.": {
       "extractionState": "manual",
       "localizations": {
@@ -124185,48 +124253,48 @@
         }
       }
     },
-    "Open SonoKeep to index the staged files in your library.": {
+    "Open SonoKeep to add %@ to your library.": {
       "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffne SonoKeep, um die bereitgestellten Dateien in deiner Mediathek zu indizieren."
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open SonoKeep to index the staged files in your library."
+            "value": "Open SonoKeep to add %@ to your library."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne SonoKeep, um %@ zu deiner Mediathek hinzuzufügen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre SonoKeep para indexar los archivos preparados en tu biblioteca."
+            "value": "Abre SonoKeep para añadir %@ a tu biblioteca."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrez SonoKeep pour indexer les fichiers en attente dans votre bibliothèque."
+            "value": "Ouvrez SonoKeep pour ajouter %@ à votre bibliothèque."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeepを開いて、準備済みのファイルをライブラリに登録してください。"
+            "value": "SonoKeepを開くと、%@がライブラリに追加されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대기 중인 파일을 라이브러리에 색인하려면 SonoKeep을 여세요."
+            "value": "SonoKeep을 열면 %@이(가) 라이브러리에 추가됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 SonoKeep 以将暂存文件编入资料库索引。"
+            "value": "打开 SonoKeep，将 %@添加到你的资料库。"
           }
         }
       }
@@ -144321,6 +144389,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "就绪"
+          }
+        }
+      }
+    },
+    "Ready for SonoKeep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready for SonoKeep"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereit für SonoKeep"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo para SonoKeep"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prêt pour SonoKeep"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepに追加できます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep에 추가할 준비가 됨"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以添加到 SonoKeep 了"
           }
         }
       }
@@ -171054,6 +171168,52 @@
         }
       }
     },
+    "SonoKeep couldn’t receive the files. Open SonoKeep and add them from Files.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep couldn’t receive the files. Open SonoKeep and add them from Files."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep konnte die Dateien nicht empfangen. Öffne SonoKeep und füge sie aus „Dateien“ hinzu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep no pudo recibir los archivos. Abre SonoKeep y añádelos desde Archivos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep n’a pas pu recevoir les fichiers. Ouvrez SonoKeep et ajoutez-les depuis Fichiers."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepがファイルを受け取れませんでした。SonoKeepを開いて「ファイル」から追加してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep이 파일을 받을 수 없습니다. SonoKeep을 열고 파일 앱에서 추가하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 无法接收这些文件。请打开 SonoKeep 并从“文件”添加。"
+          }
+        }
+      }
+    },
     "SonoKeep does not have read/write permission for %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -171426,52 +171586,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "SonoKeep 仍无法打开资料库数据库。请检查设备可用存储空间后重试。"
-          }
-        }
-      }
-    },
-    "SonoKeep will index these files when you open the app.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SonoKeep indiziert diese Dateien beim Öffnen der App."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SonoKeep will index these files when you open the app."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SonoKeep indexará estos archivos cuando abras la app."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SonoKeep indexera ces fichiers à l’ouverture de l’app."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アプリを開くとSonoKeepがこれらのファイルを登録します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "앱을 열면 SonoKeep이 이 파일들을 색인합니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开 SonoKeep 后，系统将把这些文件编入索引。"
           }
         }
       }
@@ -173938,145 +174052,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "舞台样式"
-          }
-        }
-      }
-    },
-    "Staged Files (%lld)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bereitgestellte Dateien (%lld)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Staged Files (%lld)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Archivos en espera (%lld)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fichiers en attente (%lld)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "待機中のファイル（%lld）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "대기 중인 파일(%lld)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "待处理的文件（%lld）"
-          }
-        }
-      }
-    },
-    "Staged for SonoKeep": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für SonoKeep bereitgestellt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Staged for SonoKeep"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preparado para SonoKeep"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En attente pour SonoKeep"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SonoKeepへの取り込み準備完了"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SonoKeep 가져오기 대기 중"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已暂存至 SonoKeep"
-          }
-        }
-      }
-    },
-    "Staging for SonoKeep": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für SonoKeep vorbereiten"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Staging for SonoKeep"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preparando para SonoKeep"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Préparation pour SonoKeep"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SonoKeepへの取り込み準備中"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SonoKeep으로 준비 중"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在暂存至 SonoKeep"
           }
         }
       }
@@ -189013,6 +188988,52 @@
         }
       }
     },
+    "This song is still in iCloud. It is being downloaded now. Try again in a moment.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This song is still in iCloud. It is being downloaded now. Try again in a moment."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Titel ist noch in iCloud und wird jetzt geladen. Versuche es gleich noch einmal."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta canción todavía está en iCloud y se está descargando. Vuelve a intentarlo en un momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce morceau est encore dans iCloud. Il est en cours de téléchargement. Réessayez dans un instant."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この曲はまだiCloudにあります。現在ダウンロード中です。少し待ってからもう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 노래는 아직 iCloud에 있어 지금 다운로드하고 있습니다. 잠시 후 다시 시도하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这首歌仍在 iCloud 中，正在下载。请稍后再试。"
+          }
+        }
+      }
+    },
     "This song's file can't be found.": {
       "extractionState": "manual",
       "localizations": {
@@ -197851,53 +197872,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法为私密试听启动音频输出。"
-          }
-        }
-      }
-    },
-    "Unable to start audio output: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audioausgabe kann nicht gestartet werden: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unable to start audio output: %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se puede iniciar la salida de audio: %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de démarrer la sortie audio : %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オーディオ出力を開始できません：%@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "오디오 출력을 시작할 수 없음: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法启动音频输出：%@"
           }
         }
       }
