@@ -1,7 +1,7 @@
 {
  "area": "mac",
- "updated": "2026-12-24T19:26:00Z",
- "now": "Waiting for the first check of tonight's repairs; one helper still works on speed with 50,000 songs.",
+ "updated": "2026-12-24T19:29:00Z",
+ "now": "Tonight's repairs and the work on speed are put together; waiting for the checks.",
  "limits": {
   "at": "2026-12-24T19:25:03Z",
   "window": 29,
@@ -527,6 +527,22 @@
    "media": [],
    "comments": [],
    "updated": "2026-12-24T19:26:00Z"
+  },
+  {
+   "id": "MAC-39",
+   "title": "Faster with 50,000 songs: ratings, the inspector, grouped lists, starting with a sleeping drive",
+   "type": "speed",
+   "status": "testing",
+   "note": "A rating or a heart changes one song instead of copying the whole library. With thousands of songs selected, the inspector reads their tags in the background and says so. Lists in groups are put together in the background. A sleeping drive no longer holds up the library at launch. Written with tests, neither built nor measured yet.",
+   "commits": [
+    "94bd758",
+    "6b34349",
+    "4d11704",
+    "7fb32d2"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T19:29:00Z"
   }
  ],
  "replies": []

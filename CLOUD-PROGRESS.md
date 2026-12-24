@@ -13,7 +13,8 @@ Written, waiting for the checks of fb3e02d and 16dd23f and of the commits after 
 - Doubts of REVIEW.md: a failed undo emptied the undo list (eccb14e); Execute Moves on an old plan (eccb14e); album notes lost with a new album name (`AppState+AlbumNotes.swift`). All three were real.
 - Merged, not built yet: claude/mac-app-wip-drops (drops on playlists, menus of album covers, length of the selection, exact undo for playlists and queues). `AlbumMenuTests` skips itself when macOS builds no menu items: look whether it ran. Left out: several albums selected at once, Finder files on the queue, undo for renaming a playlist or making a folder.
 - 1507e55: progress for the health check (Stop), duplicates to the Trash (Stop), imports and playlist files.
-- Helper at work: claude/mac-app-wip-speed2 (inspector, ratings, grouped tables, launch).
+- Merged and read, neither built nor measured: claude/mac-app-wip-speed2 (`tracksByID` changed in place, `SelectionTagValues`, `SongTableRows`, bookmarks away from the main thread, `LargeLibraryWorkTests`). If the build fails look first at `_modify` on `tracksByID` and the closure tables in `SelectionTagValues.swift`. Its push waits until the check of 2fde591 has begun, so that a fault can be told apart; until then the merge lies on claude/mac-app-wip-speed2.
+- Open for speed: the full queue page, "next song" (223 ms), saving one edit to 50,000 songs.
 
 ## Cloud run 2 (24 December, from 19:25)
 Task text of the routine now names this file, the board and `send.sh` itself, so they are followed. (Run 1 had not.)
