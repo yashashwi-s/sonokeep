@@ -33,6 +33,7 @@
 | 2440b62 | inbox: filing several albums from one folder, or one album from several folders, was refused completely; lyrics went to the wrong album | RandomInboxTests, lab 3,000 rounds |
 | f0bdac6 | phone sync: a half-loaded file longer than the song blocked that song for good; a file cut during the transfer could be asked for without end | own test, check still running when this was written |
 | 14fef86 | inbox: a damaged ZIP with huge sizes crashed the app at every scan of the folder | RandomInboxTests, lab 100,000 damaged archives |
+| 6a7e655 | DSD played as normal sound: a tick (drop to zero, error 0.5 on a tone at half volume) at every join of a continuous album and after every seek | lab: error now exactly 0 for DSF and DFF at all three rates; own test compares every sample; 3,000 damaged DSD files |
 | (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
 | (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
 
