@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T22:20:23Z",
- "now": "Waiting for the new limits window at 05:20; then a second reader goes through the newest thirty corrections.",
+ "updated": "2026-12-24T23:54:32Z",
+ "now": "A fresh reader for each language goes through the most visible screens with all corrections in, and through texts that may be too wide for their place.",
  "limits": {
-  "at": "2026-12-24T22:20:15Z",
-  "window": 95,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 39
+  "at": "2026-12-24T23:53:49Z",
+  "window": 7,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 41
  },
  "cards": [
   {
@@ -126,6 +126,17 @@
    "status": "testing",
    "note": "Compared every text with its twin (with and without dots, a number or “Studio Pass”) and 361 single words with all the places they appear in. 30 texts corrected. Examples: Spanish called the Layout tab of the studio “Páginas” (pages), now “Diseño”; Spanish and Korean called the loudest point of a song “rush hour”, now “Pico” and “피크”; Japanese called the corner for the mini player “再生位置” (time in the song), now “位置”; German „Titel-Radio“ → „Titelradio“; the page for changing a skin now has the same name as the button that opens it. Three English words (Filter, Scan, Match) stand in two places that need two translations; the app has to be changed for them, they are on the list. Tried on copies of all five branches: no problem found. Not done yet: a second reader has not seen these 30.",
    "updated": "2026-12-24T21:24:24Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "LANG-12",
+   "title": "A third reading of the screens people see first",
+   "type": "polish",
+   "status": "doing",
+   "note": "One new reader for each language reads the welcome, home, player, menus, settings, widgets and Siri texts as they will be with all corrections in: about 2,590 texts for each language. A new check also estimates which texts are too wide for their column or button.",
+   "updated": "2026-12-24T23:54:32Z",
    "commits": [],
    "media": [],
    "comments": []
