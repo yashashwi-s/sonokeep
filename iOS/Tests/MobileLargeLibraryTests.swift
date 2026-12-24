@@ -114,6 +114,9 @@ final class MobileLargeLibraryTests: XCTestCase {
             let expected = query(.title).rows(in: part).map(\.id)
             XCTAssertEqual(query(.title).rows(in: part, order: order).map(\.id), expected, "\(count) songs")
         }
+        // With this many names the sorting is shared between the cores.
+        let plain = library.sorted { Self.plainlyPrecedes($0, $1, sort: .title) }.map(\.id)
+        XCTAssertEqual(query(.title).rows(in: library).map(\.id), plain)
         let places = order.places(of: Self.words)
         for one in Self.words {
             for other in Self.words {
