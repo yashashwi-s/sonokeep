@@ -62,7 +62,8 @@ final class ConversionSoundTests: XCTestCase {
         for format in formats([.wav, .alac]) {
             let tone = try read(try await convert(loud, to: format, rate: 48_000))
             let result = measure(tone.channels[0], hz: 997, rate: tone.rate)
-            let harmonic = measure(tone.channels[0], hz: 2_991, rate: tone.rate).level
+            // Without the tone itself, which would leak into the measurement of its harmonic.
+            let harmonic = measure(tone.channels[0], hz: 2_991, rate: tone.rate, without: 997).level
             let text = "\(format): \(result), third harmonic \(harmonic)"
             XCTAssertEqual(tone.rate, 48_000)
             XCTAssertEqual(tone.channels[0].count, 48_000, text)
@@ -84,11 +85,14 @@ final class ConversionSoundTests: XCTestCase {
         // 5.1 with a different noise on each channel also shows a wrong order. The short ones end inside the first packet.
         for (channels, frames) in [(2, 5_000), (6, 4_500), (2, 1), (1, 3), (2, 500)] {
             for bits in [16, 24] {
-                let noise = (0..<channels).map { _ in (0..<frames).map { _ in random.next() } }
+                // Surround as loud as real music. Noise near full scale in 5.1 with 24 bits comes back empty from Apple Lossless.
+                let loudness: Float = channels > 2 ? 0.2 : 1
+                let noise = (0..<channels).map { _ in (0..<frames).map { _ in random.next() * loudness } }
                 let source = try write("copy-\(channels)-\(frames)-\(bits).wav", noise, rate: 48_000, bits: bits)
                 let original = try read(source)
                 XCTAssertEqual(original.channels.count, channels)
-                for format in formats([.wav, .aiff, .alac]) {
+                // FLAC has no blocks this short.
+                for format in formats([.wav, .aiff, .alac]) where format != .flac || frames >= 16 {
                     let copy = try await convert(source, to: format)
                     let result = try read(copy)
                     let name = "\(format), \(channels) channels, \(frames) frames, \(bits) bits"
@@ -99,6 +103,15 @@ final class ConversionSoundTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// Either the music comes back, or the conversion says that it failed. It never leaves an empty file behind.
+    func testAConversionNeverSucceedsWithAnEmptyFile() async throws {
+        var random = Noise(state: 5)
+        let noise = (0..<6).map { _ in (0..<4_500).map { _ in random.next() } }
+        let source = try write("loud-surround.wav", noise, rate: 48_000, bits: 24)
+        guard let copy = try? await convert(source, to: .alac) else { return }
+        XCTAssertEqual(try read(copy).channels.map(\.count), [Int](repeating: 4_500, count: 6))
     }
 
     // MARK: - Sample rate
@@ -272,10 +285,30 @@ final class ConversionSoundTests: XCTestCase {
     }
 
     /// Peak level of the tone and RMS level of everything else, in dBFS, without the first and last tenth.
-    private func measure(_ samples: [Float], hz: Double, rate: Double) -> (level: Double, rest: Double) {
-        let middle = samples.dropFirst(samples.count / 10).dropLast(samples.count / 10).map { Double($0) }
+    private func measure(
+        _ samples: [Float], hz: Double, rate: Double, without other: Double? = nil
+    ) -> (level: Double, rest: Double) {
+        var middle = samples.dropFirst(samples.count / 10).dropLast(samples.count / 10).map { Double($0) }
         guard !middle.isEmpty else { return (-300, 300) }
+        if let other {
+            let (a, b) = fit(middle, step: 2 * Double.pi * other / rate)
+            for frame in middle.indices {
+                let angle = 2 * Double.pi * other / rate * Double(frame)
+                middle[frame] -= a * sin(angle) + b * cos(angle)
+            }
+        }
         let step = 2 * Double.pi * hz / rate
+        let (a, b) = fit(middle, step: step)
+        var rest = 0.0
+        for (frame, x) in middle.enumerated() {
+            let left = x - a * sin(step * Double(frame)) - b * cos(step * Double(frame))
+            rest += left * left
+        }
+        return (10 * log10(max(a * a + b * b, 1e-30)), 10 * log10(max(rest / Double(middle.count), 1e-30)))
+    }
+
+    /// The sine and cosine of one frequency that come closest to the samples.
+    private func fit(_ middle: [Double], step: Double) -> (sine: Double, cosine: Double) {
         var ss = 0.0, cc = 0.0, sc = 0.0, xs = 0.0, xc = 0.0
         for (frame, x) in middle.enumerated() {
             let s = sin(step * Double(frame)), c = cos(step * Double(frame))
@@ -288,12 +321,7 @@ final class ConversionSoundTests: XCTestCase {
         let determinant = ss * cc - sc * sc
         let a = determinant > 1 ? (xs * cc - xc * sc) / determinant : 0
         let b = determinant > 1 ? (xc * ss - xs * sc) / determinant : 0
-        var rest = 0.0
-        for (frame, x) in middle.enumerated() {
-            let left = x - a * sin(step * Double(frame)) - b * cos(step * Double(frame))
-            rest += left * left
-        }
-        return (10 * log10(max(a * a + b * b, 1e-30)), 10 * log10(max(rest / Double(middle.count), 1e-30)))
+        return (a, b)
     }
 
     private func read(_ url: URL) throws -> (channels: [[Float]], rate: Double) {
