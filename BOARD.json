@@ -1,16 +1,33 @@
 {
  "area": "launch",
- "now": "New words and a new layout for the compare page are being written.",
- "updated": "2026-12-24T14:12:00Z",
+ "now": "The new comparison pages are finished and wait for you.",
+ "updated": "2026-12-24T14:26:58Z",
  "cards": [
   {
    "id": "WEB-1",
    "title": "The compare page makes SonoKeep look as good as it is",
    "type": "polish",
-   "status": "doing",
-   "note": "The page is written anew: what SonoKeep does best comes first, in short and clear answers. Pictures of before and after come here first.",
-   "commits": [],
+   "status": "you",
+   "note": "Look at the pictures; the pages go live when you say yes. Without an answer nothing changes on the website. New: SonoKeep speaks first and larger, with a real picture of the app and the button to the App Store. Then four reasons, and one list of 17 questions as a listener asks them, strongest first, with short answers. January 18 appears as good news instead of in every line. Several facts in the table that were out of date on the live page are corrected. The website's own checks passed, and phone, keyboard, contrast, light and dark were checked. Not tried: Safari and VoiceOver on a real device.",
+   "commits": [
+    "e2e71ee",
+    "8b519f2",
+    "ac0f401",
+    "ad79522"
+   ],
    "media": [
+    {
+     "file": "WEB-1-after-compare-phone.png",
+     "caption": "After: the compare page on the phone"
+    },
+    {
+     "file": "WEB-1-after-compare-mac.png",
+     "caption": "After: the compare page on the Mac"
+    },
+    {
+     "file": "WEB-1-after-compare-mac-top.png",
+     "caption": "After: the first thing a visitor sees on the Mac"
+    },
     {
      "file": "WEB-1-before-compare-phone.png",
      "caption": "Before: the compare page on the phone"
@@ -21,34 +38,81 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-24T14:12:00Z"
+   "updated": "2026-12-24T14:26:58Z"
   },
   {
    "id": "WEB-2",
    "title": "The sixteen single comparisons get the same treatment",
    "type": "polish",
-   "status": "todo",
-   "note": "Each page starts with what a listener gains with SonoKeep, and has its own thought.",
-   "commits": [],
+   "status": "done",
+   "note": "Each page starts with what a listener who uses that player gains with SonoKeep, says honestly what comes along when moving, and has its own thought. The two guides that compare players follow the same words and use the same table, so they cannot say something different. New pictures for sharing. A second reader checked every statement against its source and the mistakes found were corrected. They go live together with WEB-1.",
+   "commits": [
+    "e2e71ee",
+    "8b519f2",
+    "ac0f401",
+    "ad79522"
+   ],
    "media": [
     {
+     "file": "WEB-2-after-roon-phone.png",
+     "caption": "After: SonoKeep and Roon on the phone"
+    },
+    {
+     "file": "WEB-2-after-roon-mac.png",
+     "caption": "After: SonoKeep and Roon on the Mac"
+    },
+    {
+     "file": "WEB-2-after-swinsian-phone.png",
+     "caption": "After: SonoKeep and Swinsian on the phone"
+    },
+    {
+     "file": "WEB-2-after-guide-musicbee-mac.png",
+     "caption": "After: the guide for people coming from MusicBee"
+    },
+    {
+     "file": "WEB-2-after-share.jpg",
+     "caption": "After: the picture shown when somebody shares a page"
+    },
+    {
      "file": "WEB-1-before-sonokeep-vs-roon-phone.png",
-     "caption": "Before: a single comparison on the phone"
+     "caption": "Before: SonoKeep and Roon on the phone"
     },
     {
      "file": "WEB-1-before-sonokeep-vs-roon-mac.png",
-     "caption": "Before: a single comparison on the Mac"
+     "caption": "Before: SonoKeep and Roon on the Mac"
     }
    ],
    "comments": [],
-   "updated": "2026-12-24T14:20:00Z"
+   "updated": "2026-12-24T14:26:58Z"
+  },
+  {
+   "id": "WEB-3",
+   "title": "Sentences on other pages that could be stronger",
+   "type": "polish",
+   "status": "you",
+   "note": "Nothing on these pages was changed. Say which ones you like. 1) FAQ, streaming. Now: \"No. SonoKeep plays the files you own and does not connect to streaming subscriptions.\" Better: \"SonoKeep plays the files you own: CD rips, downloads and old MP3s. It doesn't connect to Apple Music, Spotify, Qobuz or TIDAL.\" 2) FAQ, moving folders. Now: \"Not unless you say so. SonoKeep reads your folders where they are, in read-only mode by default.\" Better: \"Your folders stay where they are. SonoKeep only reads them until you ask it to file something.\" 3) Home, old playlists. Now: \"What transfers depends on what the other app can export.\" Better: \"It brings everything the other app exports, and you see each change first.\" 4) Home, under the shelf. Now: \"Record Rack and Studio Link are coming January 18, 2027 in version 1.1. The Mac App Store has 1.0 today.\" Better: \"Record Rack and Studio Link arrive January 18, 2027.\" 5) Features, top. Now: \"This page says which feature belongs to which.\" Better: \"Everything here is in the Mac app today unless it says January 18.\" 6) FAQ, DAC. Now: \"SonoKeep uses CoreAudio HAL Exclusive Hog Mode to acquire exclusive ownership of your selected USB DAC\". Better: \"SonoKeep takes the DAC for itself and sets it to the sample rate of each song.\" 7) The FAQ says the download is 17 MB, the changelog says 12 MB. One of them is wrong.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T14:26:58Z"
+  },
+  {
+   "id": "WEB-4",
+   "title": "Three things to know before the pages go live",
+   "type": "test",
+   "status": "you",
+   "note": "1) Version 1.0.0 closes right after opening on macOS 14 and 15. The new pages say so in small print beside the button (\"on 14 and 15 from version 1.0.1, now in review\"). When 1.0.1 is in the store, one switch takes that away; the home page does not mention it at all. 2) Please try on a Mac: importing a Swinsian library with the version from the App Store. The page says you point SonoKeep to its library file. 3) The websites of the other players could not be opened from the cloud, only searched. The page says that openly, and the date of the last full check stays December 23. The prices are worth one more look before the pages go live. On January 18 one switch turns all sentences about iPhone and iPad into \"today\"; that was tried and works.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T14:26:58Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T14:07:08Z",
-  "window": 40,
+  "at": "2026-12-24T14:27:02Z",
+  "window": 72,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 19
+  "week": 23
  }
 }
