@@ -3,6 +3,7 @@ import Combine
 import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepCore
+@testable import SonoKeepIntegrations
 @testable import SonoKeepMetadata
 @testable import SonoKeepUI
 
