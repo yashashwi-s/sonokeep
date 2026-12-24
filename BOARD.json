@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T13:52:45Z",
- "now": "A new round: the changes of the last two hours are being read, and the next version with everything together is being prepared.",
+ "updated": "2026-12-24T13:58:53Z",
+ "now": "Eight more faults found in the newest Mac changes. The newest sound changes are being read.",
  "limits": {
-  "at": "2026-12-24T13:51:59Z",
-  "window": 0,
+  "at": "2026-12-24T13:58:32Z",
+  "window": 16,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 13
+  "week": 15
  },
  "cards": [
   {
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "The most important changes to the Mac app, the iPhone and iPad app and the sound and library are read: seven faults, each proven by exact steps or in a small test. Some iPhone pages and most of the new tests are still to be read.",
-   "updated": "2026-12-24T12:28:00Z",
+   "note": "All changes to the Mac app and to the iPhone and iPad app up to this afternoon are read. Sixteen faults so far, each proven by exact steps or in a small test; one is repaired. The newest sound changes are still being read.",
+   "updated": "2026-12-24T14:02:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -71,6 +71,39 @@
    "status": "todo",
    "note": "A repair from today only did half of it: a rating given during a scan is kept inside, but the list shows the old one, and the next edit of that song deletes it. A title typed during a scan is still replaced. Both shown in a small test. The sound run repairs it; if it does not within four hours, it is done here.",
    "updated": "2026-12-24T12:28:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-7",
+   "title": "A scan can still sort files into folders after you switched that off",
+   "type": "bug",
+   "status": "todo",
+   "note": "Only when a drive with two music folders was connected while SonoKeep was closed, and the setting is changed while the first folder is being scanned. New since today. The Mac run repairs it; if it does not within four hours, it is done here.",
+   "updated": "2026-12-24T14:02:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-8",
+   "title": "Undo for deleted things does not always bring back the right state",
+   "type": "bug",
+   "status": "todo",
+   "note": "The new Undo for deleted notes, records, loops, radio stations, equalizer presets and Audio Units has gaps: a note can vanish again at the next iPhone sync, a station can be lost after changing pages, and rules made after deleting a preset are thrown away. The Mac run repairs them.",
+   "updated": "2026-12-24T14:02:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-9",
+   "title": "Hearts and ratings given while duplicates move to the Trash are lost",
+   "type": "bug",
+   "status": "todo",
+   "note": "Only in the App Store version, while many files are copied from another drive. New since today. The Mac run repairs it.",
+   "updated": "2026-12-24T14:02:00Z",
    "commits": [],
    "media": [],
    "comments": []
