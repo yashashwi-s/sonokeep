@@ -1709,39 +1709,42 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private func finalizeImportedTracks(_ imported: [Track], in database: LibraryDatabase) async throws {
         guard !imported.isEmpty else { return }
 
-        // Group newly imported tracks with any existing tracks belonging to the same albums so
-        // `AlbumGrouper` classifies single/EP/album/compilation accurately.
-        let affectedAlbumKeys = Set(imported.map { AlbumGrouper.canonicalAlbumKey(for: $0) })
         let existing = await Self.libraryTracks(sharingAlbumsWith: imported, in: database)
-        let importedIDs = Set(imported.map(\.id))
+        let releaseTypes = await Task.detached(priority: .userInitiated) {
+            Self.releaseTypes(imported: imported, existing: existing)
+        }.value
+
         // Songs saved on the way may have been played, rated or removed since. Their row in the library counts.
-        let savedIDs = savedTrackIDs.intersection(importedIDs)
+        let savedIDs = savedTrackIDs.intersection(imported.map(\.id))
         let saved = savedIDs.isEmpty ? [] : try await database.fetchTracks(ids: Array(savedIDs))
-        let relatedExisting = existing.filter {
-            !importedIDs.contains($0.id) && affectedAlbumKeys.contains(AlbumGrouper.canonicalAlbumKey(for: $0))
-        }
-
-        let grouped = AlbumGrouper.group(tracks: relatedExisting + imported)
-        var releaseTypeByTrackID: [UUID: AlbumReleaseType] = [:]
-        for album in grouped {
-            for t in album.tracks {
-                releaseTypeByTrackID[t.id] = album.releaseType
-            }
-        }
-
         var classified = imported.filter { !savedIDs.contains($0.id) }
         classified += saved.filter { track in
-            guard let releaseType = releaseTypeByTrackID[track.id] else { return false }
+            guard let releaseType = releaseTypes[track.id] else { return false }
             return releaseType != track.albumReleaseType
         }
         for i in classified.indices {
-            if let releaseType = releaseTypeByTrackID[classified[i].id] {
+            if let releaseType = releaseTypes[classified[i].id] {
                 classified[i].albumReleaseType = releaseType
             }
         }
 
         try await database.upsertTracks(classified)
         await forgetNotes(of: imported)
+    }
+
+    /// Groups newly imported tracks with any existing tracks belonging to the same albums so
+    /// `AlbumGrouper` classifies single/EP/album/compilation accurately.
+    private nonisolated static func releaseTypes(imported: [Track], existing: [Track]) -> [UUID: AlbumReleaseType] {
+        let affectedAlbumKeys = Set(imported.map { AlbumGrouper.canonicalAlbumKey(for: $0) })
+        let importedIDs = Set(imported.map(\.id))
+        let relatedExisting = existing.filter {
+            !importedIDs.contains($0.id) && affectedAlbumKeys.contains(AlbumGrouper.canonicalAlbumKey(for: $0))
+        }
+        var types: [UUID: AlbumReleaseType] = [:]
+        for album in AlbumGrouper.group(tracks: relatedExisting + imported) {
+            for track in album.tracks { types[track.id] = album.releaseType }
+        }
+        return types
     }
 
     private func finishBatch(
