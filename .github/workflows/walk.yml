@@ -46,14 +46,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { device: "iPhone 17", steps: iphone, os: macos-26 }
-          - { device: "iPad Air 11-inch (M3)", steps: ipad, os: macos-26 }
-          - { device: "iPhone 16", steps: iphone, os: macos-15 }
-          - { device: "iPhone 17", steps: explore, os: macos-26 }
-          - { device: "iPhone 17", steps: languages, os: macos-26 }
-          - { device: "iPad Air 11-inch (M3)", steps: ipad-studio, os: macos-26 }
-          # The oldest system and the smallest screen the app supports.
-          - { device: "Small iPhone on iOS 17", steps: iphone, os: macos-15, name: small }
+          - { device: "iPhone 17", steps: accessibility-iphone, os: macos-26 }
+          - { device: "iPad Air 11-inch (M3)", steps: accessibility-ipad, os: macos-26 }
     name: ${{ matrix.name || matrix.steps }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

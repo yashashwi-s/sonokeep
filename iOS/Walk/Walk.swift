@@ -12,6 +12,7 @@ import XCTest
 ///   sample <name> (saves what the app is busy with for 3 seconds)
 ///   back | rotate left|portrait | point <x> <y> (0 to 1) | drag <x1> <y1> <x2> <y2>
 ///   sleep <seconds> | shot <name> | tree <name> | allow | upload <folder>
+///   audit <name> (Apple's accessibility check of the screen, written to audit.txt with a picture)
 final class Walk: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "audio.sonokeep.mac")
     private let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["WALK_OUT"] ?? "/tmp/walk")
@@ -194,6 +195,7 @@ final class Walk: XCTestCase {
         case "sleep": Thread.sleep(forTimeInterval: Double(rest) ?? 1)
         case "shot": shot(rest)
         case "tree": tree(rest)
+        case "audit": return audit(rest)
         case "allow":
             let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             for name in ["Allow", "OK", "Allow While Using App"] {
@@ -203,6 +205,33 @@ final class Walk: XCTestCase {
         case "upload": return upload(folder: rest)
         default: return "unknown step"
         }
+        return nil
+    }
+
+    /// Labels, contrast, tap sizes, cut-off text and growing text, as Apple's own check sees them.
+    private func audit(_ name: String) -> String? {
+        shot(name)
+        var found: [String] = []
+        let kinds: [(XCUIAccessibilityAuditType, String)] = [
+            (.contrast, "contrast"), (.dynamicType, "text size"), (.textClipped, "cut off"), (.hitRegion, "small target"),
+            (.sufficientElementDescription, "label"), (.elementDetection, "not reachable"), (.trait, "trait"),
+        ]
+        for (kind, title) in kinds {
+            do {
+                try app.performAccessibilityAudit(for: kind) { issue in
+                    let element = issue.element
+                    let place = element.map { "\(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height))" } ?? "-"
+                    let label = element.map { $0.label.isEmpty ? $0.identifier : $0.label } ?? "-"
+                    found.append("\(title) | \(label.prefix(80)) | \(element?.elementType.rawValue ?? 0) | \(place) | \(issue.compactDescription)")
+                    return true
+                }
+            } catch { found.append("\(title) | the check itself failed: \(error.localizedDescription)") }
+        }
+        let text = (["== \(String(format: "%03d", number)) \(name): \(found.count)"] + found).joined(separator: "\n") + "\n"
+        let file = out.appendingPathComponent("audit.txt")
+        let before = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        try? (before + text).write(to: file, atomically: true, encoding: .utf8)
+        note("     \(found.count) accessibility findings")
         return nil
     }
 

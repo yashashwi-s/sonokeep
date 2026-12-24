@@ -1,0 +1,85 @@
+# Apple's accessibility check on every main iPad screen, first with an empty library, then with music
+launch
+wait 60 From Files
+audit first start
+tap~ More Ways
+sleep 1
+audit import hub
+tap~ Transfer from Web Browser
+sleep 2
+allow
+audit browser transfer
+upload all
+sleep 4
+launch
+sleep 4
+audit home
+tap Albums
+sleep 1
+audit albums
+tap~ Low Tide
+sleep 1
+audit album page
+tap Play
+sleep 3
+tap~ Now Playing:
+sleep 2
+audit now playing
+launch
+sleep 3
+tap Songs
+sleep 1
+audit songs
+tap Artists
+sleep 1
+audit artists
+tap~ Ada Brennan
+sleep 1
+audit artist page
+tap Playlists
+sleep 1
+audit playlists
+side Genres
+sleep 1
+audit genres
+side Insights
+sleep 1
+audit insights
+side Radio
+sleep 1
+audit radio
+tap Search
+sleep 1
+audit search
+tap Settings
+sleep 1
+audit settings
+tap~ Appearance
+sleep 1
+audit settings appearance
+rotate left
+sleep 2
+tap Home
+sleep 1
+audit sideways home
+tap~ Albums
+sleep 1
+audit sideways albums
+rotate portrait
+look dark
+sleep 2
+launch
+sleep 3
+audit dark home
+tap Albums
+sleep 1
+tap~ Night Bus
+sleep 1
+audit dark album page
+look light
+launch -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+sleep 3
+audit large text home
+tap Albums
+sleep 1
+audit large text albums

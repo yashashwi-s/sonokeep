@@ -1,0 +1,143 @@
+# Apple's accessibility check on every main screen, first with an empty library, then with music
+launch
+wait 60 From Files
+audit first start
+tab Library
+sleep 1
+audit library empty
+tab Home
+tap~ More Ways
+sleep 1
+audit import hub
+tap~ Transfer from Web Browser
+sleep 2
+allow
+audit browser transfer
+upload all
+sleep 4
+launch
+sleep 4
+audit home
+swipe up
+audit home lower
+tab Library
+sleep 1
+audit library
+tap~ Albums,
+sleep 1
+audit albums
+tap~ Low Tide
+sleep 1
+audit album page
+tap Play
+sleep 3
+audit album page playing
+tap~ Now Playing,
+sleep 2
+audit now playing
+tap~ Queue
+sleep 2
+audit queue
+launch
+sleep 3
+tap~ Now Playing,
+sleep 2
+tap~ Lyrics
+sleep 2
+audit lyrics
+launch
+sleep 3
+tap~ Now Playing,
+sleep 2
+tap~ Equalizer
+sleep 2
+audit equalizer
+launch
+sleep 3
+tab Library
+tap~ Songs,
+sleep 1
+audit songs
+back
+sleep 1
+tap~ Artists,
+sleep 1
+audit artists
+tap~ Ada Brennan
+sleep 1
+audit artist page
+back
+sleep 1
+back
+sleep 1
+tap~ Playlists,
+sleep 1
+audit playlists
+tab Search
+sleep 1
+tap Search your music
+sleep 1
+type tide
+sleep 2
+audit search
+launch
+sleep 3
+tab Home
+tap Settings
+sleep 1
+audit settings
+tap~ Appearance
+sleep 1
+audit settings appearance
+swipe up
+audit settings appearance lower
+back
+sleep 1
+tap~ Playback settings
+sleep 1
+audit settings playback
+swipe up
+audit settings playback lower
+back
+sleep 1
+swipe up
+audit settings lower
+find Storage and Privacy
+tap~ Storage and Privacy
+sleep 1
+audit settings storage
+back
+sleep 1
+find Studio Pass
+tap~ Studio Pass
+sleep 2
+audit studio pass
+look dark
+sleep 2
+launch
+sleep 3
+audit dark home
+tab Library
+tap~ Albums,
+sleep 1
+tap~ Night Bus
+sleep 1
+audit dark album page
+tap~ Now Playing,
+sleep 2
+audit dark now playing
+look light
+launch -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+sleep 3
+audit large text home
+tab Library
+sleep 1
+audit large text library
+tap~ Albums,
+sleep 1
+tap~ Low Tide
+sleep 1
+audit large text album page
+tap~ Now Playing,
+sleep 2
+audit large text now playing
