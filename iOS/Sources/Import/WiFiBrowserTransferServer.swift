@@ -58,6 +58,13 @@ public struct WiFiTransferRecord: Identifiable, Sendable, Equatable {
     }
 }
 
+/// A file that is arriving from a browser right now.
+struct WiFiIncomingFile: Sendable, Equatable {
+    let filename: String
+    let received: Int64
+    let total: Int64
+}
+
 /// Resolves the device's local Wi-Fi address (`en0` IPv4 preferred, IPv6 fallback) via `getifaddrs`.
 public enum WiFiAddressResolver {
     public struct ResolvedAddress: Sendable, Equatable {
@@ -223,6 +230,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     private let stagingDirectory: URL
     private let onFileReceived: FileHandler
     private let onTransferRecorded: TransferObserver?
+    /// Called a few times a second for a file that takes a while, and with nil when it is there or was given up.
+    private let onReceiving: (@Sendable (WiFiIncomingFile?) -> Void)?
     private let availableBytesProvider: @Sendable () -> Int64?
     private let queue = DispatchQueue(label: "audio.sonokeep.mobile.wifi-transfer", qos: .userInitiated, attributes: .concurrent)
     private let lock = NSLock()
@@ -265,11 +274,12 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         lock.withLock { _sessionPIN }
     }
 
-    public init(
+    init(
         stagingDirectory: URL = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepWiFiStaging", isDirectory: true),
         availableBytesProvider: (@Sendable () -> Int64?)? = nil,
         onFileReceived: @escaping FileHandler,
-        onTransferRecorded: TransferObserver? = nil
+        onTransferRecorded: TransferObserver? = nil,
+        onReceiving: (@Sendable (WiFiIncomingFile?) -> Void)? = nil
     ) {
         self.stagingDirectory = stagingDirectory
         self.availableBytesProvider = availableBytesProvider ?? {
@@ -286,6 +296,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         }
         self.onFileReceived = onFileReceived
         self.onTransferRecorded = onTransferRecorded
+        self.onReceiving = onReceiving
     }
 
     deinit {
@@ -952,7 +963,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                         expectedLength: expectedLength,
                         maxBytes: maxBytes,
                         into: handle,
-                        from: connection
+                        from: connection,
+                        filename: sanitizedFilename
                     )
                 } else {
                     bytesWritten = try await streamUntilEOF(
@@ -1474,7 +1486,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         expectedLength: Int64,
         maxBytes: Int64?,
         into handle: FileHandle,
-        from connection: NWConnection
+        from connection: NWConnection,
+        filename: String
     ) async throws -> Int64 {
         if let maxBytes, expectedLength > maxBytes {
             throw WiFiTransferStreamError.storageLimitExceeded(maxBytes: maxBytes)
@@ -1485,7 +1498,16 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             try handle.write(contentsOf: initialBuffer.prefix(take))
             written += Int64(take)
         }
+        // A song that is there within 0.3 seconds shows nothing but its result.
+        var nextReport = ContinuousClock.now + .milliseconds(300)
+        var hasReported = false
+        defer { if hasReported { onReceiving?(nil) } }
         while written < expectedLength {
+            if let onReceiving, ContinuousClock.now >= nextReport {
+                nextReport = ContinuousClock.now + .milliseconds(200)
+                hasReported = true
+                onReceiving(WiFiIncomingFile(filename: filename, received: written, total: expectedLength))
+            }
             guard let chunk = try await receiveChunk(from: connection), !chunk.isEmpty else {
                 break
             }
@@ -1904,6 +1926,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
           </div>
         </section>
         <div id="summary" class="summary" aria-live="polite"></div>
+        <button id="stop" type="button" style="display:none;margin-top:10px;">\(String(localized: "Stop"))</button>
         <section id="list" class="list" aria-label="\(String(localized: "Uploaded files"))"></section>
       </main>
       <script>
@@ -1916,12 +1939,46 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
           const pickFolder = document.getElementById('pickFolder');
           const summary = document.getElementById('summary');
           const list = document.getElementById('list');
+          const stopButton = document.getElementById('stop');
+          const stoppedText = '\(scriptText(String(localized: "Stopped")))';
 
           let activeQueue = [];
           let running = false;
           let pausedForAuth = false;
           let completed = 0;
           let total = 0;
+          let stopped = false;
+          let currentUpload = null;
+
+          stopButton.addEventListener('click', () => {
+            stopped = true;
+            for (const job of activeQueue) job.statusEl.textContent = stoppedText;
+            activeQueue = [];
+            if (currentUpload) currentUpload.abort();
+          });
+
+          // fetch() cannot say how much of a file was sent.
+          function upload(url, pin, file, onPercent) {
+            return new Promise((resolve, reject) => {
+              const request = new XMLHttpRequest();
+              currentUpload = request;
+              request.open('POST', url);
+              request.setRequestHeader('Content-Type', 'application/octet-stream');
+              request.setRequestHeader('X-SonoKeep-PIN', pin);
+              request.upload.onprogress = (e) => {
+                if (e.lengthComputable && e.total > 0) onPercent(Math.floor(e.loaded * 100 / e.total));
+              };
+              request.onload = () => resolve({
+                ok: request.status >= 200 && request.status < 300,
+                status: request.status,
+                json: async () => JSON.parse(request.responseText)
+              });
+              request.onerror = () => reject(new Error('connection'));
+              request.onabort = () => reject(new Error('stopped'));
+              request.onloadend = () => { currentUpload = null; };
+              request.send(file);
+            });
+          }
 
           if (pinInput) {
             pinInput.addEventListener('input', () => {
@@ -2048,7 +2105,9 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
           async function processQueue() {
             running = true;
+            stopped = false;
             pausedForAuth = false;
+            stopButton.style.display = '';
             while (activeQueue.length > 0) {
               const job = activeQueue.shift();
               job.statusEl.className = 'status';
@@ -2063,12 +2122,10 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                   credentials: 'same-origin',
                   headers: { 'X-SonoKeep-PIN': pin }
                 });
+                if (stopped) throw new Error('stopped');
                 if (response.ok) {
-                  response = await fetch('/upload' + query, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/octet-stream', 'X-SonoKeep-PIN': pin },
-                    body: job.file
+                  response = await upload('/upload' + query, pin, job.file, (percent) => {
+                    job.statusEl.textContent = '\(scriptText(String(localized: "Uploading"))) ' + percent + '%';
                   });
                 }
                 let data = {};
@@ -2105,12 +2162,13 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 }
               } catch (_) {
                 job.statusEl.className = 'status err';
-                job.statusEl.textContent = '\(scriptText(String(localized: "Connection lost")))';
+                job.statusEl.textContent = stopped ? stoppedText : '\(scriptText(String(localized: "Connection lost")))';
               }
               completed += 1;
               updateSummary();
             }
             running = false;
+            stopButton.style.display = 'none';
             updateSummary();
           }
         })();

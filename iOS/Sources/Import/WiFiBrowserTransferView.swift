@@ -34,6 +34,9 @@ public struct WiFiBrowserTransferView: View {
                             .font(.system(.title2, design: .monospaced).weight(.semibold))
                             .foregroundStyle(.primary)
                             .textSelection(.enabled)
+                            // Somebody types this into a browser. In one line it is clear where it ends.
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.6)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityLabel("Wi-Fi transfer address \(address)")
 
@@ -76,6 +79,7 @@ public struct WiFiBrowserTransferView: View {
                                         .font(.subheadline.weight(.medium))
                                 }
                                 .padding(.horizontal, 4)
+                                .frame(minHeight: 30)
                             }
                             .buttonStyle(.borderedProminent)
                             .mobileProminentButtonTint()
@@ -87,7 +91,7 @@ public struct WiFiBrowserTransferView: View {
                                 importManager.stopWiFiTransferServer()
                                 SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
                             } label: {
-                                Text("Stop")
+                                Text("Stop").frame(minHeight: 30)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.regular)
@@ -108,11 +112,11 @@ public struct WiFiBrowserTransferView: View {
                         }
 
                         HStack(spacing: 12) {
-                            Text("Transfer server is stopped.")
+                            Text(isStarting ? "Loading…" : "Transfer server is stopped.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Button("Start") {
+                            Button {
                                 manualStartTask?.cancel()
                                 manualStartTask = Task { @MainActor in
                                     await importManager.startWiFiTransferServer()
@@ -122,11 +126,14 @@ public struct WiFiBrowserTransferView: View {
                                     }
                                     SharedIdleTimerCoordinator.shared.setKeepAwake(importManager.isWiFiTransferRunning, token: idleTimerToken)
                                 }
+                            } label: {
+                                Text("Start").frame(minHeight: 30)
                             }
                             .buttonStyle(.borderedProminent)
                             .mobileProminentButtonTint()
                             .controlSize(.regular)
                             .mobilePointerHover(.highlight)
+                            .disabled(isStarting)
                         }
                     }
                 }
@@ -138,7 +145,8 @@ public struct WiFiBrowserTransferView: View {
             }
 
             Section {
-                if importManager.wifiTransfers.isEmpty {
+                if let file = importManager.incomingWiFiFile { incomingRow(file) }
+                if importManager.wifiTransfers.isEmpty, importManager.incomingWiFiFile == nil {
                     Text("Drag audio files or folders onto the page in your computer browser. Songs appear here as they finish.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -249,6 +257,26 @@ public struct WiFiBrowserTransferView: View {
             copyResetTask = nil
             SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
             importManager.stopWiFiTransferServer()
+        }
+    }
+
+    /// The page opens the connection by itself, so its first moment counts as starting too.
+    private var isStarting: Bool {
+        importManager.isStartingWiFiTransfer || (!isViewActive && importManager.wifiTransferErrorMessage == nil)
+    }
+
+    private func incomingRow(_ file: WiFiIncomingFile) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(file.filename)
+                    .font(.body)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text("\(fileSizeText(file.received)) of \(fileSizeText(file.total))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView(value: min(1, Double(file.received) / Double(max(1, file.total))))
         }
     }
 

@@ -51,6 +51,11 @@ public struct MobileImportReport: Sendable, Equatable {
         self.refusalMessages = refusalMessages
     }
 
+    /// Something was left out, or nothing was added. The new songs in the library would not tell.
+    var needsExplanation: Bool {
+        failedCount + refusedCount + stillInCloudCount > 0 || (importedCount == 0 && !wasStopped)
+    }
+
     public var firstRefusalMessage: String? {
         refusalMessages.first
     }
@@ -68,6 +73,9 @@ public struct MobileImportReport: Sendable, Equatable {
         }
         if failedCount > 0 {
             parts.append(String(localized: "Could not import \(countText(failedCount, "file"))."))
+            // One reason for all of them is worth saying here. The page "Add Music" lists every file.
+            let reasons = Set(failedItems.map(\.reason))
+            if reasons.count == 1, let reason = reasons.first, !reason.isEmpty { parts.append(reason) }
         }
         if stillInCloudCount > 0 {
             let songs = countText(stillInCloudCount, "song")
@@ -91,7 +99,13 @@ public struct MobileImportReport: Sendable, Equatable {
 /// Browser Wi-Fi Transfer server, Share Sheet inbox ingestion, Open in SonoKeep, and Sample Music generation.
 @MainActor
 public final class MobileImportManager: ObservableObject, MobileImportControlling {
-    @Published public private(set) var isImporting: Bool = false
+    @Published public private(set) var isImporting: Bool = false {
+        didSet { if !isImporting { importFraction = nil } }
+    }
+    /// How much of the import is done, 0 to 1. Nil while the amount is not known.
+    @Published private(set) var importFraction: Double?
+    /// An import the user waits for has been running long enough to be worth a word on other pages.
+    @Published private(set) var isLongImport = false
     @Published public private(set) var importProgressText: String? = nil
     @Published public private(set) var canStopImport = false
     @Published public private(set) var lastImportSummary: String? = nil
@@ -99,6 +113,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     @Published public private(set) var wifiTransferURL: String? = nil
     @Published public private(set) var isWiFiTransferRunning: Bool = false
     @Published public private(set) var wifiTransferErrorMessage: String? = nil
+    @Published private(set) var isStartingWiFiTransfer = false
+    @Published private(set) var incomingWiFiFile: WiFiIncomingFile?
 
     @Published public private(set) var wifiLoopbackURL: String? = nil
     @Published public private(set) var wifiListeningPort: UInt16? = nil
@@ -117,9 +133,16 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private var stopRequested = false
     private var backgroundTime: MobileBackgroundTime?
     private var cloudDownloadTask: Task<Bool, Never>?
+    private var sampleTask: Task<(FlightReceipt, [Track]), any Error>?
     /// Songs of the running import that are in the library already.
     private var savedTrackIDs = Set<UUID>()
     private static let songsPerSave = 25
+    /// The notes of copied songs that are not in the library yet.
+    private var openNotes: [UUID: URL] = [:]
+    private var unsavedCopies: UnsavedCopies {
+        UnsavedCopies(directory: shareInboxDirectoryURL.deletingLastPathComponent()
+            .appendingPathComponent("UnsavedCopies", isDirectory: true))
+    }
     /// Tests replace this.
     var downloadFromCloud: @Sendable (URL) async -> Bool = { await MobileImportManager.downloadFromICloud($0) }
     private var hasDarwinShareInboxObserver = false
@@ -226,6 +249,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         await previous?.value
         stopRequested = false
         savedTrackIDs = []
+        openNotes = [:]
         backgroundTime = importBackgroundTime()
         defer {
             backgroundTime?.end()
@@ -242,6 +266,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         stopRequested = true
         importProgressText = String(localized: "Stopping")
         cloudDownloadTask?.cancel()
+        sampleTask?.cancel()
+    }
+
+    private func showProgress(_ text: String, _ step: Int, of total: Int) {
+        guard !stopRequested else { return }
+        importProgressText = text
+        importFraction = total > 1 ? Double(step) / Double(total) : nil
     }
 
     /// For imports the user started and waits for: they can be stopped, and the screen stays on, because a locked
@@ -250,7 +281,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let awake = UUID()
         SharedIdleTimerCoordinator.shared.acquire(token: awake)
         canStopImport = true
+        let patience = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { isLongImport = true }
+        }
         defer {
+            patience.cancel()
+            isLongImport = false
             canStopImport = false
             SharedIdleTimerCoordinator.shared.release(token: awake)
         }
@@ -276,6 +313,79 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         guard unsaved.count == Self.songsPerSave else { return }
         guard (try? await database.upsertTracks(unsaved)) != nil else { return } // The end of the import tries again.
         savedTrackIDs.formUnion(unsaved.map(\.id))
+        await forgetNotes(of: unsaved)
+    }
+
+    /// The library has these songs now.
+    private func forgetNotes(of tracks: [Track]) async {
+        let notes = tracks.compactMap { openNotes.removeValue(forKey: $0.id) }
+        guard !notes.isEmpty else { return }
+        let copies = unsavedCopies
+        await Task.detached(priority: .userInitiated) { notes.forEach(copies.remove) }.value
+    }
+
+    // MARK: - Songs an Import Left Behind
+
+    /// Adds songs whose file reached the Music folder but not the library, because iOS ended the app in between.
+    func addCopiesLeftBehind() async {
+        let copies = unsavedCopies
+        let musicDirectory = musicDirectoryURL
+        await runSerializedImport {
+            let leftovers = await Task.detached(priority: .utility) { copies.leftovers(in: musicDirectory) }.value
+            guard let database, !leftovers.isEmpty else { return }
+            await performAddLeftovers(leftovers, copies: copies, database: database)
+        }
+    }
+
+    private func performAddLeftovers(
+        _ leftovers: [UnsavedCopies.Leftover], copies: UnsavedCopies, database: LibraryDatabase
+    ) async {
+        defer {
+            isImporting = false
+            importProgressText = nil
+        }
+        var report = MobileImportReport()
+        var tracks: [Track] = []
+        var seenHashes = Set<String>()
+        for (index, leftover) in leftovers.enumerated() {
+            guard await mayGoOn() else { break }
+            let path = leftover.file.path
+            do {
+                if try await database.fetchTrack(filePath: path) != nil {
+                    // It was saved, only the note stayed.
+                    copies.remove(leftover.note)
+                    continue
+                }
+            } catch {
+                continue // The next start tries again.
+            }
+            isImporting = true
+            showProgress(String(localized: "Importing \(index + 1) of \(leftovers.count)"), index, of: leftovers.count)
+            let outcome = await importSingleFile(
+                sourceURL: leftover.file, preferredFilename: leftover.file.lastPathComponent, database: database,
+                inPlace: true, sourceID: nil, linkedRootURL: nil, seenHashes: &seenHashes
+            )
+            switch outcome {
+            case .imported(var track):
+                track.filePath = path
+                openNotes[track.id] = leftover.note
+                tracks.append(track)
+            case .duplicate(let existing):
+                // The same music was added another way since. A song without a hash is one of `tracks`.
+                let isSpare = existing.contentSHA256 == nil
+                    || (FileManager.default.fileExists(atPath: existing.filePath)
+                        && !UnsavedCopies.isSameFile(existing.filePath, path))
+                if isSpare { try? FileManager.default.removeItem(at: leftover.file) }
+                copies.remove(leftover.note)
+            case .refused(let reason), .failed(let reason):
+                report.failedItems.append(retainForRetry(
+                    leftover.file, reason: reason, filename: leftover.file.lastPathComponent
+                ))
+                copies.remove(leftover.note)
+            }
+        }
+        guard !tracks.isEmpty || !report.failedItems.isEmpty else { return }
+        await finishBatch(tracks, report: report, database: database, managedCopies: Set(tracks.map(\.id)))
     }
 
     // MARK: - Files, Linked Folders & Open in SonoKeep
@@ -415,9 +525,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     newlyImportedTracks.append(contentsOf: folderResult.tracks)
                 }
             } else {
-                if urls.count > 1 { importProgressText = String(localized: "Importing \(index + 1) of \(urls.count)") }
+                if urls.count > 1 {
+                    showProgress(String(localized: "Importing \(index + 1) of \(urls.count)"), index, of: urls.count)
+                }
                 if Self.isOnlyInCloud(rawURL) {
-                    importProgressText = String(localized: "Downloading \(index + 1) of \(urls.count) from iCloud")
+                    showProgress(String(localized: "Downloading \(index + 1) of \(urls.count) from iCloud"),
+                                 index, of: urls.count)
                     guard await fetchFromCloud(rawURL) else {
                         if stopRequested {
                             report.wasStopped = true
@@ -489,7 +602,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 report.wasStopped = true
                 break
             }
-            importProgressText = String(localized: "Scanning \(record.displayName)")
+            showProgress(String(localized: "Scanning \(record.displayName)"), 0, of: 0)
             guard let resolved = linkedFoldersStore.resolve(record: record) else {
                 try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
                 linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
@@ -616,23 +729,36 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     /// metadata. A preview always keeps the actual seven files that were auditioned.
     public func importSampleMusic() async {
         do { _ = try await keepFlight(nil) }
+        catch is CancellationError { lastImportSummary = String(localized: "Stopped before the end.") }
         catch { lastImportSummary = error.plainText }
     }
 
     @discardableResult
-    func keepFlight(_ flight: ListeningFlight?) async throws -> FlightReceipt {
+    func keepFlight(
+        _ flight: ListeningFlight?, onStep: @escaping @MainActor @Sendable (Int, Int) -> Void = { _, _ in }
+    ) async throws -> FlightReceipt {
         try await runSerializedImport {
             try Task.checkCancellation()
             guard let database else { throw MobileMusicError.busy }
             isImporting = true
             importProgressText = wm("flight.preparing")
             lastRefusalMessage = nil
-            defer { isImporting = false; importProgressText = nil }
+            canStopImport = true
+            defer {
+                sampleTask = nil
+                canStopImport = false
+                isImporting = false
+                importProgressText = nil
+            }
             let root = musicDirectoryURL.appendingPathComponent("ListeningRoom-v1", isDirectory: true)
             let cache = artworkCacheDirectoryURL
             let task = Task.detached(priority: .userInitiated) {
-                try await Self.stageFlight(flight, root: root, database: database, cache: cache)
+                try await Self.stageFlight(flight, root: root, database: database, cache: cache) { [weak self] step, total in
+                    await self?.showProgress(String(localized: "Importing \(step) of \(total)"), step - 1, of: total)
+                    await onStep(step, total)
+                }
             }
+            sampleTask = task
             let (receipt, added) = try await withTaskCancellationHandler {
                 try await task.value
             } onCancel: { task.cancel() }
@@ -646,7 +772,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     }
 
     private nonisolated static func stageFlight(_ requested: ListeningFlight?, root: URL,
-                                                database: LibraryDatabase, cache: URL) async throws -> (FlightReceipt, [Track]) {
+                                                database: LibraryDatabase, cache: URL,
+                                                onStep: @Sendable (Int, Int) async -> Void) async throws -> (FlightReceipt, [Track]) {
         let fm = FileManager.default
         let prior = try await database.fetchFlightReceipt(packID: flightPackID)
         let version = requested?.revision ?? prior?.packRevision ?? 0
@@ -683,6 +810,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var features: [SonicFeaturesRecord] = []
         for (i, input) in inputs.enumerated() {
             try Task.checkCancellation()
+            await onStep(i + 1, inputs.count)
             let item = flight?.catalogue[i]
             let key = item?.key ?? "legacy.\(i)"
             let hash = try digest(input)
@@ -802,11 +930,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let collector = TrackCollector()
 
         let summary = await appleMusicImporter.importLocalSongs(
-            progress: { [weak self] status in
-                await MainActor.run { [weak self] in
-                    guard let self, !self.stopRequested else { return }
-                    self.importProgressText = status
-                }
+            progress: { [weak self] status, step, total in
+                await self?.showProgress(status, step, of: total)
             },
             mayGoOn: { [weak self] in await self?.mayGoOn() ?? false },
             isAlreadyImported: { exportedURL in
@@ -827,6 +952,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 case .imported(let track):
                     do {
                         try await database.upsertTrack(track)
+                        await self.forgetNotes(of: [track])
                         collector.append(track)
                         return .imported
                     } catch {
@@ -848,6 +974,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         )
 
+        guard summary.hadAccess else {
+            // Nothing was looked at. The page of the last import keeps its numbers.
+            lastImportSummary = summary.message
+            return (0, 0, summary.message)
+        }
         let importedTracks = collector.all()
         var report = collector.report()
         report.duplicatesSkipped = summary.duplicatesSkipped
@@ -925,9 +1056,19 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         self.lastRefusalMessage = reason
                     }
                 }
+            },
+            onReceiving: { [weak self] file in
+                // In this order: the last call says that nothing is on its way any more.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    MainActor.assumeIsolated {
+                        self.incomingWiFiFile = self.isWiFiTransferRunning ? file : nil
+                    }
+                }
             }
         )
         self.pendingWiFiServer = server
+        isStartingWiFiTransfer = true
 
         do {
             let info = try await server.start(preferredPort: preferredWiFiPort)
@@ -937,11 +1078,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             guard !Task.isCancelled, self.wifiServerGeneration == activeGeneration, self.pendingWiFiServer === server else {
                 server.stop()
                 if self.pendingWiFiServer === server {
+                    self.isStartingWiFiTransfer = false
                     self.pendingWiFiServer = nil
                 }
                 return
             }
             self.pendingWiFiServer = nil
+            self.isStartingWiFiTransfer = false
             self.wifiServer = server
             self.wifiTransferURL = info.displayURL
             self.wifiLoopbackURL = info.loopbackURL
@@ -954,11 +1097,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         } catch {
             server.stop()
             if self.pendingWiFiServer === server {
+                self.isStartingWiFiTransfer = false
                 self.pendingWiFiServer = nil
             }
             guard !Task.isCancelled, self.wifiServerGeneration == activeGeneration else {
                 return
             }
+            self.isStartingWiFiTransfer = false
             self.wifiServer = nil
             self.wifiTransferURL = nil
             self.wifiLoopbackURL = nil
@@ -988,6 +1133,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         pendingWiFiServer = nil
         wifiServer?.stop()
         wifiServer = nil
+        isStartingWiFiTransfer = false
+        incomingWiFiFile = nil
         isWiFiTransferRunning = false
         wifiTransferURL = nil
         wifiLoopbackURL = nil
@@ -1058,14 +1205,16 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     public func ingestShareExtensionInbox() async {
         await runSerializedImport {
             let files = stagedFiles(in: shareInboxDirectoryURL)
-            await processStagedFiles(files)
+            guard !files.isEmpty else { return }
+            await whileTheUserWaits { await processStagedFiles(files) }
         }
     }
 
     public func retryFailedImports() async {
         await runSerializedImport {
             let files = stagedFiles(in: retryDirectory)
-            await processStagedFiles(files)
+            guard !files.isEmpty else { return }
+            await whileTheUserWaits { await processStagedFiles(files) }
         }
     }
 
@@ -1115,8 +1264,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var pendingDuplicates = 0
         var seenHashes = Set<String>()
         for (index, url) in files.enumerated() {
-            guard await mayGoOn() else { break }
-            importProgressText = String(localized: "Importing shared file \(index + 1) of \(files.count)")
+            guard await mayGoOn() else {
+                report.wasStopped = true
+                // The rest waits under "Files to Try Again" instead of starting by itself at the next visit.
+                for rest in files[index...] { _ = retainForRetry(rest, reason: "") }
+                break
+            }
+            showProgress(String(localized: "Importing shared file \(index + 1) of \(files.count)"), index, of: files.count)
             guard let database else {
                 report.failedItems.append(retainForRetry(url, reason: String(localized: "Library database is unavailable.")))
                 continue
@@ -1191,57 +1345,42 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         downloadsFromICloud: Bool,
         seenHashes: inout Set<String>
     ) async -> DirectoryScanResult {
-        let scanEnumeration: (candidates: [URL], evicted: [URL], isIncomplete: Bool) = await Task.detached(priority: .userInitiated) {
+        // Reading the folder, and comparing it with what the library knows, takes seconds for many thousand songs.
+        let removedPaths = sourceID.map(RemovedLinkedSongs.paths(inFolder:)) ?? []
+        let scan: FolderScan = await Task.detached(priority: .userInitiated) {
             LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { scopedRoot in
-                Self.enumerateAudioCandidates(in: scopedRoot)
+                Self.scanFolder(
+                    scopedRoot, manifest: existingManifest, leavingOut: inPlace ? removedPaths : [],
+                    skipsUnchanged: inPlace, downloadsFromICloud: downloadsFromICloud
+                )
             }
         }.value
-        func path(of url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
-        var evictedPaths = Set(scanEnumeration.evicted.map(path(of:)))
-        // A song the library already knows is not downloaded again: iOS may have removed it to make room.
-        let toDownload = downloadsFromICloud
-            ? scanEnumeration.evicted.filter { existingManifest[path(of: $0)] == nil } : []
-        let candidates = scanEnumeration.candidates + toDownload
-        let presentPaths = Set(scanEnumeration.candidates.map(path(of:))).union(evictedPaths)
+        let candidates = scan.toRead
+        var evictedPaths = scan.evictedPaths
+        let presentPaths = scan.localPaths.union(scan.evictedPaths)
         let knownIDs = Set(existingManifest.values.joined().map(\.id))
-        let removedPaths = sourceID.map(RemovedLinkedSongs.paths(inFolder:)) ?? []
 
         var report = MobileImportReport()
         var tracks: [Track] = []
         // All of them, also when the user stops before the end: a file that was not read yet is still there.
-        var discoveredPaths = Set(scanEnumeration.candidates.map(path(of:)))
+        var discoveredPaths = scan.localPaths
         var refreshedTrackIDs = Set<UUID>()
-        var unchangedCount = 0
         var failedDownloads = 0
 
-        for (idx, fileURL) in candidates.enumerated() {
+        for (idx, candidate) in candidates.enumerated() {
             guard await mayGoOn() else {
                 report.wasStopped = true
                 break
             }
-            let standardizedPath = path(of: fileURL)
-            if inPlace, existingManifest[standardizedPath] == nil, removedPaths.contains(standardizedPath) { continue }
-
-            if inPlace, let existingEntries = existingManifest[standardizedPath], let existing = existingEntries.first {
-                let isUnchanged: Bool = LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
-                    guard let vals = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
-                          let size = vals.fileSize else {
-                        return false
-                    }
-                    let modDate = vals.contentModificationDate ?? .distantPast
-                    return Int64(size) == existing.fileSize && abs(modDate.timeIntervalSince(existing.dateModified)) < 1.5
-                }
-                if isUnchanged {
-                    unchangedCount += 1
-                    continue
-                }
-            }
+            let fileURL = candidate.url
+            let standardizedPath = candidate.path
 
             if evictedPaths.contains(standardizedPath) {
-                importProgressText = String(localized: "Downloading \(idx + 1) of \(candidates.count) from iCloud")
+                showProgress(String(localized: "Downloading \(idx + 1) of \(candidates.count) from iCloud"),
+                             idx, of: candidates.count)
                 LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
                     for next in candidates.dropFirst(idx + 1).prefix(3) {
-                        try? FileManager.default.startDownloadingUbiquitousItem(at: next)
+                        try? FileManager.default.startDownloadingUbiquitousItem(at: next.url)
                     }
                 }
                 let arrived = await LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
@@ -1265,7 +1404,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 evictedPaths.remove(standardizedPath)
                 discoveredPaths.insert(standardizedPath)
             }
-            importProgressText = String(localized: "Importing \(idx + 1) of \(candidates.count)")
+            showProgress(String(localized: "Importing \(idx + 1) of \(candidates.count)"), idx, of: candidates.count)
 
             let outcome: SingleFileImportOutcome = await LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
                 await importSingleFile(
@@ -1295,11 +1434,67 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             tracks: tracks,
             discoveredPaths: discoveredPaths,
             evictedPaths: evictedPaths,
-            totalKnownTrackCount: unchangedCount + refreshedTrackIDs.count + tracks.count,
+            totalKnownTrackCount: scan.unchangedCount + refreshedTrackIDs.count + tracks.count,
             refreshedTrackIDs: refreshedTrackIDs,
-            isIncomplete: scanEnumeration.isIncomplete
-                || (candidates.isEmpty && evictedPaths.isEmpty && !existingManifest.isEmpty)
+            isIncomplete: scan.isIncomplete || (scan.isEmpty && evictedPaths.isEmpty && !existingManifest.isEmpty)
         )
+    }
+
+    /// A folder compared with what the library knows about it.
+    private struct FolderScan: Sendable {
+        struct File: Sendable {
+            let url: URL
+            let path: String
+        }
+        /// New or changed files, those that are only in iCloud last.
+        var toRead: [File] = []
+        var localPaths = Set<String>()
+        var evictedPaths = Set<String>()
+        var unchangedCount = 0
+        var isEmpty = false
+        var isIncomplete = false
+    }
+
+    private nonisolated static func scanFolder(
+        _ root: URL, manifest: [String: [TrackScanFingerprint]], leavingOut removedPaths: Set<String>,
+        skipsUnchanged: Bool, downloadsFromICloud: Bool
+    ) -> FolderScan {
+        func canonicalPath(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
+        let found = enumerateAudioCandidates(in: root)
+        var scan = FolderScan()
+        scan.isIncomplete = found.isIncomplete
+        for url in found.candidates {
+            let path = canonicalPath(url)
+            scan.localPaths.insert(path)
+            if let known = manifest[path]?.first {
+                if skipsUnchanged, isUnchanged(url, since: known) {
+                    scan.unchangedCount += 1
+                    continue
+                }
+            } else if removedPaths.contains(path) {
+                continue
+            }
+            scan.toRead.append(FolderScan.File(url: url, path: path))
+        }
+        var hasDownloads = false
+        for url in found.evicted {
+            let path = canonicalPath(url)
+            scan.evictedPaths.insert(path)
+            // A song the library already knows is not downloaded again: iOS may have removed it to make room.
+            guard downloadsFromICloud, manifest[path] == nil else { continue }
+            hasDownloads = true
+            guard !removedPaths.contains(path) else { continue }
+            scan.toRead.append(FolderScan.File(url: url, path: path))
+        }
+        scan.isEmpty = found.candidates.isEmpty && !hasDownloads
+        return scan
+    }
+
+    private nonisolated static func isUnchanged(_ url: URL, since known: TrackScanFingerprint) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let size = values.fileSize else { return false }
+        let modified = values.contentModificationDate ?? .distantPast
+        return Int64(size) == known.fileSize && abs(modified.timeIntervalSince(known.dateModified)) < 1.5
     }
 
     /// Keeps a song's rating, plays, playlists and library-only edits when its linked file was edited, renamed or moved.
@@ -1403,7 +1598,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         return .failure(MobileImportRefusalError(reason: reason))
                     }
                     if detectedMagic == nil {
-                        return .failure(MobileImportFailureError(reason: String(localized: "Could not read audio header in \(preferredFilename).")))
+                        return .failure(MobileImportFailureError(reason: String(localized: "This audio file appears to be damaged and couldn't be read.")))
                     }
                     let hash = try SyncSHA256.hashFile(at: readableURL)
                     return .success((resolvedFormat, hash))
@@ -1444,11 +1639,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         // 4. Read metadata, copy into app music container if not linked in place, load sidecar lyrics & artwork
         let musicDir = self.musicDirectoryURL
         let artCacheDir = self.artworkCacheDirectoryURL
+        let copies = unsavedCopies
 
-        let preparedResult: Result<(track: Track, artworkToCache: CachedArtwork?), Error> = await Task.detached(priority: .userInitiated) {
-            Self.withCoordinatedUbiquitousRead(at: sourceURL) { readableSourceURL -> Result<(track: Track, artworkToCache: CachedArtwork?), Error> in
+        let preparedResult: Result<(track: Track, artworkToCache: CachedArtwork?, note: URL?), Error> = await Task.detached(priority: .userInitiated) {
+            Self.withCoordinatedUbiquitousRead(at: sourceURL) { readableSourceURL -> Result<(track: Track, artworkToCache: CachedArtwork?, note: URL?), Error> in
                 let finalURL: URL
                 var copiedLRCURL: URL? = nil
+                var note: URL? = nil
                 do {
                     if inPlace {
                         finalURL = readableSourceURL.resolvingSymlinksInPath().standardizedFileURL
@@ -1456,9 +1653,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         let copied = try Self.copyIntoMusicDirectory(
                             sourceURL: readableSourceURL,
                             preferredFilename: preferredFilename,
-                            musicDirectoryURL: musicDir
+                            musicDirectoryURL: musicDir,
+                            copies: copies
                         )
                         finalURL = copied.audioURL
+                        note = copied.note
                         copiedLRCURL = copied.copiedLRCURL
                     }
                 } catch {
@@ -1528,13 +1727,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         Self.writeArtworkToDiskCache(cachedArt!, cacheDirectory: artCacheDir)
                     }
 
-                    return .success((track, cachedArt))
+                    return .success((track, cachedArt, note))
                 } catch {
                     if !inPlace {
                         try? FileManager.default.removeItem(at: finalURL)
                         if let copiedLRCURL {
                             try? FileManager.default.removeItem(at: copiedLRCURL)
                         }
+                        if let note { copies.remove(note) }
                     }
                     return .failure(error)
                 }
@@ -1544,6 +1744,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         switch preparedResult {
         case .success(let prepared):
             seenHashes.insert(contentSHA256)
+            if let note = prepared.note { openNotes[prepared.track.id] = note }
             if let art = prepared.artworkToCache {
                 try? await database.saveArtwork(
                     hash: art.hash,
@@ -1582,38 +1783,42 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private func finalizeImportedTracks(_ imported: [Track], in database: LibraryDatabase) async throws {
         guard !imported.isEmpty else { return }
 
-        // Group newly imported tracks with any existing tracks belonging to the same albums so
-        // `AlbumGrouper` classifies single/EP/album/compilation accurately.
-        let affectedAlbumKeys = Set(imported.map { AlbumGrouper.canonicalAlbumKey(for: $0) })
         let existing = await Self.libraryTracks(sharingAlbumsWith: imported, in: database)
-        let importedIDs = Set(imported.map(\.id))
+        let releaseTypes = await Task.detached(priority: .userInitiated) {
+            Self.releaseTypes(imported: imported, existing: existing)
+        }.value
+
         // Songs saved on the way may have been played, rated or removed since. Their row in the library counts.
-        let savedIDs = savedTrackIDs.intersection(importedIDs)
+        let savedIDs = savedTrackIDs.intersection(imported.map(\.id))
         let saved = savedIDs.isEmpty ? [] : try await database.fetchTracks(ids: Array(savedIDs))
-        let relatedExisting = existing.filter {
-            !importedIDs.contains($0.id) && affectedAlbumKeys.contains(AlbumGrouper.canonicalAlbumKey(for: $0))
-        }
-
-        let grouped = AlbumGrouper.group(tracks: relatedExisting + imported)
-        var releaseTypeByTrackID: [UUID: AlbumReleaseType] = [:]
-        for album in grouped {
-            for t in album.tracks {
-                releaseTypeByTrackID[t.id] = album.releaseType
-            }
-        }
-
         var classified = imported.filter { !savedIDs.contains($0.id) }
         classified += saved.filter { track in
-            guard let releaseType = releaseTypeByTrackID[track.id] else { return false }
+            guard let releaseType = releaseTypes[track.id] else { return false }
             return releaseType != track.albumReleaseType
         }
         for i in classified.indices {
-            if let releaseType = releaseTypeByTrackID[classified[i].id] {
+            if let releaseType = releaseTypes[classified[i].id] {
                 classified[i].albumReleaseType = releaseType
             }
         }
 
         try await database.upsertTracks(classified)
+        await forgetNotes(of: imported)
+    }
+
+    /// Groups newly imported tracks with any existing tracks belonging to the same albums so
+    /// `AlbumGrouper` classifies single/EP/album/compilation accurately.
+    private nonisolated static func releaseTypes(imported: [Track], existing: [Track]) -> [UUID: AlbumReleaseType] {
+        let affectedAlbumKeys = Set(imported.map { AlbumGrouper.canonicalAlbumKey(for: $0) })
+        let importedIDs = Set(imported.map(\.id))
+        let relatedExisting = existing.filter {
+            !importedIDs.contains($0.id) && affectedAlbumKeys.contains(AlbumGrouper.canonicalAlbumKey(for: $0))
+        }
+        var types: [UUID: AlbumReleaseType] = [:]
+        for album in AlbumGrouper.group(tracks: relatedExisting + imported) {
+            for track in album.tracks { types[track.id] = album.releaseType }
+        }
+        return types
     }
 
     private func finishBatch(
@@ -1875,8 +2080,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private nonisolated static func copyIntoMusicDirectory(
         sourceURL: URL,
         preferredFilename: String,
-        musicDirectoryURL: URL
-    ) throws -> (audioURL: URL, copiedLRCURL: URL?) {
+        musicDirectoryURL: URL,
+        copies: UnsavedCopies
+    ) throws -> (audioURL: URL, copiedLRCURL: URL?, note: URL) {
         let fm = FileManager.default
         try fm.createDirectory(at: musicDirectoryURL, withIntermediateDirectories: true)
 
@@ -1905,8 +2111,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let ext = URL(fileURLWithPath: safeFileName).pathExtension
         let safeStem = baseStem.isEmpty ? UUID().uuidString : baseStem
 
-        let tempCopy = musicDirectoryURL.appendingPathComponent(".\(UUID().uuidString).sktmp")
-        defer { try? fm.removeItem(at: tempCopy) }
+        let copyID = UUID()
+        let tempCopy = UnsavedCopies.temporaryCopy(copyID, in: musicDirectoryURL)
+        let note = copies.begin(copyID)
+        var isCopied = false
+        defer {
+            try? fm.removeItem(at: tempCopy)
+            if !isCopied { copies.remove(note) }
+        }
         try fm.copyItem(at: sourceURL, to: tempCopy)
 
         var candidate = musicDirectoryURL.appendingPathComponent(safeFileName)
@@ -1919,6 +2131,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 counter += 1
             }
             do {
+                copies.name(note, candidate.lastPathComponent)
                 try fm.moveItem(at: tempCopy, to: candidate)
                 finalURL = candidate
                 break
@@ -1935,6 +2148,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         guard let finalURL else {
             throw CocoaError(.fileWriteFileExists)
         }
+        isCopied = true
 
         // Preserve sibling `.lrc` sidecar next to the imported file when available.
         var copiedLRCURL: URL? = nil
@@ -1948,7 +2162,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
 
-        return (finalURL, copiedLRCURL)
+        return (finalURL, copiedLRCURL, note)
     }
 
     private nonisolated static func loadSidecarArtworkData(near audioURL: URL) -> Data? {
