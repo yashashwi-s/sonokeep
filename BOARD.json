@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T11:14:19Z",
- "now": "STORE: the robot makes its first test recording of the iPhone app.",
+ "updated": "2026-12-24T11:17:49Z",
+ "now": "STORE: the editor for captions, cuts and music is ready. The first test recording waits for a free Mac at GitHub.",
  "cards": [
   {
    "id": "STORE-0",
@@ -9,7 +9,7 @@
    "type": "film",
    "status": "doing",
    "note": "A robot opens the real app in a simulator, touches it like a hand, and records the screen. Each video can be made again with one command for each page, device and language, so the final app can be recorded again in January.\nNot proved yet: how smooth the recordings are. The first test runs now.",
-   "updated": "2026-12-24T11:14:19Z",
+   "updated": "2026-12-24T11:17:49Z",
    "commits": [],
    "media": [],
    "comments": [

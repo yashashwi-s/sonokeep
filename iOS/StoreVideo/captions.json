@@ -1,0 +1,50 @@
+{
+ "main": {
+  "in": {"en": ["Your music files,", "in one library"]},
+  "wall": {"en": {"ref": "P2", "split": 2}},
+  "play": {"en": {"ref": "P1", "split": 3}},
+  "home": {"en": {"ref": "P7", "split": 2}},
+  "dark": {"en": {"ref": "P8", "split": 3}}
+ },
+ "own-your-music": {
+  "yours": {"en": ["Music you bought", "stays yours"]},
+  "send": {"en": {"ref": "P6", "split": 2}},
+  "wall": {"en": {"ref": "P2", "split": 2}},
+  "find": {"en": ["Find any song", "as you type"]},
+  "play": {"en": {"ref": "P1", "split": 3}}
+ },
+ "equalizer": {
+  "every": {"en": {"ref": "P4", "split": 2}},
+  "bands": {"en": ["Ten bands", "under your finger"]},
+  "preset": {"en": ["Start from", "a preset"]},
+  "fine": {"en": ["Or shape", "each frequency"]},
+  "compare": {"en": ["Compare", "with one tap"]}
+ },
+ "lyrics": {
+  "follow": {"en": {"ref": "P5", "split": 2}},
+  "files": {"en": ["Read from", "your own files"]},
+  "tap": {"en": ["Tap a line", "to jump there"]},
+  "sing": {"en": ["Large enough", "to sing along"]},
+  "dark": {"en": {"ref": "P8", "split": 3}}
+ },
+ "classical": {
+  "by": {"en": {"ref": "C1", "split": 1}},
+  "composer": {"en": ["Start with", "the composer"]},
+  "work": {"en": ["Choose a work", "and a recording"]},
+  "movements": {"en": ["Every movement", "in its place"]},
+  "whole": {"en": {"ref": "M6", "split": 2}}
+ },
+ "hires-dac": {
+  "play": {"en": {"ref": "P1", "split": 3}},
+  "format": {"en": ["The format", "always in view"]},
+  "path": {"en": ["Signal Path:", "every step listed"]},
+  "file": {"en": ["See what happens", "to your file"]}
+ },
+ "mac-sync": {
+  "sync": {"en": {"ref": "P3", "split": 2}},
+  "find": {"en": ["Your Mac", "shows up by itself"]},
+  "code": {"en": ["Pair once,", "with a code"]},
+  "arrive": {"en": ["Albums arrive", "with their covers"]},
+  "wall": {"en": {"ref": "P2", "split": 2}}
+ }
+}
