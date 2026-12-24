@@ -282,7 +282,7 @@ public struct MobilePlaybackSettingsView: View {
         } header: {
             Text("USB-C DAC & High-Resolution Output")
         } footer: {
-            Text("Requests iOS to match your connected USB-C DAC's hardware sample rate to each song's native rate up to 192 kHz when supported by the DAC.")
+            Text("Asks iOS to run your USB-C DAC at the sample rate of each song, if the DAC supports it.")
         }
     }
 
@@ -814,7 +814,7 @@ private struct PlaybackHearingDoseSection: View {
                 Text("Hearing Safety (On-Device)")
                 MobileInfoPopoverButton(
                     title: String(localized: "On-Device Hearing Safety"),
-                    message: String(localized: "Estimated from your Night Contour reference SPL, hardware volume, and fine digital trim using NIOSH (85 dB / 8h) and WHO-ITU (80 dB / 40h week) 3 dB exchange models. Stored locally only.")
+                    message: String(localized: "An estimate of how much of a safe day’s listening you have used. 100% is the limit; for WHO that is one seventh of a week. It is worked out from the Reference SPL you set, the volume, and how loud the song is. Nothing is measured, so it is only as good as that level. Not medical advice.")
                 )
             }
         }

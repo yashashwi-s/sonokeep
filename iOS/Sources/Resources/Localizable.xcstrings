@@ -964,6 +964,100 @@
         }
       }
     },
+    "%@ LU louder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU lauter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU louder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU más alta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU plus fort"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU大きい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU 더 큼"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "响 %@ LU"
+          }
+        }
+      }
+    },
+    "%@ LU quieter": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU leiser"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU quieter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU más baja"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU moins fort"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU小さい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU 더 작음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻 %@ LU"
+          }
+        }
+      }
+    },
     "%@ MB": {
       "extractionState": "manual",
       "localizations": {
@@ -11003,94 +11097,48 @@
         }
       }
     },
-    "0 VU = −18 dBFS RMS (sine wave reference). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP).": {
+    "0 VU = −18 dBFS RMS (a sine with −15 dBFS peaks). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP).": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS (Sinus-Referenz). Sample Peak nutzt 1 s Haltezeit, 20 dB/s Abfall und OVER ≥ −0,1 dBFS. Das Goniometer zeigt ein 45°-M/S-Vektorskop mit Pearson-Phasenkorrelation (−1 bis +1). Die Lautheit folgt ITU-R BS.1770-4 / EBU R128 mit 4× überabgetastetem True Peak (dBTP)."
+            "value": "0 VU = −18 dBFS RMS (Sinus mit −15 dBFS Spitze). Sample Peak nutzt 1 s Haltezeit, 20 dB/s Abfall und OVER ≥ −0,1 dBFS. Das Goniometer zeigt ein 45°-M/S-Vektorskop mit Pearson-Phasenkorrelation (−1 bis +1). Die Lautheit folgt ITU-R BS.1770-4 / EBU R128 mit 4× überabgetastetem True Peak (dBTP)."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS (sine wave reference). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP)."
+            "value": "0 VU = −18 dBFS RMS (a sine with −15 dBFS peaks). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP)."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS (referencia de onda senoidal). El pico de muestra usa retención de 1 s, decaimiento de 20 dB/s y OVER ≥ −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128 con True Peak (dBTP) con sobremuestreo 4×."
+            "value": "0 VU = −18 dBFS RMS (onda senoidal con picos de −15 dBFS). El pico de muestra usa retención de 1 s, decaimiento de 20 dB/s y OVER ≥ −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128 con True Peak (dBTP) con sobremuestreo 4×."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS (référence sinusoïdale). Le crête-mètre d’échantillons utilise un maintien d’1 s, une décroissance de 20 dB/s et OVER ≥ −0,1 dBFS. Le goniomètre affiche un vectorscope M/S à 45° avec corrélation de phase de Pearson (−1 à +1). La sonie suit les normes ITU-R BS.1770-4 / EBU R128 avec crête vraie (dBTP) suréchantillonnée 4×."
+            "value": "0 VU = −18 dBFS RMS (sinusoïde avec crêtes à −15 dBFS). Le crête-mètre d’échantillons utilise un maintien d’1 s, une décroissance de 20 dB/s et OVER ≥ −0,1 dBFS. Le goniomètre affiche un vectorscope M/S à 45° avec corrélation de phase de Pearson (−1 à +1). La sonie suit les normes ITU-R BS.1770-4 / EBU R128 avec crête vraie (dBTP) suréchantillonnée 4×."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS（正弦波基準）。サンプルピークはホールド1秒、減衰20 dB/s、OVER ≥ −0.1 dBFSです。ゴニオメータは45° M/Sベクトルスコープとピアソン位相相関（−1〜+1）を表示します。ラウドネスはITU-R BS.1770-4 / EBU R128に準拠し、4倍オーバーサンプリングのトゥルーピーク（dBTP）を計測します。"
+            "value": "0 VU = −18 dBFS RMS（ピーク−15 dBFSの正弦波）。サンプルピークはホールド1秒、減衰20 dB/s、OVER ≥ −0.1 dBFSです。ゴニオメータは45° M/Sベクトルスコープとピアソン位相相関（−1〜+1）を表示します。ラウドネスはITU-R BS.1770-4 / EBU R128に準拠し、4倍オーバーサンプリングのトゥルーピーク（dBTP）を計測します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS(사인파 기준). 샘플 피크는 1초 홀드, 20 dB/s 감쇠 및 OVER ≥ −0.1 dBFS를 사용합니다. 고니오미터는 피어슨 위상 상관(−1 ~ +1)이 포함된 45° M/S 벡터스코프를 표시합니다. 라우드니스는 4× 오버샘플링 트루 피크(dBTP)와 함께 ITU-R BS.1770-4 / EBU R128 표준을 따릅니다."
+            "value": "0 VU = −18 dBFS RMS(피크 −15 dBFS 사인파). 샘플 피크는 1초 홀드, 20 dB/s 감쇠 및 OVER ≥ −0.1 dBFS를 사용합니다. 고니오미터는 피어슨 위상 상관(−1 ~ +1)이 포함된 45° M/S 벡터스코프를 표시합니다. 라우드니스는 4× 오버샘플링 트루 피크(dBTP)와 함께 ITU-R BS.1770-4 / EBU R128 표준을 따릅니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS（正弦波基准）。采样峰值采用 1 秒保持、20 dB/s 衰减，过载阈值 OVER ≥ −0.1 dBFS。相位矢量图以 45° M/S 矢量示波器显示，并附带皮尔逊相位相关性（−1 至 +1）。响度遵循 ITU-R BS.1770-4 / EBU R128 标准，配合 4× 过采样真峰值（dBTP）。"
-          }
-        }
-      }
-    },
-    "0 VU = −18 dBFS RMS · sine wave, unit sample reference": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · Sinus, Sample-Referenzwert 1"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · sine wave, unit sample reference"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · onda sinusoidal, muestra de referencia 1"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · sinusoïde, échantillon de référence 1"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · 正弦波、基準サンプル値 1"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · 사인파, 기준 샘플 값 1"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · 正弦波，参考采样值为 1"
+            "value": "0 VU = −18 dBFS RMS（峰值 −15 dBFS 的正弦波）。采样峰值采用 1 秒保持、20 dB/s 衰减，过载阈值 OVER ≥ −0.1 dBFS。相位矢量图以 45° M/S 矢量示波器显示，并附带皮尔逊相位相关性（−1 至 +1）。响度遵循 ITU-R BS.1770-4 / EBU R128 标准，配合 4× 过采样真峰值（dBTP）。"
           }
         }
       }
@@ -21544,48 +21592,48 @@
         }
       }
     },
-    "All probe tones are mathematically capped at −24.0 dBFS with 25 ms raised-cosine ramps to protect hearing and drivers.": {
+    "Test tones never go above −24 dBFS and fade in and out within 25 ms. How loud they are at your ear depends on the volume, so start low.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Testtöne sind mathematisch auf −24,0 dBFS mit 25 ms Raised-Cosine-Rampen begrenzt, um Gehör und Treiber zu schützen."
+            "value": "Testtöne liegen nie über −24 dBFS und werden in 25 ms ein- und ausgeblendet. Wie laut sie am Ohr sind, hängt von der Lautstärke ab, also fang leise an."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All probe tones are mathematically capped at −24.0 dBFS with 25 ms raised-cosine ramps to protect hearing and drivers."
+            "value": "Test tones never go above −24 dBFS and fade in and out within 25 ms. How loud they are at your ear depends on the volume, so start low."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todos los tonos de prueba están limitados matemáticamente a −24,0 dBFS con rampas de coseno alzado de 25 ms para proteger tu audición y los transductores."
+            "value": "Los tonos de prueba nunca superan −24 dBFS y entran y salen en 25 ms. Lo fuertes que suenen en tu oído depende del volumen, así que empieza bajo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toutes les tonalités de test sont mathématiquement plafonnées à −24,0 dBFS avec des rampes en cosinus surélevé de 25 ms pour protéger votre audition et vos transducteurs."
+            "value": "Les sons de test ne dépassent jamais −24 dBFS et apparaissent et disparaissent en 25 ms. Leur niveau à l’oreille dépend du volume : commencez bas."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "聴覚とドライバを保護するため、すべてのプローブ音は25 msのレイズドコサインランプ付きで−24.0 dBFS以下に厳密に制限されています。"
+            "value": "テスト音は−24 dBFSを超えず、25ミリ秒でフェードイン・アウトします。耳に届く大きさは音量によって変わるため、小さい音量から始めてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "청력과 드라이버를 보호하기 위해 모든 테스트 톤은 25 ms 레이즈드 코사인 램프와 함께 수학적으로 −24.0 dBFS로 제한됩니다."
+            "value": "테스트 음은 −24 dBFS를 넘지 않으며 25ms 동안 페이드 인·아웃됩니다. 귀에 들리는 크기는 음량에 따라 달라지므로 낮은 음량에서 시작하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有测试音在算法层面均限制于 −24.0 dBFS 以下，并采用 25 ms 升余弦淡入淡出，以保护听力与发声单元。"
+            "value": "测试音不会超过 −24 dBFS，并在 25 毫秒内淡入淡出。到达耳朵的响度取决于音量，请从低音量开始。"
           }
         }
       }
@@ -29716,6 +29764,100 @@
         }
       }
     },
+    "BIT-EXACT MATCH (LENGTH DIFFERS)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BITGENAUE ÜBEREINSTIMMUNG (LÄNGE ABWEICHEND)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BIT-EXACT MATCH (LENGTH DIFFERS)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "COINCIDENCIA EXACTA BIT A BIT (DURACIÓN DISTINTA)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IDENTIQUE AU BIT PRÈS (LONGUEUR DIFFÉRENTE)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビット単位で一致（長さは異なる）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비트 단위 일치(길이 다름)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐位完全一致（长度不同）"
+          }
+        }
+      }
+    },
+    "BIT-EXACT MATCH (OFFSET ALIGNED)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BITGENAUE ÜBEREINSTIMMUNG (VERSATZ AUSGEGLICHEN)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BIT-EXACT MATCH (OFFSET ALIGNED)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "COINCIDENCIA EXACTA BIT A BIT (DESFASE ALINEADO)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IDENTIQUE AU BIT PRÈS (DÉCALAGE ALIGNÉ)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビット単位で一致（オフセット調整済み）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비트 단위 일치(오프셋 정렬됨)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐位完全一致（已对齐偏移）"
+          }
+        }
+      }
+    },
     "BIT-PERFECT": {
       "extractionState": "manual",
       "localizations": {
@@ -31346,53 +31488,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "解码后的 PCM 逐位一致"
-          }
-        }
-      }
-    },
-    "Bit-Exact Match (Truncated Window)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bitgenaue Übereinstimmung (gekürzter Ausschnitt)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bit-Exact Match (Truncated Window)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Coincidencia bit a bit (ventana truncada)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Correspondance au bit près (fenêtre tronquée)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ビット完全一致（切り詰めた範囲）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "비트 정확 일치(잘린 구간)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "逐位一致（截断区间）"
           }
         }
       }
@@ -56122,49 +56217,49 @@
         }
       }
     },
-    "Decodes two local tracks to canonical stereo PCM and compares them bit-for-bit across FLAC, ALAC, WAV, AIFF, WavPack, APE, and DSD, with optional FFT integer-lag alignment.": {
+    "Decodes two songs and compares every sample, also between formats such as FLAC and WAV. 32-bit whole-number files are compared at 24 bits, DSD after conversion to PCM. FFT Align looks for a shift between the two.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dekodiert zwei lokale Titel und vergleicht sie Bit für Bit, auch über FLAC, ALAC, WAV, AIFF, WavPack, APE und DSD hinweg. Ein Zeitversatz lässt sich auf Wunsch ausgleichen."
+            "value": "Dekodiert zwei Titel und vergleicht jedes Sample, auch zwischen Formaten wie FLAC und WAV. Dateien mit 32 Bit als Ganzzahl werden mit 24 Bit verglichen, DSD nach der Umwandlung in PCM. Der FFT-Abgleich sucht nach einem Versatz zwischen beiden."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Decodes two local tracks to canonical stereo PCM and compares them bit-for-bit across FLAC, ALAC, WAV, AIFF, WavPack, APE, and DSD, with optional FFT integer-lag alignment."
+            "value": "Decodes two songs and compares every sample, also between formats such as FLAC and WAV. 32-bit whole-number files are compared at 24 bits, DSD after conversion to PCM. FFT Align looks for a shift between the two."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Decodifica dos pistas locales y las compara bit a bit entre FLAC, ALAC, WAV, AIFF, WavPack, APE y DSD, con alineación temporal opcional."
+            "value": "Decodifica dos canciones y compara cada muestra, también entre formatos como FLAC y WAV. Los archivos de 32 bits enteros se comparan a 24 bits y DSD tras convertirse a PCM. La alineación FFT busca un desfase entre ambas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Décode deux pistes locales et les compare bit à bit entre FLAC, ALAC, WAV, AIFF, WavPack, APE et DSD, avec alignement temporel facultatif."
+            "value": "Décode deux morceaux et compare chaque échantillon, même entre formats comme FLAC et WAV. Les fichiers 32 bits entiers sont comparés sur 24 bits, le DSD après conversion en PCM. L’alignement FFT cherche un décalage entre les deux."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルの2曲をデコードし、FLAC、ALAC、WAV、AIFF、WavPack、APE、DSDの間でもビット単位で比較します。時間のずれの補正も選べます。"
+            "value": "2曲をデコードし、FLACとWAVのように形式が違ってもすべてのサンプルを比較します。32ビット整数のファイルは24ビットで、DSDはPCMに変換してから比較します。FFT整列は両者のずれを探します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 트랙 두 개를 디코딩하여 FLAC, ALAC, WAV, AIFF, WavPack, APE, DSD 간에도 비트 단위로 비교합니다. 시간 차 맞춤도 선택할 수 있습니다."
+            "value": "두 곡을 디코딩하여 FLAC과 WAV처럼 형식이 달라도 모든 샘플을 비교합니다. 32비트 정수 파일은 24비트로, DSD는 PCM으로 변환한 뒤 비교합니다. FFT 정렬은 두 곡 사이의 밀림을 찾습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "解码两首本地曲目并逐位比较，支持 FLAC、ALAC、WAV、AIFF、WavPack、APE 和 DSD，可选时间对齐。"
+            "value": "解码两首歌曲并比较每个采样，FLAC 与 WAV 等不同格式之间也可以。32 位整数文件按 24 位比较，DSD 先转换为 PCM 再比较。FFT 对齐会查找两者之间的偏移。"
           }
         }
       }
@@ -62684,6 +62779,100 @@
         }
       }
     },
+    "Edition B is %@ LU louder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe B ist %@ LU lauter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edition B is %@ LU louder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La edición B suena %@ LU más alta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’édition B est plus forte de %@ LU"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エディションBは%@ LU大きい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에디션 B가 %@ LU 더 큼"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本 B 响 %@ LU"
+          }
+        }
+      }
+    },
+    "Edition B is %@ LU quieter": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe B ist %@ LU leiser"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edition B is %@ LU quieter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La edición B suena %@ LU más baja"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’édition B est moins forte de %@ LU"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エディションBは%@ LU小さい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에디션 B가 %@ LU 더 작음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本 B 轻 %@ LU"
+          }
+        }
+      }
+    },
     "ENCRYPTED CONNECTION": {
       "extractionState": "manual",
       "localizations": {
@@ -68689,95 +68878,49 @@
         }
       }
     },
-    "Estimated from your Night Contour reference SPL, hardware volume, and fine digital trim using NIOSH (85 dB / 8h) and WHO-ITU (80 dB / 40h week) 3 dB exchange models. Stored locally only.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geschätzt aus Referenz-SPL der Nachtkontur, Gerätelautstärke und digitalem Feintrimm nach NIOSH (85 dB / 8 Std.) und WHO-ITU (80 dB / 40-Std.-Woche) mit 3-dB-Halbierungsparameter. Nur lokal gespeichert."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimated from your Night Contour reference SPL, hardware volume, and fine digital trim using NIOSH (85 dB / 8h) and WHO-ITU (80 dB / 40h week) 3 dB exchange models. Stored locally only."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimado a partir de tu SPL de referencia del Contorno nocturno, el volumen del hardware y el ajuste digital fino con modelos de intercambio de 3 dB de NIOSH (85 dB / 8 h) y OMS-UIT (80 dB / 40 h semanales). Guardado solo en local."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimé à partir du niveau SPL de référence du Contour nocturne, du volume matériel et du réglage fin numérique selon les modèles NIOSH (85 dB / 8 h) et OMS-UIT (80 dB / 40 h par semaine) à taux d’échange de 3 dB. Stocké uniquement en local."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ナイトコンターの基準SPL、ハードウェア音量、微調整デジタルトリムから、NIOSH（85 dB / 8時間）およびWHO-ITU（80 dB / 週40時間）の3 dB交換率モデルで推定します。データはこのデバイスのみに保存されます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "나이트 컨투어 기준 SPL, 하드웨어 음량 및 정밀 디지털 트림을 바탕으로 NIOSH(85 dB / 8시간) 및 WHO-ITU(80 dB / 주 40시간) 3 dB 교환 모델을 적용해 추정합니다. 기기 로컬에만 저장됩니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "结合你的夜间等响度参考声压级、硬件音量与精细数字衰减，采用 NIOSH（85 dB / 8 小时）与 WHO-ITU（80 dB / 每周 40 小时）3 dB 交换率模型估算。仅保存在本地。"
-          }
-        }
-      }
-    },
-    "Estimates cumulative on-device exposure using NIOSH REL (85 dB · 8h/day, 3 dB exchange rate) and WHO-ITU safe listening (80 dB · 40h/wk).": {
+    "An estimate of how much of a safe day’s listening you have used. 100% is the limit; for WHO that is one seventh of a week. It is worked out from the Reference SPL you set, the volume, and how loud the song is. Nothing is measured, so it is only as good as that level. Not medical advice.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schätzt auf diesem Gerät, wie viel Schall du aufnimmst, nach NIOSH (85 dB, 8 Std. am Tag) und WHO-ITU (80 dB, 40 Std. pro Woche)."
+            "value": "Eine Schätzung, wie viel von der sicheren Hörmenge eines Tages du verbraucht hast. 100 % ist die Grenze, bei der WHO ein Siebtel einer Woche. Berechnet wird sie aus dem eingestellten Referenz-SPL, der Lautstärke und der Lautheit des Titels. Es wird nichts gemessen, sie ist also nur so gut wie dieser Pegel. Keine medizinische Beratung."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimates cumulative on-device exposure using NIOSH REL (85 dB · 8h/day, 3 dB exchange rate) and WHO-ITU safe listening (80 dB · 40h/wk)."
+            "value": "An estimate of how much of a safe day’s listening you have used. 100% is the limit; for WHO that is one seventh of a week. It is worked out from the Reference SPL you set, the volume, and how loud the song is. Nothing is measured, so it is only as good as that level. Not medical advice."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estima en este dispositivo tu exposición acumulada según NIOSH (85 dB, 8 h al día) y OMS-UIT (80 dB, 40 h por semana)."
+            "value": "Estimación de cuánta escucha segura de un día has consumido. El límite es el 100 %; para la OMS es una séptima parte de la semana. Se calcula a partir del SPL de referencia que fijes, el volumen y la sonoridad de la canción. No se mide nada, así que solo es tan fiable como ese nivel. No es consejo médico."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estime sur cet appareil votre exposition cumulée selon NIOSH (85 dB, 8 h par jour) et OMS-UIT (80 dB, 40 h par semaine)."
+            "value": "Estimation de la part d’écoute sans risque d’une journée déjà utilisée. 100 % est la limite ; pour l’OMS, c’est un septième de la semaine. Elle est calculée à partir du SPL de référence défini, du volume et de la sonie du morceau. Rien n’est mesuré : sa fiabilité dépend donc de ce niveau. Ceci n’est pas un avis médical."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "NIOSH（85 dB、1日8時間）とWHO-ITU（80 dB、週40時間）の基準で、累積の聴取量をこのデバイス上で推定します。"
+            "value": "1日の安全な聴取量のうち、どれだけ使ったかの推定値です。100%が上限で、WHOの場合は1週間分の7分の1です。設定した基準SPL、音量、曲の大きさから計算します。実測はしていないため、精度はその基準次第です。医学的な助言ではありません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "NIOSH(85dB, 하루 8시간)와 WHO-ITU(80dB, 주 40시간) 기준으로 누적 청취량을 이 기기에서 추정합니다."
+            "value": "하루 안전 청취량 중 얼마나 사용했는지 추정한 값입니다. 100%가 한도이며, WHO 기준으로는 일주일치의 7분의 1입니다. 설정한 기준 SPL, 음량, 곡의 소리 크기로 계산합니다. 실제로 측정하는 것이 아니므로 정확도는 해당 레벨에 달려 있습니다. 의학적 조언이 아닙니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "依据 NIOSH（85 dB，每天 8 小时）和 WHO-ITU（80 dB，每周 40 小时）标准，在本机估算累计听力暴露。"
+            "value": "估算你已用掉一天安全聆听量的多少。100% 为上限；按 WHO 标准为一周的七分之一。它根据你设定的参考声压级、音量和歌曲响度计算得出。并未进行实际测量，因此准确度取决于该声压级。不构成医疗建议。"
           }
         }
       }
@@ -71718,96 +71861,96 @@
         }
       }
     },
-    "Fake Hi-Res": {
+    "Probably not Hi-Res": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Falsches Hi-Res"
+            "value": "Wahrscheinlich kein Hi-Res"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fake Hi-Res"
+            "value": "Probably not Hi-Res"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Falso Hi-Res"
+            "value": "Probablemente no es Hi-Res"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faux Hi-Res"
+            "value": "Probablement pas Hi-Res"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "偽ハイレゾ"
+            "value": "おそらくハイレゾではない"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "가짜 고해상도"
+            "value": "고해상도가 아닐 가능성 있음"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "假高解析度"
+            "value": "可能不是高解析度"
           }
         }
       }
     },
-    "Fake Lossless (Lossy Origin)": {
+    "Probably from a lossy file": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Falsches Lossless (verlustbehafteter Ursprung)"
+            "value": "Wahrscheinlich aus verlustbehafteter Datei"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fake Lossless (Lossy Origin)"
+            "value": "Probably from a lossy file"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Falso sin pérdida (origen con pérdida)"
+            "value": "Probablemente de un archivo con pérdida"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faux sans perte (source avec pertes)"
+            "value": "Probablement issu d’un fichier avec pertes"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "偽ロスレス（非可逆ソース）"
+            "value": "おそらく非可逆ファイル由来"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "가짜 무손실(손실 압축 원본)"
+            "value": "손실 파일에서 만들었을 가능성 있음"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "假无损（源自有损文件）"
+            "value": "可能源自有损文件"
           }
         }
       }
@@ -81888,7 +82031,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "空き %@"
+            "value": "ヘッドルーム %@"
           }
         },
         "ko": {
@@ -105045,49 +105188,49 @@
         }
       }
     },
-    "Match Within 24-Bit Tolerance": {
+    "Nearly the same: no difference above −120 dBFS": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Übereinstimmung innerhalb der 24-Bit-Toleranz"
+            "value": "Fast gleich: kein Unterschied über −120 dBFS"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Match Within 24-Bit Tolerance"
+            "value": "Nearly the same: no difference above −120 dBFS"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coincide dentro de la tolerancia de 24 bits"
+            "value": "Casi iguales: ninguna diferencia por encima de −120 dBFS"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Correspondance dans la tolérance 24 bits"
+            "value": "Presque identiques : aucune différence au-dessus de −120 dBFS"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "24ビット許容範囲内で一致"
+            "value": "ほぼ同じ：−120 dBFSを超える差はありません"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "24비트 허용 오차 이내에서 일치"
+            "value": "거의 같음: −120 dBFS를 넘는 차이 없음"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 24 位容差内匹配"
+            "value": "几乎相同：没有高于 −120 dBFS 的差异"
           }
         }
       }
@@ -110683,6 +110826,53 @@
         }
       }
     },
+    "NOT COMPARED": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NICHT VERGLICHEN"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NOT COMPARED"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SIN COMPARAR"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NON COMPARÉ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未比較"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비교 안 함"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未比较"
+          }
+        }
+      }
+    },
     "NOTCH PINS": {
       "extractionState": "manual",
       "localizations": {
@@ -115318,49 +115508,49 @@
         }
       }
     },
-    "No audible difference measured, probably the same master": {
+    "No clear difference measured, probably the same master": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein hörbarer Unterschied gemessen, wahrscheinlich dasselbe Master"
+            "value": "Kein deutlicher Unterschied gemessen, wahrscheinlich dasselbe Master"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No audible difference measured, probably the same master"
+            "value": "No clear difference measured, probably the same master"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se mide ninguna diferencia audible, probablemente sea el mismo máster"
+            "value": "No se mide ninguna diferencia clara, probablemente sea el mismo máster"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune différence audible mesurée, probablement le même master"
+            "value": "Aucune différence nette mesurée, probablement le même master"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "聴き取れる差は計測されません。おそらく同じマスターです"
+            "value": "はっきりした差は計測されません。おそらく同じマスターです"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "들리는 차이가 측정되지 않았습니다. 같은 마스터일 가능성이 높습니다"
+            "value": "뚜렷한 차이가 측정되지 않았습니다. 같은 마스터일 가능성이 높습니다"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未测得可闻差异，可能是同一母带"
+            "value": "未测得明显差异，可能是同一母带"
           }
         }
       }
@@ -122745,48 +122935,48 @@
         }
       }
     },
-    "Only the first 10 minutes were compared in detail. The whole song was still checked for an exact match.": {
+    "One of the files could not be read to the end, so only a part was compared.": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only the first 10 minutes were compared in detail. The whole song was still checked for an exact match."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur die ersten 10 Minuten wurden im Detail verglichen. Ob beide genau gleich sind, wurde trotzdem für den ganzen Titel geprüft."
+            "value": "Eine der Dateien ließ sich nicht bis zum Ende lesen, daher wurde nur ein Teil verglichen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One of the files could not be read to the end, so only a part was compared."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo se compararon en detalle los primeros 10 minutos. Aun así, se comprobó si la canción completa es idéntica."
+            "value": "Uno de los archivos no se pudo leer hasta el final, así que solo se comparó una parte."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seules les 10 premières minutes ont été comparées en détail. Le morceau entier a tout de même été vérifié pour savoir s’il est identique."
+            "value": "L’un des fichiers n’a pas pu être lu jusqu’au bout : seule une partie a été comparée."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "詳しく比較したのは最初の10分間のみです。完全に一致するかどうかは曲全体で確認しました。"
+            "value": "片方のファイルを最後まで読み込めなかったため、一部だけを比較しました。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "처음 10분만 자세히 비교했습니다. 완전히 일치하는지는 곡 전체에서 확인했습니다."
+            "value": "파일 하나를 끝까지 읽지 못해 일부만 비교했습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅对前 10 分钟进行了详细比较。是否完全一致仍按整首歌曲检查。"
+            "value": "其中一个文件无法读到末尾，因此只比较了一部分。"
           }
         }
       }
@@ -150324,48 +150514,48 @@
         }
       }
     },
-    "Requests iOS to match your connected USB-C DAC's hardware sample rate to each song's native rate up to 192 kHz when supported by the DAC.": {
+    "Asks iOS to run your USB-C DAC at the sample rate of each song, if the DAC supports it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fordert iOS auf, die Hardware-Abtastrate deines verbundenen USB-C-DACs an die native Abtastrate jedes Titels bis 192 kHz anzupassen, sofern vom DAC unterstützt."
+            "value": "Bittet iOS, deinen USB-C-DAC mit der Abtastrate jedes Titels zu betreiben, wenn der DAC sie unterstützt."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Requests iOS to match your connected USB-C DAC's hardware sample rate to each song's native rate up to 192 kHz when supported by the DAC."
+            "value": "Asks iOS to run your USB-C DAC at the sample rate of each song, if the DAC supports it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solicita a iOS igualar la frecuencia de muestreo del DAC USB-C conectado a la frecuencia nativa de cada canción hasta 192 kHz si el DAC es compatible."
+            "value": "Pide a iOS que tu DAC USB-C funcione a la frecuencia de muestreo de cada canción, si el DAC la admite."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demande à iOS d’adapter la fréquence d’échantillonnage matérielle de votre DAC USB-C connecté à celle native de chaque morceau jusqu’à 192 kHz lorsque le DAC le prend en charge."
+            "value": "Demande à iOS de faire fonctionner votre DAC USB-C à la fréquence d’échantillonnage de chaque morceau, si le DAC la prend en charge."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "接続中のUSB-C DACが対応している場合、各曲のネイティブサンプルレート（最大192 kHz）にハードウェア出力レートを合わせるようiOSに要求します。"
+            "value": "DACが対応していれば、USB-C DACを各曲のサンプルレートで動かすようiOSに要求します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "DAC가 지원하는 경우 연결된 USB-C DAC의 하드웨어 샘플레이트를 각 노래의 원본 샘플레이트(최대 192 kHz)에 맞추도록 iOS에 요청합니다."
+            "value": "DAC가 지원하는 경우 USB-C DAC를 각 곡의 샘플레이트로 구동하도록 iOS에 요청합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请求 iOS 将已连接的 USB-C 解码器硬件采样率匹配至每首歌曲的原始采样率（解码器支持时最高可达 192 kHz）。"
+            "value": "如果解码器支持，请求 iOS 让 USB-C 解码器以每首歌曲的采样率运行。"
           }
         }
       }
@@ -153471,49 +153661,49 @@
         }
       }
     },
-    "SAFE": {
+    "BELOW LIMIT": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "SICHER"
+            "value": "UNTER DER GRENZE"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SAFE"
+            "value": "BELOW LIMIT"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "SEGURO"
+            "value": "BAJO EL LÍMITE"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "SANS RISQUE"
+            "value": "SOUS LA LIMITE"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "安全"
+            "value": "上限未満"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "안전"
+            "value": "한도 미만"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "安全"
+            "value": "低于上限"
           }
         }
       }
@@ -154220,94 +154410,94 @@
         }
       }
     },
-    "Safe Limit ≤ −24 dBFS": {
+    "Never above −24 dBFS": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sicherheitslimit ≤ −24 dBFS"
+            "value": "Nie über −24 dBFS"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Safe Limit ≤ −24 dBFS"
+            "value": "Never above −24 dBFS"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Límite seguro ≤ −24 dBFS"
+            "value": "Nunca por encima de −24 dBFS"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Limite sûre ≤ −24 dBFS"
+            "value": "Jamais au-dessus de −24 dBFS"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "安全上限 ≤ −24 dBFS"
+            "value": "−24 dBFS以下"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "안전 한계 ≤ −24 dBFS"
+            "value": "−24 dBFS 이하"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "安全上限 ≤ −24 dBFS"
+            "value": "不超过 −24 dBFS"
           }
         }
       }
     },
-    "Safe probe level": {
+    "Test tone level": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sicherer Testton-Pegel"
+            "value": "Pegel der Testtöne"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Safe probe level"
+            "value": "Test tone level"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nivel seguro del tono de prueba"
+            "value": "Nivel del tono de prueba"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niveau de test sécurisé"
+            "value": "Niveau du son de test"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "安全なプローブレベル"
+            "value": "テスト音のレベル"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "안전 테스트 톤 레벨"
+            "value": "테스트 음 레벨"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "安全测试音电平"
+            "value": "测试音电平"
           }
         }
       }
@@ -179743,49 +179933,49 @@
         }
       }
     },
-    "Suspect (Upsampled or Fake)": {
+    "Suspect (upsampled or from a lossy file)": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verdächtig (hochgerechnet oder unecht)"
+            "value": "Verdächtig (hochgerechnet oder aus verlustbehafteter Datei)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suspect (Upsampled or Fake)"
+            "value": "Suspect (upsampled or from a lossy file)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sospechoso (remuestreado o falso)"
+            "value": "Sospechoso (remuestreado o de un archivo con pérdida)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suspect (suréchantillonné ou faux)"
+            "value": "Suspect (suréchantillonné ou issu d’un fichier avec pertes)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "要注意（アップサンプリングまたは偽装）"
+            "value": "要注意（アップサンプリングまたは非可逆ファイル由来）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "의심(업샘플링 또는 가짜)"
+            "value": "의심(업샘플링 또는 손실 파일 원본)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可疑（升频或伪造）"
+            "value": "可疑（升频或源自有损文件）"
           }
         }
       }
@@ -183980,48 +184170,48 @@
         }
       }
     },
-    "Tap Measure Missing above to calculate streaming DR14 values on device and chart your library’s dynamic range across release years.": {
+    "Tap Measure Missing above to measure the dynamic range (DR) of your songs and see it by release year.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tippe oben auf „Fehlende messen“, um Streaming-DR14-Werte lokal zu berechnen und den Dynamikumfang deiner Mediathek nach Erscheinungsjahren darzustellen."
+            "value": "Tippe oben auf „Fehlende messen“, um den Dynamikumfang (DR) deiner Titel zu messen und nach Erscheinungsjahr zu sehen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap Measure Missing above to calculate streaming DR14 values on device and chart your library’s dynamic range across release years."
+            "value": "Tap Measure Missing above to measure the dynamic range (DR) of your songs and see it by release year."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toca Medir faltantes arriba para calcular valores DR14 en el dispositivo y graficar el rango dinámico de tu biblioteca por año de lanzamiento."
+            "value": "Toca Medir faltantes arriba para medir el rango dinámico (DR) de tus canciones y verlo por año de lanzamiento."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touchez Mesurer les manquants ci-dessus pour calculer les valeurs DR14 en continu sur l’appareil et tracer la plage dynamique de votre bibliothèque par année de sortie."
+            "value": "Touchez Mesurer les manquants ci-dessus pour mesurer la plage dynamique (DR) de vos morceaux et la voir par année de sortie."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "上の「未計測を解析」をタップすると、デバイス上でストリーミングDR14を算出し、ライブラリの年代別ダイナミックレンジをグラフ化します。"
+            "value": "上の「未計測を解析」をタップすると、曲のダイナミックレンジ（DR）を計測し、発売年ごとに表示します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "위의 '미측정 항목 분석'을 탭하여 기기에서 스트리밍 DR14 값을 계산하고 발매 연도별 라이브러리의 다이내믹 레인지를 차트로 확인하세요."
+            "value": "위의 '미측정 항목 분석'을 탭하여 곡의 다이내믹 레인지(DR)를 측정하고 발매 연도별로 확인하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "轻点上方“测算缺失项”在设备端计算流式 DR14 数值，并按发行年份绘制资料库的动态范围图表。"
+            "value": "轻点上方“测算缺失项”，测量歌曲的动态范围（DR）并按发行年份查看。"
           }
         }
       }
@@ -201680,49 +201870,49 @@
         }
       }
     },
-    "Upsampled (44.1 to 48 / Fake Hi-Res)": {
+    "Probably upsampled (any rate)": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hochgerechnet (44,1 auf 48 / falsches Hi-Res)"
+            "value": "Wahrscheinlich hochgerechnet (jede Rate)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Upsampled (44.1 to 48 / Fake Hi-Res)"
+            "value": "Probably upsampled (any rate)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remuestreado (44.1 a 48 / falso Hi-Res)"
+            "value": "Probablemente remuestreado (cualquier frecuencia)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suréchantillonné (44,1 vers 48 / faux Hi-Res)"
+            "value": "Probablement suréchantillonné (toute fréquence)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アップサンプリング（44.1→48／偽ハイレゾ）"
+            "value": "おそらくアップサンプリング（すべてのレート）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "업샘플링(44.1→48 / 가짜 고해상도)"
+            "value": "업샘플링 가능성 있음(모든 샘플레이트)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "升频（44.1 至 48 / 假高解析度）"
+            "value": "可能为升频（任何采样率）"
           }
         }
       }
@@ -204674,49 +204864,49 @@
         }
       }
     },
-    "WITHIN TOLERANCE": {
+    "NEARLY THE SAME": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "INNERHALB DER TOLERANZ"
+            "value": "FAST GLEICH"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "WITHIN TOLERANCE"
+            "value": "NEARLY THE SAME"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "DENTRO DE LA TOLERANCIA"
+            "value": "CASI IGUALES"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "DANS LA TOLÉRANCE"
+            "value": "PRESQUE IDENTIQUES"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "許容範囲内"
+            "value": "ほぼ同じ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "허용 오차 이내"
+            "value": "거의 같음"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在容差范围内"
+            "value": "几乎相同"
           }
         }
       }
@@ -207244,48 +207434,48 @@
         }
       }
     },
-    "With a USB-C DAC, SonoKeep asks iOS to match the source rate up to 192 kHz. The DAC and iOS determine the actual output rate shown above.": {
+    "With a USB-C DAC, SonoKeep asks iOS for the sample rate of the song. The DAC and iOS decide the rate really used, shown above.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mit einem USB-C-DAC bittet SonoKeep iOS, die Quellen-Abtastrate bis 192 kHz anzupassen. DAC und iOS bestimmen die oben gezeigte tatsächliche Ausgaberate."
+            "value": "Mit einem USB-C-DAC bittet SonoKeep iOS um die Abtastrate des Titels. DAC und iOS bestimmen die tatsächliche Rate, die oben steht."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With a USB-C DAC, SonoKeep asks iOS to match the source rate up to 192 kHz. The DAC and iOS determine the actual output rate shown above."
+            "value": "With a USB-C DAC, SonoKeep asks iOS for the sample rate of the song. The DAC and iOS decide the rate really used, shown above."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Con un DAC USB-C, SonoKeep pide a iOS igualar la frecuencia de origen hasta 192 kHz. El DAC y iOS determinan la frecuencia real de salida mostrada arriba."
+            "value": "Con un DAC USB-C, SonoKeep pide a iOS la frecuencia de muestreo de la canción. El DAC y iOS deciden la frecuencia real, mostrada arriba."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Avec un DAC USB-C, SonoKeep demande à iOS de s’aligner sur la fréquence source jusqu’à 192 kHz. Le DAC et iOS déterminent la fréquence de sortie réelle affichée ci-dessus."
+            "value": "Avec un DAC USB-C, SonoKeep demande à iOS la fréquence d’échantillonnage du morceau. Le DAC et iOS décident de la fréquence réelle, affichée ci-dessus."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "USB-C DAC使用時、SonoKeepはソースのサンプルレート（最大192 kHz）に合わせるようiOSに要求します。上に表示される実際の出力レートはDACとiOSによって決まります。"
+            "value": "USB-C DACを使うと、SonoKeepは曲のサンプルレートをiOSに要求します。実際に使われるレートはDACとiOSが決め、上に表示されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "USB-C DAC 사용 시 SonoKeep은 최대 192 kHz까지 원본 샘플레이트에 맞추도록 iOS에 요청합니다. 위에 표시되는 실제 출력 샘플레이트는 DAC와 iOS가 결정합니다."
+            "value": "USB-C DAC를 사용하면 SonoKeep이 곡의 샘플레이트를 iOS에 요청합니다. 실제로 쓰이는 샘플레이트는 DAC와 iOS가 정하며 위에 표시됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "连接 USB-C 解码器时，SonoKeep 会请求 iOS 匹配音源采样率（最高 192 kHz）。上方显示的实际输出采样率由解码器与 iOS 共同决定。"
+            "value": "使用 USB-C 解码器时，SonoKeep 会向 iOS 请求歌曲的采样率。实际使用的采样率由解码器与 iOS 决定，显示在上方。"
           }
         }
       }
@@ -207332,53 +207522,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "未设置任何规则时，所有符合条件的歌曲均会匹配。"
-          }
-        }
-      }
-    },
-    "Within 24-Bit Tolerance (Truncated Window)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Innerhalb der 24-Bit-Toleranz (gekürzter Ausschnitt)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Within 24-Bit Tolerance (Truncated Window)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dentro de la tolerancia de 24 bits (ventana truncada)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dans la tolérance 24 bits (fenêtre tronquée)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "24ビット許容範囲内（切り詰めた範囲）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "24비트 허용 오차 이내(잘린 구간)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 24 位容差内（截断区间）"
           }
         }
       }
@@ -214870,13 +215013,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo mezcla cruzada · Reproducción aislada"
+            "value": "Solo crossfeed · Reproducción aislada"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Écoute isolée du signal croisé"
+            "value": "Crossfeed seul · Écoute isolée"
           }
         },
         "ja": {

@@ -165,7 +165,7 @@ public struct AnalyticalMetersView: View {
                         .accessibilityLabel("48 band live audio spectrum")
                     }
                     ReferenceMeterFaces(frame: frame, face: face, compact: compact)
-                    Text("0 VU = −18 dBFS RMS · sine reference")
+                    Text("0 VU = −18 dBFS RMS · sine with −15 dBFS peaks")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(p.ink)
                         .help("RMS is the average level, close to what you hear. Peak is the single highest point.")

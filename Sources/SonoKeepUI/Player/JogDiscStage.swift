@@ -235,14 +235,14 @@ private struct JogDiscChassis: View {
     }
 
     private var formatSpecText: String {
-        guard let track else { return "PCM · 24/96" }
+        guard let track else { return "" }
         var parts: [String] = []
         if !track.format.displayName.isEmpty { parts.append(track.format.displayName) }
         if track.format.isDSD {
             let rate = SonoKeepFormatters.sampleRate(track.sampleRate, isDSD: true)
             if !rate.isEmpty { parts.append(rate) }
-        } else {
-            let khz = track.sampleRate > 0 ? Double(track.sampleRate) / 1000.0 : 44.1
+        } else if track.sampleRate > 0 {
+            let khz = Double(track.sampleRate) / 1000.0
             let rateStr = khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz))" : shownNumber("%.1f", khz)
             parts.append(track.storedBitDepth.map { "\($0)/\(rateStr)k" } ?? "\(rateStr)k")
         }

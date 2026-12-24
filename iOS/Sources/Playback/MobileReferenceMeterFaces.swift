@@ -95,7 +95,7 @@ struct MobileReferenceMeterFaces: View {
                             Spacer(minLength: 4)
                             MobileInfoPopoverButton(
                                 title: String(localized: "Meter Calibration"),
-                                message: String(localized: "0 VU = −18 dBFS RMS (sine wave reference). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP).")
+                                message: String(localized: "0 VU = −18 dBFS RMS (a sine with −15 dBFS peaks). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP).")
                             )
                         }
                         Text(LocalizedStringKey(face.summary))

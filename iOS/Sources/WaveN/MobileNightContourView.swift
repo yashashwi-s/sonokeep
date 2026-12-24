@@ -480,7 +480,7 @@ public struct MobileNightContourView: View {
             title: String(localized: "HEARING DOSE"),
             trailing: Self.dayText(record.dayKey),
             infoTitle: String(localized: "Daily Hearing Dose"),
-            infoMessage: String(localized: "Estimates cumulative on-device exposure using NIOSH REL (85 dB · 8h/day, 3 dB exchange rate) and WHO-ITU safe listening (80 dB · 40h/wk).")
+            infoMessage: String(localized: "An estimate of how much of a safe day’s listening you have used. 100% is the limit; for WHO that is one seventh of a week. It is worked out from the Reference SPL you set, the volume, and how loud the song is. Nothing is measured, so it is only as good as that level. Not medical advice.")
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
@@ -492,7 +492,7 @@ public struct MobileNightContourView: View {
                     telemetryCell(
                         label: String(localized: "EQ. LEVEL (Leq)"),
                         value: record.listeningSeconds > 0
-                            ? Self.number("%.1f dB(A)", record.estimatedEquivalentSPLdB)
+                            ? Self.number("%.1f dB", record.estimatedEquivalentSPLdB)
                             : "—",
                         accent: palette.primaryInk.color
                     )
@@ -578,7 +578,7 @@ public struct MobileNightContourView: View {
         }()
         let statusTag = percent >= 100.0
             ? String(localized: "LIMIT")
-            : (percent >= 75.0 ? String(localized: "CAUTION") : String(localized: "SAFE"))
+            : (percent >= 75.0 ? String(localized: "CAUTION") : String(localized: "BELOW LIMIT"))
 
         return VStack(alignment: .leading, spacing: 5) {
             HStack {

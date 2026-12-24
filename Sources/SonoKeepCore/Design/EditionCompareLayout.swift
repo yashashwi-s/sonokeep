@@ -355,7 +355,8 @@ public enum EditionCompareLayout {
         if abs(dI) < 0.05 {
             loud = String(localized: "Edition B matches edition A in loudness")
         } else {
-            loud = String(format: "Edition B is %.1f LU %@", abs(dI), dI > 0 ? "louder" : "quieter")
+            let amount = shownNumber("%.1f", abs(dI))
+            loud = dI > 0 ? String(localized: "Edition B is \(amount) LU louder") : String(localized: "Edition B is \(amount) LU quieter")
         }
         let drA = Int(editionA.dynamicRangeDR.rounded())
         let drB = Int(editionB.dynamicRangeDR.rounded())

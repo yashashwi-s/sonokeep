@@ -98,6 +98,9 @@ final class AudiophileModelTests: XCTestCase {
 
         let louder = EditionDiff.compute(editionA: fingerprint(lufs: -18), editionB: fingerprint(lufs: -14), alignment: .identity)
         XCTAssertFalse(louder.verdicts.isEmpty)
+        XCTAssertTrue(louder.verdicts.contains { $0.text.contains("4.0 LU louder") })
+        let quieter = EditionDiff.compute(editionA: fingerprint(lufs: -14), editionB: fingerprint(lufs: -18), alignment: .identity)
+        XCTAssertTrue(quieter.verdicts.contains { $0.text.contains(" 4.0 LU quieter") }, "Quieter by 4, not by minus 4")
         for verdict in louder.verdicts {
             XCTAssertFalse(verdict.text.contains("Remaster"), "A level change alone does not prove a remaster")
         }
