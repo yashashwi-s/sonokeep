@@ -10,7 +10,7 @@ import SonoKeepTestSupport
 final class ZZPictureTests: XCTestCase {
     /// At most 1,000 points wide, so that all of them fit into the result.
     private func send(_ window: NSWindow, _ name: String) {
-        guard let image = onScreen(window) else { return print("zprobe: error: PIC \(name) none") }
+        guard let image = Self.onScreen(window) else { return print("zprobe: error: PIC \(name) none") }
         let scale = min(1, 1_000 / CGFloat(image.width))
         let width = Int(CGFloat(image.width) * scale), height = Int(CGFloat(image.height) * scale)
         guard let small = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -25,7 +25,7 @@ final class ZZPictureTests: XCTestCase {
     }
 
     /// What the window server shows of the window.
-    private func onScreen(_ window: NSWindow) -> CGImage? {
+    static func onScreen(_ window: NSWindow) -> CGImage? {
         typealias Grab = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let grab = unsafeBitCast(symbol, to: Grab.self)
