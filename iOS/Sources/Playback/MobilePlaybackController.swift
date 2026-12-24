@@ -791,6 +791,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// The radio, which shares the Lock Screen, headphone buttons and sleep timer with songs.
     weak var liveRadio: MobileRadioStore?
     private let loudnessScanner: MobileLoudnessBackgroundScanner?
+    private var loudnessScanStart: Task<Void, Never>?
     private let enableSystemIntegration: Bool
     private let logger = Logger(subsystem: "audio.sonokeep.mac", category: "MobilePlayback")
 
@@ -3745,7 +3746,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 self?.applyComputedLoudness(trackID: trackID, result: result)
             }
         }
-        Task {
+        loudnessScanStart?.cancel()
+        loudnessScanStart = Task {
+            // A widget or the lock screen can start the app without showing it.
+            await MobileBackgroundWork.waitUntilForeground()
+            guard !Task.isCancelled else { return }
             await loudnessScanner.startScanningIfNeeded(
                 onProgress: onProgress,
                 onTrackScanned: onTrackScanned
@@ -3753,7 +3758,18 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    /// The overnight task measures on its own. This scan would run beside the music with the screen off.
+    private func pauseLoudnessScanInBackground() {
+        guard let loudnessScanner else { return }
+        Task {
+            guard await loudnessScanner.isCurrentlyScanning() else { return }
+            await stopBackgroundLoudnessScan()
+            startBackgroundLoudnessScan()
+        }
+    }
+
     public func stopBackgroundLoudnessScan() async {
+        loudnessScanStart?.cancel()
         await loudnessScanner?.cancel()
         isScanningLoudness = false
         loudnessScanProgressText = nil
@@ -3770,6 +3786,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         currentArtworkImage = nil
         loadedArtworkHash = nil
         engine.setBackgroundPlaybackMode(true)
+        pauseLoudnessScanInBackground()
         if isSleepTimerTimedActive && sleepTimerMonotonicDeadline != nil {
             startTimedSleepTimerTickLoop()
         }

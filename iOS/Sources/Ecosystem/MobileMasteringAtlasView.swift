@@ -502,6 +502,7 @@ public struct MobileMasteringAtlasView: View {
             let analyzer = MasterFingerprintAnalyzer()
             var completed = 0
             for track in pending {
+                await MobileBackgroundWork.waitUntilForeground()
                 guard !Task.isCancelled else { return }
 
                 // Respect Low Power Mode & thermal headroom between files
