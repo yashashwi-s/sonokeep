@@ -13,6 +13,12 @@ public func midSentence(_ name: String) -> String {
     Bundle.main.preferredLocalizations.first?.hasPrefix("de") == true ? name : name.lowercased()
 }
 
+/// "0.5 dB", and "0,5 dB" where people write a comma. For text on the screen only: files, exports
+/// and tags keep the point.
+public func shownNumber(_ format: String, _ values: any CVarArg...) -> String {
+    String(format: format, locale: .current, arguments: values)
+}
+
 /// "0 bytes", "35.2 MB" — Apple's formatter writes "Zero KB" unless told otherwise.
 public func fileSizeText(_ bytes: Int64) -> String {
     let formatter = ByteCountFormatter()

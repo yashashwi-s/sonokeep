@@ -450,7 +450,7 @@ public enum SpectrogramFrequencyAxis: Sendable {
             if abs(khz - rounded) < 0.06 {
                 return compact ? "\(Int(rounded))k" : "\(Int(rounded)) kHz"
             }
-            return compact ? String(format: "%.1fk", khz) : String(format: "%.1f kHz", khz)
+            return compact ? shownNumber("%.1fk", khz) : shownNumber("%.1f kHz", khz)
         }
         return "\(Int(clamped: hz.rounded())) Hz"
     }

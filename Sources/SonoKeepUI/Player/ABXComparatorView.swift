@@ -262,7 +262,7 @@ public struct ABXComparatorView: View {
                         .foregroundStyle(palette.accentText)
                     }
                     if hasNonZeroAlignment {
-                        Text(String(localized: "Time Alignment: \(String(format: "%+.3f", alignmentOffsetSeconds)) s · drift \(String(format: "%+.0f", alignmentDriftPPM)) ppm"))
+                        Text(String(localized: "Time Alignment: \(shownNumber("%+.3f", alignmentOffsetSeconds)) s · drift \(String(format: "%+.0f", alignmentDriftPPM)) ppm"))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .foregroundStyle(palette.secondaryInk)
@@ -310,7 +310,7 @@ public struct ABXComparatorView: View {
                         .foregroundStyle(palette.secondaryInk)
                 }
                 if let cfg = engine.config, (abs(cfg.alignmentOffsetSeconds) > 1e-5 || abs(cfg.alignmentDriftPPM) > 1e-2) {
-                    Text(String(localized: "Align \(String(format: "%+.3f", cfg.alignmentOffsetSeconds)) s · \(String(format: "%+.0f", cfg.alignmentDriftPPM)) ppm"))
+                    Text(String(localized: "Align \(shownNumber("%+.3f", cfg.alignmentOffsetSeconds)) s · \(String(format: "%+.0f", cfg.alignmentDriftPPM)) ppm"))
                         .font(SKTokens.monoCaption(textSize))
                         .monospacedDigit()
                         .foregroundStyle(palette.tertiaryInk)
@@ -419,10 +419,10 @@ public struct ABXComparatorView: View {
             HStack(alignment: .firstTextBaseline) {
                 if let stats {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Score: \(stats.correctGuesses) / \(stats.completedTrials) (\(String(format: "%.1f%%", stats.accuracyPercent)))")
+                        Text("Score: \(stats.correctGuesses) / \(stats.completedTrials) (\(shownNumber("%.1f%%", stats.accuracyPercent)))")
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(palette.ink)
-                        Text("One-tailed binomial p = \(String(format: "%.5f", stats.pValue)) · \(stats.verdict)")
+                        Text("One-tailed binomial p = \(shownNumber("%.5f", stats.pValue)) · \(stats.verdict)")
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(stats.pValue < 0.05 ? palette.accent : palette.secondaryInk)
                             .help("p is the chance of scoring this well by guessing. Below 0.05 usually means you heard a real difference.")

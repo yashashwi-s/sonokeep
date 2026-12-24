@@ -84,7 +84,7 @@ public struct StudioCollectionGallery: View {
                     let khz = Double(track.sampleRate) / 1000.0
                     let rateStr = khz.truncatingRemainder(dividingBy: 1) == 0
                         ? "\(Int(khz))k"
-                        : String(format: "%.1fk", khz)
+                        : shownNumber("%.1fk", khz)
                     return track.storedBitDepth.map { "\(fmt) · \($0)/\(rateStr)" } ?? "\(fmt) · \(rateStr)"
                 }
                 return fmt

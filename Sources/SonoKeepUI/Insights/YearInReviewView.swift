@@ -342,7 +342,7 @@ public struct YearInReviewView: View {
                 }
                 .frame(height: 3)
                 .accessibilityLabel("Listening progress toward 10 hours")
-                .accessibilityValue("\(String(format: "%.1f", report.totalListeningHours)) of 10 hours")
+                .accessibilityValue("\(shownNumber("%.1f", report.totalListeningHours)) of 10 hours")
             }
             .frame(maxWidth: 380)
             Spacer()
@@ -414,7 +414,7 @@ public struct YearInReviewView: View {
             return String(localized: "total plays")
         }()
         let albumsStr = formatInteger(report.newAlbumsAddedCount)
-        let drStr = report.averageDR14.map { String(format: "DR %.1f", $0) } ?? "-"
+        let drStr = report.averageDR14.map { shownNumber("DR %.1f", $0) } ?? "-"
 
         return HStack(alignment: .top, spacing: SKTokens.space24) {
             heroMetricBlock(value: hoursStr, label: String(localized: "listening time"), highlight: true)
@@ -848,12 +848,12 @@ public struct YearInReviewView: View {
         if hours >= 100 {
             return "\(formatInteger(Int(clamped: hours.rounded()))) h"
         }
-        return String(format: "%.1f h", hours)
+        return shownNumber("%.1f h", hours)
     }
 
     private func formatHoursRight(_ hours: Double, plays: Int) -> String {
         if hours >= 1.0 {
-            return String(format: "%.1f h", hours)
+            return shownNumber("%.1f h", hours)
         }
         return countText(plays, "play")
     }
@@ -1063,8 +1063,8 @@ struct YearInReviewExportCardCanvas: View {
     private var exportHeroMetrics: some View {
         let hoursStr = report.totalListeningHours >= 100
             ? "\(Int(report.totalListeningHours.rounded())) h"
-            : String(format: "%.1f h", report.totalListeningHours)
-        let drStr = report.averageDR14.map { String(format: "DR %.1f", $0) } ?? "-"
+            : shownNumber("%.1f h", report.totalListeningHours)
+        let drStr = report.averageDR14.map { shownNumber("DR %.1f", $0) } ?? "-"
         let playsSub = report.playCountDeltaPercent.map {
             String(format: "%@%.0f%% vs %d", $0 >= 0 ? "+" : "", $0, report.year - 1)
         } ?? String(localized: "total plays")
@@ -1109,7 +1109,7 @@ struct YearInReviewExportCardCanvas: View {
                             .foregroundStyle(palette.ink)
                             .lineLimit(1)
                         Spacer()
-                        Text(artist.listeningHours >= 1 ? String(format: "%.1f h", artist.listeningHours) : countText(artist.playCount, "play"))
+                        Text(artist.listeningHours >= 1 ? shownNumber("%.1f h", artist.listeningHours) : countText(artist.playCount, "play"))
                             .font(.system(size: 14, weight: .regular, design: .monospaced))
                             .foregroundStyle(palette.secondaryInk)
                     }

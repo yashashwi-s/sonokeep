@@ -708,7 +708,7 @@ struct MobileSpectrum: View {
                     } else {
                         if !reduceMotion { WaveBars(values: frame.spectrum24, fraction: 1) }
                         if levels {
-                            Text(String(format: "L %.1f   R %.1f dBFS", frame.leftRMSdBFS, frame.rightRMSdBFS))
+                            Text(shownNumber("L %.1f   R %.1f dBFS", frame.leftRMSdBFS, frame.rightRMSdBFS))
                                 .font(.caption.monospacedDigit())
                         }
                     }

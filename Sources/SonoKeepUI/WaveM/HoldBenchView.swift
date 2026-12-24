@@ -194,13 +194,13 @@ struct HoldBenchView: View {
     }
 
     private func formattedFrequency(_ hz: Double) -> String {
-        hz >= 1000 ? String(format: "%.0f Hz", hz) : String(format: "%.1f Hz", hz)
+        hz >= 1000 ? String(format: "%.0f Hz", hz) : shownNumber("%.1f Hz", hz)
     }
 
     private func diagnostics(_ frame: BenchFrame) -> some View {
         HStack {
             Text(musicText("bench.pcm", "Sound after EQ, effects and volume"))
-            Text(String(format: "%.0f Hz  /  N %d  /  Δf %.2f Hz", frame.sampleRate, frame.fftSize, frame.fftBinSpacingHz))
+            Text(shownNumber("%.0f Hz  /  N %d  /  Δf %.2f Hz", frame.sampleRate, frame.fftSize, frame.fftBinSpacingHz))
             Spacer()
             if frame.droppedGapCount > 0 || frame.isUncertainMapping {
                 Text(musicText("bench.gap", "Capture interrupted")).foregroundStyle(ink.oxblood.color)
@@ -208,7 +208,7 @@ struct HoldBenchView: View {
                 Text("LOCK").foregroundStyle(ink.celadonHigh.color)
             }
             if let reading = model.reading {
-                Text("\(String(format: "%.3f s", reading.seconds))   \(formattedFrequency(reading.hz))   \(String(format: "%.2f dBFS", reading.db))")
+                Text("\(shownNumber("%.3f s", reading.seconds))   \(formattedFrequency(reading.hz))   \(shownNumber("%.2f dBFS", reading.db))")
             }
         }.font(.system(size: 12, design: .monospaced))
     }
@@ -250,14 +250,14 @@ struct HoldBenchView: View {
                 Button("\(musicText("bench.pin", "Pin")) \(label)") {
                     if label == "A" { model.a = model.reading } else { model.b = model.reading }
                 }.disabled(model.held == nil || model.reading == nil)
-                if let pin { Text(String(format: "%.3f s", pin.seconds)) }
+                if let pin { Text(shownNumber("%.3f s", pin.seconds)) }
             }
             if let a = model.a, let b = model.b {
                 let dHz = b.hz - a.hz
                 let deltaHzText = abs(dHz) >= 1000
                     ? String(format: "%+.0f Hz", dHz)
-                    : String(format: "%+.1f Hz", dHz)
-                Text("\(String(format: "Δ %+.2f ms", (b.seconds - a.seconds) * 1000))   \(deltaHzText)   \(String(format: "%+.2f dB", b.db - a.db))")
+                    : shownNumber("%+.1f Hz", dHz)
+                Text("\(shownNumber("Δ %+.2f ms", (b.seconds - a.seconds) * 1000))   \(deltaHzText)   \(shownNumber("%+.2f dB", b.db - a.db))")
                     .foregroundStyle(ink.celadonHigh.color)
             }
             Spacer()
@@ -288,8 +288,8 @@ struct HoldBenchView: View {
                 }.labelsHidden().fixedSize()
                 Text(musicText("bench.isolated", "Crossfeed only · isolated replay"))
                 Spacer()
-                Text("\(String(format: "D %d   %.3f ms", response.delaySamples, response.delaySeconds * 1000))   \(formattedFrequency(hz))")
-                if let phase = response.relativePhaseRadians { Text(String(format: "φ %+.2f°", phase*180/Double.pi)) }
+                Text("\(shownNumber("D %d   %.3f ms", response.delaySamples, response.delaySeconds * 1000))   \(formattedFrequency(hz))")
+                if let phase = response.relativePhaseRadians { Text(shownNumber("φ %+.2f°", phase*180/Double.pi)) }
             }.monospacedDigit()
             HStack(spacing: 20) {
                 Canvas { c, size in

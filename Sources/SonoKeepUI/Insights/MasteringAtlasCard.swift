@@ -272,7 +272,7 @@ public struct MasteringAtlasCard: View {
     private var atlasAXDescriptor: WaveLNumericChartAXDescriptor {
         let span = summary.yearSpan ?? (1970...2025)
         let medianPts: [(Double, Double, String?)] = summary.yearBands.map { band in
-            (Double(band.year), band.medianDR, String(localized: "\(String(band.year)): median DR \(String(format: "%.1f", band.medianDR)), Q1 \(String(format: "%.1f", band.q1DR)) to Q3 \(String(format: "%.1f", band.q3DR))"))
+            (Double(band.year), band.medianDR, String(localized: "\(String(band.year)): median DR \(shownNumber("%.1f", band.medianDR)), Q1 \(shownNumber("%.1f", band.q1DR)) to Q3 \(shownNumber("%.1f", band.q3DR))"))
         }
         return WaveLNumericChartAXDescriptor(
             title: String(localized: "Mastering Atlas Dynamic Range by Year"),

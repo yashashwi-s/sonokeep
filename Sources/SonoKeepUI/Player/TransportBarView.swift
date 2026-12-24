@@ -1051,7 +1051,7 @@ public struct TransportBarView: View {
                     if shows(.rating) && (compact || sideWidth < 350) {
                         Menu("Rating") {
                             ForEach(0...10, id: \.self) { step in
-                                Button(step == 0 ? String(localized: "Clear Rating") : String(format: "%.1f ★", Double(step) / 2)) {
+                                Button(step == 0 ? String(localized: "Clear Rating") : shownNumber("%.1f ★", Double(step) / 2)) {
                                     Task { await appState.setTrackRating(trackID: track.id, rating: step * 10) }
                                 }
                             }

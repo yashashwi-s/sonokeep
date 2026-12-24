@@ -321,7 +321,7 @@ public struct LyricsSyncStudioSheet: View {
     private func shiftAll(_ delta: Double) {
         LRCBuilderEngine.shiftAll(lines: &lines, by: delta)
         hasUnsavedChanges = true
-        statusMessage = String(localized: "Shifted all timestamps by \(String(format: "%+.1f", delta))s")
+        statusMessage = String(localized: "Shifted all timestamps by \(shownNumber("%+.1f", delta))s")
     }
 
     private func requestSaveSidecar() {

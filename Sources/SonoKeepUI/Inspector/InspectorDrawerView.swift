@@ -3493,7 +3493,7 @@ private struct InspectorDetailsAndQualityTab: View {
         let verdict = SpectralVerdict.resolved(from: track.spectralVerdict)
         let cutoffText: String = {
             if let cut = track.effectiveCutoffHz, cut > 0 {
-                return String(format: "%.1f kHz", cut / 1000.0)
+                return shownNumber("%.1f kHz", cut / 1000.0)
             }
             return String(localized: "Not scanned")
         }()
@@ -3600,11 +3600,11 @@ private struct InspectorDetailsAndQualityTab: View {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
                     techRow(
                         String(localized: "Track Gain"),
-                        track.replayGainTrackDb.map { String(format: "%+.2f dB (pk %.4f)", $0, track.replayGainTrackPeak ?? 0) } ?? String(localized: "Not scanned")
+                        track.replayGainTrackDb.map { shownNumber("%+.2f dB (pk %.4f)", $0, track.replayGainTrackPeak ?? 0) } ?? String(localized: "Not scanned")
                     )
                     techRow(
                         String(localized: "Album Gain"),
-                        track.replayGainAlbumDb.map { String(format: "%+.2f dB (pk %.4f)", $0, track.replayGainAlbumPeak ?? 0) } ?? String(localized: "Not scanned")
+                        track.replayGainAlbumDb.map { shownNumber("%+.2f dB (pk %.4f)", $0, track.replayGainAlbumPeak ?? 0) } ?? String(localized: "Not scanned")
                     )
                 }
 
@@ -3682,12 +3682,12 @@ private struct InspectorDetailsAndQualityTab: View {
     private func dynamicRangeSummary(for track: Track) -> String {
         if let dr = track.dynamicRangeDR {
             if let plr = track.peakToLoudnessRatio {
-                return String(format: "DR%d (PLR %.1f dB)", dr, plr)
+                return shownNumber("DR%d (PLR %.1f dB)", dr, plr)
             }
             return String(localized: "DR\(dr)")
         }
         if let plr = track.peakToLoudnessRatio {
-            return String(format: "PLR %.1f dB", plr)
+            return shownNumber("PLR %.1f dB", plr)
         }
         return String(localized: "Not scanned")
     }

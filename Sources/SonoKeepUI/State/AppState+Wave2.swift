@@ -1207,9 +1207,9 @@ extension AppState {
             return "\(Int(rounded.rounded()))×"
         }
         if abs((rounded * 10.0) - (rounded * 10.0).rounded()) < 0.001 {
-            return String(format: "%.1f×", rounded)
+            return shownNumber("%.1f×", rounded)
         }
-        return String(format: "%.2f×", rounded)
+        return shownNumber("%.2f×", rounded)
     }
 
     /// Badge text reflecting the effective audio rate (`1×` when bypassed so UI never misleads).

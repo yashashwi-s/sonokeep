@@ -306,7 +306,7 @@ struct MobilePracticePanel: View {
             }
             .buttonStyle(.plain)
             VStack {
-                LabeledContent("Speed", value: String(format: "%.2f×", displayedRate))
+                LabeledContent("Speed", value: shownNumber("%.2f×", displayedRate))
                     .monospacedDigit()
                 Slider(
                     value: Binding(
@@ -337,7 +337,7 @@ struct MobilePracticePanel: View {
                 )
                     .frame(minHeight: 44)
                     .accessibilityLabel("Playback speed")
-                    .accessibilityValue("\(String(format: "%.2f", displayedRate)) times")
+                    .accessibilityValue("\(shownNumber("%.2f", displayedRate)) times")
             }
             Toggle("Preserve Pitch", isOn: $controller.preservePitch)
                 .frame(minHeight: 44)
@@ -388,7 +388,7 @@ struct MobilePracticePanel: View {
 
             HStack(spacing: 12) {
                 if let a = controller.abLoopStartSeconds, let b = controller.abLoopEndSeconds, b > a {
-                    Text("\(String(format: "%.2f", b - a)) seconds")
+                    Text("\(shownNumber("%.2f", b - a)) seconds")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
                 } else {

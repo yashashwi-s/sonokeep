@@ -468,7 +468,7 @@ struct SKBarChartAXDescriptor: AXChartDescriptorRepresentable {
             gridlinePositions: []
         ) { value in
             if suffix == " GB" {
-                return String(format: "%.1f%@", value, suffix)
+                return shownNumber("%.1f%@", value, suffix)
             }
             return "\(Int(clamped: value.rounded()))\(suffix)"
         }
@@ -1172,7 +1172,7 @@ public struct CollectionInsightsView: View {
                 if !items.isEmpty {
                     Menu("Filter") {
                         ForEach(items) { bucket in
-                            Button(String(format: "%@ (%.1f GB)", bucket.label, bucket.gigabytes)) {
+                            Button(shownNumber("%@ (%.1f GB)", bucket.label, bucket.gigabytes)) {
                                 let target = CollectionInsightsAggregator.focusFilter(forStorageFormat: bucket.format)
                                 dispatchFocusFilter(title: target.title, filter: target.filter)
                             }
@@ -1194,7 +1194,7 @@ public struct CollectionInsightsView: View {
                 .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index)))
                 .cornerRadius(SKTokens.artworkRadius)
                 .annotation(position: .trailing, alignment: .leading, spacing: 4) {
-                    Text(String(format: "%.1f GB", bucket.gigabytes))
+                    Text(shownNumber("%.1f GB", bucket.gigabytes))
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .monospacedDigit()

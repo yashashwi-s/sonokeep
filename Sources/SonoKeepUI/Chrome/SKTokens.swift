@@ -888,7 +888,7 @@ public struct SKIntegrityLabel: View {
         case .verifiedHiRes:
             if let sr = sampleRateHz, sr > 48_000 {
                 let khz = sr / 1000.0
-                let formatted = khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz))k" : String(format: "%.1fk", khz)
+                let formatted = khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz))k" : shownNumber("%.1fk", khz)
                 return String(localized: "HI-RES \(formatted)")
             }
             return String(localized: "HI-RES")

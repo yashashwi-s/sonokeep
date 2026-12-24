@@ -329,7 +329,7 @@ private struct SleeveColophon: View {
             Text("Tracks · \(value.trackCount) · \(duration)")
             if let spec = value.unifiedSpec, !spec.displayName.isEmpty { Text(spec.displayName) }
             if let dr = value.averageDR14 {
-                Text(String(format: "DR14 %.1f · %d/%d", dr, value.analyzedDRCount, value.trackCount))
+                Text(shownNumber("DR14 %.1f · %d/%d", dr, value.analyzedDRCount, value.trackCount))
             }
             ForEach(SpectralVerdict.allCases, id: \.self) { verdict in
                 if let count = value.verdictCounts[verdict] {

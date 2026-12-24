@@ -59,7 +59,7 @@ public struct CrossfeedCurveView: View {
     }
 
     private var feedLabel: String {
-        String(format: "%.1f dB", displayFeedDb).replacingOccurrences(of: "-", with: "−")
+        shownNumber("%.1f dB", displayFeedDb).replacingOccurrences(of: "-", with: "−")
     }
 
     public var body: some View {

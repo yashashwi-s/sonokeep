@@ -212,9 +212,9 @@ public struct MobilePressingForensicsView: View {
 
                 VStack(spacing: 6) {
                     metricRow("Compared Frames", value: result.comparedFrames.formatted())
-                    metricRow("Sample Offset", value: String(localized: "\(String(format: "%+d", result.offsetFrames)) frames (\(String(format: "%+.2f", offsetMs)) ms)"))
+                    metricRow("Sample Offset", value: String(localized: "\(String(format: "%+d", result.offsetFrames)) frames (\(shownNumber("%+.2f", offsetMs)) ms)"))
                     metricRow("Differing Samples", value: result.differingSamples.formatted())
-                    metricRow("Max Sample Delta", value: String(format: "%.6g (%.1f dB)", result.maxSampleDelta, result.maxDeltaDB))
+                    metricRow("Max Sample Delta", value: shownNumber("%.6g (%.1f dB)", result.maxSampleDelta, result.maxDeltaDB))
                     metricRow("Stream A / B", value: String(localized: "\(Int(result.sampleRateA)) Hz \(result.channelsA)ch · \(Int(result.sampleRateB)) Hz \(result.channelsB)ch"))
                 }
 
@@ -376,7 +376,7 @@ public struct MobilePressingForensicsView: View {
         if sampleRateHz % 1_000 == 0 {
             return "\(sampleRateHz / 1_000)k"
         }
-        return String(format: "%.1fk", Double(sampleRateHz) / 1_000.0)
+        return shownNumber("%.1fk", Double(sampleRateHz) / 1_000.0)
     }
 
     private func formatTrackSpec(_ track: Track) -> String {

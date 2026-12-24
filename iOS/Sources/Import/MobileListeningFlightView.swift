@@ -185,12 +185,12 @@ struct MobileListeningFlightView: View {
         }
         .frame(height: ids.count == 1 ? 108 : 48)
         .accessibilityElement().accessibilityLabel(wm("flight.waveform"))
-        .accessibilityValue(String(format: "%.2f s", fraction * duration))
+        .accessibilityValue(shownNumber("%.2f s", fraction * duration))
         .accessibilityAdjustableAction { room.seek(room.position + ($0 == .increment ? 0.25 : -0.25)) }
     }
 
     private func difference(_ label: String, _ value: Double, unit: String) -> some View {
-        LabeledContent(label) { Text(String(format: "%+.1f", value) + unit).monospacedDigit() }
+        LabeledContent(label) { Text(shownNumber("%+.1f", value) + unit).monospacedDigit() }
     }
 
     @ViewBuilder private func instrument(_ pack: ListeningFlight) -> some View {
@@ -216,12 +216,12 @@ struct MobileListeningFlightView: View {
                 HStack {
                     Button("−250 ms") { room.seek(room.position - 0.25) }.keyboardShortcut(.leftArrow, modifiers: [])
                     Spacer()
-                    Text(String(format: "%.1f s", room.position)).monospacedDigit()
+                    Text(shownNumber("%.1f s", room.position)).monospacedDigit()
                     Spacer()
                     Button("+250 ms") { room.seek(room.position + 0.25) }.keyboardShortcut(.rightArrow, modifiers: [])
                 }.frame(minHeight: 44).buttonStyle(.bordered)
             case .eq:
-                Text(String(format: "1 kHz · Q 1 · %+.1f dB", room.gain)).monospacedDigit()
+                Text(shownNumber("1 kHz · Q 1 · %+.1f dB", room.gain)).monospacedDigit()
                 Slider(value: $room.gain, in: -12...12, step: 0.5).accessibilityLabel("1 kHz")
                 Toggle(wm("flight.bypass"), isOn: $room.bypass)
                 Button(wm("reset")) { room.gain = 0; room.bypass = false }.buttonStyle(.bordered)
@@ -246,7 +246,7 @@ struct MobileListeningFlightView: View {
                     } label: {
                         VStack(alignment: .leading) {
                             Text(point.title)
-                            Text(String(format: "DR %.1f  ·  n = %d", point.medianDR, point.trackCount)).monospacedDigit()
+                            Text(shownNumber("DR %.1f  ·  n = %d", point.medianDR, point.trackCount)).monospacedDigit()
                             ProgressView(value: point.medianDR, total: pack.atlas.points.map(\.medianDR).max() ?? 1)
                         }
                     }
@@ -298,6 +298,6 @@ private struct FlightReels: View {
                 }
             }
         }.aspectRatio(480.0 / 304, contentMode: .fit)
-            .accessibilityLabel(playing ? wm("play") : wm("pause")).accessibilityValue(String(format: "%.2f s", position))
+            .accessibilityLabel(playing ? wm("play") : wm("pause")).accessibilityValue(shownNumber("%.2f s", position))
     }
 }

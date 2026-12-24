@@ -331,7 +331,7 @@ public struct EditionCompareView: View {
         let khz = Double(track.sampleRate) / 1000.0
         let rateStr = khz.truncatingRemainder(dividingBy: 1) == 0
             ? "\(Int(khz))"
-            : String(format: "%.1f", khz)
+            : shownNumber("%.1f", khz)
         if track.isLosslessSource {
             return "\(track.format.displayName) \(track.bitDepth)/\(rateStr)"
         }

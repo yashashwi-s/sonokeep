@@ -465,7 +465,7 @@ struct TheaterModeView: View {
                 let khz = Double(track.sampleRate) / 1000.0
                 let formatted = khz.truncatingRemainder(dividingBy: 1) == 0
                     ? "\(Int(khz)) kHz"
-                    : String(format: "%.1f kHz", khz)
+                    : shownNumber("%.1f kHz", khz)
                 parts.append(formatted)
             }
         }

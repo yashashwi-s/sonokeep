@@ -182,9 +182,9 @@ public enum SpectrogramOverlayBuilder {
             return "\(Int(clamped: khz.rounded()))k"
         }
         if abs((khz * 100.0).rounded() - (khz * 10.0).rounded() * 10.0) >= 1.0 {
-            return String(format: "%.2fk", khz)
+            return shownNumber("%.2fk", khz)
         }
-        return String(format: "%.1fk", khz)
+        return shownNumber("%.1fk", khz)
     }
 
     public static func confidenceLabel(_ confidence: Double) -> String {
@@ -466,7 +466,7 @@ public struct SpectrogramSheetView: View {
     private var formatSummary: String {
         let khz = Int(effectiveSampleRateHz) % 1000 == 0
             ? "\(Int(effectiveSampleRateHz) / 1000)"
-            : String(format: "%.1f", effectiveSampleRateHz / 1000.0)
+            : shownNumber("%.1f", effectiveSampleRateHz / 1000.0)
         if track.isLosslessSource {
             return "\(track.format.displayName) \(track.bitDepth)/\(khz)"
         }
@@ -683,7 +683,7 @@ public struct SpectrogramSheetView: View {
                 let label: String = {
                     if hz <= 0 { return "0" }
                     if hz < 1_000 { return "\(Int(clamped: hz.rounded()))" }
-                    return Int(clamped: hz.rounded()) % 1000 == 0 ? "\(Int(clamped: (hz / 1000.0).rounded()))k" : String(format: "%.1fk", hz / 1000.0)
+                    return Int(clamped: hz.rounded()) % 1000 == 0 ? "\(Int(clamped: (hz / 1000.0).rounded()))k" : shownNumber("%.1fk", hz / 1000.0)
                 }()
                 Text(label)
                     .font(SKTokens.monoCaption(textSize).monospacedDigit())
@@ -1060,7 +1060,7 @@ public struct SpectrogramSheetView: View {
         )
         let seconds = timeMap.seconds(atXFraction: xFrac)
         let estDb = sampleEstimatedDb(atXFraction: xFrac, yFraction: yFrac)
-        hoverReadout = String(format: "%.1f kHz · %@ · %d dB", hz / 1000.0, WorkbenchFormatters.duration(seconds), Int(estDb.rounded()))
+        hoverReadout = shownNumber("%.1f kHz · %@ · %d dB", hz / 1000.0, WorkbenchFormatters.duration(seconds), Int(estDb.rounded()))
     }
 
     private func sampleEstimatedDb(atXFraction xFrac: Double, yFraction yFrac: Double) -> Double {

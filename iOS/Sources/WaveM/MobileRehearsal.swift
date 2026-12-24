@@ -213,7 +213,7 @@ struct MobileRehearsal: View {
 
     private var waveform: some View {
         VStack(alignment: .leading) {
-            Text(String(format: "%02d     %.3f / %.3f s", track.trackNumber ?? 0, head, duration)).monospacedDigit()
+            Text(shownNumber("%02d     %.3f / %.3f s", track.trackNumber ?? 0, head, duration)).monospacedDigit()
             GeometryReader { geo in
                 let width = max(1,geo.size.width)
                 let total = max(0.001,duration)
@@ -311,7 +311,7 @@ struct MobileRehearsal: View {
                         context.rotate(by: .degrees(6))
                     }
                 }.rotationEffect(.degrees(reduced ? 0 : offset * 6))
-                Text(String(format: "%.3f s",value)).font(.body.monospacedDigit()).bold()
+                Text(shownNumber("%.3f s",value)).font(.body.monospacedDigit()).bold()
             }
             .frame(width: 156,height: 156).contentShape(Circle())
             .gesture(
@@ -345,7 +345,7 @@ struct MobileRehearsal: View {
                     }
             )
             .accessibilityElement().accessibilityLabel(wm("deck.step"))
-            .accessibilityValue(String(format: "%.3f s",value))
+            .accessibilityValue(shownNumber("%.3f s",value))
             .accessibilityAdjustableAction { nudge($0 == .increment ? 1 : -1) }
             Spacer()
             Button { nudge(1) } label: { Image(systemName: "plus").frame(width: 44,height: 44) }
@@ -441,13 +441,13 @@ struct MobileRehearsal: View {
             Menu {
                 Button(wm("deck.assume")) { drive.sourceReference = .assumeA440 }
                 if let measured {
-                    Button(wm("deck.measured") + String(format: " %.2f Hz",measured)) {
+                    Button(wm("deck.measured") + shownNumber(" %.2f Hz",measured)) {
                         drive.sourceReference = .measured(hz: measured, provenance: "Wave L")
                     }
                 }
             } label: {
                 Text(drive.sourceReference == .assumeA440 ? wm("deck.assume") :
-                        String(format: "A %.2f Hz",drive.sourceReference.hz)).frame(minHeight: 44)
+                        shownNumber("A %.2f Hz",drive.sourceReference.hz)).frame(minHeight: 44)
             }
             Stepper(wm("deck.source") + String(format:" %.1f Hz",drive.sourceReference.hz),
                     value: Binding(get: { drive.sourceReference.hz }, set: { drive.sourceReference = .custom(hz: $0) }),
@@ -455,7 +455,7 @@ struct MobileRehearsal: View {
             Toggle(wm("deck.target") + " · 432 Hz", isOn: Binding(get: { drive.targetReferenceHz != nil },
                                                                set: { drive.targetReferenceHz = $0 ? 432 : nil }))
             if let hz = drive.targetReferenceHz {
-                Stepper(String(format: "A %.1f Hz",hz),
+                Stepper(shownNumber("A %.1f Hz",hz),
                         value: Binding(get: { drive.targetReferenceHz ?? 432 }, set: { drive.targetReferenceHz = $0 }),
                         in: 415...466, step: 0.5)
             }
@@ -463,13 +463,13 @@ struct MobileRehearsal: View {
             Toggle(wm("deck.ramp"), isOn: $ramp)
         } else { Text(wm("deck.coupled")).font(.caption) }
         if let ratios = try? RehearsalMath.ratios(for: drive) {
-            Text(String(format: "%.2f×  ·  %+.2f ¢", ramp ? 0.75 : drive.rate, ratios.appliedPitchCents))
+            Text(shownNumber("%.2f×  ·  %+.2f ¢", ramp ? 0.75 : drive.rate, ratios.appliedPitchCents))
                 .monospacedDigit()
         }
     }
 
     private var passText: String {
-        String(format: wm("deck.pass"), Int64((pass ?? 0)+1)) + String(format: "  ·  %.2f×",effective ?? 1)
+        String(format: wm("deck.pass"), Int64((pass ?? 0)+1)) + shownNumber("  ·  %.2f×",effective ?? 1)
     }
 
     @ViewBuilder private var rampScale: some View {

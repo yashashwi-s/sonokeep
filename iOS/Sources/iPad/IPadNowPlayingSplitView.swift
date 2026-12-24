@@ -1397,7 +1397,7 @@ public struct IPadNowPlayingSplitView<
             bits > 0 ? "\(bits)-bit" : nil,
             rate > 0 ? MobileDesignTokens.formatSampleRate(hz: rate).replacingOccurrences(of: " ", with: "\u{00A0}") : nil,
         ].compactMap { $0 }.joined(separator: "\u{00A0}/ ")
-        let replayGain = state.telemetry.replayGainDB.map { String(format: "%+.1f dB", $0) } ?? String(localized: "Off")
+        let replayGain = state.telemetry.replayGainDB.map { shownNumber("%+.1f dB", $0) } ?? String(localized: "Off")
 
         return LazyVGrid(
             columns: [GridItem(.flexible()), GridItem(.flexible())],

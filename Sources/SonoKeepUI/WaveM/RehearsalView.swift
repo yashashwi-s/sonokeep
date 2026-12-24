@@ -238,7 +238,7 @@ struct RehearsalView: View {
                         let h: CGFloat = big ? 14 : 6
                         c.fill(Path(CGRect(x: x, y: 0, width: 0.75, height: h)), with: .color(ink.secondaryInk.color))
                         if big {
-                            let text = Text(String(format: "%.2f", duration * Double(i) / 50)).font(.caption.monospacedDigit())
+                            let text = Text(shownNumber("%.2f", duration * Double(i) / 50)).font(.caption.monospacedDigit())
                             c.draw(text, at: .init(x: x, y: 23), anchor: i == 0 ? .leading : i == 50 ? .trailing : .center)
                         }
                     }
@@ -360,9 +360,9 @@ struct RehearsalView: View {
                 Slider(value: $deck.drive.rate, in: tape ? 0.88...1.12 : 0.5...1.5, step: 0.001)
                     .disabled(deck.ramp).accessibilityLabel(musicText("deck.speed", "Speed"))
                 Text(tape ? "+12%" : "1.5×")
-                Text(String(format: "%.3f×",deck.ramp ? deck.applied?.effectiveMediaRate ?? 0.75 : deck.drive.rate))
+                Text(shownNumber("%.3f×",deck.ramp ? deck.applied?.effectiveMediaRate ?? 0.75 : deck.drive.rate))
                     .font(.system(size: 22,weight: .medium,design: .monospaced))
-                Text(String(format: "%+.2f¢", ratios?.appliedPitchCents ?? 0))
+                Text(shownNumber("%+.2f¢", ratios?.appliedPitchCents ?? 0))
             }
             HStack(spacing: 12) {
                 Stepper("A \(deck.drive.sourceReference.hz.formatted()) Hz", value: Binding(
@@ -400,7 +400,7 @@ struct RehearsalView: View {
         HStack {
             if let pass = deck.pass { Text("\(musicText("deck.pass", "Pass")) \(pass+1)") }
             if let applied = deck.applied {
-                Text(String(format: "%.3f×   %+.2f¢",applied.effectiveMediaRate,applied.appliedPitchCents))
+                Text(shownNumber("%.3f×   %+.2f¢",applied.effectiveMediaRate,applied.appliedPitchCents))
             }
             Spacer()
             Button(musicText("deck.restore", "Restore playback")) {

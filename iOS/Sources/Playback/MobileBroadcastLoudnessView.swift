@@ -96,7 +96,7 @@ public struct MobileBroadcastLoudnessPanel: View {
             Spacer(minLength: 4)
             if peakOverload {
                 Label(
-                    String(format: "TP %+.1f", maxTruePeakDBTP),
+                    shownNumber("TP %+.1f", maxTruePeakDBTP),
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.caption2.weight(.bold).monospacedDigit())
@@ -160,7 +160,7 @@ public struct MobileBroadcastLoudnessPanel: View {
                 Spacer(minLength: 4)
                 if frame.integratedLUFS > -70 {
                     let delta = frame.integratedLUFS - target.targetLUFS
-                    Text(String(format: "Δ %+.1f LU", delta))
+                    Text(shownNumber("Δ %+.1f LU", delta))
                         .font(.caption2.weight(.semibold).monospacedDigit())
                         .foregroundStyle(abs(delta) <= 1.0 ? style.accent : style.secondaryInk)
                 }
@@ -447,16 +447,16 @@ public struct MobileBroadcastLoudnessPanel: View {
 
     private func formatLUFS(_ value: Float) -> String {
         guard value.isFinite else { return "—" }
-        return value <= -70 ? "≤-70" : String(format: "%.1f", value)
+        return value <= -70 ? "≤-70" : shownNumber("%.1f", value)
     }
 
     private func formatLRA(_ value: Float) -> String {
         guard value.isFinite else { return "0.0" }
-        return String(format: "%.1f", max(0, value))
+        return shownNumber("%.1f", max(0, value))
     }
 
     private func formatDBTP(_ value: Float) -> String {
         guard value.isFinite else { return "—" }
-        return value <= -96 ? "≤-96" : String(format: "%+.1f", value)
+        return value <= -96 ? "≤-96" : shownNumber("%+.1f", value)
     }
 }

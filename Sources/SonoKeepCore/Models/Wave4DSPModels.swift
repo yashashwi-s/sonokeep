@@ -109,7 +109,7 @@ public struct StereoMatrixSettings: Codable, Sendable, Hashable {
     public var activeSummary: String {
         var parts: [String] = []
         if headroomDb < -0.05 {
-            parts.append(String(localized: "Headroom \(String(format: "%.1f", headroomDb)) dB"))
+            parts.append(String(localized: "Headroom \(shownNumber("%.1f", headroomDb)) dB"))
         }
         if monoDownmix {
             parts.append(String(localized: "Mono"))

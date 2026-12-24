@@ -1811,11 +1811,11 @@ private struct AudioSettingsPane: View {
                         .accessibilityValue(
                             appState.preferences.crossfadeSeconds <= 0.05
                                 ? String(localized: "Off")
-                                : String(localized: "\(String(format: "%.1f", appState.preferences.crossfadeSeconds)) seconds")
+                                : String(localized: "\(shownNumber("%.1f", appState.preferences.crossfadeSeconds)) seconds")
                         )
                         .frame(width: 190)
 
-                        Text(appState.preferences.crossfadeSeconds <= 0.05 ? String(localized: "Off") : String(format: "%.1f s", appState.preferences.crossfadeSeconds))
+                        Text(appState.preferences.crossfadeSeconds <= 0.05 ? String(localized: "Off") : shownNumber("%.1f s", appState.preferences.crossfadeSeconds))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .foregroundStyle(palette.secondaryInk)
@@ -1951,10 +1951,10 @@ private struct AudioSettingsPane: View {
                         )
                         .tint(palette.accent)
                         .accessibilityLabel("ReplayGain preamp")
-                        .accessibilityValue("\(String(format: "%+.1f", appState.preferences.replayGain.preampDb)) decibels")
+                        .accessibilityValue("\(shownNumber("%+.1f", appState.preferences.replayGain.preampDb)) decibels")
                         .frame(width: 190)
 
-                        Text(String(format: "%+.1f dB", appState.preferences.replayGain.preampDb))
+                        Text(shownNumber("%+.1f dB", appState.preferences.replayGain.preampDb))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .foregroundStyle(palette.secondaryInk)
@@ -1985,10 +1985,10 @@ private struct AudioSettingsPane: View {
                         )
                         .tint(palette.accent)
                         .accessibilityLabel("Preamp without ReplayGain")
-                        .accessibilityValue("\(String(format: "%+.1f", appState.preferences.replayGain.nonReplayGainPreampDb)) decibels")
+                        .accessibilityValue("\(shownNumber("%+.1f", appState.preferences.replayGain.nonReplayGainPreampDb)) decibels")
                         .frame(width: 190)
 
-                        Text(String(format: "%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb))
+                        Text(shownNumber("%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .foregroundStyle(palette.secondaryInk)

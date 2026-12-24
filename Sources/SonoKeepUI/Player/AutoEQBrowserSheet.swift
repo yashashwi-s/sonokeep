@@ -177,7 +177,7 @@ public struct AutoEQBrowserSheet: View {
                 Text("Matched connected device: \(connectedDeviceName ?? "")")
                     .font(SKTokens.captionFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
-                Text("\(entry.name) · \(entry.source) · Preamp \(String(format: "%+.1f dB", entry.preampDb))")
+                Text("\(entry.name) · \(entry.source) · Preamp \(shownNumber("%+.1f dB", entry.preampDb))")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
             }
@@ -234,7 +234,7 @@ public struct AutoEQBrowserSheet: View {
                                             .padding(.vertical, 1)
                                             .background(Capsule().fill(palette.surface))
                                     }
-                                    Text("\(entry.source) · Preamp \(String(format: "%+.1f dB", entry.preampDb)) · \(entry.bandCount) parametric bands")
+                                    Text("\(entry.source) · Preamp \(shownNumber("%+.1f dB", entry.preampDb)) · \(entry.bandCount) parametric bands")
                                         .font(SKTokens.captionFont(textSize).monospacedDigit())
                                         .foregroundStyle(palette.secondaryInk)
                                         .lineLimit(1)

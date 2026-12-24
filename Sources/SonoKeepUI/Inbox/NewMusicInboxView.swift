@@ -2213,7 +2213,7 @@ public struct NewMusicInboxView: View {
         if let first = group.tracks.first?.track {
             let khz = first.sampleRate % 1000 == 0
                 ? "\(first.sampleRate / 1000)"
-                : String(format: "%.1f", Double(first.sampleRate) / 1000.0)
+                : shownNumber("%.1f", Double(first.sampleRate) / 1000.0)
             if first.isLossless {
                 formatText = "\(first.format.displayName) \(first.bitDepth)/\(khz)"
             } else if first.bitrateKbps > 0 {

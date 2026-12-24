@@ -185,7 +185,7 @@ public struct StereoGoniometerPanel: View {
     private var correlationText: String {
         let c = frame.phaseCorrelation
         if abs(c) < 0.005 { return " 0.00" }
-        return String(format: "%+.2f", c)
+        return shownNumber("%+.2f", c)
     }
 
     private var balanceText: String {

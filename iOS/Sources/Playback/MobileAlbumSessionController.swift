@@ -329,7 +329,7 @@ public final class MobileAlbumSessionController: ObservableObject {
                 let khz = Double(track.sampleRate) / 1000.0
                 let rateText = khz.truncatingRemainder(dividingBy: 1.0) < 0.05
                     ? "\(Int(clamped: khz.rounded()))"
-                    : String(format: "%.1f", khz)
+                    : shownNumber("%.1f", khz)
                 bits.append(track.storedBitDepth.map { "\($0)/\(rateText)" } ?? "\(rateText) kHz")
             }
             sourcePart = bits.joined(separator: " ")

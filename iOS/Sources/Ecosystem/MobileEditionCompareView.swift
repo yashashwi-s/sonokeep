@@ -357,7 +357,7 @@ public struct MobileEditionCompareView: View {
 
                 Spacer(minLength: 0)
 
-                Text(String(format: "%.1f LUFS", fingerprint.integratedLUFS))
+                Text(shownNumber("%.1f LUFS", fingerprint.integratedLUFS))
                     .font(.system(.caption, design: .monospaced, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(stroke)
@@ -585,7 +585,7 @@ public struct MobileEditionCompareView: View {
             HStack {
                 Text("−40 LUFS")
                 Spacer()
-                Text("A: \(String(format: "%.1f", fpA.integratedLUFS)) · B: \(String(format: "%.1f", fpB.integratedLUFS)) LUFS")
+                Text("A: \(shownNumber("%.1f", fpA.integratedLUFS)) · B: \(shownNumber("%.1f", fpB.integratedLUFS)) LUFS")
                 Spacer()
                 Text("0 LUFS")
             }
@@ -619,7 +619,7 @@ public struct MobileEditionCompareView: View {
                                 .font(.system(.caption, design: .monospaced, weight: .bold))
                                 .foregroundStyle(meterTint)
                             Spacer()
-                            Text(String(format: "A %.1f  B %.1f  Δ %@%@",
+                            Text(shownNumber("A %.1f  B %.1f  Δ %@%@",
                                         valA,
                                         valB,
                                         EditionVerdictFormat.signed(delta),
@@ -680,7 +680,7 @@ public struct MobileEditionCompareView: View {
                         .frame(height: 26)
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(metric.label): Edition A \(String(format: "%.1f", valA)), Edition B \(String(format: "%.1f", valB)) \(metric.unit)")
+                    .accessibilityLabel("\(metric.label): Edition A \(shownNumber("%.1f", valA)), Edition B \(shownNumber("%.1f", valB)) \(metric.unit)")
                 }
             }
         }
@@ -826,7 +826,7 @@ public struct MobileEditionCompareView: View {
                 .frame(height: 88)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(
-                    String(localized: "Amplitude histogram. Edition A ceiling mass \(String(format: "%.1f", fpA.ceilingConcentration() * 100.0)) percent, \(fpA.clippedRunCount) clipped runs. Edition B ceiling mass \(String(format: "%.1f", fpB.ceilingConcentration() * 100.0)) percent, \(fpB.clippedRunCount) clipped runs.")
+                    String(localized: "Amplitude histogram. Edition A ceiling mass \(shownNumber("%.1f", fpA.ceilingConcentration() * 100.0)) percent, \(fpA.clippedRunCount) clipped runs. Edition B ceiling mass \(shownNumber("%.1f", fpB.ceilingConcentration() * 100.0)) percent, \(fpB.clippedRunCount) clipped runs.")
                 )
 
                 HStack {
@@ -877,7 +877,7 @@ public struct MobileEditionCompareView: View {
         if trimB < -0.05 {
             return String(format: "B %@ dB", EditionVerdictFormat.signed(trimB))
         }
-        return "0.0 dB"
+        return shownNumber("%.1f dB", 0.0)
     }
 
     private func spectralWaveformPanel(
@@ -1503,7 +1503,7 @@ private struct LoudnessTimelineChartDescriptor: AXChartDescriptorRepresentable {
             title: String(localized: "Short-Term Loudness"),
             range: -40...0,
             gridlinePositions: []
-        ) { String(format: "%.1f LUFS", $0) }
+        ) { shownNumber("%.1f LUFS", $0) }
 
         let seriesA = AXDataSeriesDescriptor(
             name: String(localized: "Edition A"),
@@ -1540,7 +1540,7 @@ private struct ThirdOctaveDeltaChartDescriptor: AXChartDescriptorRepresentable {
             range: 20...20_000,
             gridlinePositions: []
         ) { value in
-            value >= 1_000 ? String(format: "%.1f kHz", value / 1_000.0) : "\(Int(value)) Hz"
+            value >= 1_000 ? shownNumber("%.1f kHz", value / 1_000.0) : "\(Int(value)) Hz"
         }
 
         let range = EditionCompareLayout.fittedDeltaRangeDB(for: diff.normalizedThirdOctaveDeltaDB)
@@ -1548,7 +1548,7 @@ private struct ThirdOctaveDeltaChartDescriptor: AXChartDescriptorRepresentable {
             title: String(localized: "Level Delta"),
             range: -range...range,
             gridlinePositions: []
-        ) { String(format: "%+.1f dB", $0) }
+        ) { shownNumber("%+.1f dB", $0) }
 
         let points = diff.normalizedThirdOctaveDeltaDB.prefix(ThirdOctaveBands.count).enumerated().map { idx, delta in
             AXDataPoint(
@@ -1561,7 +1561,7 @@ private struct ThirdOctaveDeltaChartDescriptor: AXChartDescriptorRepresentable {
 
         return AXChartDescriptor(
             title: String(localized: "One-Third Octave Spectral Delta"),
-            summary: String(localized: "Spectral tilt \(String(format: "%+.2f", diff.spectralTiltDBPerOctave)) dB per octave"),
+            summary: String(localized: "Spectral tilt \(shownNumber("%+.2f", diff.spectralTiltDBPerOctave)) dB per octave"),
             xAxis: xAxis,
             yAxis: yAxis,
             additionalAxes: [],

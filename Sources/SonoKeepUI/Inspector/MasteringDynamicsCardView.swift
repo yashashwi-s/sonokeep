@@ -42,15 +42,15 @@ public struct MasteringDynamicsCardView: View {
                     .help("The broadcast standard used to measure loudness.")
 
                 if let report {
-                    metricPill("LUFS", String(format: "%.1f", report.integratedLUFS))
+                    metricPill("LUFS", shownNumber("%.1f", report.integratedLUFS))
                         .help("How loud the whole track sounds. Closer to 0 is louder. Streaming services aim for about −14.")
-                    metricPill(String(localized: "True Peak"), String(format: "%+.2f dBTP", report.truePeakDbTP), highlight: report.hasInterSampleOvers)
+                    metricPill(String(localized: "True Peak"), shownNumber("%+.2f dBTP", report.truePeakDbTP), highlight: report.hasInterSampleOvers)
                         .help("The highest point the sound really reaches once your DAC plays it. Above 0 it can distort.")
-                    metricPill(String(localized: "LRA"), String(format: "%.1f LU", report.loudnessRangeLU))
+                    metricPill(String(localized: "LRA"), shownNumber("%.1f LU", report.loudnessRangeLU))
                         .help("Loudness range: the gap between the quiet and loud parts. Bigger means more contrast.")
-                    metricPill(String(localized: "Crest"), String(format: "%.1f dB", report.crestFactorDb))
+                    metricPill(String(localized: "Crest"), shownNumber("%.1f dB", report.crestFactorDb))
                         .help("How far peaks rise above the average level. Low numbers mean heavy compression.")
-                    metricPill(String(localized: "Phase"), String(format: "%+.2f", report.stereoPhaseCorrelation), highlight: report.stereoPhaseCorrelation < 0)
+                    metricPill(String(localized: "Phase"), shownNumber("%+.2f", report.stereoPhaseCorrelation), highlight: report.stereoPhaseCorrelation < 0)
                         .help(String(localized: "How alike left and right are. +1 is mono, 0 is very wide, below 0 can sound hollow or vanish in mono.")
                             + (report.channelCount > 2 ? String(localized: " For surround files this covers the front left and right channels only.") : ""))
                     if report.clippedSampleCount > 0 {
@@ -58,7 +58,7 @@ public struct MasteringDynamicsCardView: View {
                             .help("How many times the sound is flattened against the digital maximum.")
                     }
                     if report.hasDCOffsetWarning {
-                        metricPill(String(localized: "DC Offset"), String(format: "%.3f", max(abs(report.dcOffsetLeft), abs(report.dcOffsetRight))), highlight: true)
+                        metricPill(String(localized: "DC Offset"), shownNumber("%.3f", max(abs(report.dcOffsetLeft), abs(report.dcOffsetRight))), highlight: true)
                             .help("The sound sits slightly off center, often from an analog transfer. Usually harmless.")
                     }
                 }

@@ -76,7 +76,7 @@ struct MobileHoldBench: View {
                 if let frame {
                     BenchScopePrint(samples: frame.scopeSamples, scale: settings.fsPerDiv, ink: ink)
                         .frame(height: min(144, proxy.size.height * 0.19))
-                    Text(String(format: "%@ · %.0f Hz · %.1f ms/div · %.2f FS/div", settings.source.shortLabel,
+                    Text(shownNumber("%@ · %.0f Hz · %.1f ms/div · %.2f FS/div", settings.source.shortLabel,
                                 frame.sampleRate, settings.msPerDiv, settings.fsPerDiv))
                         .font(.caption.monospacedDigit())
                     ScrollView {
@@ -87,7 +87,7 @@ struct MobileHoldBench: View {
                             depthPlot(frame).frame(height: wide ? 264 : 176)
                             if let value = pin(frame) {
                                 Text(readout(value)).monospacedDigit()
-                                Text(String(format: "N %d · Δf %.4f Hz", frame.fftSize, frame.fftBinSpacingHz)).font(.caption)
+                                Text(shownNumber("N %d · Δf %.4f Hz", frame.fftSize, frame.fftBinSpacingHz)).font(.caption)
                                 HStack {
                                     Button("A") { a = value }.frame(minWidth: 44, minHeight: 44)
                                     Button("B") { b = value }.frame(minWidth: 44, minHeight: 44)
@@ -102,7 +102,7 @@ struct MobileHoldBench: View {
                                 if let b { pinned(b, label: "B") }
                             }
                             if let a, let b {
-                                Text(String(format: "Δ %+.2f ms · %+.2f Hz · %+.2f dB", (b.time-a.time)*1000,
+                                Text(shownNumber("Δ %+.2f ms · %+.2f Hz · %+.2f dB", (b.time-a.time)*1000,
                                             b.peak.peakFrequencyHz-a.peak.peakFrequencyHz, b.peak.peakDB-a.peak.peakDB))
                             }
                             Divider()
@@ -155,7 +155,7 @@ struct MobileHoldBench: View {
             ForEach(BenchTriggerMode.allCases, id: \.self) { Text(wm("bench." + $0.rawValue)).tag($0) }
         }
         Toggle(wm("bench.rising"), isOn: $settings.triggerRising)
-        Stepper(String(format: "%.2f FS", settings.triggerLevel), value: $settings.triggerLevel, in: -1...1, step: 0.05)
+        Stepper(shownNumber("%.2f FS", settings.triggerLevel), value: $settings.triggerLevel, in: -1...1, step: 0.05)
         Stepper("\(settings.triggerHoldoffSamples) SMP", value: $settings.triggerHoldoffSamples, in: 0...4096, step: 32)
         Picker("ms/div", selection: $settings.msPerDiv) {
             ForEach([0.1,0.5,1,2,5,10], id: \.self) { Text($0.formatted()).tag($0) }
@@ -238,7 +238,7 @@ struct MobileHoldBench: View {
     }
 
     private func readout(_ pin: Pin) -> String {
-        String(format: "%.4f s · %.4f Hz · %.2f dBFS", pin.time, pin.peak.peakFrequencyHz, pin.peak.peakDB)
+        shownNumber("%.4f s · %.4f Hz · %.2f dBFS", pin.time, pin.peak.peakFrequencyHz, pin.peak.peakDB)
     }
 
     private func pinned(_ value: Pin, label: String) -> some View {
@@ -263,9 +263,9 @@ struct MobileHoldBench: View {
         }.pickerStyle(.menu)
         BenchScopePrint(samples: impulse.direct, scale: 0.25, ink: ink).frame(height: 40)
         BenchScopePrint(samples: impulse.crossed, scale: 0.025, ink: ink).frame(height: 40)
-        Text(wm("bench.delay") + String(format: "  %d SMP · %.3f ms", response.delaySamples, response.delaySeconds*1000))
+        Text(wm("bench.delay") + shownNumber("  %d SMP · %.3f ms", response.delaySamples, response.delaySeconds*1000))
         if let phase = response.relativePhaseRadians {
-            Text(String(format: "%.2f Hz · φ %+.2f°", frequency, phase*180 / .pi))
+            Text(shownNumber("%.2f Hz · φ %+.2f°", frequency, phase*180 / .pi))
         }
         HStack {
             ForEach([CrossfeedListen.dry, .wet], id: \.self) { mode in

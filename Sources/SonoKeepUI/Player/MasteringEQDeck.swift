@@ -186,8 +186,8 @@ struct MasteringEQDeck: View {
         guard !protected else { return String(localized: "Editing unavailable") }
         guard let index else { return String(localized: "Double-click to add a peaking filter") }
         let band = displayed[index]
-        let gain = Plot.supportsGainAdjustment(band.filterType) ? String(format: "%+.1f dB", band.gainDb) : String(localized: "Gain locked")
-        return String(format: "%02d   %.1f Hz   %@   Q %.2f", index + 1, band.frequencyHz, gain, band.q)
+        let gain = Plot.supportsGainAdjustment(band.filterType) ? shownNumber("%+.1f dB", band.gainDb) : String(localized: "Gain locked")
+        return shownNumber("%02d   %.1f Hz   %@   Q %.2f", index + 1, band.frequencyHz, gain, band.q)
             + (band.isEnabled ? "" : String(localized: "   Off"))
     }
 

@@ -130,7 +130,7 @@ public struct LyricsView: View {
                 Button {
                     onResetOffset?()
                 } label: {
-                    Text(String(format: lyricsOffsetSeconds == 0 ? "%.2fs" : "%+.2fs", lyricsOffsetSeconds))
+                    Text(shownNumber(lyricsOffsetSeconds == 0 ? "%.2fs" : "%+.2fs", lyricsOffsetSeconds))
                         .fontWeight(.semibold)
                         .padding(.horizontal, 8).padding(.vertical, 5)
                         .background(.quaternary, in: Capsule())

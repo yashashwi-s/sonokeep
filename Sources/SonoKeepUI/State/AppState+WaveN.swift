@@ -840,7 +840,7 @@ public extension AppState {
         resetClippingCounter()
         showToast(
             String(localized: "Headroom Applied"),
-            detail: String(localized: "Digital headroom set to \(String(format: "%.1f", appliedHeadroom)) dB")
+            detail: String(localized: "Digital headroom set to \(shownNumber("%.1f", appliedHeadroom)) dB")
         )
         return appliedHeadroom
     }
@@ -930,7 +930,7 @@ public extension AppState {
         }
         showToast(
             String(localized: "Tone Console Applied"),
-            detail: toneBands.isEmpty ? String(localized: "Flat neutral response") : String(localized: "\(toneBands.count) mastering bands · Preamp \(String(format: "%.1f dB", resolvedPreamp))")
+            detail: toneBands.isEmpty ? String(localized: "Flat neutral response") : String(localized: "\(toneBands.count) mastering bands · Preamp \(shownNumber("%.1f dB", resolvedPreamp))")
         )
     }
 
@@ -1011,7 +1011,7 @@ public extension AppState {
         }
         showToast(
             String(localized: "Imported EqualizerAPO Profile"),
-            detail: String(localized: "\(preset.name) (\(parsed.bands.count) bands · \(String(format: "%.1f dB", parsed.preampDb)))")
+            detail: String(localized: "\(preset.name) (\(parsed.bands.count) bands · \(shownNumber("%.1f dB", parsed.preampDb)))")
         )
         return parsed
     }

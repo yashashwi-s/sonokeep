@@ -157,7 +157,7 @@ public struct StudioPracticePopover: View {
             // Duration + Save / Clear Row
             HStack(spacing: 8) {
                 if let a = pointA, let b = pointB, b > a {
-                    Text("\(String(format: "%.2f", b - a)) seconds")
+                    Text("\(shownNumber("%.2f", b - a)) seconds")
                         .font(.system(size: 12, weight: .regular, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(palette.secondaryInk)

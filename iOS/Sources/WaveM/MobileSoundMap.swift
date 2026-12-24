@@ -190,7 +190,7 @@ struct MobileSoundMap: View {
                                            cornerRadius: 0, cache: store.artworkCache, showsBorder: false)
                         VStack(alignment: .leading) {
                             Text(track.displayTitle).bold().lineLimit(1)
-                            if let bpm = row.harmonicProfile.bpm { Text(String(format: "%.1f BPM", bpm)) }
+                            if let bpm = row.harmonicProfile.bpm { Text(shownNumber("%.1f BPM", bpm)) }
                             if let hz = row.centroidHz { Text(String(format: "%.0f Hz", hz)) }
                             if hoveredTrackID != nil {
                                 Text(wm("map." + toolMode.rawValue))

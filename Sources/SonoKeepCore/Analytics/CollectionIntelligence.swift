@@ -508,7 +508,7 @@ public struct CollectionFormatSummary: Sendable, Hashable {
             return "\(hz / 1000) kHz"
         }
         let khz = Double(hz) / 1000.0
-        return String(format: "%.1f kHz", khz)
+        return shownNumber("%.1f kHz", khz)
     }
 
     public static func build(from tracks: [Track]) -> CollectionFormatSummary {
@@ -697,7 +697,7 @@ public struct CollectionInsightsReport: Sendable, Hashable {
     public var totalListeningHours: Double { totalListeningSeconds / 3600.0 }
 
     public var accessibilitySummary: String {
-        let hoursStr = String(format: "%.1f", totalListeningHours)
+        let hoursStr = shownNumber("%.1f", totalListeningHours)
         var parts = [
             String(localized: "SonoKeep \(periodLabel) Listening Insights (computed locally on device)."),
             String(localized: "\(hoursStr) hours across \(countText(totalPlays, "completed play")).")
@@ -712,7 +712,7 @@ public struct CollectionInsightsReport: Sendable, Hashable {
             parts.append(String(localized: "\(String(format: "%.0f", purity.losslessPercent))% lossless, \(String(format: "%.0f", purity.trueHiResPercent))% hi-res."))
         }
         if let dr = averageDR14 {
-            parts.append(String(localized: "Average dynamic range DR \(String(format: "%.1f", dr))."))
+            parts.append(String(localized: "Average dynamic range DR \(shownNumber("%.1f", dr))."))
         }
         return parts.joined(separator: " ")
     }

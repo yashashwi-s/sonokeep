@@ -99,7 +99,7 @@ public struct MobileMasteringAtlasView: View {
                     .monospacedDigit()
                     .foregroundStyle(palette.secondaryInk.color)
                 if let medianDR = MasteringAtlasBuilder.median(summary.points.map(\.medianDR)) {
-                    Text(String(localized: "· Median DR \(String(format: "%.1f", medianDR))"))
+                    Text(String(localized: "· Median DR \(shownNumber("%.1f", medianDR))"))
                         .font(.system(.caption, design: .monospaced, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(palette.terracottaLow.color)
@@ -341,7 +341,7 @@ public struct MobileMasteringAtlasView: View {
                         .foregroundStyle(palette.secondaryInk.color)
                 }
                 Spacer()
-                Text(String(format: "DR %.1f", point.medianDR))
+                Text(shownNumber("DR %.1f", point.medianDR))
                     .font(.system(.headline, design: .monospaced, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(palette.terracottaLow.color)
@@ -352,7 +352,7 @@ public struct MobileMasteringAtlasView: View {
                     Text(String(yr))
                 }
                 if let lufs = point.medianLUFS {
-                    Text(String(format: "%.1f LUFS", lufs))
+                    Text(shownNumber("%.1f LUFS", lufs))
                 }
                 Text(countText(point.trackCount, "track"))
             }
@@ -410,7 +410,7 @@ public struct MobileMasteringAtlasView: View {
 
                         Spacer(minLength: 6)
 
-                        Text(String(format: "DR %.1f", point.medianDR))
+                        Text(shownNumber("DR %.1f", point.medianDR))
                             .font(.system(.caption, design: .monospaced, weight: .semibold))
                             .monospacedDigit()
                     }
@@ -562,7 +562,7 @@ private struct MasteringAtlasChartDescriptor: AXChartDescriptorRepresentable {
             title: String(localized: "Median Dynamic Range"),
             range: 0...20,
             gridlinePositions: []
-        ) { String(format: "DR %.1f", $0) }
+        ) { shownNumber("DR %.1f", $0) }
 
         let medianPoints = summary.yearBands.map { band in
             AXDataPoint(

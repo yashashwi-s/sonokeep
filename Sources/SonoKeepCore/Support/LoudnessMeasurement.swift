@@ -32,8 +32,8 @@ public struct LevelMatch: Sendable, Equatable {
 
     /// For example "B −3.50 dB".
     public var label: String {
-        if trimADb < -0.005 { return String(format: "A −%.2f dB", -trimADb) }
-        if trimBDb < -0.005 { return String(format: "B −%.2f dB", -trimBDb) }
+        if trimADb < -0.005 { return shownNumber("A −%.2f dB", -trimADb) }
+        if trimBDb < -0.005 { return shownNumber("B −%.2f dB", -trimBDb) }
         return String(localized: "already equal")
     }
 }

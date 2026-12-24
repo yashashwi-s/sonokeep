@@ -171,7 +171,7 @@ public enum TransitionIntelligence {
 
         if !settings.sweetFadesEnabled {
             let reason = (trimIn > 0.05 || trimOut > 0.05)
-                ? String(localized: "Silence Trimmer (out \(String(format: "%.1f", trimOut))s, in \(String(format: "%.1f", trimIn))s)")
+                ? String(localized: "Silence Trimmer (out \(shownNumber("%.1f", trimOut))s, in \(shownNumber("%.1f", trimIn))s)")
                 : String(localized: "Silence Trimmer (no excess silence)")
             return SweetFadePlan(
                 shouldCrossfade: false,
@@ -191,7 +191,7 @@ public enum TransitionIntelligence {
             overlapSeconds: (overlap * 10.0).rounded() / 10.0,
             trimIncomingLeadingSeconds: trimIn,
             trimOutgoingTrailingSeconds: trimOut,
-            reason: String(localized: "Sweet Fade \(String(format: "%.1f", overlap))s (tail \(String(format: "%.1f", outTail))s)")
+            reason: String(localized: "Sweet Fade \(shownNumber("%.1f", overlap))s (tail \(shownNumber("%.1f", outTail))s)")
         )
     }
 

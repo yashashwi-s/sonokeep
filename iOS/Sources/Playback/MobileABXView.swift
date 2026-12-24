@@ -223,14 +223,14 @@ public struct MobileABXView: View {
                     .frame(minHeight: 44)
 
                 if let override = loudnessMatchOverrideDb {
-                    Text(String(localized: "Using measured master fingerprint trim for B: \(String(format: "%+.2f", override)) dB"))
+                    Text(String(localized: "Using measured master fingerprint trim for B: \(shownNumber("%+.2f", override)) dB"))
                         .font(.system(.caption, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(palette.celadonHigh.color)
                 }
 
                 if abs(alignmentOffsetSeconds) > 1e-4 || abs(alignmentDriftPPM) > 1e-2 {
-                    Text(String(localized: "Time alignment active: offset \(String(format: "%+.3f", alignmentOffsetSeconds)) s · drift \(String(format: "%+.0f", alignmentDriftPPM)) ppm"))
+                    Text(String(localized: "Time alignment active: offset \(shownNumber("%+.3f", alignmentOffsetSeconds)) s · drift \(String(format: "%+.0f", alignmentDriftPPM)) ppm"))
                         .font(.system(.caption, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(palette.secondaryInk.color)
@@ -329,7 +329,7 @@ public struct MobileABXView: View {
                     .tracking(0.8)
                 Spacer()
                 Text(engine.config?.loudnessMatchEnabled == true
-                     ? String(localized: "B trim \(String(format: "%+.2f", engine.loudnessMatchGainDbForB)) dB")
+                     ? String(localized: "B trim \(shownNumber("%+.2f", engine.loudnessMatchGainDbForB)) dB")
                      : String(localized: "Loudness match OFF"))
                     .font(.system(.caption2, design: .monospaced))
                     .monospacedDigit()
@@ -456,11 +456,11 @@ public struct MobileABXView: View {
                         .tracking(0.8)
                         .foregroundStyle(palette.secondaryInk.color)
 
-                    Text("\(stats.correctGuesses) / \(stats.completedTrials) correct (\(String(format: "%.1f%%", stats.accuracyPercent)))")
+                    Text("\(stats.correctGuesses) / \(stats.completedTrials) correct (\(shownNumber("%.1f%%", stats.accuracyPercent)))")
                         .font(.system(.title2, design: .serif, weight: .semibold))
                         .monospacedDigit()
 
-                    Text(String(localized: "One-tailed binomial p = \(String(format: "%.4f", stats.pValue))"))
+                    Text(String(localized: "One-tailed binomial p = \(shownNumber("%.4f", stats.pValue))"))
                         .font(.system(.subheadline, design: .monospaced, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(stats.pValue < 0.05 ? palette.celadonHigh.color : palette.secondaryInk.color)

@@ -209,19 +209,19 @@ public struct WaveLNumericChartAXDescriptor: AXChartDescriptorRepresentable {
             gridlinePositions: []
         ) { value in
             if xU == "Hz" {
-                return value >= 1000 ? String(format: "%.1f kHz", value / 1000.0) : String(format: "%.0f Hz", value)
+                return value >= 1000 ? shownNumber("%.1f kHz", value / 1000.0) : String(format: "%.0f Hz", value)
             }
             if xU.isEmpty {
                 return String(format: "%.0f", value)
             }
-            return String(format: "%.1f %@", value, xU)
+            return shownNumber("%.1f %@", value, xU)
         }
         let yAxis = AXNumericDataAxisDescriptor(
             title: yTitle,
             range: safeY,
             gridlinePositions: []
         ) { value in
-            String(format: "%.1f %@", value, yU)
+            shownNumber("%.1f %@", value, yU)
         }
         let axSeries: [AXDataSeriesDescriptor] = series.map { s in
             AXDataSeriesDescriptor(
@@ -442,8 +442,8 @@ public struct LoudnessTimelinePanel: View {
             surface: surface,
             trailing: {
                 HStack(spacing: 8) {
-                    legendChip(label: "A \(String(format: "%.1f", fingerprintA.integratedLUFS))", color: surface.editionA, dashed: false)
-                    legendChip(label: String(localized: "B \(String(format: "%.1f", fingerprintB.integratedLUFS)) LUFS"), color: surface.editionB, dashed: differentiateWithoutColor)
+                    legendChip(label: "A \(shownNumber("%.1f", fingerprintA.integratedLUFS))", color: surface.editionA, dashed: false)
+                    legendChip(label: String(localized: "B \(shownNumber("%.1f", fingerprintB.integratedLUFS)) LUFS"), color: surface.editionB, dashed: differentiateWithoutColor)
                     Text("Δ \(EditionVerdictFormat.signed(diff.deltaIntegratedLU)) LU")
                         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
@@ -719,7 +719,7 @@ public struct DynamicsRulerPanel: View {
             .frame(height: 32)
 
             VStack(alignment: .trailing, spacing: 1) {
-                Text(String(format: "%.1f → %.1f%@", valA, valB, unitSuffix))
+                Text(shownNumber("%.1f → %.1f%@", valA, valB, unitSuffix))
                     .font(.system(size: 10, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(face.scaleInk)
@@ -924,7 +924,7 @@ public struct AmplitudeHistogramPanel: View {
             surface: surface,
             trailing: {
                 HStack(spacing: 8) {
-                    Text(String(format: "Top 0.5 dB: A %.1f%% · B %.1f%%", ceilA, ceilB))
+                    Text(shownNumber("Top 0.5 dB: A %.1f%% · B %.1f%%", ceilA, ceilB))
                         .font(.system(size: 10, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(ceilB > max(5.0, ceilA * 2.0) ? surface.editionB : surface.secondaryInk)
@@ -1029,7 +1029,7 @@ public struct AmplitudeHistogramPanel: View {
                         .monospacedDigit()
                         .foregroundStyle(fingerprintB.clippedRunCount >= EditionDiff.clippedRunReportThreshold ? surface.editionB : surface.secondaryInk)
                     Spacer()
-                    Text("Correlation: A \(String(format: "%+.2f", fingerprintA.stereoCorrelation)) · B \(String(format: "%+.2f", fingerprintB.stereoCorrelation))")
+                    Text("Correlation: A \(shownNumber("%+.2f", fingerprintA.stereoCorrelation)) · B \(shownNumber("%+.2f", fingerprintB.stereoCorrelation))")
                         .font(.system(size: 10, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(surface.secondaryInk)

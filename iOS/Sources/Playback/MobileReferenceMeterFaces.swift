@@ -406,7 +406,7 @@ struct MobileMeterPanelContent: View {
 
     private func reading(_ value: Float, floor: Float) -> String {
         guard isPlaying else { return "—" }
-        return value <= floor ? String(format: "≤%.0f", floor) : String(format: "%.1f", value)
+        return value <= floor ? String(format: "≤%.0f", floor) : shownNumber("%.1f", value)
     }
 }
 

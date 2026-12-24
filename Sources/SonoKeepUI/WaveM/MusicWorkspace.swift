@@ -234,7 +234,7 @@ struct MusicWorkspaceView: View {
                     Text(page.track?.artistDisplay ?? "").lineLimit(1)
                     Spacer()
                     if let range = page.selection?.mediaRange {
-                        Text(String(format: "%.3f – %.3f s", range.lowerBound, range.upperBound)).monospacedDigit()
+                        Text(shownNumber("%.3f – %.3f s", range.lowerBound, range.upperBound)).monospacedDigit()
                     }
                 }
                 if let message = page.message {

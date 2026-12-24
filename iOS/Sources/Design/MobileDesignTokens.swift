@@ -879,7 +879,7 @@ public enum MobileDesignTokens {
         if hz % 1000 == 0 {
             return "\(hz / 1000) kHz"
         }
-        return String(format: "%.1f kHz", Double(hz) / 1000.0)
+        return shownNumber("%.1f kHz", Double(hz) / 1000.0)
     }
 
     /// Plain summary string for a `Track` artist list (`"; "` separator matching macOS).

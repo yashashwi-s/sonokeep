@@ -392,7 +392,7 @@ internal enum PlayerIcons {
         if rounded % 1000 == 0 {
             return "\(rounded / 1000) kHz"
         }
-        return String(format: "%.1f kHz", hz / 1000.0)
+        return shownNumber("%.1f kHz", hz / 1000.0)
     }
 
     /// Quiet compact inline format notation (e.g. `FLAC 24/96`, `ALAC 16/44.1`, `MP3 320`, `DSD64`).
@@ -404,7 +404,7 @@ internal enum PlayerIcons {
         if track.isLossless, track.sampleRate > 0 {
             let sr = track.sampleRate % 1000 == 0
                 ? "\(track.sampleRate / 1000)"
-                : String(format: "%.1f", Double(track.sampleRate) / 1000.0)
+                : shownNumber("%.1f", Double(track.sampleRate) / 1000.0)
             if track.bitDepth > 0 {
                 return "\(name) \(track.bitDepth)/\(sr)"
             }

@@ -336,7 +336,7 @@ public struct AudioUnitsChainView: View {
 
             // Footer: latency readout
             HStack(spacing: 12) {
-                Text(String(localized: "Combined chain latency: \(String(format: "%.1f", totalLatencyMs)) ms (\(totalLatencySamples) samples)"))
+                Text(String(localized: "Combined chain latency: \(shownNumber("%.1f", totalLatencyMs)) ms (\(totalLatencySamples) samples)"))
                     .font(SKTokens.monoCaption(textSize))
                     .monospacedDigit()
                     .foregroundStyle(palette.secondaryInk)
@@ -468,7 +468,7 @@ public struct AudioUnitsChainView: View {
                             .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
                         if slot.latencySamples > 0 {
-                            Text(String(format: "· %.1f ms", slot.latencySeconds * 1000.0))
+                            Text(shownNumber("· %.1f ms", slot.latencySeconds * 1000.0))
                                 .font(SKTokens.monoCaption(textSize))
                                 .monospacedDigit()
                                 .foregroundStyle(palette.tertiaryInk)
@@ -860,7 +860,7 @@ public struct AudioUnitGenericEditorView: View {
                                     in: Double(param.minValue)...Double(max(param.minValue + 0.001, param.maxValue))
                                 )
                                 .disabled(!param.isWritable)
-                                Text(String(format: "%.2f %@", param.currentValue, param.unitLabel))
+                                Text(shownNumber("%.2f %@", param.currentValue, param.unitLabel))
                                     .font(.system(.caption, design: .monospaced))
                                     .monospacedDigit()
                                     .frame(width: 78, alignment: .trailing)

@@ -652,7 +652,7 @@ public struct MobileAppearanceSettingsView: View {
                     preview.accentSource = .custom(hex: color.hexString)
                     let sample = MobileDesignTokens.resolve(preview, dark: dark, seed: studio.seed, flags: palette.studio.accessibility)
                     let ratio = sample.accent.foreground.contrastRatio(against: sample.surfaces.surface)
-                    return (dark ? String(localized: "Dark ") : String(localized: "Light ")) + String(format: "%.2f:1", ratio)
+                    return (dark ? String(localized: "Dark ") : String(localized: "Light ")) + shownNumber("%.2f:1", ratio)
                 }.joined(separator: " · ")).font(.caption.monospacedDigit())
             } else { Text("Enter six hex digits.").font(.caption) }
         }

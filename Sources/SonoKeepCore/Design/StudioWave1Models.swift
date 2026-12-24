@@ -370,10 +370,10 @@ public struct StudioTransportMetadataTemplate: Codable, Sendable, Hashable {
         case .sampleRate:
             guard track.sampleRate > 0 else { return "" }
             if track.sampleRate >= 1_000_000 {
-                return String(format: "%.1f MHz", Double(track.sampleRate) / 1_000_000.0)
+                return shownNumber("%.1f MHz", Double(track.sampleRate) / 1_000_000.0)
             }
             let khz = Double(track.sampleRate) / 1000.0
-            return khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz)) kHz" : String(format: "%.1f kHz", khz)
+            return khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz)) kHz" : shownNumber("%.1f kHz", khz)
         case .bitDepth:
             return track.storedBitDepth.map { "\($0)-bit" } ?? ""
         case .dynamicRange:
@@ -389,7 +389,7 @@ public struct StudioTransportMetadataTemplate: Codable, Sendable, Hashable {
         case .rating:
             guard track.rating > 0 else { return "" }
             let stars = Double(track.rating) / 20.0
-            return stars.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(stars))★" : String(format: "%.1f★", stars)
+            return stars.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(stars))★" : shownNumber("%.1f★", stars)
         case .customField(let key):
             return track.customFields[key]?.joined(separator: ", ") ?? ""
         case .virtualTag(let key):

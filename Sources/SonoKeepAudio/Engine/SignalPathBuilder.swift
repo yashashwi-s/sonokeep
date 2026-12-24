@@ -122,7 +122,7 @@ public enum SignalPathBuilder {
         if isSourceDSD {
             let dsdRate = context.decoderFormat?.sourceDSDRate ?? max(2_822_400, track.sampleRate)
             let dsdMult = DSDRate.multiple(dsdRate)
-            let mhz = String(format: "%.4f MHz", Double(dsdRate) / 1_000_000.0)
+            let mhz = shownNumber("%.4f MHz", Double(dsdRate) / 1_000_000.0)
             sourceSummary = String(localized: "DSD\(String(dsdMult)) (\(mhz) / 1-bit \(channelLabel))")
         } else {
             let khz = formatSampleRate(decodedRate)
@@ -176,7 +176,7 @@ public enum SignalPathBuilder {
             let sign = context.replayGain.appliedGainDb >= 0 ? "+" : ""
             let clipText = context.replayGain.wasClippingPrevented ? String(localized: " (Clipping Guard Active)") : ""
             let modeLabel = context.replayGain.sourceModeUsed.rawValue.capitalized
-            let gainText = String(format: "%@%.2f dB%@", sign, context.replayGain.appliedGainDb, clipText)
+            let gainText = shownNumber("%@%.2f dB%@", sign, context.replayGain.appliedGainDb, clipText)
             nodes.append(
                 SignalPathNode(
                     stage: "ReplayGain",
@@ -207,13 +207,13 @@ public enum SignalPathBuilder {
                 let detail: String
                 if hasRateChange && hasPitchChange {
                     title = context.practiceMode == .tape ? String(localized: "Tape Speed & Pitch") : String(localized: "Practice Speed & Pitch")
-                    detail = String(format: "%.3g× · %+.2f¢", context.playbackRate, context.appliedPitchCents)
+                    detail = shownNumber("%.3g× · %+.2f¢", context.playbackRate, context.appliedPitchCents)
                 } else if hasPitchChange {
                     title = String(localized: "Pitch Tuning")
-                    detail = String(format: "1.0× · %+.2f¢ (Sinc + WSOLA)", context.appliedPitchCents)
+                    detail = shownNumber("1.0× · %+.2f¢ (Sinc + WSOLA)", context.appliedPitchCents)
                 } else {
                     title = String(localized: "Playback Speed")
-                    detail = String(localized: "\(String(format: "%.3g", context.playbackRate))× (Pitch Locked)")
+                    detail = String(localized: "\(shownNumber("%.3g", context.playbackRate))× (Pitch Locked)")
                 }
                 nodes.append(
                     SignalPathNode(
@@ -270,7 +270,7 @@ public enum SignalPathBuilder {
             if context.audioUnitsActiveCount > 0 && context.audioUnitsBypassedReason == nil {
                 anyDSPActive = true
                 let countLabel = context.audioUnitsActiveCount == 1 ? String(localized: "1 active effect") : String(localized: "\(context.audioUnitsActiveCount) active effects")
-                let latText = String(localized: "\(String(format: "%.1f", context.audioUnitsLatencyMs)) ms latency")
+                let latText = String(localized: "\(shownNumber("%.1f", context.audioUnitsLatencyMs)) ms latency")
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
@@ -292,7 +292,7 @@ public enum SignalPathBuilder {
             if let convName = context.convolutionName, !convName.isEmpty {
                 anyDSPActive = true
                 let detail = context.convolutionLatencyMs > 0
-                    ? String(localized: "\(convName) · \(String(format: "%.1f", context.convolutionLatencyMs)) ms latency")
+                    ? String(localized: "\(convName) · \(shownNumber("%.1f", context.convolutionLatencyMs)) ms latency")
                     : convName
                 nodes.append(
                     SignalPathNode(
@@ -390,7 +390,7 @@ public enum SignalPathBuilder {
             let samples = countText(Int(clamping: count), "sample")
             let detail: String
             if context.clippingMetrics.suggestedAttenuationDb < -0.05 {
-                let headroom = String(format: "%.1f", context.clippingMetrics.suggestedAttenuationDb)
+                let headroom = shownNumber("%.1f", context.clippingMetrics.suggestedAttenuationDb)
                 detail = String(localized: "Clipping detected (\(samples)) · Recommend \(headroom) dB headroom")
             } else {
                 detail = String(localized: "Clipping detected (\(samples) at 0.0 dBFS)")
@@ -411,8 +411,8 @@ public enum SignalPathBuilder {
             let totalDb = volDb + (hasFineTrim ? context.fineDigitalTrimDb : 0.0)
             let title = (hasFineTrim && context.volumeLinear >= 0.9999) ? String(localized: "Fine Digital Trim") : String(localized: "Software Volume")
             let detail = (hasFineTrim && context.volumeLinear < 0.9999)
-                ? String(localized: "\(String(format: "%.1f", totalDb)) dB (Vol \(String(format: "%.1f", volDb)) dB + Trim \(String(format: "%.1f", context.fineDigitalTrimDb)) dB)")
-                : String(format: "%.1f dB (32-bit Float)", totalDb)
+                ? String(localized: "\(shownNumber("%.1f", totalDb)) dB (Vol \(shownNumber("%.1f", volDb)) dB + Trim \(shownNumber("%.1f", context.fineDigitalTrimDb)) dB)")
+                : shownNumber("%.1f dB (32-bit Float)", totalDb)
             nodes.append(
                 SignalPathNode(
                     stage: "Volume",
@@ -469,7 +469,7 @@ public enum SignalPathBuilder {
         if showClippingWarning {
             if context.clippingMetrics.suggestedAttenuationDb < -0.05 {
                 outputTags.append(
-                    String(localized: "Clipping Warning (\(String(context.clippingMetrics.clippedSampleCount)) · \(String(format: "%.1f", context.clippingMetrics.suggestedAttenuationDb)) dB)")
+                    String(localized: "Clipping Warning (\(String(context.clippingMetrics.clippedSampleCount)) · \(shownNumber("%.1f", context.clippingMetrics.suggestedAttenuationDb)) dB)")
                 )
             } else {
                 outputTags.append(String(localized: "Clipping Warning (\(String(context.clippingMetrics.clippedSampleCount)))"))
@@ -543,13 +543,13 @@ public enum SignalPathBuilder {
 
     private static func formatSampleRate(_ rate: Double) -> String {
         if rate >= 1_000_000 {
-            return String(format: "%.4f MHz", rate / 1_000_000.0)
+            return shownNumber("%.4f MHz", rate / 1_000_000.0)
         }
         let rounded = Int(clamped: rate.rounded())
         if rounded % 1000 == 0 {
             return "\(rounded / 1000) kHz"
         }
-        return String(format: "%.1f kHz", rate / 1000.0)
+        return shownNumber("%.1f kHz", rate / 1000.0)
     }
 
     private static func defaultDecoderName(for format: AudioFormat, isDoP: Bool) -> String {

@@ -160,7 +160,7 @@ private struct JogDiscDeckView: View, Equatable {
         guard let shortTermLUFS, shortTermLUFS.isFinite, shortTermLUFS > -70 else {
             return "— LUFS-S"
         }
-        return String(format: "%.1f LUFS-S", shortTermLUFS)
+        return shownNumber("%.1f LUFS-S", shortTermLUFS)
     }
 
     var body: some View {

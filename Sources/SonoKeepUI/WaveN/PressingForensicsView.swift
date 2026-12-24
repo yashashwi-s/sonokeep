@@ -344,7 +344,7 @@ public struct PressingForensicsView: View {
         }()
         let deltaText: String = result.formatMismatchReason != nil ? "—" : (!result.maxDeltaDB.isFinite || result.maxDeltaDB <= -199.0)
             ? "−∞ dB"
-            : String(format: "%.2f dBFS", result.maxDeltaDB)
+            : shownNumber("%.2f dBFS", result.maxDeltaDB)
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
@@ -721,9 +721,9 @@ public struct PressingForensicsView: View {
         let rgValues = edition.tracks.compactMap(\.replayGainTrackDb)
         let avgLUFS: String = rgValues.isEmpty
             ? "—"
-            : String(format: "%.1f LUFS", -18.0 - (rgValues.reduce(0, +) / Double(rgValues.count)))
+            : shownNumber("%.1f LUFS", -18.0 - (rgValues.reduce(0, +) / Double(rgValues.count)))
         let peakValues = edition.tracks.compactMap(\.replayGainTrackPeak).filter { $0 > 0 }
-        let maxPeakDBFS: String = peakValues.max().map { String(format: "%+.2f dBFS", 20.0 * log10($0)) } ?? "—"
+        let maxPeakDBFS: String = peakValues.max().map { shownNumber("%+.2f dBFS", 20.0 * log10($0)) } ?? "—"
 
         let linkedPhysical = loadedPhysicalEditions.filter { $0.albumKey == edition.id }
         let matrixRunout = linkedPhysical.flatMap(\.matrixRunout).filter { !$0.isEmpty }.joined(separator: " / ")

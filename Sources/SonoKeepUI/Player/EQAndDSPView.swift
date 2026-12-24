@@ -773,7 +773,7 @@ public struct EQAndDSPView: View {
                 .controlSize(.small)
                 .disabled(isProtectedOrBlind)
                 .accessibilityLabel("Equalizer preamp")
-                .accessibilityValue("\(String(format: "%+.1f", preampDb)) decibels")
+                .accessibilityValue("\(shownNumber("%+.1f", preampDb)) decibels")
                 .accessibilityAdjustableAction { direction in
                     let delta: Double = (direction == .increment) ? 0.5 : -0.5
                     let next = max(-12.0, min(12.0, preampDb + delta))
@@ -786,7 +786,7 @@ public struct EQAndDSPView: View {
                 Button {
                     resetPreampToZero()
                 } label: {
-                    Text(String(format: "%+.1f dB", preampDb))
+                    Text(shownNumber("%+.1f dB", preampDb))
                         .font(SKTokens.monoCaption(textSize))
                         .monospacedDigit()
                         .foregroundStyle(abs(preampDb) > 0.05 ? palette.accentText : palette.secondaryInk)
@@ -796,7 +796,7 @@ public struct EQAndDSPView: View {
                 .disabled(isProtectedOrBlind)
                 .help("Click to reset preamp to 0.0 dB")
                 .accessibilityLabel("Reset preamp to 0 decibels")
-                .accessibilityValue("\(String(format: "%+.1f", preampDb)) decibels")
+                .accessibilityValue("\(shownNumber("%+.1f", preampDb)) decibels")
             }
 
             HStack(spacing: compact ? 4 : 8) {
@@ -1278,13 +1278,13 @@ public struct EQAndDSPView: View {
 
             if let profile = activeProfile {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(String(localized: "\(profile.manufacturer) · \(profile.source) · Preamp \(String(format: "%+.1f", profile.preampDb)) dB · \(countText(profile.bands.count, "filter"))"))
+                    Text(String(localized: "\(profile.manufacturer) · \(profile.source) · Preamp \(shownNumber("%+.1f", profile.preampDb)) dB · \(countText(profile.bands.count, "filter"))"))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
 
                     if !compact {
                         let summary = profile.bands.prefix(6).map { band in
-                            String(format: "%.0fHz %+.1fdB", band.frequencyHz, band.gainDb)
+                            shownNumber("%.0fHz %+.1fdB", band.frequencyHz, band.gainDb)
                         }.joined(separator: " · ")
                         Text(summary + (profile.bands.count > 6 ? " …" : ""))
                             .font(.caption2.monospacedDigit())
@@ -1372,7 +1372,7 @@ public struct EQAndDSPView: View {
                 ),
                 range: -12.0...12.0,
                 step: 0.5,
-                formatted: String(format: "%+.1f dB", rgPreamp),
+                formatted: shownNumber("%+.1f dB", rgPreamp),
                 onEditingChanged: { editing in
                     if editing {
                         activeBufferedSliderID = "rgPreamp"
@@ -1402,7 +1402,7 @@ public struct EQAndDSPView: View {
                 ),
                 range: -12.0...12.0,
                 step: 0.5,
-                formatted: String(format: "%+.1f dB", nonRGPreamp),
+                formatted: shownNumber("%+.1f dB", nonRGPreamp),
                 onEditingChanged: { editing in
                     if editing {
                         activeBufferedSliderID = "nonRGPreamp"
@@ -1435,8 +1435,8 @@ public struct EQAndDSPView: View {
             .help("Holds back peaks that would distort, from ReplayGain, EQ or other effects")
 
             if let track = appState.currentTrack {
-                let trackGain = track.replayGainTrackDb.map { String(format: "%+.2f dB", $0) } ?? String(localized: "Not set")
-                let albumGain = track.replayGainAlbumDb.map { String(format: "%+.2f dB", $0) } ?? String(localized: "Not set")
+                let trackGain = track.replayGainTrackDb.map { shownNumber("%+.2f dB", $0) } ?? String(localized: "Not set")
+                let albumGain = track.replayGainAlbumDb.map { shownNumber("%+.2f dB", $0) } ?? String(localized: "Not set")
                 Text("Current track · Track \(trackGain) · Album \(albumGain)")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.tertiaryInk)
@@ -1540,7 +1540,7 @@ public struct EQAndDSPView: View {
                 step: 0.5,
                 formatted: crossfadeSec <= 0.05
                     ? String(localized: "Off")
-                    : String(format: "%.1f s", crossfadeSec),
+                    : shownNumber("%.1f s", crossfadeSec),
                 onEditingChanged: { editing in
                     if editing {
                         activeBufferedSliderID = "crossfade"
@@ -1911,7 +1911,7 @@ public struct EQAndDSPView: View {
             curveRevision &+= 1
             appState.showToast(
                 String(localized: "Imported AutoEQ Profile"),
-                detail: String(localized: "\(parsed.name) (\(countText(parsed.bands.count, "filter")), preamp \(String(format: "%+.1f", parsed.preampDb)) dB)")
+                detail: String(localized: "\(parsed.name) (\(countText(parsed.bands.count, "filter")), preamp \(shownNumber("%+.1f", parsed.preampDb)) dB)")
             )
         } catch {
             appState.showToast(String(localized: "AutoEQ Import Failed"), detail: error.plainText, isError: true)
@@ -1938,7 +1938,7 @@ private struct VerticalEQFader: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(String(format: "%+.1f", value))
+            Text(shownNumber("%+.1f", value))
                 .font(SKTokens.monoCaption(textSize))
                 .monospacedDigit()
                 .foregroundStyle(abs(value) > 0.05 && isActive ? palette.accentText : palette.secondaryInk)
@@ -2042,10 +2042,10 @@ private struct VerticalEQFader: View {
             onDiscreteValueChange(next)
             return .handled
         }
-        .help("\(spokenLabel): \(String(format: "%+.1f dB", value)). Double-click or use arrow keys to adjust.")
+        .help("\(spokenLabel): \(shownNumber("%+.1f dB", value)). Double-click or use arrow keys to adjust.")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(spokenLabel) equalizer band")
-        .accessibilityValue("\(String(format: "%+.1f", value)) decibels")
+        .accessibilityValue("\(shownNumber("%+.1f", value)) decibels")
         .accessibilityAdjustableAction { direction in
             let delta: Double = (direction == .increment) ? 1.0 : -1.0
             let next = max(range.lowerBound, min(range.upperBound, value + delta))

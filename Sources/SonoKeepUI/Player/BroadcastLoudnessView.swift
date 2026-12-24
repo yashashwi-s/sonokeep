@@ -207,17 +207,17 @@ public struct BroadcastLoudnessPanel: View {
 
     private func formatLUFS(_ value: Float) -> String {
         guard value.isFinite, value > -69.5 else { return "—.—" }
-        return String(format: "%+.1f", value).replacingOccurrences(of: "-", with: "−")
+        return shownNumber("%+.1f", value).replacingOccurrences(of: "-", with: "−")
     }
 
     private func formatLRA(_ value: Float) -> String {
         guard value.isFinite, value >= 0.05 else { return "0.0" }
-        return String(format: "%.1f", value)
+        return shownNumber("%.1f", value)
     }
 
     private func formatDBTP(_ value: Float) -> String {
         guard value.isFinite, value > -95.0 else { return "—.—" }
-        return String(format: "%+.1f", value).replacingOccurrences(of: "-", with: "−")
+        return shownNumber("%+.1f", value).replacingOccurrences(of: "-", with: "−")
     }
 
     private var shortTargetCode: String {
@@ -232,7 +232,7 @@ public struct BroadcastLoudnessPanel: View {
     private var integratedDeltaText: String? {
         guard frame.integratedLUFS.isFinite, frame.integratedLUFS > -69.5 else { return nil }
         let delta = frame.integratedLUFS - target.targetLUFS
-        return String(format: "%+.1f LU", delta).replacingOccurrences(of: "-", with: "−")
+        return shownNumber("%+.1f LU", delta).replacingOccurrences(of: "-", with: "−")
     }
 
     public var body: some View {

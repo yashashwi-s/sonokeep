@@ -243,7 +243,7 @@ private struct JogDiscChassis: View {
             if !rate.isEmpty { parts.append(rate) }
         } else {
             let khz = track.sampleRate > 0 ? Double(track.sampleRate) / 1000.0 : 44.1
-            let rateStr = khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz))" : String(format: "%.1f", khz)
+            let rateStr = khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz))" : shownNumber("%.1f", khz)
             parts.append(track.storedBitDepth.map { "\($0)/\(rateStr)k" } ?? "\(rateStr)k")
         }
         return parts.joined(separator: " ")
@@ -251,7 +251,7 @@ private struct JogDiscChassis: View {
 
     private var lufsStripText: String {
         if let s = shortTermLUFS, s.isFinite, s > -69.5 {
-            return String(format: "%+.1f LUFS-S", s).replacingOccurrences(of: "-", with: "−")
+            return shownNumber("%+.1f LUFS-S", s).replacingOccurrences(of: "-", with: "−")
         }
         return "33.3 RPM"
     }

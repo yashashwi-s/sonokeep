@@ -139,7 +139,7 @@ public struct MacSyncDetailView: View {
                         }
                         Spacer(minLength: 8)
                         if bps > 0 {
-                            Text(String(format: "%.1f MB/s", bps / 1_048_576.0))
+                            Text(shownNumber("%.1f MB/s", bps / 1_048_576.0))
                                 .font(.footnote.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }

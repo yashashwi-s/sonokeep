@@ -324,9 +324,9 @@ struct SoundMapView: View {
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     Text((hydratedMatchesRow ? page.track?.displayTitle : nil) ?? row.artistKey).fontWeight(.semibold).lineLimit(2)
-                    if let bpm = row.harmonicProfile.bpm { Text(String(format: "%.1f BPM", bpm)) }
+                    if let bpm = row.harmonicProfile.bpm { Text(shownNumber("%.1f BPM", bpm)) }
                     if let hz = row.centroidHz { Text(String(format: "%.0f Hz", hz)) }
-                    if let dr = row.dynamicRangeDR { Text(String(format: "DR %.1f", dr)) }
+                    if let dr = row.dynamicRangeDR { Text(shownNumber("DR %.1f", dr)) }
                 }.font(.system(size: 11, design: .monospaced))
             }.padding(8).frame(width: 226, alignment: .leading).background(ink.instrumentPaper.color)
                 .overlay(Rectangle().stroke(ink.primaryInk.color, lineWidth: 0.75)).position(center)

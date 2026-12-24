@@ -279,7 +279,7 @@ private struct ExternalDisplayLiveVUStrip: View {
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(.secondary)
                 if controller.isPlaying && frame.isAvailable && frame.shortTermLUFS > -70 {
-                    Text(String(format: "%.1f LUFS", frame.shortTermLUFS))
+                    Text(shownNumber("%.1f LUFS", frame.shortTermLUFS))
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
                 }

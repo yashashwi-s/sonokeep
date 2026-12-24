@@ -1061,9 +1061,9 @@ public struct PlaybackSpeedPopoverView: View {
             return "\(Int(rounded.rounded()))×"
         }
         if abs(rounded * 10.0 - (rounded * 10.0).rounded()) < 0.01 {
-            return String(format: "%.1f×", rounded)
+            return shownNumber("%.1f×", rounded)
         }
-        return String(format: "%.2f×", rounded)
+        return shownNumber("%.2f×", rounded)
     }
 
     public var body: some View {

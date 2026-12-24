@@ -991,7 +991,7 @@ public struct MacHomeView: View {
                 guard let best = tracks.first(where: { $0.computedIsHiRes || $0.format.isDSD }) else { return nil }
                 let badge = best.format.isDSD
                     ? best.format.displayName
-                    : "\(best.bitDepth)-bit / \(String(format: "%.1f", Double(best.sampleRate) / 1000.0)) kHz"
+                    : "\(best.bitDepth)-bit / \(SonoKeepFormatters.sampleRate(best.sampleRate, isDSD: false))"
                 return (best.sampleRate, makeCard(key: key, tracks: tracks, subtitle: badge))
             }.sorted { $0.0 > $1.0 }.prefix(14).map(\.1)
 

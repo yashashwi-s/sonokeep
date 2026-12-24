@@ -25,7 +25,7 @@ public struct AlbumEditionSummary: Sendable, Hashable, Identifiable {
     public var qualitySummary: String {
         let khz = sampleRateHz >= 1_000_000
             ? DSDRate.name(sampleRateHz)
-            : String(format: "%.1f kHz", Double(sampleRateHz) / 1000.0)
+            : (sampleRateHz % 1000 == 0 ? "\(sampleRateHz / 1000) kHz" : shownNumber("%.1f kHz", Double(sampleRateHz) / 1000.0))
         var parts = [bitDepth > 0 ? "\(formatLabel) \(khz)/\(bitDepth)-bit" : "\(formatLabel) \(khz)"]
         if let dr = averageDR {
             parts.append(String(format: "DR%.0f", dr.rounded()))

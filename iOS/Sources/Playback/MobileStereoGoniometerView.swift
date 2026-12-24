@@ -164,7 +164,7 @@ public struct MobileStereoGoniometerPanel: View {
     }
 
     private var correlationText: String {
-        String(format: "%+.2f", frame.phaseCorrelation)
+        shownNumber("%+.2f", frame.phaseCorrelation)
     }
 
     private var balanceText: String {

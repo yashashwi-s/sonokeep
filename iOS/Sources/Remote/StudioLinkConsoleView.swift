@@ -949,7 +949,7 @@ private struct StudioLinkLiveTelemetrySection: View {
             }
             .frame(height: 14)
 
-            Text(peakDB > -95 ? String(format: "%+.1f", peakDB) : "−∞")
+            Text(peakDB > -95 ? shownNumber("%+.1f", peakDB) : "−∞")
                 .font(.system(.caption2, design: .monospaced))
                 .monospacedDigit()
                 .frame(width: 44, alignment: .trailing)
@@ -965,7 +965,7 @@ private struct StudioLinkLiveTelemetrySection: View {
 
         return consoleCard(
             title: String(localized: "EBU R128 LOUDNESS & CORRELATION"),
-            trailing: String(format: "Φ %+.2f", corr)
+            trailing: shownNumber("Φ %+.2f", corr)
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
@@ -1013,7 +1013,7 @@ private struct StudioLinkLiveTelemetrySection: View {
     private var signalPathAndHALCard: some View {
         let m = metersState.payload
         let rateStr = m.sampleRateHz >= 1_000
-            ? String(format: "%.1f kHz", m.sampleRateHz / 1_000.0)
+            ? MobilePlaybackTelemetry.formatRate(m.sampleRateHz)
             : "\(Int(m.sampleRateHz)) Hz"
 
         return consoleCard(
@@ -1166,7 +1166,7 @@ private struct StudioLinkLiveTelemetrySection: View {
             Text(label)
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                 .foregroundStyle(palette.secondaryInk.color)
-            Text(valid ? String(format: "%.1f LUFS", value) : "— LUFS")
+            Text(valid ? shownNumber("%.1f LUFS", value) : "— LUFS")
                 .font(.system(.caption, design: .monospaced, weight: .bold))
                 .monospacedDigit()
         }

@@ -62,9 +62,9 @@ public enum AppVolumeFormatter {
         let db = decibels(for: volume, isMuted: isMuted)
         guard db.isFinite else { return "-inf dB" }
         if abs(db) < 0.05 {
-            return "0.0 dB"
+            return shownNumber("%.1f dB", 0.0)
         }
-        return String(format: "%.1f dB", db)
+        return shownNumber("%.1f dB", db)
     }
 
     /// Formats the combined monospaced readout shown beside the in-app volume slider.

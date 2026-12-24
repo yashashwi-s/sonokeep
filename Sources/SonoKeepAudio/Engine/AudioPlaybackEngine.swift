@@ -6174,7 +6174,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let auBypassedReason = (!auSlots.isEmpty && protectedStatus.isBypassed) ? protectedStatus.audioUnitsBypassReason : nil
 
         let nightSummary: String? = nightActive
-            ? String(localized: "ISO 226 · Bass \(String(format: "%+.1f", nightContourSettings.computedBassBoostDb)) dB · Treble \(String(format: "%+.1f", nightContourSettings.computedTrebleBoostDb)) dB (≈\(String(format: "%.0f", nightContourSettings.estimatedSPLdB)) dB SPL)")
+            ? String(localized: "ISO 226 · Bass \(shownNumber("%+.1f", nightContourSettings.computedBassBoostDb)) dB · Treble \(shownNumber("%+.1f", nightContourSettings.computedTrebleBoostDb)) dB (≈\(String(format: "%.0f", nightContourSettings.estimatedSPLdB)) dB SPL)")
             : nil
 
         let ctx = SignalPathContext(

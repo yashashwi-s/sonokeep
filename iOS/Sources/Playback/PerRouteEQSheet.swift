@@ -612,7 +612,7 @@ public struct PerRouteEQSheet: View {
 }
 
 private func formatDb(_ value: Double) -> String {
-    abs(value) < 0.05 ? "0.0 dB" : String(format: "%+.1f dB", value)
+    abs(value) < 0.05 ? shownNumber("%.1f dB", 0.0) : shownNumber("%+.1f dB", value)
 }
 
 private func frequencyName(_ index: Int) -> String {
@@ -762,7 +762,7 @@ struct ParametricFilterRow: View {
                 SoundSlider(String(localized: "Gain"), value: $band.gainDb, in: -18...18, step: 0.1, format: formatDb, onEdit: onEdit)
             }
             SoundSlider("Q", value: $band.q, in: 0.1...16, step: 0.05,
-                        format: { String(format: "%.2f", $0) }, onEdit: onEdit)
+                        format: { shownNumber("%.2f", $0) }, onEdit: onEdit)
         }
     }
 }
@@ -809,7 +809,7 @@ public struct MobileAutoEQBrowserView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(suggested.name)
                                     .foregroundStyle(Color.primary)
-                                Text("\(suggested.source) · Preamp \(String(format: "%+.1f dB", suggested.preampDb))")
+                                Text("\(suggested.source) · Preamp \(shownNumber("%+.1f dB", suggested.preampDb))")
                                     .font(.caption)
                                     .foregroundStyle(Color.secondary)
                             }
@@ -863,7 +863,7 @@ public struct MobileAutoEQBrowserView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entry.name)
                                     .foregroundStyle(Color.primary)
-                                Text("\(entry.source) · \(entry.formFactor.shortLabel) · \(String(format: "%+.1f dB", entry.preampDb))")
+                                Text("\(entry.source) · \(entry.formFactor.shortLabel) · \(shownNumber("%+.1f dB", entry.preampDb))")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(Color.secondary)
                             }
@@ -1078,7 +1078,7 @@ private struct ToneConsoleSection: View {
     private func formatMacro(_ value: Double) -> String {
         let db = value * 0.6
         if abs(value) < 0.05 { return "0 (0.0 dB)" }
-        return String(format: "%+.1f (%+.1f dB)", value, db)
+        return shownNumber("%+.1f (%+.1f dB)", value, db)
     }
 
     private func previewMacro(_ keyPath: WritableKeyPath<ToneConsoleSettings, Double>, value: Double) {
@@ -1116,7 +1116,7 @@ private struct ToneConsoleSection: View {
                                     in: ToneConsoleSettings.sliderRange, step: 0.5, format: { value in
                                         let db = -value * 0.6
                                         if abs(value) < 0.05 { return "0 (0.0 dB)" }
-                                        return String(format: "%+.1f (%+.1f dB)", value, db)
+                                        return shownNumber("%+.1f (%+.1f dB)", value, db)
                                     },
                                     onPreview: { previewMacro(\.sibilanceDeEss, value: $0) },
                                     onCommit: { commitMacro(\.sibilanceDeEss, value: $0) })
@@ -1207,7 +1207,7 @@ private struct AudioLabSections: View {
                         .font(.subheadline.weight(.semibold))
                     if hasClipped {
                         let peakOvershootDb = metrics.peakLinear > 1.0 ? 20.0 * log10(Double(metrics.peakLinear)) : 0.0
-                        Text("\(metrics.clippedSampleCount.formatted()) clipped samples · Peak +\(String(format: "%.2f", peakOvershootDb)) dB")
+                        Text("\(metrics.clippedSampleCount.formatted()) clipped samples · Peak +\(shownNumber("%.2f", peakOvershootDb)) dB")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     } else {
@@ -1274,7 +1274,7 @@ private struct AudioLabSections: View {
                     }
                 )
                 LabeledContent("Active Compensation") {
-                    Text(String(localized: "Bass \(String(format: "%+.1f", nc.computedBassBoostDb)) dB · Treble \(String(format: "%+.1f", nc.computedTrebleBoostDb)) dB"))
+                    Text(String(localized: "Bass \(shownNumber("%+.1f", nc.computedBassBoostDb)) dB · Treble \(shownNumber("%+.1f", nc.computedTrebleBoostDb)) dB"))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }

@@ -254,7 +254,7 @@ public struct MobileEarMatchView: View {
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
                         Spacer()
-                        Text(String(format: "%.1f dBFS", config.levelDBFS).replacingOccurrences(of: "-", with: "−"))
+                        Text(shownNumber("%.1f dBFS", config.levelDBFS).replacingOccurrences(of: "-", with: "−"))
                             .font(.system(.caption, design: .monospaced, weight: .semibold))
                             .monospacedDigit()
                     }
@@ -265,7 +265,7 @@ public struct MobileEarMatchView: View {
                     )
                     .tint(palette.primaryInk.color)
                     .accessibilityLabel("Safe probe level")
-                    .accessibilityValue(String(format: "%.1f dBFS", config.levelDBFS))
+                    .accessibilityValue(shownNumber("%.1f dBFS", config.levelDBFS))
                 }
 
                 // Balance (-1 ... +1)
@@ -352,7 +352,7 @@ public struct MobileEarMatchView: View {
                             HStack {
                                 Text(formatFrequency(pin.frequencyHz))
                                     .font(.system(.subheadline, design: .monospaced, weight: .bold))
-                                Text(String(format: "%+.1f dB · Q %.1f", pin.gainDb, pin.q))
+                                Text(shownNumber("%+.1f dB · Q %.1f", pin.gainDb, pin.q))
                                     .font(.system(.caption, design: .monospaced))
                                     .foregroundStyle(palette.terracottaLow.color)
                                 Spacer()
@@ -383,7 +383,7 @@ public struct MobileEarMatchView: View {
 
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(String(localized: "Gain \(String(format: "%+.1f", pin.gainDb)) dB"))
+                                    Text(String(localized: "Gain \(shownNumber("%+.1f", pin.gainDb)) dB"))
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(palette.secondaryInk.color)
                                     Slider(
@@ -397,10 +397,10 @@ public struct MobileEarMatchView: View {
                                     )
                                     .tint(palette.primaryInk.color)
                                     .accessibilityLabel("Gain for \(formatFrequency(pin.frequencyHz)) pin")
-                                    .accessibilityValue("\(String(format: "%+.1f", pin.gainDb)) decibels")
+                                    .accessibilityValue("\(shownNumber("%+.1f", pin.gainDb)) decibels")
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(String(format: "Q %.1f", pin.q))
+                                    Text(shownNumber("Q %.1f", pin.q))
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(palette.secondaryInk.color)
                                     Slider(
@@ -414,7 +414,7 @@ public struct MobileEarMatchView: View {
                                     )
                                     .tint(palette.steelReference.color)
                                     .accessibilityLabel("Q factor for \(formatFrequency(pin.frequencyHz)) pin")
-                                    .accessibilityValue(String(format: "Q %.1f", pin.q))
+                                    .accessibilityValue(shownNumber("Q %.1f", pin.q))
                                 }
                             }
                         }
@@ -607,7 +607,7 @@ public struct MobileEarMatchView: View {
 
     private func formatFrequency(_ hz: Double) -> String {
         if hz >= 1_000.0 {
-            return String(format: "%.2f kHz", hz / 1_000.0)
+            return shownNumber("%.2f kHz", hz / 1_000.0)
         }
         return String(format: "%.0f Hz", hz.rounded())
     }

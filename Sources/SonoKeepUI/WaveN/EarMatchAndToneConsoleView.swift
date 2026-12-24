@@ -247,16 +247,16 @@ public struct EarMatchAndToneConsoleView: View {
                     Text(
                         previewBands.map { b in
                             let hz = b.frequencyHz >= 1000
-                                ? String(format: "%.1fk", b.frequencyHz / 1000.0)
+                                ? shownNumber("%.1fk", b.frequencyHz / 1000.0)
                                 : String(format: "%.0f", b.frequencyHz)
-                            return "\(hz) \(String(format: "%+.1f", b.gainDb))"
+                            return "\(hz) \(shownNumber("%+.1f", b.gainDb))"
                         }.joined(separator: " · ")
                     )
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
                     Spacer()
-                    Text("Preamp \(String(format: "%.1f", recPreamp)) dB")
+                    Text("Preamp \(shownNumber("%.1f", recPreamp)) dB")
                         .font(SKTokens.monoCaption(textSize, weight: .semibold))
                         .foregroundStyle(recPreamp < -0.05 ? palette.accentText : palette.secondaryInk)
                 }
@@ -310,7 +310,7 @@ public struct EarMatchAndToneConsoleView: View {
                     guard !isLocked else { return }
                     value.wrappedValue = 0.0
                 } label: {
-                    Text(String(format: "%+.1f dB", resultingDb))
+                    Text(shownNumber("%+.1f dB", resultingDb))
                         .font(SKTokens.monoCaption(textSize))
                         .monospacedDigit()
                         .foregroundStyle(abs(value.wrappedValue) > 0.05 ? palette.accentText : palette.secondaryInk)
@@ -334,7 +334,7 @@ public struct EarMatchAndToneConsoleView: View {
             .controlSize(.small)
             .disabled(isLocked)
             .accessibilityLabel(title)
-            .accessibilityValue("\(String(format: "%+.1f", resultingDb)) decibels")
+            .accessibilityValue("\(shownNumber("%+.1f", resultingDb)) decibels")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -389,7 +389,7 @@ private struct PasteAPOSheetView: View {
                 )
             HStack {
                 if let preview = parsedPreview, !preview.bands.isEmpty {
-                    Text("Parsed: \(preview.name) · \(preview.bands.count) bands · Preamp \(String(format: "%.2f dB", preview.preampDb))")
+                    Text("Parsed: \(preview.name) · \(preview.bands.count) bands · Preamp \(shownNumber("%.2f dB", preview.preampDb))")
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.accentText)
                 } else {
@@ -680,11 +680,11 @@ public struct EarMatchBenchView: View {
 
             // Drop Resonance Notch Pin Row (wraps cleanly on narrow widths)
             let pinControls = HStack(spacing: 8) {
-                Stepper(String(localized: "Gain \(String(format: "%.1f", pinGainDraft)) dB"), value: $pinGainDraft, in: -12.0...6.0, step: 0.5)
+                Stepper(String(localized: "Gain \(shownNumber("%.1f", pinGainDraft)) dB"), value: $pinGainDraft, in: -12.0...6.0, step: 0.5)
                     .font(SKTokens.monoCaption(textSize))
                     .controlSize(.small)
 
-                Stepper(String(format: "Q %.1f", pinQDraft), value: $pinQDraft, in: 0.5...18.0, step: 0.5)
+                Stepper(shownNumber("Q %.1f", pinQDraft), value: $pinQDraft, in: 0.5...18.0, step: 0.5)
                     .font(SKTokens.monoCaption(textSize))
                     .controlSize(.small)
 
@@ -725,7 +725,7 @@ public struct EarMatchBenchView: View {
                             Text("\(Int(clamped: pin.frequencyHz.rounded())) Hz")
                                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
                                 .frame(width: 68, alignment: .leading)
-                            Text(String(format: "%+.1f dB · Q %.1f", pin.gainDb, pin.q))
+                            Text(shownNumber("%+.1f dB · Q %.1f", pin.gainDb, pin.q))
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                             if !pin.note.isEmpty {

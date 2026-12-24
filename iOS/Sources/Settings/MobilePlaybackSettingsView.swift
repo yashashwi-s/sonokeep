@@ -296,7 +296,7 @@ public struct MobilePlaybackSettingsView: View {
             if crossfadeEnabled {
                 VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
                     LabeledContent("Duration") {
-                        Text(String(format: "%.1f s", isEditingCrossfade ? draftCrossfadeDuration : crossfadeDurationSeconds))
+                        Text(shownNumber("%.1f s", isEditingCrossfade ? draftCrossfadeDuration : crossfadeDurationSeconds))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
                     }
@@ -313,7 +313,7 @@ public struct MobilePlaybackSettingsView: View {
                         }
                     )
                     .accessibilityLabel("Crossfade duration")
-                    .accessibilityValue("\(String(format: "%.1f", draftCrossfadeDuration)) seconds")
+                    .accessibilityValue("\(shownNumber("%.1f", draftCrossfadeDuration)) seconds")
                 }
                 .padding(.vertical, MobileDesignTokens.space4)
             }
@@ -467,7 +467,7 @@ private struct PlaybackReplayGainSection: View {
     }
 
     private func dbText(_ value: Double) -> String {
-        abs(value) < 0.05 ? "0.0 dB" : String(format: "%+.1f dB", value)
+        abs(value) < 0.05 ? shownNumber("%.1f dB", 0.0) : shownNumber("%+.1f dB", value)
     }
 
     var body: some View {
@@ -639,7 +639,7 @@ private struct PlaybackSilenceAndFadeSection: View {
 
                 VStack(alignment: .leading, spacing: MobileDesignTokens.space4) {
                     LabeledContent("Minimum Silence Gap") {
-                        Text(String(format: "%.1f s", isEditingMinGap ? draftMinSilenceGapSeconds : controller.transitionSettings.minSilenceGapSeconds))
+                        Text(shownNumber("%.1f s", isEditingMinGap ? draftMinSilenceGapSeconds : controller.transitionSettings.minSilenceGapSeconds))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
                     }
@@ -655,7 +655,7 @@ private struct PlaybackSilenceAndFadeSection: View {
                         }
                     )
                     .accessibilityLabel("Minimum silence gap")
-                    .accessibilityValue("\(String(format: "%.1f", draftMinSilenceGapSeconds)) seconds")
+                    .accessibilityValue("\(shownNumber("%.1f", draftMinSilenceGapSeconds)) seconds")
                 }
             }
 
@@ -793,17 +793,17 @@ private struct PlaybackHearingDoseSection: View {
                         .foregroundStyle(palette.secondaryInk)
                 }
                 LabeledContent("Estimated Level (Leq)") {
-                    Text(String(format: "%.1f dB SPL", dose.estimatedEquivalentSPLdB))
+                    Text(shownNumber("%.1f dB SPL", dose.estimatedEquivalentSPLdB))
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
                 }
                 LabeledContent("NIOSH Daily Dose") {
-                    Text(String(format: "%.1f%%", dose.nioshDosePercent))
+                    Text(shownNumber("%.1f%%", dose.nioshDosePercent))
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(dose.nioshDosePercent >= 80 ? palette.criticalColor : palette.secondaryInk)
                 }
                 LabeledContent("WHO-ITU Daily Dose") {
-                    Text(String(format: "%.1f%%", dose.whoDosePercent))
+                    Text(shownNumber("%.1f%%", dose.whoDosePercent))
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(dose.whoDosePercent >= 80 ? palette.criticalColor : palette.secondaryInk)
                 }

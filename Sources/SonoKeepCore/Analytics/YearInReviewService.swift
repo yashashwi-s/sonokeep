@@ -182,7 +182,7 @@ public struct YearInReviewReport: Codable, Sendable, Hashable {
     }
 
     public var accessibilityTextSummary: String {
-        let hoursStr = String(format: "%.1f", totalListeningHours)
+        let hoursStr = shownNumber("%.1f", totalListeningHours)
         var parts: [String] = [
             String(localized: "SonoKeep \(String(year)) Year in Review (computed locally on device)."),
             String(localized: "\(hoursStr) hours across \(countText(totalPlayCount, "play")).")
@@ -191,7 +191,7 @@ public struct YearInReviewReport: Codable, Sendable, Hashable {
             parts.append(String(localized: "Top artist: \(topArtist.artist)."))
         }
         if let dr = averageDR14 {
-            parts.append(String(localized: "Average DR \(String(format: "%.1f", dr))."))
+            parts.append(String(localized: "Average DR \(shownNumber("%.1f", dr))."))
         }
         parts.append(String(localized: "\(String(format: "%.0f", purity.losslessPercent))% lossless, \(String(format: "%.0f", purity.trueHiResPercent))% hi-res."))
         if longestStreakDays > 0 {
@@ -1018,7 +1018,7 @@ public enum YearInReviewCardRenderer {
     ) {
         let hoursValue = report.totalListeningHours >= 10
             ? String(format: "%.0f h", report.totalListeningHours)
-            : String(format: "%.1f h", report.totalListeningHours)
+            : shownNumber("%.1f h", report.totalListeningHours)
         let playsSub: String = {
             if let delta = report.playCountDeltaPercent {
                 let sign = delta >= 0 ? "+" : ""
@@ -1026,7 +1026,7 @@ public enum YearInReviewCardRenderer {
             }
             return String(localized: "total plays")
         }()
-        let drValue = report.averageDR14.map { String(format: "DR %.1f", $0) } ?? "-"
+        let drValue = report.averageDR14.map { shownNumber("DR %.1f", $0) } ?? "-"
         let streakValue = "\(report.longestStreakDays) d"
 
         let metrics: [(value: String, label: String, accent: Bool)] = [
@@ -1134,7 +1134,7 @@ public enum YearInReviewCardRenderer {
             drawText(ctx: ctx, text: numStr, x: x, y: y + 10, fontSize: 14, weight: .medium, color: idx == 0 ? palette.accent : palette.tertiaryInk, monospaced: true)
             drawText(ctx: ctx, text: truncate(item.artist, maxChars: 28), x: x + 36, y: y + 8, fontSize: 18, weight: idx == 0 ? .semibold : .regular, color: palette.ink)
             let rightLabel = item.listeningHours >= 1.0
-                ? String(format: "%.1f h", item.listeningHours)
+                ? shownNumber("%.1f h", item.listeningHours)
                 : "\(item.playCount) plays"
             drawRightAlignedText(ctx: ctx, text: rightLabel, rightX: x + width, y: y + 10, fontSize: 14, weight: .regular, color: palette.secondaryInk, monospaced: true)
             y += rowH

@@ -105,17 +105,17 @@ public struct NightContourAndClippingPanel: View {
             HStack(spacing: 12) {
                 readoutTile(
                     label: String(localized: "EST. LEVEL"),
-                    value: String(format: "%.1f dB SPL", nc.estimatedSPLdB),
+                    value: shownNumber("%.1f dB SPL", nc.estimatedSPLdB),
                     highlighted: nc.isEnabled
                 )
                 readoutTile(
                     label: String(localized: "80 HZ BASS"),
-                    value: isFlat ? String(localized: "0.00 dB Flat") : String(format: "+%.2f dB", bassBoost),
+                    value: isFlat ? String(localized: "0.00 dB Flat") : shownNumber("+%.2f dB", bassBoost),
                     highlighted: !isFlat && bassBoost > 0.01
                 )
                 readoutTile(
                     label: String(localized: "10 KHZ TREBLE"),
-                    value: isFlat ? String(localized: "0.00 dB Flat") : String(format: "+%.2f dB", trebleBoost),
+                    value: isFlat ? String(localized: "0.00 dB Flat") : shownNumber("+%.2f dB", trebleBoost),
                     highlighted: !isFlat && trebleBoost > 0.01
                 )
             }
@@ -152,7 +152,7 @@ public struct NightContourAndClippingPanel: View {
 
                 sliderRow(
                     title: String(localized: "Max Bass (80 Hz)"),
-                    valueText: String(format: "+%.1f dB", nc.maxBassBoostDb),
+                    valueText: shownNumber("+%.1f dB", nc.maxBassBoostDb),
                     value: Binding(
                         get: { nc.maxBassBoostDb },
                         set: { val in
@@ -180,7 +180,7 @@ public struct NightContourAndClippingPanel: View {
 
                 sliderRow(
                     title: String(localized: "Max Treble (10 kHz)"),
-                    valueText: String(format: "+%.1f dB", nc.maxTrebleBoostDb),
+                    valueText: shownNumber("+%.1f dB", nc.maxTrebleBoostDb),
                     value: Binding(
                         get: { nc.maxTrebleBoostDb },
                         set: { val in
@@ -208,7 +208,7 @@ public struct NightContourAndClippingPanel: View {
             }
 
             HStack {
-                Text("Track \(String(format: "%.1f", nc.targetTrackLUFS)) LUFS · \(String(format: "%.1f", nc.attenuationBelowReferenceDb)) dB below reference")
+                Text("Track \(shownNumber("%.1f", nc.targetTrackLUFS)) LUFS · \(shownNumber("%.1f", nc.attenuationBelowReferenceDb)) dB below reference")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.tertiaryInk)
                     .lineLimit(1)
@@ -289,15 +289,15 @@ public struct NightContourAndClippingPanel: View {
                     .controlSize(.small)
                     .disabled(isTrimLocked)
                     .accessibilityLabel("Fine digital volume trim for \(deviceName)")
-                    .accessibilityValue("\(String(format: "%.1f", fineTrim)) decibels")
+                    .accessibilityValue("\(shownNumber("%.1f", fineTrim)) decibels")
 
-                    Text(String(format: "%.1f dB", fineTrim))
+                    Text(shownNumber("%.1f dB", fineTrim))
                         .font(SKTokens.monoCaption(textSize, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(fineTrim < -0.05 ? palette.accentText : palette.secondaryInk)
                         .frame(width: 58, alignment: .trailing)
 
-                    Button("0.0 dB") {
+                    Button(shownNumber("%.1f dB", 0.0)) {
                         guard !isTrimLocked else { return }
                         draftFineTrimDb = nil
                         appState.setFineDigitalTrimDb(0.0)
@@ -449,7 +449,7 @@ private struct HearingDoseObserverCard: View {
                     message: String(localized: "An estimate of how much of a safe day's listening you have used. 100% is the limit. It is worked out from the Reference Level you set, the volume, and how loud the track is. ReplayGain counts too. Nothing is measured, so it is only as good as that level. Not medical advice.")
                 )
                 Spacer()
-                Text(minutes == 0 ? "0 min today" : "\(minutes) min · average \(String(format: "%.1f dB", eqSPL))")
+                Text(minutes == 0 ? "0 min today" : "\(minutes) min · average \(shownNumber("%.1f dB", eqSPL))")
                     .font(SKTokens.monoCaption(textSize))
                     .monospacedDigit()
                     .foregroundStyle(palette.secondaryInk)
@@ -481,7 +481,7 @@ private struct HearingDoseObserverCard: View {
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
                 Spacer()
-                Text(String(format: "%.1f%%", percent))
+                Text(shownNumber("%.1f%%", percent))
                     .font(SKTokens.monoCaption(textSize, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(percent >= 100.0 ? SKTokens.braunSignalOrange : palette.ink)
@@ -520,7 +520,7 @@ private struct ClipGuardObserverSection: View {
         let peakDb: Double? = metrics.peakLinear > 1e-6 ? (20.0 * log10(Double(metrics.peakLinear))) : nil
         let overshootText: String = {
             guard let peakDb else { return "−∞ dBFS" }
-            return String(format: "%+.2f dBFS", peakDb)
+            return shownNumber("%+.2f dBFS", peakDb)
         }()
 
         VStack(alignment: .leading, spacing: 10) {
@@ -579,7 +579,7 @@ private struct ClipGuardObserverSection: View {
                 .disabled(!metrics.isClipped && metrics.peakLinear <= 0)
 
                 if metrics.suggestedAttenuationDb < -0.05 {
-                    Button(String(localized: "Apply \(String(format: "%.1f", metrics.suggestedAttenuationDb)) dB Trim")) {
+                    Button(String(localized: "Apply \(shownNumber("%.1f", metrics.suggestedAttenuationDb)) dB Trim")) {
                         _ = appState.applySuggestedHeadroomAttenuation()
                     }
                     .buttonStyle(.borderedProminent)

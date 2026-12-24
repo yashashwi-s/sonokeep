@@ -496,7 +496,7 @@ public enum MobileSyncPhase: Equatable, Sendable {
         case .pairing:
             return String(localized: "Pairing with your Mac")
         case .syncing(let completed, let total, let bps, let title):
-            let mbps = bps > 0 ? String(format: " · %.1f MB/s", bps / 1_048_576.0) : ""
+            let mbps = bps > 0 ? shownNumber(" · %.1f MB/s", bps / 1_048_576.0) : ""
             if let title, !title.isEmpty {
                 return String(localized: "Syncing \(completed) of \(total) · \(title)\(mbps)")
             }
@@ -714,13 +714,13 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
     public static func formatRate(_ hz: Double) -> String {
         guard hz > 0 else { return "48 kHz" }
         if hz >= 1_000_000.0 {
-            return String(format: "%.2f MHz", hz / 1_000_000.0)
+            return shownNumber("%.2f MHz", hz / 1_000_000.0)
         }
         let khz = hz / 1_000.0
         if abs(khz.rounded() - khz) < 0.05 {
             return String(format: "%.0f kHz", khz)
         }
-        return String(format: "%.1f kHz", khz)
+        return shownNumber("%.1f kHz", khz)
     }
 }
 

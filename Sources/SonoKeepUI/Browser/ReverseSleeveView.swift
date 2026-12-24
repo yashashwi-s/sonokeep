@@ -354,7 +354,7 @@ struct ReverseSleeveView: View {
             if let spec = info.unifiedSpec { Text(spec.displayName) }
             Text("\(countText(info.trackCount, "track")) · \(SonoKeepFormatters.longDuration(info.totalDurationSeconds))" as String)
             if let dr = info.averageDR14 {
-                Text(verbatim: String(format: "DR14 %.1f  ·  %d/%d", dr, info.analyzedDRCount, info.trackCount))
+                Text(verbatim: shownNumber("DR14 %.1f  ·  %d/%d", dr, info.analyzedDRCount, info.trackCount))
             }
             Text(info.verdictCounts.keys.sorted { $0.severityRank > $1.severityRank }
                 .map { "\(verdict($0)) × \(info.verdictCounts[$0] ?? 0)" }.joined(separator: " · "))

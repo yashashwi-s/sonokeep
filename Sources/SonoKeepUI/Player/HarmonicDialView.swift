@@ -111,7 +111,7 @@ public struct HarmonicDialView: View {
             return String(localized: "Harmonic Dial. No musical key detected yet.")
         }
         let bpmText = activeBPM.map { String(format: ", %.0f BPM", $0) } ?? ""
-        let tuningText = activeAnalysis.map { String(localized: ", reference pitch A equals \(String(format: "%.1f", $0.referencePitchHz)) hertz") } ?? ""
+        let tuningText = activeAnalysis.map { String(localized: ", reference pitch A equals \(shownNumber("%.1f", $0.referencePitchHz)) hertz") } ?? ""
         return String(localized: "Current key \(key.camelotCode), \(key.standardName), confidence \(confidenceWord)\(bpmText)\(tuningText); \(compatibleQueueCount) compatible tracks in queue.")
     }
 
@@ -130,7 +130,7 @@ public struct HarmonicDialView: View {
                 Spacer()
 
                 if let analysis = activeAnalysis {
-                    Text(String(format: "A = %.1f Hz", analysis.referencePitchHz))
+                    Text(shownNumber("A = %.1f Hz", analysis.referencePitchHz))
                         .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(abs(analysis.tuningCents) >= 10 ? face.pointerInk : face.mutedInk)

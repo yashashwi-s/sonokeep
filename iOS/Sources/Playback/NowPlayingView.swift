@@ -997,7 +997,7 @@ private struct NowPlayingStage: View {
                     }
                     Label(telemetry.outputRouteName, systemImage: telemetry.outputRouteKind.systemImage)
                     if let gain = telemetry.replayGainDB {
-                        Text(String(format: "ReplayGain %+.1f dB", gain))
+                        Text(shownNumber("ReplayGain %+.1f dB", gain))
                     }
                     if let dr = track.dynamicRangeDR { Text("DR\(dr)") }
                 }

@@ -1160,14 +1160,14 @@ private struct LivingRoomLiveMetersStrip: View {
                 && frame.shortTermLUFS.isFinite
                 && frame.shortTermLUFS > -70
             let lufsText = validLufs
-                ? String(format: "%.1f LUFS-S", frame.shortTermLUFS)
+                ? shownNumber("%.1f LUFS-S", frame.shortTermLUFS)
                 : "--.- LUFS-S"
 
             let validPhase = frame.isAvailable
                 && controller.isPlaying
                 && frame.phaseCorrelation.isFinite
             let phaseText = validPhase
-                ? String(format: "Φ %+.2f", min(1, max(-1, frame.phaseCorrelation)))
+                ? shownNumber("Φ %+.2f", min(1, max(-1, frame.phaseCorrelation)))
                 : "Φ --"
 
             HStack(spacing: 10) {
@@ -1421,7 +1421,7 @@ private struct LivingRoomTechnicalColophon: View {
         }
 
         if let gain = telemetry.replayGainDB {
-            entries.append(SpecEntry(id: "rg", label: "REPLAYGAIN", value: String(format: "%+.1f dB", gain)))
+            entries.append(SpecEntry(id: "rg", label: "REPLAYGAIN", value: shownNumber("%+.1f dB", gain)))
         }
 
         if let trackNum = track.trackNumber {

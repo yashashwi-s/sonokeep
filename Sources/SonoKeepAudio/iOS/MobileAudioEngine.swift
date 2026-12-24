@@ -2863,7 +2863,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             labels.append("ReplayGain")
         }
         if !isPrivateAuditionActive && abs(auditionGainTrimDb) >= 0.005 {
-            labels.append(String(localized: "Audition Trim \(String(format: "%+.2f", auditionGainTrimDb)) dB"))
+            labels.append(String(localized: "Audition Trim \(shownNumber("%+.2f", auditionGainTrimDb)) dB"))
         }
         if equalizerDSP.isEffectivelyActive {
             labels.append(String(localized: "Equalizer"))
@@ -2881,21 +2881,21 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             labels.append(String(localized: "Crossfeed"))
         }
         if fineDigitalTrimDb < -0.005 {
-            labels.append(String(localized: "Fine Trim \(String(format: "%.1f", fineDigitalTrimDb)) dB"))
+            labels.append(String(localized: "Fine Trim \(shownNumber("%.1f", fineDigitalTrimDb)) dB"))
         }
         if practiceController.session.active {
             let hasRate = abs(effectivePracticeRatios.effectiveMediaRate - 1.0) > 1e-6
             let hasPitch = effectivePracticeRatios.appliedPitchCents != 0.0
             if hasRate && hasPitch {
                 let prefix = practiceDrive.mode == .tape ? String(localized: "Tape") : String(localized: "Practice")
-                labels.append(String(format: "%@ %.3g× (%+.2f¢)", prefix, effectivePracticeRatios.effectiveMediaRate, effectivePracticeRatios.appliedPitchCents))
+                labels.append(shownNumber("%@ %.3g× (%+.2f¢)", prefix, effectivePracticeRatios.effectiveMediaRate, effectivePracticeRatios.appliedPitchCents))
             } else if hasPitch {
-                labels.append(String(localized: "Pitch Tuning (\(String(format: "%+.2f", effectivePracticeRatios.appliedPitchCents))¢)"))
+                labels.append(String(localized: "Pitch Tuning (\(shownNumber("%+.2f", effectivePracticeRatios.appliedPitchCents))¢)"))
             } else if hasRate {
-                labels.append(String(localized: "Speed \(String(format: "%.3g", effectivePracticeRatios.effectiveMediaRate))×"))
+                labels.append(String(localized: "Speed \(shownNumber("%.3g", effectivePracticeRatios.effectiveMediaRate))×"))
             }
         } else if abs(playbackRate - 1.0) > 0.005 {
-            labels.append(String(localized: "Speed \(String(format: "%.2g", playbackRate))x"))
+            labels.append(String(localized: "Speed \(shownNumber("%.2g", playbackRate))x"))
         }
         return labels
     }

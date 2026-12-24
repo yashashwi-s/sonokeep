@@ -1700,7 +1700,7 @@ public extension AppState {
             parts.append(signalPath.sourceSummary)
         } else if let track = firstTrack {
             let khz = Double(track.sampleRate) / 1000.0
-            let rate = khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz))" : String(format: "%.1f", khz)
+            let rate = khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz))" : shownNumber("%.1f", khz)
             parts.append(track.storedBitDepth.map { "\(track.format.displayName) \($0)/\(rate)" } ?? "\(track.format.displayName) \(rate) kHz")
         }
         if let dev = activeOutputDevice?.name, !dev.isEmpty {

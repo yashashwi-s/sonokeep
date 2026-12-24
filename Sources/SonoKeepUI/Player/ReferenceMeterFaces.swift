@@ -129,14 +129,14 @@ struct ReferenceMeterFaces: View {
                                 .font(.caption2.bold()).foregroundStyle(faceOverload)
                                 .frame(width: 52)
                         } else {
-                            Text(String(format: "%5.1f", channel.held)).monospacedDigit()
+                            Text(shownNumber("%5.1f", channel.held)).monospacedDigit()
                                 .frame(width: 52, alignment: .trailing)
                         }
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: channel.overload
-                        ? String(localized: "\(channel.label) sample peak \(String(format: "%.1f", channel.peak)) dBFS, held \(String(format: "%.1f", channel.held)) dBFS, overload")
-                        : String(localized: "\(channel.label) sample peak \(String(format: "%.1f", channel.peak)) dBFS, held \(String(format: "%.1f", channel.held)) dBFS")))
+                        ? String(localized: "\(channel.label) sample peak \(shownNumber("%.1f", channel.peak)) dBFS, held \(shownNumber("%.1f", channel.held)) dBFS, overload")
+                        : String(localized: "\(channel.label) sample peak \(shownNumber("%.1f", channel.peak)) dBFS, held \(shownNumber("%.1f", channel.held)) dBFS")))
                 }
                 peakScale.padding(.leading, 13).padding(.trailing, 58)
             }
@@ -169,12 +169,12 @@ struct ReferenceMeterFaces: View {
     }
 
     private func readings(_ channel: Channel) -> some View {
-        let text = String(format: "VU %+.1f    RMS %.1f    SP %.1f", channel.vu, channel.rms, channel.peak)
+        let text = shownNumber("VU %+.1f    RMS %.1f    SP %.1f", channel.vu, channel.rms, channel.peak)
         return Text(verbatim: text)
             .font(.system(size: 14, weight: .medium)).monospacedDigit()
             .lineLimit(1).minimumScaleFactor(0.72)
             .frame(maxWidth: .infinity)
-            .accessibilityLabel(Text(verbatim: String(localized: "\(channel.label) \(String(format: "%.1f", channel.vu)) VU, RMS \(String(format: "%.1f", channel.rms)) dBFS, sample peak \(String(format: "%.1f", channel.peak)) dBFS")))
+            .accessibilityLabel(Text(verbatim: String(localized: "\(channel.label) \(shownNumber("%.1f", channel.vu)) VU, RMS \(shownNumber("%.1f", channel.rms)) dBFS, sample peak \(shownNumber("%.1f", channel.peak)) dBFS")))
     }
 
     private var peakScale: some View {

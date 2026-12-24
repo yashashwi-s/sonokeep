@@ -137,9 +137,9 @@ struct MobileMasteringEQDeck: View {
                             return snap.magnitudeDb[idx]
                         } ?? cursorGainDb
                         let freqLabel = freqHz >= 1_000
-                            ? String(format: "%.2f kHz", freqHz / 1_000.0)
+                            ? shownNumber("%.2f kHz", freqHz / 1_000.0)
                             : String(format: "%.0f Hz", freqHz)
-                        let dbLabel = String(format: "%+.1f dB", curveDb)
+                        let dbLabel = shownNumber("%+.1f dB", curveDb)
                         ZStack(alignment: .topLeading) {
                             Path { path in
                                 path.move(to: CGPoint(x: hover.x, y: rect.minY))

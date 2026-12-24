@@ -70,7 +70,7 @@ public enum MacSyncSpaceLimitPreset: CaseIterable, Identifiable, Sendable, Hasha
             if abs(gb - gb.rounded()) < 0.05 {
                 return String(localized: "\(Int(gb.rounded())) GB (Custom)")
             }
-            return String(localized: "\(String(format: "%.1f", gb)) GB (Custom)")
+            return String(localized: "\(shownNumber("%.1f", gb)) GB (Custom)")
         }
     }
 

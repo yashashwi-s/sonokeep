@@ -269,7 +269,7 @@ private struct CassetteDeckMechanism: View {
                 let khz = Double(track.sampleRate) / 1000.0
                 let formatted = khz.truncatingRemainder(dividingBy: 1) == 0
                     ? "\(Int(khz)) kHz"
-                    : String(format: "%.1f kHz", khz)
+                    : shownNumber("%.1f kHz", khz)
                 parts.append(formatted)
             }
         }
@@ -679,7 +679,7 @@ private struct CassetteDeckMechanism: View {
         pixel: CGFloat
     ) {
         let clamped = Double(min(1, max(-1, correlation)))
-        let corrLabel = abs(clamped) < 0.005 ? "0.00" : String(format: "%+.2f", clamped)
+        let corrLabel = abs(clamped) < 0.005 ? shownNumber("%.2f", 0.0) : shownNumber("%+.2f", clamped)
         context.draw(
             Text(verbatim: "Φ \(corrLabel)")
                 .font(.system(size: 9.5, weight: .semibold, design: .monospaced))

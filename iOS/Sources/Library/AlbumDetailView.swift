@@ -1157,7 +1157,7 @@ private struct EditionComparison: View {
         DisclosureGroup {
             let tracks = edition.trackIDs.compactMap { store.track(by: $0) }
             VStack(alignment: .leading, spacing: 10) {
-                LabeledContent("Average DR14", value: edition.averageDR.map { String(format: "%.1f", $0) } ?? String(localized: "Unavailable"))
+                LabeledContent("Average DR14", value: edition.averageDR.map { shownNumber("%.1f", $0) } ?? String(localized: "Unavailable"))
                 ForEach(tracks) { track in
                     HStack {
                         Text("\(track.discNumber ?? 1).\(track.trackNumber ?? 0)")

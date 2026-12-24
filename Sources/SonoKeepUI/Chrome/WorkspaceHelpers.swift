@@ -122,12 +122,12 @@ enum SonoKeepFormatters {
         if hz % 1000 == 0 {
             return "\(hz / 1000) kHz"
         }
-        return String(format: "%.1f kHz", Double(hz) / 1000.0)
+        return shownNumber("%.1f kHz", Double(hz) / 1000.0)
     }
 
     static func replayGain(_ db: Double?) -> String {
         guard let db else { return "" }
-        return String(format: "%+.1f dB", db)
+        return shownNumber("%+.1f dB", db)
     }
 
     static func dateShort(_ date: Date) -> String {

@@ -219,14 +219,14 @@ public enum MobileLibraryFormatting {
                 let maxRate = album.tracks.map(\.sampleRate).max() ?? first.sampleRate
                 let khz = maxRate % 1000 == 0
                     ? "\(maxRate / 1000) kHz"
-                    : String(format: "%.1f kHz", Double(maxRate) / 1000.0)
+                    : shownNumber("%.1f kHz", Double(maxRate) / 1000.0)
                 parts.append(String(localized: "\(maxDepth)-bit / \(khz) Hi-Res"))
             } else if album.isLossless {
                 let maxDepth = album.tracks.map(\.bitDepth).max() ?? first.bitDepth
                 let maxRate = album.tracks.map(\.sampleRate).max() ?? first.sampleRate
                 let khz = maxRate % 1000 == 0
                     ? "\(maxRate / 1000) kHz"
-                    : String(format: "%.1f kHz", Double(maxRate) / 1000.0)
+                    : shownNumber("%.1f kHz", Double(maxRate) / 1000.0)
                 parts.append(String(localized: "\(maxDepth)-bit / \(khz) Lossless"))
             } else if first.bitrateKbps > 0 {
                 parts.append("\(first.bitrateKbps) kbps")

@@ -208,7 +208,7 @@ public enum DuplicateQualityMatrixBuilder {
         }
         let khz = track.sampleRate % 1000 == 0
             ? "\(track.sampleRate / 1000)"
-            : String(format: "%.1f", Double(track.sampleRate) / 1000.0)
+            : shownNumber("%.1f", Double(track.sampleRate) / 1000.0)
         if track.isLosslessSource {
             return "\(track.bitDepth)/\(khz)"
         }

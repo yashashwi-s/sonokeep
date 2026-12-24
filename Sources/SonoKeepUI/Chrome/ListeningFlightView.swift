@@ -59,7 +59,7 @@ struct ListeningFlightView: View {
                     HStack {
                         Toggle(musicText("flight.repeat", "Repeat excerpt"), isOn: $model.repeating)
                         Spacer()
-                        Text(String(format: "B   %+.2f dB    ΔDR %+.1f",pack.diff.loudnessMatchGainDbForB,pack.diff.deltaDynamicRangeDR))
+                        Text(shownNumber("B   %+.2f dB    ΔDR %+.1f",pack.diff.loudnessMatchGainDbForB,pack.diff.deltaDynamicRangeDR))
                             .monospacedDigit()
                     }.font(.caption)
                 } else {
@@ -201,7 +201,7 @@ struct ListeningFlightView: View {
             }.onEnded { _ in model.seek((scrub ?? 0)*model.duration); scrub = nil })
         }.frame(height: 48)
         .accessibilityElement().accessibilityLabel(names[1])
-        .accessibilityValue(String(format: "%.2f s",model.seconds))
+        .accessibilityValue(shownNumber("%.2f s",model.seconds))
         .accessibilityAdjustableAction { model.seek(model.seconds + ($0 == .increment ? 0.25 : -0.25)) }
     }
 
@@ -223,7 +223,7 @@ struct ListeningFlightView: View {
                     EditionRockerControl(position: model.index == 4 ? .b : .a,isSwitching: false,surface: surface) {
                         model.select($0 == .b ? 4 : 0)
                     }
-                    Text(String(format: "B − A   %+.2f LU   %+.2f DR   %+.2f dBTP",pack.diff.deltaIntegratedLU,
+                    Text(shownNumber("B − A   %+.2f LU   %+.2f DR   %+.2f dBTP",pack.diff.deltaIntegratedLU,
                                 pack.diff.deltaDynamicRangeDR,pack.diff.deltaTruePeakDB)).monospacedDigit()
                 }
             case 1:
@@ -232,7 +232,7 @@ struct ListeningFlightView: View {
                         presentation: .referenceSpectral,currentTime: model.seconds,duration: model.duration,onSeek: model.seek)
                 } else { strip(pack) }
             case 2:
-                Text(String(format: "1 kHz    Q 1    %+.1f dB",model.gain)).monospacedDigit()
+                Text(shownNumber("1 kHz    Q 1    %+.1f dB",model.gain)).monospacedDigit()
                 Slider(value: $model.gain,in: -12...0,step: 0.5).accessibilityLabel(names.indices.contains(2) ? names[2] : "Mastering EQ")
                 Toggle(musicText("flight.bypass", "Bypass"),isOn: $model.bypass)
                 Button(musicText("flight.reset", "Reset")) {

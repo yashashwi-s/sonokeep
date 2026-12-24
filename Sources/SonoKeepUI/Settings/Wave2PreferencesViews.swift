@@ -106,13 +106,13 @@ public struct PlaybackSettingsView: View {
                         .accessibilityValue(
                             appState.preferences.crossfadeSeconds <= 0.05
                                 ? String(localized: "Off")
-                                : String(localized: "\(String(format: "%.1f", appState.preferences.crossfadeSeconds)) seconds")
+                                : String(localized: "\(shownNumber("%.1f", appState.preferences.crossfadeSeconds)) seconds")
                         )
                         .frame(minWidth: 140, idealWidth: 185, maxWidth: 200)
 
                         Text(appState.preferences.crossfadeSeconds <= 0.05
                             ? String(localized: "Off")
-                            : String(format: "%.1f s", appState.preferences.crossfadeSeconds))
+                            : shownNumber("%.1f s", appState.preferences.crossfadeSeconds))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .foregroundStyle(palette.secondaryInk)
