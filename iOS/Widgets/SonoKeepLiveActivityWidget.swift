@@ -205,7 +205,7 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             } else if let songs = snapshot.remainingSongs, songs > 0 {
-                Text("\(songs) \(songs == 1 ? "song" : "songs")")
+                Text(songs == 1 ? "1 song" : "\(songs) songs")
                     .monospacedDigit()
                     .lineLimit(1)
             } else {

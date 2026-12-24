@@ -1135,7 +1135,7 @@ public enum YearInReviewCardRenderer {
             drawText(ctx: ctx, text: truncate(item.artist, maxChars: 28), x: x + 36, y: y + 8, fontSize: 18, weight: idx == 0 ? .semibold : .regular, color: palette.ink)
             let rightLabel = item.listeningHours >= 1.0
                 ? shownNumber("%.1f h", item.listeningHours)
-                : "\(item.playCount) plays"
+                : countText(item.playCount, "play")
             drawRightAlignedText(ctx: ctx, text: rightLabel, rightX: x + width, y: y + 10, fontSize: 14, weight: .regular, color: palette.secondaryInk, monospaced: true)
             y += rowH
             if idx < artists.count - 1 {

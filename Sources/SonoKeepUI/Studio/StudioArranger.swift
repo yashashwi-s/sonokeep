@@ -443,8 +443,13 @@ struct StudioSlotControl: View {
                         Button(module.displayName) { change(module, slot.source) }
                             .disabled(module == .inspector && slots.indices.contains { $0 != index && slots[$0].tabs.contains(where: { $0.content == .inspector }) })
                     }
-                } label: { Label(slot.content.displayName, systemImage: slot.content.systemImage) }
-                .menuStyle(.borderlessButton)
+                } label: {
+                    HStack(spacing: 5) {
+                        Label(slot.content.displayName, systemImage: slot.content.systemImage)
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                    }
+                }
+                .menuStyle(.button).buttonStyle(.textLink)
                 .fixedSize()
                 .accessibilityLabel(index == 0 ? "Upper pane" : "Lower pane")
 

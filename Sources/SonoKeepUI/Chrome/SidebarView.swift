@@ -247,12 +247,12 @@ public struct SidebarView: View {
                 }
             } label: {
                 Label("Add", systemImage: "plus").labelStyle(.titleAndIcon)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12, weight: .medium, design: palette.fontDesign))
                     .foregroundStyle(palette.secondaryInk)
                     .frame(height: 22)
                     .contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button).buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Add Playlist, Smart Playlist, Folder, or Music Folder")
@@ -260,7 +260,7 @@ public struct SidebarView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 16)
         .frame(height: 28)
     }
 

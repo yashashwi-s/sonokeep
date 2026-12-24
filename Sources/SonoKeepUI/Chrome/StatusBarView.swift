@@ -246,7 +246,7 @@ public struct StatusBarView: View {
         case .selection:
             parts.append(stats.count == 1 ? String(localized: "1 selected") : String(localized: "\(stats.count.formatted()) selected"))
         case .filtered:
-            parts.append(String(localized: "\(stats.count.formatted()) of \(stats.totalLibraryCount.formatted()) tracks"))
+            parts.append(String(localized: "\(stats.count) of \(stats.totalLibraryCount) tracks"))
         case .library:
             parts.append(countText(stats.count, "track"))
         }

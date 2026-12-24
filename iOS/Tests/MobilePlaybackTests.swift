@@ -1767,13 +1767,14 @@ final class MobilePlaybackTests: XCTestCase {
         let db = try LibraryDatabase(inMemory: true)
         let source = LibrarySource(name: "M4", rootPath: tempDir.path)
         try await db.upsertSource(source)
+        // Long enough that a slow test machine is still playing at the end.
         let wav1 = tempDir.appendingPathComponent("m4_router_1.wav")
         let wav2 = tempDir.appendingPathComponent("m4_router_2.wav")
-        _ = try writePhaseContinuousWAV(to: wav1, sampleRate: 48_000, frameCount: 48_000 * 2)
-        _ = try writePhaseContinuousWAV(to: wav2, sampleRate: 48_000, frameCount: 48_000 * 2)
-        var track1 = makeTrack(url: wav1, title: "Router Song 1", trackNumber: 1, durationSeconds: 2.0)
+        _ = try writePhaseContinuousWAV(to: wav1, sampleRate: 48_000, frameCount: 48_000 * 30)
+        _ = try writePhaseContinuousWAV(to: wav2, sampleRate: 48_000, frameCount: 48_000 * 30)
+        var track1 = makeTrack(url: wav1, title: "Router Song 1", trackNumber: 1, durationSeconds: 30.0)
         track1.sourceID = source.id
-        var track2 = makeTrack(url: wav2, title: "Router Song 2", trackNumber: 2, durationSeconds: 2.0)
+        var track2 = makeTrack(url: wav2, title: "Router Song 2", trackNumber: 2, durationSeconds: 30.0)
         track2.sourceID = source.id
         try await db.upsertTracks([track1, track2])
 

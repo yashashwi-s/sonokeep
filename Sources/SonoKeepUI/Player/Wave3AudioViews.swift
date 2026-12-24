@@ -1029,7 +1029,7 @@ public struct AutoEQRoutingView: View {
 
                     Picker("Preset", selection: $newGenrePresetID) {
                         ForEach(appState.eqPresets) { preset in
-                            Text(preset.name).tag(preset.id)
+                            Text(preset.displayName).tag(preset.id)
                         }
                     }
                     .labelsHidden()
@@ -1081,7 +1081,7 @@ public struct AutoEQRoutingView: View {
                         }
                     )) {
                         ForEach(appState.eqPresets) { preset in
-                            Text(preset.name).tag(preset.id)
+                            Text(preset.displayName).tag(preset.id)
                         }
                     }
                     .labelsHidden()
@@ -1192,7 +1192,7 @@ public struct AutoEQRoutingView: View {
                     }
                 )) {
                     ForEach(appState.eqPresets) { preset in
-                        Text(preset.name).tag(preset.id)
+                        Text(preset.displayName).tag(preset.id)
                     }
                 }
                 .labelsHidden()
@@ -1261,7 +1261,7 @@ public struct AutoEQRoutingView: View {
                 }
             )) {
                 ForEach(appState.eqPresets) { preset in
-                    Text(preset.name).tag(preset.id)
+                    Text(preset.displayName).tag(preset.id)
                 }
             }
             .labelsHidden()

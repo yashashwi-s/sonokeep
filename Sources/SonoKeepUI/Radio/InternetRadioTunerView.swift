@@ -305,7 +305,7 @@ public struct InternetRadioTunerView: View {
                         bookmarks.removeAll()
                         persistBookmarks()
                     }
-                    .buttonStyle(.link)
+                    .buttonStyle(.textLink)
                     .font(.caption2)
                 }
             }

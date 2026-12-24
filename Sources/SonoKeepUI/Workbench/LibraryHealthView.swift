@@ -283,7 +283,7 @@ public struct LibraryHealthView: View {
                         SonoKeepSettingsLink {
                             Text("Enable File Embedding…")
                         }
-                        .buttonStyle(.link)
+                        .buttonStyle(.textLink)
                         .font(.caption)
                         .help("Turn on Safe Tag Writing in Settings ▸ General to also embed covers into audio files.")
                     }
@@ -710,13 +710,13 @@ public struct LibraryHealthView: View {
                     Button("Select All") {
                         selectedRelinkTrackIDs = Set(relinkCandidates.map(\.trackID))
                     }
-                    .buttonStyle(.link)
+                    .buttonStyle(.textLink)
                     .font(.caption)
 
                     Button("None") {
                         selectedRelinkTrackIDs.removeAll()
                     }
-                    .buttonStyle(.link)
+                    .buttonStyle(.textLink)
                     .font(.caption)
 
                     Button {

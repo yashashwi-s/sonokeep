@@ -115,7 +115,7 @@ public enum SignalPathBuilder {
         let decodedRate = context.decoderFormat?.sampleRate ?? Double(max(1, track.sampleRate))
         let effectiveBitDepth = context.decoderFormat?.bitDepth ?? max(16, track.bitDepth)
         let channels = context.decoderFormat?.channels ?? max(1, track.channels)
-        let channelLabel = channels == 1 ? String(localized: "Mono") : (channels == 2 ? String(localized: "Stereo") : "\(channels)ch")
+        let channelLabel = channels == 1 ? String(localized: "channels.mono", defaultValue: "Mono") : (channels == 2 ? String(localized: "Stereo") : "\(channels)ch")
 
         // 1. Source stage
         let sourceSummary: String

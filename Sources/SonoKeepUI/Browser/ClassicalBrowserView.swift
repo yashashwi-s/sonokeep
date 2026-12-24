@@ -528,7 +528,7 @@ public struct ClassicalBrowserView: View {
         let isPlaying = appState.currentTrack?.id == track.id
         let isSelected = appState.selectedTrackIDs.contains(track.id)
         let mvtNum = track.movementNumber ?? index
-        let mvtTitle = (track.movement?.isEmpty == false ? track.movement! : track.displayTitle)
+        let mvtTitle = movementName(track.movement?.isEmpty == false ? track.movement! : track.displayTitle, besideNumber: mvtNum)
         let rowBg: Color = isSelected ? palette.selectionBackground : Color.clear
 
         return movementRowContent(track: track, mvtNum: mvtNum, mvtTitle: mvtTitle, isPlaying: isPlaying)
@@ -596,7 +596,7 @@ public struct ClassicalBrowserView: View {
                         .font(.caption)
                         .foregroundStyle(palette.accent)
                 } else {
-                    Text(SonoKeepFormatters.romanNumeral(mvtNum))
+                    Text(romanNumeral(mvtNum))
                         .font(.system(size: max(11, textSize.captionFontSize), weight: .medium, design: .serif))
                         .foregroundStyle(palette.secondaryInk)
                 }

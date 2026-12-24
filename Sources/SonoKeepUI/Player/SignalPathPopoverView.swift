@@ -105,7 +105,7 @@ public struct SignalPathPopoverView: View {
                             }
                             appState.openAnalyticalMeters()
                         }
-                        .buttonStyle(.link)
+                        .buttonStyle(.textLink)
                         .font(SKTokens.captionFont(textSize))
                     }
 
@@ -129,7 +129,7 @@ public struct SignalPathPopoverView: View {
                         dismiss()
                         appState.navigate(to: .eqAndDSP)
                     }
-                    .buttonStyle(.link)
+                    .buttonStyle(.textLink)
                     .font(SKTokens.captionFont(textSize))
                 }
                 .padding(.horizontal, 12)
