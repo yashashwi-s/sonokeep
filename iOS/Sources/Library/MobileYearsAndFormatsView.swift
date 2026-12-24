@@ -126,11 +126,9 @@ public struct MobileYearsAndFormatsView: View {
                 overview(summary)
                 if summary.totalTracks > 0 {
                     focusControls(summary, results)
-                    if results.filter == filter {
-                        matches(results)
-                    } else {
-                        ProgressView("Filtering…")
-                    }
+                    // The songs found before stay in view, so the page does not jump, but they can't be played as the new ones.
+                    matches(results)
+                        .allowsHitTesting(results.filter == filter)
                 } else {
                     ContentUnavailableView("No Music Yet", systemImage: "music.note.list",
                                            description: Text("Songs you sync or import will appear here."))
@@ -289,7 +287,7 @@ public struct MobileYearsAndFormatsView: View {
 
     private func matches(_ results: FocusResults) -> some View {
         let tracks = results.tracks
-        return Section("Matches") {
+        return Section {
             if tracks.isEmpty {
                 ContentUnavailableView("No Matching Songs", systemImage: "line.3.horizontal.decrease.circle",
                                        description: Text("Remove a filter to widen your search."))
@@ -323,6 +321,16 @@ public struct MobileYearsAndFormatsView: View {
                             resultLabel(track.displayTitle, "\(track.artistDisplay) · \(track.album) · \(track.format.displayName)")
                         }
                         .buttonStyle(.plain)
+                    }
+                }
+            }
+        } header: {
+            HStack {
+                Text("Matches")
+                Spacer()
+                if results.filter != filter {
+                    MobileLateView {
+                        ProgressView().controlSize(.small).accessibilityLabel("Filtering…")
                     }
                 }
             }
