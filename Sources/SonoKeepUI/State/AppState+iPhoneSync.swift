@@ -112,18 +112,18 @@ public struct MacIPhoneSyncActivity: Identifiable, Sendable, Hashable {
 /// scope editing, live transfer telemetry, and policy-aware two-way merges into `AppState`.
 @MainActor
 public final class MacIPhoneSyncController: ObservableObject {
-    @Published public private(set) var isServerRunning: Bool = false
-    @Published public private(set) var syncPort: UInt16?
-    @Published public private(set) var pairedPeers: [SyncPeerRecord] = []
+    @Published public var isServerRunning: Bool = false
+    @Published public var syncPort: UInt16?
+    @Published public var pairedPeers: [SyncPeerRecord] = []
     @Published public var selectedPeerID: String?
-    @Published public private(set) var activePairingSession: MacPairingSessionInfo?
-    @Published public private(set) var pairingSecondsRemaining: Int = 0
-    @Published public private(set) var telemetry: MacSyncTelemetry = MacSyncTelemetry()
-    @Published public private(set) var scopeSummaryByPeerID: [String: SyncScopeResponseMessage] = [:]
-    @Published public private(set) var isEstimatingScope: Bool = false
-    @Published public private(set) var transcodeCacheBytes: Int64 = 0
-    @Published public private(set) var statusError: String?
-    @Published public private(set) var activityLog: [MacIPhoneSyncActivity] = []
+    @Published public var activePairingSession: MacPairingSessionInfo?
+    @Published public var pairingSecondsRemaining: Int = 0
+    @Published public var telemetry: MacSyncTelemetry = MacSyncTelemetry()
+    @Published public var scopeSummaryByPeerID: [String: SyncScopeResponseMessage] = [:]
+    @Published public var isEstimatingScope: Bool = false
+    @Published public var transcodeCacheBytes: Int64 = 0
+    @Published public var statusError: String?
+    @Published public var activityLog: [MacIPhoneSyncActivity] = []
 
     public let server: MacCompanionSyncServer
     public let transcodeCache: MacSyncTranscodeCache
@@ -412,6 +412,7 @@ public final class MacIPhoneSyncController: ObservableObject {
     /// is already paired, and refreshes scope size estimates and transcode cache metrics. With nothing paired, the
     /// server waits for the user to start pairing, so opening the screen alone puts nothing on the network.
     public func activateForYourIPhoneScreen() async {
+        if ProcessInfo.processInfo.environment["SHOTS"] != nil { return }
         guard isActiveForBoundLibrary else { return }
         hasBootstrapped = true
         await refreshPeers()
@@ -549,6 +550,7 @@ public final class MacIPhoneSyncController: ObservableObject {
     // MARK: - Paired Peers & Scope Management
 
     public func refreshPeers() async {
+        if ProcessInfo.processInfo.environment["SHOTS"] != nil { return }
         guard isActiveForBoundLibrary else { return }
         do {
             let peers = try await server.listPairedPeers()
@@ -563,6 +565,7 @@ public final class MacIPhoneSyncController: ObservableObject {
     }
 
     public func refreshScopeSummary(for peer: SyncPeerRecord) async {
+        if ProcessInfo.processInfo.environment["SHOTS"] != nil { return }
         guard isActiveForBoundLibrary else { return }
         isEstimatingScope = true
         defer { isEstimatingScope = false }

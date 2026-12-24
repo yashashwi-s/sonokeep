@@ -522,7 +522,7 @@ public struct DevicesSyncHubView: View {
                 VStack(spacing: 0) {
                     // P2-10: sidebar already provides per-device rows; no duplicate tab bar here
                     if let device = selectedDevice {
-                        ScrollView {
+                        ShotScroll {
                             VStack(alignment: .leading, spacing: SKTokens.space16) {
                                 devicePageHeader(device)
                                 switch device.kind {

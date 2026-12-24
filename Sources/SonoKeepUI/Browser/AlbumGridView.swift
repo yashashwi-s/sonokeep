@@ -238,7 +238,7 @@ public struct AlbumGridView: View {
         case archive = "Chromatic Archive"
         case rack = "Record Rack"
     }
-    @State private var mode: BrowserMode = .grid
+    @State private var mode: BrowserMode = getenv("SHOT_RACK") != nil ? .rack : .grid
     @State private var rack = RecordRackSnapshot()
     @State private var showEdition = false
     private var archive: Bool { mode == .archive }

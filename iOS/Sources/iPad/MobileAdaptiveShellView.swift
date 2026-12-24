@@ -286,7 +286,21 @@ public struct MobileAdaptiveShellView<
 
     // Built from small parts: older compilers cannot check the whole screen in one piece.
 
+    private func filmStep(tier: MobileLayoutTier) {
+        let film = FilmControl.shared
+        if let d = film.destination { navigate(d, tier: tier) }
+        if let a = film.album, let album = library?.groupedAlbums.first(where: { $0.title == a }) { execute(.album(album.id), tier: tier) }
+        if let n = film.now { if n { handleDeepLink(.nowPlaying) } else { isPresentingNowPlaying = false } }
+        if let p = film.panel, let v = IPadNowPlayingPanel(rawValue: p) { nowPlayingPanel = v }
+        if let s = film.sheet { if s == "eq" && UIDevice.current.userInterfaceIdiom == .pad { activeShellModal = .sound } else if s == "none" { activeShellModal = nil } }
+    }
+
     private func shell(tier: MobileLayoutTier) -> some View {
+        shellBase(tier: tier)
+            .onReceive(FilmControl.shared.$serial.dropFirst().receive(on: DispatchQueue.main)) { _ in filmStep(tier: tier) }
+    }
+
+    private func shellBase(tier: MobileLayoutTier) -> some View {
         shellWithSheets(tier: tier)
             .onChange(of: sidebarDestination) { _, destination in
                 if case .library(let category) = destination {
@@ -458,7 +472,7 @@ public struct MobileAdaptiveShellView<
             }
         case .sound:
             if let playback {
-                PerRouteEQSheet(controller: playback, openAudioLab: true).mobileSheetTheme()
+                PerRouteEQSheet(controller: playback, openAudioLab: false).mobileSheetTheme()
             }
         case .compactInspector:
             IPadListeningInspector(workspace: workspace, state: nowPlayingState, actions: nowPlayingActions, clock: playbackClock)

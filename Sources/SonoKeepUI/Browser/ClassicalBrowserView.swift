@@ -31,7 +31,7 @@ public struct ClassicalBrowserView: View {
     }
 
     @State private var composerFilter: String = ""
-    @State private var selectedComposer: String?
+    @State private var selectedComposer: String? = getenv("SHOT_COMPOSER").map { String(cString: $0) }
     @State private var selectedRecordingID: String?
     @State private var hasLoadedOnce: Bool = false
     @State private var isLoadingSampleLibrary: Bool = false

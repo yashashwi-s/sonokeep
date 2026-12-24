@@ -80,27 +80,27 @@ public struct MobileImportReport: Sendable, Equatable {
 /// Browser Wi-Fi Transfer server, Share Sheet inbox ingestion, Open in SonoKeep, and Sample Music generation.
 @MainActor
 public final class MobileImportManager: ObservableObject, MobileImportControlling {
-    @Published public private(set) var isImporting: Bool = false
-    @Published public private(set) var importProgressText: String? = nil
-    @Published public private(set) var lastImportSummary: String? = nil
-    @Published public private(set) var lastRefusalMessage: String? = nil
-    @Published public private(set) var wifiTransferURL: String? = nil
-    @Published public private(set) var isWiFiTransferRunning: Bool = false
-    @Published public private(set) var wifiTransferErrorMessage: String? = nil
+    @Published public var isImporting: Bool = false
+    @Published public var importProgressText: String? = nil
+    @Published public var lastImportSummary: String? = nil
+    @Published public var lastRefusalMessage: String? = nil
+    @Published public var wifiTransferURL: String? = nil
+    @Published public var isWiFiTransferRunning: Bool = false
+    @Published public var wifiTransferErrorMessage: String? = nil
 
-    @Published public private(set) var wifiLoopbackURL: String? = nil
-    @Published public private(set) var wifiListeningPort: UInt16? = nil
-    @Published public private(set) var wifiTransferPIN: String? = nil
-    @Published public private(set) var isLocalWiFiAvailable: Bool = true
-    @Published public private(set) var wifiTransfers: [WiFiTransferRecord] = []
-    @Published public private(set) var linkedFolders: [LinkedFolderRecord] = []
-    @Published public private(set) var lastImportReport: MobileImportReport? = nil
+    @Published public var wifiLoopbackURL: String? = nil
+    @Published public var wifiListeningPort: UInt16? = nil
+    @Published public var wifiTransferPIN: String? = nil
+    @Published public var isLocalWiFiAvailable: Bool = true
+    @Published public var wifiTransfers: [WiFiTransferRecord] = []
+    @Published public var linkedFolders: [LinkedFolderRecord] = []
+    @Published public var lastImportReport: MobileImportReport? = nil
 
     public nonisolated static let darwinShareInboxStagedNotification = "audio.sonokeep.mobile.shareInboxStaged"
 
     private var browserTransferReceipt: MobileImportReceipt?
-    @Published public private(set) var latestReceipt: MobileImportReceipt?
-    @Published public private(set) var retryableFileCount = 0
+    @Published public var latestReceipt: MobileImportReceipt?
+    @Published public var retryableFileCount = 0
     private var importSerialTail: Task<Void, Never>?
     private var hasDarwinShareInboxObserver = false
     private var receiptURL: URL {

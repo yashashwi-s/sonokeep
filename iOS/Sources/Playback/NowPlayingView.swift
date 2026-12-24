@@ -68,6 +68,7 @@ private struct NowPlayingStage: View {
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobileStudio) private var studio
     @State private var showingInstruments = false
+    @State private var filmStudio = false
     @State private var lyricsHidden = false
     @State private var localPanel: IPadNowPlayingPanel?
     private var panel: Binding<IPadNowPlayingPanel?> { selectedPanel ?? $localPanel }
@@ -232,6 +233,28 @@ private struct NowPlayingStage: View {
         }
         .fullScreenCover(isPresented: $showingLivingRoomDisplay) {
             MobileLivingRoomDisplayView(controller: controller)
+        }
+        .sheet(isPresented: $filmStudio) { MobilePlayerStudio() }
+        .onReceive(FilmControl.shared.$serial.dropFirst().receive(on: DispatchQueue.main)) { _ in
+            if let p = FilmControl.shared.panel { panel.wrappedValue = p == "none" ? nil : IPadNowPlayingPanel(rawValue: p) }
+            guard let s = FilmControl.shared.sheet else { return }
+                filmStudio = s == "studio"
+                if s == "practice" { showingPractice = true }
+                if s == "instruments" { showingInstruments = true }
+                if s == "signal" { showingSignalPath = true }
+                if s == "living" { showingLivingRoomDisplay = true }
+                if s == "drive" { showingDrive = true }
+                if s == "liner" { showingLinerNotes = true }
+                if s == "eq" { showingEQSheet = true }
+                if s == "sleep" { showingSleepTimerSheet = true }
+                if s == "none" { showingPractice = false }
+                if s == "none" { showingInstruments = false }
+                if s == "none" { showingSignalPath = false }
+                if s == "none" { showingLivingRoomDisplay = false }
+                if s == "none" { showingDrive = false }
+                if s == "none" { showingLinerNotes = false }
+                if s == "none" { showingEQSheet = false }
+                if s == "none" { showingSleepTimerSheet = false }
         }
         .sheet(isPresented: $showingPractice) {
             MobileStudyPracticeSheet(controller: controller).mobileSheetTheme()

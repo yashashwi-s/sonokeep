@@ -282,6 +282,7 @@ public struct IPadWorkspaceView<
             })
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
+        .onReceive(FilmControl.shared.$serial.dropFirst().receive(on: DispatchQueue.main)) { _ in if let s = FilmControl.shared.sheet { customize = s == "workspace" } }
         .sheet(isPresented: $customize) {
             MobilePlayerStudio(initialPage: .workspace)
                 .mobileSheetTheme()

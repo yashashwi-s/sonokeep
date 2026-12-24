@@ -1,0 +1,142 @@
+[
+ {
+  "name": "np-mountain",
+  "song": "Below the Mountain",
+  "now": 1
+ },
+ {
+  "name": "np-cloud",
+  "song": "Pink Cloud",
+  "now": 1
+ },
+ {
+  "name": "np-fuji",
+  "song": "Blue Hour",
+  "now": 1
+ },
+ {
+  "name": "np-carnival",
+  "song": "Carnival in the Snow",
+  "now": 1
+ },
+ {
+  "name": "np-lotus",
+  "song": "Loto",
+  "now": 1
+ },
+ {
+  "name": "albums",
+  "song": "Pink Cloud",
+  "go": "library:albums"
+ },
+ {
+  "name": "album",
+  "song": "Carnival in the Snow",
+  "album": "Carnival in the Snow"
+ },
+ {
+  "name": "sync",
+  "song": "Pink Cloud",
+  "go": "macSync",
+  "syncing": "Moon Over Kanazawa"
+ },
+ {
+  "name": "eq",
+  "song": "Pink Cloud",
+  "now": 1,
+  "sheet": "eq",
+  "eq": [
+   7,
+   5.5,
+   2.5,
+   -1.5,
+   -4,
+   -2.5,
+   1.5,
+   4,
+   6.5,
+   5
+  ],
+  "preamp": -9
+ },
+ {
+  "name": "lyrics",
+  "song": "Carnival in the Snow",
+  "now": 1,
+  "panel": "lyrics",
+  "seek": 85
+ },
+ {
+  "name": "transfer",
+  "song": "Pink Cloud",
+  "go": "import",
+  "sheet": "transfer",
+  "transfers": [
+   "Raven",
+   "Pink Cloud",
+   "Loto",
+   "Below the Mountain",
+   "Vine",
+   "Poppies",
+   "Colour Wheel"
+  ]
+ },
+ {
+  "name": "home",
+  "song": "Pink Cloud",
+  "go": "home"
+ },
+ {
+  "name": "home-edit",
+  "song": "Pink Cloud",
+  "go": "home",
+  "sheet": "homeEdit"
+ },
+ {
+  "name": "np-mountain-dark",
+  "song": "Below the Mountain",
+  "now": 1,
+  "scheme": "dark",
+  "look": "studio"
+ },
+ {
+  "name": "np-cloud-dark",
+  "song": "Pink Cloud",
+  "now": 1,
+  "scheme": "dark",
+  "look": "studio"
+ },
+ {
+  "name": "albums-dark",
+  "song": "Pink Cloud",
+  "go": "library:albums",
+  "scheme": "dark",
+  "look": "studio"
+ },
+ {
+  "name": "link",
+  "song": "Pink Cloud",
+  "go": "studioLink",
+  "syncing": "",
+  "link": 1,
+  "only": "ipad"
+ },
+ {
+  "name": "link-dark",
+  "song": "Pink Cloud",
+  "go": "studioLink",
+  "syncing": "",
+  "link": 1,
+  "scheme": "dark",
+  "look": "studio",
+  "only": "ipad"
+ },
+ {
+  "name": "albums-lyrics",
+  "song": "Carnival in the Snow",
+  "go": "library:albums",
+  "panel": "lyrics",
+  "seek": 85,
+  "only": "ipad"
+ }
+]

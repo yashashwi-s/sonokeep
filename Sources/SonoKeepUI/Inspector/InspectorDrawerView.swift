@@ -1136,6 +1136,12 @@ private struct InspectorTagsEditorTab: View {
                 loadFromTracks(tracks)
             }
             syncDraftCoordinator()
+            if ProcessInfo.processInfo.environment["SHOT"] == "tags" {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    musicalKey = "Am"; originalYear = "2021"; dirtyFields = ["musicalKey", "originalYear"]
+                }
+            }
         }
         .onChange(of: hasUnsavedChanges) { _, unsaved in
             heldTracksForHeader = unsaved ? heldTracks : nil
