@@ -1940,7 +1940,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             && (track.cueSheetPath == nil || track.cueSheetPath?.isEmpty == true)
             && (track.durationSeconds <= 0 || track.durationSeconds >= 15.0)
 
-        // 4. Open decoder & prime first PCM burst on high-priority decode queue (< 150 ms target)
+        // 4. Open decoder & prime ~85 ms of PCM on high-priority decode queue (< 150 ms target)
         let accessResolver = self.securityScopedAccessResolver
         let wantedSong = self.wantedSong
         typealias OpenedSong = (stream: MobileGaplessDecoderStream, format: DecodedAudioFormat, primedEOF: Bool, effectiveStartOffset: Double)
@@ -2009,7 +2009,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         stream.setStopAtEndOfCurrentTrack(stopAtEnd, fadeOutSeconds: endFadeSec)
                         stream.setLoopRange(startSeconds: armedLoopStart, endSeconds: armedLoopEnd)
 
-                        // Flush old audio and prime an immediate ~85 ms burst (4096 frames)
+                        // Flush old audio and prime an immediate ~85 ms burst
                         let originFrame = ctx.ringBuffer.flush(consumerIsStopped: !ctx.isPlayingFlag.load(ordering: .acquiring))
                         ctx.resetForNewStream(generation: gen, originRingFrame: originFrame, baseSeconds: effectiveStart)
                         decodePractice.reset()
@@ -2039,7 +2039,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             self.decodeSpeedDSP.reset()
                         }
 
-                        let primeFrames = 4096
+                        // Measured in time: at 192 kHz a fixed count is used up before the decode loop has begun.
+                        let primeFrames = max(4096, Int(targetOutputRate * 0.085))
                         var pL = [Float](repeating: 0, count: primeFrames)
                         var pR = [Float](repeating: 0, count: primeFrames)
                         let result = try pL.withUnsafeMutableBufferPointer { lPtr in
@@ -2449,7 +2450,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 }
 
                 // Prime immediate post-seek chunk
-                let primeFrames = 2048
+                let primeFrames = max(2048, Int(outSR * 0.043))
                 var pL = [Float](repeating: 0, count: primeFrames)
                 var pR = [Float](repeating: 0, count: primeFrames)
                 let res = try pL.withUnsafeMutableBufferPointer { lPtr in
