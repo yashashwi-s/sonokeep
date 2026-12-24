@@ -325,6 +325,65 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertEqual(controller.lastPlaybackError, SupportedMobileFormats.wmaRefusalReason)
     }
 
+    /// A DSD64 file with a tone in both channels, made the way a converter makes it.
+    private func writeToneDSF(to url: URL, hertz: Double, blocks: Int) throws {
+        func little(_ value: Int, _ bytes: Int) -> Data { Data((0..<bytes).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }) }
+        let rate = 2_822_400.0
+        var bytes = Data(capacity: blocks * 4_096)
+        var first = 0.0, second = 0.0, frame = 0.0
+        for _ in 0..<(blocks * 4_096) {
+            var byte: UInt8 = 0
+            for bit in 0..<8 {
+                let input = 0.4 * sin(2 * Double.pi * hertz * frame / rate)
+                let output = second >= 0 ? 1.0 : -1.0
+                first += input - output
+                second += first - output
+                if output > 0 { byte |= 1 << UInt8(bit) }
+                frame += 1
+            }
+            bytes.append(byte)
+        }
+        var audio = Data()
+        for block in 0..<blocks {
+            let part = bytes[(block * 4_096)..<((block + 1) * 4_096)]
+            audio += part
+            audio += part
+        }
+        var file = Data("DSD ".utf8)
+        for (value, size) in [(28, 8), (28 + 52 + 12 + audio.count, 8), (0, 8)] { file += little(value, size) }
+        file += Data("fmt ".utf8)
+        // Version, raw DSD, two channels, rate, bits, samples for each channel, block size.
+        for (value, size) in [(52, 8), (1, 4), (0, 4), (2, 4), (2, 4), (2_822_400, 4), (1, 4), (bytes.count * 8, 8), (4_096, 4), (0, 4)] {
+            file += little(value, size)
+        }
+        file += Data("data".utf8)
+        file += little(12 + audio.count, 8)
+        file += audio
+        try file.write(to: url)
+    }
+
+    /// Every page promises DSD. Only the list of formats was tested, and each file was refused when it should play.
+    @MainActor
+    func testADSDFileIsReallyPlayed() async throws {
+        let url = tempDir.appendingPathComponent("tone.dsf")
+        try writeToneDSF(to: url, hertz: 440, blocks: 20)
+        let track = makeTrack(url: url, title: "DSD", format: .dsf)
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        try await engine.play(track: track, startAtSeconds: 0, startPaused: true)
+        let context = try XCTUnwrap(engine.renderContext)
+        let frames = Int(context.outputSampleRate * 0.15)
+        let isDecoded = await eventually { context.ringBuffer.availableToRead >= frames }
+        XCTAssertTrue(isDecoded)
+        var left = [Float](repeating: 0, count: frames)
+        var right = left
+        XCTAssertEqual(context.ringBuffer.read(left: &left, right: &right, frameCount: frames), frames)
+        // 440 Hz crosses zero 88 times in the last tenth of a second.
+        let tail = Array(left.suffix(Int(context.outputSampleRate * 0.1)))
+        XCTAssertEqual(Double(zeroCrossings(tail)), 88, accuracy: 4)
+        XCTAssertGreaterThan(tail.max() ?? 0, 0.1)
+        engine.stop()
+    }
+
     // MARK: - 2. Bounded Ring Buffer Memory & Lock-Free Round Trip
 
     func testBoundedRingBufferMemoryAndWrapAroundRoundTrip() {

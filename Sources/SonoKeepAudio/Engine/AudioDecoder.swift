@@ -1175,9 +1175,6 @@ public enum AudioDecoderFactory {
 
         switch resolved {
         case .dsf, .dff:
-            #if os(iOS)
-            throw SonoKeepError.unsupportedFormat("DSD files (.dsf, .dff) are not supported on iPhone and iPad. Keep them on Mac or convert to FLAC/ALAC.")
-            #else
             return try DSDStreamDecoder(
                 url: url,
                 preferDoP: preferDoP,
@@ -1185,7 +1182,6 @@ public enum AudioDecoderFactory {
                 startSeconds: startSeconds,
                 endSeconds: endSeconds
             )
-            #endif
 
         case .flac, .alac, .mp3, .aac, .wav, .aiff:
             #if MAC_APP_STORE || !os(macOS)
