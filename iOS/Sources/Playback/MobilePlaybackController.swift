@@ -2156,11 +2156,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// Switches to a persisted saved queue while preserving its shuffle, repeat, original order,
     /// and (when `preservePauseState` is true) keeping playback paused if the user was already paused (H11).
     public func switchToSavedQueue(_ id: UUID, preservePauseState: Bool) async {
-        await savedQueueWriteTask?.value
-        await destinationUndoTask?.value
-        let wasPaused = (playbackStatus == .paused)
+        // Counted before waiting for the library: what the listener starts meanwhile wins.
         savedQueueSwitchGeneration += 1
         let generation = savedQueueSwitchGeneration
+        await savedQueueWriteTask?.value
+        await destinationUndoTask?.value
+        guard generation == savedQueueSwitchGeneration else { return }
+        let wasPaused = (playbackStatus == .paused)
         queueError = nil
         await persistActiveSavedQueueSnapshotIfNeeded()
         guard generation == savedQueueSwitchGeneration else { return }
@@ -2301,8 +2303,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             return
         }
         pushUndo(snapshot, offersToast: true)
+        // The music may have gone on to the next song while the library was asked.
+        let previousIndex = currentQueueIndex
         removeQueueItems(at: IndexSet(integer: index))
-        noteIndexShift(from: snapshot.currentQueueIndex)
+        noteIndexShift(from: previousIndex)
     }
 
     private func undoDestinationAppend(_ destination: SavedQueue, trackID: UUID) {
@@ -2409,14 +2413,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         currentTime = snap.elapsedSeconds
         repeatMode = snap.repeatMode
-        if currentTrack?.id == queue[currentQueueIndex].id, isPlaying == snap.wasPlaying,
+        // The song that plays leaves the queue with this change. Paused music stays paused all the same.
+        let playing = snap.keepsPlayingSong ? isPlaying : snap.wasPlaying
+        if currentTrack?.id == queue[currentQueueIndex].id, isPlaying == playing,
            engine.status == .playing || engine.status == .paused {
             playbackGeneration += 1
             seek(to: snap.elapsedSeconds)
             refreshPreloadedNextTrack()
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
         } else {
-            schedulePlayback(at: snap.elapsedSeconds, playing: snap.wasPlaying)
+            schedulePlayback(at: snap.elapsedSeconds, playing: playing)
         }
         persistActiveSavedQueueSnapshotAsync()
     }
@@ -5704,6 +5710,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     private func persistActiveSavedQueueSnapshotIfNeeded() async {
+        // An older place that still waits to be written must not come after this one.
+        await savedQueueWriteTask?.value
         guard !Task.isCancelled, let saved = activeSavedQueueSnapshot() else { return }
         await storeSavedQueueSnapshot(saved)
     }

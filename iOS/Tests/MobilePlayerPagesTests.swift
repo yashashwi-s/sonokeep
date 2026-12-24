@@ -23,11 +23,11 @@ final class MobilePlayerPagesTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    /// Two seconds of silence that a decoder accepts.
-    private func writeSong(_ title: String) throws -> Track {
+    /// Silence that a decoder accepts. Long enough not to end or to count as played by itself on a slow machine.
+    private func writeSong(_ title: String, seconds: Int = 12) throws -> Track {
         let url = folder.appendingPathComponent("\(title).wav")
         let rate = 48_000
-        let sound = Data(count: rate * 2 * 2)
+        let sound = Data(count: rate * 2 * seconds)
         var file = Data()
         func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
         func number<T: FixedWidthInteger>(_ value: T) {
@@ -40,9 +40,10 @@ final class MobilePlayerPagesTests: XCTestCase {
         file.append(sound)
         try file.write(to: url)
         return Track(filePath: url.path, format: .wav, sampleRate: rate, bitDepth: 16, channels: 1,
-                     durationSeconds: 2, isLossless: true, title: title, artists: ["Artist"], album: "Album")
+                     durationSeconds: Double(seconds), isLossless: true, title: title, artists: ["Artist"], album: "Album")
     }
 
+    @MainActor
     private func songs(_ titles: String...) async throws -> [Track] {
         let tracks = try titles.map { try writeSong($0) }
         try await database.upsertTracks(tracks)
@@ -58,6 +59,18 @@ final class MobilePlayerPagesTests: XCTestCase {
             database: database, engine: MobileAudioEngine(enableAudioSession: false),
             musicDirectoryURL: folder, userDefaults: defaults, enableSystemIntegration: false
         )
+    }
+
+    /// The library answers nobody until the semaphore is signalled. The task gives false when that never happened.
+    @MainActor
+    private func occupyLibrary(until goOn: DispatchSemaphore) async throws -> Task<Bool, Never> {
+        let library: LibraryDatabase = try XCTUnwrap(database)
+        let begun = expectation(description: "the library is busy")
+        let busy = Task<Bool, Never>.detached {
+            await library.stayBusy(until: goOn) { begun.fulfill() }
+        }
+        await fulfillment(of: [begun], timeout: 30)
+        return busy
     }
 
     // MARK: - Undo in the queue
@@ -125,6 +138,23 @@ final class MobilePlayerPagesTests: XCTestCase {
         XCTAssertEqual(player.currentTrack?.id, tracks[0].id)
         XCTAssertEqual(player.currentQueueIndex, 0)
         XCTAssertEqual(player.currentTime, 0.75, accuracy: 0.03)
+    }
+
+    /// The added song itself plays and is paused. Undo takes it out, and the music stays paused.
+    @MainActor
+    func testUndoOfAddingTheSongThatPlaysDoesNotStartPausedMusic() async throws {
+        let tracks = try await songs("One", "Two", "Three")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [tracks[0], tracks[1]], startingAt: 0)
+        player.enqueueNext([tracks[2]])
+        await player.nextTrack()
+        XCTAssertEqual(player.currentTrack?.id, tracks[2].id)
+        player.pausePlayback()
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.id), [tracks[0].id, tracks[1].id])
+        XCTAssertEqual(player.currentTrack?.id, tracks[0].id)
+        XCTAssertFalse(player.isPlaying)
     }
 
     /// A song deleted from the library leaves the queue, and Undo does not bring back a row that cannot play.
@@ -212,25 +242,50 @@ final class MobilePlayerPagesTests: XCTestCase {
         await player.saveCurrentQueue(named: "Evening")
         await player.recordListeningElapsedForTesting(seconds: 31)
 
-        let database = try XCTUnwrap(self.database)
-        let begun = expectation(description: "the library is busy")
-        let busy = Task.detached { await database.stayBusy(seconds: 2) { begun.fulfill() } }
-        await fulfillment(of: [begun], timeout: 5)
-        let start = Date()
-        let skip = Task { @MainActor in await player.nextTrack() }
-        while player.currentTrack?.id != tracks[1].id, Date().timeIntervalSince(start) < 1.5 { await Task.yield() }
+        let goOn = DispatchSemaphore(value: 0)
+        let busy = try await occupyLibrary(until: goOn)
+        await player.nextTrack()
         XCTAssertEqual(player.currentTrack?.id, tracks[1].id)
-        await skip.value
         // Another queue as well, although the place in the saved one has to be kept.
         await player.play(tracks: [tracks[0]], startingAt: 0)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.9)
+        player.pausePlayback()
+        goOn.signal()
+        let didNotWait = await busy.value
+        XCTAssertTrue(didNotWait, "The music waited for the library")
 
-        await busy.value
         await player.waitForPendingQueueWrites()
         let history = try await database.fetchPlayHistory(from: nil, to: nil, limit: 10)
         XCTAssertEqual(history.map(\.trackID), [tracks[0].id])
         let place = try await database.fetchSavedQueues().first?.currentIndex
         XCTAssertEqual(place, 1)
+    }
+
+    /// Going back to a saved queue has to wait for a busy library. Music started meanwhile is not interrupted later.
+    @MainActor
+    func testMusicStartedWhileASavedQueueIsLoadingWins() async throws {
+        let tracks = try await songs("One", "Two", "Three")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: tracks, startingAt: 0)
+        await player.saveCurrentQueue(named: "Evening")
+        let evening = try XCTUnwrap(player.activeSavedQueueID)
+
+        let goOn = DispatchSemaphore(value: 0)
+        let busy = try await occupyLibrary(until: goOn)
+        await player.play(tracks: [tracks[1]], startingAt: 0)
+        var asked = false
+        let goingBack = Task { @MainActor in
+            asked = true
+            await player.switchToSavedQueue(evening)
+        }
+        while !asked { await Task.yield() }
+        await player.play(tracks: [tracks[2]], startingAt: 0)
+        player.pausePlayback()
+        goOn.signal()
+        _ = await busy.value
+        await goingBack.value
+        XCTAssertEqual(player.queue.map(\.id), [tracks[2].id])
+        XCTAssertNil(player.activeSavedQueueID)
     }
 
     // MARK: - Equalizer
@@ -249,7 +304,7 @@ final class MobilePlayerPagesTests: XCTestCase {
     @MainActor
     func testAnImpulseResponseIsCopiedAndLoadedAndCanBeReplaced() async throws {
         let name = "Room \(UUID().uuidString)"
-        let file = URL(fileURLWithPath: try writeSong(name).filePath)
+        let file = URL(fileURLWithPath: try writeSong(name, seconds: 2).filePath)
         let player = makePlayer()
         try await player.loadImpulseResponse(from: file)
         let path = try XCTUnwrap(player.convolutionSettings.impulseFilePath)
@@ -267,9 +322,9 @@ final class MobilePlayerPagesTests: XCTestCase {
 }
 
 private extension LibraryDatabase {
-    /// Keeps the library occupied, as a large import does.
-    func stayBusy(seconds: TimeInterval, begun: @Sendable () -> Void) {
+    /// Keeps the library occupied, as a large import does. False if nobody ended it.
+    func stayBusy(until goOn: DispatchSemaphore, begun: @Sendable () -> Void) -> Bool {
         begun()
-        Thread.sleep(forTimeInterval: seconds)
+        return goOn.wait(timeout: .now() + 20) == .success
     }
 }
