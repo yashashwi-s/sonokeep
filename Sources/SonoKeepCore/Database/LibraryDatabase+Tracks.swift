@@ -132,23 +132,32 @@ extension LibraryDatabase {
     }
 
     /// Saves songs as a scan has read them. Between reading a file and saving it the song may have been played, rated or
-    /// edited; what the library knows that is newer stays.
-    public func upsertScannedTracks(_ tracks: [Track]) throws {
+    /// edited; what the library knows that is newer stays. Returns the songs as they are stored now, for the lists on screen.
+    @discardableResult
+    public func upsertScannedTracks(_ tracks: [Track]) throws -> [Track] {
         try withTransaction {
             let stored = Dictionary(try fetchTracks(ids: tracks.map(\.id)).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             func isNewer(_ date: Date?, than other: Date?) -> Bool {
                 guard let date else { return false }
                 return date > other ?? .distantPast
             }
-            try upsertTracks(tracks.map { scanned in
+            let merged = try tracks.map { scanned -> Track in
                 guard let now = stored[scanned.id] else { return scanned }
                 var track = scanned
-                if isNewer(now.tagsUpdatedAt, than: scanned.tagsUpdatedAt), let edited = try fetchTrack(id: scanned.id) {
-                    track = edited
-                    track.isOffline = scanned.isOffline
-                    track.filePath = scanned.filePath
-                    track.relativePath = scanned.relativePath
-                    track.sourceID = scanned.sourceID
+                let editedFields = now.userEditedFields.union(scanned.userEditedFields)
+                if isNewer(now.tagsUpdatedAt, than: scanned.tagsUpdatedAt) || Self.fileWasWrittenAfterReading(scanned, stored: now) {
+                    if let edited = try fetchTrack(id: scanned.id) {
+                        track = edited
+                        track.isOffline = scanned.isOffline
+                        track.filePath = scanned.filePath
+                        track.relativePath = scanned.relativePath
+                        track.sourceID = scanned.sourceID
+                    }
+                } else if !editedFields.isEmpty, var edited = try fetchTrack(id: scanned.id) {
+                    // An edit that stays in the library changes no date. Fields whose edit was undone count too.
+                    edited.userEditedFields = editedFields
+                    track.copyUserEdits(from: edited)
+                    track.userEditedFields = now.userEditedFields
                 }
                 track.playCount = max(track.playCount, now.playCount)
                 track.skipCount = max(track.skipCount, now.skipCount)
@@ -162,8 +171,20 @@ extension LibraryDatabase {
                     track.lovedUpdatedAt = now.lovedUpdatedAt
                 }
                 return track
-            })
+            }
+            try upsertTracks(merged)
+            return merged
         }
+    }
+
+    /// True when the app has written tags into the file after the scan had read it: the library then holds the newer values.
+    /// An older copy put in place of the file is no such case, because then the file does not match the library.
+    private static func fileWasWrittenAfterReading(_ scanned: Track, stored: Track) -> Bool {
+        guard stored.cueSheetPath == nil, stored.dateModified.timeIntervalSince(scanned.dateModified) > 0.001,
+              stored.filePath == scanned.filePath,
+              let file = try? FileManager.default.attributesOfItem(atPath: scanned.filePath),
+              let size = (file[.size] as? NSNumber)?.int64Value, let date = file[.modificationDate] as? Date else { return false }
+        return size == stored.fileSize && abs(date.timeIntervalSince(stored.dateModified)) < 0.001
     }
 
     /// Batch upserts tracks in a single SQLite transaction using prepared statements,

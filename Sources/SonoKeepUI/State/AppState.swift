@@ -5717,6 +5717,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         await setTracksRatingInternal(trackIDs: trackIDs, rating: rating, undoManager: initiatingUndo)
     }
 
+    /// Shown already, but not in the database yet. A scan that puts its songs on screen meanwhile must not show the old value.
+    private var ratingsBeingSaved: [UUID: Int] = [:]
+    private var heartsBeingSaved: [UUID: Bool] = [:]
+
     func setTracksRatingInternal(trackIDs: [UUID], rating: Int, undoManager: UndoManager?) async {
         guard !trackIDs.isEmpty else { return }
         // H7: Acquire write token BEFORE the first suspension and hold it across SQLite + cache updates!
@@ -5732,6 +5736,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let resolvedIDs = resolved.map(\.id)
         // Stars change at once; the database can be busy for seconds during a scan.
         let patched = updateTracksInMemory(resolved, refresh: .listeningMarks(saved: false)) { $0.rating = clamped }
+        for id in resolvedIDs { ratingsBeingSaved[id] = clamped }
+        defer { for id in resolvedIDs where ratingsBeingSaved[id] == clamped { ratingsBeingSaved[id] = nil } }
         do {
             try await database.setTracksRating(trackIDs: resolvedIDs, rating: clamped)
         } catch {
@@ -5816,6 +5822,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let resolvedIDs = resolved.map(\.id)
         // Same order as `setTracksRatingInternal`: show the change, save it, take it back if saving fails.
         updateTracksInMemory(resolved, refresh: .listeningMarks(saved: false)) { $0.isLoved = isLoved }
+        for id in resolvedIDs { heartsBeingSaved[id] = isLoved }
+        defer { for id in resolvedIDs where heartsBeingSaved[id] == isLoved { heartsBeingSaved[id] = nil } }
         do {
             try await database.setTracksLoved(trackIDs: resolvedIDs, isLoved: isLoved)
         } catch {
@@ -6863,14 +6871,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     let now = CFAbsoluteTimeGetCurrent()
                     let isFirst = !hasPublishedFirstBatch
                     guard isFirst || force || (now - lastUIPublishTime) >= throttleSeconds else { return }
-                    let uiBatch = pendingUIPublishTracks
+                    var uiBatch = pendingUIPublishTracks
                     pendingUIPublishTracks.removeAll(keepingCapacity: true)
                     hasPublishedFirstBatch = true
                     lastUIPublishTime = now
                     let stats = try? await db.fetchLibraryStats()
+                    // Saved a moment ago: a song may have been rated, played or edited since, and that must stay on screen.
+                    if let stored = try? await db.fetchTracks(ids: uiBatch.map(\.id)), !stored.isEmpty {
+                        uiBatch = stored
+                    }
+                    let shownBatch = uiBatch
                     await MainActor.run { [weak self] in
                         self?.publishIncrementalScanBatch(
-                            uiBatch,
+                            shownBatch,
                             refreshedStats: stats,
                             isFirstPlayableBatch: isFirst
                         )
@@ -6903,12 +6916,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     if !pendingBatch.isEmpty {
                         let batch = pendingBatch
                         pendingBatch.removeAll(keepingCapacity: true)
-                        try await db.upsertScannedTracks(batch)
+                        let saved = try await db.upsertScannedTracks(batch)
                         if spotlightEnabled {
-                            try? await spotlight.indexTracks(batch)
+                            try? await spotlight.indexTracks(saved)
                         }
-                        importedCount += batch.count
-                        pendingUIPublishTracks.append(contentsOf: batch)
+                        importedCount += saved.count
+                        pendingUIPublishTracks.append(contentsOf: saved)
                     }
                     await publishPendingUITracks(force: forceUIPublish)
                 }
@@ -7340,7 +7353,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isFirstPlayableBatch: Bool
     ) {
         guard !batch.isEmpty else { return }
-        applyUpsertedTracks(batch, refreshedStats: refreshedStats)
+        applyUpsertedTracks(batch.map { stored in
+            var track = stored
+            track.rating = ratingsBeingSaved[track.id] ?? track.rating
+            track.isLoved = heartsBeingSaved[track.id] ?? track.isLoved
+            return track
+        }, refreshedStats: refreshedStats)
 
         if isFirstPlayableBatch {
             var closedOnboarding = false
@@ -7978,7 +7996,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
                 guard !toSave.isEmpty, isStillBoundLibrary() else { return }
                 do {
-                    try await db.upsertTracks(toSave)
+                    toSave = try await db.upsertScannedTracks(toSave)
                     try await db.replaceTracks(replacedRows)
                 } catch {
                     return
@@ -8101,7 +8119,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard isStillBoundLibrary() else { return }
             }
             do {
-                try await db.upsertScannedTracks([t])
+                t = try await db.upsertScannedTracks([t]).first ?? t
             } catch {
                 return
             }
@@ -8120,13 +8138,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 defer { endWriteOperation() }
                 let existingTracks = (try? await db.fetchTracks(filePath: url.path)) ?? []
                 guard isStillBoundLibrary(), !existingTracks.isEmpty else { return }
-                let marked = existingTracks.map { tr -> Track in
+                var marked = existingTracks.map { tr -> Track in
                     var copy = tr
                     copy.isOffline = true
                     return copy
                 }
                 do {
-                    try await db.upsertScannedTracks(marked)
+                    marked = try await db.upsertScannedTracks(marked)
                 } catch {
                     return
                 }
@@ -8142,14 +8160,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             defer { endWriteOperation() }
             let existingTracks = (try? await db.fetchTracks(filePath: oldURL.path)) ?? []
             guard isStillBoundLibrary(), !existingTracks.isEmpty else { return }
-            let updated = existingTracks.map { tr -> Track in
+            var updated = existingTracks.map { tr -> Track in
                 var copy = tr
                 copy.filePath = newURL.path
                 copy.isOffline = false
                 return copy
             }
             do {
-                try await db.upsertScannedTracks(updated)
+                updated = try await db.upsertScannedTracks(updated)
             } catch {
                 return
             }

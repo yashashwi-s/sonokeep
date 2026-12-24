@@ -55,9 +55,11 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         var byHand = try XCTUnwrap(fetchedEdited)
         byHand.title = "Typed by hand"
         byHand.userEditedFields = ["title"]
-        byHand.tagsUpdatedAt = Date()
         try await db.upsertTracks([byHand])
-        try await db.upsertScannedTracks([scanned, scannedEdited])
+        let saved = try await db.upsertScannedTracks([scanned, scannedEdited])
+        XCTAssertEqual(saved.map(\.title), ["New title from the file", "Typed by hand"], "the lists on screen show what is stored")
+        XCTAssertEqual(saved.map(\.rating), [80, 0])
+        XCTAssertEqual(saved.map(\.isLoved), [true, false])
 
         let after = try await db.fetchTrack(id: song.id)
         XCTAssertEqual(after?.title, "New title from the file")
@@ -69,6 +71,43 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         let afterEdit = try await db.fetchTrack(id: edited.id)
         XCTAssertEqual(afterEdit?.title, "Typed by hand")
         XCTAssertEqual(afterEdit?.userEditedFields, ["title"])
+    }
+
+    /// The user takes an edit back, or writes tags into the file, after the scan has read it.
+    func testAScanKeepsAnUndoneEditAndTagsWrittenAfterReading() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeep-\(UUID().uuidString).flac")
+        try Data("new content".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let stamp = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: url.path)
+
+        var undone = Track(filePath: "/music/undone.flac", title: "Typed by hand", artists: ["Typed too"])
+        undone.userEditedFields = ["title", "artist", "artists"]
+        var written = Track(filePath: url.path, title: "Old title")
+        written.dateModified = stamp.addingTimeInterval(-500)
+        try await db.upsertTracks([undone, written])
+        let scannedUndone = try await db.fetchTrack(id: undone.id), scannedWritten = try await db.fetchTrack(id: written.id)
+
+        undone.title = "From the file"
+        undone.userEditedFields = ["artist", "artists"]
+        written.title = "Written into the file"
+        written.fileSize = 11
+        written.dateModified = stamp
+        try await db.upsertTracks([undone, written])
+        var saved = try await db.upsertScannedTracks([XCTUnwrap(scannedUndone), XCTUnwrap(scannedWritten)])
+        XCTAssertEqual(saved.map(\.title), ["From the file", "Written into the file"])
+        XCTAssertEqual(saved[0].artists, ["Typed too"])
+        XCTAssertEqual(saved[0].userEditedFields, ["artist", "artists"])
+        XCTAssertEqual(saved[1].dateModified, stamp)
+
+        // An older copy of the file replaces it: the scan is right.
+        try FileManager.default.setAttributes([.modificationDate: stamp.addingTimeInterval(-900)], ofItemAtPath: url.path)
+        var older = saved[1]
+        older.title = "In the older copy"
+        older.dateModified = stamp.addingTimeInterval(-900)
+        saved = try await db.upsertScannedTracks([older])
+        XCTAssertEqual(saved[0].title, "In the older copy")
     }
 
     func testReplacingARowKeepsItsPlaylistPlaceAndHistory() async throws {
