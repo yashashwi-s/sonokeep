@@ -1,7 +1,7 @@
 {
  "area": "launch",
  "now": "The comparison pages now speak to everyone with music files and wait for your yes (WEB-1).",
- "updated": "2026-12-24T21:49:03Z",
+ "updated": "2026-12-24T23:53:42Z",
  "cards": [
   {
    "id": "WEB-1",
@@ -127,11 +127,11 @@
    "title": "Three things to know before the pages go live",
    "type": "test",
    "status": "you",
-   "note": "1) Version 1.0.0 closes right after opening on macOS 14 and 15. The new pages say so in small print beside the button (\"on 14 and 15 from version 1.0.1, now in review\"). When 1.0.1 is in the store, one switch takes that away; the home page does not mention it at all. 2) Please try on a Mac: importing a Swinsian library with the version from the App Store. The page says you point SonoKeep to its library file. 3) The websites of the other players could not be opened from the cloud, only searched. The page says that openly, and the date of the last full check stays December 23. Six prices were looked up a second time through a search on December 24 and match (Swinsian, Doppler, Fidelia, Colibri, Sonora HiFi, Trove). The other prices are worth one more look before the pages go live. On January 18 one switch turns all sentences about iPhone and iPad into \"today\"; that was tried and works.",
+   "note": "1) Version 1.0.0 closes right after opening on macOS 14 and 15. The new pages say so in small print beside the button (\"on 14 and 15 from version 1.0.1, now in review\"). When 1.0.1 is in the store, one switch takes that away; the home page does not mention it at all. 2) Please try on a Mac: importing a Swinsian library with the version from the App Store. The page says you point SonoKeep to its library file. 3) The websites of the other players could not be opened from the cloud, only searched. The page says that openly, and the date of the last full check stays December 23. The prices of all ten paid players have now been looked up a second time through a search and fit what the pages say. On January 18 one switch turns all sentences about iPhone and iPad into \"today\"; that was tried and works.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:49:33Z"
+   "updated": "2026-12-24T23:53:42Z"
   }
  ],
  "replies": [
@@ -149,9 +149,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T22:47:13Z",
-  "window": 95,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 39
+  "at": "2026-12-24T23:52:58Z",
+  "window": 5,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 40
  }
 }
