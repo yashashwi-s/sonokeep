@@ -9,6 +9,11 @@ steps are in `iOS/StoreVideo/pages/`. The robot also notes where its finger was,
 Everything is a real recording of the real app in a simulator; slow recordings are played at their real speed.
 Recordings, songs and finished clips lie in `store-videos/` and are never part of the repository.
 
+`mac/` records the Mac app (`mac/record.sh`, steps in `mac/steps/`). It takes over the mouse, and the app has one library for each user, so use
+a new user account: `CLIPS_FRESH_USER=yes Clips/make.sh two-files`. On GitHub: write `two-files` into `record-mac.txt` and push. In a plan, a shot with `stack` shows
+parts of two such recordings one above the other; `crop` is left, top and width in points of the recorded window.
+A plan with `open` is a draft: those lines say what has to be looked at in the first recording.
+
 ## The sound
 
 `songs.json` has the beat, the bars and the parts of every song, and under `for` a song and a second for each clip.

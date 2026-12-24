@@ -14,8 +14,12 @@ g=https://raw.githubusercontent.com/google/fonts/main/ofl
 if [ -n "$again" ]; then
   [ -d walk-app/SonoKeep.app ] || iOS/StoreVideo/app.sh walk-app
   iOS/StoreVideo/collection.sh store-videos/songs
-  for page in $(python3 -c 'import json,sys; print(*sorted({s["page"] for s in json.load(open(sys.argv[1]))["shots"]}))' "Clips/plans/$clip.json"); do
+  for page in $(python3 -c 'import json,sys; print(*sorted({s["page"] for s in json.load(open(sys.argv[1]))["shots"] if "page" in s}))' "Clips/plans/$clip.json"); do
     python3 iOS/StoreVideo/record.py "$page" iphone en walk-app/SonoKeep.app store-videos/songs "$rec/$page"
   done
+  for page in $(python3 -c 'import json,sys; print(*sorted({p["page"] for s in json.load(open(sys.argv[1]))["shots"] for p in s.get("stack", [])}))' "Clips/plans/$clip.json"); do
+    Clips/mac/record.sh "${page#mac-}" "$rec/$page"
+  done
 fi
+if [ "$clip" = two-files ]; then mkdir -p store-videos/tall; python3 Clips/mac/song.py store-videos/tall/two-files.wav 48; fi   # the sound is the first of the two files
 python3 Clips/tall.py "Clips/plans/$clip.json" "$rec" "$kept/music" "$kept/fonts" store-videos/tall $stills

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Records one page of the App Store in a simulator: record.py PAGE DEVICE LANGUAGE APP SONGS OUT
 DEVICE is iphone or ipad. Needs a Mac with Xcode, xcodegen and the built app. See README.md."""
-import glob, json, os, random, re, shutil, signal, sqlite3, struct, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
+import glob, json, os, plistlib, random, re, shutil, signal, sqlite3, struct, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 
 page, device, lang, app, songs, out = sys.argv[1:7]
 app, songs, out = map(os.path.abspath, (app, songs, out))
@@ -149,6 +149,40 @@ def badge(name):
     return "ok"
 
 
+def folder(text):
+    """folder NAME=Album|Album (or *): a folder with these albums under "On My iPhone" in Files, sorted by artist like a real one."""
+    name, _, names = text.partition("=")
+    sh("xcrun", "simctl", "launch", U, "com.apple.DocumentsApp")  # Files makes its storage when it opens for the first time
+    time.sleep(6)
+    sh("xcrun", "simctl", "terminate", U, "com.apple.DocumentsApp")
+    groups = os.path.expanduser("~/Library/Developer/CoreSimulator/Devices/%s/data/Containers/Shared/AppGroup/" % U)
+    for note in glob.glob(groups + "*/.com.apple.mobile_container_manager.metadata.plist"):
+        if plistlib.load(open(note, "rb")).get("MCMMetadataIdentifier") == "group.com.apple.FileProvider.LocalStorage":
+            to = os.path.join(os.path.dirname(note), "File Provider Storage", name)
+            break
+    else:
+        return "Files has no storage"
+    shutil.rmtree(to, ignore_errors=True)
+    files = [f for n in names.split("|") for f in album_files(n)]
+    for f in files:
+        place = os.path.join(to, os.path.relpath(f, songs))
+        os.makedirs(os.path.dirname(place), exist_ok=True)
+        shutil.copy(f, place)
+    say(len(files), "songs in", name)
+    return "ok" if files else "no such album: " + names
+
+
+def fresh():
+    """The app as on its first day. Files keeps its folders."""
+    sh("xcrun", "simctl", "terminate", U, BID)
+    sh("xcrun", "simctl", "uninstall", U, BID)
+    problem = sh("xcrun", "simctl", "install", U, app).stderr
+    sh("xcrun", "simctl", "launch", U, BID)
+    time.sleep(10)
+    sh("xcrun", "simctl", "terminate", U, BID)
+    return problem or "ok"
+
+
 recording = None
 clips = []
 
@@ -207,6 +241,10 @@ def answer(request):
         return look(rest)
     if verb == "share":
         return share(rest.split("|"))
+    if verb == "folder":
+        return folder(rest)
+    if verb == "fresh":
+        return fresh()
     if verb in ("rated", "nameless", "photo", "badge"):
         return {"rated": lambda x: rated(x.split("|")), "nameless": nameless, "photo": photo, "badge": badge}[verb](rest)
     if verb == "sharing":  # sharing 0.5 Album|Album: one after the other, while the robot goes on

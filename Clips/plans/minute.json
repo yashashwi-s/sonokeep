@@ -1,0 +1,16 @@
+{"colour": "yellow",
+ "open": ["The times below are guesses until the page is recorded: read them from steps.tsv (files, open, there, album, player) and move the words and the view.",
+  "The same shot with minute2, empty2 is there if Files opened where it was.",
+  "'copies none' may only stay if the tree 'linked folders' lists the folder Records. If the app copied: 'and reads every one'.",
+  "100 songs: the folder has 14 albums; put in the number the app counts to."],
+ "shots": [
+  {"page": "tall-minute", "clip": "minute", "from": "empty", "len": 21.0,
+   "view": [[0, 0.09], [9.2, 0.09], [10.2, 0.05], [15.4, 0.05], [16.6, 0.16]]}],
+ "say": [
+  {"from": 0, "to": 3.4, "lines": ["The app is empty,", "the music lies in a folder"]},
+  {"from": 3.7, "to": 8.0, "lines": ["Choose that folder once,", "that is all there is to do"]},
+  {"from": 8.3, "to": 13.0, "lines": ["It goes through the songs", "and copies none of them"]},
+  {"from": 13.3, "to": 21.0, "lines": ["Every name and cover", "was already in the files"]}],
+ "loop": 0.5,
+ "music": {"song": 1039, "from": 28.8},
+ "stills": [0, 3, 5, 7, 9, 11, 13, 15, 17, 20]}
