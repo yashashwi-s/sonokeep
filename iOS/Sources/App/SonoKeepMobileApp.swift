@@ -712,11 +712,24 @@ private struct SonoKeepMainSceneRoot: View {
     }
 
     /// "Add your music" says itself what happened. Every other page would keep quiet about files that were left out.
+    @MainActor
     private func explainImport() async {
         guard !libraryStore.isEmpty, let report = importManager.lastImportReport, report.needsExplanation else { return }
-        // The file picker is still closing, and nothing else can be shown until it is gone.
-        try? await Task.sleep(for: .milliseconds(500))
+        // The file picker is still closing, or another page was opened during a long import. An alert on top of it would
+        // not show, and as it counts as shown, no later one would either.
+        repeat {
+            try? await Task.sleep(for: .milliseconds(500))
+        } while Self.isCovered
         importResult = report
+    }
+
+    @MainActor
+    private static var isCovered: Bool {
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
+        guard !scenes.isEmpty else { return true }
+        return scenes.contains { $0.keyWindow?.rootViewController?.presentedViewController != nil }
     }
 
     private var mainShellContent: some View {
