@@ -125,4 +125,27 @@ final class MobilePlayerPagesTests: XCTestCase {
         XCTAssertEqual(player.currentQueueIndex, 0)
         XCTAssertEqual(player.currentTime, 0.75, accuracy: 0.03)
     }
+
+    /// A song deleted from the library leaves the queue, and Undo does not bring back a row that cannot play.
+    @MainActor
+    func testDeletedSongsDoNotComeBackWithUndo() async throws {
+        let tracks = try await songs("One", "Two", "Three")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [tracks[1], tracks[2]], startingAt: 0)
+        player.enqueueLast([tracks[1]])
+        player.enqueueLast([tracks[0]])
+        player.pausePlayback()
+        player.removeTracks(withIDs: [tracks[0].id])
+        XCTAssertEqual(player.queue.map(\.id), [tracks[1], tracks[2], tracks[1]].map(\.id))
+        XCTAssertTrue(player.canUndoQueueMutation, "Changes without the deleted song can still be undone")
+        while player.canUndoQueueMutation { player.undoLastQueueMutation() }
+        XCTAssertEqual(player.queue.map(\.id), [tracks[1].id, tracks[2].id])
+
+        player.enqueueNext([tracks[0]])
+        player.enqueueLast([tracks[1]])
+        player.removeTracks(withIDs: [tracks[0].id])
+        while player.canUndoQueueMutation { player.undoLastQueueMutation() }
+        XCTAssertFalse(player.queue.contains { $0.id == tracks[0].id })
+    }
 }

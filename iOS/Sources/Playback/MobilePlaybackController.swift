@@ -1678,15 +1678,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func removeTracks(withIDs ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
-        if !queue.isEmpty {
-            let offsets = IndexSet(queue.indices.filter { ids.contains(queue[$0].id) })
-            if !offsets.isEmpty {
-                removeQueueItem(at: offsets)
-                return
-            }
-        }
-        if let current = currentTrack, ids.contains(current.id) {
-            clearQueue()
+        // These songs are gone from the library. Undo in the queue must not bring back rows that cannot play.
+        undoStack.removeAll { snapshot in snapshot.queue.contains { ids.contains($0.id) } }
+        redoStack.removeAll { snapshot in snapshot.queue.contains { ids.contains($0.id) } }
+        queueUndoDescription = undoStack.last?.label
+        queueRedoDescription = redoStack.last?.label
+        let offsets = IndexSet(queue.indices.filter { ids.contains(queue[$0].id) })
+        if !offsets.isEmpty {
+            removeQueueItems(at: offsets)
+        } else if let current = currentTrack, ids.contains(current.id) {
+            resetQueue()
         }
     }
 
