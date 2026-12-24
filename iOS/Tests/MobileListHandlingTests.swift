@@ -139,4 +139,23 @@ final class MobileListHandlingTests: XCTestCase {
         XCTAssertEqual(ImportHubView.generalSummary("3 files added.", shownBelow: nil), "3 files added.")
         XCTAssertNil(ImportHubView.generalSummary("", shownBelow: nil))
     }
+
+    func testReadingTheCoversCountsToTheEnd() async throws {
+        let songs = (1...6).map { number in
+            Track(filePath: "/Music/\(number)/Song.flac", format: .flac, title: "Song", artists: ["Tess Arden"], album: "Album \(number)")
+        }
+        let store = try await makeStore(songs)
+        let albums = store.groupedAlbums
+        XCTAssertEqual(albums.count, 6)
+        let counter = MobileArchiveProgress()
+        var seen: [Int] = []
+        await MobileArchiveIndex.scan(albums, database: store.database, cache: store.artworkCache,
+                                      progress: { done, total in
+                                          counter.show(done, of: total)
+                                          seen.append(done)
+                                      }) { _, _ in }
+        XCTAssertEqual(seen, [0, 4, 6])
+        XCTAssertEqual(counter.done, 6)
+        XCTAssertEqual(counter.total, 6)
+    }
 }
