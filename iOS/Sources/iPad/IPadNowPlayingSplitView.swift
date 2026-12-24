@@ -899,10 +899,11 @@ public struct IPadNowPlayingSplitView<
                         face: studio.value.look.meterFace,
                         palette: studio.value.spectrogramPalette,
                         hasStudioPass: studio.owned || studio.isLockedPreview,
+                        isCovered: showingLivingRoomDisplay,
                         onOpenReferenceLab: { showingInstruments = true }
                     )
                 } else {
-                    MobileSpectrum(levels: true)
+                    MobileSpectrum(levels: true, isCovered: showingLivingRoomDisplay)
                 }
             }
 
@@ -1031,14 +1032,14 @@ public struct IPadNowPlayingSplitView<
         case .reelToReel:
             if let edge = stackedStageWidth(available: available, paneHeight: paneHeight, stageRatio: 304.0 / 480) {
                 VStack(spacing: 16) {
-                    MobileOpenReelStage(controller: playback ?? studio.playback).frame(width: edge)
+                    MobileOpenReelStage(controller: playback ?? studio.playback, isCovered: showingLivingRoomDisplay).frame(width: edge)
                     stageCover(edge: edge, liveImage: liveImage, gesturePreferences: gesturePreferences)
                 }
             } else if available >= 360 && !dynamicTypeSize.isAccessibilitySize {
                 let width = min(available, 860)
                 let side = (width - 16) * 0.38
                 HStack(spacing: 16) {
-                    MobileOpenReelStage(controller: playback ?? studio.playback)
+                    MobileOpenReelStage(controller: playback ?? studio.playback, isCovered: showingLivingRoomDisplay)
                         .frame(width: (width - 16) * 0.62)
                     framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
@@ -1158,7 +1159,8 @@ public struct IPadNowPlayingSplitView<
             let albumDuration = state.currentTrack.flatMap { library?.album(containing: $0.id)?.totalDurationSeconds }
             if let edge = stackedStageWidth(available: available, paneHeight: paneHeight, stageRatio: 318.0 / 500) {
                 VStack(spacing: 16) {
-                    MobileCassetteDeckStage(controller: playback ?? studio.playback, programSeconds: albumDuration)
+                    MobileCassetteDeckStage(controller: playback ?? studio.playback, programSeconds: albumDuration,
+                                            isCovered: showingLivingRoomDisplay)
                         .frame(width: edge)
                     stageCover(edge: edge, liveImage: liveImage, gesturePreferences: gesturePreferences)
                 }
@@ -1168,7 +1170,8 @@ public struct IPadNowPlayingSplitView<
                 HStack(spacing: 16) {
                     MobileCassetteDeckStage(
                         controller: playback ?? studio.playback,
-                        programSeconds: albumDuration
+                        programSeconds: albumDuration,
+                        isCovered: showingLivingRoomDisplay
                     )
                     .frame(width: (width - 16) * 0.64)
                     framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
@@ -1179,7 +1182,8 @@ public struct IPadNowPlayingSplitView<
                 VStack(spacing: 12) {
                     MobileCassetteDeckStage(
                         controller: playback ?? studio.playback,
-                        programSeconds: albumDuration
+                        programSeconds: albumDuration,
+                        isCovered: showingLivingRoomDisplay
                     )
                     .frame(maxWidth: min(available, 420))
                     framedIPadArtwork(edge: min(artworkEdge, 140), cornerRadius: palette.radius, liveImage: liveImage)
@@ -1328,7 +1332,7 @@ public struct IPadNowPlayingSplitView<
     private func iPadVinylStageArtwork(width: CGFloat, liveImage: UIImage?) -> some View {
         MobileVinylStageArtwork(
             stageWidth: width,
-            isPlaying: state.isPlaying,
+            isPlaying: state.isPlaying && !showingLivingRoomDisplay,
             artworkPrimary: activeArtworkSeed?.primary,
             accentColor: palette.studio.accent.fill
         ) {
@@ -1354,7 +1358,8 @@ public struct IPadNowPlayingSplitView<
             MobileVinylPlatter(
                 image: liveImage,
                 diameter: edge,
-                playing: state.isPlaying
+                playing: state.isPlaying,
+                isCovered: showingLivingRoomDisplay
             )
             .accessibilityLabel(artworkAccessibilityLabel)
 
