@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T20:21:24Z",
- "now": "A Mac is still checking the third version. The iPhone run has already repaired five of the eight points given back to it, all read here and right. The Mac run has six to do.",
+ "updated": "2026-12-24T20:36:19Z",
+ "now": "The third version is through: iPhone and iPad green, on the Mac four tests about small windows and panels are red, repaired since. The next version is put together before four in the morning and then goes to the Macs.",
  "limits": {
-  "at": "2026-12-24T20:20:47Z",
-  "window": 83,
+  "at": "2026-12-24T20:35:07Z",
+  "window": 85,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 37
+  "week": 38
  },
  "cards": [
   {
@@ -14,8 +14,8 @@
    "title": "One version of the app with everything together",
    "type": "test",
    "status": "testing",
-   "note": "The third version, with all work up to one o'clock at night, passes every test on iPhone and iPad. The Mac half is being checked now. A fourth version with about 45 repairs of tonight is put together and is checked after it.",
-   "updated": "2026-12-24T20:08:00Z",
+   "note": "The third version passes every test on iPhone and iPad. On the Mac it builds, and four groups of tests are red: Artists, Genres and Folders are 50 points too wide in a small window with the right panel open, and one test looked at a panel in the wrong way. Both are repaired on the Mac branch and come with the next version.",
+   "updated": "2026-12-24T20:36:19Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -112,9 +112,9 @@
    "id": "ALL-10",
    "title": "Loud thump when the headphone correction is changed",
    "type": "bug",
-   "status": "testing",
-   "note": "Changing the headphone correction no longer thumps, on Mac and iPhone. Measured with the app's own code: before, 56 of 360 changes were clearly too loud, the worst about fourteen times the music; now none. The check of the whole app is still to come.",
-   "updated": "2026-12-24T19:22:00Z",
+   "status": "done",
+   "note": "Changing the headphone correction no longer thumps, on Mac and iPhone. Measured with the app's own code: before, 56 of 360 changes were clearly too loud, the worst about fourteen times the music; now none. The test for it passes on a Mac.",
+   "updated": "2026-12-24T20:36:29Z",
    "commits": [
     "857af67"
    ],
@@ -180,9 +180,9 @@
    "id": "ALL-16",
    "title": "On the iPhone the first song starts without the room correction and then jumps back",
    "type": "bug",
-   "status": "testing",
-   "note": "With some room correction files the first song played for a moment without the correction and then began again. It now begins with the correction. Repaired here, with a test; the check on the iPhone is still to come.",
-   "updated": "2026-12-24T19:22:00Z",
+   "status": "done",
+   "note": "With some room correction files the first song played for a moment without the correction and then began again. It now begins with the correction. Repaired here, and the test for it passes on the iPhone.",
+   "updated": "2026-12-24T20:36:29Z",
    "commits": [
     "857af67"
    ],
@@ -205,8 +205,8 @@
    "title": "In libraries over 10,000 songs, a second tag edit can undo the first one",
    "type": "bug",
    "status": "testing",
-   "note": "Edits now always start from the songs as they are stored, in every window. Repaired by the Mac run, read here and right. A smaller relative is still open: applying a preview in the Tag Workbench takes back a heart given while the preview was shown.",
-   "updated": "2026-12-24T20:11:00Z",
+   "note": "Edits now always start from the songs as they are stored, in every window. Repaired by the Mac run, read here and right. Applying a preview in the Tag Workbench no longer takes back a heart given meanwhile either. The check on a Mac is still to come.",
+   "updated": "2026-12-24T20:36:29Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -270,9 +270,9 @@
    "id": "ALL-24",
    "title": "Two repairs of tonight went wrong: built-in radio stations vanish, and a phone's tag edit can get lost",
    "type": "bug",
-   "status": "todo",
-   "note": "Saving a song from the radio could empty the list of built-in stations. And a tag edit on the Mac could throw away an edit of another field made earlier on the phone; the way proposed here had led to that. Neither is in any version you have. Both are with the Mac run, and the next finished version is not made without them repaired.",
-   "updated": "2026-12-24T20:11:00Z",
+   "status": "testing",
+   "note": "Both are repaired, read here and right: the built-in stations stay, and each field of a song is now decided by its own date, so a genre changed on the Mac no longer throws away a title changed on the phone. The check on a Mac is still to come.",
+   "updated": "2026-12-24T20:36:19Z",
    "commits": [],
    "media": [],
    "comments": []
