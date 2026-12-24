@@ -1,0 +1,6 @@
+mac: build failure, tests skipped
+    |                                     `- error: cannot find 'InternetRadioStation' in scope
+    |                           `- error: generic parameter 'T' could not be inferred
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/EverydayUseRegressionTests.swift:418:27: error: generic parameter 'T' could not be inferred
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/EverydayUseRegressionTests.swift:418:37: error: cannot find 'InternetRadioStation' in scope
+No crash report was written: the tests failed without a crash.
