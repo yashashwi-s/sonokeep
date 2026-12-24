@@ -1,0 +1,51 @@
+{"id": "d83837f0", "form": "", "new": "규칙을 완성하면 일치 항목을 미리 볼 수 있습니다.", "why": "natural"}
+{"id": "c530b4e9", "form": "", "new": "라이브러리에서 일치하는 항목: %@.", "why": "no doubled particle"}
+{"id": "9f3cc054", "form": "", "new": "최대 수", "why": "clearer beside a number"}
+{"id": "4122ea10", "form": "", "new": "1에서 %lld 사이의 수를 입력하세요.", "why": "natural"}
+{"id": "a1e4e93b", "form": "", "new": "앨범 전체 포함", "why": "not all albums"}
+{"id": "e5ee9239", "form": "", "new": "파일 및 사용자 지정", "why": "word list"}
+{"id": "a376efbd", "form": "", "new": "1 이상의 일수를 입력하세요.", "why": "plain words"}
+{"id": "d32c3266", "form": "", "new": "2024-03-25와 같은 형식으로 날짜를 입력하세요.", "why": "natural"}
+{"id": "3554e7c4", "form": "", "new": "하나 이상의 규칙", "why": "any is not arbitrary"}
+{"id": "abd8e815", "form": "", "new": "일치하는 규칙 없음(NOT)", "why": "parallel to the others"}
+{"id": "ecfeb66e", "form": "", "new": "하나 이상 일치", "why": "same as in the hint"}
+{"id": "ceb7dee5", "form": "", "new": "모두 불일치(NOT)", "why": "no space before bracket"}
+{"id": "c982a54a", "form": "", "new": "규칙이 없으면 대상이 되는 모든 노래가 일치합니다.", "why": "not said twice"}
+{"id": "58a60b7f", "form": "", "new": "그룹을 더 깊이 중첩할 수 없습니다. 규칙을 제거하려면 왼쪽으로 쓸어넘기세요.", "why": "natural"}
+{"id": "3bb346df", "form": "", "new": "이 그룹에 있는 모든 규칙이 제거됩니다.", "why": "natural"}
+{"id": "3fa3b8b2", "form": "", "new": "조건", "why": "rule condition, not state"}
+{"id": "68c7f8fe", "form": "", "new": "최대", "why": "end of a rating range"}
+{"id": "12257d6f", "form": "", "new": "시작", "why": "range start"}
+{"id": "3864a6c5", "form": "", "new": "끝", "why": "range end"}
+{"id": "3933a636", "form": "", "new": "최댓값", "why": "end of a range"}
+{"id": "b13307c1", "form": "", "new": "최근 다음 기간 이내(일)", "why": "natural operator"}
+{"id": "88847270", "form": "", "new": "최근 다음 기간 이내가 아님(일)", "why": "natural operator"}
+{"id": "465ad3ba", "form": "", "new": "필터: %@", "why": "no doubled particle"}
+{"id": "8b79eec1", "form": "", "new": "아티스트 필터 %@ 지우기", "why": "word list"}
+{"id": "e0788b50", "form": "", "new": "표의 열 구성", "why": "same as Mac"}
+{"id": "f06b9abf", "form": "", "new": "노래 %2$lld곡 중 %1$lld곡 선택됨", "why": "natural"}
+{"id": "1ac377a5", "form": "", "new": "이 노래와 그다음 노래를 재생합니다", "why": "hint as sentence"}
+{"id": "8f1477f7", "form": "", "new": "AirPlay 또는 Bluetooth 재생 출력을 선택합니다", "why": "hint as sentence"}
+{"id": "69b1ad6a", "form": "", "new": "운전 모드", "why": "translated"}
+{"id": "248927c7", "form": "", "new": "운전 모드 종료", "why": "translated"}
+{"id": "3cf6f8d5", "form": "", "new": "화면 켜 두기", "why": "natural"}
+{"id": "a0df09e1", "form": "", "new": "학습/연습", "why": "no spaces around slash"}
+{"id": "2bdcb3a9", "form": "", "new": "A 또는 B를 탭하면 현재 시간이 지정됩니다. 0.25초 단위로 미세 조정하거나, 이 노래의 구간에 이름을 붙여 저장할 수 있습니다.", "why": "natural"}
+{"id": "1b7ca9e7", "form": "", "new": "반복 지점 %@ 0.25초 앞당기기", "why": "no doubled particle"}
+{"id": "0eb9ef7f", "form": "", "new": "반복 지점 %@ 0.25초 늦추기", "why": "no doubled particle"}
+{"id": "75e16a65", "form": "", "new": "이름(선택 사항)", "why": "label means a name"}
+{"id": "046d9f6b", "form": "", "new": "북마크 이름(선택 사항)", "why": "label means a name"}
+{"id": "7a150518", "form": "", "new": "가사를 0.25초 늦게 표시", "why": "time, not speed"}
+{"id": "21087a06", "form": "", "new": "가사를 0.25초 일찍 표시", "why": "time, not speed"}
+{"id": "d3a6db50", "form": "", "new": "싱크 조정을 재설정합니다", "why": "hint, no jargon"}
+{"id": "97b5c1d9", "form": "", "new": "이중 탭하면 이 가사로 이동합니다", "why": "VoiceOver wording"}
+{"id": "31e97328", "form": "", "new": "이 노래의 폴더가 읽기 전용이라 SonoKeep에서 가사 파일을 저장할 수 없습니다.", "why": "natural"}
+{"id": "168905e6", "form": "", "new": "%2$lld줄 중 %1$lld줄 싱크 완료", "why": "natural"}
+{"id": "984dfada", "form": "", "new": "재생 중인 노래가 바뀌었습니다. 계속 싱크를 맞추려면 이 노래로 돌아오세요.", "why": "one word for timing"}
+{"id": "690c5f84", "form": "", "new": "모든 줄 싱크 완료", "why": "one word for timing"}
+{"id": "7ce126d9", "form": "", "new": "탭하여 현재 줄에 시간 기록", "why": "same as Mac"}
+{"id": "a3f850f9", "form": "", "new": "마지막 시간 기록 실행 취소", "why": "same as Mac"}
+{"id": "bcc599a5", "form": "", "new": "탭하여 싱크 맞추기", "why": "lyrics timing, not device sync"}
+{"id": "c3ed1d1d", "form": "", "new": "기존 .lrc 파일을 대치하시겠습니까?", "why": "word list"}
+{"id": "a61d6c2d", "form": "", "new": "가사 대치", "why": "word list"}
+{"id": "6ab7c92d", "form": "", "new": "이전 줄이 지난 다음 시간을 기록하거나, 이전 줄의 시간 기록을 취소하세요.", "why": "clearer"}

@@ -1,0 +1,21 @@
+{"id": "5f0cd899", "form": "", "new": "可选用的 AccurateRip 校验和离线 EAC/XLD 日志检查位于“资料库健康”中。", "why": "name of a view needs quotes"}
+{"id": "c344d43c", "form": "", "new": "在“资料库健康”中打开", "why": "name of a view needs quotes"}
+{"id": "e0564988", "form": "", "new": "Last.fm 令牌兑换失败", "why": "same word as the button"}
+{"id": "61f7d58d", "form": "", "new": "完整性检查于 %@ 发现不一致之处。", "why": "报告 was literal"}
+{"id": "1d21fc18", "form": "", "new": "默认不移动你的文件", "why": "shorter, natural"}
+{"id": "4f1af4bf", "form": "", "new": "适用于 macOS 的音乐资料库与比特完美播放器，安静从容、本地优先。", "why": "沉静 does not fit an app"}
+{"id": "9a7c14f2", "form": "", "new": "何时同步到设备、查询元数据或与某项服务分享收听记录，都由你决定。", "why": "smoother"}
+{"id": "067c9661", "form": "", "new": "在 GitHub 上打开 SonoKeep 仓库", "why": "same word as the label"}
+{"id": "73743745", "form": "", "new": "SonoKeep Remote 服务器状态：%@", "why": "the name is not translated above"}
+{"id": "2439a368", "form": "", "new": "遥控 TCP 端口", "why": "one word for remote control"}
+{"id": "fccf6645", "form": "", "new": "打开遥控后，配对令牌会显示在这里。", "why": "one word for remote control"}
+{"id": "4c75b0fd", "form": "", "new": "SonoKeep 启动时自动开启遥控", "why": "one word for remote control"}
+{"id": "7a8873db", "form": "", "new": "每次打开 SonoKeep 时，SonoKeep Remote 都会自动可用。", "why": "smoother"}
+{"id": "890e5aaa", "form": "", "new": "客厅网页显示屏的二维码", "why": "display was read as a verb"}
+{"id": "d6b0aa1a", "form": "", "new": "拷贝显示屏地址", "why": "copy is 拷贝"}
+{"id": "b82de7cd", "form": "", "new": "用同一 Wi-Fi 下的电视、iPad 或笔记本电脑扫描或在浏览器中打开，即可查看全屏封面、同步歌词、信号路径和实时 LUFS。", "why": "clumsy order"}
+{"id": "8b8ba59f", "form": "", "new": "边栏分区、右侧面板默认值、表格列和命名布局。", "why": "same as the section title"}
+{"id": "400b5dfd", "form": "", "new": "监视的音乐文件夹、整理规则和扫描筛选条件。", "why": "same as the section title"}
+{"id": "806eb0a0", "form": "", "new": "连按曲目的操作、中键点按手势和识别专辑的交叉淡入淡出。", "why": "double-click is 连按 on the Mac"}
+{"id": "c6aa23c1", "form": "", "new": "用于播放、评分、队列和布局的 App 内及全局键盘快捷键。", "why": "app is App"}
+{"id": "3e90f1f3", "form": "", "new": "备份会作为单独的资料库打开。当前资料库保持不变，你可以通过“管理资料库”切换回来。音乐文件不会被更改。", "why": "smoother"}

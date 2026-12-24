@@ -1,0 +1,32 @@
+{"id": "af3f5bc8", "form": "", "new": "开关均衡器", "why": "切换 needs two objects"}
+{"id": "5bc74586", "form": "", "new": "开始专辑聆听", "why": "会话 is jargon"}
+{"id": "8a435475", "form": "", "new": "专辑聆听", "why": "会话 is jargon"}
+{"id": "f95ed86e", "form": "", "new": "关闭并锁定随机播放、交叉淡入淡出、跳过静音和循环播放，同时记录当前面和“完整聆听”。", "why": "clumsy, wrong"}
+{"id": "74fdf474", "form": "", "new": "按专辑曲序从头到尾完整播放，并记录当前播放到哪一面。", "why": "面数 is a count"}
+{"id": "31d1836d", "form": "", "new": "添加实体副本", "why": "one name for a physical copy"}
+{"id": "626ec5f9", "form": "", "new": "实体副本", "why": "one name for a physical copy"}
+{"id": "ebcb9529", "form": "", "new": "无法读取此专辑的实体副本。", "why": "one name for a physical copy"}
+{"id": "6110ba4b", "form": "", "new": "此专辑尚未关联任何实体副本（黑胶唱片、CD、盒式磁带或开盘带）。", "why": "clearer"}
+{"id": "3799a085", "form": "", "new": "将所有歌曲标记为喜爱", "why": "喜爱 is no command verb"}
+{"id": "843ec5ba", "form": "", "new": "同一厂牌", "why": "one word for record label"}
+{"id": "369a3da4", "form": "", "new": "版本与制作名单", "why": "演职员 is for film and theatre"}
+{"id": "e1671267", "form": "", "new": "轻点两下可为“%@”添加专辑笔记", "why": "one name for album notes"}
+{"id": "be6fa9b4", "form": "", "new": "轻点两下可编辑“%@”的专辑笔记", "why": "one name for album notes"}
+{"id": "8b40dc98", "form": "", "new": "要删除“%@”的笔记吗？", "why": "one name for album notes"}
+{"id": "2d966b17", "form": "", "new": "此操作也会从此设备移除购入信息。", "why": "same words as on the Mac"}
+{"id": "62c66049", "form": "", "new": "唱片店、Bandcamp、礼物…", "why": "same words as on the Mac"}
+{"id": "d2a2eb44", "form": "", "new": "内页说明、压片细节、回忆…", "why": "聆听 is not said"}
+{"id": "6a986c11", "form": "", "new": "正在载入专辑…", "why": "load is 载入"}
+{"id": "b13e4449", "form": "", "new": "唱片架质感", "why": "one name for the shelf"}
+{"id": "dfdbbc00", "form": "", "new": "这些曲目也会按专辑或歌曲标题显示在“作品”中。", "why": "同时也 doubles"}
+{"id": "dc056172", "form": "", "new": "资料库中已没有此作曲家的录音。", "why": "该, 已无 are stiff"}
+{"id": "d5d1d7aa", "form": "", "new": "资料库中已没有此作品的录音。", "why": "该, 已无 are stiff"}
+{"id": "7551138e", "form": "", "new": "此文件夹中已没有你资料库里的歌曲。", "why": "clumsy"}
+{"id": "484f2b48", "form": "", "new": "歌曲已从资料库中移除，但 SonoKeep 储存空间中仍有%@。", "why": "iOS says 储存空间"}
+{"id": "5706b9bc", "form": "", "new": "部分储存空间仍被占用", "why": "iOS says 储存空间"}
+{"id": "80703b83", "form": "", "new": "SonoKeep 将从此资料库移除这些歌曲，并删除没有其他歌曲使用的本地副本。你的 Mac 和其他文件夹中的文件保持不变。", "why": "smoother"}
+{"id": "766da62c", "form": "", "new": "取消喜爱", "why": "one word for favorite"}
+{"id": "6d7ef7e0", "form": "", "new": "新的色彩排序已就绪", "why": "“更新就绪” is not Chinese"}
+{"id": "d49f8929", "form": "", "new": "设备上有 %lld 首，共 %lld 首歌曲", "why": "slash form is not readable"}
+{"id": "d56a8cd3", "form": "", "new": "无法删除此存储的队列。请重试。", "why": "save is 存储"}
+{"id": "395a8e13", "form": "", "new": "探索与流媒体", "why": "串流 is a verb"}

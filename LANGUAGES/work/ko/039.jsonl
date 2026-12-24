@@ -1,0 +1,37 @@
+{"id": "5f0cd899", "form": "", "new": "선택 사항인 AccurateRip 검증과 오프라인 EAC/XLD 로그 검사는 ‘라이브러리 상태’에서 할 수 있습니다.", "why": "natural"}
+{"id": "afeca807", "form": "", "new": "외부 URL 스킴으로 변경 허용", "why": "natural"}
+{"id": "fbd9afad", "form": "", "new": "외부 자동화 링크가 트랙의 별점이나 재생 상태를 바꿀 수 있도록 허용합니다.", "why": "natural"}
+{"id": "2eaac101", "form": "", "new": "메모리 데이터베이스", "why": "natural"}
+{"id": "31d39c73", "form": "", "new": "1주마다(168시간)", "why": "parallel to the others"}
+{"id": "dc91ddef", "form": "", "new": "%@에 만든 백업을 여시겠습니까?", "why": "natural, date follows"}
+{"id": "3e90f1f3", "form": "", "new": "백업은 별도의 라이브러리로 열립니다. 현재 라이브러리는 그대로 유지되며 ‘라이브러리 관리’에서 언제든지 돌아올 수 있습니다. 음악 파일은 변경되지 않습니다.", "why": "natural"}
+{"id": "e0bf0ea2", "form": "", "new": "트랙 메타데이터, 값이 여러 개인 태그, ReplayGain 값, 별점, 재생 횟수, 로컬 앨범 노트를 내보냅니다.", "why": "plain words"}
+{"id": "49a436c7", "form": "", "new": "휴대용 설정 및 공유용 스킨", "why": "one name"}
+{"id": "ce5bbc09", "form": "", "new": "공유용 스킨(.sktheme)", "why": "one name"}
+{"id": "a61e3b66", "form": "", "new": "작업 환경 설정(.sksetup)", "why": "workstation is literal"}
+{"id": "fcf9334c", "form": "", "new": "테마, 레이아웃, 스마트 플레이리스트, 가상 태그, 단축키를 파일 하나로 백업하거나 옮깁니다. 자격 증명은 포함되지 않습니다.", "why": "natural"}
+{"id": "94370b99", "form": "", "new": "%@ 라이브러리를 열었습니다.", "why": "no doubled particle"}
+{"id": "4b37d471", "form": "", "new": "임시 메모리 데이터베이스 모드에서는 백업할 수 없습니다.", "why": "natural"}
+{"id": "61f7d58d", "form": "", "new": "%@에 실행한 무결성 검사에서 불일치가 발견되었습니다.", "why": "natural"}
+{"id": "5df68683", "form": "", "new": "불일치가 발견되었습니다.", "why": "natural"}
+{"id": "70638032", "form": "", "new": "라이브러리 저장 공간을 줄였습니다.", "why": "compacted, not zipped"}
+{"id": "dbd22e28", "form": "", "new": "%2$@에 %1$@ 내보냄.", "why": "no doubled particle"}
+{"id": "811562c8", "form": "", "new": "라이브러리와 재생 기능은 오프라인에서도 작동합니다.", "why": "natural"}
+{"id": "60c16afd", "form": "", "new": "사용자 분석 없음", "why": "same term as on iPhone"}
+{"id": "9a7c14f2", "form": "", "new": "기기 동기화, 메타데이터 조회, 감상 활동 공유는 원할 때만 합니다.", "why": "natural"}
+{"id": "1d21fc18", "form": "", "new": "파일은 기본적으로 원래 위치에 유지됩니다", "why": "same phrase as elsewhere"}
+{"id": "78d24a6c", "form": "", "new": "‘라이브러리 전용’은 편집 내용을 SonoKeep에만 보관합니다. 파일 쓰기를 켜면 SonoKeep이 태그를 변경하기 전에 스냅샷을 저장합니다.", "why": "setting name marked"}
+{"id": "4f1af4bf", "form": "", "new": "macOS를 위한 차분한 로컬 음악 라이브러리이자 비트 퍼펙트 플레이어.", "why": "natural tagline"}
+{"id": "b8172446", "form": "", "new": "내 음악은 언제나 내 것", "why": "warmer"}
+{"id": "ea70c16d", "form": "", "new": "Apache License 2.0에 따라 배포됩니다.", "why": "usual wording"}
+{"id": "2c0f223c", "form": "", "new": "GitHub에서 Star 누르기", "why": "what Korean users say"}
+{"id": "73743745", "form": "", "new": "SonoKeep Remote 서버 상태: %@", "why": "name of the feature"}
+{"id": "7a8873db", "form": "", "new": "SonoKeep을 열 때마다 SonoKeep Remote를 바로 사용할 수 있습니다.", "why": "natural"}
+{"id": "890e5aaa", "form": "", "new": "거실 웹 디스플레이 QR 코드", "why": "one name"}
+{"id": "b82de7cd", "form": "", "new": "Wi-Fi에 연결된 TV, iPad 또는 노트북에서 스캔하거나 브라우저로 열면 전체 화면 앨범 아트, 싱크 가사, 신호 경로, 실시간 LUFS를 볼 수 있습니다.", "why": "natural, word list"}
+{"id": "44e2efad", "form": "", "new": "원격 제어 토큰 복사됨", "why": "natural"}
+{"id": "f6fb56ad", "form": "", "new": "SonoKeep이 음악 파일을 다루고 macOS와 함께 작동하는 방식을 선택합니다.", "why": "natural"}
+{"id": "8b8ba59f", "form": "", "new": "사이드바 섹션, 오른쪽 패널 기본값, 표의 열, 저장된 레이아웃.", "why": "one name for saved layouts"}
+{"id": "806eb0a0", "form": "", "new": "트랙 이중 클릭 동작, 가운데 클릭 동작, 앨범을 고려한 크로스페이드.", "why": "natural"}
+{"id": "f6bb767d", "form": "", "new": "출력 하드웨어, 독점 모드, 트랜지션, ReplayGain.", "why": "transitions between tracks"}
+{"id": "0ee9ab16", "form": "", "new": "스크로블링, 메타데이터 조회 토큰, 리핑 검증, 자동화.", "why": "one word for lookup"}

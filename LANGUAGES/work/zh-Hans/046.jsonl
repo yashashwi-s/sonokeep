@@ -1,0 +1,26 @@
+{"id": "e77c91d4", "form": "", "new": "使用分栏浏览器（⇧⌘B）可同时按流派、专辑艺人和专辑筛选；也可在工具栏中切换到专辑网格，或用命令面板（⌘K）跳转到任意位置。", "why": "多栏分栏 doubles; smoother"}
+{"id": "857177c8", "form": "", "new": "按 Return 键或连按任一曲目即可播放。按空格键可播放或暂停，按 ⌘I 可打开包含标签、封面、歌词和详细信息的检查器。", "why": "unclear chain of nouns"}
+{"id": "f19f6a49", "form": "", "new": "你添加的每个文件夹都会成为一个来源，SonoKeep 会通过安全范围书签记住其访问权限。外置或网络驱动器断开连接时，其中的曲目仍可浏览，并以灰色显示为“离线”，直到驱动器恢复连接。", "why": "literal, hard to read"}
+{"id": "ab642158", "form": "", "new": "如果驱动器重新命名或移动后 macOS 撤销了文件夹访问权限，请右键点按边栏中的来源，或打开“设置”▸“来源”，然后点按“重新连接文件夹”。", "why": "smoother"}
+{"id": "a2127b1e", "form": "", "new": "收件箱工作流程", "why": "暂存流程 is literal"}
+{"id": "d81fd0a0", "form": "", "new": "智能播放列表按嵌套规则（满足全部 / 满足任一）实时更新，规则可使用标准标签、动态范围、采样率、ReplayGain 和虚拟标签。按 ⌥⌘N 即可创建。", "why": "jargon, literal"}
+{"id": "5443393e", "form": "", "new": "在工具栏的搜索框（⌘F）中，可组合使用字段限定、引号、数值范围、正则表达式和排除条件。", "why": "smoother"}
+{"id": "080a4717", "form": "", "new": "默认情况下，SonoKeep 从不写入你的音频文件。标签编辑、评分、喜爱标记和封面预览仅存储在这台 Mac 上 SonoKeep 自己的资料库中。", "why": "save is 存储; mark not state"}
+{"id": "47338af0", "form": "", "new": "如需将标签更改写回 FLAC、MP3、MP4/M4A、Ogg、Opus、WavPack、APE、WAV、AIFF 或 DSF 文件，请在“设置”▸“通用”中打开“安全标签写入”。每次写入要么全部完成、要么不做改动，并会在改动文件前存储一份精简的回滚快照。", "why": "原子操作 is jargon in help"}
+{"id": "3bc91ea7", "form": "", "new": "由于 CUE 子曲目共用磁盘上的同一个音频文件，编辑子曲目的标签始终只存储在资料库中，绝不覆盖共用的音频文件。", "why": "save is 存储"}
+{"id": "2b4dcbef", "form": "", "new": "点按“输出”按钮可查看每个启用的处理环节。只有确认已启用独占模式、物理格式匹配，且均衡器与 ReplayGain 均已旁通时，“比特完美”才会亮起。", "why": "clumsy condition"}
+{"id": "f6bb5fa7", "form": "", "new": "点按播放控制栏中的“输出设备”按钮，选择 USB DAC，启用独占模式并打开自动切换采样率，macOS 就不会对音频流重采样。", "why": "switch has this name; smoother"}
+{"id": "3c720765", "form": "", "new": "CoreAudio HAL 直接输出与独占模式", "why": "直通 means passthrough"}
+{"id": "30ac2e67", "form": "", "new": "在支持 DSD/16 载波速率的立体声 24 位及以上独占 DAC 输出上，DSF 和 DFF 文件通过 DoP v1.1 原生播放；否则会自动改为高精度 PCM 转换。", "why": "平稳回退 is literal"}
+{"id": "ca051b98", "form": "", "new": "内页说明", "why": "one name for liner notes"}
+{"id": "9e481ef8", "form": "", "new": "画册", "why": "one name for booklet"}
+{"id": "bda5a022", "form": "", "new": "未找到本地画册。", "why": "one name for booklet"}
+{"id": "9235af6b", "form": "", "new": "收藏卡", "why": "one name for the card"}
+{"id": "8df0c239", "form": "", "new": "盲测期间隐藏", "why": "same words as elsewhere"}
+{"id": "07471b60", "form": "", "new": "此功能不支持比特完美或 DSD 输出。请在“音频”设置中将其关闭后重试。", "why": "one name for bit-perfect"}
+{"id": "706a7492", "form": "", "new": "存储的循环", "why": "已存 is clipped"}
+{"id": "a079f575", "form": "", "new": "合上对开封套", "why": "one name for gatefold", "app": "Mac"}
+{"id": "a079f575", "form": "", "new": "合上对开封套", "why": "one name for gatefold", "app": "iPhone"}
+{"id": "529b1ea8", "form": "", "new": "打开对开封套", "why": "one name for gatefold", "app": "Mac"}
+{"id": "529b1ea8", "form": "", "new": "打开对开封套", "why": "one name for gatefold", "app": "iPhone"}
+{"id": "8c9b535a", "form": "", "new": "录音关联图", "why": "same name as on the Mac", "app": "iPhone"}

@@ -1,0 +1,29 @@
+{"id": "250305c6", "form": "", "new": "初始设置与演示资料库", "why": "not the Settings window"}
+{"id": "0f373662", "form": "", "new": "重新打开设置助理，或载入离线示例资料库。", "why": "same name as the button"}
+{"id": "964a1504", "form": "", "new": "正在载入…", "why": "same word as elsewhere"}
+{"id": "5e25607e", "form": "", "new": "正在准备“聚焦”索引…", "why": "quotes mark the feature name"}
+{"id": "37ef7bad", "form": "", "new": "已取消重建“聚焦”索引", "why": "quotes mark the feature name"}
+{"id": "d984dfed", "form": "", "new": "“聚焦”索引已更新", "why": "says what was updated"}
+{"id": "b8beaeb2", "form": "", "new": "“聚焦”索引出错", "why": "says what failed"}
+{"id": "69031e82", "form": "", "new": "打开自定义工作室…", "why": "still English"}
+{"id": "0d21632b", "form": "", "new": "已为 %2$lld 首曲目中的 %1$lld 首建立索引。", "why": "slash form is not readable"}
+{"id": "c706b6b1", "form": "", "new": "正在建立索引：第 %lld 首，共 %lld 首…", "why": "slash form is not readable"}
+{"id": "0b603769", "form": "", "new": "要按规则整理文件吗？", "why": "模式 reads as mode here"}
+{"id": "77965bff", "form": "", "new": "启用按规则整理", "why": "模式 reads as mode here"}
+{"id": "9e9159a9", "form": "", "new": "启用“安全标签写入”时，扫描可能会按你的规则将此文件夹中的音频文件移入子文件夹（例如：%@）。你可以随时切换回来。", "why": "option name; pattern"}
+{"id": "6b1f8cc5", "form": "", "new": "扫描时可能会将文件移到符合你所设规则的文件夹中。", "why": "模式 reads as mode here"}
+{"id": "573381e4", "form": "", "new": "按规则整理", "why": "模式 reads as mode here"}
+{"id": "a7b3c0e3", "form": "", "new": "文件夹规则", "why": "模式 reads as mode here"}
+{"id": "a8c53f6d", "form": "", "new": "请先输入文件夹规则，才能整理文件。", "why": "模式 reads as mode here"}
+{"id": "a02e0124", "form": "", "new": "用作收件箱", "why": "文件夹 twice removed"}
+{"id": "34333327", "form": "", "new": "文件匹配规则", "why": "模式 reads as mode here"}
+{"id": "7103bbf4", "form": "", "new": "排除规则", "why": "模式 reads as mode here"}
+{"id": "0949d33d", "form": "", "new": "暂停时淡出", "why": "says when it fades"}
+{"id": "5b851634", "form": "", "new": "ReplayGain 前级增益", "why": "one name for preamp"}
+{"id": "822bf92c", "form": "", "new": "无法存储来源", "why": "normal error wording"}
+{"id": "12044a9d", "form": "", "new": "无法选择 FFmpeg", "why": "normal error wording"}
+{"id": "2fc40e43", "form": "", "new": "跳到下一首", "why": "usual word"}
+{"id": "fe3baa9f", "form": "", "new": "API 共享密钥", "why": "private key is something else"}
+{"id": "59a98813", "form": "", "new": "Last.fm 凭据有未存储的更改", "why": "one word for credentials"}
+{"id": "6377f8df", "form": "", "new": "兑换令牌", "why": "same as its button"}
+{"id": "7e20d06c", "form": "", "new": "可选。全部 12 种内置格式（FLAC、ALAC、MP3、AAC、WAV、AIFF、DSF、DFF、Ogg Vorbis、Opus、WavPack、APE）均由 App 自行解码，无需 FFmpeg。仅当你需要 WMA 等旧格式或外部格式转换时，才需要选取自行安装的 ffmpeg 二进制文件（如 /opt/homebrew/bin/ffmpeg）。", "why": "smoother"}

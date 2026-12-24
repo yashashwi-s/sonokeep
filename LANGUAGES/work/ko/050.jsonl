@@ -1,0 +1,47 @@
+{"id": "f5de4df3", "form": "", "new": "내장됨", "why": "word list"}
+{"id": "7f50d98d", "form": "", "new": "%@ 파일을 복원할 수 없음: %@", "why": "no doubled particle"}
+{"id": "4ac8d636", "form": "", "new": "트랙 %lld개에서 중복 항목 찾는 중…", "why": "noun before number"}
+{"id": "4e67d9d1", "form": "", "new": "중복 그룹을 찾지 못했습니다.", "why": "natural"}
+{"id": "eeaab5ba", "form": "", "new": "라이브러리를 스캔하면 중복 항목을 찾을 수 있습니다.", "why": "natural"}
+{"id": "46803c85", "form": "", "new": "완전 일치(해시)", "why": "natural"}
+{"id": "d7af230a", "form": "", "new": "%@ · 보관하지 않을 사본 %lld개(%@)", "why": "clearer"}
+{"id": "748e644e", "form": "", "new": "키: ↑↓ 그룹 · ←→ 사본 · K 보관 · ⌘⌫ 그룹을 휴지통으로 이동", "why": "one word for copy"}
+{"id": "1bf91379", "form": "", "new": "보관하지 않을 중복 사본을 macOS 휴지통으로 이동", "why": "natural"}
+{"id": "a824aa6e", "form": "", "new": "음반 %@장", "why": "counter"}
+{"id": "3eaf0967", "form": "", "new": "사본 %lld개", "why": "one word for copy"}
+{"id": "3be9f697", "form": "", "new": "나머지를 휴지통으로 ⌘⌫", "why": "particle"}
+{"id": "bde55679", "form": "", "new": "이 그룹에서 보관하지 않을 사본을 휴지통으로 이동", "why": "natural"}
+{"id": "a103edb2", "form": "", "new": "%lld번째 사본 재생", "why": "one word for copy"}
+{"id": "cb5e3c45", "form": "", "new": "%lld번째 사본의 스펙트로그램 검사", "why": "one word for copy"}
+{"id": "43de6b1f", "form": "", "new": "파일은 macOS 휴지통으로 이동하며 영구적으로 삭제되지 않습니다. SonoKeep을 종료하기 전까지 실행 취소(⌘Z)할 수 있습니다.", "why": "session explained"}
+{"id": "fc0b547d", "form": "", "new": "재생 통계를 보관할 사본에 병합", "why": "one word for copy"}
+{"id": "d2008a3e", "form": "", "new": "%3$@에서 보관할 사본: %1$@(%2$@).", "why": "no doubled particle"}
+{"id": "0a966993", "form": "", "new": "트랙 %lld개에서 중복 그룹을 찾지 못했습니다.", "why": "natural"}
+{"id": "75a72fb4", "form": "", "new": "라이브러리 전용 모드가 켜져 있습니다. 파일을 휴지통으로 이동하려면 설정에서 모드를 변경하세요.", "why": "object was missing"}
+{"id": "13898062", "form": "", "new": " 다른 트랙도 들어 있는 파일이라 %@ 항목은 그대로 두었습니다.", "why": "no doubled particle"}
+{"id": "7c63c8fb", "form": "", "new": "Finder의 휴지통에서 ‘되돌려 놓기’로 복원하세요.", "why": "natural"}
+{"id": "451bbae8", "form": "", "new": "%@ 항목을 휴지통으로 이동했습니다. %@%@", "why": "no doubled particle"}
+{"id": "afc59541", "form": "", "new": "%lld개를 휴지통으로 이동했지만 %lld개는 이동하지 못했습니다. 실행 취소(⌘Z)하면 이동한 파일이 복원됩니다.", "why": "natural"}
+{"id": "e590e9aa", "form": "", "new": "파일을 휴지통으로 이동하려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요", "why": "one verb"}
+{"id": "fdeec996", "form": "", "new": "슬래시(/)", "why": "no space before bracket"}
+{"id": "bc55c080", "form": "", "new": "세미콜론(;)", "why": "no space before bracket"}
+{"id": "32a6fdb3", "form": "", "new": "쉼표(,)", "why": "no space before bracket"}
+{"id": "726a2daa", "form": "", "new": "세로줄(|)", "why": "sign was missing"}
+{"id": "02ecf570", "form": "", "new": "“%@” 장르를 병합 대상으로 사용", "why": "no doubled particle"}
+{"id": "6d3d2f33", "form": "", "new": "%@ 장르를 병합 대상으로 사용", "why": "no doubled particle"}
+{"id": "dffe68d4", "form": "", "new": "병합(%lld) 후 장르:", "why": "natural"}
+{"id": "17d141b8", "form": "", "new": "기준 장르", "why": "canonical, plain"}
+{"id": "8818a1ce", "form": "", "new": "기준 장르 선택", "why": "canonical, plain"}
+{"id": "120f3a90", "form": "", "new": "변경분 가져오기 및 다시 가져오기", "why": "plain words"}
+{"id": "2d2161c7", "form": "", "new": "%@의 로컬 재생 횟수를 Last.fm 값으로 대치하시겠습니까? 로컬 재생 횟수가 더 많아도 덮어씁니다.", "why": "natural"}
+{"id": "9fc725c8", "form": "", "new": "이전 경로 접두어:", "why": "clearer"}
+{"id": "4a09afc6", "form": "", "new": "새 경로 접두어:", "why": "clearer"}
+{"id": "2cb7eb21", "form": "", "new": "더 큰 값 유지", "why": "clearer"}
+{"id": "e82e9c7a", "form": "", "new": "일치하는 트랙 %lld개 중 처음 100개를 표시합니다.", "why": "counter"}
+{"id": "5c896fa4", "form": "", "new": "로컬 값에 더하기", "why": "adds the numbers"}
+{"id": "36844e9a", "form": "", "new": "현재 화면(%@)", "why": "view means screen here"}
+{"id": "b53dd9b7", "form": "", "new": "현재 화면(%lld)", "why": "view means screen here"}
+{"id": "9bdeabfb", "form": "", "new": "스트리밍 플레이리스트 매칭", "why": "natural"}
+{"id": "99abd2df", "form": "", "new": "스트리밍 플레이리스트 매칭(Spotify CSV/M3U8)", "why": "natural"}
+{"id": "081b8ee5", "form": "", "new": "Exportify/TuneMyMusic CSV, M3U8 또는 ‘아티스트 - 제목’ 형식의 목록을 로컬 라이브러리와 비교합니다.", "why": "no spaces around slash"}
+{"id": "f62f67a0", "form": "", "new": "노래 %2$lld곡 중 %1$lld곡이 라이브러리와 일치", "why": "natural"}

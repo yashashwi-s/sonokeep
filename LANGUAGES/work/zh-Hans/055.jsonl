@@ -1,0 +1,31 @@
+{"id": "c1252b7f", "form": "", "new": "存储的队列 · %lld %@", "why": "save is 存储"}
+{"id": "d70754ac", "form": "", "new": "%@ · 第 %lld 页，共 %lld 页", "why": "slash form is not readable"}
+{"id": "489b62ac", "form": "", "new": "第 %lld 张碟 · 第 %lld 页，共 %lld 页", "why": "slash form is not readable"}
+{"id": "03576de7", "form": "", "new": "%@（第 %lld–%lld 项，共 %lld 项）", "why": "slash form is not readable"}
+{"id": "3e5af300", "form": "", "new": "歌曲（第 %lld–%lld 首，共 %lld 首）", "why": "slash form is not readable"}
+{"id": "0951beba", "form": "", "new": "在 SonoKeep 中将歌曲标记为喜爱，即可在此快速访问。", "why": "same words as the button"}
+{"id": "e41e98e4", "form": "", "new": "没有最近添加的歌曲", "why": "the hint speaks of newly added music"}
+{"id": "14b44b6b", "form": "", "new": "没有匹配的本地歌曲。", "why": "same wording as elsewhere"}
+{"id": "68176540", "form": "", "new": "跳转到字母", "why": "two forms side by side"}
+{"id": "436f38b3", "form": "", "new": "此质感为 Studio Pass 预览。标准版提供完整分辨率，且无水印。", "why": "clumsy"}
+{"id": "ab49b668", "form": "", "new": "请检查可用储存空间后重试。", "why": "iOS says 储存空间"}
+{"id": "59e6935a", "form": "", "new": "标题（可选）", "why": "same form as other fields"}
+{"id": "fef223de", "form": "", "new": "清除所选", "why": "取消全选 is deselect all"}
+{"id": "6ac4f9f2", "form": "", "new": "已选 %lld / %lld 张专辑", "why": "says what is counted"}
+{"id": "16b2f2b3", "form": "", "new": "1/3 倍频程差异（B − A）", "why": "full-width brackets after Chinese"}
+{"id": "3d9ec0f2", "form": "", "new": "振幅直方图（−24…0 dBFS）", "why": "full-width brackets after Chinese"}
+{"id": "9d2fce2c", "form": "", "new": "纸张与仪表面板质感", "why": "仪器 is a lab device"}
+{"id": "c5d1c71b", "form": "", "new": "响度匹配试听", "why": "one term with the line below"}
+{"id": "d5033a3b", "form": "", "new": "响度匹配试听（衰减 %@）", "why": "one term with the button"}
+{"id": "3ccbf2a4", "form": "", "new": "正在分析指纹并对齐包络…", "why": "声纹 is a voice print"}
+{"id": "8b9e5862", "form": "", "new": "版面纸张质感", "why": "one name with the title"}
+{"id": "42c05850", "form": "", "new": "版面质感", "why": "one name with the section"}
+{"id": "a39bac88", "form": "", "new": "频谱倾斜：每倍频程 %@ dB", "why": "missing colon"}
+{"id": "2cc80a72", "form": "", "new": "完整聆听", "why": "one name; same as on iPhone", "app": "Mac"}
+{"id": "2cc80a72", "form": "", "new": "完整聆听", "why": "one name; same as on the Mac", "app": "iPhone"}
+{"id": "8c1e30a7", "form": "", "new": "从任意专辑详情页开始一次“专辑聆听”，按曲序完整听完、中途不跳过，即可在此留下一条典藏记录。", "why": "word order"}
+{"id": "de67993b", "form": "", "new": "SONOKEEP · 完整聆听 · 在设备上计算", "why": "two words for one thing"}
+{"id": "0e2fa0ea", "form": "", "new": "在 Mac、iPhone 或 iPad 上播放音乐，播放记录会统计在这里。你的收听历史只保留在你的设备上。", "why": "smoother; one name for history"}
+{"id": "bc1ee54f", "form": "", "new": "完整播放次数", "why": "a number needs a noun"}
+{"id": "8836666b", "form": "", "new": "此时间段内没有完整播放记录。请尝试其他日期范围。", "why": "该 is stiff"}
+{"id": "5c57a1c3", "form": "", "new": "艺人数", "why": "不同艺人 is literal"}

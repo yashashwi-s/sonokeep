@@ -1,0 +1,39 @@
+{"id": "6da8c5d5", "form": "", "new": "通过独立的私密播放试听 A、B、隐藏的 X 和与之相反的 Y。输出采样率和实时数据保持锁定，答案在测试结束前不会揭晓。", "why": "heavy; Y is the opposite of X"}
+{"id": "59b72849", "form": "", "new": "DSD 曲目会在 iPhone 和 iPad 上解码为高解析度 PCM，用于响度匹配的盲听。", "why": "“干净地解码” is literal"}
+{"id": "8565205e", "form": "", "new": "B 采用实测的母带指纹微调：%@ dB", "why": "clumsy"}
+{"id": "725ee452", "form": "", "new": "开始盲测", "why": "会话 is jargon"}
+{"id": "ab9ba441", "form": "", "new": "提前结束并揭晓（已答 %lld 轮）", "why": "a round is 轮 here"}
+{"id": "e0d5500a", "form": "", "new": "分享报告", "why": "share is 分享 elsewhere"}
+{"id": "adfdd315", "form": "", "new": "新建盲测", "why": "双盲 is not said"}
+{"id": "0170fce2", "form": "", "new": "%@ · 专辑聆听", "why": "one name for Album Session"}
+{"id": "0c7490a1", "form": "", "new": "实时响度数据", "why": "遥测 is space technology"}
+{"id": "3b036e63", "form": "", "new": "磁带卡座，%@", "why": "same name as on the Mac"}
+{"id": "385ed6d1", "form": "", "new": "馈送 R→L", "why": "交叉 alone means crossover"}
+{"id": "4e02732c", "form": "", "new": "调性刻度盘，尚未检测到调性", "why": "one name for Harmonic Dial"}
+{"id": "7174795e", "form": "plural.one", "new": "当前调性 %@，%@，置信度 %@；%lld 首兼容曲目", "why": "same word as on the Mac"}
+{"id": "7174795e", "form": "plural.other", "new": "当前调性 %@，%@，置信度 %@；%lld 首兼容曲目", "why": "same word as on the Mac"}
+{"id": "ebb61927", "form": "", "new": "调性未测量", "why": "same words as on the Mac"}
+{"id": "e690a990", "form": "", "new": "刻度盘样式", "why": "轮盘表盘 says dial twice"}
+{"id": "78a2ef18", "form": "", "new": "适合接着播放", "why": "推荐 is not said"}
+{"id": "19878c5c", "form": "", "new": "分析曲目，或在刻度盘上选择一个扇区，即可查看资料库中调性相配的歌曲。", "why": "one name for the dial"}
+{"id": "a203608c", "form": "", "new": "插播“%@”", "why": "Apple's word for Play Next"}
+{"id": "cd34e5c8", "form": "", "new": "待播清单", "why": "Apple's name for Up Next"}
+{"id": "481a3dca", "form": "", "new": "即将播放：%@", "why": "names the next song, not the list"}
+{"id": "b947c8d1", "form": "", "new": "开始播放后，会显示封面、实时歌词和实时音频数据。", "why": "遥测 is space technology"}
+{"id": "7dc57a0a", "form": "", "new": "实时音频数据", "why": "遥测 is space technology"}
+{"id": "e7025d2f", "form": "", "new": "仪表空闲", "why": "one name for the meters"}
+{"id": "a587528e", "form": "", "new": "精加工唱盘", "why": "same name as on the Mac"}
+{"id": "73304a1d", "form": "", "new": "母带均衡器手势", "why": "母带级 is an advertising word"}
+{"id": "bc2a1c66", "form": "", "new": "旁通对比 · 平直输出", "why": "bypass is 旁通"}
+{"id": "3479a083", "form": "", "new": "正在编辑 EQ 曲线，无实时频谱", "why": "clumsy order"}
+{"id": "063421a5", "form": "", "new": "添加滤波器以开始。", "why": "wrong: an EQ filter, not a search filter"}
+{"id": "911fe8f6", "form": "", "new": "无法恢复上次的聆听进度。", "why": "会话 is jargon"}
+{"id": "74a00454", "form": "", "new": "按和声流排列", "why": "one name for Arrange by Flow"}
+{"id": "b4b7a56c", "form": "", "new": "按和声流排列（%@）", "why": "one name for Arrange by Flow"}
+{"id": "a72045c5", "form": "", "new": "无法载入存储的队列。请重试。", "why": "save is 存储"}
+{"id": "39393f9e", "form": "", "new": "附属 .lrc 文件", "why": "same word as on the Mac"}
+{"id": "3bc068d1", "form": "", "new": "正在分析响度（第 %lld 首，共 %lld 首）", "why": "slash form is not readable"}
+{"id": "88f32abf", "form": "", "new": "Scrobble 需要资料库可用。", "why": "资料库数据库 stumbles"}
+{"id": "7788819e", "form": "", "new": "请输入 ListenBrainz 服务器的 HTTPS 地址，不要包含凭据、查询参数或锚点。", "why": "same words as for the other server"}
+{"id": "78100f10", "form": "", "new": "请输入 Last.fm 的 API 密钥、API 共享密钥和会话密钥。", "why": "密文 means encrypted text"}
+{"id": "914247c4", "form": "", "new": "标记", "why": "two words for one, no line"}

@@ -1,0 +1,52 @@
+{"id": "e3cbd959", "form": "", "new": "들은 앨범 수", "why": "clearer"}
+{"id": "f892dda3", "form": "", "new": "%@년 대비 재생", "why": "a year is shown"}
+{"id": "8762dc24", "form": "", "new": "새 앨범", "why": "same as Mac"}
+{"id": "9fc464ad", "form": "", "new": "%@년에는 재생 기록이 없습니다. 다른 연도를 선택해 보세요.", "why": "a year is shown, natural"}
+{"id": "6a570cfc", "form": "", "new": "월별 감상", "why": "not only time"}
+{"id": "0f860594", "form": "", "new": "가장 많이 들은 시간", "why": "same name as Mac"}
+{"id": "0d7ddc0d", "form": "", "new": "최장 연속 기록", "why": "word list"}
+{"id": "5404e4b3", "form": "", "new": "숨은 명곡", "why": "same name as Mac"}
+{"id": "e57dfab0", "form": "", "new": "잘 듣지 않는 앨범에서 자주 들은 트랙이 아직 없습니다.", "why": "natural"}
+{"id": "d433249d", "form": "", "new": "%@년을 돌아보는 중…", "why": "a year is shown"}
+{"id": "c5f8a06b", "form": "", "new": "이전 재생 기록 없음", "why": "natural"}
+{"id": "a8ab812b", "form": "", "new": "재생 횟수 · 최다 %@", "why": "natural"}
+{"id": "cb54c798", "form": "", "new": "이 라이브러리의 노래와 일치하는 재생 기록(%@)을 바탕으로 합니다.", "why": "no broken particle"}
+{"id": "9c786779", "form": "", "new": "많이 들은 트랙", "why": "own listening, not popularity"}
+{"id": "748b3a60", "form": "", "new": "이 기기에서 만들었습니다. 트랙 제목을 가려도 아티스트 이름과 앨범 커버는 표시됩니다.", "why": "word list, natural"}
+{"id": "fe2544d5", "form": "", "new": "카드를 만들 수 없습니다. 다른 크기나 테마로 시도해 보세요.", "why": "natural"}
+{"id": "df53d83f", "form": "", "new": "연말 결산 공유", "why": "one name"}
+{"id": "638a6e02", "form": "", "new": "앨범 %2$lld개 중 %1$lld개 측정됨", "why": "natural"}
+{"id": "99043215", "form": "", "new": "아직 측정하지 않음: %@", "why": "natural"}
+{"id": "0364c4d0", "form": "", "new": "이 기기에서 측정합니다. 저전력 모드이거나 기기가 뜨거워지면 일시 정지합니다.", "why": "same voice"}
+{"id": "ef226875", "form": "", "new": "미측정 항목 측정(%lld)", "why": "no space before bracket"}
+{"id": "5cfbc981", "form": "", "new": "연도별 다이내믹 레인지(DR14)", "why": "no space before bracket"}
+{"id": "f7d7e0d3", "form": "", "new": "아직 측정된 앨범 없음", "why": "title form"}
+{"id": "2db9950d", "form": "", "new": "위의 ‘미측정 항목 측정’을 탭하면 이 기기에서 DR14 값을 계산하고 라이브러리의 다이내믹 레인지를 발매 연도별 차트로 보여 줍니다.", "why": "name of the button was wrong"}
+{"id": "7063aeef", "form": "", "new": "차트를 그리려면 앨범 연도가 필요합니다. 측정된 앨범의 태그에 연도가 없습니다.", "why": "natural"}
+{"id": "405e67a1", "form": "", "new": "측정할 수 있는 로컬 PCM 트랙이 더 이상 없습니다(오프라인, 손상, DSD 트랙은 건너뜁니다).", "why": "natural"}
+{"id": "b9054695", "form": "", "new": "저전력 모드라서 일시 정지했습니다. 나머지 앨범을 측정하려면 저전력 모드를 끄세요.", "why": "albums are not missing"}
+{"id": "59091461", "form": "", "new": "기기가 뜨거워져 일시 정지했습니다. 온도가 내려간 후 다시 시도하세요.", "why": "natural"}
+{"id": "becbf949", "form": "", "new": "저전력 모드라서 자동으로 일시 정지했습니다.", "why": "sentence"}
+{"id": "9a68e2fa", "form": "", "new": "기기가 뜨거워져 자동으로 일시 정지했습니다.", "why": "plain words"}
+{"id": "2e8a990b", "form": "", "new": "연결됨 · %@(API %@)", "why": "no space before bracket"}
+{"id": "fb12f4a9", "form": "", "new": "이 서버에 연결할 수 없습니다. 주소와 네트워크, 서버가 켜져 있는지 확인하세요.", "why": "natural"}
+{"id": "e543ad86", "form": "", "new": "서버에서 사용자 이름 또는 암호를 받아들이지 않았습니다. ‘편집’에서 확인하세요.", "why": "button marked"}
+{"id": "c62a66d0", "form": "", "new": "서버에서 검색할 수 없습니다.", "why": "natural"}
+{"id": "2ec0c4a7", "form": "", "new": "서버에서 이 노래를 받지 못했습니다.", "why": "natural"}
+{"id": "965f2751", "form": "", "new": "자주 들은 순", "why": "sort order of albums"}
+{"id": "bc32b4a8", "form": "", "new": "최신순", "why": "sort order of albums"}
+{"id": "2acaee9a", "form": "", "new": "최근 들은 순", "why": "sort order of albums"}
+{"id": "ae25193c", "form": "", "new": "별표 표시", "why": "natural"}
+{"id": "abcc3cc7", "form": "", "new": "서버 암호와 이 서버에서 다운로드한 음악이 이 기기에서 제거됩니다. 서버에는 아무 변화가 없습니다.", "why": "password of the server"}
+{"id": "ceb0b93c", "form": "", "new": "선택한 서버에서 저장한 오프라인 사본이 이 기기에서 제거됩니다. 저장된 다른 서버와 서버에 있는 파일은 그대로 유지됩니다.", "why": "natural"}
+{"id": "9825be7f", "form": "", "new": "저장된 서버를 선택하세요. 카탈로그를 탐색하려면 연결하세요.", "why": "natural"}
+{"id": "a92d0936", "form": "", "new": "연결하여 카탈로그 불러오기", "why": "natural"}
+{"id": "4b16c14d", "form": "", "new": "앨범 정렬", "why": "natural"}
+{"id": "19a63691", "form": "", "new": "이 서버에서 이 아티스트를 검색합니다", "why": "hint as sentence"}
+{"id": "e1a8e238", "form": "", "new": "로그인 정보나 추가 매개변수 없이 서버 주소만 입력하세요.", "why": "plain words"}
+{"id": "8194a5e2", "form": "", "new": "암호화되지 않은 HTTP는 신뢰할 수 있는 로컬 네트워크에서만 사용하는 것이 좋습니다. 가능하면 HTTPS를 사용하세요.", "why": "natural"}
+{"id": "af4c8ca8", "form": "", "new": "로컬 네트워크 밖에서 HTTP를 사용하면 요청이 암호화되지 않은 채 인터넷으로 전송되며 iOS에서 차단할 수 있습니다. HTTPS로 바꾸세요.", "why": "plain words"}
+{"id": "ac4814e3", "form": "", "new": "저장된 암호를 그대로 쓰려면 비워 두세요.", "why": "natural"}
+{"id": "d557322e", "form": "", "new": "Navidrome, Jellyfin, Gonic 및 다른 Subsonic 서버에서 작동합니다. ‘저장’을 탭하면 암호가 키체인에 저장됩니다.", "why": "button marked"}
+{"id": "4e6f47eb", "form": "", "new": "재생하며 저장하는 음악의 최대 공간", "why": "clearer"}
+{"id": "8f96ef68", "form": "", "new": "노래 %2$lld곡 중 %1$lld번째 다운로드 중", "why": "noun was missing"}

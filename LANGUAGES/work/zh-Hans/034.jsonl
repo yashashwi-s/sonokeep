@@ -1,0 +1,36 @@
+{"id": "bd76e356", "form": "", "new": "关闭“正在播放”（Esc）", "why": "name of a view needs quotes"}
+{"id": "310f185a", "form": "", "new": "打开“正在播放”", "why": "name of a view needs quotes"}
+{"id": "aeffd064", "form": "", "new": "关闭 %@ 的“正在播放”界面", "why": "name of a view needs quotes"}
+{"id": "435f09c5", "form": "", "new": "打开 %@ 的“正在播放”界面", "why": "name of a view needs quotes"}
+{"id": "4c222239", "form": "", "new": "取消“播完当前曲目后停止”", "why": "could be read as stop after cancelling"}
+{"id": "20240003", "form": "", "new": "取消“播完当前专辑后停止”", "why": "could be read as stop after cancelling"}
+{"id": "51a6b1ea", "form": "", "new": "停止播放（右键点按可选择播完曲目后停止、播完专辑后停止或淡出）", "why": "options were cut short"}
+{"id": "2f37105c", "form": "", "new": "播完专辑停止", "why": "pairs with 播完停止"}
+{"id": "3a69467e", "form": "", "new": "播完曲目停止", "why": "pairs with the album chip"}
+{"id": "61b88d75", "form": "", "new": "播放速度 %@。点按可调整或重置。", "why": "reset is 重置"}
+{"id": "6e5c8e24", "form": "", "new": "待播清单（%lld）", "why": "Apple's name for Up Next"}
+{"id": "34ad3b83", "form": "", "new": "待播清单", "why": "the two words mean the same"}
+{"id": "9f45faaf", "form": "plural.one", "new": "这将从待播清单中移除 %lld 首曲目。", "why": "“all 1” is wrong"}
+{"id": "9f45faaf", "form": "plural.other", "new": "这将从待播清单中移除全部 %lld 首曲目。", "why": "queue named twice"}
+{"id": "1d44c28e", "form": "", "new": "App 内音量", "why": "app is App"}
+{"id": "877a1a89", "form": "", "new": "随机播放：曲目", "why": "track is 曲目"}
+{"id": "191cdd8a", "form": "", "new": "按曲目随机播放", "why": "pairs with albums"}
+{"id": "0e97b798", "form": "", "new": "循环播放：当前曲目", "why": "track is 曲目"}
+{"id": "09812fe9", "form": "", "new": "循环播放全部", "why": "natural menu wording"}
+{"id": "80b1d6a2", "form": "", "new": "曲目播完时", "why": "natural"}
+{"id": "ea9e187e", "form": "", "new": "专辑播完时", "why": "natural"}
+{"id": "6718d1ad", "form": "", "new": "+ 队列中另有 %lld 首", "why": "smoother"}
+{"id": "1603f464", "form": "", "new": "查看此均衡器配置文件为何生效", "why": "full name of the thing"}
+{"id": "825a0163", "form": "", "new": "插入已安装的 macOS AUv2 或 AUv3 立体声效果器，按从上到下的顺序处理。AUv3 插件会尽可能在独立进程中运行；出错的插件会自动旁通，不影响播放。", "why": "clumsy, unclear"}
+{"id": "da873cef", "form": "", "new": "尚未配置流派路由规则。在下方添加流派后，均衡器即可随曲目自动切换。", "why": "smoother"}
+{"id": "cfa9e983", "form": "", "new": "为输出设备指定的配置文件优先于流派规则，除非设为“交由流派决定”。", "why": "two names for one option"}
+{"id": "722a24a2", "form": "", "new": "连接音频输出设备后，即可为其指定均衡器配置文件。", "why": "full name of the thing"}
+{"id": "320b59ca", "form": "", "new": "对于有多个流派的曲目，按显示顺序第一条匹配且已启用的规则生效。拖移各行可调整优先级。", "why": "track, clearer"}
+{"id": "17eccb68", "form": "", "new": "没有匹配的设备或流派规则时使用。自动路由绝不会覆盖此预设，AutoEQ 耳机校正始终独立运作。", "why": "smoother, one word for routing"}
+{"id": "545e6025", "form": "", "new": "启用手动备用均衡器", "why": "full name of the thing"}
+{"id": "2ecfabcf", "form": "", "new": "启用均衡器的手动备用预设", "why": "word order"}
+{"id": "9a174974", "form": "", "new": "移除已断开设备的规则", "why": "已存规则 is clumsy"}
+{"id": "36666fd7", "form": "", "new": "尚未添加 Audio Unit", "why": "natural"}
+{"id": "ff278754", "form": "", "new": "选择一个 macOS 立体声 Audio Unit 效果器（AUv2 或 AUv3）添加到效果链。", "why": "same word as above"}
+{"id": "1dce5562", "form": "", "new": "按处理顺序插入 macOS 上已安装的 AUv2 或 AUv3 立体声效果器。添加之前，效果链不会启用。", "why": "same word, smoother"}
+{"id": "d17261ee", "form": "", "new": "没有匹配的 Audio Unit", "why": "same wording as elsewhere"}

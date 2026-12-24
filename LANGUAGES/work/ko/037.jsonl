@@ -1,0 +1,45 @@
+{"id": "d42a4f0e", "form": "", "new": "이 스테이션에는 시작 트랙이 필요하지 않습니다.", "why": "word list"}
+{"id": "f62f92ca", "form": "", "new": "클릭하면 엔진 세부 정보와 라이브러리 분석 옵션을 볼 수 있습니다", "why": "natural"}
+{"id": "f10a26fe", "form": "", "new": "트랙 %2$@개 중 %1$lld개 분석 중…", "why": "counter"}
+{"id": "6550aed5", "form": "", "new": "시작 트랙으로 끊김 없이 이어지는 스테이션을 만듭니다.", "why": "word list"}
+{"id": "e1ffe5bb", "form": "", "new": "시작 아티스트와 비슷한 아티스트의 트랙을 섞습니다.", "why": "word list, natural"}
+{"id": "8337d8bb", "form": "", "new": "12개월 넘게 재생하지 않은 트랙 중 별점 4개 이상이거나 10회 이상 재생한 트랙.", "why": "and/or was unclear"}
+{"id": "8fed064c", "form": "", "new": "라이브러리에서 아직 듣지 않은 트랙. 시작 트랙이 필요 없습니다.", "why": "word list"}
+{"id": "c611100b", "form": "", "new": "아무 트랙이나 선택하면 스테이션이 시작됩니다.", "why": "natural"}
+{"id": "185dc178", "form": "", "new": "아무 트랙이나 선택하면 스테이션이 시작됩니다. ‘재생한 적 없음’과 ‘잊고 있던 즐겨찾기’는 시작 트랙 없이도 작동합니다.", "why": "natural"}
+{"id": "ca0c6b8d", "form": "", "new": "이 트랙을 건너뛰고 %@에서 덜 나오게 하기(Cmd+Delete)", "why": "plain words"}
+{"id": "121c71ea", "form": "", "new": "이 곡 말고: 건너뛰고 %@ 덜 재생하기", "why": "plain words"}
+{"id": "e2e0cab5", "form": "", "new": "%@ 트랙을 건너뛰었습니다. 앞으로 덜 재생합니다", "why": "plain words"}
+{"id": "161958b2", "form": "", "new": "숨은 명곡 재생(잘 알려지지 않은 앨범 수록곡)", "why": "natural"}
+{"id": "c20d9163", "form": "", "new": "일치하는 트랙 %lld개 재생", "why": "natural"}
+{"id": "8947034d", "form": "", "new": "따뜻함/어쿠스틱", "why": "parallel nouns"}
+{"id": "82ed6f51", "form": "", "new": "밝음/일렉트로닉", "why": "parallel nouns"}
+{"id": "848925c4", "form": "", "new": "드래그하거나 아래의 ‘에너지’ 및 ‘톤’ 슬라이더를 사용하세요", "why": "control names marked"}
+{"id": "647a4b0b", "form": "", "new": "분위기: 에너지", "why": "clearer"}
+{"id": "e7a9b0d8", "form": "", "new": "분위기: 따뜻함에서 밝음까지", "why": "clearer"}
+{"id": "25f8407c", "form": "", "new": "소닉 저니(A와 B를 잇는 음악)", "why": "natural, one name"}
+{"id": "cee70780", "form": "", "new": "저니 재생(%@)", "why": "one name"}
+{"id": "aa28c44f", "form": "", "new": "소닉 저니 시작 트랙 선택", "why": "one name"}
+{"id": "950dc9d3", "form": "", "new": "소닉 저니 도착 트랙 선택", "why": "one name"}
+{"id": "308332d6", "form": "", "new": "이어 주는 곡 찾기", "why": "bridge is literal"}
+{"id": "b62734d6", "form": "", "new": "트랙을 재생하거나 선택하면 로컬 라이브러리에서 같은 앨범의 프레싱, 협업 아티스트, 음반사, 시대로 이어진 음악을 살펴볼 수 있습니다.", "why": "natural"}
+{"id": "5aecd6eb", "form": "", "new": "%@, 최신순", "why": "spacing"}
+{"id": "b8792aaa", "form": "", "new": "%@, 오래된순", "why": "spacing"}
+{"id": "aed800f0", "form": "", "new": "앨범을 몇 장 재생하면 SonoKeep이 잘 듣지 않은 숨은 명곡을 찾아 줍니다.", "why": "natural"}
+{"id": "6b61dd42", "form": "", "new": "숨은 명곡 %lld곡을 대기열에 추가함", "why": "natural"}
+{"id": "8a82e3ae", "form": "", "new": "OpenSubsonic 브리지(선택 사항)", "why": "opt-in, not a selection"}
+{"id": "1207d81a", "form": "", "new": "기본적으로 꺼져 있습니다. 켜면 네트워크의 Subsonic 앱에서 아래 이름과 암호로 이 라이브러리를 탐색하고 재생할 수 있습니다.", "why": "natural"}
+{"id": "d3271fdc", "form": "", "new": "재생 위치를 기억할 트랙 길이", "why": "label before a value"}
+{"id": "a6d26fb2", "form": "", "new": "긴 믹스, 라이브 세트, 클래식 작품을 이어 들을 수 있도록 재생 위치를 자동으로 저장합니다.", "why": "natural"}
+{"id": "b88bd96f", "form": "", "new": "기존 버전 유지", "why": "says what is kept"}
+{"id": "609e6bbc", "form": "", "new": "별점과 재생 횟수를 오디오 파일 태그에 쓰기", "why": "natural"}
+{"id": "0e5e33e9", "form": "", "new": "별점과 재생 횟수를 오디오 파일에 쓰기", "why": "one verb"}
+{"id": "12c5427d", "form": "", "new": "작업 공간 구성 수준", "why": "complexity is literal"}
+{"id": "6bcf35e8", "form": "", "new": "커서 옆 빠른 보기", "why": "one name, HUD is jargon"}
+{"id": "949210fe", "form": "", "new": "커서 옆 빠른 보기", "why": "one name, HUD is jargon"}
+{"id": "a965d68a", "form": "", "new": "다른 앱을 쓰는 중에도 포인터 근처에 작은 ‘지금 재생 중’ 카드를 띄웁니다(⌥⌘P).", "why": "natural"}
+{"id": "a653b49f", "form": "", "new": "macOS Spotlight에서 바로 트랙을 검색할 수 있습니다.", "why": "natural"}
+{"id": "8d5bca64", "form": "", "new": "지금 다시 색인 생성", "why": "complete phrase"}
+{"id": "2e7dc917", "form": "", "new": "저해상도 아트워크 기준", "why": "same as spoken label"}
+{"id": "9f7aad0c", "form": "", "new": "SonoKeep은 태그를 쓰기 전에 스냅샷을 저장합니다. 관리되는 폴더에서는 스캔할 때 파일이 이동될 수도 있습니다.", "why": "natural"}
+{"id": "9d8abde9", "form": "", "new": "트랙을 여기에 놓거나 선택하면 스테이션이 시작됩니다", "why": "natural hint"}

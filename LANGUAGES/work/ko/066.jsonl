@@ -1,0 +1,52 @@
+{"id": "7a906290", "form": "", "new": "Mac의 출력을 받지 못함", "why": "natural"}
+{"id": "5a6b9478", "form": "", "new": "로컬 Wi-Fi에서 %@ 기기를 찾을 수 없습니다.", "why": "no doubled particle"}
+{"id": "d4b4ed6e", "form": "", "new": "%@ 기기에 연결할 수 없습니다.", "why": "natural"}
+{"id": "412437be", "form": "", "new": "Mac에서 제어 명령을 받아들이지 않았습니다.", "why": "softer"}
+{"id": "af401218", "form": "", "new": "제어 명령을 실행하지 못했습니다.", "why": "natural"}
+{"id": "e5cc9e62", "form": "", "new": "Mac에서 재생을 넘겨받지 않았습니다.", "why": "plain words"}
+{"id": "94ad924b", "form": "", "new": "Mac에서 재생을 넘겨받을 수 없습니다.", "why": "plain words"}
+{"id": "bc01dab4", "form": "", "new": "Mac에서 이어 듣기", "why": "plain words"}
+{"id": "82c1947c", "form": "", "new": "%2$@에서 넘겨받음: %1$@.", "why": "no broken particle"}
+{"id": "371f1d32", "form": "", "new": "%@에서 재생 중인 트랙이 이 기기에 동기화되어 있지 않아, 재생할 수 있는 트랙 %lld개를 불러왔습니다.", "why": "natural"}
+{"id": "ee0fd6b1", "form": "", "new": "Mac에서 재생을 넘겨받을 수 없습니다.", "why": "plain words"}
+{"id": "047545a8", "form": "", "new": "Mac으로 보냄: %@.", "why": "no broken particle"}
+{"id": "b3fc89ec", "form": "", "new": "Mac과의 연결이 끊어졌습니다.", "why": "natural"}
+{"id": "9216cbf2", "form": "", "new": "‘Mac 동기화’에서 Mac의 SonoKeep과 페어링하세요. 그러면 재생을 제어하고, 실시간 미터를 보고, 출력을 선택하고, 기기 간에 음악을 이어 들을 수 있습니다. 연결은 암호화됩니다.", "why": "button name, right verb"}
+{"id": "8f7db26f", "form": "", "new": "Wi-Fi에서 찾음", "why": "natural"}
+{"id": "a012fa32", "form": "", "new": "아직 찾지 못함", "why": "natural"}
+{"id": "7a53136c", "form": "", "new": "지금은 Mac 동기화를 사용할 수 없습니다.", "why": "plain words"}
+{"id": "f8d2d8e3", "form": "", "new": "기기 간 이어 듣기", "why": "one name"}
+{"id": "1ae9c635", "form": "", "new": "기기 간 이어 듣기", "why": "one name"}
+{"id": "79c07a3d", "form": "", "new": "대기열과 듣던 위치를 Mac과 이 기기 사이에서 옮깁니다.", "why": "natural"}
+{"id": "a83c2deb", "form": "", "new": "이 기기에서 이어 듣기", "why": "plain words"}
+{"id": "c1333eef", "form": "", "new": "Mac 재생 컨트롤", "why": "one word"}
+{"id": "3c0bed55", "form": "", "new": "EBU R128 라우드니스 및 위상 상관도", "why": "one name"}
+{"id": "c1884eb4", "form": "", "new": "%2$@에서 “%1$@” 검색 결과가 없습니다.", "why": "natural"}
+{"id": "59c95b35", "form": "", "new": "노래, 앨범, 아티스트, 작곡가, 플레이리스트, 가사를 검색하세요. 작은 오타가 있거나 악센트 기호가 빠져도 찾아 줍니다.", "why": "natural"}
+{"id": "984478f7", "form": "", "new": "%@ 적게 보기", "why": "natural"}
+{"id": "608563c1", "form": "", "new": "분석 미터", "why": "one name for meters"}
+{"id": "0f78a7bc", "form": "", "new": "VU, 샘플 피크, 스테레오 고니오미터, 위상 상관도, 흑백 워터폴은 항상 무료입니다.", "why": "one name"}
+{"id": "2103bb1f", "form": "", "new": "iPad에서는 무료로 포함", "why": "natural"}
+{"id": "10a3e7d1", "form": "", "new": "스타일, 강조 색상, 서체, 프레임은 로컬 Wi-Fi를 통해 페어링한 Mac과 동기화됩니다. 미리보기 중인 변경 사항과 손쉬운 사용 설정은 이 기기에만 남습니다.", "why": "natural"}
+{"id": "d16fb7cd", "form": "", "new": "바뀐 프로필 이름은 Wi-Fi를 통해 페어링한 Mac과 동기화됩니다.", "why": "natural"}
+{"id": "8b375684", "form": "", "new": "다음에 동기화할 때 페어링한 Mac에서도 프로필이 제거됩니다.", "why": "natural"}
+{"id": "aef4b251", "form": "", "new": "이 프로필을 적용합니다", "why": "hint as sentence"}
+{"id": "f7dec5c4", "form": "", "new": "컬렉션을 탭하면 내 앨범 아트워크로 종이, 잉크, 프레임, 무대를 미리 볼 수 있습니다. 레이아웃, 탭, 손쉬운 사용 설정은 바뀌지 않습니다.", "why": "word list, natural"}
+{"id": "4a979f9c", "form": "", "new": "아트워크 프레임 및 무대", "why": "word list"}
+{"id": "a5b371c2", "form": "", "new": "사용할 수 있는 아트워크가 없어 선택한 잉크를 사용합니다.", "why": "word list"}
+{"id": "393acbca", "form": "", "new": "홈 섹션 편집 및 프리셋", "why": "builder is literal"}
+{"id": "691bea9a", "form": "", "new": "스마트 섹션", "why": "one name for Home sections"}
+{"id": "15b50906", "form": "", "new": "섹션 스타일", "why": "one name for Home sections"}
+{"id": "3fa6a8b8", "form": "", "new": "기본 제공 구성", "why": "translated"}
+{"id": "c5f78edd", "form": "", "new": "OLED 완전한 검은색 배경", "why": "translated"}
+{"id": "f916b1f1", "form": "", "new": "스킨과 관계없이 이 기기에서는 플레이어 배경을 검은색으로 유지합니다.", "why": "canvas translated"}
+{"id": "1185a996", "form": "", "new": "이 기기에서는 다른 앱 아이콘을 사용할 수 없음", "why": "clearer"}
+{"id": "b471df4a", "form": "", "new": "상위 테마 개별 설정 · Studio Pass", "why": "override is jargon"}
+{"id": "d6ccfe34", "form": "", "new": "%@ 기반 개별 설정", "why": "override is jargon"}
+{"id": "1b8f43fb", "form": "", "new": "목록에 알파벳 색인 표시", "why": "one name"}
+{"id": "a9cdd108", "form": "", "new": "사용자 지정 서체 재설정", "why": "word list"}
+{"id": "97855386", "form": "", "new": "%@ 색상을 기반으로 합니다. 라이트 또는 다크 모드별로 색상을 바꿀 수 있습니다.", "why": "no doubled particle"}
+{"id": "8ad32010", "form": "", "new": "개별 색상 · Studio Pass", "why": "token is jargon"}
+{"id": "ee8d73e9", "form": "", "new": "용도별 서체 · Studio Pass", "why": "natural"}
+{"id": "0ff65064", "form": "", "new": "%2$lld개 중 %1$lld개 스캔 중", "why": "same verb as English"}
+{"id": "d8b352c3", "form": "", "new": "백그라운드에서 스캔 중", "why": "same verb as English"}

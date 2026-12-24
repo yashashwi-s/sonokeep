@@ -1,0 +1,11 @@
+{"id": "ddde223d", "form": "", "new": "聆听满 10 小时的进度", "why": "one word for listening"}
+{"id": "1517baee", "form": "", "new": "%@ 小时，共 10 小时", "why": "literal order, unnatural when spoken"}
+{"id": "a00cad37", "form": "", "new": "聆听高峰", "why": "same name as the module"}
+{"id": "3630e25f", "form": "", "new": "聆听高峰热力图。%@", "why": "same name as the module"}
+{"id": "866225d9", "form": "", "new": "检查器批量编辑（%lld 首曲目）", "why": "track is 曲目"}
+{"id": "52c1ef93", "form": "", "new": "放弃更改", "why": "丢弃 is not used for edits"}
+{"id": "124f3d1f", "form": "", "new": "碟片号", "why": "disc is 碟片, like 曲目号"}
+{"id": "9d0ec753", "form": "", "new": "目录编号", "why": "one name for catalogue number"}
+{"id": "9f5362ca", "form": "", "new": "上一页封面", "why": "natural order"}
+{"id": "06e118f5", "form": "", "new": "下一页封面", "why": "natural order"}
+{"id": "2f609ad0", "form": "", "new": "第 %lld 页，共 %lld 页", "why": "slash form is not readable"}

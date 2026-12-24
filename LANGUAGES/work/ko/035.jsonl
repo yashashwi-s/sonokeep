@@ -1,0 +1,47 @@
+{"id": "1770c344", "form": "", "new": "모든 EQ 설정을 합친 결과를 초저음(왼쪽)부터 고음(오른쪽)까지 보여 줍니다. 가운데 선 위는 더 크게, 아래는 더 작게 들립니다. 바꾸려면 점을 드래그하세요.", "why": "natural"}
+{"id": "94c5d53c", "form": "", "new": "선택하면 아래에서 주파수, 게인, Q를 편집할 수 있으며 화살표 키로 게인을 조절할 수 있습니다", "why": "natural"}
+{"id": "0a5b7907", "form": "", "new": "재생하는 모든 소리에 보정 파일(임펄스 응답)을 적용합니다. REW 같은 룸 보정 도구와 일부 헤드폰 프로필은 이 파일을 .wav로 제공합니다.", "why": "object was missing"}
+{"id": "90b04bb5", "form": "", "new": "파일을 열 수 없어 컨볼루션이 꺼졌습니다. 드라이브를 다시 연결해 다시 켜거나 파일을 다시 불러오세요.", "why": "natural"}
+{"id": "0169cee3", "form": "", "new": "파일이 너무 깁니다. 처음 샘플 %@개만 사용하므로 잔향의 마지막 부분이 잘립니다.", "why": "noun before number"}
+{"id": "7e4852af", "form": "", "new": "탭은 보정 파일의 길이(샘플 수)이고, 지연은 이 파일 때문에 늦어지는 시간입니다.", "why": "natural"}
+{"id": "99d22199", "form": "", "new": "드라이/웨트 비율", "why": "audio term"}
+{"id": "7f1d4d67", "form": "", "new": "헤드룸은 음악의 음량을 조금 낮춰 EQ를 높여도 소리가 왜곡되지 않게 합니다. 소리를 왼쪽이나 오른쪽으로 옮기고, 더 넓게 만들고, 모노로 재생하고, 좌우 스피커를 맞바꾸고, 잘못된 배선에 맞춰 한 채널의 극성을 뒤집을 수도 있습니다.", "why": "natural"}
+{"id": "540a3d0a", "form": "", "new": "페이드 구간", "why": "window means a time span"}
+{"id": "b2dba49d", "form": "", "new": "무음 기준값", "why": "plain word"}
+{"id": "667a651e", "form": "", "new": "트랙 끝의 페이드아웃과 시작 부분의 무음을 분석하여 플레이리스트의 트랙을 매끄럽게 이어 줍니다. 앨범의 연속 트랙은 갭리스로 재생됩니다.", "why": "natural"}
+{"id": "39935417", "form": "", "new": "불러온 트랙 없음", "why": "same word as elsewhere"}
+{"id": "8de0eec7", "form": "", "new": "시작점", "why": "word list"}
+{"id": "d2a2bab6", "form": "", "new": "Auto-DJ 시작점", "why": "word list"}
+{"id": "43149865", "form": "", "new": "왼쪽에서 시작점을 선택하고 ‘미리보기’ 또는 ‘믹스 재생’을 클릭하세요.", "why": "button names marked"}
+{"id": "f3b7afea", "form": "", "new": "다음 재생 목록에서 %@개를 제거하시겠습니까?", "why": "particle"}
+{"id": "0a0e4f71", "form": "", "new": "총 트랙 %@개", "why": "noun before number"}
+{"id": "735a8ea0", "form": "", "new": "총 트랙 1개", "why": "noun before number"}
+{"id": "02e81354", "form": "", "new": "기록 %@개", "why": "history entries, not events"}
+{"id": "8ae9cd1f", "form": "", "new": "기록 1개", "why": "history entries, not events"}
+{"id": "2b6a2252", "form": "", "new": "현재 트랙 후 정지", "why": "one name"}
+{"id": "e86c89aa", "form": "", "new": "대기열 편집 실행 복귀", "why": "Apple word for redo"}
+{"id": "aeac8a6a", "form": "", "new": "대기열 편집 실행 복귀", "why": "Apple word for redo"}
+{"id": "7027b695", "form": "", "new": "일시 정지 상태로 복원", "why": "natural"}
+{"id": "fe8c4628", "form": "", "new": "대기열 순서, 현재 트랙, 재생 위치를 그대로 저장합니다.", "why": "natural"}
+{"id": "b969e7da", "form": "", "new": "대기열을 플레이리스트로 저장", "why": "natural order"}
+{"id": "178b7063", "form": "", "new": "정지 시점", "why": "heading of stop choices"}
+{"id": "c4ffc4d7", "form": "", "new": "하모닉 플로우 에너지 곡선", "why": "natural"}
+{"id": "98abb1b7", "form": "", "new": "조성, BPM, 에너지가 매끄럽게 이어지도록 대기열 순서 변경(실행 취소 가능)", "why": "one name for key"}
+{"id": "e44e7f46", "form": "", "new": "조성/BPM을 태그에 쓰기…", "why": "one name for key"}
+{"id": "62ff90f7", "form": "", "new": "선택한 경우에만 안전한 태그 쓰기 설정에 따라 태그를 씁니다. SonoKeep이 태그를 자동으로 쓰는 일은 없습니다", "why": "natural"}
+{"id": "0a46bc5c", "form": "", "new": "대기열에 트랙을 2개 이상 추가하면 조성 변화를 보고 플로우 순으로 정렬할 수 있습니다.", "why": "natural"}
+{"id": "bf038e2f", "form": "", "new": "%lld ✓ 매끄러움 · %lld ~ 무난함 · %lld ✕ 충돌 · 표시를 클릭하면 이유 표시", "why": "natural"}
+{"id": "b48cb362", "form": "", "new": "%@, 조성 %@, %@", "why": "one name for key"}
+{"id": "b2037bc3", "form": "", "new": "최다 시간대", "why": "busiest hour, not a peak level"}
+{"id": "946bb7c4", "form": "", "new": "감상 일지 내보내기", "why": "word list"}
+{"id": "46eb278d", "form": "", "new": "감상 일지 검색…", "why": "word list"}
+{"id": "0f9c76e0", "form": "", "new": "감상 일지 검색", "why": "word list"}
+{"id": "c712f323", "form": "", "new": "감상 일지 CSV 내보내기", "why": "word list"}
+{"id": "7dd31bc8", "form": "", "new": "감상 일지 내보냄", "why": "word list"}
+{"id": "e0d12a8a", "form": "", "new": "감상 일지 JSON 내보내기", "why": "word list"}
+{"id": "cf92d331", "form": "", "new": "%1$@ 항목을 %2$@에 저장함", "why": "particle"}
+{"id": "6763ae61", "form": "", "new": "재생한 트랙이 날짜별로 여기에 표시됩니다. 연속 기록을 확인하고 CSV/JSON으로 내보낼 수 있습니다.", "why": "natural"}
+{"id": "0fe02379", "form": "", "new": "제한 수량은 1 이상이어야 합니다.", "why": "same name as the field"}
+{"id": "799d41bb", "form": "", "new": "사용자 지정 필드 규칙에 사용할 필드 키를 입력하세요.", "why": "natural"}
+{"id": "c4cf0001", "form": "", "new": "%@ 값에 올바른 숫자를 입력하세요.", "why": "natural"}
+{"id": "136c5855", "form": "", "new": "%@ 최댓값에 올바른 숫자를 입력하세요.", "why": "natural"}

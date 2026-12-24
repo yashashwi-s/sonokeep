@@ -1,0 +1,7 @@
+{"id": "9b2c741e", "form": "", "new": "要抹掉内嵌歌词吗？", "why": "erase is stronger than clear"}
+{"id": "970ae24c", "form": "", "new": "碟面", "why": "artwork kind: picture of the disc"}
+{"id": "a8ae9ec5", "form": "", "new": "打开 .lrc 歌词同步工作室", "why": "literal and overlong"}
+{"id": "2940b624", "form": "", "new": "给此行打时间戳", "why": "stiff wording"}
+{"id": "53966b56", "form": "", "new": "提前 100 毫秒", "why": "says the direction, like label"}
+{"id": "b2251f3f", "form": "", "new": "延后 100 毫秒", "why": "says the direction, like label"}
+{"id": "75992995", "form": "", "new": "播放时按 T 为每个高亮行打时间戳。结果存储为 .lrc 附属文件，音频数据不受影响。", "why": "smoother second sentence"}

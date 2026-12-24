@@ -1,0 +1,33 @@
+{"id": "132db066", "form": "", "new": "모양 재설정", "why": "Apple word for appearance"}
+{"id": "bdfba2fb", "form": "", "new": "텍스트 크기 변경", "why": "Apple word"}
+{"id": "b2570175", "form": "", "new": "행 간격 변경", "why": "density is literal"}
+{"id": "17fd22b3", "form": "", "new": "%@ 사용자 지정", "why": "word list"}
+{"id": "eb20a11f", "form": "", "new": "레이아웃, Studio 테마, 스마트 플레이리스트, 가상 태그, 단축키를 저장합니다. 자격 증명은 포함하지 않습니다.", "why": "natural"}
+{"id": "cfc56060", "form": "", "new": "공유용 스킨 가져오기", "why": "one name"}
+{"id": "b59a8228", "form": "", "new": "커뮤니티와 공유할 수 있는 .sktheme 스킨 파일을 만듭니다.", "why": "plain word"}
+{"id": "e32002bf", "form": "", "new": "포트 %@에서 iPhone/iPad Remote 연결 준비됨", "why": "name of the feature"}
+{"id": "f194ddad", "form": "", "new": "다른 앱에서 이미 포트 %@을 사용 중입니다. 다른 포트를 선택하고 원격 제어를 다시 켜세요.", "why": "natural"}
+{"id": "fd10a316", "form": "", "new": "선택한 커버 이미지 파일이 올바르지 않습니다.", "why": "natural"}
+{"id": "761e6e87", "form": "", "new": "커버 내장됨", "why": "one word for embed"}
+{"id": "3dc97c70", "form": "", "new": "%@(CUE, 라이브러리 전용)", "why": "clearer"}
+{"id": "a8c1daf7", "form": "", "new": "CUE, 라이브러리 전용", "why": "clearer"}
+{"id": "5f03d2d5", "form": "", "new": "라이브러리 전환이 끝나면 실행 취소를 다시 시도하세요.", "why": "natural"}
+{"id": "047e8b20", "form": "", "new": "“%@” 되돌림(트랙 %lld개)", "why": "noun before number"}
+{"id": "483f83f9", "form": "", "new": "%@ 트랙이 있는 드라이브를 다시 연결하세요.", "why": "no doubled particle"}
+{"id": "3dd0588a", "form": "", "new": "이 버전에서는 %@ 기능을 사용할 수 없습니다.", "why": "no doubled particle"}
+{"id": "91e0514e", "form": "", "new": "%@ 명령은 SonoKeep 안에서만 작동하므로 전역 단축키로 지정할 수 없습니다.", "why": "no doubled particle"}
+{"id": "c9899b64", "form": "", "new": "macOS에서 %@ 단축키를 전역으로 등록하지 못했습니다(시스템이나 다른 앱에서 이미 사용 중). 이전 단축키를 유지합니다.", "why": "natural"}
+{"id": "67e33e18", "form": "", "new": "macOS에서 다음 전역 단축키를 등록할 수 없습니다: %@.", "why": "natural"}
+{"id": "247279ca", "form": "", "new": "삭제된 플레이리스트", "why": "name of a source, not message"}
+{"id": "7e5a9737", "form": "", "new": "삭제된 스마트 플레이리스트", "why": "name of a source, not message"}
+{"id": "99523210", "form": "", "new": "미리 본 트랙 중 현재 규칙에 맞는 트랙이 없습니다.", "why": "natural"}
+{"id": "d4bc70b2", "form": "", "new": "Auto-DJ 규칙을 편집해 조건에 맞는 트랙을 늘리세요.", "why": "natural"}
+{"id": "1ffa6f83", "form": "", "new": "Auto-DJ 켜짐", "why": "state, as elsewhere"}
+{"id": "bbe880cb", "form": "", "new": "한 파일에 담긴 앨범과 CUE 앨범의 곡 사이는 갭리스로 재생됩니다.", "why": "natural"}
+{"id": "8967392f", "form": "", "new": "북마크한 트랙이 없음", "why": "clearer"}
+{"id": "f7081581", "form": "", "new": "규칙에 따라 꺼져 있습니다. 이퀄라이저 ▸ 라우팅에서 변경하세요.", "why": "natural, path sign"}
+{"id": "f4771dde", "form": "", "new": "카탈로그를 %@에 복사했습니다. 미디어 파일은 원래 위치를 그대로 참조합니다.", "why": "natural"}
+{"id": "f639672c", "form": "", "new": "%@에 라이브러리 폴더가 없습니다.", "why": "natural"}
+{"id": "1feb2c9e", "form": "", "new": "%@에 라이브러리 데이터베이스(library.sqlite)가 없습니다. ‘새 라이브러리’로 만드세요.", "why": "natural"}
+{"id": "1c393fce", "form": "", "new": "%@에서 원본 라이브러리 데이터베이스를 찾을 수 없습니다.", "why": "natural"}
+{"id": "471099cd", "form": "", "new": "소닉 분석 중", "why": "one name"}

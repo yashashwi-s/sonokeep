@@ -1,0 +1,40 @@
+{"id": "7060e780", "form": "", "new": "트랜지션", "why": "one name"}
+{"id": "d240339c", "form": "", "new": "다른 필터는 그대로 두고 현재 작업 공간 탭에 정확히 일치하는 값의 필터를 추가합니다.", "why": "natural"}
+{"id": "d95534dd", "form": "", "new": "메타데이터 칸 가운데 클릭", "why": "same as spoken label"}
+{"id": "faa8a599", "form": "", "new": "사이드바 항목이나 플레이리스트를 새 작업 공간 탭에서 엽니다.", "why": "one name"}
+{"id": "d03dddc2", "form": "", "new": "사이드바 항목을 가운데 클릭하면 새 탭에서 열기", "why": "object was missing"}
+{"id": "d1dba08d", "form": "", "new": "DAC 하드웨어, 독점 모드, ReplayGain, 일시 정지 페이드는 오디오 설정에서 설정합니다.", "why": "natural"}
+{"id": "ac7c5cb5", "form": "", "new": "앱 단축키와 전역 단축키의 키 조합이 모두 서로 다릅니다.", "why": "natural"}
+{"id": "58f7212c", "form": "", "new": "단축키 칸을 클릭하여 새 단축키를 입력하세요. Esc를 누르면 취소되고 Delete를 누르면 지워집니다.", "why": "object was missing"}
+{"id": "1b0ca54e", "form": "", "new": "SonoKeep이 백그라운드에 있을 때도 전역 단축키 사용", "why": "natural"}
+{"id": "805a00bf", "form": "", "new": "%@ 단축키는 이미 “%@”(%@)에 지정되어 있습니다. 대치하면 이전 명령의 단축키가 지워집니다.", "why": "no doubled particle"}
+{"id": "1bb3639c", "form": "", "new": "지정됨", "why": "same word as unassigned"}
+{"id": "75b7b28e", "form": "", "new": "단축키 대치", "why": "clearer"}
+{"id": "49592875", "form": "", "new": "단축키 입력", "why": "records keys, not a log"}
+{"id": "b642690b", "form": "", "new": "단축키를 누르세요…", "why": "prompt, not a label"}
+{"id": "bff1c783", "form": "", "new": "%@ 기본값으로 재설정", "why": "no doubled particle"}
+{"id": "d21c3228", "form": "", "new": "앱을 다시 시작하지 않고 독립된 카탈로그를 전환합니다. 트랙, 플레이리스트, 별점, 기록, 북마크, 제외 항목은 라이브러리마다 따로 보관됩니다. 모양, 단축키, 출력 기기, EQ 라우팅은 앱 전체에 적용됩니다.", "why": "natural"}
+{"id": "70f4f20c", "form": "", "new": "“%@” 라이브러리로 전환하시겠습니까?", "why": "no doubled particle"}
+{"id": "9d6f7134", "form": "", "new": "현재 라이브러리에서 음악이 재생 중입니다. 라이브러리를 전환하면 재생이 정지되고 선택한 카탈로그를 불러옵니다.", "why": "natural"}
+{"id": "566494af", "form": "", "new": "열려 있는 윈도우의 인스펙터 또는 태그 작업대에 저장하지 않은 태그 편집 내용이 있습니다. 폐기하거나, 취소한 후 먼저 저장하세요.", "why": "natural"}
+{"id": "cf2f90ee", "form": "", "new": "재생 정지, 편집 내용 폐기 후 전환", "why": "complete phrase"}
+{"id": "a9b5a00b", "form": "", "new": "SonoKeep 카탈로그, 플레이리스트, 별점, 메타데이터만 복제합니다. 디스크의 오디오 파일은 복사하지 않고 그대로 참조합니다.", "why": "natural"}
+{"id": "f367f064", "form": "", "new": "· %@에 열었음", "why": "opened, not open now"}
+{"id": "54f08e5f", "form": "", "new": "기존 라이브러리 열기…", "why": "item was unclear"}
+{"id": "6497fa7c", "form": "", "new": "%@의 추가 동작", "why": "same as other labels"}
+{"id": "59051395", "form": "", "new": "%@ 전환 준비 완료", "why": "no doubled particle"}
+{"id": "ba969210", "form": "", "new": "%2$@의 %1$@", "why": "who made it"}
+{"id": "c60186bb", "form": "", "new": "%lld개 확인함 · %@", "why": "was wrong: selected"}
+{"id": "32299da1", "form": "", "new": "이 앨범의 폴더에서 북클릿을 찾지 못했습니다.", "why": "natural"}
+{"id": "301a96e6", "form": "", "new": "스펙트럼 무결성 검사 중(0/%lld)…", "why": "one verb"}
+{"id": "743093f5", "form": "", "new": "스펙트럼 무결성 검사 중(%lld/%lld)…", "why": "one verb"}
+{"id": "43ba741c", "form": "", "new": "스튜디오 모드 켜짐", "why": "power mode is literal"}
+{"id": "9328da54", "form": "", "new": "간소화된 사이드바를 사용 중입니다. 작업대와 도구는 언제든지 ⌘K를 눌러 열 수 있습니다.", "why": "natural"}
+{"id": "b9632b66", "form": "", "new": "전체 작업대, 탐색 분류, 스튜디오 컨트롤을 다시 표시했습니다.", "why": "one name, no jargon"}
+{"id": "f00f43c3", "form": "", "new": "임시 메모리 데이터베이스 모드로 실행 중입니다.", "why": "one name"}
+{"id": "b15110dd", "form": "", "new": "%1$@(%2$@에 만든 백업)", "why": "natural"}
+{"id": "e8d428e3", "form": "", "new": "라이브러리에서 “%@” 트랙을 제거하시겠습니까?", "why": "no doubled particle"}
+{"id": "c01271fd", "form": "", "new": "라이브러리에서 트랙 %lld개를 제거하시겠습니까?", "why": "noun before number"}
+{"id": "408222be", "form": "", "new": "선택한 항목이 라이브러리와 플레이리스트에서 제거됩니다. 오디오 파일은 디스크에 그대로 남습니다.", "why": "natural"}
+{"id": "3ee47c47", "form": "", "new": "%@ 라이브러리로 복원됨", "why": "natural"}
+{"id": "2a5a6eae", "form": "", "new": "트랙 가져옴", "why": "message, not a heading"}

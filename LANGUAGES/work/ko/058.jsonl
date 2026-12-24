@@ -1,0 +1,34 @@
+{"id": "64b4f4c3", "form": "", "new": "음악 앱에서는 이 기기에 다운로드된 DRM 없는 로컬 노래만 가져올 수 있습니다. Apple Music 스트리밍 노래와 DRM으로 보호된 구입 항목은 건너뜁니다.", "why": "natural"}
+{"id": "fa8fa17e", "form": "", "new": "이 기기의 음악 앱에서 노래를 찾지 못했습니다.", "why": "natural"}
+{"id": "89228a0e", "form": "", "new": "음악 앱에서 %@ 가져옴.", "why": "no doubled particle"}
+{"id": "23d7f3c7", "form": "", "new": "이미 라이브러리에 있어 건너뜀: %@.", "why": "no doubled particle"}
+{"id": "55b91975", "form": "", "new": "건너뜀: %@.", "why": "no doubled particle"}
+{"id": "dbedce2f", "form": "", "new": "내보낼 수 없음: %@.", "why": "no doubled particle"}
+{"id": "38428ddd", "form": "", "new": "음악 앱 보관함 확인 중", "why": "Apple's name, as elsewhere"}
+{"id": "5130e199", "form": "", "new": "음악 앱에서 가져오는 중: %lld/%lld", "why": "colon"}
+{"id": "3e82aaa6", "form": "", "new": "Mac이 있든 없든 iPhone과 iPad에서 내 오디오 파일을 오프라인으로 재생하세요.", "why": "natural"}
+{"id": "8e533607", "form": "", "new": "음악 추가 중", "why": "it is running"}
+{"id": "792b22ce", "form": "", "new": "지금 가지고 있는 음악이 없나요? 짧은 샘플 앨범 3개를 들어 보세요. 인터넷 연결은 필요 없습니다.", "why": "natural"}
+{"id": "66ee4615", "form": "", "new": "최근 가져오기", "why": "the import, not the items"}
+{"id": "f2565840", "form": "", "new": "웹 브라우저에서 Wi-Fi로 전송하거나, 음악 앱에서 가져오거나, 폴더를 연결합니다.", "why": "same shape as others"}
+{"id": "0b43f875", "form": "", "new": "iCloud Drive, 나의 iPhone 또는 iPad, USB-C 드라이브, SMB 네트워크 공유, 클라우드 저장 공간 앱에서 사용할 수 있습니다. 저장 공간 제공자가 폴더에 계속 접근하도록 허용하면 연결된 폴더는 원래 위치에 유지됩니다.", "why": "natural, one term"}
+{"id": "87b77ae8", "form": "", "new": "같은 Wi-Fi에 연결된 컴퓨터", "why": "natural"}
+{"id": "057d71a7", "form": "", "new": "선택한 항목은 연결할 수 있는 폴더가 아닙니다. 파일을 SonoKeep으로 복사합니다.", "why": "active"}
+{"id": "a47861e5", "form": "", "new": "이 임시 위치에 있는 폴더는 연결할 수 없습니다. 파일을 SonoKeep으로 복사합니다.", "why": "natural"}
+{"id": "49e273c1", "form": "", "new": "저장 공간 제공자가 폴더의 영구 연결을 허용하지 않아 파일을 SonoKeep으로 복사했습니다.", "why": "smoother"}
+{"id": "3885dbca", "form": "", "new": "저장 공간 제공자가 원래 위치에서 직접 읽기를 지원하지 않아 파일을 SonoKeep으로 복사했습니다.", "why": "smoother"}
+{"id": "062ca81e", "form": "", "new": "지원 형식: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, DSD(.dsf, .dff는 기기에서 PCM으로 디코딩). WMA(.wma)는 iPhone과 iPad에서 지원되지 않습니다.", "why": "natural"}
+{"id": "0b9f3bf8", "form": "", "new": "연결 해제하고 라이브러리에서 제거", "why": "natural"}
+{"id": "568dbfd8", "form": "", "new": "추가됨: %@.", "why": "no doubled particle"}
+{"id": "ece73095", "form": "", "new": "가져올 수 없음: %@.", "why": "no doubled particle"}
+{"id": "d4aa614b", "form": "", "new": "새 오디오 파일을 찾지 못했습니다.", "why": "natural"}
+{"id": "e9b2b981", "form": "", "new": "끝나기 전에 중단했습니다.", "why": "natural"}
+{"id": "c25837fd", "form": "", "new": "Wi-Fi로 추가됨: %@.", "why": "no doubled particle"}
+{"id": "57caf2ca", "form": "", "new": "공유 파일 가져오는 중: %lld/%lld", "why": "colon"}
+{"id": "c9932014", "form": "", "new": "슬리브 앞면", "why": "one word for sleeve"}
+{"id": "abc7ed73", "form": "", "new": "슬리브 뒷면", "why": "one word for sleeve"}
+{"id": "2200243a", "form": "", "new": "태그에 저장된 값", "why": "says tagged, not measured"}
+{"id": "e447f3f2", "form": "", "new": "정렬이 확실하지 않음 · 직접 조정하세요", "why": "natural"}
+{"id": "6eac97f3", "form": "", "new": "잘못된 PIN을 너무 많이 입력했습니다. %lld초 후에 다시 시도하세요.", "why": "natural"}
+{"id": "114999e4", "form": "", "new": "이 기기의 저장 공간이 부족합니다(SonoKeep은 최소 1GB를 비워 둡니다).", "why": "one spelling"}
+{"id": "0a0110a5", "form": "", "new": "이 기기의 저장 공간이 부족하여 %@ 파일을 저장할 수 없습니다(1GB는 비워 둠).", "why": "natural"}

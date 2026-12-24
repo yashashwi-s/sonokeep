@@ -1,0 +1,52 @@
+{"id": "e5f034b0", "form": "", "new": "사용자 지정 태그 필드 읽기", "why": "word list"}
+{"id": "0ce0f69c", "form": "", "new": "사용자 지정(%lld)", "why": "word list"}
+{"id": "8087e3f8", "form": "", "new": "사용자 지정 태그 없음", "why": "word list"}
+{"id": "629702b3", "form": "", "new": "“%@” 가상 태그를 삭제하시겠습니까?", "why": "no doubled particle"}
+{"id": "aeca977d", "form": "", "new": "v:%@ 태그를 사용하는 스마트 플레이리스트와 표의 열이 더 이상 작동하지 않습니다.", "why": "natural"}
+{"id": "41bea96e", "form": "", "new": "사용자 지정 태그로 복제", "why": "word list"}
+{"id": "f551a120", "form": "", "new": "사용자 지정 태그", "why": "word list"}
+{"id": "b4e95eae", "form": "", "new": "%@(사용자 지정)", "why": "word list"}
+{"id": "b28dbbc0", "form": "", "new": "올바른 구문", "why": "pairs with wrong expression"}
+{"id": "660ff444", "form": "", "new": "구분 기호로 나누고 순번으로 선택", "why": "plain words"}
+{"id": "43068fe2", "form": "", "new": "원본 컨테이너 데이터 읽는 중…", "why": "natural"}
+{"id": "4b1ce47c", "form": "", "new": "이 파일에서 원본 프레임을 찾지 못했습니다.", "why": "one name"}
+{"id": "e9269166", "form": "", "new": "+ 태그 작업대에 프레임 %lld개 더 있음", "why": "complete"}
+{"id": "a56bec47", "form": "", "new": "트랙을 선택하여 원본 태그 검사", "why": "natural"}
+{"id": "44a52dd8", "form": "", "new": "프레임 ID, 의미 또는 값으로 필터링…", "why": "verb form"}
+{"id": "10b487c4", "form": "", "new": "새 원본 프레임 추가 준비", "why": "natural"}
+{"id": "79491682", "form": "", "new": "추가 목록에 넣기", "why": "staging in plain words"}
+{"id": "50ace0a6", "form": "", "new": "편집 목록에 넣기", "why": "staging in plain words"}
+{"id": "461c010e", "form": "", "new": "추가할 항목", "why": "staging in plain words"}
+{"id": "e633111b", "form": "", "new": "%@ 삭제 표시", "why": "staging in plain words"}
+{"id": "71a303b8", "form": "", "new": "%@ 삭제 표시 취소", "why": "staging in plain words"}
+{"id": "70e4724f", "form": "", "new": "%@ 기준으로 정렬", "why": "works with any name"}
+{"id": "23d6addf", "form": "", "new": "바이너리 프레임은 그대로 보존됩니다", "why": "sentence"}
+{"id": "2c0bb148", "form": "", "new": "복원용 스냅샷을 확인하지 못했습니다.", "why": "plain words"}
+{"id": "1ef43ea5", "form": "", "new": "파일 권한과 복원용 스냅샷 준비 상태 확인 중…", "why": "plain words"}
+{"id": "02a676c2", "form": "", "new": "복원용 스냅샷을 만들 준비가 되었습니다. 파일을 수정하기 전에 스냅샷을 저장하고 확인하므로 언제든지 실행 취소할 수 있습니다.", "why": "plain words"}
+{"id": "207431d8", "form": "", "new": "복원용 스냅샷을 준비하지 못했습니다.", "why": "plain words"}
+{"id": "37afbe2a", "form": "", "new": "디스크에 쓰기 전에 원본 프레임의 편집 내용을 확인하세요. 수정하지 않은 블록, 아트워크, 오디오 데이터는 바이트 단위로 그대로 보존됩니다.", "why": "natural"}
+{"id": "43f509df", "form": "", "new": "단어 첫 글자 대문자", "why": "says what it does"}
+{"id": "60e168b9", "form": "", "new": "SYMPHONY NO. 9 IN D MINOR (FEAT. DJ SHADOW)", "why": "example of upper case"}
+{"id": "723a11b8", "form": "", "new": "클릭하면 태그 쓰기 정책을 변경할 수 있습니다", "why": "natural"}
+{"id": "f4e4e62a", "form": "", "new": "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 자동 복원용 백업을 만들고 오디오 파일에 씁니다.", "why": "plain words"}
+{"id": "07203b54", "form": "", "new": "앞으로 태그를 편집하면 오디오 파일에 기록됩니다. 쓰기 전에 항상 복원용 백업을 자동으로 만듭니다.", "why": "no jargon"}
+{"id": "2d6a51a0", "form": "", "new": "사용자 지정 키:", "why": "word list"}
+{"id": "68af3bf8", "form": "", "new": "SonoKeep으로 보낼 준비 중", "why": "natural"}
+{"id": "65cc3c36", "form": "", "new": "앱을 열면 SonoKeep이 이 파일들을 라이브러리에 추가합니다.", "why": "plain words"}
+{"id": "3bf10596", "form": "", "new": "0개 대기 중 · %lld개 실패\n공유 수신함에 접근할 수 없습니다. SonoKeep을 열고 파일 앱에서 가져오세요.", "why": "word list"}
+{"id": "320b280b", "form": "", "new": "SonoKeep에서 파일을 받을 수 없습니다. SonoKeep을 열고 파일 앱에서 추가하세요.", "why": "natural"}
+{"id": "79cace81", "form": "", "new": "SonoKeep에서 가져올 준비가 됨", "why": "natural"}
+{"id": "f9d96227", "form": "", "new": "SonoKeep을 열면 대기 중인 파일이 라이브러리에 추가됩니다.", "why": "plain words"}
+{"id": "8bdf7cbe", "form": "", "new": "지원되는 오디오 파일을 공유해 다시 시도하세요.", "why": "natural"}
+{"id": "b42801bc", "form": "", "new": "SonoKeep을 열어 라이브러리에 추가하세요: %@.", "why": "no doubled particle"}
+{"id": "89b78ba7", "form": "", "new": "SonoKeep이 이 기기에서 라이브러리 데이터베이스를 열 수 없습니다.", "why": "subject was missing"}
+{"id": "4609a4ab", "form": "", "new": "아직 라이브러리 데이터베이스를 열 수 없습니다. 기기의 남은 저장 공간을 확인하고 다시 시도하세요.", "why": "natural"}
+{"id": "035dce0b", "form": "", "new": "끌어다 놓은 노래를 추가할 수 없음", "why": "Korean verb"}
+{"id": "e6b4074d", "form": "", "new": "일부 파일이 추가되지 않음", "why": "natural"}
+{"id": "fdff6a4d", "form": "", "new": "라이브러리를 열 수 없음", "why": "plain words"}
+{"id": "841c5de0", "form": "", "new": "라이브러리 다시 열기", "why": "shorter"}
+{"id": "41f9f447", "form": "", "new": "저장 공간이 부족하면 iOS 설정에서 공간을 확보한 후 ‘라이브러리 다시 열기’를 탭하세요. 기존 라이브러리 파일(%@)은 변경되지 않았습니다.", "why": "name of the button"}
+{"id": "91ceb7ef", "form": "", "new": "감상하면서 좋아요를 누르면 여기에서 바로 찾을 수 있습니다.", "why": "natural"}
+{"id": "7a5c0537", "form": "", "new": "탭하여 듣기", "why": "natural"}
+{"id": "212eea50", "form": "", "new": "아직 음악이 없음", "why": "title form"}

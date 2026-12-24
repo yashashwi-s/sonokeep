@@ -1,0 +1,41 @@
+{"id": "a874d55e", "form": "", "new": "无法取消配对", "why": "natural error title"}
+{"id": "88068199", "form": "", "new": "256 位密钥已存储到钥匙串。一次性配对码已失效。", "why": "代码 reads as program code"}
+{"id": "cb1fb325", "form": "", "new": "已与 %@ 配对", "why": "配对 takes 与"}
+{"id": "36a46888", "form": "", "new": "%lld 首标记为喜爱", "why": "word order"}
+{"id": "ab1ed69d", "form": "", "new": "播放出错", "why": "same pattern as elsewhere"}
+{"id": "1b7468d1", "form": "", "new": "无法读取数据库", "why": "natural error title"}
+{"id": "2f45bc1c", "form": "", "new": "%@ 已断开连接，没有可用的备用输出", "why": "dash needs no spaces; comma"}
+{"id": "3d4f41a2", "form": "", "new": "音频输出已断开，没有可用的备用输出", "why": "丢失 was literal"}
+{"id": "c9fb92e3", "form": "", "new": "已插播", "why": "“插播为下一首” says it twice"}
+{"id": "3bae4082", "form": "", "new": "清空待播清单", "why": "one text for both apps"}
+{"id": "2521eb92", "form": "", "new": "请选择曲目，以便在歌词工作室中同步歌词。", "why": "still English"}
+{"id": "6cdf0e1f", "form": "", "new": "已存储队列", "why": "save is 存储"}
+{"id": "de968673", "form": "", "new": "无法评分", "why": "natural error title"}
+{"id": "bfe90af4", "form": "", "new": "将曲目标记为喜爱", "why": "same words as the button"}
+{"id": "3bbd9eac", "form": "", "new": "无法重新连接", "why": "natural error title"}
+{"id": "5eff56a8", "form": "", "new": "无法从收件箱移入", "why": "natural error title"}
+{"id": "0a5f6417", "form": "", "new": "曲目已移入资料库", "why": "移入 where to"}
+{"id": "311289ac", "form": "", "new": "无法存储循环", "why": "natural error title"}
+{"id": "da959851", "form": "", "new": "按规则整理（%lld）", "why": "模式 reads as mode here"}
+{"id": "27376b41", "form": "", "new": "按规则整理", "why": "模式 reads as mode here"}
+{"id": "f75adfbd", "form": "", "new": "正在扫描 %@（%lld/%lld）…", "why": "ellipsis is one sign"}
+{"id": "afab3b45", "form": "", "new": "已为 %3$@ 中的 %1$lld 首更新曲目建立索引（共 %2$lld 首）。%4$@", "why": "索引 is no transitive verb"}
+{"id": "4b52ddf9", "form": "", "new": "已为 %3$@ 中的 %1$lld 首更新曲目建立索引（共 %2$lld 首）", "why": "索引 is no transitive verb"}
+{"id": "af6bab89", "form": "", "new": "由于 %@ 已移除，扫描已停止。现有曲目仍然保留。", "why": "已 three times"}
+{"id": "bc19e269", "form": "", "new": "无法扫描", "why": "natural error title"}
+{"id": "a8b3d6b7", "form": "", "new": "音频设备出错", "why": "same pattern as elsewhere"}
+{"id": "da0f5d11", "form": "", "new": "无法载入资料库数据", "why": "natural error title"}
+{"id": "ed4f1640", "form": "", "new": "无法将凭据存储到钥匙串", "why": "one word for credentials"}
+{"id": "4c154773", "form": "", "new": "遥控已关闭", "why": "one word for remote control"}
+{"id": "55cde725", "form": "", "new": "仅存储在 SonoKeep 中。你的音乐文件保持不变。", "why": "save is 存储"}
+{"id": "d9b9e424", "form": "", "new": "安全标签写入已打开。封面将存储到 SonoKeep 并嵌入音频文件。", "why": "save is 存储"}
+{"id": "38a1e606", "form": "", "new": "同专辑的封面", "why": "clearer"}
+{"id": "b4691bc3", "form": "", "new": "Cover Art Archive 上没有匹配的封面。请尝试调整搜索内容，或选取本地图像。", "why": "one word for image"}
+{"id": "ccb99c4b", "form": "", "new": "封面已存储并嵌入音频文件。", "why": "save is 存储"}
+{"id": "fe66f36b", "form": "", "new": "拷贝标签与排序标签", "why": "was read as copy and sort"}
+{"id": "895149a4", "form": "", "new": "大小写与空格", "why": "去空格 is clumsy"}
+{"id": "a40197e1", "form": "", "new": "关闭工作室", "why": "still English"}
+{"id": "4fca2433", "form": "", "new": "工作室文件", "why": "still English"}
+{"id": "3094f043", "form": "", "new": "浏览类别无效或检查器重复。", "why": "分面 is jargon"}
+{"id": "b0f9519c", "form": "", "new": "剧院模式呈现方式", "why": "剧院 alone is a building"}
+{"id": "86a71421", "form": "", "new": "操作组", "why": "one name for action group"}

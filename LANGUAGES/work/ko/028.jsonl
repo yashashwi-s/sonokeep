@@ -1,0 +1,43 @@
+{"id": "94147143", "form": "", "new": "와이드", "why": "matches the card format name"}
+{"id": "40cbfb11", "form": "", "new": "주요 기록", "why": "warmer, less literal"}
+{"id": "51793aa0", "form": "", "new": "많이 들은 앨범", "why": "own listening, not popularity"}
+{"id": "e4afe14f", "form": "", "new": "가장 많이 들은 시간", "why": "one name, not English"}
+{"id": "6c38da4f", "form": "", "new": "10시간 이상 감상하면 연말 결산이 열립니다.", "why": "feature name"}
+{"id": "f51bf3ef", "form": "", "new": "가장 많이 들은 시간 히트맵", "why": "one name for the chart"}
+{"id": "a004e8d3", "form": "", "new": "%@년 결산을 이 Mac에서 만드는 중…", "why": "less technical"}
+{"id": "c9ddb3b1", "form": "", "new": "이 Mac에서 계산하며, 데이터는 외부로 나가지 않습니다.", "why": "natural sentence"}
+{"id": "ddde223d", "form": "", "new": "10시간 감상까지의 진행률", "why": "one word for listening"}
+{"id": "1517baee", "form": "", "new": "10시간 중 %@시간 감상", "why": "complete phrase"}
+{"id": "ececf38f", "form": "", "new": "재생한 음악의 평균 DR", "why": "says what average"}
+{"id": "fcf100f8", "form": "", "new": "아티스트 재생 기록이 없습니다.", "why": "natural"}
+{"id": "5b37102a", "form": "", "new": "앨범 재생 기록이 없습니다.", "why": "natural"}
+{"id": "aaf3c675", "form": "", "new": "트랙 재생 기록이 없습니다.", "why": "natural"}
+{"id": "846fb0ae", "form": "", "new": "월별", "why": "heading of a chart"}
+{"id": "83f9c386", "form": "", "new": "월별 재생 기록이 없습니다.", "why": "natural"}
+{"id": "7cd17910", "form": "", "new": "평소 잘 듣지 않는 앨범에서 유독 자주 들은 트랙 5개", "why": "clearer"}
+{"id": "de9dc9e8", "form": "", "new": "숨은 명곡을 고르기에는 아직 재생 기록이 부족합니다.", "why": "says what it means"}
+{"id": "9e915c1f", "form": "", "new": " 트랙 제목은 가렸습니다.", "why": "natural"}
+{"id": "d3e39dc3", "form": "", "new": "%@ 저장 완료.", "why": "natural state"}
+{"id": "92fd6f73", "form": "", "new": "모듈(3~5개)", "why": "counter"}
+{"id": "214578a8", "form": "", "new": "트랙을 선택하면 태그와 세부 정보가 표시됩니다.", "why": "order of the thought"}
+{"id": "b61aed10", "form": "", "new": "저장하지 않은 태그 편집 내용이 있습니다. 계속하기 전에 적용하거나 변경 사항을 폐기하세요.", "why": "same wording as twin"}
+{"id": "adb21572", "form": "", "new": "저장하지 않은 태그 편집 내용이 있습니다. 인스펙터를 닫기 전에 적용하거나 변경 사항을 폐기하세요.", "why": "one word for discard"}
+{"id": "5e859a6a", "form": "", "new": "트랙 %lld개 선택됨", "why": "noun before number"}
+{"id": "b82b3b83", "form": "", "new": "값이 여러 개인 필드는 편집하지 않으면 그대로 유지됩니다", "why": "mixed fields explained"}
+{"id": "96438987", "form": "", "new": "라이브러리 전용 모드: 편집 내용은 SonoKeep의 라이브러리 데이터베이스에만 저장되며, 디스크의 오디오 파일은 바뀌지 않습니다.", "why": "natural"}
+{"id": "2b1b7275", "form": "", "new": "안전한 태그 쓰기로 전환(파일을 편집하기 전마다 작은 복원용 백업 저장)", "why": "before each edit, plain word"}
+{"id": "67717aba", "form": "", "new": "SonoKeep이 태그와 아트워크 편집 내용을 오디오 파일에 기록하고, 변경하기 전마다 복원용 백업을 자동으로 저장합니다. 설정에서 언제든지 라이브러리 전용으로 되돌릴 수 있습니다.", "why": "jargon removed"}
+{"id": "958090df", "form": "", "new": "총 수", "why": "total field, not whole"}
+{"id": "ca9e79e5", "form": "", "new": "정렬용 태그", "why": "word list"}
+{"id": "721afb5c", "form": "", "new": "라이브러리에만 저장했습니다", "why": "natural"}
+{"id": "53d990a9", "form": "", "new": "라이브러리에 저장", "why": "destination label, like twin"}
+{"id": "06a1f820", "form": "", "new": "파일에 저장", "why": "destination label, not progress"}
+{"id": "a66b0fda", "form": "", "new": "트랙 %lld개의 값 모두 대치", "why": "noun before number"}
+{"id": "8c8e24a4", "form": "", "new": "트랙 %lld개 모두에 추가…", "why": "noun before number"}
+{"id": "95660dc8", "form": "", "new": "각 트랙에만 있는 %@ 값은 그대로 두고 추가", "why": "natural"}
+{"id": "a286564d", "form": "", "new": "선택한 트랙 %2$lld개의 %1$@ 모두 대치", "why": "noun before number"}
+{"id": "9baf157a", "form": "", "new": "좋아요 취소", "why": "word list"}
+{"id": "866225d9", "form": "", "new": "인스펙터 일괄 편집(트랙 %lld개)", "why": "counter of tracks"}
+{"id": "05be3aff", "form": "", "new": "클릭하여 선택하거나 이미지 파일을 끌어다 놓거나 ⌘V를 눌러 아트워크를 붙여넣으세요", "why": "parallel verbs"}
+{"id": "82f4344d", "form": "", "new": "아트워크 이미지 내장 또는 대치", "why": "same as the button"}
+{"id": "52ee90e8", "form": "", "new": "커버 아트를 미리 보고 SonoKeep에만 저장(파일은 그대로 둠)", "why": "shorter"}

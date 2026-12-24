@@ -1,0 +1,25 @@
+{"id": "e590e9aa", "form": "", "new": "要将文件移到废纸篓，请在“设置”▸“通用”中打开“安全标签写入”", "why": "turn on is 打开 elsewhere"}
+{"id": "be4b1e01", "form": "", "new": "最低：", "why": "same as its label 最低指纹相似度"}
+{"id": "fe3b6c88", "form": "", "new": "1 组", "why": "组 is itself the counter"}
+{"id": "de810b6d", "form": "", "new": "%@ 组", "why": "组 is itself the counter"}
+{"id": "748e644e", "form": "", "new": "按键：↑↓ 切换组 · ←→ 切换副本 · K 保留 · ⌘⌫ 将该组移到废纸篓", "why": "says what the keys do"}
+{"id": "4e67d9d1", "form": "", "new": "未找到重复项。", "why": "分组 is an inner term"}
+{"id": "a824aa6e", "form": "", "new": "%@ 个副本", "why": "same counter as its neighbour"}
+{"id": "63eeb2dc", "form": "", "new": "打开母版对比，比较响度、动态、频谱，并进行响度匹配的 A/B 试听", "why": "literal, unclear"}
+{"id": "3be9f697", "form": "", "new": "其余移到废纸篓 ⌘⌫", "why": "the rest is 其余"}
+{"id": "43de6b1f", "form": "", "new": "文件会移到 macOS 废纸篓，绝不会永久删除。退出 SonoKeep 前可以撤销此操作（⌘Z）。", "why": "会话 is jargon here"}
+{"id": "0a966993", "form": "plural.one", "new": "在 %lld 首曲目中未发现重复项。", "why": "same word as elsewhere"}
+{"id": "0a966993", "form": "plural.other", "new": "在 %lld 首曲目中未发现重复项。", "why": "same word as elsewhere"}
+{"id": "83379f37", "form": "", "new": "%@ 组重复项", "why": "组 is itself the counter"}
+{"id": "3ac6e6f6", "form": "", "new": "1 组重复项", "why": "组 is itself the counter"}
+{"id": "75a72fb4", "form": "", "new": "“仅限资料库”模式已打开。要将文件移到废纸篓，请在“设置”中关闭该模式。", "why": "name of the window needs quotes"}
+{"id": "13898062", "form": "", "new": " %@ 保留在原处，因为该文件还包含其他曲目。", "why": "keeps the space; clearer order"}
+{"id": "7c63c8fb", "form": "", "new": "可在“访达”›“废纸篓”中选取“放回原处”恢复。", "why": "Put Back is a command"}
+{"id": "88ba0b08", "form": "", "new": "自定义：", "why": "custom is 自定义 in the app"}
+{"id": "726a2daa", "form": "", "new": "竖线 (|)", "why": "the others show the sign too"}
+{"id": "5c896fa4", "form": "", "new": "与本地次数相加", "why": "adds the counts, no copying"}
+{"id": "e8bc9552", "form": "", "new": "替换为 Last.fm 数值", "why": "remote data is unclear"}
+{"id": "a9643c76", "form": "", "new": "“音乐”App：文件 → 资料库 → 导出资料库…", "why": "Apple's app is called 音乐"}
+{"id": "e3347a72", "form": "", "new": "选取 CSV / M3U8 文件…", "why": "choosing a file is 选取"}
+{"id": "f62f67a0", "form": "", "new": "资料库中匹配到 %1$lld 首，共 %2$lld 首歌曲", "why": "slash form is not readable"}
+{"id": "7f468d68", "form": "", "new": "没有将任何内容移到废纸篓。%@", "why": "smoother"}

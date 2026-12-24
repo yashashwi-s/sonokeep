@@ -1,0 +1,52 @@
+{"id": "ffb2f7ca", "form": "", "new": "%@에서 가져온 내용을 라이브러리에 적용하는 중…", "why": "natural"}
+{"id": "56672a63", "form": "", "new": "옵션으로 이동", "why": "natural"}
+{"id": "e66a90f7", "form": "", "new": "가져오기 미리보기를 만들 수 없습니다.", "why": "natural"}
+{"id": "c2242d97", "form": "", "new": "추가됨: %1$@. 업데이트됨: %2$@, %3$@.", "why": "no doubled particle"}
+{"id": "5ef580d0", "form": "", "new": "마지막으로 가져온 날짜: %@", "why": "natural"}
+{"id": "01287380", "form": "", "new": "이동한 파일 다시 연결", "why": "word list"}
+{"id": "801a7690", "form": "", "new": "파일에 내장 켜기…", "why": "natural"}
+{"id": "afb5f1d4", "form": "", "new": "‘스캔’을 클릭하면 라이브러리를 분석합니다.", "why": "natural"}
+{"id": "6cba2657", "form": "", "new": "해당 트랙 접기", "why": "natural"}
+{"id": "8fc8da39", "form": "", "new": "해당 트랙 펼치기", "why": "natural"}
+{"id": "a7083d7f", "form": "", "new": "같은 앨범의 다른 트랙에서 앞면 커버를 복사해 SonoKeep에만 저장(파일은 그대로 둠)", "why": "natural"}
+{"id": "4b5aecdb", "form": "", "new": "Cover Art Archive에서 검색하고 미리 본 뒤 SonoKeep에만 저장", "why": "natural"}
+{"id": "bea9670e", "form": "", "new": "Cover Art Archive에서 검색하고 미리 본 뒤 오디오 파일에 내장", "why": "natural"}
+{"id": "53e770e8", "form": "", "new": "로컬 이미지 파일을 선택해 미리 보고 이 트랙에 내장", "why": "same shape as twin"}
+{"id": "51164335", "form": "", "new": "같은 앨범의 커버 복사", "why": "particle"}
+{"id": "7c99b27c", "form": "", "new": "같은 앨범의 커버 복사(%lld)", "why": "one name"}
+{"id": "601d5863", "form": "", "new": "다시 연결 도구 열기", "why": "word list"}
+{"id": "d77b3248", "form": "", "new": "누락/오프라인 %lld개", "why": "noun before number"}
+{"id": "5a51e609", "form": "", "new": "스캔하여 찾기", "why": "natural"}
+{"id": "53d80a0e", "form": "", "new": "이동한 파일을 찾을 폴더 선택", "why": "natural"}
+{"id": "9c01f868", "form": "", "new": "찾을 폴더를 선택하지 않았습니다.", "why": "natural"}
+{"id": "ed8d0dea", "form": "", "new": "기준값:", "why": "plain word"}
+{"id": "6e053c7d", "form": "", "new": "음향 지문 일치 기준값", "why": "plain word"}
+{"id": "ae1c0267", "form": "", "new": "폴더에서 %@ 찾는 중…", "why": "no doubled particle"}
+{"id": "4311afc7", "form": "", "new": "아직 라이브러리 폴더에 없는 폴더: %@. SonoKeep이 이 노래들을 계속 읽을 수 있도록 추가하세요.", "why": "no doubled particle"}
+{"id": "ebd357fb", "form": "", "new": "누락되었거나 오프라인인 트랙이 없습니다.", "why": "natural"}
+{"id": "382d0621", "form": "", "new": "파일의 크기, 길이, 제목, 소리를 비교해 찾습니다. 이름이 바뀐 파일도 찾을 수 있습니다.", "why": "natural"}
+{"id": "49e0e82a", "form": "", "new": "선택 항목 다시 연결(%lld)", "why": "word list"}
+{"id": "39646a0f", "form": "", "new": "다시 연결할 트랙으로 %@ 선택", "why": "word list"}
+{"id": "1b2747fb", "form": "", "new": "트랙/경로", "why": "no spaces around slash"}
+{"id": "eb595e12", "form": "", "new": "%2$@에 “%1$@” 적용됨.", "why": "no doubled particle"}
+{"id": "470314f6", "form": "", "new": "같은 앨범에서 아트워크가 있는 트랙을 찾지 못했습니다.", "why": "natural"}
+{"id": "883bc0ec", "form": "", "new": "같은 앨범의 다른 트랙에서 이미지를 추출할 수 없습니다.", "why": "no jargon"}
+{"id": "ca976b3d", "form": "", "new": "선택한 이미지 파일이 올바르지 않습니다.", "why": "natural"}
+{"id": "3c60614a", "form": "", "new": "선택한 폴더에서 일치하는 파일을 찾지 못했습니다.", "why": "natural"}
+{"id": "a26feac0", "form": "", "new": "%@ 다시 연결됨.", "why": "no doubled particle"}
+{"id": "4ea59dfd", "form": "", "new": "%lld개 온라인으로 확인하지 않음", "why": "natural"}
+{"id": "47f24bbf", "form": "", "new": "리핑이 정확함을 확인했습니다(신뢰도 %lld)", "why": "no doubled particle"}
+{"id": "bc889e0c", "form": "", "new": "AccurateRip에서 조회하지 않고 로컬 체크섬만 계산했습니다", "why": "natural"}
+{"id": "b40118d5", "form": "", "new": "트랙 %2$lld개 중 %1$lld개 정확", "why": "counter"}
+{"id": "7bd5002d", "form": "", "new": "앨범 %2$lld개 중 %1$lld개를 검증한 뒤 AccurateRip 검증이 취소되었습니다.", "why": "natural"}
+{"id": "f9138c8c", "form": "", "new": "이 Mac에서 분석했습니다. 네트워크에 연결할 필요가 없습니다.", "why": "natural"}
+{"id": "2765e401", "form": "", "new": "나머지 트랙은 디스크를 리핑할 때 AccurateRip 데이터베이스에 없어 검사할 수 없었습니다.", "why": "word list"}
+{"id": "a62bcf2f", "form": "", "new": "라이브러리에 16비트/44.1 kHz 무손실 앨범이 없습니다.", "why": "no spaces around slash"}
+{"id": "c5504fc5", "form": "", "new": "%@: 감지된 항목이 없습니다.", "why": "reads well with any name"}
+{"id": "09c86472", "form": "", "new": "%@ 앨범을 검증할 수 없습니다.", "why": "no doubled particle"}
+{"id": "efbbc318", "form": "", "new": "%@에서 트랙 결과를 찾지 못했습니다. SonoKeep은 XLD 로그와 Exact Audio Copy의 영어 로그를 읽습니다.", "why": "natural"}
+{"id": "d9d60834", "form": "", "new": "엔 대시(–)", "why": "correct name"}
+{"id": "b2bf994e", "form": "", "new": "엠 대시(—)", "why": "correct name"}
+{"id": "ac826cb4", "form": "", "new": "동작 그룹을 삭제하시겠습니까?", "why": "one form of question"}
+{"id": "2e967769", "form": "", "new": "“%@” 그룹을 삭제하시겠습니까? 저장한 파이프라인이 SonoKeep에서 제거됩니다.", "why": "no doubled particle"}
+{"id": "702f674c", "form": "", "new": "파일의 이름을 변경하고 이동하시겠습니까?", "why": "one form of question"}

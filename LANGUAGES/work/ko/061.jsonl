@@ -1,0 +1,50 @@
+{"id": "4ce15ce8", "form": "", "new": "아직 이 기기에 음악이 없음", "why": "title form"}
+{"id": "2938f598", "form": "", "new": "카드 종이", "why": "natural"}
+{"id": "67343229", "form": "", "new": "실물 음반 선반에서 “%@” 음반을 제거하시겠습니까?", "why": "no doubled particle, one form"}
+{"id": "8bc15227", "form": "", "new": "SonoKeep에 있는 디지털 오디오 파일은 그대로 유지됩니다.", "why": "natural"}
+{"id": "e151ce4a", "form": "", "new": "이 기기에 %@ 등록됨", "why": "natural"}
+{"id": "321dbbeb", "form": "", "new": "갖고 있는 레코드, CD, 카세트, 테이프를 매트릭스 번호와 Goldmine 등급까지 기록해 관리하세요. Discogs의 컬렉션 파일(CSV)도 가져올 수 있습니다. 계정은 필요 없습니다.", "why": "natural"}
+{"id": "ae9f1c1f", "form": "", "new": "검색 필터를 지우거나 다른 형식을 선택해 보세요.", "why": "natural"}
+{"id": "56b60be6", "form": "", "new": "JSON 백업에서 %@ 가져옴.", "why": "no broken particle"}
+{"id": "77ba096f", "form": "", "new": "SonoKeep CSV에서 %@ 가져옴.", "why": "no broken particle"}
+{"id": "fa1b3d2b", "form": "", "new": "Discogs CSV에서 %@ 가져옴(%lld개가 라이브러리에 연결됨).", "why": "no broken particle"}
+{"id": "01645ff0", "form": "", "new": "매트릭스/런아웃", "why": "no spaces around slash"}
+{"id": "f2292d17", "form": "", "new": "바코드/UPC(직접 입력)", "why": "no spaces"}
+{"id": "2cc1640f", "form": "", "new": "바코드/카탈로그 번호로 라이브러리에서 찾기", "why": "word list, natural"}
+{"id": "5c99e626", "form": "", "new": "%2$@ 기준으로 라이브러리에서 %1$@ 일치함.", "why": "no doubled particle, word list"}
+{"id": "1281bc7a", "form": "", "new": "%@ 연결됨", "why": "no wrong direction"}
+{"id": "7855f2eb", "form": "", "new": "이 기기에 있는 트랙의 바코드, 카탈로그 번호, 앨범 태그와 정확히 일치하는지 확인합니다.", "why": "natural"}
+{"id": "3f36fc8b", "form": "", "new": "등급 없음", "why": "same as Mac"}
+{"id": "a297fb33", "form": "", "new": "구입처 및 보관 위치", "why": "common word"}
+{"id": "e044a66b", "form": "", "new": "새 음반 카드", "why": "one name"}
+{"id": "de232505", "form": "", "new": "로컬 트랙과의 연결을 해제했습니다. 저장하면 적용됩니다.", "why": "active"}
+{"id": "bb3f56a1", "form": "", "new": "일치하는 로컬 앨범이 없습니다. 음반만 따로 저장됩니다.", "why": "natural"}
+{"id": "eb9eee7a", "form": "", "new": "실물 보유(%lld)", "why": "no space before bracket"}
+{"id": "ef886693", "form": "", "new": "실물로 보유한 앨범 없음", "why": "natural"}
+{"id": "848ddb82", "form": "", "new": "보유: %@", "why": "no doubled particle"}
+{"id": "65356313", "form": "", "new": "살펴보기 닫기", "why": "same verb as opening"}
+{"id": "2e2428e3", "form": "", "new": "슬리브를 살펴봅니다", "why": "hint as sentence"}
+{"id": "dc6c0c2a", "form": "", "new": "앨범을 엽니다", "why": "hint as sentence"}
+{"id": "8296c612", "form": "", "new": "선택 범위 · 노래 %lld/%lld곡", "why": "clearer"}
+{"id": "74b8c53b", "form": "", "new": "플레이리스트에 “%@” 저장됨.", "why": "no doubled particle"}
+{"id": "0818e2ce", "form": "", "new": "필터를 제거하면 더 많은 노래를 볼 수 있습니다.", "why": "natural"}
+{"id": "8fd44eba", "form": "", "new": "노래(%lld)", "why": "no space before bracket"}
+{"id": "d642f94e", "form": "", "new": "추가(%lld)", "why": "no space before bracket"}
+{"id": "dd77ad76", "form": "", "new": "‘지금 재생 중’ 화면에서 재생 위치를 저장하면 여기에서 다시 돌아갈 수 있습니다.", "why": "natural"}
+{"id": "e29a6373", "form": "", "new": "수동 플레이리스트나 규칙에 따라 만들어지는 스마트 플레이리스트를 만드세요.", "why": "natural"}
+{"id": "91038ff3", "form": "", "new": "M3U/M3U8 가져오기…", "why": "no spaces around slash"}
+{"id": "37da90b7", "form": "", "new": "“%@”에 로컬 라이브러리와 일치하는 노래가 없습니다.", "why": "natural"}
+{"id": "9c6f04e0", "form": "", "new": "“%1$@” 플레이리스트를 가져왔습니다. 노래 %2$lld곡(로컬에서 찾지 못한 노래 %3$lld곡).", "why": "no doubled particle"}
+{"id": "a88f6403", "form": "", "new": "“%@” 플레이리스트를 가져왔습니다. 노래 %lld곡.", "why": "no doubled particle"}
+{"id": "86d4ba83", "form": "", "new": "“%@” 플레이리스트를 삭제하시겠습니까?", "why": "no doubled particle"}
+{"id": "eb4a16dc", "form": "", "new": "플레이리스트를 삭제해도 라이브러리의 노래는 제거되지 않습니다.", "why": "remove, not delete"}
+{"id": "89ed6cbd", "form": "", "new": "스마트 플레이리스트를 삭제해도 라이브러리의 노래는 제거되지 않습니다.", "why": "remove, not delete"}
+{"id": "89f86091", "form": "", "new": "이 플레이리스트를 삭제해도 라이브러리의 노래는 제거되지 않습니다.", "why": "remove, not delete"}
+{"id": "1aba5c53", "form": "", "new": "이 스마트 플레이리스트를 삭제해도 라이브러리의 노래는 제거되지 않습니다.", "why": "remove, not delete"}
+{"id": "23d655ac", "form": "", "new": "이 플레이리스트에는 Mac에서 이 기기로 다운로드하지 않은 노래가 있습니다(%@). 설정에서 동기화할 음악을 바꾸거나 로컬 노래를 추가하세요.", "why": "no doubled particle"}
+{"id": "e65fc69e", "form": "", "new": "이 기기에서 사용할 수 없음: %@", "why": "no missing particle"}
+{"id": "004736da", "form": "", "new": "라이브러리에서 노래를 추가해 플레이리스트를 채우세요.", "why": "natural"}
+{"id": "62bb1460", "form": "", "new": "플레이리스트 동작", "why": "action, not work"}
+{"id": "bcd2330b", "form": "", "new": "라이브러리의 노래와 일치하도록 스마트 플레이리스트 규칙을 바꿔 보세요.", "why": "natural"}
+{"id": "7a240016", "form": "", "new": "노래를 다시 추가하시겠습니까?", "why": "one form of question"}
+{"id": "1e917114", "form": "", "new": "“%1$@”에 이미 있음: %2$@", "why": "natural order"}

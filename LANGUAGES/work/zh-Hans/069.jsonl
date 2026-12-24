@@ -1,0 +1,42 @@
+{"id": "4455b242", "form": "", "new": "夜间充电时补充同步", "why": "自动补齐同步 is clumsy"}
+{"id": "81a1c6b3", "form": "", "new": "夜间补充同步仅在连接电源和 Wi-Fi 时运行。同步完成或暂停后，屏幕常亮会自动关闭。", "why": "补齐 is clumsy"}
+{"id": "968c1e5a", "form": "", "new": "播放最多的 %lld 首", "why": "word order"}
+{"id": "350a7d50", "form": "", "new": "最近添加的 %lld 首", "why": "word order"}
+{"id": "03116977", "form": "", "new": "在 Mac 上的 SonoKeep 中打开“设备”，然后选取“配对 iPhone 或 iPad”以获取 6 位配对码。", "why": "menu command is 选取"}
+{"id": "6d8219d9", "form": "", "new": "你的 Mac 没有显示配对码。请在 Mac 上的 SonoKeep 中打开“设备”，然后选取“配对 iPhone 或 iPad”。", "why": "menu command is 选取"}
+{"id": "23396bf2", "form": "", "new": "配对方式", "why": "原理说明 is too technical"}
+{"id": "0b77c701", "form": "", "new": "两台设备始终在本地网络中通信，无需云端账户。", "why": "account is 账户"}
+{"id": "50e2ae8f", "form": "", "new": "配对码只用一次。之后的传输均会加密。", "why": "smoother"}
+{"id": "8dcd1b11", "form": "", "new": "可在同一 Wi-Fi 网络中发现设备，也可点对点直接发现，无需云端账户。", "why": "account is 账户"}
+{"id": "0cab51af", "form": "", "new": "此配对码只能使用一次，绝不会存储。SonoKeep 会创建一个私有的 256 位密钥，存储在两台设备的钥匙串中。", "why": "save is 存储; smoother"}
+{"id": "b6ce08e8", "form": "", "new": "无法与此 Mac 配对。请检查 6 位配对码后重试。", "why": "验证码 is another thing"}
+{"id": "adf03b9b", "form": "", "new": "你的 Mac 不接受此配对码。请检查这 6 位数字，或在 Mac 上显示新的配对码。", "why": "代码 reads as program code"}
+{"id": "e4c702b1", "form": "", "new": "%@ 不再识别此设备。请使用新的配对码重新配对。", "why": "代码 reads as program code"}
+{"id": "e3e34336", "form": "", "new": "工作室外观", "why": "one name for studio"}
+{"id": "6708ef3e", "form": "", "new": "音乐已同步，但笔记和收听历史未同步。请更新 Mac 上的 SonoKeep 以同步这些内容。", "why": "one name for history"}
+{"id": "201ede10", "form": "", "new": "音乐已同步，但笔记和收听历史未能完成同步。", "why": "one name for history"}
+{"id": "f354fd27", "form": "", "new": "你可以在 Mac 或此设备上编辑同步到此设备的内容。最近一次更改会自动生效。", "why": "heavy"}
+{"id": "bc344572", "form": "", "new": "播放最多的歌曲数", "why": "clumsy"}
+{"id": "857b21c9", "form": "", "new": "最近添加的歌曲数", "why": "clumsy"}
+{"id": "61ef2ae4", "form": "", "new": "最大空间（GB）", "why": "full-width brackets"}
+{"id": "60279be2", "form": "plural.one", "new": "%lld GB", "why": "吉字节 is hardly used"}
+{"id": "60279be2", "form": "plural.other", "new": "%lld GB", "why": "吉字节 is hardly used"}
+{"id": "3347492a", "form": "", "new": "储存空间上限", "why": "iOS says 储存空间"}
+{"id": "8e03ce03", "form": "", "new": "如果同步时储存空间不足，SonoKeep 会安全暂停，并告诉你需要释放多少空间。", "why": "smoother; iOS says 储存空间"}
+{"id": "1f394541", "form": "", "new": "节省空间（AAC 256）", "why": "full-width brackets"}
+{"id": "b515b8f9", "form": "", "new": "对于无损文件，Mac 会提供缓存的 AAC 256 kbps 转码版本，Mac 上的原始文件保持不变。有损文件按原样传输。", "why": "完好无损 clashes with lossless"}
+{"id": "29807f09", "form": "", "new": "尚未载入艺人。", "why": "load is 载入"}
+{"id": "28139fe9", "form": "", "new": "纯文本", "why": "plain lyrics are 纯文本 elsewhere"}
+{"id": "c5f7ff08", "form": "", "new": "每项选择都会应用于全部 %lld 首曲目。纯文本歌词和同步歌词分别编辑。", "why": "plain lyrics are 纯文本 elsewhere"}
+{"id": "c55e7629", "form": "", "new": "清除纯文本歌词和同步歌词（LRC）", "why": "full-width brackets"}
+{"id": "2a6a9492", "form": "", "new": "清除同步歌词（LRC）", "why": "full-width brackets"}
+{"id": "110aabc4", "form": "", "new": "存储更改", "why": "save is 存储"}
+{"id": "3b3042ca", "form": "", "new": "未存储的编辑将会丢失。", "why": "says 保存 and 保留 at once"}
+{"id": "338011e2", "form": "", "new": "封面", "why": "cover is 封面, not 插图"}
+{"id": "c3bc8bb3", "form": "", "new": "没有封面", "why": "same words as elsewhere"}
+{"id": "2ba98a70", "form": "", "new": "内嵌或缓存的封面图像", "why": "one word for image"}
+{"id": "dec04d26", "form": "", "new": "曲目与碟片", "why": "same names as the fields"}
+{"id": "f1d1d3c5", "form": "", "new": "属于合辑", "why": "组成部分 is stiff"}
+{"id": "f3004f7a", "form": "", "new": "多位指挥请用分号分隔。古典音乐字段存储在此设备上。", "why": "指挥 as elsewhere; save is 存储"}
+{"id": "23c0c63b", "form": "", "new": "请输入替换歌词，或选择“保留现有”。只有“清除”会移除歌词。", "why": "same name as the option"}
+{"id": "9ebb2cb3", "form": "", "new": "多个艺人、作曲家或流派请用英文分号（;）分隔。", "why": "full-width brackets"}

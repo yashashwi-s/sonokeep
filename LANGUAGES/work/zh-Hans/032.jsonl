@@ -1,0 +1,12 @@
+{"id": "b3d809f6", "form": "", "new": "交叉馈送 R→L", "why": "its neighbour keeps the letters"}
+{"id": "973931fb", "form": "", "new": "双盲 ABX 测试进行期间，均衡器处于锁定状态。", "why": "session is a test"}
+{"id": "d29c3a44", "form": "", "new": "%@ 输出期间均衡器已旁通。", "why": "shorter, less stiff"}
+{"id": "3fc927db", "form": "", "new": "%@：%@。连按或使用箭头键可调整。", "why": "double-click is 连按 on the Mac"}
+{"id": "eccb6f2f", "form": "", "new": "调性刻度盘 · CAMELOT 调性", "why": "one name for Harmonic Dial"}
+{"id": "578fef4c", "form": "", "new": "测量结果不确定（%lld%%），因此显示文件中存储的调性。", "why": "key is 调性 on this card"}
+{"id": "f5ff69f9", "form": "", "new": "此调性与其他调性相比有多突出。", "why": "was unclear"}
+{"id": "a23cfc86", "form": "", "new": "铝制唱盘，%@，%@", "why": "unnatural compound"}
+{"id": "a95c0529", "form": "", "new": "拖移唱盘以定位", "why": "jargon; same word as the look"}
+{"id": "4a12d4ff", "form": "", "new": "截止频率 %@ · 馈送 %@", "why": "cutoff alone reads as deadline"}
+{"id": "9c2a1ad1", "form": "", "new": "专辑内无缝播放", "why": "natural for a switch"}
+{"id": "0983df4c", "form": "", "new": "暂停时淡出", "why": "says when it fades"}

@@ -1,0 +1,29 @@
+{"id": "1770c344", "form": "", "new": "显示所有 EQ 设置叠加后的效果，从最深的低音（左）到最高的高音（右）。中线以上更响，以下更轻。拖移圆点即可调整。", "why": "unbalanced pair"}
+{"id": "94c5d53c", "form": "", "new": "选中后可在下方编辑频率、增益和 Q 值，或用箭头键调整增益", "why": "Q alone"}
+{"id": "7e4852af", "form": "", "new": "抽头数即校正文件的长度（以采样为单位）。延迟是它带来的滞后时间。", "why": "clumsy"}
+{"id": "e1552ceb", "form": "", "new": "智能淡入淡出", "why": "fades is the point of the name"}
+{"id": "667a651e", "form": "", "new": "分析曲尾的淡出和曲首的静音，让播放列表过渡更顺畅，同时保持专辑连续曲目无缝衔接。", "why": "unbalanced pair"}
+{"id": "540a3d0a", "form": "", "new": "淡出时长范围", "why": "window was literal"}
+{"id": "421d0b4a", "form": "", "new": "混合器", "why": "not an audio mixer"}
+{"id": "51584151", "form": "", "new": "合辑时长", "why": "mix is 合辑, not remix"}
+{"id": "31fc3e00", "form": "", "new": "播放合辑", "why": "mix is 合辑, not remix"}
+{"id": "27a31383", "form": "", "new": "暂无合辑预览", "why": "mix is 合辑, not remix"}
+{"id": "43149865", "form": "", "new": "在左侧选择一个种子，然后点按“预览”或“播放合辑”。", "why": "follows the button"}
+{"id": "93fecf40", "form": "", "new": "播放任意曲目、专辑、播放列表或 Auto-DJ 合辑即可填充队列。", "why": "mix is 合辑, not remix"}
+{"id": "f3b7afea", "form": "", "new": "要从待播清单中移除 %@吗？", "why": "same writing as the message"}
+{"id": "7b1cf216", "form": "", "new": "要清空播放队列吗？", "why": "full name as in English"}
+{"id": "f3e9453e", "form": "", "new": "收听历史", "why": "one name for listening history"}
+{"id": "02e81354", "form": "", "new": "%@ 条记录", "why": "event is a history entry"}
+{"id": "8ae9cd1f", "form": "", "new": "1 条记录", "why": "event is a history entry"}
+{"id": "2b6a2252", "form": "", "new": "播完当前曲目后停止", "why": "same as the transport bar"}
+{"id": "7027b695", "form": "", "new": "恢复但不播放", "why": "clear against the other button"}
+{"id": "b969e7da", "form": "", "new": "将播放队列存储为播放列表", "why": "歌单 is a second name"}
+{"id": "a5971fcd", "form": "", "new": "最长", "why": "the longest streak"}
+{"id": "0a5b7907", "form": "", "new": "对播放的所有内容应用校正文件（脉冲响应）。REW 等房间校正工具和部分耳机配置文件会提供这样的 .wav 文件。", "why": "clumsy ending"}
+{"id": "98abb1b7", "form": "", "new": "重新排列队列，让调性、BPM 和能量过渡顺畅（可撤销）", "why": "smoother"}
+{"id": "62ff90f7", "form": "", "new": "标签写入需由你主动启用，并遵循“安全标签写入”规则；SonoKeep 绝不自动写入标签", "why": "one name for Safe Tag Writing"}
+{"id": "0a46bc5c", "form": "", "new": "将两首或更多曲目加入队列，即可查看和声衔接并按和声流排序。", "why": "comma for breath"}
+{"id": "c712f323", "form": "", "new": "导出聆听日志 CSV", "why": "one name for the journal"}
+{"id": "7dd31bc8", "form": "", "new": "聆听日志已导出", "why": "one name for the journal"}
+{"id": "e0d12a8a", "form": "", "new": "导出聆听日志 JSON", "why": "one name for the journal"}
+{"id": "6763ae61", "form": "", "new": "播放过的曲目会按日期分组显示在此处，可统计连续天数，并可导出 CSV/JSON 归档。", "why": "noun chain"}

@@ -1,0 +1,41 @@
+{"id": "cae30bec", "form": "", "new": "隐藏边栏分区", "why": "section is 分区 in the settings"}
+{"id": "8127ee1e", "form": "", "new": "显示边栏分区", "why": "section is 分区 in the settings"}
+{"id": "402358b8", "form": "", "new": "重新排列边栏分区", "why": "section is 分区 in the settings"}
+{"id": "eb20a11f", "form": "", "new": "存储布局、工作室主题、智能播放列表、虚拟标签和快捷键，不包含任何凭据。", "why": "one word for credentials"}
+{"id": "f442ea8a", "form": "", "new": "便携设置已导出", "why": "设置 alone reads as Settings"}
+{"id": "515bf459", "form": "", "new": "无法导出便携设置", "why": "设置 alone reads as Settings"}
+{"id": "1b9bc40c", "form": "", "new": "便携设置已导入", "why": "设置 alone reads as Settings"}
+{"id": "42d12602", "form": "", "new": "无法导入便携设置", "why": "设置 alone reads as Settings"}
+{"id": "6853edb7", "form": "", "new": "无法导出皮肤", "why": "natural error title"}
+{"id": "dbad8055", "form": "", "new": "无法导入皮肤", "why": "natural error title"}
+{"id": "cfc56060", "form": "", "new": "导入可分享皮肤", "why": "pairs with export"}
+{"id": "e32002bf", "form": "", "new": "已准备就绪，可在端口 %@ 上接受 iPhone/iPad 遥控", "why": "word order"}
+{"id": "f194ddad", "form": "", "new": "端口 %@ 已被其他 App 占用。请选取其他端口，然后重新打开遥控。", "why": "one word for remote control"}
+{"id": "e18afb34", "form": "", "new": "遥控已停止：%@", "why": "one word for remote control"}
+{"id": "4fcfc605", "form": "", "new": "无法写入标签", "why": "natural error title"}
+{"id": "36574729", "form": "", "new": "无法更新封面", "why": "natural error title"}
+{"id": "a741a5bd", "form": "", "new": "无法存储", "why": "natural error title"}
+{"id": "9e35cc84", "form": "", "new": "无法恢复", "why": "natural error title"}
+{"id": "db38b5fa", "form": "", "new": "无法更新", "why": "natural error title"}
+{"id": "047e8b20", "form": "plural.one", "new": "已撤销“%@”（%lld 首曲目）", "why": "this is an undo"}
+{"id": "047e8b20", "form": "plural.other", "new": "已撤销“%@”（%lld 首曲目）", "why": "this is an undo"}
+{"id": "d9185eb8", "form": "", "new": "曲目已离线", "why": "state needs 已"}
+{"id": "c9899b64", "form": "", "new": "macOS 拒绝将 %@ 注册为全局快捷键（已被系统或其他 App 占用）。原来的快捷键仍然有效。", "why": "smoother"}
+{"id": "f0f1eddb", "form": "", "new": "合辑已存储", "why": "mix is 合辑, not remix"}
+{"id": "acb197b8", "form": "", "new": "已在末尾添加 %@", "why": "追加 is database language"}
+{"id": "247279ca", "form": "", "new": "已删除的播放列表", "why": "a noun: a playlist that was deleted"}
+{"id": "7e5a9737", "form": "", "new": "已删除的智能播放列表", "why": "a noun: a playlist that was deleted"}
+{"id": "5b271c5c", "form": "", "new": "无法添加书签", "why": "natural error title"}
+{"id": "8967392f", "form": "", "new": "找不到书签对应的曲目", "why": "missing is not 缺失 here"}
+{"id": "f7081581", "form": "", "new": "有一条规则将其关闭。请在“均衡器”▸“路由”中更改。", "why": "path written as elsewhere"}
+{"id": "1de0b4f9", "form": "", "new": "查看原始标签后，曲目的文件位置发生了更改。请重新载入原始标签后再写入。", "why": "smoother"}
+{"id": "bcd415b8", "form": "", "new": "更改了 %@ 个帧", "why": "“处帧更改” is not Chinese"}
+{"id": "dc8ab4ab", "form": "", "new": "更改了 1 个帧", "why": "“处帧更改” is not Chinese"}
+{"id": "f4771dde", "form": "", "new": "资料库已拷贝到 %@；仍引用原来的媒体文件。", "why": "目录 reads as folder"}
+{"id": "f639672c", "form": "", "new": "资料库文件夹 %@ 不存在。", "why": "word order"}
+{"id": "1feb2c9e", "form": "", "new": "%@ 中缺少资料库的数据库文件（library.sqlite）。请使用“新建资料库”创建。", "why": "资料库数据库 stumbles"}
+{"id": "1c393fce", "form": "", "new": "在 %@ 找不到源资料库的数据库。", "why": "资料库数据库 stumbles"}
+{"id": "9a4ce09d", "form": "", "new": "无法在当前资料库中验证曲目：%@", "why": "资料库数据库 stumbles"}
+{"id": "e247f8bf", "form": "", "new": "曲目“%@”已不在当前资料库中。", "why": "资料库数据库 stumbles"}
+{"id": "678c7c31", "form": "", "new": "新资料库", "why": "name of the library, not the command"}
+{"id": "471099cd", "form": "", "new": "正在进行声学分析", "why": "same term as elsewhere"}

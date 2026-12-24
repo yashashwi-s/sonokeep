@@ -1,0 +1,37 @@
+{"id": "25bcae54", "form": "", "new": "打开调性刻度盘", "why": "one name for Harmonic Dial"}
+{"id": "7a96c8d6", "form": "", "new": "评分 %lld，满分 5", "why": "slash form is not readable"}
+{"id": "4ec03575", "form": "", "new": "拖动进度条时将手指移离时间轴，即可更精细地定位。", "why": "向外移离 is clumsy"}
+{"id": "8339e814", "form": "", "new": "0 VU = −18 dBFS RMS（正弦波参考）。采样峰值采用 1 秒保持、20 dB/s 衰减，过载阈值为 ≥ −0.1 dBFS。矢量示波器以 45° M/S 显示，并附带皮尔逊相位相关（−1 至 +1）。响度遵循 ITU-R BS.1770-4 / EBU R128，采用 4× 过采样真峰值（dBTP）。", "why": "one name for goniometer"}
+{"id": "578bda64", "form": "", "new": "立体声矢量示波器", "why": "one name for goniometer"}
+{"id": "9cb78b7c", "form": "", "new": "立体声矢量示波器与相位相关", "why": "one name for goniometer"}
+{"id": "db7483bd", "form": "", "new": "打开参考仪表", "why": "same name as the page"}
+{"id": "efeb2121", "form": "", "new": "取消“播完当前歌曲后停止”", "why": "could be read as stop after cancelling"}
+{"id": "0a8e595b", "form": "", "new": "关闭“正在播放”", "why": "name of a view needs quotes"}
+{"id": "cb20fad7", "form": "", "new": "已取消喜爱", "why": "one word for favorite"}
+{"id": "c241d4d6", "form": "", "new": "播放队列与存储的队列", "why": "save is 存储"}
+{"id": "c7751942", "form": "", "new": "随机播放歌曲已开启", "why": "word order"}
+{"id": "090fd30c", "form": "", "new": "随机播放专辑已开启", "why": "word order"}
+{"id": "de9a0e9d", "form": "", "new": "循环播放已关闭", "why": "a state, like the others"}
+{"id": "9b5e9144", "form": "", "new": "循环播放队列", "why": "same words as on the Mac"}
+{"id": "2728fad9", "form": "", "new": "存储均衡器预设", "why": "save is 存储"}
+{"id": "018407d7", "form": "", "new": "将当前前级增益、图示频段和参量频段存储为可重复使用的自定义预设。", "why": "save is 存储; one name for preamp"}
+{"id": "b55505d9", "form": "", "new": "存储预设", "why": "save is 存储"}
+{"id": "364b339a", "form": "", "new": "声音控制", "why": "音效 means sound effects"}
+{"id": "59b8cb71", "form": "", "new": "%@ 的专用配置文件", "why": "space and full name"}
+{"id": "49289a7a", "form": "", "new": "展开母带均衡器", "why": "母带级 is an advertising word"}
+{"id": "d504325f", "form": "", "new": "%@ 的峰值提升可能会触发限幅器。", "why": "limiter is 限幅器 on the Mac"}
+{"id": "5419568c", "form": "", "new": "请先打开均衡器，再调节前级增益。", "why": "one name for preamp"}
+{"id": "de6bc82d", "form": "", "new": "EQ 已旁通", "why": "bypass is 旁通"}
+{"id": "8bd4d76e", "form": "", "new": "旁通均衡器、耳机校正与交叉馈送", "why": "直通跳过 is two words for one"}
+{"id": "7c5e2dd3", "form": "", "new": "恢复均衡器", "why": "settings are not said"}
+{"id": "f593a04e", "form": "", "new": "耳机类型", "why": "外观形态 is literal"}
+{"id": "9745b1b8", "form": "", "new": "%@ 个离线 AutoEQ 配置文件", "why": "full name of the thing"}
+{"id": "3617b9ce", "form": "", "new": "显示 %@ 项，共 %@ 项；可搜索以缩小范围。", "why": "slash form is not readable"}
+{"id": "cb9ebea4", "form": "", "new": "齿音抑制（6.8 kHz）", "why": "same name as on the Mac"}
+{"id": "0307cd71", "form": "", "new": "自动调整动态余量", "why": "natural order"}
+{"id": "8140fd98", "form": "", "new": "六个音色控制，非破坏性地叠加在当前均衡器之上，并自动保护动态余量。", "why": "宏功能, 无损 are wrong here"}
+{"id": "77bbdff6", "form": "", "new": "专辑保持无缝播放", "why": "same words as on the Mac"}
+{"id": "0b57cf9d", "form": "", "new": "输出无削波", "why": "clean means no clipping"}
+{"id": "46ec5fe2", "form": "plural.one", "new": "%llu 个削波采样 · 峰值 +%@ dB", "why": "sample is 采样"}
+{"id": "46ec5fe2", "form": "plural.other", "new": "%llu 个削波采样 · 峰值 +%@ dB", "why": "sample is 采样"}
+{"id": "44747ed7", "form": "", "new": "自上次重置以来有 0 个削波采样", "why": "sample is 采样"}

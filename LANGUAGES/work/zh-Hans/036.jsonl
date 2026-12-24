@@ -1,0 +1,25 @@
+{"id": "341437ed", "form": "", "new": "预览匹配结果（%lld）", "why": "noun order was off"}
+{"id": "ac9df103", "form": "", "new": "正在匹配…", "why": "calculating is not what one sees"}
+{"id": "412f184d", "form": "", "new": "另有 %@ 首曲目", "why": "track is 曲目"}
+{"id": "f1429742", "form": "", "new": "另有 1 首曲目", "why": "track is 曲目"}
+{"id": "cfc13c8c", "form": "", "new": "不拆分专辑", "why": "say it plainly"}
+{"id": "08880a10", "form": "", "new": "自定义字段", "why": "same word as everywhere else"}
+{"id": "25c53129", "form": "", "new": "喜爱", "why": "Apple's word, as in the library"}
+{"id": "5efefb98", "form": "", "new": "将“%@”标记为喜爱", "why": "one word for favorite"}
+{"id": "44d89b78", "form": "", "new": "取消喜爱“%@”", "why": "one word for favorite"}
+{"id": "884fd2cd", "form": "", "new": "标记为喜爱", "why": "one word for favorite"}
+{"id": "0bdf3596", "form": "", "new": "取消喜爱", "why": "one word for favorite"}
+{"id": "6735252c", "form": "", "new": "播放流出错：%@", "why": "“流错误” is unclear"}
+{"id": "e7122114", "form": "", "new": "播放电台", "why": "播放流 is not Chinese usage"}
+{"id": "c4ee772e", "form": "", "new": "停止播放电台", "why": "pairs with play"}
+{"id": "a7e6d740", "form": "", "new": "网络电台音量", "why": "流音量 is literal"}
+{"id": "c141b910", "form": "", "new": "为歌曲添加书签", "why": "two nouns in a row"}
+{"id": "f9e1836a", "form": "", "new": "已为电台曲目添加书签", "why": "a bookmark, not a favorite"}
+{"id": "9e89b7d8", "form": "", "new": "在电台听到的歌曲", "why": "word order"}
+{"id": "f12e36a9", "form": "", "new": "为直播中发现的歌曲添加书签，方便日后收入你的本地收藏。", "why": "smoother"}
+{"id": "5129ea0d", "form": "", "new": "电台流 URL（https://…）", "why": "流 alone is unclear"}
+{"id": "aee824f0", "form": "", "new": "已导入电台", "why": "a result, not a noun"}
+{"id": "a3183a0b", "form": "", "new": "%@ 个电台", "why": "one counts stations"}
+{"id": "a6a3421e", "form": "", "new": "1 个电台", "why": "one counts stations"}
+{"id": "25e5d9f6", "form": "", "new": "%@ · 系统音频输出（不经过本地 EQ/HAL）", "why": "plainer"}
+{"id": "ab987787", "form": "", "new": "在后台分析资料库，即可启用基于音色的声学电台。", "why": "one name, as on the next card"}

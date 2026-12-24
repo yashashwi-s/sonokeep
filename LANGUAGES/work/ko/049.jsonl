@@ -1,0 +1,33 @@
+{"id": "67fde762", "form": "", "new": "이 트랙을 조회할 수 없습니다. 다시 시도하세요.", "why": "one word for lookup"}
+{"id": "a853cd18", "form": "", "new": "이 발매반의 커버 아트를 찾지 못했습니다.", "why": "natural"}
+{"id": "9264b739", "form": "", "new": "왼쪽에서 후보를 선택하면 필드 변경 사항을 확인할 수 있습니다.", "why": "natural"}
+{"id": "ec468739", "form": "", "new": "위에서 Cover Art Archive를 검색하거나 로컬 이미지 파일을 선택하면 미리 볼 수 있습니다.", "why": "natural"}
+{"id": "b1ec920e", "form": "", "new": "왼쪽에서 커버 후보를 선택하면 적용하기 전에 크기와 출처를 확인할 수 있습니다.", "why": "natural"}
+{"id": "957dc889", "form": "", "new": "오디오 파일에 커버 내장", "why": "word list"}
+{"id": "4c15aa6b", "form": "", "new": "커버 적용 및 내장", "why": "word list"}
+{"id": "4f839485", "form": "", "new": "CUE 시트를 덮어쓰시겠습니까?", "why": "one form of question"}
+{"id": "65b49243", "form": "", "new": "디스크의 “%@” 파일을 현재 CUE 시트 변경 사항으로 대치하시겠습니까?", "why": "no doubled particle"}
+{"id": "b760379e", "form": "", "new": "저장하지 않은 CUE 변경 사항을 폐기하시겠습니까?", "why": "word list"}
+{"id": "83e3beea", "form": "", "new": "폐기하고 빈 시트 생성", "why": "word list"}
+{"id": "6531e094", "form": "", "new": "빈 CUE 시트를 만들면 저장하지 않은 편집 내용이 폐기됩니다.", "why": "word list"}
+{"id": "b8d9b271", "form": "", "new": "새 빈 시트", "why": "natural order"}
+{"id": "bf434758", "form": "", "new": "주석(선택 사항)", "why": "same as the label"}
+{"id": "2481f84a", "form": "", "new": "MM:SS:FF(초당 75프레임)", "why": "Korean order"}
+{"id": "c6ccc78d", "form": "", "new": "트랙(%lld)", "why": "no space before bracket"}
+{"id": "9d37c5fd", "form": "", "new": "커버 아트 내장", "why": "word list"}
+{"id": "6b75c4a0", "form": "", "new": "%@ 생성함:", "why": "same"}
+{"id": "0e3a7035", "form": "", "new": "“%@” 불러옴(%@).", "why": "one word for load"}
+{"id": "3770bf7d", "form": "", "new": "현재 화면 불러오기(%lld)", "why": "clearer"}
+{"id": "eae2ecf7", "form": "", "new": "레벨 %lld", "why": "FLAC levels"}
+{"id": "3483c2d6", "form": "", "new": "FLAC 압축 레벨", "why": "FLAC levels"}
+{"id": "e756c875", "form": "", "new": "CUE를 분할함: %@(%@).", "why": "no doubled particle"}
+{"id": "be7dfeb2", "form": "", "new": "%2$@ 중 %1$lld개를 처리한 뒤 변환이 취소되었습니다.", "why": "natural"}
+{"id": "a02b52b4", "form": "", "new": "중단하기 전까지 %@ 완료됨.", "why": "natural"}
+{"id": "43ab2c5f", "form": "", "new": "%2$@ 중 %1$lld개 변환됨. 형식: %3$@.", "why": "no doubled particle"}
+{"id": "c65f423b", "form": "", "new": "%1$@ 변환됨. 형식: %2$@.", "why": "no doubled particle"}
+{"id": "51083d7b", "form": "", "new": "변환을 마쳤지만 오류가 있음", "why": "natural"}
+{"id": "6daff076", "form": "", "new": "%@ 파일을 변환할 수 없습니다.", "why": "no doubled particle"}
+{"id": "b9db8aa0", "form": "", "new": "모두 오프라인으로 처리됩니다. Discogs에서 내보낸 컬렉션 CSV를 여기에 놓으면 로컬 음악의 바코드, 카탈로그 번호, 제목과 대조합니다.", "why": "natural"}
+{"id": "751c673c", "form": "", "new": "손을 떼면 Discogs CSV를 가져옵니다", "why": "natural"}
+{"id": "933e0685", "form": "", "new": "가져온 에디션 수", "why": "natural"}
+{"id": "81a5b9ab", "form": "", "new": "일치하는 앨범 없음", "why": "clearer"}

@@ -1,0 +1,25 @@
+{"id": "3fa3b8b2", "form": "", "new": "条件", "why": "a rule condition, not a record grade"}
+{"id": "35a3fac7", "form": "", "new": "仅限存储在此设备上的歌曲", "why": "word order"}
+{"id": "d32c3266", "form": "", "new": "请使用 2024-03-25 这样的日期格式。", "why": "clumsy"}
+{"id": "abd8e815", "form": "", "new": "均不满足（NOT）", "why": "full-width brackets"}
+{"id": "ceb7dee5", "form": "", "new": "均不满足（NOT）", "why": "full-width brackets"}
+{"id": "0eb1bca9", "form": "", "new": "请先补全此规则组再存储。", "why": "save is 存储"}
+{"id": "1c209eff", "form": "", "new": "存储前请至少添加一条规则，或移除此规则组。", "why": "save is 存储"}
+{"id": "fb338df9", "form": "", "new": "空规则组", "why": "群组 is a group of people"}
+{"id": "a695db2a", "form": "", "new": "正在载入歌曲…", "why": "load is 载入"}
+{"id": "18cad58f", "form": "", "new": "将歌曲标记为喜爱", "why": "喜爱 is no command verb"}
+{"id": "4f950cd3", "form": "", "new": "分享歌曲文件", "why": "share is 分享 elsewhere"}
+{"id": "d70a5d30", "form": "", "new": "存储练习循环", "why": "save is 存储"}
+{"id": "2bdcb3a9", "form": "", "new": "轻点 A 或 B 标记当前时间，以 0.25 秒为步进微调，或为此歌曲存储命名的段落。", "why": "save is 存储; smoother"}
+{"id": "2279e996", "form": "", "new": "存储的循环", "why": "save is 存储"}
+{"id": "9110ee80", "form": "", "new": "轻点以同步歌词", "why": "打点 is jargon"}
+{"id": "4363e589", "form": "", "new": "拷贝此行", "why": "copy is 拷贝"}
+{"id": "d6981e6f", "form": "", "new": "内嵌歌词以及与歌曲存放在一起的 .lrc 文件会显示在这里。", "why": "同目录下 is computer language"}
+{"id": "31e97328", "form": "", "new": "这首歌曲所在的文件夹为只读，因此 SonoKeep 无法在歌曲旁存储歌词文件。", "why": "save is 存储"}
+{"id": "168905e6", "form": "", "new": "已为 %lld 行设定时间，共 %lld 行", "why": "slash form is not readable"}
+{"id": "984dfada", "form": "", "new": "播放内容已更改。请返回这首歌曲以继续设定时间。", "why": "打点 is jargon"}
+{"id": "690c5f84", "form": "", "new": "所有歌词行均已设定时间", "why": "打点 is jargon"}
+{"id": "a3f850f9", "form": "", "new": "撤销上一个时间戳", "why": "打点 is jargon"}
+{"id": "f06b9abf", "form": "", "new": "已选择 %lld 首，共 %lld 首", "why": "slash form is not readable"}
+{"id": "37cfa525", "form": "", "new": "古典与制作名单", "why": "演职员 is for film and theatre"}
+{"id": "1ac377a5", "form": "", "new": "播放此歌曲及其后的歌曲", "why": "后续曲目 mixes two words"}

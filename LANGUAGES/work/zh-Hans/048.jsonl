@@ -1,0 +1,21 @@
+{"id": "62cc7f41", "form": "", "new": "在音量滑块之外，将此输出再降低最多 24 dB。耳机或功放在低音量下仍然过响时很有用。在独占模式下同样有效，但输出将不再是比特完美。不适用于 DSD over PCM。", "why": "smoother"}
+{"id": "8b622d40", "form": "", "new": "估算你已用掉一天安全聆听量的多少，100% 为上限。计算依据是你设定的参考电平、音量和曲目响度，也包括 ReplayGain。由于没有实际测量，准确度取决于你设定的参考电平。不构成医疗建议。", "why": "choppy, “that level” was unclear"}
+{"id": "243cb3fc", "form": "", "new": "当均衡器和其他效果使音乐超过数字最大值（0 dBFS）时亮起，此时声音可能刺耳。计数在限幅器介入之前进行。调低动态余量即可避免。", "why": "smoother; one name for headroom"}
+{"id": "5fbfc767", "form": "", "new": "已出现削波", "why": "锁定 reads as locked"}
+{"id": "5a9076e7", "form": "", "new": "削波采样", "why": "sample is 采样 in the app"}
+{"id": "59ade8d7", "form": "", "new": "保持峰值", "why": "same word as the peak meters"}
+{"id": "f83f463f", "form": "", "new": "压片鉴定", "why": "溯源信息 is not the tool"}
+{"id": "755c6753", "form": "", "new": "解码后的标准 PCM 数据流在 24 位精度内完全一致。", "why": "规范 is too literal"}
+{"id": "46c52391", "form": "", "new": "音频内容不同", "why": "clearer as a verdict"}
+{"id": "dbf8259b", "form": "", "new": "选取要比较的本地音频文件", "why": "choosing a file is 选取"}
+{"id": "7403d8a1", "form": "", "new": "校验所选（%lld）", "why": "same word as the page title"}
+{"id": "68713ddc", "form": "", "new": "校验资料库（%@）", "why": "same word as the page title"}
+{"id": "eb0399cf", "form": "", "new": "已通过校验", "why": "same word as the page title"}
+{"id": "da96a865", "form": "", "new": "尚未进行完整性校验。", "why": "same word as the page title"}
+{"id": "beb3f0af", "form": "", "new": "导出音频完整性检查 CSV", "why": "审核 is approval"}
+{"id": "1ca9e232", "form": "", "new": "已导出完整性检查结果", "why": "审核 is approval"}
+{"id": "03c75910", "form": "", "new": "选择一首或多首曲目，在 MusicBrainz、Discogs 或 AcoustID 中搜索。", "why": "one searches in it, not for it"}
+{"id": "0f69be31", "form": "", "new": "声学指纹需要 Chromaprint 辅助工具。没有它，仍可搜索 MusicBrainz 和 Discogs。", "why": "one word for the helper"}
+{"id": "585d0b1b", "form": "", "new": "封面", "why": "图片 is superfluous"}
+{"id": "22ff89e5", "form": "", "new": "“仅限资料库”模式：标签只存储到资料库；要嵌入封面，请打开“安全标签写入”。", "why": "the mode has another name"}
+{"id": "77cddbbe", "form": "", "new": "本地还没有已建立索引的专辑。", "why": "索引 is no transitive verb"}

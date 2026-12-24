@@ -1,0 +1,30 @@
+{"id": "cfc13c8c", "form": "", "new": "앨범을 나누지 않고 통째로 유지", "why": "natural"}
+{"id": "412f184d", "form": "", "new": "트랙 %@개 더", "why": "counter"}
+{"id": "f1429742", "form": "", "new": "트랙 1개 더", "why": "counter"}
+{"id": "8a955a92", "form": "", "new": "무손실임", "why": "yes/no field"}
+{"id": "2267493e", "form": "", "new": "고해상도임", "why": "yes/no field"}
+{"id": "64d96527", "form": "", "new": "오프라인임", "why": "yes/no field"}
+{"id": "2be63290", "form": "", "new": "컴필레이션임", "why": "yes/no field"}
+{"id": "ba2d5780", "form": "", "new": "최근 N일 이내가 아님", "why": "natural"}
+{"id": "4c55f17d", "form": "", "new": "다음이 아님", "why": "Apple style operator"}
+{"id": "7e057fe4", "form": "", "new": "다음으로 시작", "why": "Apple style operator"}
+{"id": "f947a997", "form": "", "new": "다음으로 끝남", "why": "Apple style operator"}
+{"id": "c4b186ae", "form": "", "new": "정규식과 일치하지 않음", "why": "natural"}
+{"id": "6d663d06", "form": "", "new": "다음보다 큼", "why": "Apple style operator"}
+{"id": "b02db23f", "form": "", "new": "다음보다 작음", "why": "Apple style operator"}
+{"id": "1aacba1a", "form": "", "new": "다음 범위 이내", "why": "clearer operator"}
+{"id": "5efefb98", "form": "", "new": "즐겨찾기에 %@ 추가", "why": "no doubled particle"}
+{"id": "44d89b78", "form": "", "new": "즐겨찾기에서 %@ 제거", "why": "no doubled particle"}
+{"id": "0bdf3596", "form": "", "new": "즐겨찾기에서 제거", "why": "natural"}
+{"id": "bf8e771c", "form": "", "new": "아래에서 방송국을 선택하면 macOS 시스템 오디오로 재생합니다(앱을 둘러보는 동안에도 계속 재생되며, 로컬 EQ 및 HAL은 로컬 파일에만 적용됩니다).", "why": "natural"}
+{"id": "62d75227", "form": "", "new": "실시간 인터넷 라디오 튜너(백그라운드 네트워크 사용 안 함)", "why": "one word for live"}
+{"id": "25e5d9f6", "form": "", "new": "%@ · 시스템 오디오 출력(로컬 EQ/HAL 바이패스)", "why": "word list"}
+{"id": "9e89b7d8", "form": "", "new": "라디오에서 들은 노래", "why": "same word as the button"}
+{"id": "f12e36a9", "form": "", "new": "실시간 방송에서 발견한 노래를 북마크해 두었다가 컬렉션에 추가할 때 참고하세요.", "why": "natural"}
+{"id": "aee824f0", "form": "", "new": "라디오 방송국을 가져옴", "why": "message, not a heading"}
+{"id": "f2f3ea5f", "form": "", "new": ". http://를 사용하는 방송국 %lld개는 macOS에서 차단하므로 건너뛰었습니다.", "why": "natural"}
+{"id": "1f97a1bb", "form": "", "new": "이 Mac에서 오디오 지문을 분석하여 어울리는 트랙을 찾습니다(%2$@개 중 %1$@개 분석 완료).", "why": "natural"}
+{"id": "59deae55", "form": "", "new": "트랙 %@개가 있는 라이브러리에서 장르, 시대, 아티스트, 작곡가, 별점의 유사도를 활용합니다.", "why": "natural"}
+{"id": "2e2a0d77", "form": "", "new": "이 Mac에서 소닉 분석이 진행되는 동안 메타데이터 유사도를 활용합니다(%2$@개 중 %1$@개 분석 완료).", "why": "natural"}
+{"id": "ab987787", "form": "", "new": "백그라운드에서 라이브러리를 분석하면 음색을 바탕으로 한 소닉 라디오를 사용할 수 있습니다.", "why": "one name"}
+{"id": "ca00abf3", "form": "", "new": "로컬 재생 기록, 별점, 감상 날짜를 바탕으로 곡을 고릅니다.", "why": "natural"}

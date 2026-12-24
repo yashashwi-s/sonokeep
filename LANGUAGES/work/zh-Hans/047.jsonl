@@ -1,0 +1,37 @@
+{"id": "ab2e6cbd", "form": "", "new": "第几遍", "why": "遍次 is not Chinese", "app": "Mac"}
+{"id": "4eb3bae5", "form": "", "new": "制作人员", "why": "演职员 is for film and theatre", "app": "Mac"}
+{"id": "e90afb64", "form": "", "new": "目标制作人员", "why": "演职员 is for film and theatre", "app": "Mac"}
+{"id": "9731280a", "form": "", "new": "正在为制作名单建立索引", "why": "索引 is no transitive verb", "app": "Mac"}
+{"id": "9731280a", "form": "", "new": "正在为制作名单建立索引", "why": "索引 is no transitive verb", "app": "iPhone"}
+{"id": "ce0cbd76", "form": "", "new": "在已索引的制作名单中没有找到关联。", "why": "演职 is for film and theatre"}
+{"id": "b4672199", "form": "", "new": "重新拟合", "why": "适配 means adapt", "app": "Mac"}
+{"id": "8141876f", "form": "", "new": "分析未测量的曲目", "why": "缺失 reads as missing files", "app": "Mac"}
+{"id": "a8706a3a", "form": "", "new": "存储为播放列表", "why": "save is 存储"}
+{"id": "df840a5c", "form": "", "new": "存储为播放列表", "why": "save is 存储"}
+{"id": "bf8153de", "form": "", "new": "播放这组曲目", "why": "曲集 is a printed collection"}
+{"id": "03edf046", "form": "", "new": "批注册", "why": "one name for the folio"}
+{"id": "a6593fe2", "form": "", "new": "已拷贝批注册 Markdown", "why": "one name for the folio"}
+{"id": "9253e7f3", "form": "", "new": "关闭批注册", "why": "one name for the folio"}
+{"id": "db6d1d7d", "form": "", "new": "PDF 页码", "why": "label before a number field"}
+{"id": "6f22054f", "form": "", "new": "添加聆听、母带、总谱提示或画册批注…", "why": "note is 批注 here"}
+{"id": "9f171875", "form": "", "new": "播放或选择曲目，即可记录带时间码的批注。", "why": "note is 批注 here"}
+{"id": "e3fbfe04", "form": "", "new": "没有批注标记", "why": "one word for marginalia"}
+{"id": "62afa098", "form": "", "new": "在上方为某个时间点添加批注。如果已打开数字画册窗口，画册锚点会自动翻到相应页面。", "why": "clumsy, hard to follow"}
+{"id": "b3cc4dea", "form": "", "new": "删除批注", "why": "one word for marginalia"}
+{"id": "fdb011b1", "form": "", "new": "六个常用音色控制。按“应用到均衡器”即可听到效果：每个控制都会向你的均衡器添加一个滤波器，必要时电平会略微降低，以免提升造成失真。按“重置为平直”可移除这些滤波器。", "why": "you hear them, no audition"}
+{"id": "a464ac06", "form": "", "new": "应用到均衡器", "why": "same as in the explanation"}
+{"id": "2316e9e7", "form": "", "new": "55 Hz 低架", "why": "same term as the filter types"}
+{"id": "21561b33", "form": "", "new": "14.5 kHz 高架", "why": "same term as the filter types"}
+{"id": "0cc0eb28", "form": "", "new": "齿音抑制", "why": "usual term for de-ess"}
+{"id": "a51af3c8", "form": "", "new": "高音亮度", "why": "亮泽 is for hair"}
+{"id": "efef3ed0", "form": "plural.one", "new": "已解析：%@ · %lld 个频段 · 前级增益 %@", "why": "one name for preamp"}
+{"id": "efef3ed0", "form": "plural.other", "new": "已解析：%@ · %lld 个频段 · 前级增益 %@", "why": "one name for preamp"}
+{"id": "59491166", "form": "", "new": "用无爆音的升余弦测试音，找出耳道共振峰、声道不平衡，以及因佩戴密封不佳造成的超低频衰减。", "why": "smoother; probe is 测试音"}
+{"id": "c027b9b7", "form": "", "new": "硬限幅 ≤ −24 dBFS", "why": "usual term"}
+{"id": "39fc8d49", "form": "", "new": "测试音模式", "why": "probe is 测试音 below"}
+{"id": "2317331c", "form": "", "new": "EarMatch 测试音频率", "why": "probe is 测试音 below"}
+{"id": "35cdd2c2", "form": "", "new": "添加标记", "why": "打点 is jargon"}
+{"id": "d9ff95f9", "form": "", "new": "启用夜间等响度曲线", "why": "still English"}
+{"id": "7382c74f", "form": "", "new": "启用夜间等响度曲线补偿", "why": "still English"}
+{"id": "a51af3c8", "form": "", "new": "高频亮度", "why": "same as on iPhone; 亮泽 is for hair"}
+{"id": "2317331c", "form": "", "new": "听感匹配测试音频率", "why": "one name for Ear-Match"}

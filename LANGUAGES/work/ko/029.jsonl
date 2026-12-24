@@ -1,0 +1,30 @@
+{"id": "b55e1fdb", "form": "", "new": "선택한 트랙 %2$lld개에서 %1$@ 항목을 제거합니다.", "why": "no doubled particle"}
+{"id": "63751b08", "form": "", "new": "“%2$@”에서 %1$@ 항목을 제거합니다.", "why": "no doubled particle"}
+{"id": "e3d1c157", "form": "", "new": "%@ 항목을 제거하시겠습니까?", "why": "no doubled particle"}
+{"id": "7c1d7503", "form": "", "new": "기존 %@ 파일을 덮어쓰시겠습니까?", "why": "no doubled particle"}
+{"id": "a657ef17", "form": "", "new": "이 앨범 폴더에 이름이 “%@”인 파일이 이미 있습니다.", "why": "no doubled particle"}
+{"id": "93cf6337", "form": "", "new": "%@ 파일을 추출했습니다.", "why": "no doubled particle"}
+{"id": "8f38ca8c", "form": "", "new": "%@ 항목을 제거했습니다.", "why": "no doubled particle"}
+{"id": "d98d0480", "form": "", "new": "선택한 아트워크의 크기가 모두 이미 %lld px 이내입니다.", "why": "natural"}
+{"id": "e689b984", "form": "", "new": "일치하는 MusicBrainz 발매반을 찾지 못했습니다.", "why": "same as LRCLIB text"}
+{"id": "f80fa459", "form": "", "new": "%1$@의 아트워크 크기를 %2$lld px 이하로 줄였습니다.", "why": "size named"}
+{"id": "093b159b", "form": "", "new": "싱크 맞추기…", "why": "lyrics timing, not device sync"}
+{"id": "52b1bb1e", "form": "", "new": "싱크", "why": "lyrics timing, not device sync", "app": "Mac"}
+{"id": "a8ae9ec5", "form": "", "new": "탭하여 싱크를 맞추는 .lrc 스튜디오 열기", "why": "clearer"}
+{"id": "58dfd46d", "form": "", "new": "LRCLIB를 클릭해 가사를 가져오거나 편집으로 전환하세요.", "why": "object was missing"}
+{"id": "f9592ac9", "form": "", "new": "“%2$@” 옆에 이름이 “%1$@”인 가사 파일이 이미 있습니다.", "why": "no doubled particle, clear word"}
+{"id": "7fb30d4c", "form": "", "new": "시간 이동:", "why": "says what moves"}
+{"id": "7919c24a", "form": "", "new": "가사를 %@만큼 이동했습니다.", "why": "object was missing"}
+{"id": "e8deea4e", "form": "", "new": "가사 파일 저장됨", "why": "one word for the file"}
+{"id": "f3eec431", "form": "", "new": "가사 파일을 저장할 수 없습니다.", "why": "one word for the file"}
+{"id": "bc108b11", "form": "", "new": "스캔하지 않음", "why": "natural"}
+{"id": "9da2cbd9", "form": "", "new": "보정됨(DSP)", "why": "sound was changed by DSP"}
+{"id": "9529bb91", "form": "", "new": "보정됨(리샘플링)", "why": "natural state"}
+{"id": "ca6ca287", "form": "", "new": "계산하지 않음", "why": "natural"}
+{"id": "f4e3a7ec", "form": "", "new": "구입처", "why": "common word"}
+{"id": "75ae7eee", "form": "", "new": "추억, 프레싱 메모, 첫 감상…", "why": "word list"}
+{"id": "2940b624", "form": "", "new": "현재 줄에 시간 기록", "why": "clearer"}
+{"id": "f1508551", "form": "", "new": "아직 불러온 가사가 없습니다.", "why": "natural"}
+{"id": "53966b56", "form": "", "new": "100ms 앞당기기", "why": "says the direction"}
+{"id": "b2251f3f", "form": "", "new": "100ms 늦추기", "why": "says the direction"}
+{"id": "54389ac3", "form": "", "new": "가사 붙여넣기/입력", "why": "no spaces around slash"}

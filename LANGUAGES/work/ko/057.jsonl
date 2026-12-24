@@ -1,0 +1,64 @@
+{"id": "8478859e", "form": "", "new": "%@ 오프라인 고정 해제", "why": "one word for pin"}
+{"id": "cd1d5d5c", "form": "", "new": "%@ 오프라인에 고정", "why": "one word for pin"}
+{"id": "48f0a924", "form": "", "new": "%@ 다운로드하여 오프라인에 고정", "why": "one word for pin"}
+{"id": "c192f0ba", "form": "", "new": "오프라인 저장 공간이 부족하여 노래를 저장하지 못했습니다.", "why": "natural"}
+{"id": "7cb99497", "form": "", "new": "노래 옆의 다운로드 버튼을 탭하면 오프라인 사본이 저장됩니다.", "why": "natural"}
+{"id": "3aa22b31", "form": "", "new": "방송국 옆의 하트를 탭하면 여기에 저장됩니다.", "why": "natural"}
+{"id": "c28fd9de", "form": "", "new": "방송국을 재생하면 스트리밍이 시작됩니다. 무손실 스트림은 모바일 데이터를 더 많이 사용할 수 있습니다.", "why": "natural"}
+{"id": "2e5a97cd", "form": "", "new": "들은 곡 목록에 저장", "why": "heard on radio, not in full"}
+{"id": "1ed1f969", "form": "", "new": "들은 곡 목록에 저장됨", "why": "heard on radio, not in full"}
+{"id": "c2ab7de9", "form": "", "new": "라디오에서 들은 노래(%lld)", "why": "same as Mac"}
+{"id": "581a9df7", "form": "", "new": "이 방송국의 스트리밍을 시작합니다", "why": "hint as sentence"}
+{"id": "1851f03a", "form": "", "new": "이 방송국을 정지합니다", "why": "hint as sentence"}
+{"id": "63fd2cc5", "form": "", "new": "즐겨찾기에 %@ 추가", "why": "natural order"}
+{"id": "1b16f657", "form": "", "new": "암호화되지 않은 http:// 스트림은 로컬 네트워크 밖에서 iOS가 차단할 수 있습니다. 가능하면 https:// 스트림을 사용하세요.", "why": "natural"}
+{"id": "9e45648b", "form": "", "new": "SonoKeep 감상 일지.csv", "why": "word list"}
+{"id": "10ef69cf", "form": "", "new": "라이브러리의 음악을 재생하면 감상 일지가 시작됩니다.", "why": "word list, natural"}
+{"id": "f5f8167a", "form": "", "new": "로컬 아카이브 내보내기(CSV)", "why": "no space before bracket"}
+{"id": "95b19ff1", "form": "", "new": "통계와 내보낸 파일에는 이 기기의 전체 감상 기록이 포함됩니다.", "why": "natural"}
+{"id": "0d31e6a5", "form": "", "new": "감상 일지 불러오는 중", "why": "word list"}
+{"id": "d54a4c36", "form": "", "new": "감상 일지", "why": "word list"}
+{"id": "20907165", "form": "", "new": "이 노래를 재생합니다", "why": "hint as sentence"}
+{"id": "df3525a4", "form": "", "new": "가장 많이 들은 아티스트", "why": "natural"}
+{"id": "a43d8911", "form": "", "new": "가장 많이 들은 앨범", "why": "natural"}
+{"id": "2ec47a41", "form": "", "new": "라이브러리에 더 이상 없음", "why": "natural order"}
+{"id": "153592c8", "form": "", "new": "오디오 재생을 시작할 수 없습니다: %@", "why": "no jargon"}
+{"id": "3982ac4f", "form": "", "new": "올바른 http:// 또는 https:// 스트림 URL을 입력하세요.", "why": "plain word"}
+{"id": "c65f9d15", "form": "", "new": "사용자 지정 방송국", "why": "word list"}
+{"id": "67338ef7", "form": "", "new": "이 플레이리스트에서 올바른 라디오 스트림 URL을 찾지 못했습니다.", "why": "natural"}
+{"id": "69dc037e", "form": "", "new": "홈 섹션", "why": "one name"}
+{"id": "ccac404f", "form": "", "new": "홈 화면 변경 사항을 폐기하시겠습니까?", "why": "clearer"}
+{"id": "7aee3485", "form": "", "new": "직접 정한 섹션 순서와 고정된 섹션이 기본 레이아웃으로 대치됩니다.", "why": "natural"}
+{"id": "3c5b03e2", "form": "", "new": "기본 제공 레이아웃", "why": "translated"}
+{"id": "5bffcc65", "form": "", "new": "현재 섹션 대신 사용할 레이아웃을 선택하세요. ‘완료’를 탭하면 저장됩니다.", "why": "draft is literal"}
+{"id": "eda358dd", "form": "", "new": "항목 %lld개 · %@%@", "why": "noun before number"}
+{"id": "be127cc2", "form": "", "new": "섹션의 규칙과 스타일을 편집합니다", "why": "hint as sentence"}
+{"id": "d6316f0d", "form": "", "new": "섹션을 탭하면 규칙을 편집할 수 있습니다. 섹션 순서를 바꾸거나 고정된 플레이리스트와 장르를 제거하려면 ‘편집’을 탭하세요.", "why": "natural"}
+{"id": "47978e5e", "form": "", "new": "기본 섹션 추가", "why": "natural"}
+{"id": "fa14057e", "form": "", "new": "고정된 플레이리스트나 폴더를 탭하면 표시 스타일이나 표시할 시간대를 바꿀 수 있습니다.", "why": "natural"}
+{"id": "3935a0e0", "form": "", "new": "라이브러리에서 플레이리스트를 만들거나 폴더를 가져오면 홈에 바로 고정할 수 있습니다.", "why": "natural"}
+{"id": "a2aee6eb", "form": "", "new": "라이브러리에서 스마트 플레이리스트를 만들면 홈에 고정할 수 있습니다.", "why": "natural"}
+{"id": "98e6bb44", "form": "", "new": "라이브러리에서 플레이리스트를 만들면 홈에 고정할 수 있습니다.", "why": "natural"}
+{"id": "fba4a5f3", "form": "", "new": "라이브러리에서 폴더를 가져오거나 연결하면 홈에 고정할 수 있습니다.", "why": "natural"}
+{"id": "450bf93e", "form": "", "new": "표시 방식 및 시간대", "why": "same word as its field"}
+{"id": "9804aa6c", "form": "", "new": "표시", "why": "display options, no monitor"}
+{"id": "63a0cca8", "form": "", "new": "고해상도만", "why": "still English"}
+{"id": "95fee189", "form": "", "new": "노래를 가져오거나 Mac에서 동기화하면 라이브러리를 탐색할 수 있습니다.", "why": "natural"}
+{"id": "2b7ab6fb", "form": "", "new": "트랙 %lld/%lld개 음향 분석됨", "why": "noun before number"}
+{"id": "c9cc98b3", "form": "", "new": "장르, 템포, 시대, 분위기 같은 로컬 메타데이터를 사용 중입니다. Mac에서 음향 프로필을 동기화하면 더 정밀한 결과를 얻을 수 있습니다.", "why": "natural"}
+{"id": "dc0c54ed", "form": "", "new": "두 노래 모두 음향 프로필이 있으면 음향 유사도로, 그렇지 않으면 메타데이터로 이어지는 노래를 고릅니다.", "why": "natural"}
+{"id": "70b6f19c", "form": "", "new": "에너지 × 온기", "why": "same as Mac slider"}
+{"id": "4ad58319", "form": "", "new": "위로 갈수록 에너지가 높고 오른쪽으로 갈수록 소리가 따뜻합니다. 템포, 장르, 분위기, 스타일을 기준으로 노래를 찾습니다.", "why": "natural"}
+{"id": "be97cbe0", "form": "", "new": "다른 도착 노래를 선택하세요.", "why": "destination of the journey"}
+{"id": "63de8f08", "form": "", "new": "로컬 재생 횟수를 바탕으로 같은 앨범의 다른 노래보다 덜 들은 노래를 찾습니다.", "why": "one word"}
+{"id": "87fa4d4c", "form": "", "new": "같은 앨범의 노래를 더 많이 들으면 숨은 명곡을 찾아 드립니다.", "why": "one name"}
+{"id": "0d058410", "form": "", "new": "조건에 맞는 노래가 %lld곡뿐입니다.", "why": "natural"}
+{"id": "a735a208", "form": "", "new": "장르, 시대, 아티스트를 사용 중입니다. 음향 라디오를 사용하려면 조건에 맞는 노래가 %@곡 필요합니다.", "why": "natural"}
+{"id": "969e6868", "form": "", "new": "장르, 시대, 아티스트를 사용 중입니다. 음향 라디오를 사용하려면 시작 노래의 음향 프로필과 분석된 노래 %@곡이 필요합니다.", "why": "natural"}
+{"id": "7bb91be3", "form": "", "new": "라이브러리가 비어 있음", "why": "title form"}
+{"id": "29d859c8", "form": "", "new": "Mac의 SonoKeep에서 Wi-Fi로 바로 동기화하거나, 이 기기에서 오디오 파일을 가져오거나, 샘플 음악을 불러오세요.", "why": "natural"}
+{"id": "aaede541", "form": "", "new": "샘플 음악 들어 보기", "why": "natural"}
+{"id": "bf53459e", "form": "", "new": "이 북마크부터 재생합니다", "why": "hint as sentence"}
+{"id": "f27b1c5a", "form": "", "new": "이 다운로드를 재생합니다", "why": "hint as sentence"}
+{"id": "baad27c7", "form": "", "new": "이 노래부터 재생합니다", "why": "hint as sentence"}
+{"id": "028f9b84", "form": "", "new": "플레이리스트를 사용할 수 없음 · 다시 연결하거나 제거하세요", "why": "natural"}

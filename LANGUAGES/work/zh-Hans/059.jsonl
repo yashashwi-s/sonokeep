@@ -1,0 +1,40 @@
+{"id": "ba4275f6", "form": "", "new": "存储 %@ 时传输中断。", "why": "space beside a file name"}
+{"id": "03acedde", "form": "", "new": "%@ 尚未上传完，传输已中断。", "why": "clumsy order"}
+{"id": "1ef06e52", "form": "", "new": "此设备的可用储存空间不足（需保留 1 GB 可用空间）。", "why": "iOS says 储存空间"}
+{"id": "0241e846", "form": "", "new": "设备的可用储存空间不足。", "why": "iOS says 储存空间"}
+{"id": "70497cb7", "form": "", "new": "上传数据的格式有误。", "why": "multipart is web jargon"}
+{"id": "6570b959", "form": "", "new": "上传在完成前中断。", "why": "multipart is web jargon"}
+{"id": "d929c63c", "form": "", "new": "无法读取上传的数据。", "why": "multipart is web jargon"}
+{"id": "e4995556", "form": "", "new": "6 位 PIN", "why": "码 doubles the N"}
+{"id": "7d4019f0", "form": "", "new": "已暂停：请输入设备上显示的 6 位 PIN（%@ 个文件等待传输）", "why": "码 doubles the N; clearer"}
+{"id": "bf559f65", "form": "", "new": "PIN 无效。请输入设备上显示的 6 位 PIN。", "why": "码 doubles the N"}
+{"id": "0d016c17", "form": "", "new": "本次 PIN", "why": "会话 is jargon"}
+{"id": "e2008b0f", "form": "", "new": "本次 PIN %@", "why": "会话 is jargon"}
+{"id": "4db3f00b", "form": "", "new": "拷贝地址", "why": "copy is 拷贝"}
+{"id": "2e83a0c8", "form": "", "new": "传输服务器已停止。", "why": "one word for the server"}
+{"id": "ad769090", "form": "", "new": "在同一 Wi-Fi 网络中的任意 Mac、Windows 或 Linux 电脑上，用 Safari、Chrome、Firefox 或 Edge 打开此地址。关闭此屏幕后，服务器会自动停止。", "why": "smoother; one word for the server"}
+{"id": "d3d31992", "form": "", "new": "将音频文件或文件夹拖到电脑浏览器的页面上。传输完成的歌曲会显示在这里。", "why": "smoother"}
+{"id": "844e5613", "form": "", "new": "未找到 %@ 的歌曲。", "why": "placeholder is an artist"}
+{"id": "3fdcb2b3", "form": "", "new": "存储的队列不可用。", "why": "save is 存储"}
+{"id": "e80ab745", "form": "", "new": "未找到存储的队列。", "why": "save is 存储"}
+{"id": "882edf48", "form": "", "new": "无法打开此存储的队列。", "why": "save is 存储"}
+{"id": "17d6a903", "form": "", "new": "没有存储的队列。", "why": "save is 存储"}
+{"id": "a85c1321", "form": "", "new": "此存储的队列已不存在。", "why": "save is 存储"}
+{"id": "9797c055", "form": "", "new": "将播放切换到 SonoKeep 中某个存储的队列。", "why": "save is 存储"}
+{"id": "bfe260b2", "form": "", "new": "你想切换到哪个存储的队列？", "why": "save is 存储"}
+{"id": "dca08d45", "form": "", "new": "未找到存储的队列“%@”。", "why": "save is 存储"}
+{"id": "aa5712ba", "form": "", "new": "“%@”中没有可播放的曲目。", "why": "a name needs quotes"}
+{"id": "9ba82a4d", "form": "", "new": "在 SonoKeep 中播放或暂停。", "why": "切换 needs two objects"}
+{"id": "b66ada5d", "form": "", "new": "备注", "why": "a note on a bookmark"}
+{"id": "d05ecb85", "form": "", "new": "在 SonoKeep 中将当前歌曲标记为喜爱", "why": "喜爱 is no command verb"}
+{"id": "cca46882", "form": "", "new": "将 SonoKeep 正在播放的歌曲标记为喜爱，或取消喜爱。", "why": "clumsy"}
+{"id": "240f09b4", "form": "", "new": "标记或取消喜爱 SonoKeep 中的当前歌曲", "why": "clumsy"}
+{"id": "bc5e5462", "form": "", "new": "已将 SonoKeep 中的当前歌曲标记为喜爱。", "why": "same words as elsewhere"}
+{"id": "30dd7295", "form": "", "new": "已取消喜爱当前歌曲。", "why": "same words as elsewhere"}
+{"id": "dd62c77a", "form": "", "new": "在 SonoKeep 中旁通或启用均衡器", "why": "直通 is another thing"}
+{"id": "bb5606c1", "form": "", "new": "旁通或重新启用 SonoKeep 的当前均衡器，便于即时进行 A/B 对比。", "why": "直通 is another thing"}
+{"id": "c09eaa59", "form": "", "new": "在 SonoKeep 中旁通或启用均衡器", "why": "same as its title"}
+{"id": "91f00b5d", "form": "", "new": "已切换 SonoKeep 的均衡器旁通。", "why": "cut off"}
+{"id": "a58f8151", "form": "", "new": "返回 SonoKeep 正在播放的歌曲的标题、艺人、专辑、格式和播放位置。", "why": "当前正在 doubles"}
+{"id": "240e3da4", "form": "", "new": "在 ${applicationName} 中将这首歌标记为喜爱", "why": "喜爱 is no command verb"}
+{"id": "20db98c3", "form": "", "new": "在 ${applicationName} 中开关均衡器", "why": "切换 needs two objects"}

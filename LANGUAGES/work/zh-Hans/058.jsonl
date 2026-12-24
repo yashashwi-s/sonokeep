@@ -1,0 +1,23 @@
+{"id": "0e71c84f", "form": "", "new": "删除存储的队列", "why": "save is 存储"}
+{"id": "b0bbf2e3", "form": "", "new": "继续播放此存储的队列", "why": "save is 存储"}
+{"id": "64b4f4c3", "form": "", "new": "只能从“音乐”App 导入已下载到此设备且无 DRM 的本地歌曲。Apple Music 流媒体曲目和受 DRM 保护的购买项目会被跳过。", "why": "no space after a quotation mark"}
+{"id": "89228a0e", "form": "", "new": "已从“音乐”App 导入 %@。", "why": "no space after a quotation mark"}
+{"id": "6b74e2c0", "form": "", "new": "%@ 个重复项", "why": "duplicate is 重复项"}
+{"id": "81a0ac6d", "form": "", "new": "1 个重复项", "why": "duplicate is 重复项"}
+{"id": "17b3a51c", "form": "", "new": "无法检查资料库中的重复项。", "why": "duplicate is 重复项"}
+{"id": "23d7f3c7", "form": "", "new": "已跳过资料库中已有的 %@。", "why": "word order"}
+{"id": "8559a061", "form": "", "new": "从“音乐”App 导入元数据", "why": "was read as the app importing"}
+{"id": "7de9e516", "form": "", "new": "无法从 iCloud 下载 %@。请检查互联网连接和可用储存空间，然后重试。", "why": "same form as its neighbours; storage"}
+{"id": "4744b01d", "form": "", "new": "更多添加音乐的方式", "why": "what is added was missing"}
+{"id": "dccfd25e", "form": "", "new": "关联文件夹（文件留在原位）", "why": "原位关联 is literal"}
+{"id": "0b43f875", "form": "", "new": "支持 iCloud 云盘、“我的 iPhone”或“我的 iPad”、USB-C 驱动器、SMB 网络共享和云存储 App。如果存储服务允许持续访问文件夹，关联的文件夹会留在原处。", "why": "added claims not in the English"}
+{"id": "87b77ae8", "form": "", "new": "同一 Wi-Fi 下的任何电脑", "why": "局域网 is colder and wider"}
+{"id": "642966da", "form": "", "new": "将文件夹拷贝到 SonoKeep", "why": "natural word order"}
+{"id": "48c030bf", "form": "", "new": "此文件夹中的原始音频文件保持不变。", "why": "says it three times"}
+{"id": "424ddd0c", "form": "", "new": "资料库不可用。", "why": "资料库数据库 stumbles"}
+{"id": "3885dbca", "form": "", "new": "此存储服务不支持在原位置直接读取，已改为将文件拷贝到 SonoKeep。", "why": "原位读取 is jargon"}
+{"id": "e447f3f2", "form": "", "new": "对齐不确定 · 请手动调整", "why": "reads as a second status"}
+{"id": "0a0110a5", "form": "", "new": "此设备没有足够的可用储存空间存放 %@（会保留 1 GB 可用空间）。", "why": "space of what"}
+{"id": "114999e4", "form": "", "new": "此设备的可用储存空间不足（SonoKeep 至少保留 1 GB 可用空间）。", "why": "iOS says 储存空间"}
+{"id": "ea35637a", "form": "", "new": "请输入 iPhone 或 iPad 上显示的 6 位 PIN。", "why": "码 doubles the N"}
+{"id": "2fd3e7af", "form": "", "new": "%@ 的上传已中断（已接收 %lld / %lld 字节）。请重新上传以导入。", "why": "space beside a file name"}

@@ -1,0 +1,30 @@
+{"id": "73474c2a", "form": "", "new": "请等待正在进行的任务完成，然后再切换资料库：%@。", "why": "smoother"}
+{"id": "bf35561a", "form": "", "new": "已切换资料库（未能清除旧凭据）", "why": "says what happened"}
+{"id": "51aca69f", "form": "", "new": "无法切换资料库", "why": "natural error title"}
+{"id": "c3fc7d91", "form": "", "new": "“仅限资料库”模式已打开。请在“设置”▸“通用”中打开“安全标签写入”。", "why": "the option has another name"}
+{"id": "c7ae9bce", "form": "", "new": "队列已按和声流排列", "why": "same name as the command"}
+{"id": "509f3c6f", "form": "", "new": "导出 EqualizerAPO 参量均衡器", "why": "full name of the thing"}
+{"id": "723dc0e0", "form": "", "new": "ABX 无法播放", "why": "natural error title"}
+{"id": "5ce6510f", "form": "", "new": "播完此曲目后将停止", "why": "此后 is unclear"}
+{"id": "e0eb86d6", "form": "", "new": "数字动态余量已设为 %@ dB", "why": "one name for headroom"}
+{"id": "9dcf7e2b", "form": "", "new": "无法导入 EqualizerAPO 配置文件", "why": "natural error title"}
+{"id": "c33a1fbf", "form": "", "new": "无法存储批注", "why": "natural error title"}
+{"id": "e9e1e23a", "form": "", "new": "无法删除批注", "why": "natural error title"}
+{"id": "bab2d997", "form": "", "new": "试播", "why": "临时播放 with 首临时曲目 is unclear"}
+{"id": "314f2e42", "form": "", "new": "正在播放（未导入）", "why": "same word as everywhere"}
+{"id": "c4e00593", "form": "", "new": "Mac 已切换资料库；请用当前资料库重新同步。", "why": "针对…重试 is stiff"}
+{"id": "299d7b88", "form": "", "new": "Mac 已切换资料库；请用当前资料库重试 Studio Link 控制。", "why": "针对…重试 is stiff"}
+{"id": "b329a9be", "form": "", "new": "Mac 已切换资料库；请将 Studio Link 仪表重新连接到当前资料库。", "why": "one name for the meters"}
+{"id": "78fe940a", "form": "", "new": "Mac 已切换资料库；请用当前资料库重试接力。", "why": "针对…重试 is stiff"}
+{"id": "cba7a170", "form": "", "new": "Mac 已切换资料库；请用当前资料库重新同步附属文件。", "why": "针对…重试 is stiff"}
+{"id": "d21fa06a", "form": "", "new": "同步附属文件期间 Mac 切换了资料库；请用当前资料库重试。", "why": "针对…重试 is stiff"}
+{"id": "05b4cd79", "form": "", "new": "无法启动 Wi-Fi 同步服务器", "why": "natural error title"}
+{"id": "e60de917", "form": "", "new": "一次性配对码在 3 分钟内有效。", "why": "代码 reads as program code"}
+{"id": "2f6ef40e", "form": "", "new": "配对码输错次数过多，配对已停止。请重新开始以获取新的配对码。", "why": "代码 reads as program code"}
+{"id": "48548ace", "form": "", "new": "配对码输错次数过多。", "why": "代码 reads as program code"}
+{"id": "aeb4e9f3", "form": "", "new": "无法准备同步", "why": "natural error title"}
+{"id": "a141b566", "form": "", "new": "已取消与 %@ 的配对", "why": "取消配对 takes 与"}
+{"id": "6221ceca", "form": "", "new": "EarMatch 测试音不可用", "why": "probe is 测试音 on the bench"}
+{"id": "0574abaa", "form": "", "new": "专辑聆听已开始", "why": "会话 is jargon; name as on iPhone"}
+{"id": "6221ceca", "form": "", "new": "听感匹配测试音不可用", "why": "one name for Ear-Match"}
+{"id": "e0ec4acc", "form": "", "new": "已应用听感匹配陷波", "why": "one name for Ear-Match"}

@@ -1,0 +1,20 @@
+{"id": "d9d2321d", "form": "", "new": "使用正在播放的曲目", "why": "当前 could be the selected one"}
+{"id": "b751d656", "form": "", "new": "种子曲目位置，空", "why": "栏位 is not mainland usage"}
+{"id": "842fd651", "form": "", "new": "每日精选与智能合辑", "why": "mix is 合辑"}
+{"id": "9373f1de", "form": "", "new": "时光之旅合辑", "why": "mix is 合辑"}
+{"id": "e1e1fb4a", "form": "", "new": "时光之旅合辑已开始播放", "why": "mix is 合辑"}
+{"id": "6789db51", "form": "", "new": "冷门佳作合辑已开始播放", "why": "mix is 合辑"}
+{"id": "9353b80b", "form": "", "new": "为曲目添加发行年份，即可播放按年代排列的合辑。", "why": "“unlock mixes” was literal"}
+{"id": "b395c39c", "form": "", "new": "起始曲目", "why": "same words as the button"}
+{"id": "d59fd687", "form": "", "new": "终点曲目", "why": "same words as the button"}
+{"id": "56f4d4a3", "form": "", "new": "本地制作名单与版本浏览", "why": "演职员 is for film and theatre"}
+{"id": "b62734d6", "form": "", "new": "播放或选择任意曲目，即可在本地资料库中探索专辑压片、合作者、厂牌和年代关联。", "why": "label is 厂牌 on this card"}
+{"id": "121c71ea", "form": "", "new": "不要这首：跳过“%@”并降低其权重", "why": "placeholder is the track, not the station"}
+{"id": "bcfecb93", "form": "", "new": "编辑内容保留在 SonoKeep 中。要将更改存储到原始音频文件，请选择“安全标签写入”。", "why": "the option has another name"}
+{"id": "a6d26fb2", "form": "", "new": "自动存储长混音、现场演出和古典作品的续播位置。", "why": "word order"}
+{"id": "15b4ae1b", "form": "", "new": "从资料库移除曲目前先确认", "why": "same as the switch"}
+{"id": "949210fe", "form": "", "new": "速览浮窗", "why": "one name; 快速查看 is Quick Look"}
+{"id": "6bcf35e8", "form": "", "new": "指针旁的速览浮窗", "why": "one name; 快速查看 is Quick Look"}
+{"id": "0be9ce24", "form": "", "new": "聚焦搜索索引", "why": "聚焦 alone reads as focus"}
+{"id": "a653b49f", "form": "", "new": "直接通过 macOS 的“聚焦”搜索曲目。", "why": "quotes mark the feature name"}
+{"id": "6a5b1f29", "form": "", "new": "在“聚焦”中为音乐建立索引", "why": "quotes mark the feature name"}

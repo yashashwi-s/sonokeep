@@ -1,0 +1,44 @@
+{"id": "9a045a1a", "form": "", "new": "受支持的编辑会按 Mac 上的“仅限资料库”或“安全标签写入”设置同步回你的 Mac。", "why": "the option has another name"}
+{"id": "38f932eb", "form": "", "new": "撤销清除", "why": "the button is 清除"}
+{"id": "ebbc16d8", "form": "", "new": "在所有所选歌曲中清除", "why": "所有所选项 stumbles"}
+{"id": "93e8ae45", "form": "", "new": "无法导入歌词。请选取带时间戳的 UTF-8 .lrc 文件，大小不超过 2 MB。", "why": "clearer order"}
+{"id": "78e00787", "form": "", "new": "正在恢复标签：第 %@ 首，共 %@ 首", "why": "slash form is not readable"}
+{"id": "6af416c0", "form": "", "new": "正在存储标签：第 %@ 首，共 %@ 首", "why": "save is 存储; slash form"}
+{"id": "8102f792", "form": "", "new": "这些标签之后又有更改，因此未撤销任何内容。", "why": "smoother"}
+{"id": "c80048c5", "form": "", "new": "播放位置", "why": "播放头 is jargon"}
+{"id": "a5b4f192", "form": "", "new": "导入或播放歌曲，即可按时间点添加批注。", "why": "锚定时间码聆听旁注 is unreadable"}
+{"id": "b159ad2e", "form": "", "new": "正在批注的曲目", "why": "“already annotated” is wrong here"}
+{"id": "fe70495b", "form": "", "new": "%@批注，%@：%@", "why": "note is 批注 here"}
+{"id": "cc745bb2", "form": "", "new": "批注册条目", "why": "one name for the folio"}
+{"id": "c6964b9b", "form": "", "new": "此曲目还没有批注。可记录母带听感、总谱提示或画册页码。", "why": "one word for marginalia"}
+{"id": "ccff3a24", "form": "", "new": "画册第 %lld 页不可用", "why": "one name for booklet"}
+{"id": "320459a9", "form": "", "new": "打开画册第 %lld 页", "why": "one name for booklet"}
+{"id": "72e2e31c", "form": "", "new": "画册第 %lld 页", "why": "one name for booklet"}
+{"id": "6fb9566f", "form": "", "new": "编辑 %@ 处的批注", "why": "note is 批注 here"}
+{"id": "847d730c", "form": "", "new": "删除 %@ 处的批注", "why": "note is 批注 here"}
+{"id": "c718fe1e", "form": "", "new": "不绑定", "why": "无锁定 reads as unlocked"}
+{"id": "b8d4913f", "form": "", "new": "分享时按需生成纯 Markdown 或结构化 JSON，让你的聆听批注可随处使用，不受限制。", "why": "share is 分享; second half missing"}
+{"id": "75576359", "form": "", "new": "无法存储批注：%@", "why": "note is 批注 here"}
+{"id": "41ba7f23", "form": "", "new": "无法删除批注：%@", "why": "note is 批注 here"}
+{"id": "ddcd3279", "form": "", "new": "在播放位置添加批注（%@）", "why": "note is 批注 here"}
+{"id": "424a6997", "form": "", "new": "按时间码添加批注", "why": "one word for marginalia"}
+{"id": "2b375fc4", "form": "", "new": "PDF 画册页码", "why": "参考 is literal"}
+{"id": "10a319fb", "form": "", "new": "关联到画册页面", "why": "锚定 is literal"}
+{"id": "de271826", "form": "", "new": "编辑批注", "why": "one word for marginalia"}
+{"id": "8c49b65e", "form": "", "new": "新建批注", "why": "one word for marginalia"}
+{"id": "04670e09", "form": "", "new": "ABX 盲测或私密试听进行期间，听感匹配测试音和输出均衡器的应用会暂停。", "why": "clumsy"}
+{"id": "c00da502", "form": "", "new": "ABX 盲测或私密试听进行期间，DSP 调整会暂停。", "why": "clumsy"}
+{"id": "fa6ddcea", "form": "", "new": "所有测试音均严格限制在 −24.0 dBFS 以内，并采用 25 ms 升余弦淡入淡出，以保护听力和发声单元。", "why": "算法层面 is heavy"}
+{"id": "ea68c55e", "form": "", "new": "扫频时，在刺耳的耳道峰值处（入耳式耳机多在 6–8 kHz）轻点“添加标记”，即可建立精确的参量衰减，并微调增益和 Q 值。", "why": "name of the button"}
+{"id": "28fe59d7", "form": "", "new": "暂无标记。试听时轻点“添加标记”即可添加。", "why": "name of the button"}
+{"id": "e001e44c", "form": "", "new": "输出均衡器与 APO", "why": "full name of the thing"}
+{"id": "8fb2e4b7", "form": "", "new": "将陷波标记直接应用到当前输出的参量均衡器，或导出标准 EqualizerAPO .txt 配置文件。", "why": "full names"}
+{"id": "57a3693b", "form": "", "new": "应用到输出均衡器", "why": "通道 is a channel"}
+{"id": "43910a78", "form": "", "new": "已在 %@ 添加标记，−3.0 dB（Q 5.0）。", "why": "“fixed at −3 dB” is wrong"}
+{"id": "a51495b9", "form": "", "new": "ABX 盲测或私密试听进行期间，无法更改输出均衡器。", "why": "通道 is a channel"}
+{"id": "0348c8b4", "form": "", "new": "幻象中置", "why": "same name as on the Mac"}
+{"id": "dc38a2a4", "form": "", "new": "居中（0）", "why": "full-width brackets"}
+{"id": "3b2b2865", "form": "", "new": "估算声压级", "why": "SPL is 声压级 elsewhere"}
+{"id": "b869a5ea", "form": "", "new": "80 Hz 低架", "why": "same term as the filter types"}
+{"id": "7c698292", "form": "", "new": "10 kHz 高架", "why": "same term as the filter types"}
+{"id": "cb19b9f6", "form": "", "new": "随设备音量按键自动更新，与听力暴露量保持一致。", "why": "one name for hearing dose"}

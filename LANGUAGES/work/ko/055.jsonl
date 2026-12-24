@@ -1,0 +1,51 @@
+{"id": "c52c2cdd", "form": "", "new": "로컬 라이브러리 전체를 셔플로 재생", "why": "particle"}
+{"id": "1937cf9d", "form": "", "new": "노래, 앨범 또는 플레이리스트를 선택하면 재생이 시작됩니다.", "why": "natural"}
+{"id": "37757dd3", "form": "", "new": "iPhone 또는 Mac의 SonoKeep에서 플레이리스트를 만드세요.", "why": "natural"}
+{"id": "62e81423", "form": "", "new": "뒤로: %@", "why": "no doubled particle"}
+{"id": "03576de7", "form": "", "new": "%@(%lld–%lld/%lld)", "why": "no space before bracket"}
+{"id": "3e5af300", "form": "", "new": "노래(%lld–%lld/%lld)", "why": "no space before bracket"}
+{"id": "81bc4a36", "form": "", "new": "이 앨범에는 재생할 수 있는 로컬 노래가 없습니다.", "why": "natural"}
+{"id": "951365e2", "form": "", "new": "재생할 수 있는 로컬 노래가 없습니다.", "why": "natural"}
+{"id": "f17fbbd5", "form": "", "new": "SonoKeep에서 로컬 폴더를 가져오면 여기에서 탐색할 수 있습니다.", "why": "natural"}
+{"id": "0951beba", "form": "", "new": "SonoKeep에서 노래에 좋아요를 표시하면 여기에 모입니다.", "why": "natural"}
+{"id": "7a1c2ce2", "form": "", "new": "음악을 재생하면 여기에 대기열이 표시됩니다.", "why": "natural"}
+{"id": "a54080a1", "form": "", "new": "사용 중 · %lld %@", "why": "natural"}
+{"id": "135f7bb7", "form": "", "new": "다른 노래, 앨범, 아티스트 또는 플레이리스트를 찾아보세요.", "why": "natural"}
+{"id": "68176540", "form": "", "new": "글자로 이동", "why": "one word"}
+{"id": "f417ec5e", "form": "", "new": "Studio Pass 미리보기 중", "why": "it is running"}
+{"id": "00221f5f", "form": "", "new": "이 에디션을 완성하려면 앨범을 %lld개 더 선택하세요.", "why": "natural"}
+{"id": "436f38b3", "form": "", "new": "이 마감은 Studio Pass 미리보기입니다. 기본 마감은 워터마크 없이 전체 해상도로 제공됩니다.", "why": "one word for finish"}
+{"id": "97509e80", "form": "", "new": "이 에디션을 준비할 수 없음", "why": "title form"}
+{"id": "59e6935a", "form": "", "new": "제목(선택 사항)", "why": "optional, not selected"}
+{"id": "bfc28dab", "form": "", "new": "색인 표시", "why": "one word for index"}
+{"id": "4dacdf09", "form": "", "new": "만드는 중…", "why": "natural"}
+{"id": "6ac4f9f2", "form": "", "new": "앨범 %2$lld개 중 %1$lld개", "why": "natural"}
+{"id": "9d2fce2c", "form": "", "new": "종이 및 미터 마감", "why": "one word for meters"}
+{"id": "893486f6", "form": "", "new": "다이내믹 눈금자", "why": "ruler"}
+{"id": "16b2f2b3", "form": "", "new": "1/3 옥타브 차이(B − A)", "why": "no space before bracket"}
+{"id": "ad98e673", "form": "", "new": "라우드니스를 맞춘 1/3 옥타브 스펙트럼 차이, 20Hz~20kHz, %@", "why": "right term"}
+{"id": "3e43bc92", "form": "", "new": "1/3 옥타브 스펙트럼 차이", "why": "spacing"}
+{"id": "3d9ec0f2", "form": "", "new": "진폭 히스토그램(−24…0 dBFS)", "why": "no space before bracket"}
+{"id": "7031a5fc", "form": "", "new": "선형 눈금", "why": "word used for frequency scale"}
+{"id": "9670a7d9", "form": "", "new": "로그 눈금", "why": "word used for frequency scale"}
+{"id": "c5d1c71b", "form": "", "new": "라우드니스를 맞춰 청음", "why": "natural"}
+{"id": "3cfc5212", "form": "", "new": "청음 정지", "why": "stop playing"}
+{"id": "d5033a3b", "form": "", "new": "라우드니스를 맞춰 청음(%@ 감쇠)", "why": "one name"}
+{"id": "cd3db7bb", "form": "", "new": "라이브러리에서 “%@”의 다른 에디션이나 마스터링을 선택하면 라우드니스, 다이내믹, 스펙트럼, 파형 정렬을 비교할 수 있습니다.", "why": "natural, right term"}
+{"id": "3ccbf2a4", "form": "", "new": "지문을 측정하고 파형을 정렬하는 중…", "why": "no jargon"}
+{"id": "4e688e90", "form": "", "new": "두 노래 측정 중: 4단계 중 %lld단계 완료", "why": "one word for song"}
+{"id": "8b9e5862", "form": "", "new": "종이 질감", "why": "shorter"}
+{"id": "d1815c2e", "form": "", "new": "미터 디자인", "why": "face is no 페이스"}
+{"id": "774f2adf", "form": "", "new": "미터 디자인", "why": "face is no 페이스"}
+{"id": "42c05850", "form": "", "new": "비교 화면 마감", "why": "sheet is unclear"}
+{"id": "ca96ad13", "form": "", "new": "두 노래 중 하나를 읽을 수 없습니다.", "why": "one word for song"}
+{"id": "8c1e30a7", "form": "", "new": "앨범 화면에서 ‘앨범 감상’을 시작하고 순서대로 건너뛰지 않고 끝까지 들으면 여기에 기록이 남습니다.", "why": "natural"}
+{"id": "e6f94ea1", "form": "", "new": "기록 불러오는 중…", "why": "session is literal"}
+{"id": "de67993b", "form": "", "new": "SONOKEEP · 전곡 감상 기록 · 이 기기에서 계산", "why": "one name, plain words"}
+{"id": "818d4f74", "form": "", "new": "보고서", "why": "one word for report"}
+{"id": "a45bcb94", "form": "", "new": "재생 기록 없음", "why": "shorter"}
+{"id": "0e2fa0ea", "form": "", "new": "Mac, iPhone 또는 iPad에서 음악을 재생하면 여기에 집계됩니다. 감상 기록은 내 기기에만 남습니다.", "why": "Apple says my"}
+{"id": "8836666b", "form": "", "new": "이 기간에는 재생 기록이 없습니다. 다른 기간을 선택해 보세요.", "why": "shorter"}
+{"id": "8a837851", "form": "", "new": "감상 기록을 읽을 수 없습니다. %@", "why": "local is not needed"}
+{"id": "bc1ee54f", "form": "", "new": "끝까지 재생한 횟수", "why": "clearer"}
+{"id": "5c57a1c3", "form": "", "new": "들은 아티스트 수", "why": "clearer"}

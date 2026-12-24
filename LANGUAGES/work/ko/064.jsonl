@@ -1,0 +1,50 @@
+{"id": "f41c9b30", "form": "", "new": "리스닝 룸", "why": "room for music, no hall"}
+{"id": "25bcae54", "form": "", "new": "하모닉 다이얼을 엽니다", "why": "hint as sentence"}
+{"id": "b6342544", "form": "", "new": "별점 5점 중 %lld점 주기", "why": "one name"}
+{"id": "530b7408", "form": "", "new": "탭하면 별점을 변경합니다", "why": "hint as sentence"}
+{"id": "0344c6a5", "form": "", "new": "발매", "why": "label with a year"}
+{"id": "26b45e15", "form": "", "new": "이 앨범에 노트가 없음", "why": "title form"}
+{"id": "4ec03575", "form": "", "new": "탐색하는 동안 손가락을 타임라인에서 멀리 옮기면 더 정밀하게 조절할 수 있습니다.", "why": "clear and correct"}
+{"id": "8339e814", "form": "", "new": "0 VU = −18 dBFS RMS(사인파 기준). 샘플 피크는 1초 홀드와 20 dB/s 감쇠를 사용하며, −0.1 dBFS 이상이면 OVER로 표시합니다. 고니오미터는 45° M/S 벡터스코프와 피어슨 위상 상관도(−1~+1)를 보여 줍니다. 라우드니스는 ITU-R BS.1770-4 / EBU R128을 따르며 트루 피크(dBTP)는 4× 오버샘플링으로 측정합니다.", "why": "natural"}
+{"id": "9c90971b", "form": "", "new": "미터 측정 기준", "why": "calibration facts, not correction"}
+{"id": "b2570f3a", "form": "", "new": "기준 미터", "why": "word list"}
+{"id": "db7483bd", "form": "", "new": "기준 미터 열기", "why": "word list"}
+{"id": "9cb78b7c", "form": "", "new": "스테레오 고니오미터 및 위상 상관도", "why": "one name"}
+{"id": "efeb2121", "form": "", "new": "현재 노래 후 정지 취소", "why": "one word for song"}
+{"id": "4722ea47", "form": "", "new": "현재 노래 후 정지 켜짐", "why": "one word for song"}
+{"id": "b74500f0", "form": "", "new": "노래의 추가 동작", "why": "natural"}
+{"id": "40385544", "form": "", "new": "이퀄라이저 바이패스됨", "why": "state"}
+{"id": "c175a60e", "form": "", "new": "앨범, 플레이리스트 또는 노래를 선택하면 감상이 시작됩니다.", "why": "natural"}
+{"id": "0a8e595b", "form": "", "new": "‘지금 재생 중’ 닫기", "why": "view name marked"}
+{"id": "4aeb5ffd", "form": "", "new": "앨범을 엽니다", "why": "hint as sentence"}
+{"id": "cf63ae0f", "form": "", "new": "탭하면 취소합니다", "why": "hint as sentence"}
+{"id": "cb20fad7", "form": "", "new": "좋아요 취소됨", "why": "word list"}
+{"id": "a114c131", "form": "", "new": "탭하면 남은 시간과 전체 길이를 전환합니다", "why": "hint as sentence"}
+{"id": "8311188b", "form": "", "new": "면 끝 · %@ 재생 준비됨", "why": "clearer"}
+{"id": "5e053789", "form": "", "new": "%@ 플랫으로 재설정", "why": "no doubled particle"}
+{"id": "018407d7", "form": "", "new": "현재 프리앰프, 그래픽 밴드, 파라메트릭 밴드를 다시 쓸 수 있는 사용자 지정 프리셋으로 저장합니다.", "why": "natural"}
+{"id": "364b339a", "form": "", "new": "사운드 컨트롤", "why": "one word"}
+{"id": "fd0649b1", "form": "", "new": "사용 중이 아닌 출력을 편집하고 있습니다. 소리는 계속 %@에서 재생됩니다.", "why": "no doubled particle"}
+{"id": "9e34b322", "form": "", "new": "이 프로필을 끄면 설정이 제거되고 공용 출력 경로 프로필로 돌아갑니다.", "why": "natural"}
+{"id": "d504325f", "form": "", "new": "최대 %@ 부스트로 리미터가 작동할 수 있습니다.", "why": "peak was missing"}
+{"id": "7cd3df42", "form": "", "new": "프리앰프를 %@ 값으로 설정", "why": "no doubled particle"}
+{"id": "5419568c", "form": "", "new": "이퀄라이저를 켜면 프리앰프를 조절할 수 있습니다.", "why": "natural"}
+{"id": "d8fcee97", "form": "", "new": "밴드 게인을 낮추면 헤드룸이 늘어납니다.", "why": "natural"}
+{"id": "8bd4d76e", "form": "", "new": "EQ, 헤드폰 보정, 크로스피드를 바이패스합니다", "why": "hint as sentence"}
+{"id": "7c5e2dd3", "form": "", "new": "이퀄라이저를 다시 켭니다", "why": "hint as sentence"}
+{"id": "97aea9ca", "form": "", "new": "이 파일에서 올바른 EqualizerAPO 필터 밴드를 찾지 못했습니다.", "why": "natural"}
+{"id": "7b63124c", "form": "plural.one", "new": "“%1$@” 프로필을 가져왔습니다. 밴드 %2$lld개, 프리앰프 %3$@%4$@.", "why": "no doubled particle"}
+{"id": "f593a04e", "form": "", "new": "형태", "why": "Korean word"}
+{"id": "3617b9ce", "form": "", "new": "%2$@개 중 %1$@개 표시 중. 검색하여 범위를 좁히세요.", "why": "natural"}
+{"id": "62dedf12", "form": "", "new": "밴드를 위아래로 드래그하면 게인이 조절됩니다.", "why": "natural"}
+{"id": "ddbcf16f", "form": "", "new": "이퀄라이저를 켜면 밴드를 조절할 수 있습니다.", "why": "natural"}
+{"id": "4989df5a", "form": "", "new": "서브베이스(55 Hz)", "why": "same as Mac"}
+{"id": "9428fe41", "form": "", "new": "온기(180 Hz)", "why": "same as Mac"}
+{"id": "9ca25a91", "form": "", "new": "고음 반짝임(9.5 kHz)", "why": "less odd"}
+{"id": "8140fd98", "form": "", "new": "여섯 가지 톤 컨트롤을 현재 EQ 위에 더합니다. 원래 EQ 설정은 바뀌지 않으며, 소리가 왜곡되지 않도록 헤드룸도 자동으로 조절합니다.", "why": "natural, no jargon"}
+{"id": "0307cd71", "form": "", "new": "자동 헤드룸 조정", "why": "trim in Korean"}
+{"id": "0fa8a9cb", "form": "", "new": "트랜지션, 무음 및 라우드니스", "why": "word list"}
+{"id": "77bbdff6", "form": "", "new": "앨범은 갭리스로 재생", "why": "same as Mac"}
+{"id": "19c06870", "form": "", "new": "라우드니스 균일화", "why": "right term"}
+{"id": "0b57cf9d", "form": "", "new": "출력 헤드룸 정상", "why": "natural"}
+{"id": "44747ed7", "form": "", "new": "마지막 재설정 이후 클리핑된 샘플 0개", "why": "same as twin"}

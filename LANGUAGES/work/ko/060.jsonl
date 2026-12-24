@@ -1,0 +1,37 @@
+{"id": "d955eed6", "form": "set.1", "new": "${applicationName}에서 이퀄라이저 바이패스", "why": "word list"}
+{"id": "5bc74586", "form": "", "new": "앨범 감상 시작", "why": "session is literal"}
+{"id": "f95ed86e", "form": "", "new": "면별 재생과 전곡 감상을 기록하는 동안 셔플, 크로스페이드, 무음 건너뛰기, 반복이 꺼집니다.", "why": "natural"}
+{"id": "befc2b5c", "form": "", "new": "실물 음반 선반에서 “%@”(%@) 음반을 제거합니다. 로컬 오디오 파일은 그대로 유지됩니다.", "why": "no doubled particle"}
+{"id": "fffc62de", "form": "", "new": "앨범 동작", "why": "action, not work"}
+{"id": "843ec5ba", "form": "", "new": "같은 음반사", "why": "word list"}
+{"id": "e1671267", "form": "", "new": "이중 탭하면 %@에 앨범 노트를 추가합니다", "why": "one name"}
+{"id": "be6fa9b4", "form": "", "new": "이중 탭하면 %@의 앨범 노트를 편집합니다", "why": "one name"}
+{"id": "d67e9a63", "form": "", "new": "아티스트 페이지를 엽니다", "why": "hint as sentence"}
+{"id": "8a435475", "form": "", "new": "앨범 감상", "why": "session is literal"}
+{"id": "74fdf474", "form": "", "new": "앨범을 순서대로 끝까지 재생하며 면이 바뀌는 지점을 알려 줍니다.", "why": "natural"}
+{"id": "626ec5f9", "form": "", "new": "실물 음반", "why": "same as elsewhere"}
+{"id": "62c66049", "form": "", "new": "음반 가게, Bandcamp, 선물...", "why": "same as Mac"}
+{"id": "6201e8d8", "form": "", "new": "구입처", "why": "common word"}
+{"id": "d2a2eb44", "form": "", "new": "라이너 노트, 프레싱 정보, 추억...", "why": "natural"}
+{"id": "8b40dc98", "form": "", "new": "“%@”의 노트를 삭제하시겠습니까?", "why": "one name, one form"}
+{"id": "2d966b17", "form": "", "new": "이 기기에서 구입 정보도 함께 제거됩니다.", "why": "same as Mac"}
+{"id": "019cafff", "form": "", "new": "앨범 보기 방식", "why": "clearer"}
+{"id": "b59f85ff", "form": "", "new": "여러 아티스트를 각각 분리", "why": "plain words"}
+{"id": "be55ef31", "form": "", "new": "아티스트를 묶는 기준", "why": "natural"}
+{"id": "29f53cc5", "form": "", "new": "많이 들은 노래", "why": "own listening"}
+{"id": "49cad5c6", "form": "", "new": "한 목록으로", "why": "same idea in both texts"}
+{"id": "ce35a852", "form": "", "new": "노래가 바로 들어 있는 폴더가 없습니다. 하위 폴더를 탐색하려면 ‘계층 구조’로 전환하세요.", "why": "name of the option"}
+{"id": "2c1ac721", "form": "", "new": "작곡가 또는 작품 태그를 추가하면 녹음을 탐색할 수 있습니다.", "why": "natural"}
+{"id": "9c2f26cf", "form": "", "new": "라이브러리에 이 항목과 일치하는 노래가 더 이상 없습니다.", "why": "natural"}
+{"id": "484f2b48", "form": "", "new": "노래는 라이브러리에서 제거되었지만 SonoKeep 저장 공간에 아직 남아 있습니다: %@.", "why": "no broken particle"}
+{"id": "5706b9bc", "form": "", "new": "일부 저장 공간이 아직 사용 중", "why": "title form"}
+{"id": "cb85a5a8", "form": "", "new": "이 기기에서 “%@” 항목을 제거하시겠습니까?", "why": "no doubled particle"}
+{"id": "80703b83", "form": "", "new": "라이브러리에서 이 노래들을 제거하고, 다른 노래가 사용하지 않는 로컬 사본을 삭제합니다. Mac과 다른 폴더의 파일은 변경되지 않습니다.", "why": "natural"}
+{"id": "766da62c", "form": "", "new": "좋아요 취소", "why": "one name"}
+{"id": "d32ee82c", "form": "", "new": "아트워크 없음", "why": "word list"}
+{"id": "6d7ef7e0", "form": "", "new": "새 색상순 정렬 준비됨", "why": "natural"}
+{"id": "f2136104", "form": "", "new": "작은 슬리브", "why": "one word for sleeve"}
+{"id": "605344fd", "form": "", "new": "여러 형식", "why": "natural"}
+{"id": "87cecb4d", "form": "", "new": "이 플레이리스트의 노래가 변경되었습니다. 플레이리스트를 다시 연 다음 시도하세요.", "why": "natural"}
+{"id": "74435d7f", "form": "", "new": "무손실 FLAC 및 엄선한 방송", "why": "natural"}
+{"id": "395a8e13", "form": "", "new": "탐색 및 스트리밍", "why": "natural"}

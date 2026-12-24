@@ -1,0 +1,53 @@
+{"id": "0ad7d2c6", "form": "", "new": "响度平衡（ReplayGain）", "why": "full-width brackets"}
+{"id": "1508b2c0", "form": "", "new": "优先应用已有的 ReplayGain 标签，并在后台于此设备上测量其余歌曲的响度。绝不修改音频文件。", "why": "设备后台, 音频原文件 are clumsy"}
+{"id": "4cb8c46e", "form": "", "new": "按输出均衡", "why": "分输出 is not Chinese"}
+{"id": "75e8389b", "form": "", "new": "按输出设置的均衡器", "why": "分输出 is not Chinese"}
+{"id": "8a3b0854", "form": "", "new": "存储的均衡器配置文件", "why": "save is 存储; full name"}
+{"id": "e3cea897", "form": "", "new": "为 USB DAC、AirPods、有线耳机、CarPlay、AirPlay、蓝牙和扬声器分别记住均衡器、AutoEQ 耳机补偿和交叉馈送设置，还可为每个设备单独建立配置文件。", "why": "heavy; DAC as elsewhere"}
+{"id": "e8cc6465", "form": "", "new": "USB-C DAC 与高解析度输出", "why": "DAC as everywhere else"}
+{"id": "0c4e3cce", "form": "", "new": "请求 iOS 将已连接 USB-C DAC 的硬件采样率匹配到每首歌曲的原始采样率（DAC 支持时最高可达 192 kHz）。", "why": "DAC as everywhere else"}
+{"id": "f9ae800a", "form": "", "new": "智能淡入淡出会分析歌曲结尾的淡出，让衔接更柔和。同一专辑的连续曲目始终保持无缝播放。", "why": "same name as the switch"}
+{"id": "459da094", "form": "", "new": "“正在播放”手势", "why": "name of a view needs quotes"}
+{"id": "db1fe91f", "form": "", "new": "自定义“正在播放”中的封面手势。打开专辑滑动后，可像 Poweramp 一样切换上一张或下一张专辑。始终免费。", "why": "slash inside a word"}
+{"id": "cdb08ced", "form": "", "new": "FLAC、ALAC、WAV、AIFF、WavPack、APE、Ogg Vorbis、Opus、AAC、MP3 和 DSD64/128/256（.dsf、.dff 由纯 Swift 代码抽取为 PCM）均可在设备上无缝播放。iPhone 和 iPad 不支持 WMA（.wma）。", "why": "clumsy"}
+{"id": "61f786a8", "form": "", "new": "前级增益（有标签的歌曲）", "why": "one name for preamp; tagged is not calibrated"}
+{"id": "f0f98911", "form": "", "new": "前级增益（无标签的歌曲）", "why": "one name for preamp; tagged is not calibrated"}
+{"id": "7a525e6d", "form": "", "new": "无 ReplayGain 时的前级增益", "why": "same words as on the Mac"}
+{"id": "ba49ecb2", "form": "", "new": "暂停/继续时淡入淡出", "why": "淡变 is unusual"}
+{"id": "53aafd52", "form": "", "new": "干脆（12 ms）", "why": "full-width brackets; 清脆 is a sound"}
+{"id": "8fc12699", "form": "", "new": "顺滑（250 ms）", "why": "full-width brackets"}
+{"id": "1e44bb3a", "form": "", "new": "丝绒（450 ms）", "why": "full-width brackets"}
+{"id": "380b776b", "form": "", "new": "静音裁剪与暂停淡入淡出", "why": "淡变 is unusual"}
+{"id": "a55794c5", "form": "", "new": "静音裁剪会剪去过长的空白和隐藏曲目前的间隔，同时保持专辑连续曲目无缝衔接。", "why": "clumsy"}
+{"id": "cdb546cc", "form": "", "new": "快进/快退间隔", "why": "步长 is mathematics"}
+{"id": "3fb6ceea", "form": "", "new": "锁定屏幕上的快进/快退会以 ±10/15/30 秒跳转取代上一首/下一首按钮。蓝牙自动继续播放需要为每个设备单独打开。", "why": "two names for lock screen; stiff"}
+{"id": "7057eba8", "form": "", "new": "估算声级（Leq）", "why": "full-width brackets"}
+{"id": "447a39b7", "form": "", "new": "NIOSH 每日暴露量", "why": "one name for hearing dose"}
+{"id": "a9e19ae2", "form": "", "new": "WHO-ITU 每日暴露量", "why": "one name for hearing dose"}
+{"id": "b3912ab2", "form": "", "new": "今天还没有听力暴露量记录。", "why": "one name for hearing dose"}
+{"id": "0ece6084", "form": "", "new": "听力安全（在设备上计算）", "why": "设备端 is stiff"}
+{"id": "56359ea5", "form": "", "new": "设备上的听力安全", "why": "设备端 is stiff"}
+{"id": "5a412ab9", "form": "", "new": "根据你的夜间等响度曲线参考声压级、硬件音量和音量微调估算，采用 NIOSH（85 dB / 8 小时）和 WHO-ITU（80 dB / 每周 40 小时）的 3 dB 交换率模型。仅存储在本地。", "why": "one name each"}
+{"id": "dafa39ef", "form": "", "new": "重新扫描来自“文件”或外接驱动器的已关联文件夹。使用边栏中的“添加音乐”可导入新文件夹或开始 Wi-Fi 传输。", "why": "sidebar is 边栏"}
+{"id": "f06b3299", "form": "", "new": "夜间充电时补充同步", "why": "自动补齐同步 is clumsy"}
+{"id": "553801ab", "form": "", "new": "储存空间与隐私", "why": "iOS says 储存空间"}
+{"id": "44d986eb", "form": "", "new": "储存空间与隐私", "why": "iOS says 储存空间"}
+{"id": "566655e2", "form": "", "new": "你的音乐只在你的设备上：无需账户，没有广告，也不绑定云服务。", "why": "slogan; account is 账户"}
+{"id": "48b1e8d8", "form": "", "new": "无损播放、按输出均衡、标签编辑、智能播放列表、专辑笔记，以及与 Mac 的 Wi-Fi 直接同步均免费提供。", "why": "分输出 is not Chinese"}
+{"id": "9be4e2b8", "form": "", "new": "响度平衡已开启", "why": "loudness alone is unclear"}
+{"id": "56bdb29e", "form": "", "new": "EQ 已开启", "why": "a state"}
+{"id": "50e37d8d", "form": "", "new": "在锁定屏幕上隐藏曲目标题", "why": "word order"}
+{"id": "fa319d4a", "form": "", "new": "从左侧轻扫", "why": "leading is programmer's language"}
+{"id": "b39d5781", "form": "", "new": "从右侧轻扫", "why": "leading is programmer's language"}
+{"id": "542b6bda", "form": "", "new": "选择在“歌曲”中轻扫某一行时执行的操作。你也可以配合“旁白”使用这些操作。", "why": "names need quotes"}
+{"id": "fc6c3db5", "form": "", "new": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，从右侧轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合“旁白”使用这些操作。", "why": "尾随轻扫 is unclear"}
+{"id": "0d3a46fb", "form": "", "new": "从左侧轻扫已关闭。", "why": "same words as the picker"}
+{"id": "5163f986", "form": "", "new": "从右侧轻扫已关闭。", "why": "same words as the picker"}
+{"id": "5ef39dc2", "form": "", "new": "从左侧轻扫即可%@。", "why": "same words as the picker"}
+{"id": "d32419f2", "form": "", "new": "从右侧轻扫即可%@。", "why": "same words as the picker"}
+{"id": "d6b0936e", "form": "", "new": "标签栏 · %lld 个，最多 5 个", "why": "slash form is unclear"}
+{"id": "655ad0c0", "form": "", "new": "选择 3 至 5 个标签页，拖移可调整顺序。“资料库”和“搜索”始终保留，方便你随时找到音乐。", "why": "smoother"}
+{"id": "2c3a95e0", "form": "", "new": "重置为默认标签页", "why": "reset is 重置"}
+{"id": "ab79414e", "form": "", "new": "待发送的 Scrobble", "why": "it is sent, not synced"}
+{"id": "23011ea7", "form": "", "new": "Scrobble（可选）", "why": "同步 is not said"}
+{"id": "a669e9f8", "form": "", "new": "默认关闭，未启用时没有任何网络流量。存储已启用的服务后，SonoKeep 会将歌曲标题、艺人、专辑和播放时间（包括队列中的记录）发送给该服务。", "why": "系统 would be iOS; sent, not synced"}

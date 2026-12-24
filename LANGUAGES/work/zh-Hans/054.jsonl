@@ -1,0 +1,25 @@
+{"id": "8087e3f8", "form": "", "new": "没有自定义标签", "why": "same form as elsewhere"}
+{"id": "c0a40782", "form": "", "new": "曲目总数", "why": "track is 曲目"}
+{"id": "f4e4e62a", "form": "", "new": "标签编辑可以只存储在 SonoKeep 资料库中，也可以写回音频文件，并自动备份以便回滚。", "why": "save is 存储; smoother"}
+{"id": "07203b54", "form": "", "new": "今后 SonoKeep 会将标签编辑写入你的音频文件。每次写入要么全部完成、要么不做改动，并会自动创建回滚备份。", "why": "atomic is jargon in an alert"}
+{"id": "37afbe2a", "form": "", "new": "写入磁盘前，请确认对原始帧的编辑。未改动的数据块、封面和音频数据将逐字节原样保留。", "why": "smoother"}
+{"id": "02a676c2", "form": "", "new": "回滚快照预检通过。修改文件前会先写入并验证快照，可完全撤销。", "why": "smoother"}
+{"id": "68af3bf8", "form": "", "new": "正在暂存到 SonoKeep", "why": "same form as below"}
+{"id": "79cace81", "form": "", "new": "已暂存到 SonoKeep", "why": "same form as above"}
+{"id": "65cc3c36", "form": "", "new": "打开 App 后，SonoKeep 会将这些文件编入索引。", "why": "系统 would be iOS"}
+{"id": "d58e87e6", "form": "", "new": "请不要关闭此窗口，直到所有文件拷贝完成。", "why": "copying files is 拷贝"}
+{"id": "f9d96227", "form": "", "new": "打开 SonoKeep，即可将暂存的文件加入资料库索引。", "why": "smoother"}
+{"id": "8bdf7cbe", "form": "", "new": "请重新共享受支持的音频文件。", "why": "order was wrong"}
+{"id": "89b78ba7", "form": "", "new": "SonoKeep 无法在此设备上打开你的资料库。", "why": "资料库数据库 stumbles"}
+{"id": "4609a4ab", "form": "", "new": "SonoKeep 仍无法打开你的资料库。请检查设备的可用储存空间，然后重试。", "why": "iOS says 储存空间"}
+{"id": "80737b51", "form": "", "new": "SonoKeep 无法打开你的资料库。为保护现有音乐，导入和编辑已暂停。", "why": "资料库数据库 stumbles"}
+{"id": "fdff6a4d", "form": "", "new": "无法使用资料库储存空间", "why": "iOS says 储存空间"}
+{"id": "351392eb", "form": "", "new": "设备可用储存空间", "why": "iOS says 储存空间"}
+{"id": "841c5de0", "form": "", "new": "再次打开资料库", "why": "shorter"}
+{"id": "88c6a7ed", "form": "", "new": "无法导入", "why": "natural error title"}
+{"id": "ceff9f34", "form": "", "new": "%lld 首歌曲后停止", "why": "cut off without the verb"}
+{"id": "1a025fcb", "form": "", "new": "1 首歌曲后停止", "why": "cut off without the verb"}
+{"id": "9684566f", "form": "", "new": "定时器已启用", "why": "same word as elsewhere"}
+{"id": "16a5faac", "form": "", "new": "无法在此设备上更改 App 图标。", "why": "app is App"}
+{"id": "8ae9b5e8", "form": "", "new": "没有喜爱的歌曲", "why": "Apple's form"}
+{"id": "91ceb7ef", "form": "", "new": "聆听时将歌曲标记为喜爱，方便在此快速查找。", "why": "红心 is not the name"}

@@ -1,0 +1,21 @@
+{"id": "49b85c2f", "form": "", "new": "要在“%2$@”下移动并重命名%1$@吗？SonoKeep 会存储快照，你可以在“快照”中撤销。", "why": "系统会记录 is wrong agent"}
+{"id": "fe5a002f", "form": "", "new": "将重新编码%@以永久调整音量。SonoKeep 会先为每个原始文件创建备份副本。", "why": "系统 would be macOS"}
+{"id": "9e5c1d22", "form": "", "new": "处理流程编辑器", "why": "one word for pipeline"}
+{"id": "c033ecd3", "form": "", "new": "处理流程步骤（内置）", "why": "one word for pipeline"}
+{"id": "0f514e80", "form": "", "new": "选择或新建操作组以配置步骤。", "why": "one name for action group"}
+{"id": "f21c82db", "form": "", "new": "操作组名称", "why": "one name for action group"}
+{"id": "97c9f2f0", "form": "", "new": "尚未配置步骤。添加步骤即可建立你的标签处理流程。", "why": "smoother"}
+{"id": "04f39f05", "form": "", "new": "说明（可选）", "why": "same form as other fields"}
+{"id": "be6ec583", "form": "", "new": "正则表达式", "why": "模式 is superfluous"}
+{"id": "fe2c85ab", "form": "", "new": "规则：", "why": "模式 reads as mode here"}
+{"id": "031111d5", "form": "", "new": "按规则重命名并移动文件", "why": "模式 reads as mode here"}
+{"id": "4da06519", "form": "", "new": "自动编号曲目与碟片", "why": "音轨 only for CDs"}
+{"id": "4a489e93", "form": "", "new": "预览空格清理与 NFC", "why": "裁剪 is for pictures"}
+{"id": "bfab909e", "form": "", "new": "预览组合结果", "why": "合并 means merge in the app"}
+{"id": "a328a6fe", "form": "", "new": "无法为%@应用永久增益：%@", "why": "natural error"}
+{"id": "3803cf39", "form": "", "new": "无法整理", "why": "natural error title"}
+{"id": "4a4fcfca", "form": "", "new": "无法移动文件，已全部还原：%@", "why": "回滚 is jargon in an error"}
+{"id": "b83ae63f", "form": "", "new": "快照与更改记录（%lld）", "why": "事务 is database jargon"}
+{"id": "a07f57e0", "form": "", "new": "永久增益会更改整个文件，因此不能用于 CUE 专辑中的曲目。", "why": "音轨 only for CDs"}
+{"id": "33ce0ae4", "form": "", "new": "正则表达式匹配或捕获组", "why": "正则 is clipped"}
+{"id": "47d32738", "form": "", "new": "预览（不实际移动）", "why": "试运行预览 doubles"}

@@ -1,0 +1,18 @@
+{"id": "9ca22230", "form": "", "new": "受保护输出 · DSP 已旁通", "why": "same word as the EQ line"}
+{"id": "422d5564", "form": "", "new": "连按以添加峰值滤波器", "why": "double-click is 连按 on the Mac"}
+{"id": "563dc170", "form": "", "new": "连按可添加滤波器或重置增益。按住 Shift 键拖移可精细调整。按住 Option 键滚动可调整 Q 值。右键点按可显示滤波器选项。", "why": "double-click is 连按 on the Mac"}
+{"id": "5a09efb0", "form": "", "new": "母带均衡器。输出频谱 · 单声道合成", "why": "one term for mono sum"}
+{"id": "7747d41f", "form": "", "new": "矢量示波器 · 45° M/S", "why": "one name for goniometer"}
+{"id": "69164092", "form": "", "new": "立体声矢量示波器，相位相关 %@，立体声平衡 %@", "why": "one name for goniometer"}
+{"id": "e45614d9", "form": "", "new": "没有正在播放的音频", "why": "literal “active stream”"}
+{"id": "ae5d92c3", "form": "", "new": "没有正在播放的音频。", "why": "literal “active stream”"}
+{"id": "db6ba2d9", "form": "", "new": "没有正在播放的曲目。", "why": "literal “active track”"}
+{"id": "bb5ce6c1", "form": "", "new": "设定 A 点和 B 点以循环播放", "why": "natural ending"}
+{"id": "88ad962f", "form": "", "new": "播放曲目后可设置循环", "why": "natural order"}
+{"id": "da3c70ed", "form": "", "new": "将循环点 %@ 提前 0.25 秒", "why": "time moves, it is not reduced"}
+{"id": "9e65fc52", "form": "", "new": "将循环点 %@ 延后 0.25 秒", "why": "time moves, it is not increased"}
+{"id": "4c5031b1", "form": "", "new": "练习与已命名的 A–B 循环", "why": "reads as naming loops"}
+{"id": "878c461f", "form": "", "new": "SonoKeep（正在播放）：%@%@", "why": "same name everywhere"}
+{"id": "05443456", "form": "", "new": "SonoKeep · 正在播放", "why": "same name everywhere"}
+{"id": "9a5cec6a", "form": "", "new": "没有正在播放的曲目", "why": "word order"}
+{"id": "7927ac9f", "form": "", "new": "专辑聆听 %@%@", "why": "会话 is jargon; name as on iPhone"}

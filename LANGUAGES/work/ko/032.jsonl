@@ -1,0 +1,34 @@
+{"id": "26c129f4", "form": "", "new": "라우드니스 범위: 지금까지의 조용한 부분과 큰 부분의 차이입니다. 클수록 대비가 큽니다.", "why": "natural"}
+{"id": "280c920b", "form": "", "new": "기준 녹음", "why": "word list"}
+{"id": "39ae4576", "form": "", "new": "EQ를 거치기 전의 전체 레벨입니다. 밴드를 올릴 때 이 값을 낮추면 소리가 큰 부분도 왜곡되지 않습니다.", "why": "natural"}
+{"id": "c09738a1", "form": "", "new": "이퀄라이저 켬/끔 전환", "why": "same"}
+{"id": "4831eb3c", "form": "", "new": "규칙에 따라 %@에서는 EQ가 꺼집니다. 라우팅에서 변경하세요.", "why": "natural"}
+{"id": "269f9fdc", "form": "", "new": "모든 밴드를 0 dB로 되돌리기", "why": "one name for band"}
+{"id": "75a42ce6", "form": "", "new": "%lld번 밴드 활성화", "why": "one name for band"}
+{"id": "99e3d603", "form": "", "new": "%lld번 밴드 주파수(헤르츠)", "why": "one name for band"}
+{"id": "e0ee3887", "form": "", "new": "%lld번 밴드 게인(데시벨)", "why": "one name for band"}
+{"id": "95592b69", "form": "", "new": "밴드의 좁은 정도입니다. Q가 높을수록 더 좁은 범위의 음에만 영향을 줍니다.", "why": "natural, one name for band"}
+{"id": "f32897d9", "form": "", "new": "%lld번 밴드 Q 값", "why": "one name for band"}
+{"id": "d2d40825", "form": "", "new": "%lld번 밴드 게인 슬라이더", "why": "one name for band"}
+{"id": "2f520ccf", "form": "", "new": "밴드 제거", "why": "one name for band"}
+{"id": "e651cf18", "form": "", "new": "파라메트릭 밴드 %lld 제거", "why": "one name for band"}
+{"id": "fdf8ed70", "form": "", "new": "%@ 이퀄라이저 밴드", "why": "one name for band"}
+{"id": "087295d1", "form": "", "new": "%@에는 자체 설정이 있어 여기에서 바꾼 내용은 이 기기에만 적용됩니다. 설정을 공유하려면 설정 ▸ 오디오에서 이 기기에 ‘전역 설정 사용’을 선택하세요.", "why": "natural"}
+{"id": "37248755", "form": "", "new": "파일에 저장된 값을 사용해 모든 트랙을 비슷한 크기로 재생합니다. 파일은 바뀌지 않습니다.", "why": "natural"}
+{"id": "de122afb", "form": "", "new": "ReplayGain 값이 있는 트랙에 추가로 적용할 레벨", "why": "natural"}
+{"id": "153f3def", "form": "", "new": "ReplayGain 값이 없는 트랙의 레벨. 다른 트랙보다 크게 들리지 않도록 조절합니다", "why": "clearer"}
+{"id": "551a289b", "form": "", "new": "크로스피드 및 트랜지션", "why": "transitions between tracks"}
+{"id": "9c2a1ad1", "form": "", "new": "앨범은 갭리스로 재생", "why": "word list"}
+{"id": "f329388a", "form": "", "new": "%@에서 ParametricEQ 또는 GraphicEQ 필터 정의를 찾지 못했습니다.", "why": "natural"}
+{"id": "0f2bc9bf", "form": "", "new": "하모닉 다이얼. 아직 감지된 조성이 없습니다.", "why": "one name for key"}
+{"id": "55c76d4d", "form": "", "new": "현재 조성 %1$@, %2$@, 신뢰도 %3$@%4$@%5$@. 대기열에 어울리는 트랙 %6$lld개.", "why": "one name for key"}
+{"id": "3940df02", "form": "", "new": "조성 미측정", "why": "one name for key"}
+{"id": "f5ff69f9", "form": "", "new": "이 조성이 다른 조성보다 얼마나 뚜렷했는지를 나타냅니다.", "why": "one name for key"}
+{"id": "26846bda", "form": "", "new": "조성 분석", "why": "one name for key"}
+{"id": "072ee3e5", "form": "", "new": "2순위: %@ · %@", "why": "plain word"}
+{"id": "cd14ed9a", "form": "", "new": "%@ 파일을 읽을 수 없습니다.", "why": "no doubled particle"}
+{"id": "acdb7d1d", "form": "", "new": "%@에서 조성을 감지하지 못했습니다.", "why": "natural, one name for key"}
+{"id": "270d8789", "form": "", "new": "뚜렷한 조성 없음", "why": "one name for key"}
+{"id": "a23cfc86", "form": "", "new": "절삭 알루미늄 조그 디스크, %1$@, %2$@", "why": "same word as the badge"}
+{"id": "f5b102ac", "form": "", "new": "이 트랙에는 가사가 없습니다", "why": "natural"}
+{"id": "eccb6f2f", "form": "", "new": "하모닉 다이얼 · CAMELOT 표기", "why": "tuning means the notation here"}

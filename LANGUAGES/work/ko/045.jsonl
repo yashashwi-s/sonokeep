@@ -1,0 +1,44 @@
+{"id": "7cbae72c", "form": "", "new": "열 브라우저 스타일: %@", "why": "one name"}
+{"id": "fb232520", "form": "", "new": "미니 플레이어를 일반 윈도우처럼 표시", "why": "plain words"}
+{"id": "57c5705f", "form": "", "new": "미니 플레이어의 다음 재생 목록 가리기", "why": "one name"}
+{"id": "61caf386", "form": "", "new": "미니 플레이어의 다음 재생 목록", "why": "one name"}
+{"id": "61fa64e6", "form": "", "new": "정보가 중복되지 않도록 줄 안의 기술 배지를 자동으로 가립니다.", "why": "natural"}
+{"id": "33e6bf78", "form": "", "new": "1번째 줄", "why": "same word as second line"}
+{"id": "be3af86f", "form": "", "new": "2번째 줄", "why": "same word as second line"}
+{"id": "e99058ed", "form": "", "new": "비어 있음(표시용 제목 사용)", "why": "clearer"}
+{"id": "cb3d5a02", "form": "", "new": "비어 있음(2번째 줄 가려짐)", "why": "one name"}
+{"id": "8806e2ca", "form": "", "new": "샘플 레이트", "why": "full term", "app": "Mac"}
+{"id": "64615551", "form": "", "new": "사용자 지정 태그 키…", "why": "word list"}
+{"id": "302d0618", "form": "", "new": "키는 1~48자여야 하며 $ { } < > ; ` 기호는 사용할 수 없습니다", "why": "natural"}
+{"id": "5602e0c3", "form": "", "new": "사용자 지정 서체", "why": "word list"}
+{"id": "7fa45438", "form": "", "new": "사용자 지정 서체 · Studio Pass", "why": "word list"}
+{"id": "75afda0f", "form": "", "new": "개별 설정 %lld개", "why": "override is jargon"}
+{"id": "88dbf34f", "form": "", "new": "모든 개별 설정 재설정", "why": "override is jargon"}
+{"id": "b7021ab8", "form": "", "new": "%@ 개별 설정 재설정", "why": "override is jargon"}
+{"id": "16d22e07", "form": "", "new": "%@ 항목을 상위 스킨 값으로 재설정", "why": "natural"}
+{"id": "269ab41c", "form": "", "new": "라이트 모드 색상", "why": "token is jargon"}
+{"id": "59b14bba", "form": "", "new": "다크 모드 색상", "why": "token is jargon"}
+{"id": "40fe52fe", "form": "", "new": "배경", "why": "canvas is the ground"}
+{"id": "18545a3b", "form": "", "new": "SonoKeep은 원격 측정 데이터나 충돌 보고를 자동으로 보내지 않습니다.", "why": "calmer, natural"}
+{"id": "00bbff49", "form": "", "new": "로컬 진단 정보 내보내기", "why": "same as the button"}
+{"id": "35f5ba23", "form": "", "new": "앱 버전, macOS 버전, 아키텍처, 라이브러리 항목 수, 파일 안전 모드, 오디오 출력 설정만 담은 일반 텍스트 파일을 내보냅니다. 파일 경로, 파일 이름, 트랙 제목, 아티스트 이름, 사용자 이름은 포함되지 않습니다. 첨부하기 전에 내용을 직접 확인할 수 있습니다.", "why": "natural, shorter sentences"}
+{"id": "9635a40e", "form": "", "new": "로컬 음악 폴더를 추가하고 열 또는 앨범으로 둘러보며, 파일을 수정하지 않고 무손실 오디오를 재생하는 방법.", "why": "same form as others"}
+{"id": "f90e3e24", "form": "", "new": "내장, 외장, 네트워크 드라이브를 색인하고, 필요하면 수신함 폴더를 사용하는 방법.", "why": "jargon removed"}
+{"id": "9ad24811", "form": "", "new": "수동 플레이리스트, 폴더, 규칙에 따라 실시간으로 갱신되는 스마트 플레이리스트를 만드는 방법.", "why": "same form as others"}
+{"id": "ad43ff13", "form": "", "new": "필드 지정, 숫자 범위, 정규식, 논리 연산으로 200,000개 이상의 트랙을 즉시 필터링하는 방법.", "why": "natural"}
+{"id": "f2506369", "form": "", "new": "SonoKeep의 메뉴 막대와 똑같은 전체 키보드 단축키 목록.", "why": "synchronized is literal"}
+{"id": "b2e3a16c", "form": "", "new": "SonoKeep이 기본적으로 파일을 읽기 전용으로 유지하고, 태그 쓰기를 켰을 때는 모든 편집을 복원용 스냅샷으로 보호하는 방법.", "why": "natural"}
+{"id": "6a47628b", "form": "", "new": "단일 및 다중 파일 CUE 시트 재생, 라이브러리에만 저장되는 안전한 편집, 무손실 분할.", "why": "natural"}
+{"id": "52bc563d", "form": "", "new": "오프라인 폴더 다시 연결, 스냅샷 복원, 데이터베이스 무결성 검사, 지원 문의.", "why": "word list"}
+{"id": "2fa8d1a3", "form": "", "new": "실행 취소/실행 복귀", "why": "no spaces around slash"}
+{"id": "4880f296", "form": "", "new": "오려두기/복사하기/붙여넣기", "why": "no spaces around slash"}
+{"id": "de8b01b8", "form": "", "new": "텍스트 크게/작게", "why": "no spaces around slash"}
+{"id": "a609229b", "form": "", "new": "다음/이전 작업 공간 탭", "why": "no spaces around slash"}
+{"id": "badc08d5", "form": "", "new": "스페이스 바 / ⌥⌘P", "why": "name of the key"}
+{"id": "0ebe42ab", "form": "", "new": "다음/이전 트랙", "why": "no spaces around slash"}
+{"id": "f7665008", "form": "", "new": "10초 앞으로/뒤로", "why": "no spaces around slash"}
+{"id": "85c8a2af", "form": "", "new": "음량 높이기/낮추기", "why": "no spaces around slash"}
+{"id": "063bf13b", "form": "", "new": "트랙 좋아요/좋아요 취소", "why": "word list"}
+{"id": "7a146e5b", "form": "", "new": "A–B 반복: A 설정/B 설정/지우기", "why": "one dash, no spaces"}
+{"id": "5c368c1b", "form": "", "new": "라이브러리 화면으로 이동", "why": "view means screen here"}
+{"id": "801c712b", "form": "", "new": "선택한 트랙을 목록에서 바로 편집", "why": "clearer"}

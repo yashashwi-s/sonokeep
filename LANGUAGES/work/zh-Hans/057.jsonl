@@ -1,0 +1,42 @@
+{"id": "f27b1c5a", "form": "", "new": "播放此下载项", "why": "下载项目 beside 下载项"}
+{"id": "4f1ebf8e", "form": "", "new": "没有匹配的电台。", "why": "same wording as elsewhere"}
+{"id": "2e5a97cd", "form": "", "new": "存储到“在电台听到的歌曲”", "why": "完整聆听 is another feature"}
+{"id": "1ed1f969", "form": "", "new": "已存储到“在电台听到的歌曲”", "why": "完整聆听 is another feature"}
+{"id": "c2ab7de9", "form": "", "new": "在电台听到的歌曲（%lld）", "why": "same name as on the Mac"}
+{"id": "63fd2cc5", "form": "", "new": "将“%@”标记为喜爱", "why": "one word for favorite"}
+{"id": "e60bb0b2", "form": "", "new": "取消喜爱“%@”", "why": "one word for favorite"}
+{"id": "3ab0db28", "form": "", "new": "电台流 URL", "why": "same name as on the Mac"}
+{"id": "1b16f657", "form": "", "new": "离开本地网络后，未加密的 http:// 音频流可能会被 iOS 阻止。请尽可能使用 https:// 音频流。", "why": "smoother"}
+{"id": "9e45648b", "form": "", "new": "SonoKeep 聆听日志.csv", "why": "one name for the journal"}
+{"id": "10ef69cf", "form": "", "new": "播放资料库中的音乐，即可开始记录聆听日志。", "why": "one name for the journal"}
+{"id": "0d31e6a5", "form": "", "new": "正在载入聆听日志", "why": "one name; load is 载入"}
+{"id": "d54a4c36", "form": "", "new": "聆听日志", "why": "one name for the journal"}
+{"id": "f5f8167a", "form": "", "new": "导出本地归档（CSV）", "why": "馆藏 is a museum word"}
+{"id": "153592c8", "form": "", "new": "无法激活播放所需的音频会话：%@", "why": "noun chain"}
+{"id": "69dc037e", "form": "", "new": "主页栏目", "why": "one name for Home sections"}
+{"id": "bda3f4e1", "form": "", "new": "你对主页栏目的更改尚未存储。", "why": "save is 存储"}
+{"id": "3c5b03e2", "form": "", "new": "初始布局", "why": "精选 is not said"}
+{"id": "5bffcc65", "form": "", "new": "选择一个布局以替换当前草稿中的栏目，然后轻点“完成”以存储。", "why": "save is 存储"}
+{"id": "7aee3485", "form": "", "new": "你自定义的栏目顺序和固定的栏目将被默认布局取代。", "why": "smoother"}
+{"id": "2f338517", "form": "", "new": "重置为默认布局", "why": "same word as in the question"}
+{"id": "450bf93e", "form": "", "new": "显示样式与时段", "why": "计划 is superfluous"}
+{"id": "fa14057e", "form": "", "new": "轻点已固定的播放列表或文件夹，即可更改其显示样式或显示时段。", "why": "same names as the pickers"}
+{"id": "6c3bbad7", "form": "", "new": "排除近期播放过的", "why": "cut off"}
+{"id": "63a0cca8", "form": "", "new": "仅高解析度", "why": "says it twice"}
+{"id": "50df390d", "form": "", "new": "仅喜爱", "why": "仅已喜爱 is not Chinese"}
+{"id": "c64f3577", "form": "", "new": "即时合辑", "why": "mix is 合辑"}
+{"id": "2659de1a", "form": "", "new": "合辑", "why": "mix is 合辑"}
+{"id": "fb39fbef", "form": "", "new": "声音探索", "why": "one word for Sonic"}
+{"id": "d2271d87", "form": "", "new": "声学特征不可用", "why": "a profile here is no settings file"}
+{"id": "2b7ab6fb", "form": "", "new": "已对 %lld 首曲目完成声学分析，共 %lld 首", "why": "slash form is not readable"}
+{"id": "c9cc98b3", "form": "", "new": "目前根据流派、节拍、年代和情绪等本地元数据匹配。从 Mac 同步声学特征可获得更精细的结果。", "why": "a profile here is no settings file"}
+{"id": "dc0c54ed", "form": "", "new": "如果两首歌曲都有声学特征，则按声学相似度衔接；否则按元数据衔接。", "why": "a profile here is no settings file"}
+{"id": "0833190c", "form": "", "new": "正在检查本地声学特征…", "why": "a profile here is no settings file"}
+{"id": "4ad58319", "form": "", "new": "向上移动，能量更强；向右移动，声音更温暖。匹配依据节拍、流派、情绪和风格。", "why": "heavy wording"}
+{"id": "305559b7", "form": "", "new": "声音旅程", "why": "one name; same as on the Mac"}
+{"id": "88414d8f", "form": "", "new": "播放声音旅程", "why": "one name; same as on the Mac"}
+{"id": "be97cbe0", "form": "", "new": "请选择其他终点。", "why": "same word as on the Mac"}
+{"id": "63de8f08", "form": "", "new": "根据本地播放次数，找出同一专辑中播放较少的歌曲。", "why": "遗珠曲目 is not said"}
+{"id": "64b1089b", "form": "", "new": "要删除存储的队列吗？", "why": "save is 存储"}
+{"id": "fa29f5e5", "form": "", "new": "此操作将从此设备移除存储的队列。你的歌曲仍保留在资料库中。", "why": "save is 存储"}
+{"id": "29d859c8", "form": "", "new": "通过 Wi-Fi 直接从 Mac 上的 SonoKeep 同步，从此设备导入音频文件，或载入示例音乐。", "why": "unbalanced list"}

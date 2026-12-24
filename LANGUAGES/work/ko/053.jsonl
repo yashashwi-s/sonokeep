@@ -1,0 +1,39 @@
+{"id": "49b85c2f", "form": "", "new": "%1$@의 이름을 변경하고 “%2$@” 아래로 이동하시겠습니까? 스냅샷이 저장되므로 ‘스냅샷’에서 실행 취소할 수 있습니다.", "why": "natural"}
+{"id": "0bff745a", "form": "", "new": "오디오 게인을 영구적으로 다시 쓰시겠습니까?", "why": "one form of question"}
+{"id": "fe5a002f", "form": "", "new": "오디오 음량을 영구적으로 조절하기 위해 다시 인코딩합니다(%@). 먼저 각 원본 파일의 백업 사본을 만듭니다.", "why": "no doubled particle"}
+{"id": "b86b56c7", "form": "", "new": "오디오 음량을 영구적으로 조절하기 위해 다시 인코딩합니다(%@). 백업이 꺼져 있어 원본 파일을 덮어씁니다.", "why": "no doubled particle"}
+{"id": "46d73a83", "form": "", "new": "현재 화면(%lld)", "why": "view means screen here"}
+{"id": "2dc515aa", "form": "", "new": "적용 범위", "why": "shorter"}
+{"id": "d4483b06", "form": "", "new": "사본 만들어 사용자화", "why": "natural"}
+{"id": "cd7f532c", "form": "", "new": "노트:", "why": "same as the edit field"}
+{"id": "6e8b8c1d", "form": "", "new": "주석에서 URL, 리핑 프로그램의 표시, 음량 평준화 블록, 여백을 제거합니다.", "why": "ripper is a program"}
+{"id": "6f715ef6", "form": "", "new": "대소문자 통일", "why": "natural"}
+{"id": "f8d825b1", "form": "", "new": "대소문자 통일 및 유니코드 정리", "why": "natural, one spelling"}
+{"id": "1238ae64", "form": "", "new": "필드 서식 지정/복사", "why": "no spaces around slash"}
+{"id": "5e9d873a", "form": "", "new": "A/B 바꾸기", "why": "no spaces around slash"}
+{"id": "ffd7b31e", "form": "", "new": "사용자 지정 동작 그룹 %lld", "why": "word list"}
+{"id": "bfab909e", "form": "", "new": "함께 미리보기", "why": "both cleanups at once"}
+{"id": "fa4ef12d", "form": "", "new": "정규식", "why": "one word"}
+{"id": "13f502d8", "form": "", "new": "사용자 지정 키", "why": "word list"}
+{"id": "99bd0ed2", "form": "", "new": "정렬용 태그 생성기", "why": "word list"}
+{"id": "2c5a8941", "form": "", "new": "정렬용 태그 미리보기", "why": "word list"}
+{"id": "a5081dfc", "form": "", "new": "분석 결과 미리보기", "why": "natural"}
+{"id": "031111d5", "form": "", "new": "패턴에 따라 파일 이름 변경 및 이동", "why": "one phrase"}
+{"id": "dda038bc", "form": "", "new": "기본 폴더:", "why": "plain word"}
+{"id": "84d7c04c", "form": "", "new": "대상 기본 폴더 선택", "why": "plain word"}
+{"id": "920f5168", "form": "", "new": "FAT32/SMB 호환", "why": "no spaces around slash"}
+{"id": "47d32738", "form": "", "new": "결과 미리보기", "why": "dry-run is literal"}
+{"id": "779bf7fc", "form": "", "new": "이동 %@개", "why": "one counter"}
+{"id": "b4fcb88d", "form": "", "new": "이동 1개", "why": "one counter"}
+{"id": "5faa455e", "form": "", "new": "파일 이름에서 태그를 읽어 낼 수 없습니다.", "why": "natural"}
+{"id": "059a173f", "form": "", "new": "다이내믹 레인지: 가장 큰 순간이 평균보다 얼마나 높은지를 나타냅니다. 14는 매우 생동감 있는 소리, 6은 납작하게 눌린 소리입니다.", "why": "natural"}
+{"id": "9eae8bb1", "form": "", "new": "트랙 전체가 얼마나 크게 들리는지를 나타냅니다. 0에 가까울수록 소리가 큽니다.", "why": "natural"}
+{"id": "4c98824a", "form": "", "new": "피크 대 라우드니스 비: 가장 높은 피크를 트랙이 실제로 들리는 크기와 비교한 값입니다. 값이 낮으면 압축이 심하다는 뜻입니다.", "why": "natural"}
+{"id": "eea90fc3", "form": "", "new": "%@ 파일을 스캔할 수 없음: %@", "why": "no doubled particle"}
+{"id": "007069ef", "form": "", "new": "중단하기 전까지 %@ 스캔됨.", "why": "natural"}
+{"id": "f3e50313", "form": "", "new": "중단하기 전까지 %@ 조절됨.", "why": "natural"}
+{"id": "a328a6fe", "form": "", "new": "%@에 영구 게인을 적용하지 못함: %@", "why": "natural"}
+{"id": "a07f57e0", "form": "", "new": "영구 게인은 파일 전체를 변경하므로 CUE 앨범의 트랙에는 사용할 수 없습니다.", "why": "natural"}
+{"id": "b83ae63f", "form": "", "new": "스냅샷 및 변경 기록(%lld)", "why": "transactions is jargon"}
+{"id": "677280d0", "form": "", "new": "저장된 스냅샷이 아직 없습니다.", "why": "natural"}
+{"id": "110adcef", "form": "", "new": "편집 전 스냅샷과 일치함", "why": "complete"}

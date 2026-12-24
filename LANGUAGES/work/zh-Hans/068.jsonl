@@ -1,0 +1,34 @@
+{"id": "27763903", "form": "", "new": "API 共享密钥", "why": "密钥密文 is meaningless"}
+{"id": "4a2cc80b", "form": "", "new": "Last.fm 需要全部三个密钥才能签署提交内容。凭据仅存储在此设备的钥匙串中。", "why": "save is 存储"}
+{"id": "8ffb3eaf", "form": "", "new": "存储 Scrobble 设置", "why": "save is 存储"}
+{"id": "c05a0bab", "form": "", "new": "关闭所有 Scrobble", "why": "同步 is not said"}
+{"id": "5a60bcc1", "form": "", "new": "更改在存储后生效。停用某项服务会移除其凭据，并将待发送的播放记录保留在此设备上。", "why": "save is 存储"}
+{"id": "0c4b5828", "form": "", "new": "发送待处理的 Scrobble", "why": "sent, not synced"}
+{"id": "24572df7", "form": "", "new": "Scrobble", "why": "同步 is not said"}
+{"id": "8ce3d9e5", "form": "", "new": "已存储。Scrobble：%@。", "why": "同步 is not said"}
+{"id": "ce23226f", "form": "", "new": "设备可用空间", "why": "cut off"}
+{"id": "d52bd493", "form": "", "new": "本地储存空间", "why": "iOS says 储存空间"}
+{"id": "65733d73", "form": "", "new": "仅移除缓存的专辑缩略图，所有音频文件保持不变。", "why": "完整无损 clashes with lossless"}
+{"id": "89357cd7", "form": "", "new": "SonoKeep 专辑笔记.md", "why": "one name for album notes"}
+{"id": "424c123c", "form": "", "new": "专辑笔记以纯 JSON 格式存储在此设备上，分享时会按需生成 Markdown。", "why": "save is 存储"}
+{"id": "54f764ee", "form": "", "new": "没有账户、广告和数据分析。默认没有网络流量：只有当你主动配对 Mac，或启用 OpenSubsonic 服务器、网络电台或 Scrobble 时，数据才会离开此设备。", "why": "dash, 追踪; account is 账户"}
+{"id": "79584e58", "form": "", "new": "Mac 同步直接通过本地 Wi-Fi 进行，使用 TLS 加密和一次性配对码。", "why": "TLS was missing"}
+{"id": "323853b0", "form": "", "new": "制作名单", "why": "演职员表 is for film"}
+{"id": "eba87c7b", "form": "", "new": "储存空间不足。请释放 %lld MB 后继续", "why": "iOS says 储存空间"}
+{"id": "a1578ae8", "form": "", "new": "备选 App 图标包含在 Studio Pass 中。", "why": "same word as on the Mac"}
+{"id": "1dd62832", "form": "", "new": "无需更改设置即可试用每款外观。App Store 会显示你当地的价格。", "why": "heavy"}
+{"id": "49e85ae0", "form": "", "new": "一次购买，无需订阅。在 Mac、iPhone 和 iPad 上解锁 Studio Pass 外观。", "why": "advertising words not in the English"}
+{"id": "6e27f0a2", "form": "", "new": "一次买断 · %@", "why": "same as on the Mac"}
+{"id": "bd030a61", "form": "", "new": "Studio Pass 已启用", "why": "激活 is for licences"}
+{"id": "a1b264b7", "form": "", "new": "播放、USB-C DAC 与 DSD 转 PCM", "why": "DAC as everywhere else"}
+{"id": "ad5188cf", "form": "", "new": "参量均衡器、8,850 个 AutoEQ 配置文件和命名练习循环", "why": "counter"}
+{"id": "ba803e3f", "form": "", "new": "主页栏目编辑、柔和着色与 iPad 三栏工作区", "why": "构建器 is jargon"}
+{"id": "e86bb691", "form": "", "new": "通过本地 Wi-Fi 存储、复制、切换和同步工作室配置文件", "why": "save is 存储"}
+{"id": "011f1950", "form": "", "new": "Studio Pass 外观", "why": "视觉外观 doubles"}
+{"id": "fbb1893a", "form": "", "new": "四个精选工作室系列和另外六款典藏皮肤", "why": "collection is 系列"}
+{"id": "3c8da3e2", "form": "", "new": "实物封面边框、剧院模式与“正在播放”舞台、小组件皮肤和备选图标", "why": "one name for each"}
+{"id": "1af558b7", "form": "", "new": "典藏墨色、刊物晕染、字体排版包与设备字体", "why": "典雅纸韵 is advertising"}
+{"id": "fde04204", "form": "", "new": "这些歌曲已不在你的 Mac 同步范围内。SonoKeep 将移除它们的本地副本。你的 Mac 资料库保持不变。", "why": "smoother"}
+{"id": "13ec5bb2", "form": "", "new": "%lld 首，共 %lld 首歌曲", "why": "slash form is read aloud"}
+{"id": "b0a4a7d6", "form": "", "new": "调整同步范围或节省空间", "why": "scope is 范围 here"}
+{"id": "d480af72", "form": "", "new": "用 6 位配对码配对一次，即可通过 Wi-Fi 直接同步无损音乐、播放列表、评分和播放次数。", "why": "配对 twice"}

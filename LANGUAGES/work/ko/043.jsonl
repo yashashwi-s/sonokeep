@@ -1,0 +1,48 @@
+{"id": "a1174df5", "form": "", "new": "AAC 256 캐시 비움", "why": "natural"}
+{"id": "88068199", "form": "", "new": "256비트 키를 키체인에 저장했습니다. 일회용 코드는 더 이상 유효하지 않습니다.", "why": "natural"}
+{"id": "44484dfa", "form": "", "new": "Wi-Fi 동기화를 사용할 준비가 되었습니다.", "why": "natural"}
+{"id": "e42a79ba", "form": "", "new": "파일에 태그 %lld개를 씀", "why": "natural order"}
+{"id": "ef91ccbb", "form": "", "new": "태그 %lld개는 라이브러리에만 저장됨", "why": "clearer"}
+{"id": "83671e2b", "form": "", "new": "%@에서 변경 사항 동기화됨", "why": "natural"}
+{"id": "0f1c9332", "form": "", "new": "파일에 태그를 쓰지 않음", "why": "natural"}
+{"id": "f998b835", "form": "", "new": "%@에서 편집한 내용은 라이브러리에만 저장되었습니다. %@", "why": "natural"}
+{"id": "30d6a450", "form": "", "new": "내 iPhone", "why": "Apple says my"}
+{"id": "c2441dd8", "form": "", "new": "이전 라이브러리 “%@”(%@)를 열 수 없어 기본 라이브러리를 열었습니다.", "why": "natural"}
+{"id": "9490841b", "form": "", "new": "“%1$@” 라이브러리를 열 수 없습니다. %2$@ 대신 기본 라이브러리를 열었습니다.", "why": "no doubled particle"}
+{"id": "72f88a7d", "form": "", "new": "%@ 파일을 끝까지 읽을 수 없음", "why": "natural"}
+{"id": "2a98f2ea", "form": "", "new": "재생 정지됨", "why": "word list"}
+{"id": "2f45bc1c", "form": "", "new": "%@ 연결 해제됨 — 대신 사용할 출력 없음", "why": "plain word"}
+{"id": "3d4f41a2", "form": "", "new": "오디오 출력 끊김 — 대신 사용할 출력 없음", "why": "plain word"}
+{"id": "15e7655f", "form": "", "new": "“%@”의 트랙이 현재 오프라인이거나 라이브러리에 없습니다.", "why": "clearer"}
+{"id": "c9fb92e3", "form": "", "new": "다음에 재생할 항목으로 추가됨", "why": "grammar"}
+{"id": "3bae4082", "form": "", "new": "다음 재생 목록 비우기", "why": "one name"}
+{"id": "2521eb92", "form": "", "new": "싱크를 맞출 트랙을 선택하면 가사 스튜디오에서 열립니다.", "why": "was half English"}
+{"id": "de968673", "form": "", "new": "별점을 매기지 못함", "why": "natural"}
+{"id": "874effb6", "form": "", "new": "재생할 수 있는 샘플 라이브러리 만드는 중…", "why": "natural"}
+{"id": "03c974a4", "form": "", "new": "재생할 수 있는 트랙 %lld개, 플레이리스트, CUE 앨범을 불러옴", "why": "natural"}
+{"id": "3bbd9eac", "form": "", "new": "다시 연결하지 못함", "why": "natural"}
+{"id": "d0d1c674", "form": "", "new": "%@ 폴더로 옮김", "why": "promote is literal"}
+{"id": "5a20f75e", "form": "", "new": "수신함에서 옮기기", "why": "promote is literal"}
+{"id": "ad46bfe8", "form": "", "new": "%1$@ 트랙을 %2$@ 폴더로 옮기기", "why": "no doubled particle"}
+{"id": "0485af0f", "form": "", "new": "%1$@ 트랙을 %2$@ 폴더로 옮김", "why": "no doubled particle"}
+{"id": "0a5f6417", "form": "", "new": "트랙 옮김", "why": "promote is literal"}
+{"id": "5eff56a8", "form": "", "new": "수신함에서 옮기지 못함", "why": "promote is literal"}
+{"id": "da959851", "form": "", "new": "패턴에 따라 정리(%lld)", "why": "one name"}
+{"id": "27376b41", "form": "", "new": "패턴에 따라 정리", "why": "one name"}
+{"id": "a1a8d8a7", "form": "", "new": "A–B 반복 지움", "why": "one name"}
+{"id": "af6bab89", "form": "", "new": "%@ 연결이 끊겨 스캔이 중단되었습니다. 기존 트랙은 유지됩니다.", "why": "no doubled particle"}
+{"id": "afab3b45", "form": "", "new": "%3$@: %1$lld개 업데이트됨(총 %2$lld개). %4$@", "why": "clearer"}
+{"id": "4b52ddf9", "form": "", "new": "%3$@: %1$lld개 업데이트됨(총 %2$lld개)", "why": "clearer"}
+{"id": "4825090e", "form": "", "new": "%@의 트랙을 오프라인으로 표시함(삭제하지 않음)", "why": "natural"}
+{"id": "006cee55", "form": "", "new": "%@의 트랙을 다시 사용할 수 있음", "why": "natural"}
+{"id": "1d191759", "form": "", "new": "음악은 재생 중이지만 macOS에서 이 출력의 소리가 꺼져 있습니다.", "why": "natural"}
+{"id": "da0f5d11", "form": "", "new": "라이브러리를 불러오는 중 오류 발생", "why": "jargon removed"}
+{"id": "1799b6bf", "form": "", "new": "모양 설정을 저장할 수 없음", "why": "Apple word for appearance"}
+{"id": "895149a4", "form": "", "new": "대소문자 및 공백 정리", "why": "fits both"}
+{"id": "2e97a597", "form": "", "new": "나누기 및 번호 매기기", "why": "natural"}
+{"id": "4fca2433", "form": "", "new": "스튜디오 파일", "why": "translated"}
+{"id": "a40197e1", "form": "", "new": "스튜디오 닫기", "why": "translated"}
+{"id": "d1b8829d", "form": "", "new": "현재 강조 색상 유지", "why": "natural"}
+{"id": "8b873bae", "form": "", "new": "현재 텍스트 크기 유지", "why": "natural"}
+{"id": "a67dd45b", "form": "", "new": "구성 미리 써 보기", "why": "natural"}
+{"id": "3094f043", "form": "", "new": "열 구성이 올바르지 않거나 인스펙터가 중복되었습니다.", "why": "jargon removed"}

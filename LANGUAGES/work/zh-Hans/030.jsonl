@@ -1,0 +1,13 @@
+{"id": "99c7fb1e", "form": "", "new": "“%@”有未存储的时间戳编辑。现在关闭将放弃这些更改。", "why": "丢弃 is not used for edits"}
+{"id": "735d27be", "form": "", "new": "已将所有时间戳偏移 %@ 秒", "why": "English unit glued on"}
+{"id": "79bab441", "form": "", "new": "购入渠道", "why": "same name as Where Acquired"}
+{"id": "c1f310e9", "form": "", "new": "第 %lld 轮，共 %lld 轮", "why": "round is 轮 in the log"}
+{"id": "709ea9f2", "form": "", "new": "测试轮数", "why": "shorter, natural"}
+{"id": "96647dc3", "form": "", "new": "看看你是否真能听出两个版本的区别。X 就是 A 或 B，但不会告诉你是哪一个，由你来猜。最后会显示你的得分，以及纯属运气的可能性。", "why": "literal “secretly is”"}
+{"id": "2abe090d", "form": "", "new": "答案已锁定", "why": "identities was literal"}
+{"id": "66b9cdf0", "form": "", "new": "整个测试结束前不会揭晓答案。", "why": "literal and stiff"}
+{"id": "e571ffa5", "form": "", "new": "新建 ABX 测试", "why": "session is a test"}
+{"id": "ec29bb5c", "form": "", "new": "在同一时间点试听 A、B、X（隐藏）和 Y（与 X 相反），然后判断 X 是哪一个：", "why": "sentence was cut off"}
+{"id": "e1508d1d", "form": "", "new": "没有匹配的曲目。", "why": "same wording as elsewhere"}
+{"id": "b28c2561", "form": "", "new": "母盘刻号", "why": "one name for matrix number"}
+{"id": "b2b66b98", "form": "", "new": "母盘刻号 / 尾纹刻字（每行一面）", "why": "one name for matrix number"}

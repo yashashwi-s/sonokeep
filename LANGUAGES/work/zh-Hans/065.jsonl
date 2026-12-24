@@ -1,0 +1,48 @@
+{"id": "f1721bfe", "form": "", "new": "应用 %@ 动态余量调整", "why": "one name for headroom"}
+{"id": "90286528", "form": "", "new": "音量微调（%@）", "why": "same name as on the Mac"}
+{"id": "dc77ce39", "form": "", "new": "削波保护与音量微调", "why": "same names as on the Mac"}
+{"id": "20a800c8", "form": "", "new": "检测 DSP 处理后的数字削波，轻点一下即可降低前面的动态余量。另可为高灵敏度入耳式耳机和 USB DAC 按输出设备存储以 0.5 dB 为步进的数字音量微调（−24 至 0 dB）。", "why": "heavy; one name each"}
+{"id": "bc6cc67b", "form": "", "new": "当前补偿", "why": "已启用 needs a subject"}
+{"id": "21c56596", "form": "", "new": "安静的深夜聆听时，依据 ISO 226:2023 等响度曲线补偿对低音和高音减弱的听感。达到或高于参考声压级时不作任何改变。", "why": "“直通透明” is meaningless"}
+{"id": "5f4bef9a", "form": "", "new": "数字动态余量", "why": "one name for headroom"}
+{"id": "502386be", "form": "", "new": "单声道缩混", "why": "same word as on the Mac"}
+{"id": "0510c7c2", "form": "", "new": "载入脉冲响应", "why": "load is 载入"}
+{"id": "650005ec", "form": "", "new": "无法载入脉冲响应", "why": "load is 载入"}
+{"id": "32e27778", "form": "", "new": "请选取 WAV、AIFF 或 CAF 文件。", "why": "choosing a file is 选取"}
+{"id": "d3bb61ac", "form": "", "new": "用本地的 WAV、AIFF 或 CAF 脉冲响应对播放内容进行卷积，可用于房间校正、交叉馈送或录音室声学模拟。", "why": "heavy"}
+{"id": "237a01f5", "form": "", "new": "存储的队列和资料库保持不变。", "why": "smoother; save is 存储"}
+{"id": "4538345d", "form": "", "new": "存储队列", "why": "save is 存储"}
+{"id": "d77996ec", "form": "", "new": "存储当前的歌曲、位置和播放时间，方便以后继续聆听。", "why": "save is 存储"}
+{"id": "23d05b45", "form": "", "new": "重命名存储的队列", "why": "save is 存储"}
+{"id": "7f97d2f4", "form": "", "new": "音频文件仍保留在资料库中，仅移除存储的队列列表。", "why": "save is 存储"}
+{"id": "b754b702", "form": "", "new": "存储聆听队列…", "why": "save is 存储; 会话 is jargon"}
+{"id": "e0978a89", "form": "", "new": "将播放队列存储为播放列表…", "why": "歌单 is a second name"}
+{"id": "fd5aad95", "form": "", "new": "循环播放全部", "why": "same as on the Mac"}
+{"id": "765fa2b0", "form": "", "new": "此歌曲之前", "why": "此曲 is bookish"}
+{"id": "190199ba", "form": "", "new": "没有匹配的待播歌曲。", "why": "same wording as elsewhere"}
+{"id": "baab51c7", "form": "", "new": "移到存储的队列…", "why": "save is 存储"}
+{"id": "d4b7e087", "form": "", "new": "拷贝到存储的队列…", "why": "save is 存储"}
+{"id": "e0996422", "form": "", "new": "没有存储的队列", "why": "save is 存储"}
+{"id": "e4f4d00b", "form": "", "new": "用工具栏存储当前队列，即可在多个队列之间切换，而不会丢失播放位置。", "why": "save is 存储; smoother"}
+{"id": "d43205e5", "form": "", "new": "存储的队列", "why": "save is 存储; 会话 is jargon"}
+{"id": "f304d263", "form": "", "new": "正在载入歌曲", "why": "load is 载入"}
+{"id": "76e48b67", "form": "", "new": "匹配 USB DAC 采样率", "why": "DAC as everywhere else"}
+{"id": "11ebea2d", "form": "", "new": "USB-C DAC 采样率", "why": "DAC as everywhere else"}
+{"id": "31f86417", "form": "", "new": "连接 USB-C DAC 时，SonoKeep 会请求 iOS 匹配音源采样率（最高 192 kHz）。上方显示的实际输出采样率由 DAC 和 iOS 决定。", "why": "DAC as everywhere else"}
+{"id": "05abc719", "form": "", "new": "播完指定歌曲数后停止", "why": "曲数 is clipped"}
+{"id": "f2d6b65d", "form": "", "new": "播完 %@后停止", "why": "says what ends"}
+{"id": "ee66c199", "form": "", "new": "当前定时器", "why": "one word for timer"}
+{"id": "8cf739af", "form": "", "new": "启动 %lld 分钟定时器", "why": "开始…定时 is clipped"}
+{"id": "62fe3113", "form": "", "new": "在暂停前的最后几秒逐渐降低音量。", "why": "smoother"}
+{"id": "8db79b24", "form": "", "new": "找不到这台 Mac 的地址。请手动输入。", "why": "resolve is network jargon"}
+{"id": "de271465", "form": "", "new": "无法查找设备。请检查“本地网络”权限，或手动输入你的 Mac。", "why": "name of the iOS setting"}
+{"id": "68dd3587", "form": "", "new": "请输入本地主机名或 IP 地址，以及 1 到 65535 之间的端口。", "why": "asks like its neighbours"}
+{"id": "5f6f061d", "form": "", "new": "请输入 Mac 上显示的配对令牌。", "why": "asks like its neighbours"}
+{"id": "76ef966e", "form": "", "new": "配对令牌无效。请在 Mac 上 SonoKeep 的“设置”中检查令牌。", "why": "Mac 设置 reads as System Settings"}
+{"id": "b1cfc1d1", "form": "", "new": "Mac 待播清单（%lld）", "why": "Apple's name for Up Next"}
+{"id": "6c0bdc89", "form": "", "new": "已连接 · 实时仪表、输出选择与接力", "why": "one name for meters and handoff"}
+{"id": "47e7de5a", "form": "", "new": "查看实时仪表、选择 Mac 的输出，并在设备之间接力播放", "why": "one name for the meters"}
+{"id": "8130eecc", "form": "", "new": "使用自动发现的地址；如已配对，则直接连接。", "why": "广播地址 is another network term"}
+{"id": "d2a9533a", "form": "", "new": "要从此设备移除存储的 Mac 和令牌吗？", "why": "save is 存储"}
+{"id": "d5fdf364", "form": "", "new": "请在 Mac 上 SonoKeep 的“设置”▸“集成”中打开遥控。此连接未加密，因此请仅在可信任的 Wi-Fi 上使用，或使用上方的 Studio Link。在你轻点“断开连接”之前，连接会一直保持。", "why": "one word for remote control"}
+{"id": "f5a3ea98", "form": "", "new": "声音已开启", "why": "a state"}

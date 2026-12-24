@@ -1,0 +1,39 @@
+{"id": "d240339c", "form": "", "new": "在当前工作区标签页中应用精确值筛选条件，不清除其他筛选条件。", "why": "filter is 筛选 in the app"}
+{"id": "d03dddc2", "form": "", "new": "中键点按边栏项目时在新标签页中打开", "why": "missing link word"}
+{"id": "da010949", "form": "", "new": "即使打开交叉淡入淡出，同一专辑的连续曲目和 CUE 表衔接处仍保持无缝。", "why": "CUE 表 everywhere else"}
+{"id": "c5206700", "form": "", "new": "音频输出与暂停时淡出", "why": "says when it fades"}
+{"id": "d1dba08d", "form": "", "new": "在“音频”设置中配置 DAC 硬件、独占模式、ReplayGain 和暂停时淡出。", "why": "says when it fades"}
+{"id": "a37ebc51", "form": "", "new": "没有匹配的命令", "why": "same wording as elsewhere"}
+{"id": "9f6310c3", "form": "", "new": "没有快捷键冲突", "why": "same wording as elsewhere"}
+{"id": "ac7c5cb5", "form": "", "new": "每个已分配的 App 内和全局快捷键都使用唯一的按键组合。", "why": "app is App"}
+{"id": "b526d73a", "form": "", "new": "这会将所有 App 内和全局键盘快捷键恢复为 SonoKeep 的默认设置。", "why": "app is App; restore is 恢复"}
+{"id": "58f7212c", "form": "", "new": "点按任一快捷键单元格即可录制。按 Esc 键取消，按 Delete 键清除。", "why": "smoother"}
+{"id": "e3414259", "form": "", "new": "仅 App 内", "why": "app is App"}
+{"id": "7bf217c6", "form": "", "new": "全局（仅 App 内）", "why": "app is App"}
+{"id": "bff1c783", "form": "", "new": "将 %@ 恢复为默认值", "why": "restore is 恢复"}
+{"id": "6a7b04b7", "form": "", "new": "未分配", "why": "same word as the filter Assigned"}
+{"id": "76a29be7", "form": "", "new": "全局快捷键需要包含 ⌘、⌥ 或 ⌃（或功能键），以免影响在其他 App 中输入。", "why": "app is App"}
+{"id": "d21c3228", "form": "", "new": "无需重新启动即可在相互独立的资料库之间切换。每个资料库单独保留曲目、播放列表、评分、历史记录、书签和排除项。外观、快捷键、输出设备和均衡器路由则由整个 App 共用。", "why": "目录 reads as folder; clumsy end"}
+{"id": "9d6f7134", "form": "", "new": "当前资料库正在播放音频。切换资料库将停止播放并载入目标资料库。", "why": "目录 reads as folder"}
+{"id": "566494af", "form": "", "new": "已打开的窗口中，检查器或标签工作台里有未存储的标签编辑。请放弃这些编辑，或取消后先存储。", "why": "save is 存储"}
+{"id": "a9b5a00b", "form": "", "new": "仅复制 SonoKeep 的资料库、播放列表、评分和元数据。副本继续引用磁盘上现有的音频文件，不会复制这些文件。", "why": "目录 reads as folder; clearer"}
+{"id": "b4727590", "form": "", "new": "复制资料库", "why": "目录 reads as folder"}
+{"id": "424b2d81", "form": "", "new": "复制资料库…", "why": "目录 reads as folder"}
+{"id": "3142a3a9", "form": "", "new": "备份资料库…", "why": "目录 reads as folder"}
+{"id": "f367f064", "form": "", "new": "· 上次打开：%@", "why": "打开于 is unidiomatic"}
+{"id": "3632f3f7", "form": "", "new": "仅备份 SonoKeep 的资料库，不会拷贝你的音乐文件。", "why": "copying files is 拷贝"}
+{"id": "32299da1", "form": "", "new": "此专辑的文件夹中没有画册。", "why": "shorter, natural"}
+{"id": "06c7a4e8", "form": "", "new": "已检查 %lld 首，共 %lld 首", "why": "tracks are counted with 首"}
+{"id": "c60186bb", "form": "", "new": "已检查 %lld 首 · %@", "why": "checked means examined, not ticked"}
+{"id": "2e01d7a1", "form": "", "new": "正在分析声学特征（0/%lld）…", "why": "声音向量 is literal"}
+{"id": "5be5c8cd", "form": "", "new": "正在分析声学特征（%lld/%lld）…", "why": "声音向量 is literal"}
+{"id": "43ba741c", "form": "", "new": "专业工作室模式已启用", "why": "name as in the menu"}
+{"id": "b9632b66", "form": "", "new": "已恢复完整的工作台、分类浏览和工作室控制项。", "why": "分面 is jargon; as in the menu"}
+{"id": "9d455b99", "form": "", "new": "此备份已损坏，或不是 SonoKeep 资料库。请选取其他备份。", "why": "comma for breath"}
+{"id": "98d34b2e", "form": "", "new": "无法备份", "why": "natural error title"}
+{"id": "2bb0f909", "form": "", "new": "无法移除", "why": "natural error title"}
+{"id": "547252ec", "form": "", "new": "曲目已恢复", "why": "pairs with 曲目已移除"}
+{"id": "2087e474", "form": "", "new": "曲目已移除", "why": "pairs with 曲目已恢复"}
+{"id": "380f6b3f", "form": "", "new": "无法更新播放列表", "why": "natural error title"}
+{"id": "2a5a6eae", "form": "", "new": "已导入曲目", "why": "a result, not a noun"}
+{"id": "0de055f4", "form": "", "new": "无法导入播放列表", "why": "natural error title"}

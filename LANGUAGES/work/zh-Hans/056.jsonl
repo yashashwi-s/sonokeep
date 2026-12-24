@@ -1,0 +1,39 @@
+{"id": "e3cbd959", "form": "", "new": "专辑数", "why": "不同专辑 is literal"}
+{"id": "6a570cfc", "form": "", "new": "每月聆听", "why": "统计 is superfluous"}
+{"id": "0f860594", "form": "", "new": "聆听高峰时段", "why": "same name as on the Mac"}
+{"id": "5404e4b3", "form": "", "new": "遗珠佳作", "why": "same name as on the Mac"}
+{"id": "e57dfab0", "form": "", "new": "在你很少播放的专辑中，暂时还没有特别突出的曲目。", "why": "clumsy"}
+{"id": "9fc464ad", "form": "", "new": "%@ 年没有完整播放记录。选择其他年份，回顾你的聆听。", "why": "half the sentence was missing"}
+{"id": "c5f8a06b", "form": "", "new": "此前没有播放记录", "why": "cut off"}
+{"id": "a8ab812b", "form": "", "new": "完整播放 · 最高 %@", "why": "峰值 is a sound term"}
+{"id": "cb54c798", "form": "", "new": "基于与此资料库中歌曲匹配的 %@。", "why": "was unclear"}
+{"id": "4badd418", "form": "", "new": "正在载入母带图鉴…", "why": "load is 载入"}
+{"id": "638a6e02", "form": "", "new": "已测量 %lld 张，共 %lld 张专辑", "why": "slash form is not readable"}
+{"id": "ef226875", "form": "", "new": "测量缺失项（%lld）", "why": "full-width brackets"}
+{"id": "5cfbc981", "form": "", "new": "各年份动态范围（DR14）", "why": "full-width brackets"}
+{"id": "2da78ecb", "form": "plural.one", "new": "母带图鉴散点图，已测量 %lld 张专辑", "why": "one name for the atlas"}
+{"id": "2da78ecb", "form": "plural.other", "new": "母带图鉴散点图，已测量 %lld 张专辑", "why": "one name for the atlas"}
+{"id": "2b81d5e3", "form": "", "new": "已测量专辑", "why": "measure is 测量"}
+{"id": "2db9950d", "form": "", "new": "轻点上方“测量缺失项”，即可在设备上计算 DR14 值，并按发行年份绘制资料库的动态范围图表。", "why": "“流式数值” is meaningless"}
+{"id": "405e67a1", "form": "", "new": "没有其他可测量的本地 PCM 曲目（离线、损坏或 DSD 曲目会跳过）。", "why": "clumsy"}
+{"id": "b9054695", "form": "", "new": "低电量模式下已暂停。关闭低电量模式即可测量缺失的专辑。", "why": "measure is 测量"}
+{"id": "9a68e2fa", "form": "", "new": "因设备温度过高已自动暂停。", "why": "say it plainly"}
+{"id": "ed753673", "form": "", "new": "已测量 %1$lld 张，共 %2$lld 张专辑。", "why": "slash form; measure is 测量"}
+{"id": "e543ad86", "form": "", "new": "服务器不接受此用户名或密码。请在“编辑”中检查。", "why": "smoother"}
+{"id": "fb12f4a9", "form": "", "new": "无法连接到此服务器。请检查地址和网络，并确认服务器已开启。", "why": "unbalanced list"}
+{"id": "fa31cb37", "form": "", "new": "无法从服务器播放歌曲。", "why": "流式播放 is jargon in an error"}
+{"id": "c62a66d0", "form": "", "new": "无法在服务器上搜索。", "why": "natural error title"}
+{"id": "965f2751", "form": "", "new": "最常播放", "why": "more exact"}
+{"id": "c0b146f6", "form": "", "new": "要删除此服务器吗？", "why": "Apple's form for questions"}
+{"id": "954a234e", "form": "", "new": "要删除从此服务器存储的所有音乐吗？", "why": "Apple's form for questions"}
+{"id": "ceb0b93c", "form": "", "new": "此操作将从此设备移除所选服务器的离线副本。其他存储的服务器和远程文件不受影响。", "why": "smoother; save is 存储"}
+{"id": "3bdac6d1", "form": "", "new": "存储的服务器", "why": "save is 存储"}
+{"id": "9825be7f", "form": "", "new": "先选择服务器，准备好浏览其目录时再连接。", "why": "“在本地选择” is unclear"}
+{"id": "4b16c14d", "form": "", "new": "专辑排序", "why": "it is a picker for the order"}
+{"id": "a92d0936", "form": "", "new": "连接并载入目录", "why": "load is 载入"}
+{"id": "23a653ef", "form": "", "new": "播放后保留：%@/%@", "why": "kept after playing, not during"}
+{"id": "7d336f31", "form": "", "new": "删除播放后保留的音乐", "why": "kept after playing, not during"}
+{"id": "4e6f47eb", "form": "", "new": "播放后保留音乐的空间", "why": "kept after playing, not during"}
+{"id": "6453c6b4", "form": "", "new": "播放过的歌曲会保留在此设备上；此空间用完后，会先删除最早的歌曲。下载的歌曲不计算在内。", "why": "hard to follow"}
+{"id": "8194a5e2", "form": "", "new": "未加密的 HTTP 只建议在受信任的本地网络中使用。请尽可能使用 HTTPS。", "why": "smoother"}
+{"id": "af4c8ca8", "form": "", "new": "非本地 HTTP 会通过互联网发送未加密的请求，可能被 iOS 的 App 传输安全（ATS）阻止。请改用 HTTPS。", "why": "smoother; name of ATS"}

@@ -1,0 +1,39 @@
+{"id": "f1721bfe", "form": "", "new": "헤드룸 %@ 낮추기 적용", "why": "says the direction"}
+{"id": "dc77ce39", "form": "", "new": "클리핑 방지 및 음량 미세 조정", "why": "same as Mac"}
+{"id": "20a800c8", "form": "", "new": "DSP 처리 후의 디지털 클리핑을 감지하며, 한 번 탭하면 헤드룸을 낮춰 막을 수 있습니다. 민감한 IEM과 USB DAC를 위해 음량을 0.5 dB 단위로 미세 조정(−24~0 dB)할 수 있고, 값은 출력 기기마다 저장됩니다.", "why": "natural"}
+{"id": "d4358105", "form": "", "new": "등청감 보정", "why": "switch turns on the compensation"}
+{"id": "bc6cc67b", "form": "", "new": "현재 보정", "why": "natural"}
+{"id": "b07ec9ea", "form": "", "new": "예상 감상 음량", "why": "natural"}
+{"id": "21c56596", "form": "", "new": "조용한 밤에 작은 소리로 들을 때 ISO 226:2023 등청감 곡선에 따라 저음과 고음을 보정합니다. 기준 음압 이상에서는 소리를 바꾸지 않습니다.", "why": "natural"}
+{"id": "502386be", "form": "", "new": "모노로 합치기", "why": "plain words"}
+{"id": "84370835", "form": "", "new": "좌우 채널 바꾸기", "why": "swap, not invert"}
+{"id": "93d79eb1", "form": "", "new": "왼쪽 채널 극성 반전", "why": "polarity, not phase"}
+{"id": "3af0c01f", "form": "", "new": "오른쪽 채널 극성 반전", "why": "polarity, not phase"}
+{"id": "b426a8c1", "form": "", "new": "자동 정규화", "why": "same as Mac"}
+{"id": "d3bb61ac", "form": "", "new": "재생하는 소리에 로컬 WAV, AIFF 또는 CAF 임펄스 응답을 적용합니다. 룸 보정, 크로스피드, 스튜디오 음향 재현에 사용할 수 있습니다.", "why": "natural"}
+{"id": "c83b0e1b", "form": "", "new": "대기열 보기 방식", "why": "picker name"}
+{"id": "b2719654", "form": "", "new": "다음에 재생할 노래 검색", "why": "grammar"}
+{"id": "190199ba", "form": "", "new": "다음에 재생할 노래 중 일치하는 노래가 없습니다.", "why": "grammar"}
+{"id": "e249139b", "form": "", "new": "대기열을 비우고 재생을 정지하시겠습니까?", "why": "stop word"}
+{"id": "d77996ec", "form": "", "new": "현재 노래 목록과 재생 위치를 저장해 두었다가 나중에 이어서 들을 수 있습니다.", "why": "natural"}
+{"id": "b754b702", "form": "", "new": "대기열 저장…", "why": "session is literal"}
+{"id": "592baf38", "form": "", "new": "대기열 동작", "why": "action, not work"}
+{"id": "5690dffd", "form": "", "new": "앨범, 플레이리스트 또는 노래를 재생하면 대기열이 채워집니다.", "why": "natural"}
+{"id": "4acd2486", "form": "", "new": "재생 출처: %@", "why": "source, not position"}
+{"id": "1c87dfb0", "form": "", "new": "대기열에 노래가 더 이상 없습니다.", "why": "natural order"}
+{"id": "1c18beec", "form": "", "new": "이 위치부터 재생합니다", "why": "hint as sentence"}
+{"id": "e4f4d00b", "form": "", "new": "도구 막대에서 현재 대기열을 저장하면 듣던 위치를 잃지 않고 여러 대기열을 오갈 수 있습니다.", "why": "natural"}
+{"id": "d43205e5", "form": "", "new": "저장된 대기열", "why": "one name"}
+{"id": "55010177", "form": "", "new": "이 대기열로 전환", "why": "clearer"}
+{"id": "a8a20a93", "form": "", "new": "재생할 수 있는 노래 없음", "why": "natural"}
+{"id": "76e48b67", "form": "", "new": "USB DAC 샘플 레이트 맞추기", "why": "action, not state"}
+{"id": "31f86417", "form": "", "new": "USB-C DAC를 연결하면 SonoKeep이 최대 192 kHz까지 원본 샘플 레이트에 맞추도록 iOS에 요청합니다. 위에 표시된 실제 출력 샘플 레이트는 DAC와 iOS가 결정합니다.", "why": "natural"}
+{"id": "05abc719", "form": "", "new": "정한 곡 수만큼 재생 후 정지", "why": "natural"}
+{"id": "62fe3113", "form": "", "new": "일시 정지하기 전 마지막 몇 초 동안 출력 음량을 서서히 낮춥니다.", "why": "natural"}
+{"id": "de271465", "form": "", "new": "주변 Mac을 검색할 수 없습니다. 로컬 네트워크 접근 권한을 확인하거나 Mac 주소를 직접 입력하세요.", "why": "clearer"}
+{"id": "d1d27e6a", "form": "", "new": "이 Mac에 연결할 수 없습니다. Mac의 원격 제어 설정을 확인하세요.", "why": "clearer"}
+{"id": "d14f5c8e", "form": "", "new": "Mac을 찾는 데 시간이 너무 오래 걸립니다. Mac의 로컬 주소를 직접 입력하세요.", "why": "natural"}
+{"id": "b1cfc1d1", "form": "", "new": "Mac의 다음 재생(%lld)", "why": "natural"}
+{"id": "47e7de5a", "form": "", "new": "실시간 미터를 보고, Mac의 출력을 선택하고, 기기 간에 음악을 이어 들으세요", "why": "commas"}
+{"id": "8130eecc", "form": "", "new": "검색된 주소를 사용하며, 이미 페어링했다면 바로 연결합니다.", "why": "natural"}
+{"id": "d5fdf364", "form": "", "new": "Mac의 SonoKeep에서 설정 ▸ 연동을 열고 ‘원격 제어’를 켜세요. 이 연결은 암호화되지 않으므로 신뢰할 수 있는 Wi-Fi에서만 사용하거나 위의 Studio Link를 사용하세요. ‘연결 해제’를 탭할 때까지 연결이 유지됩니다.", "why": "name of the settings page"}

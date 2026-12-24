@@ -1,0 +1,42 @@
+{"id": "73474c2a", "form": "", "new": "라이브러리를 전환하기 전에 진행 중인 작업이 끝날 때까지 기다리세요: %@.", "why": "word list"}
+{"id": "8bc32d7e", "form": "", "new": "라이브러리를 전환하기 전에 저장하지 않은 태그 편집 내용을 저장하거나 폐기하세요.", "why": "word list"}
+{"id": "6b4cc3cb", "form": "", "new": "라이브러리를 전환하려면 재생을 정지해도 되는지 확인해 주세요.", "why": "clearer"}
+{"id": "0ba87833", "form": "", "new": "“%1$@” 라이브러리로 전환했지만 이전 로그인 정보 사본을 삭제할 수 없습니다: %2$@", "why": "no doubled particle"}
+{"id": "bf35561a", "form": "", "new": "라이브러리 전환됨(이전 로그인 정보가 남아 있음)", "why": "plain words"}
+{"id": "cedd5280", "form": "", "new": "“%1$@” 라이브러리를 열 수 없습니다. %2$@ “%3$@” 라이브러리는 계속 열려 있습니다.", "why": "no doubled particle"}
+{"id": "e546cc85", "form": "", "new": "파일 이름 변경/이동", "why": "no spaces around slash"}
+{"id": "24e598f2", "form": "", "new": "일부 트랙이 라이브러리에 더 이상 없습니다. 이동한 파일은 없습니다.", "why": "natural"}
+{"id": "6e5b2501", "form": "", "new": "%@ 파일을 열 수 없습니다. DSP 랩에서 다시 불러오세요.", "why": "no doubled particle"}
+{"id": "c7ae9bce", "form": "", "new": "플로우 순으로 대기열 정렬됨", "why": "one name"}
+{"id": "ce8474cd", "form": "", "new": "감지한 조성 및 BPM 쓰기", "why": "one name for key"}
+{"id": "5de90415", "form": "", "new": "%lld개를 측정하지 못했습니다. 무음이거나 손상되었을 수 있습니다.", "why": "natural"}
+{"id": "91c5a6e5", "form": "", "new": "%@면", "why": "counter"}
+{"id": "7bae7a91", "form": "", "new": "1면", "why": "counter"}
+{"id": "0574abaa", "form": "", "new": "앨범 감상 시작됨", "why": "session is literal"}
+{"id": "74d13c7a", "form": "", "new": "면 바꾸기", "why": "natural"}
+{"id": "6556489f", "form": "", "new": "여러 형식", "why": "natural"}
+{"id": "5ce6510f", "form": "", "new": "이 트랙 후 정지", "why": "it names the chosen track"}
+{"id": "8cc492da", "form": "", "new": "빠른 미리듣기 중", "why": "state, natural"}
+{"id": "bfb40c0d", "form": "", "new": "현재 화면에 재생할 수 있는 앨범 없음", "why": "natural"}
+{"id": "a2c7ae65", "form": "", "new": "재생할 수 있는 트랙 없음", "why": "natural"}
+{"id": "8f00e1bc", "form": "", "new": "아직 소리에 적용되지 않습니다. 규칙에 따라 %@에서는 EQ가 꺼집니다.", "why": "clearer"}
+{"id": "d312fa36", "form": "", "new": "%@ 프로필을 저장했지만 규칙에 따라 %@에서는 EQ가 꺼집니다.", "why": "no doubled particle"}
+{"id": "3e6786f8", "form": "", "new": "평탄한 응답", "why": "not said twice"}
+{"id": "28064b38", "form": "", "new": "%@(밴드 %lld개 · %@)", "why": "noun before number"}
+{"id": "76e8a754", "form": "", "new": "올바른 Filter 줄을 찾지 못했습니다.", "why": "natural"}
+{"id": "6221ceca", "form": "", "new": "Ear-Match 테스트 톤을 사용할 수 없음", "why": "one name"}
+{"id": "9c223fbb", "form": "", "new": "파라메트릭 EQ에 공진 필터 %lld개를 추가함", "why": "particle"}
+{"id": "e0ec4acc", "form": "", "new": "Ear-Match 노치 적용됨", "why": "one name"}
+{"id": "3e3c2217", "form": "", "new": "잘못된 재생 위치입니다.", "why": "plain word"}
+{"id": "b66cb29e", "form": "", "new": "잘못된 음량 값입니다.", "why": "plain word"}
+{"id": "a778fbbc", "form": "", "new": "제어 중에 Mac에서 라이브러리를 전환했습니다.", "why": "natural"}
+{"id": "dc5606a8", "form": "", "new": "기기 간 이어 듣기 중에 Mac에서 라이브러리를 전환했습니다.", "why": "handoff in plain words"}
+{"id": "a02b6a4a", "form": "", "new": "이어 들을 트랙이 이 Mac의 라이브러리에 하나도 없습니다.", "why": "handoff in plain words"}
+{"id": "78fe940a", "form": "", "new": "Mac에서 라이브러리를 전환했습니다. 활성 라이브러리에서 기기 간 이어 듣기를 다시 시도하세요.", "why": "handoff in plain words"}
+{"id": "cba7a170", "form": "", "new": "Mac에서 라이브러리를 전환했습니다. 활성 라이브러리에서 추가 정보 동기화를 다시 시도하세요.", "why": "no jargon"}
+{"id": "d21fa06a", "form": "", "new": "추가 정보를 동기화하는 중에 Mac에서 라이브러리를 전환했습니다. 활성 라이브러리에서 다시 시도하세요.", "why": "no jargon"}
+{"id": "0154a1ed", "form": "", "new": "%@ GB(사용자 지정)", "why": "word list"}
+{"id": "08c8c9e9", "form": "", "new": "%lld GB(사용자 지정)", "why": "word list"}
+{"id": "2f6ef40e", "form": "", "new": "잘못된 코드를 너무 많이 입력하여 페어링이 중단되었습니다. 새 코드를 받으려면 다시 시작하세요.", "why": "natural"}
+{"id": "48548ace", "form": "", "new": "잘못된 코드를 너무 많이 입력했습니다.", "why": "natural"}
+{"id": "43617725", "form": "", "new": "로컬 Wi-Fi에서 %@ 기기를 기다리는 중입니다.", "why": "natural"}

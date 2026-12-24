@@ -1,0 +1,52 @@
+{"id": "6da8c5d5", "form": "", "new": "따로 재생되는 A, B, 숨겨진 X, 그 반대인 Y를 들어 보세요. 테스트 중에는 출력 샘플 레이트와 미터 표시가 바뀌지 않으며, 세션이 끝날 때까지 정답은 공개되지 않습니다.", "why": "plain words"}
+{"id": "59b72849", "form": "", "new": "DSD 트랙은 라우드니스를 맞춰 블라인드 청음할 수 있도록 iPhone과 iPad에서 고해상도 PCM으로 디코딩됩니다.", "why": "natural"}
+{"id": "0cc07bc1", "form": "", "new": "라우드니스 맞춤", "why": "same as Mac"}
+{"id": "0fe088c8", "form": "", "new": "라우드니스 맞춤 끔", "why": "same as Mac"}
+{"id": "8565205e", "form": "", "new": "측정된 라우드니스에 맞춰 B 조정: %@ dB", "why": "no jargon"}
+{"id": "b16674a0", "form": "", "new": "B 조정 %@ dB", "why": "trim in Korean"}
+{"id": "1b4a180c", "form": "", "new": "시행 %lld / %lld", "why": "one word for trial"}
+{"id": "3950129a", "form": "", "new": "내 판정", "why": "your decision"}
+{"id": "079917fe", "form": "", "new": "단측 이항검정 p = %@", "why": "same as Mac"}
+{"id": "acfdd6fc", "form": "", "new": "결과 공개", "why": "shorter heading"}
+{"id": "0170fce2", "form": "", "new": "%@ · 앨범 감상", "why": "session is literal"}
+{"id": "6a8213fb", "form": "", "new": "앨범 감상, %@", "why": "session is literal"}
+{"id": "e1ee2876", "form": "", "new": "직접", "why": "Korean word"}
+{"id": "0c7490a1", "form": "", "new": "라우드니스 측정값", "why": "telemetry is jargon"}
+{"id": "7dc57a0a", "form": "", "new": "오디오 측정값", "why": "telemetry is jargon"}
+{"id": "0d53a652", "form": "", "new": "통합 LUFS, 라우드니스 범위, 트루 피크 기록을 지웁니다", "why": "natural"}
+{"id": "c2d594b4", "form": "", "new": "SonoKeep 기준 카세트", "why": "word list"}
+{"id": "385ed6d1", "form": "", "new": "크로스피드 R→L", "why": "same as Mac"}
+{"id": "9acab26d", "form": "", "new": "태그 값", "why": "complete phrase"}
+{"id": "67cefa7c", "form": "", "new": "백그라운드에서는 일시 정지합니다.", "why": "natural"}
+{"id": "4c8acf26", "form": "", "new": "아직 분석하지 않음", "why": "natural"}
+{"id": "e690a990", "form": "", "new": "다이얼 디자인", "why": "face is no 페이스"}
+{"id": "78a2ef18", "form": "", "new": "이어서 듣기 좋은 노래", "why": "one word for song"}
+{"id": "19878c5c", "form": "", "new": "트랙을 분석하거나 다이얼에서 영역을 선택하면 라이브러리에서 조성이 잘 어울리는 노래를 보여 줍니다.", "why": "natural"}
+{"id": "a203608c", "form": "", "new": "다음에 %@ 재생", "why": "no doubled particle"}
+{"id": "2c634f5b", "form": "", "new": "저전력 모드라서 일시 정지했습니다.", "why": "natural"}
+{"id": "a13277c0", "form": "", "new": "기기가 뜨거워져 일시 정지했습니다.", "why": "natural"}
+{"id": "a587528e", "form": "", "new": "절삭 알루미늄 조그 디스크", "why": "same as Mac"}
+{"id": "b947c8d1", "form": "", "new": "재생을 시작하면 아트워크, 실시간 가사, 오디오 측정값이 표시됩니다.", "why": "natural"}
+{"id": "d2a0a838", "form": "", "new": "화면 켜 두기", "why": "same as the setting"}
+{"id": "eb67b14c", "form": "", "new": "단기 라우드니스 %@, 위상 상관도 %@", "why": "one name"}
+{"id": "85837fa4", "form": "", "new": "원본 마스터", "why": "natural"}
+{"id": "b643fd5f", "form": "", "new": "이중 탭하면 필터를 추가하거나 게인을 0으로 되돌립니다. 점을 드래그하면 주파수와 게인을 조절하고, 두 손가락을 모으거나 벌리면 Q를 바꿉니다. 길게 누르면 필터 유형을 고를 수 있습니다.", "why": "natural"}
+{"id": "9c3acc37", "form": "", "new": "프로필 미리보기 · 사용 중이 아닌 출력", "why": "natural"}
+{"id": "7378658e", "form": "", "new": "전체 EQ 응답, 20~%lld헤르츠, ±18데시벨", "why": "readable sign"}
+{"id": "86a59fc5", "form": "", "new": "이퀄라이저를 켜면 필터를 조절할 수 있습니다.", "why": "natural"}
+{"id": "063421a5", "form": "", "new": "필터를 추가해 시작하세요.", "why": "natural"}
+{"id": "0a646014", "form": "", "new": "%@, 면이 곧 끝남", "why": "natural"}
+{"id": "74a00454", "form": "", "new": "플로우 순으로 정렬", "why": "one name"}
+{"id": "b4b7a56c", "form": "", "new": "플로우 순으로 정렬(%@)", "why": "one name"}
+{"id": "911fe8f6", "form": "", "new": "마지막으로 듣던 대기열을 복원할 수 없습니다.", "why": "session is literal"}
+{"id": "d7fc41c1", "form": "", "new": "이 대기열의 노래가 라이브러리에 하나도 없습니다.", "why": "natural"}
+{"id": "8cec9a65", "form": "", "new": "대상 대기열이 변경되었습니다. 노래는 그대로 두었습니다.", "why": "natural"}
+{"id": "6a625ace", "form": "", "new": "대상 대기열의 변경 사항을 실행 복귀할 수 없습니다.", "why": "Apple word for redo"}
+{"id": "3f7e19d0", "form": "", "new": "사용자 지정 프리셋", "why": "word list"}
+{"id": "39393f9e", "form": "", "new": ".lrc 가사 파일", "why": "clear word"}
+{"id": "88f32abf", "form": "", "new": "라이브러리 데이터베이스를 열 수 없어 스크로블할 수 없습니다.", "why": "natural"}
+{"id": "85614920", "form": "", "new": "전송됨: %@.", "why": "no broken particle"}
+{"id": "54ccee21", "form": "", "new": "이 대기열에서 듣던 위치를 저장할 수 없습니다.", "why": "clearer"}
+{"id": "7788819e", "form": "", "new": "로그인 정보나 추가 매개변수 없이 ListenBrainz 서버의 HTTPS 주소만 입력하세요.", "why": "plain words"}
+{"id": "79ef30cb", "form": "", "new": "무대 스타일", "why": "word list"}
+{"id": "78100f10", "form": "", "new": "Last.fm API 키, API 시크릿, 세션 키를 입력하세요.", "why": "same as the field on Mac"}

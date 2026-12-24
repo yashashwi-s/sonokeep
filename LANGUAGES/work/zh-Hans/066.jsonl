@@ -1,0 +1,31 @@
+{"id": "bcc4c50d", "form": "", "new": "载入输出设备", "why": "load is 载入"}
+{"id": "c89dfda6", "form": "", "new": "在“Mac 同步”中配对", "why": "same form as in the texts below"}
+{"id": "b92678f9", "form": "", "new": "旁通 Mac 均衡器", "why": "bypass is 旁通"}
+{"id": "371f1d32", "form": "plural.one", "new": "%@ 的当前曲目未同步到此设备；已载入 %lld 首可用曲目。", "why": "本机 beside 此设备"}
+{"id": "371f1d32", "form": "plural.other", "new": "%@ 的当前曲目未同步到此设备；已载入 %lld 首可用曲目。", "why": "本机 beside 此设备"}
+{"id": "1ae9c635", "form": "", "new": "播放接力", "why": "one name for handoff"}
+{"id": "9216cbf2", "form": "", "new": "在“Mac 同步”中与 Mac 上的 SonoKeep 配对后，即可控制播放、查看实时仪表、选择输出，并在设备之间接力播放。连接已加密。", "why": "one name for the meters"}
+{"id": "51b2e9f3", "form": "", "new": "实时仪表", "why": "one name for the meters"}
+{"id": "d497c63b", "form": "", "new": "动态余量正常", "why": "one name for headroom"}
+{"id": "7a53136c", "form": "", "new": "此处无法使用 Mac 同步服务。", "why": "programmer's language"}
+{"id": "c4edc9fc", "form": "", "new": "Mac 均衡器已旁通", "why": "bypass is 旁通"}
+{"id": "c401ffeb", "form": "", "new": "切换 Mac 均衡器旁通", "why": "bypass is 旁通"}
+{"id": "54b475e9", "form": "", "new": "已旁通", "why": "bypass is 旁通"}
+{"id": "76f4cb90", "form": "", "new": "没有匹配的音乐", "why": "same wording as elsewhere"}
+{"id": "59c95b35", "form": "", "new": "搜索歌曲、专辑、艺人、作曲家、播放列表和歌词。轻微的拼写错误或缺少重音符号也没关系。", "why": "smoother"}
+{"id": "608563c1", "form": "", "new": "分析仪表", "why": "专业 is not said; one name"}
+{"id": "0f78a7bc", "form": "", "new": "VU、采样峰值、立体声矢量示波器、相位相关和单色瀑布图始终免费。", "why": "one name for goniometer"}
+{"id": "2103bb1f", "form": "", "new": "iPad 上免费提供", "why": "免费包含 is literal"}
+{"id": "f0b21efd", "form": "", "new": "存储、复制或删除配置文件前，请先保留或还原当前预览。", "why": "save is 存储"}
+{"id": "10a3e7d1", "form": "", "new": "配置文件通过本地 Wi-Fi 与已配对的 Mac 同步共享的外观、强调色、字体排版和边框。预览草稿和本地辅助功能设置保留在此设备上。", "why": "画框 beside 边框"}
+{"id": "8b375684", "form": "", "new": "下次同步时，此配置文件也会从已配对的 Mac 上消失。", "why": "full name; smoother"}
+{"id": "f7dec5c4", "form": "", "new": "轻点任一系列，即可用你自己的专辑封面试用其纸张、墨色、实物边框和舞台。布局、标签页和辅助功能保持不变。", "why": "ink is 墨色 elsewhere"}
+{"id": "393acbca", "form": "", "new": "主页栏目编辑与预设", "why": "构建器 is jargon"}
+{"id": "691bea9a", "form": "", "new": "智能栏目", "why": "栏目架 says shelf twice"}
+{"id": "3fa6a8b8", "form": "", "new": "入门方案", "why": "same as on the Mac"}
+{"id": "61ea3a30", "form": "", "new": "双行元数据", "why": "展示 is superfluous"}
+{"id": "d6ccfe34", "form": "", "new": "基于“%@”的自定义设置", "why": "custom is 自定义 in the app"}
+{"id": "1185a996", "form": "", "new": "此设备上无法使用备选图标", "why": "same word as on the Mac"}
+{"id": "7ae3b99c", "form": "", "new": "分享与“文件”", "why": "share is 分享 elsewhere"}
+{"id": "8ad32010", "form": "", "new": "颜色 · Studio Pass", "why": "令牌 is a security token"}
+{"id": "0ff65064", "form": "", "new": "正在扫描第 %lld 首，共 %lld 首", "why": "slash form is not readable"}

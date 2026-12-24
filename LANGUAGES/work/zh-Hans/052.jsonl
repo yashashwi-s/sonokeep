@@ -1,0 +1,38 @@
+{"id": "ffb2f7ca", "form": "", "new": "正在将 %@ 的内容导入你的资料库…", "why": "clumsy"}
+{"id": "56672a63", "form": "", "new": "继续设置选项", "why": "“继续到” is literal"}
+{"id": "fe64ee10", "form": "", "new": "开始导入", "why": "应用导入 is literal"}
+{"id": "7f02742f", "form": "", "new": "选取 %@ 导出文件", "why": "choosing a file is 选取"}
+{"id": "2bdcf137", "form": "", "new": "选取播放列表", "why": "choosing a file is 选取"}
+{"id": "2fc04a09", "form": "", "new": "选取 foo_playcount XML", "why": "choosing a file is 选取"}
+{"id": "01287380", "form": "", "new": "重新关联已移动的文件", "why": "one word for relink"}
+{"id": "601d5863", "form": "", "new": "打开重新关联", "why": "one word for relink"}
+{"id": "a6bfb893", "form": "", "new": "已取消重新关联扫描。", "why": "one word for relink"}
+{"id": "49e0e82a", "form": "", "new": "重新关联所选项（%lld）", "why": "one word for relink"}
+{"id": "39646a0f", "form": "", "new": "选择 %@ 以重新关联", "why": "one word for relink"}
+{"id": "a26feac0", "form": "", "new": "已重新关联 %@。", "why": "one word for relink"}
+{"id": "013dfa38", "form": "", "new": "无法存储重新关联的文件。", "why": "one word for relink"}
+{"id": "131cc21b", "form": "", "new": "选取文件夹…", "why": "choosing a folder is 选取"}
+{"id": "53d80a0e", "form": "", "new": "选取用于查找已移动文件的文件夹", "why": "choosing a folder is 选取"}
+{"id": "b5cf3c39", "form": "", "new": "要同时将封面嵌入音频文件，请在“设置”▸“通用”中打开“安全标签写入”。", "why": "quotes as in its neighbours"}
+{"id": "6e053c7d", "form": "", "new": "声学指纹匹配阈值", "why": "one name for the fingerprint"}
+{"id": "a7083d7f", "form": "", "new": "从同专辑的其他曲目拷贝正面封面，仅存储到 SonoKeep（文件保持不变）", "why": "clumsy word order"}
+{"id": "0f49b200", "form": "", "new": "从同专辑的其他曲目拷贝正面封面并嵌入音频文件", "why": "front was missing"}
+{"id": "88798985", "form": "", "new": "选取并预览本地图像，仅存储在 SonoKeep 中", "why": "choosing a file is 选取"}
+{"id": "53e770e8", "form": "", "new": "选取并预览要嵌入这些曲目的本地图像文件", "why": "choosing a file is 选取"}
+{"id": "b58d15b2", "form": "", "new": "选取并预览更高分辨率的本地图像，仅存储在 SonoKeep 中", "why": "choosing a file is 选取"}
+{"id": "ca3d3425", "form": "", "new": "解决方法：%@", "why": "it is advice, not an action"}
+{"id": "048cf230", "form": "", "new": "原路径：%@", "why": "old what"}
+{"id": "0d3f3dbf", "form": "", "new": "新路径：%@", "why": "new what"}
+{"id": "c0cc76e6", "form": "", "new": "%lld 首准确", "why": "tracks are counted with 首"}
+{"id": "4ea59dfd", "form": "", "new": "%lld 首未联网校验", "why": "tracks are counted with 首"}
+{"id": "7a9d3c6b", "form": "", "new": "✕ 不匹配 · 音轨 %lld", "why": "track of a CD is 音轨"}
+{"id": "08b99213", "form": "", "new": "✕ 不匹配 · 音轨 %@", "why": "track of a CD is 音轨"}
+{"id": "c75289b1", "form": "", "new": "不匹配 · 音轨 %lld", "why": "track of a CD is 音轨"}
+{"id": "6fc238b0", "form": "", "new": "不匹配 · 音轨 %@", "why": "track of a CD is 音轨"}
+{"id": "ddd20eca", "form": "", "new": "音轨 %@ 的抓轨校验不匹配", "why": "track of a CD is 音轨"}
+{"id": "2765e401", "form": "", "new": "抓取光盘时，其余音轨不在 AccurateRip 数据库中，因此无法校验。", "why": "track of a CD is 音轨"}
+{"id": "7bd5002d", "form": "", "new": "AccurateRip 校验已取消，已完成 %1$lld 张，共 %2$lld 张专辑。", "why": "slash form, clumsy"}
+{"id": "e60a9631", "form": "", "new": "选取 EAC 或 XLD 抓轨日志文件", "why": "choosing a file is 选取"}
+{"id": "efbbc318", "form": "", "new": "在 %@ 中未找到音轨结果。SonoKeep 可读取 XLD 日志和 Exact Audio Copy 的英文日志。", "why": "track of a CD is 音轨"}
+{"id": "e3578da1", "form": "", "new": "专辑 + 曲目增益", "why": "音轨 only for CDs"}
+{"id": "ac826cb4", "form": "", "new": "要删除操作组吗？", "why": "one name for action group"}

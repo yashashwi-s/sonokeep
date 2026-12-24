@@ -1,0 +1,22 @@
+{"id": "ae57548e", "form": "", "new": "싱크 재개", "why": "lyrics timing, not device sync"}
+{"id": "9ca22230", "form": "", "new": "보호된 출력 · DSP 바이패스됨", "why": "word list"}
+{"id": "422d5564", "form": "", "new": "이중 클릭하면 피킹 필터가 추가됩니다", "why": "natural"}
+{"id": "563dc170", "form": "", "new": "이중 클릭하면 필터를 추가하거나 게인을 재설정합니다. Shift를 누르고 드래그하면 정밀하게 조절되고, Option을 누르고 스크롤하면 Q가 바뀝니다. 오른쪽 클릭하면 필터 옵션이 열립니다.", "why": "full sentences"}
+{"id": "398502b2", "form": "", "new": "Q 높이기", "why": "parallel to gain"}
+{"id": "6dd894e0", "form": "", "new": "Q 낮추기", "why": "parallel to gain"}
+{"id": "20a9575c", "form": "", "new": "실시간 라디오", "why": "one word for live"}
+{"id": "c945c993", "form": "", "new": "SonoKeep(실시간 라디오): %@", "why": "one word for live"}
+{"id": "5667dd05", "form": "", "new": "실시간", "why": "one word for live"}
+{"id": "6f615055", "form": "", "new": "정지됨", "why": "word list", "app": "iPhone"}
+{"id": "041f0052", "form": "", "new": "SonoKeep에서 스페이스 바를 눌러 감상을 시작하세요", "why": "spacing"}
+{"id": "54846d38", "form": "", "new": "DSP, ReplayGain 또는 소프트웨어 음량 조절이 켜져 있습니다.", "why": "natural"}
+{"id": "d6d909e8", "form": "", "new": "보정됨", "why": "sound was changed, no praise"}
+{"id": "c0efdce6", "form": "", "new": "파일의 오디오가 변경 없이 출력 기기로 전달됩니다.", "why": "right particle"}
+{"id": "3127d7e0", "form": "", "new": "손실은 없지만 macOS가 다른 소리를 함께 섞을 수 있습니다.", "why": "natural"}
+{"id": "9bb0ed8d", "form": "", "new": "위상 상관도", "why": "same as spoken label"}
+{"id": "0206650e", "form": "", "new": "L/R 밸런스", "why": "no spaces around slash"}
+{"id": "88ad962f", "form": "", "new": "구간을 반복하려면 트랙을 재생하세요", "why": "missing particle"}
+{"id": "bb5ce6c1", "form": "", "new": "반복할 구간의 A와 B 지점 설정", "why": "natural"}
+{"id": "7927ac9f", "form": "", "new": "앨범 감상 %@%@", "why": "session is literal"}
+{"id": "4c5031b1", "form": "", "new": "연습용 A–B 반복 및 이름을 붙인 반복 구간", "why": "natural"}
+{"id": "9e4a01e6", "form": "", "new": "연습용 A–B 반복", "why": "same as twin label"}

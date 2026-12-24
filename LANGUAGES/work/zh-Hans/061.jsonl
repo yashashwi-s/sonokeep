@@ -1,0 +1,28 @@
+{"id": "4590823b", "form": "", "new": "正在载入实体唱片架…", "why": "load is 载入"}
+{"id": "d27e6c3a", "form": "", "new": "搜索标题、目录编号、条形码、母盘刻号", "why": "one name for catalogue number"}
+{"id": "9b461ec4", "form": "", "new": "添加实体副本", "why": "one name for a physical copy"}
+{"id": "8bc15227", "form": "", "new": "SonoKeep 中的数字音频文件保持不变。", "why": "shorter, natural"}
+{"id": "9561652f", "form": "", "new": "目录编号（如 SK-001）", "why": "one name for catalogue number"}
+{"id": "2cc1640f", "form": "", "new": "按条形码/目录编号匹配本地资料库", "why": "one name each for number and library"}
+{"id": "7855f2eb", "form": "", "new": "仅匹配此设备上曲目的条形码、目录编号和专辑标签。", "why": "clumsy; one name for the number"}
+{"id": "4a9c127c", "form": "", "new": "尚未登记实体副本", "why": "one name for a physical copy"}
+{"id": "6838e1bf", "form": "", "new": "没有匹配的实体副本", "why": "same wording as elsewhere"}
+{"id": "e044a66b", "form": "", "new": "新建收藏卡", "why": "one name for the card"}
+{"id": "01645ff0", "form": "", "new": "母盘刻号 / 尾纹刻字", "why": "same term as on the Mac"}
+{"id": "ae9f1c1f", "form": "", "new": "请尝试清除搜索筛选条件或格式选择。", "why": "筛选 three times"}
+{"id": "e53b3c64", "form": "", "new": "存放位置（如“B2 架”）", "why": "space inside a Chinese phrase"}
+{"id": "219996fe", "form": "", "new": "正在存储…", "why": "save is 存储"}
+{"id": "eb9eee7a", "form": "", "new": "已拥有实体版（%lld）", "why": "full-width brackets"}
+{"id": "ef886693", "form": "", "new": "没有拥有实体版的专辑", "why": "same words as the filter"}
+{"id": "848ddb82", "form": "", "new": "已拥有 %@ 版", "why": "own, not collect"}
+{"id": "4b3d21a0", "form": "", "new": "可能经过升频", "why": "one word for upsampled"}
+{"id": "2ddc7bf8", "form": "", "new": "将筛选条件存储为智能播放列表", "why": "save is 存储"}
+{"id": "8296c612", "form": "", "new": "筛选 · %lld 首，共 %lld 首歌曲", "why": "slash form is not readable"}
+{"id": "d0823647", "form": "", "new": "没有匹配的歌曲", "why": "same wording as elsewhere"}
+{"id": "8fd44eba", "form": "", "new": "歌曲（%lld）", "why": "full-width brackets"}
+{"id": "dd77ad76", "form": "", "new": "在“正在播放”中存储播放位置，即可在此返回该处。", "why": "save is 存储"}
+{"id": "4b4be903", "form": "", "new": "正在载入书签…", "why": "load is 载入"}
+{"id": "314b95b5", "form": "", "new": "说明（可选）", "why": "same form as other fields"}
+{"id": "37da90b7", "form": "", "new": "“%@”中没有与你的本地资料库匹配的歌曲。", "why": "word order"}
+{"id": "d642f94e", "form": "", "new": "添加（%lld）", "why": "full-width brackets"}
+{"id": "a54ea8c7", "form": "", "new": "添加到开头", "why": "pairs with 末尾"}

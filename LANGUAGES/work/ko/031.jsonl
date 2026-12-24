@@ -1,0 +1,29 @@
+{"id": "25ad551b", "form": "", "new": "트랙 %2$@개 중 처음 %1$lld개 표시 중 — 입력하면 전체 라이브러리를 검색합니다.", "why": "counter"}
+{"id": "22145285", "form": "", "new": "비트 퍼펙트로 들으려면 100%로 설정", "why": "natural"}
+{"id": "ce4ce097", "form": "", "new": "DSD는 원본 그대로 재생되므로 앱에서 레벨을 바꿀 수 없습니다. DAC나 앰프에서 음량을 조절하세요. 음소거는 사용할 수 있습니다.", "why": "natural"}
+{"id": "b8bae895", "form": "", "new": "macOS 사운드 설정에서 AirPlay 스피커를 연결하면 여기에 출력으로 표시됩니다.", "why": "one sentence, natural"}
+{"id": "fecab1ce", "form": "", "new": "저장된 프로필 · 다시 연결되기를 기다리는 중", "why": "natural"}
+{"id": "4012f08c", "form": "", "new": "원본 그대로 재생하도록 설정했지만 소리가 변경되고 있거나 재생 중인 항목이 없습니다. 신호 경로를 확인하세요.", "why": "natural"}
+{"id": "5f4d5995", "form": "", "new": "독점 · 비트 퍼펙트로 들으려면 음량 100%", "why": "natural"}
+{"id": "d2f660b7", "form": "", "new": "독점 모드 사용 중", "why": "natural state"}
+{"id": "b08c75fa", "form": "", "new": "다른 앱이 독점 모드 사용 중 · 공유 출력으로 재생", "why": "said the opposite before"}
+{"id": "5e1be897", "form": "", "new": "독점 모드 준비됨 · 재생할 때 적용", "why": "natural"}
+{"id": "0c98c4ed", "form": "", "new": "파일의 오디오를 그대로 보냅니다. EQ, ReplayGain 및 다른 효과는 적용하지 않습니다.", "why": "natural"}
+{"id": "736ff805", "form": "", "new": "macOS에서 “%@” 기기가 음소거됨", "why": "no doubled particle"}
+{"id": "50916d44", "form": "", "new": "macOS에서 “%@” 기기의 음량이 0으로 설정됨", "why": "natural"}
+{"id": "f4f4518b", "form": "", "new": "macOS에서 이 출력의 음량이 0으로 설정되어 있습니다. 클릭하여 음량을 올리세요.", "why": "natural"}
+{"id": "f097f926", "form": "", "new": "분석 미터 모드", "why": "one word for meters"}
+{"id": "9d182b23", "form": "", "new": "좌우 채널의 관계를 보여 줍니다. 긴 세로선은 모노, 넓게 퍼진 구름은 넓은 스테레오입니다. 납작하게 누우면 모노에서 소리가 사라질 수 있습니다.", "why": "natural"}
+{"id": "0de099f2", "form": "", "new": "지원 샘플 레이트: %@", "why": "full term"}
+{"id": "7edd0b81", "form": "", "new": "트랙마다 기기의 샘플 레이트를 맞춥니다. 다음 트랙부터 적용됩니다.", "why": "says what is matched"}
+{"id": "3a50cca3", "form": "", "new": "헤드폰용입니다. 스피커로 들을 때처럼 양쪽 귀에 반대 채널의 소리가 조금씩 들리게 합니다.", "why": "natural"}
+{"id": "2a38be0e", "form": "", "new": "일치하는 AutoEQ: %@", "why": "natural"}
+{"id": "7238ab26", "form": "", "new": "기기에 지정", "why": "bind, not connect"}
+{"id": "244adee4", "form": "", "new": "활성: 비트 퍼펙트로 들으려면 음량을 100%로 설정하세요.", "why": "natural"}
+{"id": "12c5f252", "form": "", "new": "다른 앱이 기기 사용 중: 공유 출력 모드로 재생합니다.", "why": "clearer"}
+{"id": "fa007bb6", "form": "", "new": "준비됨: 재생하는 동안 DAC를 독점합니다.", "why": "same word as in list"}
+{"id": "371d6e75", "form": "", "new": "오프라인 파라메트릭 목표값 %@개 · 네트워크 요청 없음", "why": "Korean word"}
+{"id": "e7a5f68b", "form": "", "new": "연결된 기기와 일치: %@", "why": "natural"}
+{"id": "f67d3487", "form": "", "new": "%@ · 프리앰프 %@ · 파라메트릭 밴드 %lld개", "why": "noun before number"}
+{"id": "986929d9", "form": "", "new": "목표 라우드니스 기준", "why": "one name for the target"}
+{"id": "4bdd3d17", "form": "", "new": "최근 3초의 라우드니스입니다.", "why": "shorter"}

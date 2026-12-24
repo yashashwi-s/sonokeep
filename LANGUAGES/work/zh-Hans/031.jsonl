@@ -1,0 +1,12 @@
+{"id": "49ca5d3f", "form": "", "new": "App 内音量", "why": "same name as its neighbour"}
+{"id": "1129e1fe", "form": "", "new": "App 内音量滑块", "why": "same name as its neighbour"}
+{"id": "43414fcb", "form": "", "new": "将 App 内音频静音", "why": "needs a verb"}
+{"id": "43b9db2d", "form": "", "new": "取消 App 内音频静音", "why": "pairs with mute"}
+{"id": "bf68287d", "form": "", "new": "这台 Mac", "why": "MAC is the wrong spelling"}
+{"id": "4080bedb", "form": "", "new": "SonoKeep 播放时，其他 App 无法使用此设备。", "why": "app is App"}
+{"id": "0c98c4ed", "form": "", "new": "原样发送文件中的音频，跳过均衡器、ReplayGain 和其他效果。", "why": "smoother"}
+{"id": "2b63acdb", "form": "", "new": "播放曲目即可查看实时 48 频段频谱、立体声矢量示波器、瀑布频谱图、EBU R128 响度和 dBFS 电平。", "why": "one name for goniometer"}
+{"id": "c1079255", "form": "", "new": "当前输出线路无法使用仪表。", "why": "route is not a channel; meters"}
+{"id": "244adee4", "form": "", "new": "已启用：将音量设为 100% 以实现比特完美。", "why": "one name for bit-perfect"}
+{"id": "440089f5", "form": "", "new": "%lld 个匹配项", "why": "same as its neighbour"}
+{"id": "c1079255", "form": "", "new": "当前输出通道无法使用仪表。", "why": "one name for the meters"}

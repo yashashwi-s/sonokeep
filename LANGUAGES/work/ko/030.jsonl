@@ -1,0 +1,38 @@
+{"id": "99c7fb1e", "form": "", "new": "“%@”의 타임스탬프 편집 내용을 저장하지 않았습니다. 지금 닫으면 편집 내용이 폐기됩니다.", "why": "natural"}
+{"id": "9a923ca8", "form": "", "new": "이 오디오 파일 옆에 가사 파일이 이미 있습니다. 덮어쓰면 타임스탬프만 대치되고 오디오 데이터는 바뀌지 않습니다.", "why": "order of the thought"}
+{"id": "735d27be", "form": "", "new": "모든 타임스탬프를 %@초 이동했습니다", "why": "Korean unit"}
+{"id": "8ba41a95", "form": "", "new": "트랙 전체가 얼마나 크게 들리는지 나타냅니다. 0에 가까울수록 소리가 큽니다. 스트리밍 서비스는 보통 −14 정도에 맞춥니다.", "why": "natural"}
+{"id": "c31b5263", "form": "", "new": "좌우가 얼마나 비슷한지 나타냅니다. +1은 모노, 0은 매우 넓은 소리입니다. 0보다 낮으면 소리가 비어 있는 듯 들리거나 모노에서 사라질 수 있습니다.", "why": "less literal"}
+{"id": "fdcfbdcc", "form": "", "new": "파형이 중심에서 약간 벗어나 있습니다. 주로 아날로그 음원을 옮길 때 생기며 대개 문제가 없습니다.", "why": "clearer"}
+{"id": "c0adc71c", "form": "", "new": "라우드니스 측정에 쓰이는 방송 표준입니다.", "why": "right term"}
+{"id": "fd8cf0a0", "form": "", "new": "음반 %@", "why": "parallel to the sleeve"}
+{"id": "467d778e", "form": "", "new": "실물 음반 편집", "why": "same as the title"}
+{"id": "e3b1b809", "form": "", "new": "실물 음반 삭제", "why": "one name"}
+{"id": "13bf112e", "form": "", "new": "음반 저장", "why": "one name for the copy"}
+{"id": "f8e72a9c", "form": "", "new": "등급 없음", "why": "same as other label"}
+{"id": "79bab441", "form": "", "new": "구입처", "why": "common word"}
+{"id": "2e14f0a0", "form": "", "new": "노트", "why": "same as the edit field"}
+{"id": "f216fcb9", "form": "", "new": "니들 드롭/테이프 변환", "why": "natural"}
+{"id": "b2b66b98", "form": "", "new": "매트릭스/런아웃(한 줄에 한 면)", "why": "no spaces around slash"}
+{"id": "383bbc15", "form": "", "new": "트랙 전체를 보여주는 그림입니다.", "why": "natural"}
+{"id": "9907d52d", "form": "", "new": "트랙 전체가 아니라 %lld초 길이의 한 부분만 보여주는 그림입니다. 포인터를 올리면 시간이 표시됩니다.", "why": "natural"}
+{"id": "57b6c463", "form": "", "new": "트랙 전체가 아니라 짧은 부분 %lld개를 나란히 보여주는 그림입니다. 포인터를 올리면 시간이 표시됩니다.", "why": "natural"}
+{"id": "9c1d1494", "form": "", "new": "%@의 스펙트럼 분석을 마쳤습니다(%@).", "why": "natural"}
+{"id": "3c8044cb", "form": "", "new": "파형 재생 위치 막대", "why": "no English jargon"}
+{"id": "06ce7fd0", "form": "", "new": "미드", "why": "mid/side channel, not midrange"}
+{"id": "a9986535", "form": "", "new": "왼쪽 또는 오른쪽 화살표 키를 누르면 5초씩 이동합니다", "why": "natural"}
+{"id": "96647dc3", "form": "", "new": "두 버전의 차이가 정말 들리는지 확인합니다. X는 A 또는 B 중 하나이며, 어느 쪽인지 맞히면 됩니다. 마지막에 점수와 우연히 맞혔을 확률이 표시됩니다.", "why": "natural"}
+{"id": "3362b198", "form": "", "new": "기준 A 선택", "why": "one name"}
+{"id": "0b404d50", "form": "", "new": "기준 B 선택", "why": "one name"}
+{"id": "2c7a3d20", "form": "", "new": "16(표준)", "why": "no space before bracket"}
+{"id": "d8e4b83d", "form": "", "new": "라우드니스 맞춤(지문/ReplayGain)", "why": "natural"}
+{"id": "22c94ebd", "form": "", "new": "블라인드 ABX 테스트 시작", "why": "clearer"}
+{"id": "e913876f", "form": "", "new": "측정값으로 라우드니스 맞춤: %@", "why": "natural"}
+{"id": "2ba2c3ff", "form": "", "new": "라우드니스 맞춤(%@): %@", "why": "natural"}
+{"id": "59693105", "form": "", "new": "일찍 마치기", "why": "friendlier"}
+{"id": "2abe090d", "form": "", "new": "정답 비공개", "why": "clearer"}
+{"id": "66b9cdf0", "form": "", "new": "세션이 끝날 때까지 정답은 공개되지 않습니다.", "why": "clearer"}
+{"id": "5e8b182c", "form": "", "new": "점수: %lld / %lld(%@)", "why": "no space before bracket"}
+{"id": "fd78fb92", "form": "", "new": "이 파일들은 샘플 레이트가 다릅니다. 일부 DAC는 샘플 레이트가 바뀔 때 딸깍 소리가 나거나 잠시 멈춰서 정답이 드러날 수 있습니다.", "why": "full term"}
+{"id": "97443225", "form": "", "new": "추측 = %@", "why": "guess, not choice"}
+{"id": "75bcf8a3", "form": "", "new": "ABX 보고서 내보냄", "why": "same shape as others"}

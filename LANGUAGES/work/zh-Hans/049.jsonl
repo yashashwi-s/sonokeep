@@ -1,0 +1,24 @@
+{"id": "f4b8de89", "form": "", "new": "无法为此文件生成声学指纹。", "why": "one name for the fingerprint"}
+{"id": "72e9fd15", "form": "", "new": "存储到 SonoKeep 并嵌入音频文件。", "why": "save is 存储"}
+{"id": "4f839485", "form": "", "new": "要覆盖 CUE 表吗？", "why": "CUE 表 everywhere else"}
+{"id": "65b49243", "form": "", "new": "要用当前的 CUE 表更改替换磁盘上的“%@”吗？", "why": "CUE 表 everywhere else"}
+{"id": "aa3546d7", "form": "", "new": "存储 CUE 表", "why": "CUE 表 everywhere else"}
+{"id": "b760379e", "form": "", "new": "要放弃未存储的 CUE 更改吗？", "why": "丢弃 is not used for edits"}
+{"id": "83e3beea", "form": "", "new": "放弃并新建空白表", "why": "丢弃 is not used for edits"}
+{"id": "6531e094", "form": "", "new": "新建空白 CUE 表将放弃未存储的编辑。", "why": "丢弃 is not used for edits"}
+{"id": "b8d9b271", "form": "", "new": "新建空白表", "why": "blank what"}
+{"id": "fbf0bab0", "form": "", "new": "要覆盖现有的 .cue 文件，请在“设置”▸“通用”中打开“安全标签写入”，或使用“存储为…”。", "why": "the option has another name"}
+{"id": "c5506243", "form": "", "new": "“仅限资料库”模式：要覆盖现有的 .cue 文件，请在“设置”▸“通用”中打开“安全标签写入”，或使用“存储为…”。", "why": "the option has another name"}
+{"id": "bc4e6209", "form": "", "new": "“仅限资料库”模式：要覆盖现有的 .cue 文件，请在“设置”▸“通用”中打开“安全标签写入”。", "why": "quotes as in its neighbours"}
+{"id": "c6ccc78d", "form": "", "new": "曲目（%lld）", "why": "full-width brackets as elsewhere"}
+{"id": "bf434758", "form": "", "new": "注释（可选）", "why": "same word as the label"}
+{"id": "2481de08", "form": "", "new": "没有找到候选项。请细化手动查询，或启用其他来源。", "why": "返回候选结果 is literal"}
+{"id": "67fde762", "form": "", "new": "无法查询此曲目。请重试。", "why": "look up is 查询"}
+{"id": "b1ec920e", "form": "", "new": "在左侧选择候选封面，即可在应用前检查其尺寸和来源。", "why": "clearer order"}
+{"id": "be7dfeb2", "form": "", "new": "转换已取消，已完成 %lld 个（共 %@）。", "why": "clumsy"}
+{"id": "51083d7b", "form": "", "new": "转换已完成，但出现错误", "why": "smoother"}
+{"id": "b9db8aa0", "form": "", "new": "完全离线。将从 Discogs 导出的收藏 CSV 拖放到此处，即可按本地条形码、目录编号和标题匹配。", "why": "自动 is not said"}
+{"id": "96d7aa66", "form": "", "new": "导出唱片架 CSV…", "why": "one name for the shelf"}
+{"id": "06e836b0", "form": "", "new": "导出唱片架 JSON…", "why": "one name for the shelf"}
+{"id": "60373d7c", "form": "", "new": "唱片架上有 %lld 张", "why": "records are counted with 张"}
+{"id": "b9db8aa0", "form": "", "new": "100% 离线。将从 Discogs 导出的收藏 CSV 拖放到此处，即可按本地条形码、目录编号和标题匹配。", "why": "自动 is not said"}

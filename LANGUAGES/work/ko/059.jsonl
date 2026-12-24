@@ -1,0 +1,40 @@
+{"id": "ba4275f6", "form": "", "new": "%@ 파일을 저장하는 중에 전송이 중단되었습니다.", "why": "natural"}
+{"id": "03acedde", "form": "", "new": "%@ 파일 업로드가 끝나기 전에 중단되었습니다.", "why": "natural"}
+{"id": "70497cb7", "form": "", "new": "업로드 형식이 잘못되었습니다.", "why": "no jargon"}
+{"id": "1ef06e52", "form": "", "new": "이 기기의 저장 공간이 부족합니다(1GB는 비워 둡니다).", "why": "one spelling"}
+{"id": "6570b959", "form": "", "new": "업로드가 끝나기 전에 중단되었습니다.", "why": "no jargon"}
+{"id": "d929c63c", "form": "", "new": "업로드한 데이터를 읽을 수 없습니다.", "why": "no jargon"}
+{"id": "525260ff", "form": "", "new": "업로드한 항목에 오디오 파일이 없습니다.", "why": "natural"}
+{"id": "676019a0", "form": "", "new": "iPhone 또는 iPad에 표시된 번호", "why": "note at a field"}
+{"id": "010bb531", "form": "", "new": "잘못된 PIN을 너무 많이 입력했습니다. 잠시 후 다시 시도하세요.", "why": "natural"}
+{"id": "847b0216", "form": "", "new": "연결 끊김", "why": "short status"}
+{"id": "0d016c17", "form": "", "new": "이번 전송용 PIN", "why": "session is literal"}
+{"id": "e2008b0f", "form": "", "new": "이번 전송용 PIN %@", "why": "session is literal"}
+{"id": "ad769090", "form": "", "new": "같은 Wi-Fi 네트워크에 있는 Mac, Windows 또는 Linux 컴퓨터의 Safari, Chrome, Firefox, Edge에서 이 주소를 여세요. 이 화면을 닫으면 서버가 자동으로 중단됩니다.", "why": "plain word"}
+{"id": "d3d31992", "form": "", "new": "컴퓨터 브라우저에 열린 페이지로 오디오 파일이나 폴더를 드래그하세요. 전송이 끝난 노래부터 여기에 표시됩니다.", "why": "natural"}
+{"id": "c89d5634", "form": "", "new": "지원 형식: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, DSD(.dsf, .dff는 기기에서 PCM으로 디코딩). 같은 파일은 자동으로 건너뜁니다. WMA 파일은 받지 않습니다.", "why": "same as web page text"}
+{"id": "57cb1c84", "form": "", "new": "라이브러리에서 노래를 찾지 못했습니다.", "why": "natural"}
+{"id": "44db2d6a", "form": "", "new": "라이브러리에서 앨범을 찾지 못했습니다.", "why": "natural"}
+{"id": "844e5613", "form": "", "new": "%@의 노래를 찾지 못했습니다.", "why": "natural"}
+{"id": "a85c1321", "form": "", "new": "저장된 대기열이 더 이상 존재하지 않습니다.", "why": "natural"}
+{"id": "d39160c3", "form": "", "new": "%@에서 재생할 수 있는 트랙을 찾지 못했습니다.", "why": "natural"}
+{"id": "aa5712ba", "form": "", "new": "%@에는 재생할 수 있는 트랙이 없습니다.", "why": "natural"}
+{"id": "e48d87a4", "form": "", "new": "재생: %@.", "why": "no doubled particle, spoken"}
+{"id": "9ba82a4d", "form": "", "new": "SonoKeep에서 재생하거나 일시 정지합니다.", "why": "natural"}
+{"id": "b93bfd65", "form": "", "new": "재생을 일시 정지했습니다.", "why": "music pauses, not the app"}
+{"id": "744cca61", "form": "", "new": "SonoKeep에서 재생합니다.", "why": "the app is not played"}
+{"id": "0cc699f2", "form": "", "new": "SonoKeep에서 재생 또는 일시 정지", "why": "the app is not played"}
+{"id": "9797c055", "form": "", "new": "SonoKeep에 저장된 대기열 중 하나로 전환하여 재생합니다.", "why": "natural"}
+{"id": "bfe260b2", "form": "", "new": "어떤 저장된 대기열로 전환할까요?", "why": "one verb"}
+{"id": "dca08d45", "form": "", "new": "저장된 대기열 “%@” 항목을 찾지 못했습니다.", "why": "no doubled particle"}
+{"id": "940195df", "form": "", "new": "%@ 대기열로 전환했습니다.", "why": "no doubled particle"}
+{"id": "ce6096fd", "form": "", "new": "SonoKeep의 현재 재생 위치에 시간이 표시된 북마크를 남깁니다.", "why": "plain words"}
+{"id": "cca46882", "form": "", "new": "SonoKeep에서 현재 재생 중인 노래에 좋아요를 표시하거나 취소합니다.", "why": "natural"}
+{"id": "240f09b4", "form": "", "new": "SonoKeep에서 현재 노래의 좋아요 전환", "why": "particle"}
+{"id": "bc5e5462", "form": "", "new": "SonoKeep에서 현재 노래에 좋아요를 표시했습니다.", "why": "natural"}
+{"id": "30dd7295", "form": "", "new": "현재 노래의 좋아요를 취소했습니다.", "why": "natural"}
+{"id": "a2810936", "form": "", "new": "소리를 서서히 줄인 뒤 재생을 일시 정지하는 SonoKeep 취침 타이머를 시작합니다.", "why": "natural"}
+{"id": "bb5606c1", "form": "", "new": "바로 A/B를 비교할 수 있도록 SonoKeep의 이퀄라이저를 바이패스하거나 다시 켭니다.", "why": "natural"}
+{"id": "91f00b5d", "form": "", "new": "SonoKeep의 이퀄라이저 바이패스를 전환했습니다.", "why": "bypass was missing"}
+{"id": "a58f8151", "form": "", "new": "SonoKeep에서 재생 중인 노래의 제목, 아티스트, 앨범, 형식, 재생 위치를 알려 줍니다.", "why": "natural"}
+{"id": "ec11ed90", "form": "set.1", "new": "${applicationName}에서 현재 노래 좋아요", "why": "word list"}

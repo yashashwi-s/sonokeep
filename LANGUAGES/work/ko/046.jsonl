@@ -1,0 +1,42 @@
+{"id": "5fe1d98b", "form": "", "new": "사이드바 아래쪽의 + 버튼을 클릭하거나 파일 ▸ 음악 폴더 추가…(⇧⌘O)를 선택하세요. SonoKeep은 태그를 자체 라이브러리로 읽어 들이며, 기본적으로 파일을 이동하거나 변경하지 않습니다.", "why": "one style of instruction"}
+{"id": "e77c91d4", "form": "", "new": "여러 패널로 된 열 브라우저(⇧⌘B)에서 장르, 앨범 아티스트, 앨범을 한꺼번에 필터링하세요. 도구 막대에서 앨범 격자로 전환하거나 명령 팔레트(⌘K)로 어디든 바로 이동할 수도 있습니다.", "why": "natural"}
+{"id": "857177c8", "form": "", "new": "Return 키를 누르거나 트랙을 이중 클릭하면 재생이 시작됩니다. 스페이스 바를 누르면 재생하거나 일시 정지하고, ⌘I를 누르면 태그, 아트워크, 가사, 세부 정보를 보여 주는 인스펙터가 열립니다.", "why": "natural"}
+{"id": "f19f6a49", "form": "", "new": "추가한 폴더는 각각 소스로 관리되며, macOS의 보안 범위 북마크로 접근 권한이 유지됩니다. 외장 또는 네트워크 드라이브의 연결이 끊겨도 트랙은 오프라인으로 흐리게 표시되어 계속 둘러볼 수 있습니다.", "why": "natural"}
+{"id": "ab642158", "form": "", "new": "드라이브 이름을 바꾸거나 옮긴 뒤 macOS에서 폴더에 접근할 수 없게 되면, 사이드바에서 소스를 오른쪽 클릭하거나 설정 ▸ 소스를 열고 ‘폴더 다시 연결’을 클릭하세요.", "why": "natural"}
+{"id": "f355f466", "form": "", "new": "플레이리스트와 폴더는 사이드바 아래쪽의 + 버튼이나 파일 메뉴(⌘N)로 만들거나, 플레이리스트 제목을 오른쪽 클릭해 만들 수 있습니다. 표의 트랙이나 Finder의 오디오 파일을 원하는 플레이리스트로 드래그하세요.", "why": "natural"}
+{"id": "d81fd0a0", "form": "", "new": "스마트 플레이리스트는 표준 태그, 다이내믹 레인지, 샘플 레이트, ReplayGain, 가상 태그에 대한 중첩 규칙(모두 일치/하나 이상 일치)을 실시간으로 적용합니다. 새로 만들려면 ⌥⌘N을 누르세요.", "why": "natural"}
+{"id": "85b2aba8", "form": "", "new": "사이드바에서 플레이리스트나 폴더를 선택하고 Return 키를 누르면 이름을 바꿀 수 있습니다. Delete 키를 누르면 확인한 후 삭제합니다.", "why": "natural"}
+{"id": "5443393e", "form": "", "new": "도구 막대의 검색 필드(⌘F)에서 필드 지정, 따옴표, 숫자 범위, 정규식, 제외 조건을 조합할 수 있습니다.", "why": "Apple word"}
+{"id": "080a4717", "form": "", "new": "SonoKeep은 기본적으로 오디오 파일을 바꾸지 않습니다. 태그 편집, 별점, 좋아요, 아트워크 미리보기는 이 Mac에 있는 SonoKeep의 자체 라이브러리에만 저장됩니다.", "why": "natural"}
+{"id": "47338af0", "form": "", "new": "바꾼 태그를 FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF 또는 DSF 파일에도 쓰려면 설정 ▸ 일반에서 ‘안전한 태그 쓰기’를 켜세요. 파일을 바꾸기 전에 항상 작은 복원용 스냅샷을 만들며, 쓰기가 중간에 끊겨도 파일이 손상되지 않습니다.", "why": "atomic explained"}
+{"id": "12cf7f72", "form": "", "new": "⌘Z를 누르면 최근의 태그 편집, 별점, 플레이리스트 변경을 실행 취소합니다. 더 오래된 태그 변경은 태그 작업대 ▸ 스냅샷에서 언제든지 확인하고 복원할 수 있습니다.", "why": "natural"}
+{"id": "874101f4", "form": "", "new": "SonoKeep은 단일 파일 앨범 이미지와 다중 파일 CUE 시트를 모두 개별 트랙으로 색인하며, 트랙 경계도 정확히 구분합니다.", "why": "natural"}
+{"id": "3bc91ea7", "form": "", "new": "CUE 하위 트랙은 디스크의 오디오 파일 하나를 함께 사용하므로, 하위 트랙의 태그 편집은 항상 라이브러리에만 저장됩니다. 공유 파일을 덮어쓰지 않습니다.", "why": "natural"}
+{"id": "07b302a9", "form": "", "new": "작업대 ▸ CUE 및 변환에서 단일 파일 앨범 이미지를 메타데이터는 그대로 유지하면서 개별 FLAC, ALAC, WAV 또는 AIFF 트랙으로 분할할 수 있습니다.", "why": "natural"}
+{"id": "f6bb5fa7", "form": "", "new": "재생 컨트롤 막대의 출력 기기 버튼을 클릭해 USB DAC를 선택하고 독점 모드와 하드웨어 샘플 레이트 자동 전환을 켜세요. 그러면 macOS가 스트림을 리샘플링하지 않습니다.", "why": "natural"}
+{"id": "2b4dcbef", "form": "", "new": "출력 버튼을 클릭하면 현재 적용 중인 처리 단계를 모두 확인할 수 있습니다. ‘비트 퍼펙트’는 독점 모드가 켜져 있고 물리 형식이 일치하며 EQ와 ReplayGain이 바이패스된 경우에만 표시됩니다.", "why": "natural"}
+{"id": "30ac2e67", "form": "", "new": "DSF 및 DFF 파일은 DSD/16 캐리어 레이트를 지원하는 24비트 이상 스테레오 독점 DAC 출력에서 DoP v1.1로 그대로 재생됩니다. 지원하지 않으면 고정밀 PCM으로 변환하여 재생합니다.", "why": "natural"}
+{"id": "378cb943", "form": "", "new": "작업대 ▸ 라이브러리 상태에서 이동한 파일을 찾아 파일 이름, 길이, 지문을 기준으로 자동으로 다시 연결할 수 있습니다.", "why": "natural"}
+{"id": "4dfdf7a6", "form": "", "new": "자세한 답변은 sonokeep.com/faq에서 확인하세요. 문제를 신고하거나 문제 해결 안내를 보려면 sonokeep.com/support를 방문하세요.", "why": "natural"}
+{"id": "ca051b98", "form": "", "new": "라이너 노트", "why": "word list"}
+{"id": "9e481ef8", "form": "", "new": "북클릿", "why": "word list"}
+{"id": "bda5a022", "form": "", "new": "로컬 북클릿이 없습니다.", "why": "word list"}
+{"id": "a5610905", "form": "", "new": "이 구간 연습", "why": "same"}
+{"id": "9235af6b", "form": "", "new": "음반 카드", "why": "same name as elsewhere"}
+{"id": "59d78341", "form": "", "new": "기준선", "why": "flat reference, not a plane"}
+{"id": "8df0c239", "form": "", "new": "블라인드 테스트 중에는 가려집니다", "why": "word list"}
+{"id": "cd4702ca", "form": "", "new": "이 Mac에서 트랙을 재생하면 소리의 스펙트럼이 여기에 표시됩니다", "why": "natural", "app": "Mac"}
+{"id": "cd4702ca", "form": "", "new": "이 기기에서 트랙을 재생하면 소리가 여기에 표시됩니다", "why": "same as the English", "app": "iPhone"}
+{"id": "db947e44", "form": "", "new": "EQ, 효과, 음량 적용 후의 소리", "why": "no jargon on iPhone"}
+{"id": "a05abf95", "form": "", "new": "캡처 중단됨", "why": "same in both apps"}
+{"id": "8fb15b17", "form": "", "new": "캡처 구간", "why": "same in both apps"}
+{"id": "97369e8f", "form": "", "new": "핀", "why": "pin with a number"}
+{"id": "f33ed864", "form": "", "new": "크로스피드만 · 따로 재생", "why": "natural"}
+{"id": "c3010314", "form": "", "new": "다른 비공개 감상이 진행 중입니다. 정지한 후 다시 시도하세요.", "why": "iPhone text said something else"}
+{"id": "07471b60", "form": "", "new": "비트 퍼펙트 또는 DSD 출력에서는 사용할 수 없습니다. 오디오 설정에서 해당 옵션을 끈 후 다시 시도하세요.", "why": "object was missing"}
+{"id": "529b1ea8", "form": "", "new": "펼침 재킷 열기", "why": "same in both apps"}
+{"id": "a079f575", "form": "", "new": "펼침 재킷 닫기", "why": "same in both apps"}
+{"id": "a39f5687", "form": "", "new": "반복 구간 이름", "why": "one name"}
+{"id": "24c225e0", "form": "", "new": "음높이 고정", "why": "same in both apps"}
+{"id": "9a844661", "form": "", "new": "반복마다 속도 높이기", "why": "same in both apps"}
+{"id": "706a7492", "form": "", "new": "저장된 반복 구간", "why": "one name"}

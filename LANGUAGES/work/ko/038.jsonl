@@ -1,0 +1,36 @@
+{"id": "9ade2502", "form": "", "new": "이 픽셀 크기보다 작은 앨범 아트워크는 ‘라이브러리 상태’에 표시됩니다.", "why": "artwork is small, not the album"}
+{"id": "0f373662", "form": "", "new": "설정 지원을 다시 열거나 오프라인 샘플 라이브러리를 불러옵니다.", "why": "one name for the assistant"}
+{"id": "0d21632b", "form": "", "new": "트랙 색인 생성 완료: %lld/%lld.", "why": "order"}
+{"id": "c706b6b1", "form": "", "new": "트랙 색인 생성 중: %lld/%lld…", "why": "order"}
+{"id": "37ef7bad", "form": "", "new": "Spotlight 다시 색인 생성 취소됨", "why": "natural"}
+{"id": "fad82e7d", "form": "", "new": "라이브러리에서 미리보기", "why": "shorter"}
+{"id": "69031e82", "form": "", "new": "실시간 사용자화 스튜디오 열기…", "why": "was still English"}
+{"id": "533ed868", "form": "", "new": "활성 레이아웃마다 따로 저장됩니다(현재 %@).", "why": "natural"}
+{"id": "4969b2b9", "form": "", "new": "표의 열", "why": "two single syllables read badly"}
+{"id": "9bdfb4d8", "form": "", "new": "열 %2$lld개 중 %1$lld개 표시 중.", "why": "natural"}
+{"id": "ed9cce52", "form": "", "new": "저장된 레이아웃", "why": "natural"}
+{"id": "8c7f331f", "form": "", "new": "자동으로 바뀌는 사용자 항목", "why": "natural"}
+{"id": "63798c9d", "form": "", "new": "이 Mac, 외장 드라이브 또는 네트워크 공유 폴더를 추가하세요. SonoKeep은 기본적으로 파일을 원래 위치에 둡니다.", "why": "natural"}
+{"id": "0b603769", "form": "", "new": "파일을 패턴에 따라 정리하시겠습니까?", "why": "natural"}
+{"id": "77965bff", "form": "", "new": "패턴에 따라 정리 켜기", "why": "natural"}
+{"id": "573381e4", "form": "", "new": "패턴에 따라 정리", "why": "natural"}
+{"id": "5827528b", "form": "", "new": "소스를 제거하고 색인된 트랙은 유지", "why": "natural"}
+{"id": "d727efcd", "form": "", "new": "디스크의 오디오 파일은 삭제되지 않습니다.", "why": "calmer"}
+{"id": "a453d490", "form": "", "new": "정리 방식", "why": "natural"}
+{"id": "1be4ebdb", "form": "", "new": "자동으로 폴더 감시", "why": "natural"}
+{"id": "0a57db24", "form": "", "new": "자동으로 폴더 감시", "why": "natural"}
+{"id": "c7c6d3e4", "form": "", "new": "숨김 파일 무시", "why": "same as the switch"}
+{"id": "bce6bd1c", "form": "", "new": "형식을 하나 이상 남겨 두세요. 모두 허용하려면 ‘오디오 형식 제한’을 끄세요.", "why": "natural"}
+{"id": "76a18c13", "form": "", "new": "출력 기기 및 하드웨어", "why": "word list"}
+{"id": "db13e3c4", "form": "", "new": "재생 트랜지션", "why": "transitions between tracks"}
+{"id": "2436e73d", "form": "", "new": "앨범의 연속 트랙에는 크로스페이드 적용 안 함", "why": "natural"}
+{"id": "8950e203", "form": "", "new": "같은 앨범의 연속 트랙과 CUE 경계를 갭리스로 재생합니다.", "why": "word list"}
+{"id": "941c7f15", "form": "", "new": "ReplayGain이 없는 트랙의 프리앰프", "why": "particle, counter word"}
+{"id": "4bade4cb", "form": "", "new": "FFmpeg 설정 지움", "why": "the setting, not FFmpeg"}
+{"id": "32b0cc41", "form": "", "new": "FFmpeg 설정됨", "why": "pairs with not configured"}
+{"id": "cc947432", "form": "", "new": "재생/일시 정지 전환", "why": "toggle was missing"}
+{"id": "2fc40e43", "form": "", "new": "다음 트랙으로 이동", "why": "skip to next"}
+{"id": "79d8d513", "form": "", "new": "스크로블링 및 ‘지금 재생 중’ 켜기", "why": "name marked"}
+{"id": "14b45792", "form": "", "new": "Last.fm 스크로블링 및 ‘지금 재생 중’ 켜기", "why": "name marked"}
+{"id": "59a98813", "form": "", "new": "저장하지 않은 Last.fm 자격 증명 변경 사항", "why": "same wording as elsewhere"}
+{"id": "e860779e", "form": "", "new": "ListenBrainz 전송 켜기", "why": "same as the switch"}

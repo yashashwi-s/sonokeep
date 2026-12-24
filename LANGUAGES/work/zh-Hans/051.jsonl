@@ -1,0 +1,20 @@
+{"id": "f84f9047", "form": "", "new": "存储缺失专辑清单", "why": "same name as the button"}
+{"id": "b619151d", "form": "", "new": "已将缺失专辑清单（%@）存储到 %@。", "why": "same name as the button"}
+{"id": "5b15f1ce", "form": "", "new": "无法存储缺失专辑清单。", "why": "same name as the button"}
+{"id": "e2d98ff5", "form": "", "new": "选取文件夹并导出混音带…", "why": "choosing a folder is 选取"}
+{"id": "94af5c10", "form": "", "new": "选取数字混音带的目标文件夹", "why": "choosing a folder is 选取"}
+{"id": "b0f298ec", "form": "", "new": "资料库备份已存储到“SonoKeep Backups”文件夹。", "why": "a folder name needs a frame"}
+{"id": "ba12e71a", "form": "", "new": "完整性检查未通过", "why": "the check failed, no broken integrity"}
+{"id": "ce066fcf", "form": "", "new": "正常（%@）", "why": "好 is not a status"}
+{"id": "5bbfabc5", "form": "", "new": "%@ 个智能播放列表", "why": "the placeholder is a number elsewhere"}
+{"id": "b3fa3a5f", "form": "", "new": "选取 Spotify CSV、M3U8 或播放列表文本文件", "why": "choosing a file is 选取"}
+{"id": "94f300bf", "form": "", "new": "Library.xml，支持增量比对和播放列表", "why": "clearer order"}
+{"id": "556969b6", "form": "", "new": "选取 %@ 文件…", "why": "choosing a file is 选取"}
+{"id": "09716f54", "form": "", "new": "选取外部资料库或播放列表的导出文件，即可在导入前预览。", "why": "clumsy order"}
+{"id": "dc778753", "form": "", "new": "正在根据 %@ 预先比对差异…", "why": "试运行差异 is unclear"}
+{"id": "d46839a9", "form": "", "new": "请在第 1 步选取源文件，以预先比对差异。", "why": "试运行比较 is unclear"}
+{"id": "d2f5b869", "form": "", "new": "手动添加的封面绝不会被覆盖。", "why": "“锁定保证” is literal"}
+{"id": "e56935e4", "form": "plural.one", "new": "%lld 首新曲目可以添加，没有字段冲突。", "why": "smoother"}
+{"id": "e56935e4", "form": "plural.other", "new": "%lld 首新曲目可以添加，没有字段冲突。", "why": "smoother"}
+{"id": "53618d9b", "form": "", "new": "打开后，在 SonoKeep 中修改过的曲目会保留本地文本标签，但仍会合并评分和播放次数。", "why": "smoother"}
+{"id": "c0e116a5", "form": "", "new": "保留 SonoKeep 的值", "why": "was cut off"}
