@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T20:06:00Z",
- "now": "STORE: the equalizer, classical and the first iPad screens are being recorded right now; the other five iPhone pages follow. The cutting tool now moves the pages evenly.",
+ "updated": "2026-12-24T20:36:00Z",
+ "now": "STORE: new versions of Equalizer and Classical are here to watch. The other five iPhone videos and the first iPad scenes are being recorded.",
  "cards": [
   {
    "id": "STORE-0",
@@ -56,9 +56,9 @@
    "id": "STORE-3",
    "title": "STORE-3: App Store video, Equalizer",
    "type": "film",
-   "status": "doing",
-   "note": "The first version can be watched. The next one gives headphones their own curve on the screen and shows three presets.",
-   "updated": "2026-12-24T19:31:51Z",
+   "status": "testing",
+   "note": "Second version, 20 seconds. A curve is drawn, AirPods get their own setting, two presets, before and after with one tap, and it ends on the curve. The warning that flickered in the first version is gone. Checked: Apple's format and loudness.",
+   "updated": "2026-12-24T20:36:00Z",
    "commits": [],
    "media": [
     {
@@ -93,8 +93,8 @@
    "title": "STORE-5: App Store video, Classical",
    "type": "film",
    "status": "testing",
-   "note": "The first version can be watched, but its screens were too empty. The next one has six works by Beethoven, three recordings of the Seventh, and one movement running into the next.",
-   "updated": "2026-12-24T19:31:51Z",
+   "note": "Second version, 18 seconds. Ten composers, five works by Beethoven, three recordings of the Seventh, the movements, and the second movement runs into the third. No empty screens any more. Checked: Apple's format and loudness.",
+   "updated": "2026-12-24T20:36:00Z",
    "commits": [],
    "media": [
     {
@@ -147,9 +147,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T20:05:01Z",
-  "window": 79,
+  "at": "2026-12-24T20:30:49Z",
+  "window": 85,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 37
+  "week": 38
  }
 }
