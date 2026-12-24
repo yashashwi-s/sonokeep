@@ -48,8 +48,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
     }
 
     public var body: some CustomizableToolbarContent {
-        // The items never come and go. AppKit repeats every added or removed item in all toolbars of the same name, and SwiftUI
-        // does it there too: with a second window, or one that was closed, the app ended. So what changes lives inside an item.
+        // Our items never come and go, what changes lives inside an item. See `ToolbarName` for what happened otherwise.
         ToolbarItem(id: "customize", placement: .primaryAction) {
             if appState.isScanning {
                 HStack(spacing: 8) {

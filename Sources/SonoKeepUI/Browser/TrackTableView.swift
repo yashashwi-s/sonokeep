@@ -909,9 +909,6 @@ internal struct SongTableHeaderLook {
         ink = palette.inkNSColor
         lettering = palette.tableFont(size: NSFont.smallSystemFontSize, weight: .regular)
     }
-
-    /// For the search on macOS 26, see AASongListPictureTests. 0 is what ships.
-    nonisolated(unsafe) static var kindForSearch = 0
 }
 
 /// The empty end of the header behind the last column, and the corner above the scroll bar. The system paints them its own way.
@@ -930,6 +927,7 @@ internal final class SongTableHeaderEnd: NSView {
     }
 }
 
+/// The system blends what a header draws with what is behind it, which makes the titles' ground too light in dark looks.
 internal final class SongTableHeader: NSTableHeaderView {
     override var allowsVibrancy: Bool { false }
 }
@@ -988,7 +986,7 @@ internal final class SonoKeepNSTableView: NSTableView {
 
     override func tile() {
         super.tile()
-        guard SongTableHeaderLook.kindForSearch < 10, let headerView else { return }
+        guard let headerView else { return }
         if headerEnd.superview !== headerView { headerView.addSubview(headerEnd) }
         let last = tableColumns.lastIndex { !$0.isHidden }.map { headerView.headerRect(ofColumn: $0).maxX } ?? 0
         let end = NSRect(x: last, y: 0, width: max(0, headerView.bounds.width - last), height: headerView.bounds.height)
@@ -2406,9 +2404,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
         tableView.registerForDraggedTypes([.sonoKeepTrackID, .fileURL])
 
-        if SongTableHeaderLook.kindForSearch == 2 { tableView.headerView = SongTableHeader(frame: tableView.headerView?.frame ?? .zero) }
-        if SongTableHeaderLook.kindForSearch == 3 { tableView.headerView?.appearance = NSAppearance(named: ((palette.surfaceNSColor.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.5) ? .darkAqua : .aqua) }
-        if SongTableHeaderLook.kindForSearch != 1 { tableView.cornerView = SongTableHeaderEnd(frame: tableView.cornerView?.frame ?? .zero) }
+        tableView.headerView = SongTableHeader(frame: tableView.headerView?.frame ?? .zero)
+        tableView.cornerView = SongTableHeaderEnd(frame: tableView.cornerView?.frame ?? .zero)
         tableView.headerLook = SongTableHeaderLook(palette)
         let headerMenu = NSMenu(title: String(localized: "Columns"))
         headerMenu.delegate = context.coordinator

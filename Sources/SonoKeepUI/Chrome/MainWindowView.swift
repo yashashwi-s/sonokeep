@@ -60,6 +60,7 @@ public struct MainWindowView: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var toolbarName = ToolbarName()
     @State private var width: CGFloat = 0
     @State private var editorWidth: CGFloat = 312
     @State private var lockedStudioDocked: Bool? = nil
@@ -170,9 +171,10 @@ public struct MainWindowView: View {
                 if showsPartOfLibrary { shownTotals = await appState.shownTotals() }
             }
             .hiddenWindowToolbarBackground()
-            .toolbar(id: "sonokeep-main") {
+            .toolbar(id: toolbarName.value) {
                 MainToolbarContent(appState: appState)
             }
+            .onDisappear { toolbarName.handOn() }
         }
         .inspectorCompat(isPresented: rightPanelPresentedBinding, minWidth: 256, idealWidth: 300, maxWidth: 420) {
             RightSidePanelView()
