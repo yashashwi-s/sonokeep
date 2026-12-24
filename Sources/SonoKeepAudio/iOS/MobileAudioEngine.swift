@@ -3080,6 +3080,31 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             let outRate = context.outputSampleRate
             let lowWatermarkFree = max(chunkFrames, context.ringBuffer.capacityFrames / 3)
 
+            /// Waits for room as long as it takes, unless something else is to be played.
+            func writeAll(_ left: [Float], _ right: [Float], frames: Int) {
+                var written = 0
+                while written < frames && cancelGen.load(ordering: .acquiring) == generation {
+                    let step = left.withUnsafeBufferPointer { lPtr in
+                        right.withUnsafeBufferPointer { rPtr in
+                            context.ringBuffer.write(
+                                left: lPtr.baseAddress!.advanced(by: written),
+                                right: rPtr.baseAddress!.advanced(by: written),
+                                frameCount: frames - written
+                            )
+                        }
+                    }
+                    if step > 0 {
+                        written += step
+                    } else {
+                        wakeCondition.lock()
+                        if cancelGen.load(ordering: .acquiring) == generation {
+                            _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
+                        }
+                        wakeCondition.unlock()
+                    }
+                }
+            }
+
             while cancelGen.load(ordering: .acquiring) == generation {
                 let free = context.ringBuffer.availableToWrite
                 if free < lowWatermarkFree {
@@ -3210,6 +3235,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     decodePractice.reset()
                 }
 
+                let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
+                let currentPitch = speedPitchFlag.load(ordering: .acquiring)
+                if abs(currentRate - speedDSP.currentRate) > 0.001 || currentPitch != speedDSP.isPitchPreserved {
+                    let change = speedDSP.change(
+                        rate: currentRate, preservePitch: currentPitch, outLeft: &stretchedL, outRight: &stretchedR
+                    )
+                    writeAll(stretchedL, stretchedR, frames: change.drained)
+                }
+
                 let toDecode = min(chunkFrames, free)
                 let writeOriginFrame = context.ringBuffer.currentWriteFrame
 
@@ -3278,34 +3312,13 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
 
                     if result.frames > 0 {
-                        let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
-                        let currentPitch = speedPitchFlag.load(ordering: .acquiring)
-                        if abs(currentRate - speedDSP.currentRate) > 0.001 || currentPitch != speedDSP.isPitchPreserved {
-                            speedDSP.configure(rate: currentRate, preservePitch: currentPitch, sampleRate: outRate)
-                        }
-
                         if speedDSP.isIdentity {
-                            var written = 0
-                            while written < result.frames && cancelGen.load(ordering: .acquiring) == generation {
-                                let step = bufL.withUnsafeBufferPointer { lPtr in
-                                    bufR.withUnsafeBufferPointer { rPtr in
-                                        context.ringBuffer.write(
-                                            left: lPtr.baseAddress!.advanced(by: written),
-                                            right: rPtr.baseAddress!.advanced(by: written),
-                                            frameCount: result.frames - written
-                                        )
-                                    }
-                                }
-                                if step > 0 {
-                                    written += step
-                                } else {
-                                    wakeCondition.lock()
-                                    if cancelGen.load(ordering: .acquiring) == generation {
-                                        _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
-                                    }
-                                    wakeCondition.unlock()
+                            bufL.withUnsafeBufferPointer { lPtr in
+                                bufR.withUnsafeBufferPointer { rPtr in
+                                    speedDSP.remember(lPtr.baseAddress!, rPtr.baseAddress!, frames: result.frames)
                                 }
                             }
+                            writeAll(bufL, bufR, frames: result.frames)
                         } else {
                             let stretchedFrames = bufL.withUnsafeBufferPointer { lPtr in
                                 bufR.withUnsafeBufferPointer { rPtr in
@@ -3318,27 +3331,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                                     )
                                 }
                             }
-                            var written = 0
-                            while written < stretchedFrames && cancelGen.load(ordering: .acquiring) == generation {
-                                let step = stretchedL.withUnsafeBufferPointer { lPtr in
-                                    stretchedR.withUnsafeBufferPointer { rPtr in
-                                        context.ringBuffer.write(
-                                            left: lPtr.baseAddress!.advanced(by: written),
-                                            right: rPtr.baseAddress!.advanced(by: written),
-                                            frameCount: stretchedFrames - written
-                                        )
-                                    }
-                                }
-                                if step > 0 {
-                                    written += step
-                                } else {
-                                    wakeCondition.lock()
-                                    if cancelGen.load(ordering: .acquiring) == generation {
-                                        _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
-                                    }
-                                    wakeCondition.unlock()
-                                }
-                            }
+                            writeAll(stretchedL, stretchedR, frames: stretchedFrames)
                         }
                     }
 
@@ -3354,6 +3347,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             wakeCondition.unlock()
                             continue
                         }
+                        // At a changed speed the last tenth of a second is still in the speed control.
+                        let rest = speedDSP.flush(outLeft: &stretchedL, outRight: &stretchedR)
+                        writeAll(stretchedL, stretchedR, frames: rest)
                         context.decoderFinishedFlag.store(true, ordering: .releasing)
                         break
                     }
