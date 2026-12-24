@@ -1,15 +1,15 @@
 {
  "area": "ios",
- "updated": "2026-12-24T09:44:58Z",
- "now": "The fixes for calls, sync, widgets and iCloud files are written. Next: pictures of every screen.",
+ "updated": "2026-12-24T11:08:43Z",
+ "now": "Reading every page for layout, touch, speed and progress faults, several parts at the same time.",
  "cards": [
   {
    "id": "IOS-1",
    "title": "Look at every screen in all sizes and languages",
    "type": "test",
-   "status": "todo",
-   "note": "Pictures from simulators: small iPhone, large iPhone, iPad upright and sideways, large text.",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "doing",
+   "note": "Small iPhone, large iPhone, iPad upright and sideways, large text. The simulator pictures cannot be downloaded from here, so there are no pictures for now: the pages are checked by reading the code and with tests that measure them.",
+   "updated": "2026-12-24T11:08:43Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -18,9 +18,9 @@
    "id": "IOS-2",
    "title": "Smooth with 50,000 songs",
    "type": "speed",
-   "status": "todo",
+   "status": "doing",
    "note": "",
-   "updated": "2026-12-24T09:35:00Z",
+   "updated": "2026-12-24T11:08:43Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -51,9 +51,9 @@
    "id": "IOS-5",
    "title": "A clear progress display wherever something takes longer",
    "type": "polish",
-   "status": "todo",
+   "status": "doing",
    "note": "Importing, syncing, downloading and measuring songs.",
-   "updated": "2026-12-24T09:35:00Z",
+   "updated": "2026-12-24T11:08:43Z",
    "commits": [],
    "media": [],
    "comments": []
