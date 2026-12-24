@@ -23,7 +23,8 @@ final class FolderFaultTests: XCTestCase {
     private func start(_ app: URL) async -> AppState {
         let state = AppState(appDataDirectory: app, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
         await state.ensureBootstrapped()
-        addTeardownBlock { @MainActor in state.database.closeSynchronously() }
+        let database = state.database
+        addTeardownBlock { database.closeSynchronously() }
         return state
     }
 

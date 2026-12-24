@@ -213,4 +213,45 @@ final class TagEditFaultTests: XCTestCase {
             XCTAssertEqual(merged.mergedTrack.title, "Corrected", "\(policy)")
         }
     }
+
+    // MARK: - R-38
+
+    func testPromotingFromTheInboxIsAnnouncedAndRecordedBeforeFilesMove() async throws {
+        let (state, songs, _) = try await written()
+        let library = URL(fileURLWithPath: songs[0].filePath).deletingLastPathComponent().appendingPathComponent("Library", isDirectory: true)
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        let main = LibrarySource(name: "Library", rootPath: library.path)
+        try await state.database.upsertSource(main)
+        var announced = 0, records: [TagEditTransaction] = []
+        meanwhile(state) {
+            announced = state.activeWriteOperationCount
+            records = (try? await state.database.fetchTagTransactions(limit: 10)) ?? []
+        }
+        let isDone = await state.promoteInboxTracks(songs, to: main)
+        XCTAssertTrue(isDone)
+        XCTAssertEqual(announced, 1, "the library switch and Quit wait")
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.fileMoves.first?.sourcePath, songs[0].filePath)
+        XCTAssertEqual(state.activeWriteOperationCount, 0)
+        let stored = try await row(state, songs[0])
+        XCTAssertEqual(stored?.sourceID, main.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stored?.filePath ?? ""))
+    }
+
+    func testFilingFromTheInboxHoldsTheLibrary() async throws {
+        let (state, _) = try await library()
+        let song = Track(filePath: "/Music/filed.flac", format: .flac, isLossless: true, title: "Filed")
+        var announced = 0
+        meanwhile(state) { announced = state.activeWriteOperationCount }
+        try await state.fileSongs { [song] }
+        XCTAssertEqual(announced, 1)
+        XCTAssertEqual(state.activeWriteOperationCount, 0)
+        XCTAssertEqual(state.allTracks.map(\.title), ["Filed"])
+        state.isSwitchingLibrary = true
+        defer { state.isSwitchingLibrary = false }
+        do {
+            try await state.fileSongs { XCTFail("no file moves while a library is opened"); return [] }
+            XCTFail("filing during a switch is refused")
+        } catch {}
+    }
 }

@@ -6627,6 +6627,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             || inboxAlbumCount > 0
     }
 
+    /// Runs `move`, which files songs away from the main thread, and saves them in the library that was open when it began.
+    /// Until then no other library can be opened, and Quit waits.
+    func fileSongs(_ move: @escaping @Sendable () throws -> [Track]) async throws {
+        guard beginWriteOperation() else {
+            throw SonoKeepError.tagWriteFailure(String(localized: "Cannot organize files while a library switch is in progress."))
+        }
+        defer { endWriteOperation() }
+        let targetDB = database
+        let songs = try await Task.detached(priority: .userInitiated) { try move() }.value
+        await onBeforeSavingTagsForTesting?()
+        guard !songs.isEmpty else { return }
+        try? await targetDB.upsertTracks(songs)
+        if database === targetDB { await reloadTracksFromDatabase() }
+    }
+
     /// Promotes staged Inbox tracks into a main library source by moving files via `FileOrganizer`,
     /// updating `sourceID` & `filePath` in SQLite, and recording an undoable `TagEditTransaction`.
     @discardableResult
@@ -6650,6 +6665,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         let online = tracks.filter { !$0.isOffline }
         guard !online.isEmpty else { return false }
+        guard beginWriteOperation() else {
+            showToast(
+                String(localized: "Inbox Promote Failed"),
+                detail: String(localized: "Cannot organize files while a library switch is in progress."),
+                isError: true
+            )
+            return false
+        }
+        defer { endWriteOperation() }
+        // Moving many files to a slow drive takes minutes. All of it belongs to the library that is open now.
+        let targetDB = self.database
+        let startLibraryGen = self.activeLibraryGeneration
 
         let pattern = (organizePattern?.isEmpty == false ? organizePattern! : nil)
             ?? (destinationSource.managedPattern.isEmpty ? "%albumartist%/%year% - %album%/%disc%-%track:02d% %title%" : destinationSource.managedPattern)
@@ -6687,6 +6714,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
             }
 
+            if !moves.isEmpty {
+                // Saved before the first file moves: if SonoKeep ends in between, the files can still be moved back.
+                try await targetDB.saveTagTransaction(TagEditTransaction(
+                    id: txID,
+                    operationName: String(localized: "Rename / Move Files (in progress: \(moves.count))"),
+                    snapshots: snapshots,
+                    fileMoves: moves,
+                    writePolicyAtCommit: policy,
+                    modifiedFilesOnDisk: true
+                ))
+            }
+
             let work = runningWork.begin(String(localized: "Moving files…"), total: moves.count)
             defer { runningWork.end(work) }
             executedMoves = try await Task.detached(priority: .userInitiated) {
@@ -6701,9 +6740,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     )
             }.value
             work.set(done: moves.count)
+            await onBeforeSavingTagsForTesting?()
             let destinations = Self.destinationsBySource(executedMoves)
             // Plays and ratings can change while the files move, so take the rows as they are now.
-            let currentRows = try await database.fetchTracks(ids: affectedRows.map(\.id), includeBlobs: true)
+            let currentRows = try await targetDB.fetchTracks(ids: affectedRows.map(\.id), includeBlobs: true)
             let updatedTracks: [Track] = currentRows.map { track in
                 var copy = Self.movedTrack(track, to: destinations)
                 copy.sourceID = destinationSource.id
@@ -6719,27 +6759,31 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 modifiedFilesOnDisk: !executedMoves.isEmpty
             )
 
-            try await database.saveTagTransaction(tx)
-            try await database.upsertTracks(updatedTracks)
+            try await targetDB.saveTagTransaction(tx)
+            try await targetDB.upsertTracks(updatedTracks)
+            guard self.activeLibraryGeneration == startLibraryGen else { return true }
             if preferences.spotlightIndexingEnabled {
                 try? await spotlightIndexer.indexTracks(updatedTracks)
             }
-            self.tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
-            let stats = try? await database.fetchLibraryStats()
+            self.tagTransactions = (try? await targetDB.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
+            let stats = try? await targetDB.fetchLibraryStats()
             applyUpsertedTracks(updatedTracks, refreshedStats: stats)
             showToast(String(localized: "Tracks Promoted"), detail: String(localized: "Moved \(countText(updatedTracks.count, "track")) to \(destinationSource.name)"))
             return true
         } catch {
+            var areFilesBack = !(error is FileOrganizerRollbackError)
             if !executedMoves.isEmpty {
                 // The rows still have the old paths, so the files go back to them.
                 let toUndo = executedMoves
-                let movedBack = (try? await Task.detached(priority: .userInitiated) {
+                areFilesBack = (try? await Task.detached(priority: .userInitiated) {
                     try FileOrganizer.undoMoves(toUndo, policy: policy)
                 }.value) != nil
-                if movedBack { try? await database.markTagTransactionRestored(id: txID) }
-            } else if error is FileOrganizerRollbackError {
+            }
+            if areFilesBack {
+                try? await targetDB.markTagTransactionRestored(id: txID)
+            } else {
                 // Some files are at the new place and could not go back. The record makes it possible to move them back later.
-                try? await database.saveTagTransaction(TagEditTransaction(
+                try? await targetDB.saveTagTransaction(TagEditTransaction(
                     id: txID,
                     operationName: String(localized: "Rename / Move Files (incomplete)"),
                     snapshots: snapshots,
@@ -6747,8 +6791,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     writePolicyAtCommit: policy,
                     modifiedFilesOnDisk: true
                 ))
-                tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? tagTransactions
             }
+            guard self.activeLibraryGeneration == startLibraryGen else { return false }
+            tagTransactions = (try? await targetDB.fetchTagTransactions(limit: 100)) ?? tagTransactions
             if error is CancellationError {
                 showToast(String(localized: "Stopped"), detail: String(localized: "Everything is as it was before."))
             } else {

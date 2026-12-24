@@ -790,6 +790,10 @@ public final class InboxSessionStore: ObservableObject {
 
     @discardableResult
     public func undoLastFiling(appState: AppState) async -> (undoneCount: Int, error: String?) {
+        guard appState.beginWriteOperation() else {
+            return (0, String(localized: "Cannot organize files while a library switch is in progress."))
+        }
+        defer { appState.endWriteOperation() }
         let resolvedWatch = resolveScopedURLs(for: appState.preferences.inboxWatchFolders)
         let destRoot: URL? = {
             if let custom = customDestinationURL { return custom }
@@ -2030,7 +2034,7 @@ public struct NewMusicInboxView: View {
         defer { running.end(work) }
 
         do {
-            let transactions = try await Task.detached(priority: .userInitiated) {
+            try await appState.musicRoot.fileSongs {
                 try service.fileIntoLibrary(
                     groups: ready,
                     libraryRoot: destinationRoot,
@@ -2043,13 +2047,7 @@ public struct NewMusicInboxView: View {
                         try work.throwIfStopped()
                         work.set(done: filed, total: total)
                     }
-                )
-            }.value
-
-            let filedTracks = transactions.flatMap(\.filedTracks)
-            if !filedTracks.isEmpty {
-                try? await appState.database.upsertTracks(filedTracks)
-                await appState.reloadTracksFromDatabase()
+                ).flatMap(\.filedTracks)
             }
 
             let filedIDs = Set(ready.map(\.id))
