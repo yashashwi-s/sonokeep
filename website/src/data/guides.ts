@@ -12,7 +12,7 @@ export const KEYBOARD_SHORTCUTS: ShortcutEntry[] = [
   { action: "Find", keys: ["⌘F"] },
   { action: "Command Palette", keys: ["⌘K"] },
   { action: "Go to Current Track", keys: ["⌘L"] },
-  { action: "Sidebar", keys: ["⌥⌘S"] },
+  { action: "Sidebar", keys: ["⌃⌘S"] },
   { action: "Column Browser", keys: ["⇧⌘B"] },
   { action: "Get Info", keys: ["⌘I"] },
   { action: "Inspector", keys: ["⌥⌘I"] },

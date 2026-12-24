@@ -8,7 +8,7 @@ function item(id: string, title: string, benefit: string, details: string[], ima
 export const STUDIO = [
   { id: "collecting", name: "Collecting", items: [
     item("record-rack", "Pick a record by its spine", "Flip through Record Rack, turn a sleeve over for the credits or browse by the color you remember.", [
-      "Chromatic Archive sorts artwork by color. Collapse multiple editions in the album grid, then open Archive Editions to catalog a pressing or read its Reverse Sleeve.",
+      "Chromatic Archive sorts artwork by color. Collapse multiple editions in the album grid, then open Archive Editions to catalog a pressing or read the credits on its Reverse Sleeve.",
       "Import a Discogs collection CSV to bring your physical shelf into the catalog. Keep a private note on each album and export your notes as Markdown."
     ], "rack"),
     item("sound-map", "Draw your next playlist", "Start in a quiet corner of Sound Map and draw a path toward something brighter and faster.", [
@@ -20,18 +20,14 @@ export const STUDIO = [
     item("queue-flow", "Arrange a queue by musical key", "Smooth the change between two songs, then undo the new order if you prefer the original.", [
       "Harmonic Flow analyzes Camelot keys and arranges the queue around compatible transitions. Undo and redo let you compare sequences."
     ], "flow"),
-    item("stages-detail", "Turn Now Playing into a tape deck", "Choose Open Reel, Cassette Deck, vinyl or the SK-07 jog disc. Try the first minute with the built-in offline listening flight.", [
-      "Drag the machined disc to scrub. Switch to Libretto for word-by-word Enhanced LRC lyrics. Living Lookbook, five artwork frames and eight archival inks change the presentation.",
-      "Choose a 300 ms ballistic VU meter or sample peaks. Faces include Nagra Silver, Phosphor Scope and Sapphire Glass."
-    ], "reel"),
   ] },
   { id: "reference", name: "Listening lab", items: [
     item("reference-lab", "See how wide the stereo mix is", "Watch the two channels move together and see where frequencies build up over time.", [
-      "Reference Lab combines a 45° mid/side goniometer, Pearson phase correlation and a real-time waterfall spectrogram. The crossfeed plot shows how much of each channel reaches the opposite ear.",
+      "Reference Lab combines a 45° mid/side goniometer, Pearson phase correlation and a real-time waterfall spectrogram. The crossfeed plot shows how much of each channel reaches the opposite ear. A VU meter with 300 ms ballistics and sample peaks sit beside it.",
       "Read momentary, short-term and integrated LUFS, loudness range and 4× oversampled true peak using ITU-R BS.1770-4 and EBU R128 metering."
-    ], "meters"),
+    ]),
     item("hold-bench", "Freeze a moment in the recording", "Pause the scope and spectrum together to examine the same instant. Listen to the difference made by crossfeed.", [
-      "Hold Bench freezes synchronized oscilloscope and FFT frames. Audition the left-minus-right difference signal, or use the Spectral Scrub Loupe to inspect a short passage."
+      "Hold Bench freezes synchronized oscilloscope and FFT frames. Audition the left-minus-right difference signal. While you scrub along the waveform, the Spectral Scrub Loupe enlarges the spot under your pointer."
     ], "scope"),
     item("mastering", "Tune a pair of headphones", "Drag a point on the EQ curve to soften a sharp peak, or adjust bass, treble and tilt with the Tone Console.", [
       "Mastering EQ includes notch, band-pass and all-pass filters, interactive response plots and EqualizerAPO text import and export. Save resonance pins with Ear-Match Sweep Bench.",
@@ -59,7 +55,7 @@ export const STUDIO = [
       "Tag Workbench supports conditional path blocks in square brackets and writes MP4, Ogg, Opus and APEv2 tags. File Organizer keeps companion files together. Batch conversion limits parallel jobs."
     ]),
     item("room-display", "Put the cover on your TV", "Pair a browser on your local network to show what’s playing without handing over playback controls.", [
-      "Enable the living-room display on Mac and scan the QR code. The browser uses a dedicated read-only token. On iPad, a separate external display scene supports up to 4K output on compatible hardware."
+      "Enable the living-room display on Mac and scan the QR code. The browser uses a dedicated read-only token. An iPad or iPhone can also fill a connected monitor or TV with Now Playing while you keep the controls in your hand."
     ]),
   ] },
   { id: "devices", name: "Sync & mobile", items: [
@@ -69,20 +65,20 @@ export const STUDIO = [
     ]),
     item("mobile-library", "Pick up where you left off on iPhone", "Reopen a paused session, undo a queue change or restore the mini-player after swiping it away.", [
       "Reorder tabs and Home shelves, set song swipe actions and filter search results before the result limit. Import Receipts track shared files including DSD and let you retry without duplicating tracks.",
-      "Browse by composer, work, recording and movement. Explore Focus Browser, Smart Playlists, Bookmarks Hub, Discover Lab, Listening Insights and Year in Review. Read PDF booklets and opt into scrobbling if you like.",
-      "With OpenSubsonic, pin albums for offline use separately from the rolling cache. Choose different transcoding profiles for cellular and Wi-Fi. Skip silence, adjust the pause fade from 12 to 500 ms or set a sleep timer by song count, album or queue."
+      "Browse by composer, work, recording and movement. Explore Smart Playlists, Bookmarks, Discover, Insights and Year in Review. Read PDF booklets and opt into scrobbling if you like.",
+      "With OpenSubsonic, pin albums for offline use separately from the rolling cache. Choose different transcoding profiles for cellular and Wi-Fi. Skip silence, choose one of three pause fades from 12 to 450 ms or set a sleep timer by song count, album or queue."
     ]),
     item("mobile-lab", "Carry the listening lab in your pocket", "Inspect the waveform, compare pressings and keep separate EQ settings for each output.", [
       "Mobile includes spectral waveforms, Mastering EQ with upstream headroom, Night Contour, Hearing Dose, DAC trim, Ear-Match, Pressing Forensics and Hold Bench. View VU meters, stereo phase or the waterfall.",
-      "Sound Map, Session Lines, Record Rack, Chromatic Archive, Open Reel, SK-07, Reverse Sleeve and Libretto travel with you. Follow a score in Annotated Folio and set loops with haptic feedback on supported devices."
+      "Sound Map, Session Lines, Record Rack, Chromatic Archive and Reverse Sleeve travel with you. Follow a score in Annotated Folio and set loops with haptic feedback on supported devices."
     ]),
     item("studio-link", "Control the Mac from your iPad", "Use Studio Link to see live meters, switch audio outputs, change the EQ or hand off the queue from the sofa.", [
       "Studio Link sends meter updates at up to 30 Hz over a paired TLS 1.2 PSK connection. Control transport, volume and Mac HAL output, with queue handoff in both directions.",
-      "The iPad Practice Workstation docks a PDF booklet beside playback. Use multiple windows, drag and drop, Apple Pencil hover and Pencil Pro squeeze where supported. Some system features require newer hardware or iPadOS."
+      "On iPad you can keep a PDF booklet beside playback while you practice. Use multiple windows, drag and drop, Apple Pencil hover and Pencil Pro squeeze where supported. Some system features require newer hardware or iPadOS."
     ]),
     item("system-controls", "Play from the Lock Screen", "See the current track in the Dynamic Island or turn an idle phone into a StandBy display.", [
       "Interactive widgets, Live Activities and Shortcuts extend playback beyond the app. Control Center controls require iOS 18 or later. Availability depends on hardware and system version.",
-      "The app includes seven localizations. The iPhone and iPad apps require iOS 17 or iPadOS 17 or later."
+      "The app speaks English, German, Spanish, French, Japanese, Korean and Simplified Chinese. On iPhone and iPad it needs iOS 17 or iPadOS 17 or later."
     ]),
   ] },
 ];

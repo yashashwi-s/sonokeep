@@ -245,7 +245,7 @@ export default function PressKitPage() {
                   <td>
                     Native Swift Universal binary (<code>arm64</code> +{" "}
                     <code>x86_64</code>), zero third-party SwiftPM packages, 41
-                    MB installed (17 MB download)
+                    MB installed (12 MB download)
                   </td>
                 </tr>
                 <tr>

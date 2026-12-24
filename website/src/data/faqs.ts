@@ -115,7 +115,7 @@ export const FAQ_SECTIONS: {
       {
         question: "Which Macs and macOS versions does SonoKeep support?",
         answer:
-          "SonoKeep ships as a Universal binary for Apple silicon and Intel Macs with macOS 14.0 Sonoma or later. On macOS 14 and 15, please use version 1.0.1 or later. Version 1.0.0 closes right after opening on those two.",
+          "SonoKeep ships as a Universal binary for Apple silicon and Intel Macs with macOS 14.0 Sonoma or later. On macOS 14 and 15 you need version 1.0.1, because version 1.0.0 closes right after opening on those two. If the App Store still shows 1.0.0, the update is waiting for Apple’s review.",
       },
       {
         question:
