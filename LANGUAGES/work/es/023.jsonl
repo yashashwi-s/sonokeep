@@ -1,0 +1,19 @@
+{"id": "4d6b85b6", "form": "", "new": "%@ diseños", "why": "layout is diseño"}
+{"id": "83318d6b", "form": "", "new": "1 diseño", "why": "layout is diseño"}
+{"id": "e08876f7", "form": "", "new": "Elige una carpeta de tu Mac o de un disco externo. Los archivos se quedan donde están.", "why": "\"se indexan\" is jargon"}
+{"id": "c41b8a01", "form": "", "new": "Elegir otro Library.xml…", "why": "archivo is masculine"}
+{"id": "a1394762", "form": "", "new": "%@ pistas siguientes", "why": "track is pista"}
+{"id": "4df012ae", "form": "", "new": "1 pista siguiente", "why": "track is pista"}
+{"id": "2c2b7928", "form": "", "new": "Se quitará de la cola lo que sigue a la pista actual: %@.", "why": "works for one and many"}
+{"id": "ba717d7d", "form": "", "new": "Quitar de la cola", "why": "remove is quitar"}
+{"id": "1984108e", "form": "", "new": "Quitar %@ de la cola", "why": "remove is quitar"}
+{"id": "15ca966c", "form": "", "new": "FIN", "why": "badge: playback ends here"}
+{"id": "404ef639", "form": "", "new": "No detener tras esta pista", "why": "shorter, same verb"}
+{"id": "e7b2b122", "form": "", "new": "Detener tras esta pista", "why": "same words as elsewhere"}
+{"id": "59fc7f75", "form": "", "new": "¿SOBREMUESTREO?", "why": "upsampled, not resampled"}
+{"id": "66281f8d", "form": "", "new": "La comprobación no ha sido concluyente. Abre el espectrograma y míralo.", "why": "\"tú mismo\" is gendered"}
+{"id": "34da483e", "form": "", "new": "Posible sobremuestreo desde %@ kHz: casi no hay sonido por encima de ese límite. Las grabaciones antiguas o de volumen bajo pueden verse igual.", "why": "right term; \"flojas\" is unclear"}
+{"id": "9653dd3b", "form": "", "new": "Integridad: posible sobremuestreo desde 44,1 kilohercios", "why": "upsampled, not resampled"}
+{"id": "1aaee3f6", "form": "", "new": "Integridad: posible sobremuestreo desde %@ kilohercios", "why": "upsampled, not resampled"}
+{"id": "42687055", "form": "", "new": "Integridad: posible sobremuestreo", "why": "upsampled, not resampled"}
+{"id": "2feda86e", "form": "", "new": "Muestra u oculta secciones y elementos, o arrástralos para cambiar el orden. Las funciones rápidas y la paleta de comandos siempre funcionan.", "why": "\"ítems\" is stiff; verbs were mixed"}

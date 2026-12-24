@@ -1,0 +1,40 @@
+{"id": "27bb6120", "form": "", "new": "Escuchar 15 segundos de cada pista de la cola, desde el 25 %", "why": "natural order"}
+{"id": "96e5508d", "form": "", "new": "Copiar «Artista – Título [Formato · DR]» de la pista seleccionada o de la que suena", "why": "\"en reproducción\" is the view"}
+{"id": "7392e6e8", "form": "", "new": "Iniciar Radio Sonic o por metadatos desde la pista seleccionada o la que suena", "why": "one name for Sonic Radio"}
+{"id": "5dc6049c", "form": "", "new": "Subir el volumen en la app", "why": "shorter"}
+{"id": "2aafcb11", "form": "", "new": "Bajar el volumen en la app", "why": "shorter"}
+{"id": "deba0c0b", "form": "", "new": "Volver al principio o a la pista anterior", "why": "\"reiniciar o pista\" is broken"}
+{"id": "87fad100", "form": "", "new": "No detener tras la pista actual", "why": "two infinitives in a row"}
+{"id": "7fc2c032", "form": "", "new": "Detener tras la actual: desactivado", "why": "one verb for stop"}
+{"id": "f981137d", "form": "", "new": "Detener tras la actual: activado", "why": "one verb for stop"}
+{"id": "575edf46", "form": "", "new": "No detener tras el álbum actual", "why": "two infinitives in a row"}
+{"id": "fae6c12f", "form": "", "new": "Detener tras el álbum actual: desactivado", "why": "one verb for stop"}
+{"id": "ed8faa4c", "form": "", "new": "Detener tras el álbum actual: activado", "why": "one verb for stop"}
+{"id": "3bde4eb8", "form": "", "new": "Desactivar «El cursor sigue a la reproducción»", "why": "name of a setting in quotes"}
+{"id": "7119ce43", "form": "", "new": "Desactivar «La reproducción sigue al cursor»", "why": "name of a setting in quotes"}
+{"id": "a35a7d94", "form": "", "new": "Mantener seleccionada la pista que suena", "why": "literal"}
+{"id": "11f243fa", "form": "", "new": "No saltar pistas de ≤ 1★ en aleatorio", "why": "shorter, says what happens"}
+{"id": "0a33305a", "form": "", "new": "Desactivar aleatorio por álbumes", "why": "\"desactivar álbumes\" misleads"}
+{"id": "69baa01c", "form": "", "new": "Auto-DJ: mezcla de pistas sin reproducir", "why": "\"mezcla de nunca\" is broken"}
+{"id": "1466a332", "form": "", "new": "Auto-DJ: mezcla para descubrir Hi-Res", "why": "it is a mix, as the others"}
+{"id": "bbbd921a", "form": "", "new": "Volver a indexar las carpetas vigiladas disponibles", "why": "watched folder is vigilada"}
+{"id": "9f043cda", "form": "", "new": "Mostrar u ocultar los paneles del explorador de columnas", "why": "name of the view"}
+{"id": "fe988545", "form": "", "new": "Ejecutar varios cambios de etiquetas de una vez", "why": "\"secuencias de transformación\" is jargon"}
+{"id": "2186db23", "form": "", "new": "Quitar los puntos A y B del bucle activo", "why": "remove is quitar"}
+{"id": "034b569e", "form": "", "new": "Añadir carpetas, proteger los archivos e importar XML", "why": "\"política de protección\" is stiff"}
+{"id": "3525b3d6", "form": "", "new": "Quitar filtro %@", "why": "remove is quitar"}
+{"id": "0f0067f8", "form": "", "new": "Quitar filtro %@", "why": "remove is quitar"}
+{"id": "c1033c6b", "form": "", "new": "Ocultar pistas marcadas como sobremuestreadas, falso Hi-Res o de origen con pérdida", "why": "same words as elsewhere"}
+{"id": "225364f7", "form": "", "new": "Formato %@. Haz clic para excluirlo: NO %@.", "why": "\"invertir a NO\" is literal"}
+{"id": "27f26cba", "form": "", "new": "Años %@. Haz clic para excluirlos: NO %@.", "why": "\"invertir a NO\" is literal"}
+{"id": "a6e8cd8b", "form": "", "new": "Género %@. Haz clic para excluirlo: NO %@.", "why": "\"invertir a NO\" is literal"}
+{"id": "60a6ca3e", "form": "", "new": "Haz clic para excluir (filtro NO)", "why": "literal"}
+{"id": "3ef0529b", "form": "", "new": "Haz clic para volver a incluir", "why": "literal"}
+{"id": "8275ad01", "form": "", "new": "Más los filtros activos.", "why": "\"de enfoque\" says nothing"}
+{"id": "6c40eba4", "form": "", "new": "Reúne los filtros activos en una lista inteligente que se actualiza sola.", "why": "\"de enfoque\" says nothing"}
+{"id": "28bda1c1", "form": "", "new": "Mezcla filtrada", "why": "\"centrada\" is wrong"}
+{"id": "d8ec1afb", "form": "", "new": "Sin sospechosos", "why": "shows an active filter"}
+{"id": "da00ad39", "form": "", "new": "Tu biblioteca está en modo de solo lectura. ¿Quieres guardar los cambios solo en SonoKeep o activar la escritura segura de etiquetas, que actualiza los archivos y guarda copias automáticas para deshacer?", "why": "simpler sentence"}
+{"id": "f1cf71c8", "form": "", "new": "La escritura segura de etiquetas cambia cada archivo por completo o no lo toca, y antes guarda una copia automática para revertir. Puedes volver al modo anterior cuando quieras en Ajustes.", "why": "\"de forma atómica\" is jargon"}
+{"id": "4cda76a0", "form": "", "new": "Ecualizador de masterización", "why": "same as the other entry"}
+{"id": "9989e1f2", "form": "", "new": "Comparar ediciones", "why": "same as the other entries"}

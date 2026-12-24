@@ -18172,6 +18172,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Acoustic fingerprint match (~%lld%% perceptual similarity across %lld files)",
+  "language": "es",
+  "form": "",
+  "old": "Coincidencia de huella acústica (~%lld %% de similitud perceptiva en %lld archivos)",
+  "new": "Coincidencia de huella acústica (~%lld %% de parecido en %lld archivos)",
+  "why": "\"similitud perceptiva\" is jargon"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Acoustic fingerprint match (~%lld%% perceptual similarity across %lld files)",
+  "language": "es",
+  "form": "",
+  "old": "Coincidencia de huella acústica (~%lld %% de similitud perceptiva en %lld archivos)",
+  "new": "Coincidencia de huella acústica (~%lld %% de parecido en %lld archivos)",
+  "why": "\"similitud perceptiva\" is jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Run File Relinker to locate moved files by SHA-256 hash, acoustic fingerprint, or metadata.",
   "language": "es",
   "form": "",
@@ -20419,6 +20437,1698 @@
   "old": "Sincronizar tiempos con toques y guardar un archivo .lrc para la pista actual",
   "new": "Sincronizar la letra con toques y guardar un archivo .lrc para la pista actual",
   "why": "\"sincronizar tiempos\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Quick-audition queue tracks at 25% for 15 seconds each",
+  "language": "es",
+  "form": "",
+  "old": "Escuchar rápidamente las pistas de la cola 15 segundos cada una desde el 25%",
+  "new": "Escuchar 15 segundos de cada pista de la cola, desde el 25 %",
+  "why": "natural order"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Copy formatted Artist – Title [Format · DR] for selected or playing track",
+  "language": "es",
+  "form": "",
+  "old": "Copiar «Artista – Título [Formato · DR]» de la pista seleccionada o en reproducción",
+  "new": "Copiar «Artista – Título [Formato · DR]» de la pista seleccionada o de la que suena",
+  "why": "\"en reproducción\" is the view"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Seed Sonic or Metadata Radio from selected or playing track",
+  "language": "es",
+  "form": "",
+  "old": "Iniciar Radio sonora o por metadatos a partir de la pista seleccionada o en reproducción",
+  "new": "Iniciar Radio Sonic o por metadatos desde la pista seleccionada o la que suena",
+  "why": "one name for Sonic Radio"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Increase in-app playback volume",
+  "language": "es",
+  "form": "",
+  "old": "Subir el volumen de reproducción de la app",
+  "new": "Subir el volumen en la app",
+  "why": "shorter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Decrease in-app playback volume",
+  "language": "es",
+  "form": "",
+  "old": "Bajar el volumen de reproducción de la app",
+  "new": "Bajar el volumen en la app",
+  "why": "shorter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Restart or previous track",
+  "language": "es",
+  "form": "",
+  "old": "Reiniciar o pista anterior",
+  "new": "Volver al principio o a la pista anterior",
+  "why": "\"reiniciar o pista\" is broken"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Disable Stop After Current Track",
+  "language": "es",
+  "form": "",
+  "old": "Desactivar Parar después de la pista actual",
+  "new": "No detener tras la pista actual",
+  "why": "two infinitives in a row"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Stop After Current Disabled",
+  "language": "es",
+  "form": "",
+  "old": "Parar después de la actual: desactivado",
+  "new": "Detener tras la actual: desactivado",
+  "why": "one verb for stop"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Stop After Current Enabled",
+  "language": "es",
+  "form": "",
+  "old": "Parar después de la actual: activado",
+  "new": "Detener tras la actual: activado",
+  "why": "one verb for stop"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Disable Stop After Current Album",
+  "language": "es",
+  "form": "",
+  "old": "Desactivar Parar después del álbum actual",
+  "new": "No detener tras el álbum actual",
+  "why": "two infinitives in a row"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Stop After Current Album Disabled",
+  "language": "es",
+  "form": "",
+  "old": "Parar después del álbum actual: desactivado",
+  "new": "Detener tras el álbum actual: desactivado",
+  "why": "one verb for stop"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Stop After Current Album Enabled",
+  "language": "es",
+  "form": "",
+  "old": "Parar después del álbum actual: activado",
+  "new": "Detener tras el álbum actual: activado",
+  "why": "one verb for stop"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Disable Cursor Follows Playback",
+  "language": "es",
+  "form": "",
+  "old": "Desactivar El cursor sigue a la reproducción",
+  "new": "Desactivar «El cursor sigue a la reproducción»",
+  "why": "name of a setting in quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Disable Playback Follows Cursor",
+  "language": "es",
+  "form": "",
+  "old": "Desactivar La reproducción sigue al cursor",
+  "new": "Desactivar «La reproducción sigue al cursor»",
+  "why": "name of a setting in quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Keep track selection synced to the active playing track",
+  "language": "es",
+  "form": "",
+  "old": "Mantener la selección sincronizada con la pista en reproducción",
+  "new": "Mantener seleccionada la pista que suena",
+  "why": "literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Disable Auto-Skip ≤ 1★ in Shuffle",
+  "language": "es",
+  "form": "",
+  "old": "Desactivar el salto automático ≤ 1★ en aleatorio",
+  "new": "No saltar pistas de ≤ 1★ en aleatorio",
+  "why": "shorter, says what happens"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turn Off Album Shuffle",
+  "language": "es",
+  "form": "",
+  "old": "Desactivar álbumes aleatorios",
+  "new": "Desactivar aleatorio por álbumes",
+  "why": "\"desactivar álbumes\" misleads"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Auto-DJ: Never Played Mix",
+  "language": "es",
+  "form": "",
+  "old": "Auto-DJ: mezcla de nunca reproducidas",
+  "new": "Auto-DJ: mezcla de pistas sin reproducir",
+  "why": "\"mezcla de nunca\" is broken"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Auto-DJ: Hi-Res Discovery Mix",
+  "language": "es",
+  "form": "",
+  "old": "Auto-DJ: descubrir alta resolución",
+  "new": "Auto-DJ: mezcla para descubrir Hi-Res",
+  "why": "it is a mix, as the others"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Re-index online monitored folders",
+  "language": "es",
+  "form": "",
+  "old": "Reindexar las carpetas supervisadas disponibles",
+  "new": "Volver a indexar las carpetas vigiladas disponibles",
+  "why": "watched folder is vigilada"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Toggle cascading column browser panes",
+  "language": "es",
+  "form": "",
+  "old": "Mostrar u ocultar los paneles de columnas en cascada",
+  "new": "Mostrar u ocultar los paneles del explorador de columnas",
+  "why": "name of the view"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Run multi-step tag transformation pipelines",
+  "language": "es",
+  "form": "",
+  "old": "Ejecutar secuencias de transformación de etiquetas",
+  "new": "Ejecutar varios cambios de etiquetas de una vez",
+  "why": "\"secuencias de transformación\" is jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove active A-B loop points",
+  "language": "es",
+  "form": "",
+  "old": "Eliminar los puntos del bucle A-B activo",
+  "new": "Quitar los puntos A y B del bucle activo",
+  "why": "remove is quitar"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Add folders, file safety policy, and XML import",
+  "language": "es",
+  "form": "",
+  "old": "Añadir carpetas, política de protección de archivos e importación XML",
+  "new": "Añadir carpetas, proteger los archivos e importar XML",
+  "why": "\"política de protección\" is stiff"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove filter %@",
+  "language": "es",
+  "form": "",
+  "old": "Eliminar filtro %@",
+  "new": "Quitar filtro %@",
+  "why": "remove is quitar"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove %@ filter",
+  "language": "es",
+  "form": "",
+  "old": "Eliminar filtro %@",
+  "new": "Quitar filtro %@",
+  "why": "remove is quitar"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Hide tracks flagged as upsampled, fake hi-res, or lossy origin",
+  "language": "es",
+  "form": "",
+  "old": "Ocultar pistas marcadas como sobremuestreadas, falsa alta resolución o de origen con pérdida",
+  "new": "Ocultar pistas marcadas como sobremuestreadas, falso Hi-Res o de origen con pérdida",
+  "why": "same words as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Format %@. Click to invert to NOT %@.",
+  "language": "es",
+  "form": "",
+  "old": "Formato %@. Haz clic para invertir a NO %@.",
+  "new": "Formato %@. Haz clic para excluirlo: NO %@.",
+  "why": "\"invertir a NO\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Year %@s. Click to invert to NOT %@s.",
+  "language": "es",
+  "form": "",
+  "old": "Años %@. Haz clic para invertir a NO %@.",
+  "new": "Años %@. Haz clic para excluirlos: NO %@.",
+  "why": "\"invertir a NO\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Genre %@. Click to invert to NOT %@.",
+  "language": "es",
+  "form": "",
+  "old": "Género %@. Haz clic para invertir a NO %@.",
+  "new": "Género %@. Haz clic para excluirlo: NO %@.",
+  "why": "\"invertir a NO\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Click to invert into NOT filter",
+  "language": "es",
+  "form": "",
+  "old": "Haz clic para invertirlo en un filtro NO",
+  "new": "Haz clic para excluir (filtro NO)",
+  "why": "literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Click to switch to Include filter",
+  "language": "es",
+  "form": "",
+  "old": "Haz clic para cambiar a filtro de inclusión",
+  "new": "Haz clic para volver a incluir",
+  "why": "literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Plus active Focus filters.",
+  "language": "es",
+  "form": "",
+  "old": "Más los filtros de enfoque activos.",
+  "new": "Más los filtros activos.",
+  "why": "\"de enfoque\" says nothing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Combines active Focus filters into a live Smart Playlist.",
+  "language": "es",
+  "form": "",
+  "old": "Combina los filtros de enfoque activos en una lista inteligente dinámica.",
+  "new": "Reúne los filtros activos en una lista inteligente que se actualiza sola.",
+  "why": "\"de enfoque\" says nothing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Focused Mix",
+  "language": "es",
+  "form": "",
+  "old": "Mezcla centrada",
+  "new": "Mezcla filtrada",
+  "why": "\"centrada\" is wrong"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Hiding suspect",
+  "language": "es",
+  "form": "",
+  "old": "Ocultando sospechosos",
+  "new": "Sin sospechosos",
+  "why": "shows an active filter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Your library is currently read-only. Keep edits inside SonoKeep only, or turn on Safe Tag Writing to update the files with automatic undo backups?",
+  "language": "es",
+  "form": "",
+  "old": "Tu biblioteca está en modo de solo lectura. ¿Quieres conservar los cambios solo en SonoKeep o activar la escritura segura de etiquetas para actualizar los archivos con copias de seguridad automáticas para deshacer?",
+  "new": "Tu biblioteca está en modo de solo lectura. ¿Quieres guardar los cambios solo en SonoKeep o activar la escritura segura de etiquetas, que actualiza los archivos y guarda copias automáticas para deshacer?",
+  "why": "simpler sentence"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Safe Tag Writing writes atomically and saves an automatic rollback backup before changing any file. You can switch back anytime in Settings.",
+  "language": "es",
+  "form": "",
+  "old": "La escritura segura de etiquetas escribe de forma atómica y guarda automáticamente una copia de restauración antes de cambiar cualquier archivo. Puedes volver atrás cuando quieras en Ajustes.",
+  "new": "La escritura segura de etiquetas cambia cada archivo por completo o no lo toca, y antes guarda una copia automática para revertir. Puedes volver al modo anterior cuando quieras en Ajustes.",
+  "why": "\"de forma atómica\" is jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mastering EQ",
+  "language": "es",
+  "form": "",
+  "old": "EQ de masterización",
+  "new": "Ecualizador de masterización",
+  "why": "same as the other entry"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Mastering EQ",
+  "language": "es",
+  "form": "",
+  "old": "EQ de masterización",
+  "new": "Ecualizador de masterización",
+  "why": "same as the other entry"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Edition Compare",
+  "language": "es",
+  "form": "",
+  "old": "Comparador de ediciones",
+  "new": "Comparar ediciones",
+  "why": "same as the other entries"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Harmonic Dial",
+  "language": "es",
+  "form": "",
+  "old": "Dial armónico",
+  "new": "Rueda armónica",
+  "why": "same name as the other entry"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.bypass",
+  "language": "es",
+  "form": "",
+  "old": "Omitir",
+  "new": "Bypass",
+  "why": "\"omitir\" means skip"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.bypass",
+  "language": "es",
+  "form": "",
+  "old": "Omitir",
+  "new": "Bypass",
+  "why": "\"omitir\" means skip"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.tag",
+  "language": "es",
+  "form": "",
+  "old": "Etiquetado",
+  "new": "Etiqueta",
+  "why": "key from the tag"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inclusive year range",
+  "language": "es",
+  "form": "",
+  "old": "Intervalo de años (inclusivo)",
+  "new": "Intervalo de años, ambos incluidos",
+  "why": "\"inclusivo\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inclusive numeric range",
+  "language": "es",
+  "form": "",
+  "old": "Intervalo numérico inclusivo",
+  "new": "Intervalo de números, ambos incluidos",
+  "why": "\"inclusivo\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Case-insensitive regex",
+  "language": "es",
+  "form": "",
+  "old": "Regex sin distinguir mayúsculas",
+  "new": "Expresión regular sin distinguir mayúsculas",
+  "why": "same name as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Scanning library",
+  "language": "es",
+  "form": "",
+  "old": "Escaneando la biblioteca",
+  "new": "Analizando la biblioteca",
+  "why": "scan is analizar"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Column Browser is available in track list views",
+  "language": "es",
+  "form": "",
+  "old": "El explorador de columnas está disponible en las vistas de lista",
+  "new": "El explorador de columnas está disponible en las vistas con lista de pistas",
+  "why": "says which lists"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ waiting",
+  "language": "es",
+  "form": "",
+  "old": "%@ en espera",
+  "new": "Pendiente: %@",
+  "why": "works for one and many"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Verify tags, artwork, and loudness before promoting into your main library.",
+  "language": "es",
+  "form": "",
+  "old": "Comprueba las etiquetas, las carátulas y la sonoridad antes de incorporarlos a tu biblioteca principal.",
+  "new": "Comprueba las etiquetas, las carátulas y la sonoridad antes de incorporar las pistas a tu biblioteca principal.",
+  "why": "\"incorporarlos\" has no noun"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No online main library folder configured.",
+  "language": "es",
+  "form": "",
+  "old": "No hay ninguna carpeta de biblioteca principal conectada.",
+  "new": "No hay disponible ninguna carpeta de la biblioteca principal.",
+  "why": "a folder is not \"conectada\""
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Move all Inbox tracks into %@",
+  "language": "es",
+  "form": "",
+  "old": "Mover todas las pistas de la entrada a %@",
+  "new": "Mover todas las pistas de Entrada a %@",
+  "why": "name of the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inbox Is Empty",
+  "language": "es",
+  "form": "",
+  "old": "La entrada está vacía",
+  "new": "Entrada está vacía",
+  "why": "name of the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Files added to your Inbox folder appear here for tagging before promotion.",
+  "language": "es",
+  "form": "",
+  "old": "Los archivos añadidos a tu carpeta de entrada aparecen aquí para etiquetarlos antes de incorporarlos.",
+  "new": "Los archivos que añades a tu carpeta de Entrada aparecen aquí para que los etiquetes antes de incorporarlos.",
+  "why": "shorter, name of the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No track playing.",
+  "language": "es",
+  "form": "",
+  "old": "No se está reproduciendo ninguna pista.",
+  "new": "No suena nada.",
+  "why": "same words as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ layouts",
+  "language": "es",
+  "form": "",
+  "old": "%@ disposiciones",
+  "new": "%@ diseños",
+  "why": "layout is diseño"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "1 layout",
+  "language": "es",
+  "form": "",
+  "old": "1 disposición",
+  "new": "1 diseño",
+  "why": "layout is diseño"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pick a folder on your Mac or external drive. Files are indexed in place.",
+  "language": "es",
+  "form": "",
+  "old": "Elige una carpeta de tu Mac o de un disco externo. Los archivos se indexan donde están.",
+  "new": "Elige una carpeta de tu Mac o de un disco externo. Los archivos se quedan donde están.",
+  "why": "\"se indexan\" is jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pick Another Library.xml…",
+  "language": "es",
+  "form": "",
+  "old": "Elegir otra Library.xml…",
+  "new": "Elegir otro Library.xml…",
+  "why": "archivo is masculine"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ upcoming tracks",
+  "language": "es",
+  "form": "",
+  "old": "%@ canciones siguientes",
+  "new": "%@ pistas siguientes",
+  "why": "track is pista"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "1 upcoming track",
+  "language": "es",
+  "form": "",
+  "old": "1 canción siguiente",
+  "new": "1 pista siguiente",
+  "why": "track is pista"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This removes %@ after the currently playing track.",
+  "language": "es",
+  "form": "",
+  "old": "Quita %@ después de la pista actual.",
+  "new": "Se quitará de la cola lo que sigue a la pista actual: %@.",
+  "why": "works for one and many"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove from Queue",
+  "language": "es",
+  "form": "",
+  "old": "Eliminar de la cola",
+  "new": "Quitar de la cola",
+  "why": "remove is quitar"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove %@ from queue",
+  "language": "es",
+  "form": "",
+  "old": "Eliminar %@ de la cola",
+  "new": "Quitar %@ de la cola",
+  "why": "remove is quitar"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "STOP",
+  "language": "es",
+  "form": "",
+  "old": "DETENER",
+  "new": "FIN",
+  "why": "badge: playback ends here"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear Stop After This Track",
+  "language": "es",
+  "form": "",
+  "old": "Quitar «Detener después de esta pista»",
+  "new": "No detener tras esta pista",
+  "why": "shorter, same verb"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Stop After This Track",
+  "language": "es",
+  "form": "",
+  "old": "Detener después de esta pista",
+  "new": "Detener tras esta pista",
+  "why": "same words as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "UPSAMPLED?",
+  "language": "es",
+  "form": "",
+  "old": "¿REMUESTREADO?",
+  "new": "¿SOBREMUESTREO?",
+  "why": "upsampled, not resampled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The check couldn't tell. Open the spectrogram to look for yourself.",
+  "language": "es",
+  "form": "",
+  "old": "La comprobación no ha sido concluyente. Abre el espectrograma para verlo tú mismo.",
+  "new": "La comprobación no ha sido concluyente. Abre el espectrograma y míralo.",
+  "why": "\"tú mismo\" is gendered"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Possibly upsampled from %@ kHz: there is almost no sound above that range. Quiet or old recordings can look the same.",
+  "language": "es",
+  "form": "",
+  "old": "Posiblemente remuestreado desde %@ kHz: casi no hay sonido por encima de ese rango. Las grabaciones flojas o antiguas pueden verse igual.",
+  "new": "Posible sobremuestreo desde %@ kHz: casi no hay sonido por encima de ese límite. Las grabaciones antiguas o de volumen bajo pueden verse igual.",
+  "why": "right term; \"flojas\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Integrity: possibly upsampled from 44.1 kilohertz",
+  "language": "es",
+  "form": "",
+  "old": "Integridad: posiblemente remuestreado desde 44,1 kilohercios",
+  "new": "Integridad: posible sobremuestreo desde 44,1 kilohercios",
+  "why": "upsampled, not resampled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Integrity: possibly upsampled from %@ kilohertz",
+  "language": "es",
+  "form": "",
+  "old": "Integridad: posiblemente remuestreado desde %@ kilohercios",
+  "new": "Integridad: posible sobremuestreo desde %@ kilohercios",
+  "why": "upsampled, not resampled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Integrity: possibly upsampled",
+  "language": "es",
+  "form": "",
+  "old": "Integridad: posiblemente remuestreado",
+  "new": "Integridad: posible sobremuestreo",
+  "why": "upsampled, not resampled"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Show, hide, or drag sections and items to reorder. Shortcuts and Command Palette always work.",
+  "language": "es",
+  "form": "",
+  "old": "Muestra, oculta o arrastra secciones e ítems para reordenarlos. Las funciones rápidas y la paleta de comandos siempre funcionan.",
+  "new": "Muestra u oculta secciones y elementos, o arrástralos para cambiar el orden. Las funciones rápidas y la paleta de comandos siempre funcionan.",
+  "why": "\"ítems\" is stiff; verbs were mixed"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ Items",
+  "language": "es",
+  "form": "",
+  "old": "Ítems de %@",
+  "new": "Elementos de %@",
+  "why": "\"ítems\" is stiff"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ lists your own items automatically. You can hide or reorder the entire section in the left column without deleting any data.",
+  "language": "es",
+  "form": "",
+  "old": "%@ muestra tus propios ítems automáticamente. Puedes ocultar o reordenar toda la sección en la columna izquierda sin borrar ningún dato.",
+  "new": "%@ muestra tus elementos automáticamente. Puedes ocultar o mover toda la sección en la columna izquierda sin borrar ningún dato.",
+  "why": "\"ítems\" is stiff"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "At least one of All Tracks or Albums must remain visible.",
+  "language": "es",
+  "form": "",
+  "old": "Al menos Todas las pistas o Álbumes debe permanecer visible.",
+  "new": "Debe quedar visible Todas las pistas o Álbumes, al menos uno.",
+  "why": "grammar"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "At least one of All Tracks or Albums stays visible.",
+  "language": "es",
+  "form": "",
+  "old": "Al menos Todas las pistas o Álbumes permanece visible.",
+  "new": "Siempre queda visible Todas las pistas o Álbumes, al menos uno.",
+  "why": "grammar"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove “%@” and Remove Tracks from Library?",
+  "language": "es",
+  "form": "",
+  "old": "¿Quitar «%@» y eliminar las pistas de la biblioteca?",
+  "new": "¿Quitar «%@» y sus pistas de la biblioteca?",
+  "why": "files are not deleted"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Hide “%@” Section",
+  "language": "es",
+  "form": "",
+  "old": "Ocultar la sección “%@”",
+  "new": "Ocultar la sección «%@»",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Portable Sync",
+  "language": "es",
+  "form": "",
+  "old": "Sincronización portátil",
+  "new": "Reproductores",
+  "why": "\"portátil\" reads as laptop"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rockbox / Portable",
+  "language": "es",
+  "form": "",
+  "old": "Rockbox / Portátil",
+  "new": "Rockbox / Reproductor",
+  "why": "\"portátil\" reads as laptop"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Portable",
+  "language": "es",
+  "form": "",
+  "old": "Portátil",
+  "new": "Reproductor",
+  "why": "\"portátil\" reads as laptop"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Online",
+  "language": "es",
+  "form": "",
+  "old": "En línea",
+  "new": "Disponible",
+  "why": "a folder is not \"en línea\""
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove Source (Keep Tracks)",
+  "language": "es",
+  "form": "",
+  "old": "Eliminar fuente (conservar pistas)",
+  "new": "Quitar fuente (conservar pistas)",
+  "why": "same verb as its pair"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Drop tracks here to add to playlist",
+  "language": "es",
+  "form": "",
+  "old": "Arrastra pistas aquí para añadirlas a la lista",
+  "new": "Suelta pistas aquí para añadirlas a la lista",
+  "why": "drop is soltar"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Scan, sort, and filter every track in a table.",
+  "language": "es",
+  "form": "",
+  "old": "Revisa, ordena y filtra todas las pistas en una tabla.",
+  "new": "Recorre, ordena y filtra todas las pistas en una tabla.",
+  "why": "\"revisa\" sounds like checking"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sidebar unavailable in Now Playing",
+  "language": "es",
+  "form": "",
+  "old": "Barra lateral no disponible en En reproducción",
+  "new": "Barra lateral no disponible en la vista En reproducción",
+  "why": "\"en En\" is broken"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "RG Off",
+  "language": "es",
+  "form": "",
+  "old": "RG no",
+  "new": "Sin RG",
+  "why": "\"RG no\" is broken"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "ReplayGain: %@ (Cycle)",
+  "language": "es",
+  "form": "",
+  "old": "ReplayGain: %@ (alternar)",
+  "new": "ReplayGain: %@ (cambiar)",
+  "why": "more than two values"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "All album artists",
+  "language": "es",
+  "form": "",
+  "old": "Todos los artistas del álbum",
+  "new": "Todos los artistas de álbumes",
+  "why": "plural of the field"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Failed",
+  "language": "es",
+  "form": "",
+  "old": "Fallidos",
+  "new": "Con error",
+  "why": "works for one and many"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Failed",
+  "language": "es",
+  "form": "",
+  "old": "Fallidos",
+  "new": "Con error",
+  "why": "works for one and many"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Direct Android album handoff and companion sync is coming soon. In the meantime, sync any Android SD card or folder with Portable & Folder Sync.",
+  "language": "es",
+  "form": "",
+  "old": "La entrega directa de álbumes y la sincronización complementaria con Android llegarán próximamente. Mientras tanto, puedes sincronizar cualquier tarjeta SD o carpeta de Android con Sincronización de reproductores y carpetas.",
+  "new": "El envío directo de álbumes a Android y la sincronización con su app llegarán pronto. Mientras tanto, puedes sincronizar cualquier tarjeta SD o carpeta de Android con Sincronización de reproductores y carpetas.",
+  "why": "\"sincronización complementaria\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This sync will remove %@ from \"%@\" that are no longer selected. Files not synced by SonoKeep will not be touched.",
+  "language": "es",
+  "form": "",
+  "old": "Esta sincronización eliminará de “%2$@” lo que ya no está seleccionado: %1$@. Los archivos no sincronizados por SonoKeep no se tocarán.",
+  "new": "Esta sincronización eliminará de «%2$@» lo que ya no está seleccionado: %1$@. Los archivos no sincronizados por SonoKeep no se tocarán.",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Android companion sync",
+  "language": "es",
+  "form": "",
+  "old": "Sincronización complementaria con Android",
+  "new": "Sincronización con la app para Android",
+  "why": "\"complementaria\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Android companion sync: Coming soon. Sync any Android SD card or folder above today.",
+  "language": "es",
+  "form": "",
+  "old": "Sincronización con app de Android: próximamente. Ya puedes sincronizar cualquier tarjeta SD de Android o carpeta arriba.",
+  "new": "Sincronización con la app para Android: próximamente. Mientras tanto, arriba puedes sincronizar cualquier tarjeta SD o carpeta de Android.",
+  "why": "word order"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "· Last sync %@",
+  "language": "es",
+  "form": "",
+  "old": "· Última sincronización %@",
+  "new": "· Última sincronización: %@",
+  "why": "a time follows"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Last sync %@",
+  "language": "es",
+  "form": "",
+  "old": "Última sincronización %@",
+  "new": "Última sincronización: %@",
+  "why": "a time follows"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No playlists created yet. Create a playlist or enable Sync entire library.",
+  "language": "es",
+  "form": "",
+  "old": "Aún no has creado listas. Crea una o activa Sincronizar toda la biblioteca.",
+  "new": "Aún no has creado listas. Crea una o activa «Sincronizar toda la biblioteca».",
+  "why": "name of a switch in quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select at least one playlist or enable Sync entire library.",
+  "language": "es",
+  "form": "",
+  "old": "Selecciona al menos una lista o activa Sincronizar toda la biblioteca.",
+  "new": "Selecciona al menos una lista o activa «Sincronizar toda la biblioteca».",
+  "why": "name of a switch in quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Calculating incremental sync plan…",
+  "language": "es",
+  "form": "",
+  "old": "Calculando plan de sincronización incremental…",
+  "new": "Calculando los cambios por sincronizar…",
+  "why": "\"incremental\" is jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Start incremental sync to this drive or folder",
+  "language": "es",
+  "form": "",
+  "old": "Iniciar la sincronización incremental con esta unidad o carpeta",
+  "new": "Sincronizar solo los cambios con esta unidad o carpeta",
+  "why": "\"incremental\" is jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Transcoding rule",
+  "language": "es",
+  "form": "",
+  "old": "Regla de transcodificación",
+  "new": "Regla de conversión",
+  "why": "\"transcodificación\" is jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No portable sync runs yet.",
+  "language": "es",
+  "form": "",
+  "old": "Aún no se ha hecho ninguna sincronización portátil.",
+  "new": "Aún no has sincronizado ningún reproductor ni carpeta.",
+  "why": "literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Try the sync again in a moment.",
+  "language": "es",
+  "form": "",
+  "old": "Vuelve a intentar la sincronización en un momento.",
+  "new": "Vuelve a intentar la sincronización dentro de un momento.",
+  "why": "preposition"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sync directly with SonoKeep on your iPhone or iPad over local Wi-Fi, or choose a portable drive or folder. Android companion sync is coming soon.",
+  "language": "es",
+  "form": "",
+  "old": "Sincroniza directamente con SonoKeep en tu iPhone o iPad por Wi-Fi local, o elige una unidad o carpeta portátil. La sincronización con Android llegará próximamente.",
+  "new": "Sincroniza directamente con SonoKeep en tu iPhone o iPad por Wi-Fi local, o elige una unidad portátil o una carpeta. La sincronización con la app para Android llegará pronto.",
+  "why": "a folder is not portable"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "PORTABLE DRIVE OR FOLDER",
+  "language": "es",
+  "form": "",
+  "old": "UNIDAD O CARPETA PORTÁTIL",
+  "new": "UNIDAD PORTÁTIL O CARPETA",
+  "why": "a folder is not portable"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This removes the pairing key from your Mac Keychain. Music already synced to your device is not deleted.",
+  "language": "es",
+  "form": "",
+  "old": "Esto elimina la clave de enlace del llavero del Mac. La música ya sincronizada en tu dispositivo no se borra.",
+  "new": "Se elimina la clave de enlace del llavero del Mac. La música ya sincronizada en tu dispositivo no se borra.",
+  "why": "impersonal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pairing",
+  "language": "es",
+  "form": "",
+  "old": "Enlace",
+  "new": "Enlazar dispositivo",
+  "why": "\"enlace\" reads as link"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Wi-Fi Sync offline",
+  "language": "es",
+  "form": "",
+  "old": "Sincronización Wi-Fi sin conexión",
+  "new": "Sincronización Wi-Fi no disponible",
+  "why": "\"Wi-Fi sin conexión\" is odd"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Encrypted directly over local Wi-Fi or peer-to-peer Wi-Fi. No cloud account required.",
+  "language": "es",
+  "form": "",
+  "old": "Cifrado directo por Wi-Fi local o Wi-Fi entre dispositivos. No se necesita cuenta en la nube.",
+  "new": "Cifrado directo por Wi-Fi local o de dispositivo a dispositivo. No necesitas una cuenta en la nube.",
+  "why": "literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Convert lossless to AAC 256 for this device",
+  "language": "es",
+  "form": "",
+  "old": "Convertir sin pérdida a AAC 256 para este dispositivo",
+  "new": "Convertir los archivos sin pérdida a AAC 256 para este dispositivo",
+  "why": "noun was missing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library Only is active: tag edits from your iPhone or iPad update SonoKeep only and never modify audio files on disk.",
+  "language": "es",
+  "form": "",
+  "old": "Solo biblioteca está activo: las ediciones de etiquetas desde tu iPhone o iPad solo actualizan SonoKeep y nunca modifican los archivos de audio del disco.",
+  "new": "«Solo biblioteca» está activo: los cambios de etiquetas desde tu iPhone o iPad solo se guardan en SonoKeep y nunca modifican los archivos de audio del disco.",
+  "why": "name in quotes, clearer"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Safe Tag Writing is active: tag edits from your iPhone or iPad write atomically with undo snapshots.",
+  "language": "es",
+  "form": "",
+  "old": "La escritura segura de etiquetas está activa: las ediciones desde tu iPhone o iPad se escriben de forma atómica, con instantáneas para deshacer.",
+  "new": "La escritura segura de etiquetas está activa: los cambios desde tu iPhone o iPad se escriben en los archivos y se guarda una copia para deshacer.",
+  "why": "\"de forma atómica\" is jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Most Played count",
+  "language": "es",
+  "form": "",
+  "old": "Cantidad en Más reproducidas",
+  "new": "Pistas de «Más reproducidas»",
+  "why": "\"cantidad en\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top %lld tracks",
+  "language": "es",
+  "form": "",
+  "old": "Las %lld pistas principales",
+  "new": "Las %lld pistas más escuchadas",
+  "why": "top by plays"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Recently Added count",
+  "language": "es",
+  "form": "",
+  "old": "Cantidad en Recién añadido",
+  "new": "Pistas de «Recién añadido»",
+  "why": "\"cantidad en\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Travel Vault Budget Planner",
+  "language": "es",
+  "form": "",
+  "old": "Planificador de espacio para viajes",
+  "new": "Planificador de espacio de la Bóveda de viaje",
+  "why": "one name for the feature"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Travel Vault Planner",
+  "language": "es",
+  "form": "",
+  "old": "Activar el planificador de la bóveda de viaje",
+  "new": "Activar el planificador de la Bóveda de viaje",
+  "why": "one name for the feature"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Travel Vault Budget Planner",
+  "language": "es",
+  "form": "",
+  "old": "Activar el planificador de presupuesto de la bóveda de viaje",
+  "new": "Activar el planificador de espacio de la Bóveda de viaje",
+  "why": "\"presupuesto\" is about money"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Travel Vault storage budget in gigabytes",
+  "language": "es",
+  "form": "",
+  "old": "Presupuesto de almacenamiento de la bóveda de viaje en gigabytes",
+  "new": "Espacio para la Bóveda de viaje, en gigabytes",
+  "why": "\"presupuesto\" is about money"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Reset Default",
+  "language": "es",
+  "form": "",
+  "old": "Restablecer valor",
+  "new": "Restablecer",
+  "why": "\"valor\" says nothing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "TOKENS",
+  "language": "es",
+  "form": "",
+  "old": "TOKENS",
+  "new": "CAMPOS",
+  "why": "tokens are jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Insert %@ token (%@)",
+  "language": "es",
+  "form": "",
+  "old": "Insertar el token %@ (%@)",
+  "new": "Insertar el campo %@ (%@)",
+  "why": "tokens are jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Insert %@ token",
+  "language": "es",
+  "form": "",
+  "old": "Insertar el token %@",
+  "new": "Insertar el campo %@",
+  "why": "tokens are jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Restored %@ back to Inbox.",
+  "language": "es",
+  "form": "",
+  "old": "Restaurado en Entrada: %@.",
+  "new": "De vuelta en Entrada: %@.",
+  "why": "natural Spanish"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Undo Filing",
+  "language": "es",
+  "form": "",
+  "old": "Deshacer archivado",
+  "new": "Deshacer traslado",
+  "why": "\"archivado\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not undo the last filing.",
+  "language": "es",
+  "form": "",
+  "old": "No se ha podido deshacer el último archivado.",
+  "new": "No se ha podido deshacer el último traslado.",
+  "why": "\"archivado\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Undo filing",
+  "language": "es",
+  "form": "",
+  "old": "Deshacer archivado",
+  "new": "Deshacer traslado",
+  "why": "\"archivado\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "New downloads land here for review before joining your library.",
+  "language": "es",
+  "form": "",
+  "old": "Las descargas nuevas llegan aquí para revisarlas antes de unirse a tu biblioteca.",
+  "new": "Las descargas nuevas llegan aquí para que las revises antes de pasarlas a tu biblioteca.",
+  "why": "\"unirse\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inbox clear.",
+  "language": "es",
+  "form": "",
+  "old": "La entrada está vacía.",
+  "new": "Entrada está vacía.",
+  "why": "name of the page"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Rescan",
+  "language": "es",
+  "form": "",
+  "old": "Volver a escanear",
+  "new": "Volver a analizar",
+  "why": "scan is analizar"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File %@ into Library",
+  "language": "es",
+  "form": "",
+  "old": "Archivar %@ en la biblioteca",
+  "new": "Pasar %@ a la biblioteca",
+  "why": "\"archivar\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turn on Safe Tag Writing in Settings ▸ General to file into Library",
+  "language": "es",
+  "form": "",
+  "old": "Activa la escritura segura de etiquetas en Ajustes ▸ General para archivar en la biblioteca",
+  "new": "Activa la escritura segura de etiquetas en Ajustes ▸ General para pasar álbumes a la biblioteca",
+  "why": "\"archivar\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Preview Album",
+  "language": "es",
+  "form": "",
+  "old": "Previsualizar álbum",
+  "new": "Escuchar álbum",
+  "why": "it plays the album"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inspect Tags",
+  "language": "es",
+  "form": "",
+  "old": "Inspeccionar etiquetas",
+  "new": "Ver etiquetas",
+  "why": "simpler word"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inspect Spectrogram",
+  "language": "es",
+  "form": "",
+  "old": "Inspeccionar espectrograma",
+  "new": "Ver espectrograma",
+  "why": "simpler word"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inspect spectrogram for %@",
+  "language": "es",
+  "form": "",
+  "old": "Inspeccionar el espectrograma de %@",
+  "new": "Ver el espectrograma de %@",
+  "why": "simpler word"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Dismiss from Inbox",
+  "language": "es",
+  "form": "",
+  "old": "Descartar de la entrada",
+  "new": "Quitar de Entrada",
+  "why": "remove from a list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select an album to file",
+  "language": "es",
+  "form": "",
+  "old": "Selecciona un álbum para archivar",
+  "new": "Selecciona un álbum para pasarlo",
+  "why": "\"archivar\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File 1 Album into Library",
+  "language": "es",
+  "form": "",
+  "old": "Archivar 1 álbum en la biblioteca",
+  "new": "Pasar 1 álbum a la biblioteca",
+  "why": "\"archivar\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File %lld Albums into Library",
+  "language": "es",
+  "form": "",
+  "old": "Archivar %lld álbumes en la biblioteca",
+  "new": "Pasar %lld álbumes a la biblioteca",
+  "why": "\"archivar\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File selected albums into your library",
+  "language": "es",
+  "form": "",
+  "old": "Archivar los álbumes seleccionados en tu biblioteca",
+  "new": "Pasar los álbumes seleccionados a tu biblioteca",
+  "why": "\"archivar\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File Albums into Library",
+  "language": "es",
+  "form": "",
+  "old": "Archivar álbumes en la biblioteca",
+  "new": "Pasar álbumes a la biblioteca",
+  "why": "\"archivar\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filed %@ → %@",
+  "language": "es",
+  "form": "",
+  "old": "%1$@ archivado → %2$@",
+  "new": "En la biblioteca: %1$@ → %2$@",
+  "why": "\"archivar\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filed %lld albums into Library",
+  "language": "es",
+  "form": "plural.one",
+  "old": "%lld álbum archivado en la biblioteca",
+  "new": "%lld álbum pasado a la biblioteca",
+  "why": "\"archivar\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filed %lld albums into Library",
+  "language": "es",
+  "form": "plural.other",
+  "old": "%lld álbumes archivados en la biblioteca",
+  "new": "%lld álbumes pasados a la biblioteca",
+  "why": "\"archivar\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not file albums into your library.",
+  "language": "es",
+  "form": "",
+  "old": "No se han podido archivar los álbumes en tu biblioteca.",
+  "new": "No se han podido pasar los álbumes a tu biblioteca.",
+  "why": "\"archivar\" is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library Only mode active",
+  "language": "es",
+  "form": "",
+  "old": "Modo Solo biblioteca activo",
+  "new": "Modo «Solo biblioteca» activo",
+  "why": "name in quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Switch from Library Only in Settings to move files into your library.",
+  "language": "es",
+  "form": "",
+  "old": "Desactiva Solo biblioteca en Ajustes para mover archivos a tu biblioteca.",
+  "new": "Desactiva «Solo biblioteca» en Ajustes para mover archivos a tu biblioteca.",
+  "why": "name in quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library Only mode is active. Switch from Library Only in Settings to move files into your library.",
+  "language": "es",
+  "form": "",
+  "old": "El modo Solo biblioteca está activo. Desactívalo en Ajustes para mover archivos a tu biblioteca.",
+  "new": "El modo «Solo biblioteca» está activo. Desactívalo en Ajustes para mover archivos a tu biblioteca.",
+  "why": "name in quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Dismiss notification",
+  "language": "es",
+  "form": "",
+  "old": "Descartar notificación",
+  "new": "Cerrar notificación",
+  "why": "\"descartar\" is for changes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inbox Watch Folders",
+  "language": "es",
+  "form": "",
+  "old": "Carpetas vigiladas de entrada",
+  "new": "Carpetas vigiladas de Entrada",
+  "why": "name of the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose download or rip folders to stage in Inbox before filing into your library.",
+  "language": "es",
+  "form": "",
+  "old": "Elige carpetas de descargas o extracciones para prepararlas en la bandeja de entrada antes de archivarlas en tu biblioteca.",
+  "new": "Elige carpetas de descargas o de extracciones. Su música llega primero a Entrada y después la pasas a tu biblioteca.",
+  "why": "long and literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove",
+  "language": "es",
+  "form": "",
+  "old": "Eliminar",
+  "new": "Quitar",
+  "why": "takes out of lists, deletes no file"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Remove",
+  "language": "es",
+  "form": "",
+  "old": "Eliminar",
+  "new": "Quitar",
+  "why": "takes out of lists, deletes no file"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not scan Inbox watch folders.",
+  "language": "es",
+  "form": "",
+  "old": "No se han podido escanear las carpetas vigiladas de Entrada.",
+  "new": "No se han podido analizar las carpetas vigiladas de Entrada.",
+  "why": "scan is analizar"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rip",
+  "language": "es",
+  "form": "",
+  "old": "Rip",
+  "new": "Extracción",
+  "why": "still English"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Visible artwork may include artist names even when captions are hidden.",
+  "language": "es",
+  "form": "",
+  "old": "Las portadas visibles pueden incluir nombres de artistas aunque los títulos estén ocultos.",
+  "new": "Las carátulas visibles pueden incluir nombres de artistas aunque los rótulos estén ocultos.",
+  "why": "caption is not title"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Visible artwork may include artist names even when captions are hidden.",
+  "language": "es",
+  "form": "",
+  "old": "Las portadas visibles pueden incluir nombres de artistas aunque los títulos estén ocultos.",
+  "new": "Las carátulas visibles pueden incluir nombres de artistas aunque los rótulos estén ocultos.",
+  "why": "caption is not title"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Starts with your top albums from %@. Add more from your library.",
+  "language": "es",
+  "form": "",
+  "old": "Empieza con tus álbumes principales de %@. Añade más desde tu biblioteca.",
+  "new": "Empieza con tus álbumes más escuchados de %@. Añade más desde tu biblioteca.",
+  "why": "\"principales\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Insights Section",
+  "language": "es",
+  "form": "",
+  "old": "Sección de análisis",
+  "new": "Sección de Estadísticas",
+  "why": "name of the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Collection Insights",
+  "language": "es",
+  "form": "",
+  "old": "Análisis de la colección",
+  "new": "Estadísticas de la colección",
+  "why": "name of the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top format: %@ with %@.",
+  "language": "es",
+  "form": "",
+  "old": "Formato principal: %@ con %@.",
+  "new": "Formato más frecuente: %@ con %@.",
+  "why": "\"principal\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ measured",
+  "language": "es",
+  "form": "",
+  "old": "%@ con medición",
+  "new": "Con medición: %@",
+  "why": "works for one and many"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Verdict",
+  "language": "es",
+  "form": "",
+  "old": "Veredicto",
+  "new": "Resultado",
+  "why": "\"veredicto\" is literal"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Verdict",
+  "language": "es",
+  "form": "",
+  "old": "Veredicto",
+  "new": "Resultado",
+  "why": "\"veredicto\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top Artists",
+  "language": "es",
+  "form": "",
+  "old": "Artistas destacados",
+  "new": "Artistas más escuchados",
+  "why": "same name as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Top Artists",
+  "language": "es",
+  "form": "",
+  "old": "Artistas destacados",
+  "new": "Artistas más escuchados",
+  "why": "same name as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top %lld in library",
+  "language": "es",
+  "form": "",
+  "old": "Top %lld de la biblioteca",
+  "new": "Los %lld primeros de la biblioteca",
+  "why": "still English"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open top artist in library",
+  "language": "es",
+  "form": "",
+  "old": "Abrir artista destacado en la biblioteca",
+  "new": "Abrir en la biblioteca uno de los artistas más escuchados",
+  "why": "same name as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sort top artists",
+  "language": "es",
+  "form": "",
+  "old": "Ordenar artistas destacados",
+  "new": "Ordenar los artistas más escuchados",
+  "why": "same name as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top artists by plays",
+  "language": "es",
+  "form": "",
+  "old": "Artistas principales por reproducciones",
+  "new": "Artistas con más reproducciones",
+  "why": "\"principales\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top artists by tracks",
+  "language": "es",
+  "form": "",
+  "old": "Artistas principales por canciones",
+  "new": "Artistas con más pistas",
+  "why": "track is pista"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audition Edition Rocker",
+  "language": "es",
+  "form": "",
+  "old": "Selector de audición de ediciones",
+  "new": "Selector de edición para escuchar",
+  "why": "\"audición\" is a hearing test"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clipped runs (≥3 samples at 0 dBFS): A %@ · B %@",
+  "language": "es",
+  "form": "",
+  "old": "Tramos recortados (≥3 muestras a 0 dBFS): A %@ · B %@",
+  "new": "Tramos saturados (≥3 muestras a 0 dBFS): A %@ · B %@",
+  "why": "clipping is saturación"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Master Diff — Edition Compare",
+  "language": "es",
+  "form": "",
+  "old": "Comparación de másteres: ediciones",
+  "new": "Diferencia entre másteres: comparar ediciones",
+  "why": "name of the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Face: %@",
+  "language": "es",
+  "form": "",
+  "old": "Esfera: %@",
+  "new": "Estilo: %@",
+  "why": "\"esfera\" is for clocks"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Ruler Face",
+  "language": "es",
+  "form": "",
+  "old": "Esfera de regla",
+  "new": "Estilo de la regla",
+  "why": "\"esfera\" is for clocks"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ · %@ · every track ≥90%% in order, zero skips",
+  "language": "es",
+  "form": "",
+  "old": "%@ · %@ · cada pista ≥90%% en orden, sin saltos",
+  "new": "%@ · %@ · cada pista ≥90 %% en orden, sin omisiones",
+  "why": "skip is omisión"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Heard in Full index year",
+  "language": "es",
+  "form": "",
+  "old": "Año del índice de álbumes completos",
+  "new": "Año del índice de Escuchados enteros",
+  "why": "one name for the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Export Heard in Full Index",
+  "language": "es",
+  "form": "",
+  "old": "Exportar índice de escuchas completas",
+  "new": "Exportar índice de Escuchados enteros",
+  "why": "one name for the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Heard in Full Index Exported",
+  "language": "es",
+  "form": "",
+  "old": "Índice de escuchas completas exportado",
+  "new": "Índice de Escuchados enteros exportado",
+  "why": "one name for the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "MASTERING ATLAS · DYNAMIC RANGE BY RELEASE YEAR",
+  "language": "es",
+  "form": "",
+  "old": "ATLAS DE MASTERIZACIÓN · RANGO DINÁMICO POR AÑO",
+  "new": "ATLAS DE MASTERIZACIÓN · RANGO DINÁMICO POR AÑO DE LANZAMIENTO",
+  "why": "which year"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld of %lld albums measured (%lld%%) · line: typical album, band: middle half",
+  "language": "es",
+  "form": "",
+  "old": "Álbumes medidos: %lld de %lld (%lld%%) · línea: álbum típico; banda: mitad central",
+  "new": "Álbumes medidos: %lld de %lld (%lld %%) · línea: álbum típico; banda: mitad central",
+  "why": "space before percent"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -33202,6 +34912,501 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid value for URL parameter '%@': %@",
+  "language": "es",
+  "form": "",
+  "old": "Valor no válido para el parámetro de URL “%@”: %@",
+  "new": "Valor no válido para el parámetro de URL «%@»: %@",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Refused to write play statistics for '%@'",
+  "language": "es",
+  "form": "",
+  "old": "No se han escrito las estadísticas de reproducción de '%@'",
+  "new": "No se han escrito las estadísticas de reproducción de «%@»",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Refused to write play statistics for '%@'",
+  "language": "es",
+  "form": "",
+  "old": "No se han escrito las estadísticas de reproducción de '%@'",
+  "new": "No se han escrito las estadísticas de reproducción de «%@»",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Refused to write tags for '%@' (%@)",
+  "language": "es",
+  "form": "",
+  "old": "No se han escrito las etiquetas de '%@' (%@)",
+  "new": "No se han escrito las etiquetas de «%@» (%@)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Refused to write tags for '%@' (%@)",
+  "language": "es",
+  "form": "",
+  "old": "No se han escrito las etiquetas de '%@' (%@)",
+  "new": "No se han escrito las etiquetas de «%@» (%@)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Backup file '%@' format (%@) does not match '%@' (%@); left audio untouched.",
+  "language": "es",
+  "form": "",
+  "old": "El formato del archivo de copia '%@' (%@) no coincide con '%@' (%@); el audio no se ha modificado.",
+  "new": "El formato del archivo de copia «%@» (%@) no coincide con «%@» (%@); el audio no se ha modificado.",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Backup file '%@' format (%@) does not match '%@' (%@); left audio untouched.",
+  "language": "es",
+  "form": "",
+  "old": "El formato del archivo de copia '%@' (%@) no coincide con '%@' (%@); el audio no se ha modificado.",
+  "new": "El formato del archivo de copia «%@» (%@) no coincide con «%@» (%@); el audio no se ha modificado.",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Unify album tag to '%@'.",
+  "language": "es",
+  "form": "",
+  "old": "Unificar la etiqueta de álbum como '%@'.",
+  "new": "Unificar la etiqueta de álbum como «%@».",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Unify album tag to '%@'.",
+  "language": "es",
+  "form": "",
+  "old": "Unificar la etiqueta de álbum como '%@'.",
+  "new": "Unificar la etiqueta de álbum como «%@».",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Standardize Album Name to '%@'",
+  "language": "es",
+  "form": "",
+  "old": "Unificar nombre del álbum como '%@'",
+  "new": "Unificar nombre del álbum como «%@»",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Standardize Album Name to '%@'",
+  "language": "es",
+  "form": "",
+  "old": "Unificar nombre del álbum como '%@'",
+  "new": "Unificar nombre del álbum como «%@»",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "ZIP archive '%@' is too small",
+  "language": "es",
+  "form": "",
+  "old": "El archivo ZIP '%@' es demasiado pequeño",
+  "new": "El archivo ZIP «%@» es demasiado pequeño",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "ZIP archive '%@' is too small",
+  "language": "es",
+  "form": "",
+  "old": "El archivo ZIP '%@' es demasiado pequeño",
+  "new": "El archivo ZIP «%@» es demasiado pequeño",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Unsupported ZIP compression method %@ for '%@'",
+  "language": "es",
+  "form": "",
+  "old": "Método de compresión ZIP %1$@ no compatible para '%2$@'",
+  "new": "Método de compresión ZIP %1$@ no compatible para «%2$@»",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Unsupported ZIP compression method %@ for '%@'",
+  "language": "es",
+  "form": "",
+  "old": "Método de compresión ZIP %1$@ no compatible para '%2$@'",
+  "new": "Método de compresión ZIP %1$@ no compatible para «%2$@»",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not unpack “%@”: %@",
+  "language": "es",
+  "form": "",
+  "old": "No se pudo descomprimir «%1$@»: %2$@",
+  "new": "No se ha podido descomprimir «%1$@»: %2$@",
+  "why": "same tense as other messages"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid FLAC signature (expected 'fLaC', found '%@')",
+  "language": "es",
+  "form": "",
+  "old": "Firma FLAC no válida (se esperaba “fLaC”, se ha encontrado “%@”)",
+  "new": "Firma FLAC no válida (se esperaba «fLaC», se ha encontrado «%@»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Invalid FLAC signature (expected 'fLaC', found '%@')",
+  "language": "es",
+  "form": "",
+  "old": "Firma FLAC no válida (se esperaba “fLaC”, se ha encontrado “%@”)",
+  "new": "Firma FLAC no válida (se esperaba «fLaC», se ha encontrado «%@»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid WAV signature (expected 'RIFF')",
+  "language": "es",
+  "form": "",
+  "old": "Firma WAV no válida (se esperaba “RIFF”)",
+  "new": "Firma WAV no válida (se esperaba «RIFF»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Invalid WAV signature (expected 'RIFF')",
+  "language": "es",
+  "form": "",
+  "old": "Firma WAV no válida (se esperaba “RIFF”)",
+  "new": "Firma WAV no válida (se esperaba «RIFF»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid AIFF signature (expected 'FORM')",
+  "language": "es",
+  "form": "",
+  "old": "Firma AIFF no válida (se esperaba “FORM”)",
+  "new": "Firma AIFF no válida (se esperaba «FORM»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Invalid AIFF signature (expected 'FORM')",
+  "language": "es",
+  "form": "",
+  "old": "Firma AIFF no válida (se esperaba “FORM”)",
+  "new": "Firma AIFF no válida (se esperaba «FORM»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid Ogg container signature (expected 'OggS')",
+  "language": "es",
+  "form": "",
+  "old": "Firma de contenedor Ogg no válida (se esperaba “OggS”)",
+  "new": "Firma de contenedor Ogg no válida (se esperaba «OggS»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Invalid Ogg container signature (expected 'OggS')",
+  "language": "es",
+  "form": "",
+  "old": "Firma de contenedor Ogg no válida (se esperaba “OggS”)",
+  "new": "Firma de contenedor Ogg no válida (se esperaba «OggS»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid WavPack signature (expected 'wvpk')",
+  "language": "es",
+  "form": "",
+  "old": "Firma WavPack no válida (se esperaba “wvpk”)",
+  "new": "Firma WavPack no válida (se esperaba «wvpk»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Invalid WavPack signature (expected 'wvpk')",
+  "language": "es",
+  "form": "",
+  "old": "Firma WavPack no válida (se esperaba “wvpk”)",
+  "new": "Firma WavPack no válida (se esperaba «wvpk»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid Monkey's Audio signature (expected 'MAC ')",
+  "language": "es",
+  "form": "",
+  "old": "Firma de Monkey's Audio no válida (se esperaba “MAC ”)",
+  "new": "Firma de Monkey's Audio no válida (se esperaba «MAC »)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Invalid Monkey's Audio signature (expected 'MAC ')",
+  "language": "es",
+  "form": "",
+  "old": "Firma de Monkey's Audio no válida (se esperaba “MAC ”)",
+  "new": "Firma de Monkey's Audio no válida (se esperaba «MAC »)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid DSF signature (expected 'DSD ')",
+  "language": "es",
+  "form": "",
+  "old": "Firma DSF no válida (se esperaba “DSD ”)",
+  "new": "Firma DSF no válida (se esperaba «DSD »)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Invalid DSF signature (expected 'DSD ')",
+  "language": "es",
+  "form": "",
+  "old": "Firma DSF no válida (se esperaba “DSD ”)",
+  "new": "Firma DSF no válida (se esperaba «DSD »)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid DSDIFF signature (expected 'FRM8')",
+  "language": "es",
+  "form": "",
+  "old": "Firma DSDIFF no válida (se esperaba “FRM8”)",
+  "new": "Firma DSDIFF no válida (se esperaba «FRM8»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Invalid DSDIFF signature (expected 'FRM8')",
+  "language": "es",
+  "form": "",
+  "old": "Firma DSDIFF no válida (se esperaba “FRM8”)",
+  "new": "Firma DSDIFF no válida (se esperaba «FRM8»)",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "CUE sheet '%@' contains no tracks with valid timestamps within the backing audio duration",
+  "language": "es",
+  "form": "",
+  "old": "La hoja CUE “%@” no contiene pistas con marcas de tiempo válidas dentro de la duración del audio",
+  "new": "La hoja CUE «%@» no contiene pistas con marcas de tiempo válidas dentro de la duración del audio",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "CUE sheet '%@' contains no tracks with valid timestamps within the backing audio duration",
+  "language": "es",
+  "form": "",
+  "old": "La hoja CUE “%@” no contiene pistas con marcas de tiempo válidas dentro de la duración del audio",
+  "new": "La hoja CUE «%@» no contiene pistas con marcas de tiempo válidas dentro de la duración del audio",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Failed to restore '%@' to '%@': %@",
+  "language": "es",
+  "form": "",
+  "old": "No se ha podido restaurar “%@” en “%@”: %@",
+  "new": "No se ha podido restaurar «%@» en «%@»: %@",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Failed to restore '%@' to '%@': %@",
+  "language": "es",
+  "form": "",
+  "old": "No se ha podido restaurar “%@” en “%@”: %@",
+  "new": "No se ha podido restaurar «%@» en «%@»: %@",
+  "why": "Spanish quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Couldn't load image",
+  "language": "es",
+  "form": "",
+  "old": "No se pudo cargar la imagen",
+  "new": "No se ha podido cargar la imagen",
+  "why": "same tense as other messages"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Couldn’t load selected tracks",
+  "language": "es",
+  "form": "",
+  "old": "No se pudieron cargar las pistas seleccionadas",
+  "new": "No se han podido cargar las pistas seleccionadas",
+  "why": "same tense as other messages"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Couldn’t copy tracks",
+  "language": "es",
+  "form": "",
+  "old": "No se pudieron copiar las pistas",
+  "new": "No se han podido copiar las pistas",
+  "why": "same tense as other messages"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Bookmarked Radio Track",
+  "language": "es",
+  "form": "",
+  "old": "Canción de radio guardada",
+  "new": "Pista de radio guardada",
+  "why": "track is pista"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Track title",
+  "language": "es",
+  "form": "",
+  "old": "Título de la canción",
+  "new": "Título de la pista",
+  "why": "track is pista"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Untitled Playlist",
+  "language": "es",
+  "form": "",
+  "old": "Playlist sin título",
+  "new": "Lista sin título",
+  "why": "still English on iPhone"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Dismiss message",
+  "language": "es",
+  "form": "",
+  "old": "Descartar mensaje",
+  "new": "Cerrar mensaje",
+  "why": "\"descartar\" is for changes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filter tracks (top 50)…",
+  "language": "es",
+  "form": "",
+  "old": "Filtrar pistas (50 principales)…",
+  "new": "Filtrar pistas (50 primeras)…",
+  "why": "\"principales\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filter artists (top 50)…",
+  "language": "es",
+  "form": "",
+  "old": "Filtrar artistas (50 principales)…",
+  "new": "Filtrar artistas (50 primeros)…",
+  "why": "\"principales\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filter albums (top 50)…",
+  "language": "es",
+  "form": "",
+  "old": "Filtrar álbumes (50 principales)…",
+  "new": "Filtrar álbumes (50 primeros)…",
+  "why": "\"principales\" is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top artists %@",
+  "language": "es",
+  "form": "",
+  "old": "Artistas principales %@",
+  "new": "Artistas más escuchados %@",
+  "why": "same name as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Offline",
+  "language": "es",
+  "form": "",
+  "old": "Sin conexión",
+  "new": "No disponible",
+  "why": "drive or folder missing, not internet"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Offline",
+  "language": "es",
+  "form": "",
+  "old": "Sin conexión",
+  "new": "No disponible",
+  "why": "drive or folder missing, not internet"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Exclude offline tracks",
+  "language": "es",
+  "form": "",
+  "old": "Excluir pistas sin conexión",
+  "new": "Excluir pistas no disponibles",
+  "why": "drive missing, not internet"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Is Offline",
+  "language": "es",
+  "form": "",
+  "old": "Está sin conexión",
+  "new": "No está disponible",
+  "why": "drive missing, not internet"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Drag to resize Studio",
+  "language": "es",
+  "form": "",
+  "old": "Arrastra para cambiar el tamaño de Studio",
+  "new": "Arrastra para cambiar el tamaño del estudio",
+  "why": "the page is translated"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Most Played Count",
+  "language": "es",
+  "form": "",
+  "old": "Cantidad en Más reproducidas",
+  "new": "Pistas de «Más reproducidas»",
+  "why": "same as on the Mac"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Recently Added Count",
+  "language": "es",
+  "form": "",
+  "old": "Cantidad en Recién añadido",
+  "new": "Pistas de «Recién añadido»",
+  "why": "same as on the Mac"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear A-B Loop",
+  "language": "es",
+  "form": "",
+  "old": "Borrar bucle A-B",
+  "new": "Quitar bucle A-B",
+  "why": "same verb as the other entry"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
   "form": "",
@@ -33217,6 +35422,42 @@
   "old": "Diseño editorial dividido",
   "new": "Composición dividida",
   "why": "same as on iPhone, shorter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.reel",
+  "language": "es",
+  "form": "",
+  "old": "Bobina abierta",
+  "new": "Magnetófono",
+  "why": "name of the machine, as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.reel",
+  "language": "es",
+  "form": "",
+  "old": "Bobina abierta · Vista previa",
+  "new": "Magnetófono · Vista previa",
+  "why": "name of the machine, as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open",
+  "language": "es",
+  "form": "",
+  "old": "Abrir",
+  "new": "Abierto",
+  "why": "state here, pair of \"Cerrado\""
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Blind-Test These Editions",
+  "language": "es",
+  "form": "",
+  "old": "Prueba ciega de estas ediciones",
+  "new": "Prueba a ciegas de estas ediciones",
+  "why": "same on both apps"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -33360,24 +35601,6 @@
   "form": "",
   "old": "Balance D %lld %%",
   "new": "Balance D %lld %%",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Acoustic fingerprint match (~%lld%% perceptual similarity across %lld files)",
-  "language": "es",
-  "form": "",
-  "old": "Coincidencia de huella acústica (~%lld %% de similitud perceptiva en %lld archivos)",
-  "new": "Coincidencia de huella acústica (~%lld %% de similitud perceptiva en %lld archivos)",
-  "why": "typography only"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Acoustic fingerprint match (~%lld%% perceptual similarity across %lld files)",
-  "language": "es",
-  "form": "",
-  "old": "Coincidencia de huella acústica (~%lld %% de similitud perceptiva en %lld archivos)",
-  "new": "Coincidencia de huella acústica (~%lld %% de similitud perceptiva en %lld archivos)",
   "why": "typography only"
  },
  {

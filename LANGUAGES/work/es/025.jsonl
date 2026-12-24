@@ -1,0 +1,22 @@
+{"id": "db4e6951", "form": "", "new": "Sincronización con la app para Android", "why": "\"complementaria\" is literal"}
+{"id": "9204a579", "form": "", "new": "Sincronización con la app para Android: próximamente. Mientras tanto, arriba puedes sincronizar cualquier tarjeta SD o carpeta de Android.", "why": "word order"}
+{"id": "0cc62242", "form": "", "new": "· Última sincronización: %@", "why": "a time follows"}
+{"id": "a31691c2", "form": "", "new": "Última sincronización: %@", "why": "a time follows"}
+{"id": "25b3d67e", "form": "", "new": "Aún no has creado listas. Crea una o activa «Sincronizar toda la biblioteca».", "why": "name of a switch in quotes"}
+{"id": "10409c0d", "form": "", "new": "Selecciona al menos una lista o activa «Sincronizar toda la biblioteca».", "why": "name of a switch in quotes"}
+{"id": "eb2b60c8", "form": "", "new": "Calculando los cambios por sincronizar…", "why": "\"incremental\" is jargon"}
+{"id": "e8f3d46f", "form": "", "new": "Sincronizar solo los cambios con esta unidad o carpeta", "why": "\"incremental\" is jargon"}
+{"id": "c6fcc79c", "form": "", "new": "Regla de conversión", "why": "\"transcodificación\" is jargon"}
+{"id": "61d92c03", "form": "", "new": "Aún no has sincronizado ningún reproductor ni carpeta.", "why": "literal"}
+{"id": "fc79bc4d", "form": "", "new": "Vuelve a intentar la sincronización dentro de un momento.", "why": "preposition"}
+{"id": "3830eeab", "form": "", "new": "Sincroniza directamente con SonoKeep en tu iPhone o iPad por Wi-Fi local, o elige una unidad portátil o una carpeta. La sincronización con la app para Android llegará pronto.", "why": "a folder is not portable"}
+{"id": "c830c424", "form": "", "new": "UNIDAD PORTÁTIL O CARPETA", "why": "a folder is not portable"}
+{"id": "76a7631a", "form": "", "new": "Se elimina la clave de enlace del llavero del Mac. La música ya sincronizada en tu dispositivo no se borra.", "why": "impersonal"}
+{"id": "80d70c5c", "form": "", "new": "Enlazar dispositivo", "why": "\"enlace\" reads as link"}
+{"id": "6287d9cd", "form": "", "new": "Sincronización Wi-Fi no disponible", "why": "\"Wi-Fi sin conexión\" is odd"}
+{"id": "2db71c44", "form": "", "new": "Cifrado directo por Wi-Fi local o de dispositivo a dispositivo. No necesitas una cuenta en la nube.", "why": "literal"}
+{"id": "e76f62cb", "form": "", "new": "Convertir los archivos sin pérdida a AAC 256 para este dispositivo", "why": "noun was missing"}
+{"id": "ccd63259", "form": "", "new": "«Solo biblioteca» está activo: los cambios de etiquetas desde tu iPhone o iPad solo se guardan en SonoKeep y nunca modifican los archivos de audio del disco.", "why": "name in quotes, clearer"}
+{"id": "c336967f", "form": "", "new": "La escritura segura de etiquetas está activa: los cambios desde tu iPhone o iPad se escriben en los archivos y se guarda una copia para deshacer.", "why": "\"de forma atómica\" is jargon"}
+{"id": "704d53c1", "form": "", "new": "Pistas de «Más reproducidas»", "why": "\"cantidad en\" is literal"}
+{"id": "5c13b326", "form": "", "new": "Las %lld pistas más escuchadas", "why": "top by plays"}

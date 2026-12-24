@@ -71,7 +71,8 @@ How sure: **Apple** = seen in Spanish text of Apple's support pages on 24 Decemb
 | full screen | pantalla completa | known | – |
 | Home (page, tab) | Inicio | known | – |
 | Inbox (page) | Entrada (sentence: "la entrada"; "carpeta de entrada") | own; 18 to 6, short | Bandeja de entrada |
-| promote (from the inbox) | trasladar a la biblioteca | own | promover, promocionar |
+| file (into library, from the inbox) | pasar a la biblioteca; undo filing: deshacer traslado | own | archivar |
+| promote (selection, all; main library) | incorporar | own | promover, promocionar |
 | Workbench (sidebar section) | Mesa de trabajo | own | Banco de trabajo |
 | Tag Workbench | Banco de etiquetas | own; 11 to 3 | Taller de etiquetas |
 | source | fuente | own | origen (only "original place") |

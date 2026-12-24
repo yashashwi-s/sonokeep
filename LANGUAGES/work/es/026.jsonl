@@ -1,0 +1,45 @@
+{"id": "e84da696", "form": "", "new": "Pistas de «Recién añadido»", "why": "\"cantidad en\" is literal"}
+{"id": "5945d02b", "form": "", "new": "Planificador de espacio de la Bóveda de viaje", "why": "one name for the feature"}
+{"id": "4ab28cb5", "form": "", "new": "Activar el planificador de la Bóveda de viaje", "why": "one name for the feature"}
+{"id": "c6e4f18f", "form": "", "new": "Activar el planificador de espacio de la Bóveda de viaje", "why": "\"presupuesto\" is about money"}
+{"id": "cb66293a", "form": "", "new": "Espacio para la Bóveda de viaje, en gigabytes", "why": "\"presupuesto\" is about money"}
+{"id": "7fe021d4", "form": "", "new": "Restablecer", "why": "\"valor\" says nothing"}
+{"id": "cdeea548", "form": "", "new": "CAMPOS", "why": "tokens are jargon"}
+{"id": "c03164f5", "form": "", "new": "Insertar el campo %@ (%@)", "why": "tokens are jargon"}
+{"id": "446c2ce1", "form": "", "new": "Insertar el campo %@", "why": "tokens are jargon"}
+{"id": "7110f181", "form": "", "new": "De vuelta en Entrada: %@.", "why": "natural Spanish"}
+{"id": "05d2407f", "form": "", "new": "Deshacer traslado", "why": "\"archivado\" is unclear"}
+{"id": "cefbb045", "form": "", "new": "No se ha podido deshacer el último traslado.", "why": "\"archivado\" is unclear"}
+{"id": "9fb097e0", "form": "", "new": "Deshacer traslado", "why": "\"archivado\" is unclear"}
+{"id": "9780d7e6", "form": "", "new": "Las descargas nuevas llegan aquí para que las revises antes de pasarlas a tu biblioteca.", "why": "\"unirse\" is literal"}
+{"id": "8f602d5b", "form": "", "new": "Entrada está vacía.", "why": "name of the page"}
+{"id": "5acad08e", "form": "", "new": "Volver a analizar", "why": "scan is analizar"}
+{"id": "728d0ab1", "form": "", "new": "Pasar %@ a la biblioteca", "why": "\"archivar\" is unclear"}
+{"id": "f40a639d", "form": "", "new": "Activa la escritura segura de etiquetas en Ajustes ▸ General para pasar álbumes a la biblioteca", "why": "\"archivar\" is unclear"}
+{"id": "2960e383", "form": "", "new": "Escuchar álbum", "why": "it plays the album"}
+{"id": "4a185dcd", "form": "", "new": "Ver etiquetas", "why": "simpler word"}
+{"id": "18a40768", "form": "", "new": "Ver espectrograma", "why": "simpler word"}
+{"id": "345bac1a", "form": "", "new": "Ver el espectrograma de %@", "why": "simpler word"}
+{"id": "c0a63cd1", "form": "", "new": "Quitar de Entrada", "why": "remove from a list"}
+{"id": "0a094a72", "form": "", "new": "Selecciona un álbum para pasarlo", "why": "\"archivar\" is unclear"}
+{"id": "62fbd973", "form": "", "new": "Pasar 1 álbum a la biblioteca", "why": "\"archivar\" is unclear"}
+{"id": "9995d9c6", "form": "", "new": "Pasar %lld álbumes a la biblioteca", "why": "\"archivar\" is unclear"}
+{"id": "afde392b", "form": "", "new": "Pasar los álbumes seleccionados a tu biblioteca", "why": "\"archivar\" is unclear"}
+{"id": "c601b6dc", "form": "", "new": "Pasar álbumes a la biblioteca", "why": "\"archivar\" is unclear"}
+{"id": "556cde27", "form": "", "new": "En la biblioteca: %1$@ → %2$@", "why": "\"archivar\" is unclear"}
+{"id": "548cc2bc", "form": "plural.one", "new": "%lld álbum pasado a la biblioteca", "why": "\"archivar\" is unclear"}
+{"id": "548cc2bc", "form": "plural.other", "new": "%lld álbumes pasados a la biblioteca", "why": "\"archivar\" is unclear"}
+{"id": "b440e5a7", "form": "", "new": "No se han podido pasar los álbumes a tu biblioteca.", "why": "\"archivar\" is unclear"}
+{"id": "eb2db58b", "form": "", "new": "Modo «Solo biblioteca» activo", "why": "name in quotes"}
+{"id": "aa323afc", "form": "", "new": "Desactiva «Solo biblioteca» en Ajustes para mover archivos a tu biblioteca.", "why": "name in quotes"}
+{"id": "c5242d79", "form": "", "new": "El modo «Solo biblioteca» está activo. Desactívalo en Ajustes para mover archivos a tu biblioteca.", "why": "name in quotes"}
+{"id": "eafba382", "form": "", "new": "Cerrar notificación", "why": "\"descartar\" is for changes"}
+{"id": "15aa70c0", "form": "", "new": "Carpetas vigiladas de Entrada", "why": "name of the page"}
+{"id": "61346c30", "form": "", "new": "Elige carpetas de descargas o de extracciones. Su música llega primero a Entrada y después la pasas a tu biblioteca.", "why": "long and literal"}
+{"id": "22580aaa", "form": "", "new": "Quitar", "why": "takes out of lists, deletes no file"}
+{"id": "72e3f962", "form": "", "new": "No se han podido analizar las carpetas vigiladas de Entrada.", "why": "scan is analizar"}
+{"id": "a103772e", "form": "", "new": "Extracción", "why": "still English"}
+{"id": "303e1b3f", "form": "", "new": "Las carátulas visibles pueden incluir nombres de artistas aunque los rótulos estén ocultos.", "why": "caption is not title"}
+{"id": "be7ca134", "form": "", "new": "Empieza con tus álbumes más escuchados de %@. Añade más desde tu biblioteca.", "why": "\"principales\" is literal"}
+{"id": "d7ceddae", "form": "", "new": "Sección de Estadísticas", "why": "name of the page"}
+{"id": "ac3529dd", "form": "", "new": "Estadísticas de la colección", "why": "name of the page"}

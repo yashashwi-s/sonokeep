@@ -1,0 +1,20 @@
+{"id": "c0336c5f", "form": "", "new": "Elementos de %@", "why": "\"ítems\" is stiff"}
+{"id": "6fe069ba", "form": "", "new": "%@ muestra tus elementos automáticamente. Puedes ocultar o mover toda la sección en la columna izquierda sin borrar ningún dato.", "why": "\"ítems\" is stiff"}
+{"id": "f07a9b15", "form": "", "new": "Debe quedar visible Todas las pistas o Álbumes, al menos uno.", "why": "grammar"}
+{"id": "fab0bf84", "form": "", "new": "Siempre queda visible Todas las pistas o Álbumes, al menos uno.", "why": "grammar"}
+{"id": "749f5217", "form": "", "new": "¿Quitar «%@» y sus pistas de la biblioteca?", "why": "files are not deleted"}
+{"id": "03e7c4cf", "form": "", "new": "Ocultar la sección «%@»", "why": "Spanish quotes"}
+{"id": "36e6006e", "form": "", "new": "Reproductores", "why": "\"portátil\" reads as laptop"}
+{"id": "6bcc9161", "form": "", "new": "Rockbox / Reproductor", "why": "\"portátil\" reads as laptop"}
+{"id": "44e71ba7", "form": "", "new": "Reproductor", "why": "\"portátil\" reads as laptop"}
+{"id": "777fd62d", "form": "", "new": "Disponible", "why": "a folder is not \"en línea\""}
+{"id": "d70956d0", "form": "", "new": "Quitar fuente (conservar pistas)", "why": "same verb as its pair"}
+{"id": "1549e58d", "form": "", "new": "Suelta pistas aquí para añadirlas a la lista", "why": "drop is soltar"}
+{"id": "9a47d062", "form": "", "new": "Recorre, ordena y filtra todas las pistas en una tabla.", "why": "\"revisa\" sounds like checking"}
+{"id": "09860a95", "form": "", "new": "Barra lateral no disponible en la vista En reproducción", "why": "\"en En\" is broken"}
+{"id": "206ff33c", "form": "", "new": "Sin RG", "why": "\"RG no\" is broken"}
+{"id": "7fce9b0e", "form": "", "new": "ReplayGain: %@ (cambiar)", "why": "more than two values"}
+{"id": "5a444491", "form": "", "new": "Todos los artistas de álbumes", "why": "plural of the field"}
+{"id": "bdfbda64", "form": "", "new": "Con error", "why": "works for one and many"}
+{"id": "16700ec3", "form": "", "new": "El envío directo de álbumes a Android y la sincronización con su app llegarán pronto. Mientras tanto, puedes sincronizar cualquier tarjeta SD o carpeta de Android con Sincronización de reproductores y carpetas.", "why": "\"sincronización complementaria\" is literal"}
+{"id": "af4e6652", "form": "", "new": "Esta sincronización eliminará de «%2$@» lo que ya no está seleccionado: %1$@. Los archivos no sincronizados por SonoKeep no se tocarán.", "why": "Spanish quotes"}

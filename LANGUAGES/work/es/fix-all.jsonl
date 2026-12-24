@@ -1,0 +1,37 @@
+{"id": "8b27508c", "form": "", "new": "Valor no válido para el parámetro de URL «%@»: %@", "why": "Spanish quotes"}
+{"id": "f4d6982d", "form": "", "new": "No se han escrito las estadísticas de reproducción de «%@»", "why": "Spanish quotes"}
+{"id": "61f1d25c", "form": "", "new": "No se han escrito las etiquetas de «%@» (%@)", "why": "Spanish quotes"}
+{"id": "e36136c3", "form": "", "new": "El formato del archivo de copia «%@» (%@) no coincide con «%@» (%@); el audio no se ha modificado.", "why": "Spanish quotes"}
+{"id": "2053d1d0", "form": "", "new": "Unificar la etiqueta de álbum como «%@».", "why": "Spanish quotes"}
+{"id": "ac50fc87", "form": "", "new": "Unificar nombre del álbum como «%@»", "why": "Spanish quotes"}
+{"id": "9635de22", "form": "", "new": "El archivo ZIP «%@» es demasiado pequeño", "why": "Spanish quotes"}
+{"id": "36f62464", "form": "", "new": "Método de compresión ZIP %1$@ no compatible para «%2$@»", "why": "Spanish quotes"}
+{"id": "6039cc99", "form": "", "new": "No se ha podido descomprimir «%1$@»: %2$@", "why": "same tense as other messages"}
+{"id": "d29d2896", "form": "", "new": "Firma FLAC no válida (se esperaba «fLaC», se ha encontrado «%@»)", "why": "Spanish quotes"}
+{"id": "48ed5487", "form": "", "new": "Firma WAV no válida (se esperaba «RIFF»)", "why": "Spanish quotes"}
+{"id": "0bc78e89", "form": "", "new": "Firma AIFF no válida (se esperaba «FORM»)", "why": "Spanish quotes"}
+{"id": "925b83e1", "form": "", "new": "Firma de contenedor Ogg no válida (se esperaba «OggS»)", "why": "Spanish quotes"}
+{"id": "de941853", "form": "", "new": "Firma WavPack no válida (se esperaba «wvpk»)", "why": "Spanish quotes"}
+{"id": "697a7dd9", "form": "", "new": "Firma de Monkey's Audio no válida (se esperaba «MAC »)", "why": "Spanish quotes"}
+{"id": "2f8b5c9c", "form": "", "new": "Firma DSF no válida (se esperaba «DSD »)", "why": "Spanish quotes"}
+{"id": "c5962b02", "form": "", "new": "Firma DSDIFF no válida (se esperaba «FRM8»)", "why": "Spanish quotes"}
+{"id": "9c7e4547", "form": "", "new": "La hoja CUE «%@» no contiene pistas con marcas de tiempo válidas dentro de la duración del audio", "why": "Spanish quotes"}
+{"id": "d458d5e5", "form": "", "new": "No se ha podido restaurar «%@» en «%@»: %@", "why": "Spanish quotes"}
+{"id": "795a5e67", "form": "", "new": "No se ha podido cargar la imagen", "why": "same tense as other messages"}
+{"id": "2be1063d", "form": "", "new": "No se han podido cargar las pistas seleccionadas", "why": "same tense as other messages"}
+{"id": "a3a87877", "form": "", "new": "No se han podido copiar las pistas", "why": "same tense as other messages"}
+{"id": "f9e1836a", "form": "", "new": "Pista de radio guardada", "why": "track is pista"}
+{"id": "2a863f85", "form": "", "new": "Título de la pista", "why": "track is pista"}
+{"id": "7a7b3c4e", "form": "", "new": "Lista sin título", "why": "still English on iPhone"}
+{"id": "c669c648", "form": "", "new": "Cerrar mensaje", "why": "\"descartar\" is for changes"}
+{"id": "0eb3318d", "form": "", "new": "Filtrar pistas (50 primeras)…", "why": "\"principales\" is literal"}
+{"id": "1ba21912", "form": "", "new": "Filtrar artistas (50 primeros)…", "why": "\"principales\" is literal"}
+{"id": "e27b0b53", "form": "", "new": "Filtrar álbumes (50 primeros)…", "why": "\"principales\" is literal"}
+{"id": "ae52f483", "form": "", "new": "Artistas más escuchados %@", "why": "same name as elsewhere"}
+{"id": "487ed652", "form": "", "new": "No disponible", "why": "drive or folder missing, not internet"}
+{"id": "1cfc880a", "form": "", "new": "Excluir pistas no disponibles", "why": "drive missing, not internet"}
+{"id": "64d96527", "form": "", "new": "No está disponible", "why": "drive missing, not internet"}
+{"id": "a1f65fef", "form": "", "new": "Arrastra para cambiar el tamaño del estudio", "why": "the page is translated"}
+{"id": "bc344572", "form": "", "new": "Pistas de «Más reproducidas»", "why": "same as on the Mac"}
+{"id": "857b21c9", "form": "", "new": "Pistas de «Recién añadido»", "why": "same as on the Mac"}
+{"id": "9a7d6e97", "form": "", "new": "Quitar bucle A-B", "why": "same verb as the other entry"}

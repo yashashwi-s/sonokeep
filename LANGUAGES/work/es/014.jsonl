@@ -24,7 +24,6 @@
 {"id": "4fd06e26", "form": "plural.one", "new": "No se ha trasladado %lld archivo duplicado a la papelera en modo de solo lectura", "why": "one verb for the trash"}
 {"id": "4fd06e26", "form": "plural.other", "new": "No se han trasladado %lld archivos duplicados a la papelera en modo de solo lectura", "why": "one verb for the trash"}
 {"id": "6e6adb50", "form": "", "new": "Archivos idénticos (%lld copias exactas)", "why": "SHA-256 is jargon here"}
-{"id": "13129fa9", "form": "", "new": "Coincidencia de huella acústica (", "why": "%lld %% de parecido en %lld archivos)", "app": "\"similitud perceptiva\" is jargon"}
 {"id": "3bdfb3ed", "form": "", "new": "Mismo artista y título, con una diferencia de duración de hasta %lld s", "why": "jargon, hard to read"}
 {"id": "3be8e6b2", "form": "", "new": "Contenedor sin pérdida (%@, espectro sin resultado claro)", "why": "\"no concluyente\" is stiff"}
 {"id": "908be3f2", "form": "", "new": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta en %@)", "why": "upsampled, not resampled"}
@@ -37,3 +36,4 @@
 {"id": "03a9e286", "form": "", "new": "No se han encontrado los archivos en la ruta guardada, aunque la fuente de la biblioteca está disponible.", "why": "source is fuente; \"indexadas\" is jargon"}
 {"id": "2952104a", "form": "", "new": "%@ archivos movidos o ausentes", "why": "same as the category name"}
 {"id": "4a2b3c1a", "form": "", "new": "1 archivo movido o ausente", "why": "same as the category name"}
+{"id": "13129fa9", "form": "", "new": "Coincidencia de huella acústica (~%lld %% de parecido en %lld archivos)", "why": "\"similitud perceptiva\" is jargon"}

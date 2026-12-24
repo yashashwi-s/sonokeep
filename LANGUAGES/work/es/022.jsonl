@@ -1,0 +1,18 @@
+{"id": "8103052c", "form": "", "new": "Magnetófono", "why": "name of the machine, as elsewhere", "app": "Mac"}
+{"id": "8103052c", "form": "", "new": "Magnetófono · Vista previa", "why": "name of the machine, as elsewhere", "app": "iPhone"}
+{"id": "a60deb2e", "form": "", "new": "Rueda armónica", "why": "same name as the other entry"}
+{"id": "2b4b0623", "form": "", "new": "Bypass", "why": "\"omitir\" means skip"}
+{"id": "e874a4e3", "form": "", "new": "Etiqueta", "why": "key from the tag"}
+{"id": "a4058c92", "form": "", "new": "Intervalo de años, ambos incluidos", "why": "\"inclusivo\" is literal"}
+{"id": "c89b45ad", "form": "", "new": "Intervalo de números, ambos incluidos", "why": "\"inclusivo\" is literal"}
+{"id": "4946f23a", "form": "", "new": "Expresión regular sin distinguir mayúsculas", "why": "same name as elsewhere"}
+{"id": "8b7a937c", "form": "", "new": "Analizando la biblioteca", "why": "scan is analizar"}
+{"id": "4952cbbd", "form": "", "new": "Abierto", "why": "state here, pair of \"Cerrado\"", "app": "Mac"}
+{"id": "293848bb", "form": "", "new": "El explorador de columnas está disponible en las vistas con lista de pistas", "why": "says which lists"}
+{"id": "980e5ecb", "form": "", "new": "Pendiente: %@", "why": "works for one and many"}
+{"id": "495192a4", "form": "", "new": "Comprueba las etiquetas, las carátulas y la sonoridad antes de incorporar las pistas a tu biblioteca principal.", "why": "\"incorporarlos\" has no noun"}
+{"id": "a8637b93", "form": "", "new": "No hay disponible ninguna carpeta de la biblioteca principal.", "why": "a folder is not \"conectada\""}
+{"id": "989b58eb", "form": "", "new": "Mover todas las pistas de Entrada a %@", "why": "name of the page"}
+{"id": "59460adf", "form": "", "new": "Entrada está vacía", "why": "name of the page"}
+{"id": "a14f2ee7", "form": "", "new": "Los archivos que añades a tu carpeta de Entrada aparecen aquí para que los etiquetes antes de incorporarlos.", "why": "shorter, name of the page"}
+{"id": "ffe2e403", "form": "", "new": "No suena nada.", "why": "same words as elsewhere"}

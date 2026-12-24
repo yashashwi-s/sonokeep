@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:30:29Z",
- "now": "Spanish is being read. German, French and Japanese are read once and wait for their second reader.",
+ "updated": "2026-12-24T14:33:18Z",
+ "now": "Korean is being read. German, French, Spanish and Japanese are read once and wait for their second reader.",
  "limits": {
-  "at": "2026-12-24T14:30:28Z",
-  "window": 74,
+  "at": "2026-12-24T14:33:18Z",
+  "window": 76,
   "reset": "2026-12-24T18:50:00Z",
   "week": 23
  },
@@ -25,8 +25,8 @@
    "title": "Spanish reads as if written in Spanish",
    "type": "polish",
    "status": "doing",
-   "note": "90 % of the about 9,870 texts are read, 1932 corrected.",
-   "updated": "2026-12-24T14:30:29Z",
+   "note": "100 % of the about 9,870 texts are read, 2154 corrected.",
+   "updated": "2026-12-24T14:33:18Z",
    "commits": [],
    "media": [],
    "comments": []
