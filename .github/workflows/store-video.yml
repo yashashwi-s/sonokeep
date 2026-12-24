@@ -38,7 +38,7 @@ jobs:
       - id: key
         run: echo "key=walk-app-$(git ls-files -s Sources Package.swift iOS/Sources iOS/Widgets iOS/ShareExtension iOS/project.yml | shasum | cut -c1-24)" >> "$GITHUB_OUTPUT"
       - id: cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with: { path: walk-app, key: "${{ steps.key.outputs.key }}" }
       - name: Tools and the sample collection
         run: |
@@ -47,6 +47,9 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         name: Build the app
         run: iOS/StoreVideo/app.sh walk-app
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: walk-app, key: "${{ steps.key.outputs.key }}" }
       - if: always() && !cancelled()
         name: Build the Mac to pair with
         run: |
