@@ -241,37 +241,39 @@ class Shot:
 
 
 class Stack:
-    """Parts of recordings of the Mac app, one above the other, the same height each. "crop": left, top, width in points of the window."""
+    """Parts of recordings of the Mac app, one above the other, the same height each or as "high" says (pixels).
+    "crop": left, top, width in points of the window."""
     GAP = 10
 
     def __init__(self, s):
         self.s = s
-        self.high = (H - TOP - self.GAP * (len(s["stack"]) - 1)) // len(s["stack"])
+        even = (H - TOP - self.GAP * (len(s["stack"]) - 1)) // len(s["stack"])
+        self.high = [p.get("high", even) for p in s["stack"]]
 
-    def pipe(self, p, seconds):
+    def pipe(self, p, seconds, high):
         base = f"{rec}/{p['page']}/{p['clip']}"
         facts = json.load(open(base + ".json"))
         file = next(base + e for e in (".mkv", ".mov") if os.path.exists(base + e))
         mark, _, more = p["from"].partition("+")
         begin = next(n["t"] for n in facts["notes"] if n["kind"] == "mark" and n["text"] == mark) + float(more or 0)
-        if begin + seconds > facts["seconds"] + 0.05:
+        if begin + p.get("rest", seconds) > facts["seconds"] + 0.05:
             sys.exit(f"{p['clip']} is too short")
         wide = int(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width", "-of", "csv=p=0", file],
                                   capture_output=True, text=True).stdout.strip().strip(","))
         k = wide / self.s.get("points", 1060)
         x, y, w = [v * k for v in p["crop"]]
         # The recorder writes a picture only when something changes, so the last one stays until the next.
-        way = (f"tpad=stop_mode=clone:stop_duration=60,fps={FPS},trim=start={begin},setpts=PTS-STARTPTS,"
-               f"crop={round(w)}:{round(w * self.high / W)}:{round(x)}:{round(y)},scale={W}:{self.high}:flags=lanczos")
+        rest = f"trim=end={begin + p['rest']},tpad=stop_mode=clone:stop_duration=60," if "rest" in p else ""   # after so many seconds the window only rests
+        way = (f"tpad=stop_mode=clone:stop_duration=60,fps={FPS},{rest}trim=start={begin},setpts=PTS-STARTPTS,"
+               f"crop={round(w)}:{round(w * high / W)}:{round(x)}:{round(y)},scale={W}:{high}:flags=lanczos")
         return subprocess.Popen(["ffmpeg", "-v", "error", "-i", file, "-an", "-vf", way, "-frames:v", str(round(seconds * FPS)), "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
                                 stdout=subprocess.PIPE, bufsize=2 ** 24)
 
     def pictures(self, seconds):
-        pipes = [self.pipe(p, seconds) for p in self.s["stack"]]
-        n = W * self.high * 3
+        pipes = [self.pipe(p, seconds, h) for p, h in zip(self.s["stack"], self.high)]
         for _ in range(round(seconds * FPS)):
-            got = [p.stdout.read(n) for p in pipes]
-            if min(map(len, got)) < n:
+            got = [p.stdout.read(W * h * 3) for p, h in zip(pipes, self.high)]
+            if any(len(g) < W * h * 3 for g, h in zip(got, self.high)):
                 break
             yield got, 0
         for p in pipes:
@@ -279,8 +281,10 @@ class Stack:
 
     def draw(self, picture, t, moment):
         img = Image.new("RGB", (W, H - TOP), COLOURS[self.s.get("colour", plan["colour"])][0])
-        for i, data in enumerate(picture):
-            img.paste(Image.frombytes("RGB", (W, self.high), data), (0, i * (self.high + self.GAP)))
+        y = 0
+        for data, high in zip(picture, self.high):
+            img.paste(Image.frombytes("RGB", (W, high), data), (0, y))
+            y += high + self.GAP
         return img
 
 

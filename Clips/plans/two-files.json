@@ -1,18 +1,73 @@
-{"colour": "cream",
- "open": ["The places in 'crop' ([left, top, width] in points of the recorded window) are guesses: read them from 'tree first' and 'tree rows'. Top edge: the line with the name of the song, left edge: just before the numbers.",
-  "The recorder says in log.txt how many pixels a point has. With only one the letters are too soft for this clip.",
-  "Say with the clip that the second file was made for it from a 128 kbit/s MP3 of the same song, and that the song is our own, calculated piece. The app itself says 'suspected': some old recordings end early too."],
+{
+ "colour": "cream",
  "shots": [
-  {"len": 6.4, "stack": [
-    {"page": "mac-two-files", "clip": "first", "from": "first", "crop": [84, 52, 600]},
-    {"page": "mac-two-files", "clip": "second", "from": "second", "crop": [84, 52, 600]}]},
-  {"len": 8.4, "stack": [
-    {"page": "mac-two-files", "clip": "first", "from": "first+6.4", "crop": [84, 52, 600]},
-    {"page": "mac-two-files", "clip": "second", "from": "edge", "crop": [84, 52, 600]}]}],
+  {
+   "len": 10.9,
+   "stack": [
+    {
+     "page": "mac-two-files",
+     "clip": "two-files",
+     "from": "first verdict+0.6",
+     "crop": [
+      535,
+      64,
+      475
+     ],
+     "high": 366,
+     "rest": 6
+    },
+    {
+     "page": "mac-two-files",
+     "clip": "two-files",
+     "from": "second+0.85",
+     "crop": [
+      535,
+      64,
+      475
+     ],
+     "high": 1044,
+     "rest": 8
+    }
+   ]
+  }
+ ],
  "say": [
-  {"from": 0, "to": 4.6, "lines": ["One song, two FLAC files,", "both call themselves lossless"]},
-  {"from": 4.9, "to": 9.6, "lines": ["The lower one goes silent", "above 17 kilohertz"]},
-  {"from": 9.9, "to": 14.8, "lines": ["It was an MP3 before.", "What it lost stays lost"]}],
+  {
+   "from": 0,
+   "to": 3.6,
+   "lines": [
+    "Two lossless files",
+    "of the same song."
+   ]
+  },
+  {
+   "from": 3.9,
+   "to": 7.2,
+   "lines": [
+    "The lower one",
+    "was an MP3."
+   ]
+  },
+  {
+   "from": 7.5,
+   "to": 99,
+   "lines": [
+    "What an MP3 lost",
+    "stays lost."
+   ]
+  }
+ ],
  "loop": 0.4,
- "music": {"file": "two-files.wav"},
- "stills": [0, 3, 6, 8, 11, 14]}
+ "music": {
+  "file": "two-files.wav"
+ },
+ "stills": [
+  0,
+  1,
+  1.8,
+  2.2,
+  2.6,
+  4,
+  8
+ ]
+}
