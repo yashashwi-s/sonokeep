@@ -440,18 +440,19 @@ public struct MobileAdaptiveShellView<
             }
             .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileNavigateSidebarDestination)) { note in
                 guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
-                if let destination = note.object as? IPadSidebarDestination {
+                if !workspace.hasOpenSheet, let destination = note.object as? IPadSidebarDestination {
                     navigate(destination, tier: tier)
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileNavigateAlbumRoute)) { note in
                 guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
-                if let albumID = note.object as? String, !albumID.isEmpty {
+                if !workspace.hasOpenSheet, let albumID = note.object as? String, !albumID.isEmpty {
                     execute(.album(albumID), tier: tier)
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileOpenImportSheet)) { _ in
-                guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
+                guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID),
+                      !workspace.hasOpenSheet else { return }
                 if isPresentingNowPlaying {
                     pendingActionAfterNowPlayingDismiss = .importFromFiles
                     isPresentingNowPlaying = false
@@ -1178,7 +1179,10 @@ public struct MobileAdaptiveShellView<
                     workspace.paletteVisible = true
                 }
             },
-            onToggleInspector: { execute(.inspector, tier: tier) },
+            onToggleInspector: {
+                guard !workspace.hasOpenSheet else { return }
+                execute(.inspector, tier: tier)
+            },
             onOpenAudioLab: {
                 guard !workspace.hasOpenSheet else { return }
                 execute(.audioLab, tier: tier)
@@ -1230,6 +1234,7 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onImportFromFiles: {
+                guard !workspace.hasOpenSheet else { return }
                 if isPresentingNowPlaying {
                     pendingActionAfterNowPlayingDismiss = .importFromFiles
                     isPresentingNowPlaying = false
