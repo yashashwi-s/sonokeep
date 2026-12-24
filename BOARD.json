@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "The iPad is being recorded, nine clips of the Mac app follow. They are cut and shown here when the new window begins at 05:20.",
- "updated": "2026-12-24T21:51:00Z",
+ "now": "The new recordings of nine clips are here and are being cut. The iPad robot did not find its covers and is repaired.",
+ "updated": "2026-12-24T23:54:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -147,9 +147,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T21:50:25Z",
-  "window": 93,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 39
+  "at": "2026-12-24T23:50:21Z",
+  "window": 0,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 40
  }
 }
