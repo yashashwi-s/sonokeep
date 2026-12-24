@@ -114,6 +114,9 @@ final class MobileLargeLibraryTests: XCTestCase {
             let expected = query(.title).rows(in: part).map(\.id)
             XCTAssertEqual(query(.title).rows(in: part, order: order).map(\.id), expected, "\(count) songs")
         }
+        // With this many names the sorting is shared between the cores.
+        let plain = library.sorted { Self.plainlyPrecedes($0, $1, sort: .title) }.map(\.id)
+        XCTAssertEqual(query(.title).rows(in: library).map(\.id), plain)
         let places = order.places(of: Self.words)
         for one in Self.words {
             for other in Self.words {
@@ -268,6 +271,19 @@ final class MobileLargeLibraryTests: XCTestCase {
         store.onEnqueueLast = { queued = $0 }
         store.addToQueue([list[place]])
         XCTAssertEqual(queued.first?.isLoved, true)
+    }
+
+    func testASongPlayedAgainFromTheSameListCountsOn() async throws {
+        let store = try await makeStore(Self.songs(40))
+        let list = store.tracks
+        let plays = list[3].playCount
+        store.applySurgicalTrackPatches(trackIDs: [list[3].id]) { $0.playCount = plays + 1 }
+
+        var queued: [Track] = []
+        store.onEnqueueLast = { queued = $0 }
+        store.addToQueue(list)
+        XCTAssertEqual(queued.map(\.id), list.map(\.id))
+        XCTAssertEqual(queued[3].playCount, plays + 1)
     }
 
     func testHomeListsKeepTheirOrder() {

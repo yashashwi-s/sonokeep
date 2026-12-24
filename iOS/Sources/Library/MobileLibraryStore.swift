@@ -606,7 +606,7 @@ public final class MobileLibraryStore: ObservableObject {
     private var activeReloadGeneration: UInt64 = 0
     private var libraryChangeReloadTask: Task<Void, Never>?
     private var hasUnseenLibraryChange = false
-    /// Songs with a new heart, rating or volume since the last reload. Lists on screen keep the copy they were made with.
+    /// Songs with a new heart, rating, play or volume since the last reload. Lists on screen keep the copy they were made with.
     private var trackIDsNewerThanLists: Set<UUID> = []
     /// Songs rated, loved or played while a reload was reading the library.
     private var trackIDsPatchedDuringReload: Set<UUID> = []
@@ -2162,7 +2162,7 @@ public final class MobileLibraryStore: ObservableObject {
         }
     }
 
-    /// The player shows the heart and uses the volume of the copy it is given. Without this, a song loved in the list
+    /// The player shows the heart, uses the volume and counts on from the plays of the copy it is given. Without this, a song loved in the list
     /// and then played had an empty heart in Now Playing, and the next tap there loved it again.
     private func upToDate(_ songs: [Track]) -> [Track] {
         trackIDsNewerThanLists.isEmpty ? songs : replacing(trackIDsNewerThanLists, in: songs)
@@ -2425,7 +2425,7 @@ public final class MobileLibraryStore: ObservableObject {
             let oldGain = updated.replayGainTrackDb
             let oldPeak = updated.replayGainTrackPeak
             mutate(&updated)
-            if wasLoved != updated.isLoved || oldRating != updated.rating
+            if wasLoved != updated.isLoved || oldRating != updated.rating || oldPlayCount != updated.playCount
                 || oldGain != updated.replayGainTrackDb || oldPeak != updated.replayGainTrackPeak {
                 trackIDsNewerThanLists.insert(id)
             }
@@ -2579,6 +2579,7 @@ public final class MobileLibraryStore: ObservableObject {
                 }
                 smartPlaylistTracksByID = nextSmart
                 smartMembershipVersion &+= 1
+                publishControlPlaylistsToSharedGroup()
             }
         } else {
             let trackSnapshot = tracks
@@ -2621,6 +2622,7 @@ public final class MobileLibraryStore: ObservableObject {
                         self.smartPlaylistsAwaitRefresh = false
                         self.smartPlaylistTracksByID = nextSmart
                         self.smartMembershipVersion &+= 1
+                        self.publishControlPlaylistsToSharedGroup()
                     }
                     self.homeShelfMutationRevision &+= 1
                     self.invalidateHomeShelfCache()
