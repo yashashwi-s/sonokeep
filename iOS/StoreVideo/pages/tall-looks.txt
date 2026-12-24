@@ -20,6 +20,8 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
+touch 0.286 0.858
+sleep 2.5
 tap~ Pink cloud over the car park
 sleep 0.6
 touch 0.5 0.857
@@ -43,6 +45,8 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
+touch 0.286 0.858
+sleep 2.5
 tap~ Pink cloud over the car park
 sleep 0.6
 touch 0.5 0.857
@@ -66,6 +70,8 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
+touch 0.286 0.858
+sleep 2.5
 tap~ Pink cloud over the car park
 sleep 0.6
 touch 0.5 0.857
@@ -89,6 +95,8 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
+touch 0.286 0.858
+sleep 2.5
 tap~ Pink cloud over the car park
 sleep 0.6
 touch 0.5 0.857
@@ -112,6 +120,8 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
+touch 0.286 0.858
+sleep 2.5
 tap~ Pink cloud over the car park
 sleep 0.6
 touch 0.5 0.857
@@ -135,6 +145,8 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
+touch 0.286 0.858
+sleep 2.5
 tap~ Pink cloud over the car park
 sleep 0.6
 touch 0.5 0.857

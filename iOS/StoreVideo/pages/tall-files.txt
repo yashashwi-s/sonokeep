@@ -196,7 +196,7 @@ mark cover
 touch 0.165 0.406
 sleep 1.3
 mark chosen
-touch 0.86 0.655
+touch 0.86 0.731
 sleep 0.9
 mark ready to write
 sleep 0.4
