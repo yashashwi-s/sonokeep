@@ -22,12 +22,11 @@ final class PlaylistUndoWithTwoWindowsTests: XCTestCase {
         let songs = tracks.map(\.id)
         let state = try await library(tracks)
         let second = state.makeSecondaryBrowserState()
-        let undo = UndoManager()
-        state.undoManager = undo
-        second.undoManager = UndoManager()
         await state.createManualPlaylist(name: "Mix", trackIDs: [songs[0]])
         let playlist = try XCTUnwrap(state.manualPlaylists.first?.id)
-        undo.removeAllActions()
+        let undo = UndoManager(), otherUndo = UndoManager()
+        state.undoManager = undo
+        second.undoManager = otherUndo
 
         await state.addTracks([songs[1]], toManualPlaylist: playlist)
         await second.addTracks([songs[2]], toManualPlaylist: playlist)

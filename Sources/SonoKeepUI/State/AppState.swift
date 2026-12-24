@@ -746,6 +746,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     internal func clearQueueUndoHistory() {
+        forgetQueueEdits(queueUndoStack + queueRedoStack)
+        for manager in registeredUndoManagers.allObjects {
+            for mark in replacedQueueMarks.allObjects { manager.removeAllActions(withTarget: mark) }
+        }
+        replacedQueueMarks.removeAllObjects()
         queueUndoStack.removeAll()
         queueRedoStack.removeAll()
         lastReplacedQueueSnapshot = nil
@@ -1742,6 +1747,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public struct QueueMutationUndoEntry: Sendable, Equatable {
         public let actionName: String
         public let queueSnapshot: PlayQueueSnapshot
+        /// The queue this entry leads away from. When it is another one by now, only the difference is applied.
+        let queueBefore: [UUID]
         public let playbackTimeSeconds: Double
         public let wasPlaying: Bool
         /// The same for an edit and its way back, so Edit > Undo and the queue's own buttons mean the same edit.
@@ -1760,6 +1767,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public private(set) var activeListeningSessionID: UUID? = nil
     private var queueUndoStack: [QueueMutationUndoEntry] = []
     private var queueRedoStack: [QueueMutationUndoEntry] = []
+    /// Every replaced queue that Edit > Undo or Edit > Redo still knows.
+    private let replacedQueueMarks = NSHashTable<QueueEditMark>.weakObjects()
 
     // MARK: - SonoKeep v2 State (Devices, Radio, Output Popover, Inbox Albums, Playback Purity)
     @Published public var pairedDevices: [PairedDeviceDescriptor] = []
@@ -4620,6 +4629,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         autoDJPreviewTask?.cancel()
         bookmarkConfirmationDismissTask?.cancel()
         cacheResolvedTrack(track)
+        let previousQueue = queueManager.snapshot()
+        let previousTime = currentTimeSeconds
+        let wasPlaying = (playbackStatus == .playing)
         let orderedIDs = (try? await virtualizedTrackStore.orderedTrackIDs(
             query: query,
             sourceID: sourceID,
@@ -4631,6 +4643,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let startIndex = queueIDs.firstIndex(of: id) ?? 0
         let metaMap = tracksByID(including: [track])
         queueManager.replaceQueue(queueIDs, startAt: startIndex, tracksByID: metaMap)
+        recordQueueReplacementUndoIfNeeded(previous: previousQueue, previousTime: previousTime, wasPlaying: wasPlaying)
         syncQueueSnapshot()
         await startPlaybackOfCurrentQueueTrack()
     }
@@ -4748,6 +4761,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             mark: QueueEditMark()
         )
         lastReplacedQueueSnapshot = snapshot
+        replacedQueueMarks.add(snapshot.mark)
         if let undoManager = undoManagerInFront { registerQueueReplacementUndo(to: snapshot, on: undoManager) }
         showToast(
             String(localized: "Queue Replaced"),
@@ -4825,14 +4839,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let entry = QueueMutationUndoEntry(
             actionName: actionName,
             queueSnapshot: previous,
+            queueBefore: current.queue,
             playbackTimeSeconds: playbackProgress.currentTimeSeconds,
             wasPlaying: playbackStatus == .playing,
             mark: QueueEditMark()
         )
         queueUndoStack.append(entry)
         if queueUndoStack.count > 20 {
+            forgetQueueEdits(Array(queueUndoStack.prefix(queueUndoStack.count - 20)))
             queueUndoStack.removeFirst(queueUndoStack.count - 20)
         }
+        forgetQueueEdits(queueRedoStack)
         queueRedoStack.removeAll()
         syncQueueUndoFlags()
         if let undoManager = undoManagerInFront { registerQueueUndo(actionName, entry.mark, isUndo: true, on: undoManager) }
@@ -4846,11 +4863,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard let self else { return }
             if let undoManager { self.registerQueueUndo(actionName, mark, isUndo: !isUndo, on: undoManager) }
             Task { @MainActor in
-                if isUndo, self.queueUndoStack.last?.mark === mark {
-                    self.undoLastQueueEdit()
-                } else if !isUndo, self.queueRedoStack.last?.mark === mark {
-                    self.redoLastQueueEdit()
-                }
+                if isUndo { self.undoQueueEdit(mark) } else { self.redoQueueEdit(mark) }
             }
         }
         undoManager.setActionName(actionName)
@@ -4891,28 +4904,72 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard let mark = queueUndoStack.last?.mark else { return false }
         // Otherwise the next Command-Z would mean this edit again and take back an older one.
         for manager in registeredUndoManagers.allObjects { manager.removeAllActions(withTarget: mark) }
-        undoLastQueueEdit()
+        undoQueueEdit(mark)
         return true
     }
 
-    private func undoLastQueueEdit() {
-        guard let entry = queueUndoStack.popLast() else { return }
-        let inverse = QueueMutationUndoEntry(
+    /// Not always the newest one: another window may have changed the queue since.
+    private func undoQueueEdit(_ mark: QueueEditMark) {
+        guard let place = queueUndoStack.lastIndex(where: { $0.mark === mark }) else { return }
+        let isNewest = place == queueUndoStack.count - 1
+        let entry = queueUndoStack.remove(at: place)
+        queueRedoStack.append(applyQueueEdit(entry, isNewest: isNewest))
+        if queueRedoStack.count > 20 {
+            forgetQueueEdits(Array(queueRedoStack.prefix(queueRedoStack.count - 20)))
+            queueRedoStack.removeFirst(queueRedoStack.count - 20)
+        }
+        syncQueueUndoFlags()
+        showToast(String(localized: "Undid \(entry.actionName)"), detail: String(localized: "\(countText(queueManager.queue.count, "track")) in queue"))
+    }
+
+    /// Makes the change of `entry` in the queue as it is now, and returns the way back.
+    private func applyQueueEdit(_ entry: QueueMutationUndoEntry, isNewest: Bool) -> QueueMutationUndoEntry {
+        let now = queueManager.snapshot()
+        let target = entry.queueSnapshot
+        let merged = Self.repeating(from: entry.queueBefore, to: target.queue, in: now.queue)
+        if now.queue == entry.queueBefore || (isNewest && merged == now.queue) {
+            restoreQueueOrder(from: target)
+        } else if merged != now.queue {
+            // Something else changed the queue since, and that stays.
+            var restored = now
+            restored.queue = merged
+            if now.originalOrder == now.queue {
+                restored.originalOrder = merged
+            } else {
+                let kept = Set(merged), known = Set(now.originalOrder)
+                restored.originalOrder = now.originalOrder.filter(kept.contains) + merged.filter { !known.contains($0) }
+            }
+            restored.currentIndex = now.currentIndex.flatMap { Self.place(of: $0, in: now.queue, after: merged) }
+            queueManager.restore(from: restored)
+        }
+        syncQueueSnapshot()
+        preloadNextInEngine()
+        return QueueMutationUndoEntry(
             actionName: entry.actionName,
-            queueSnapshot: queueManager.snapshot(),
+            queueSnapshot: now,
+            queueBefore: queueManager.queue,
             playbackTimeSeconds: playbackProgress.currentTimeSeconds,
             wasPlaying: playbackStatus == .playing,
             mark: entry.mark
         )
-        queueRedoStack.append(inverse)
-        if queueRedoStack.count > 20 {
-            queueRedoStack.removeFirst(queueRedoStack.count - 20)
+    }
+
+    /// Where the entry at `index` of `old` is in `new`, or the nearest one before it that is still there.
+    nonisolated static func place(of index: Int, in old: [UUID], after new: [UUID]) -> Int? {
+        guard old.indices.contains(index) else { return nil }
+        let present = Set(new)
+        guard let kept = old[...index].lastIndex(where: present.contains) else { return new.isEmpty ? nil : 0 }
+        // The same copy, when the song is in the queue more than once.
+        let copy = old[...kept].filter { $0 == old[kept] }.count
+        let places = new.indices.filter { new[$0] == old[kept] }
+        return places.indices.contains(copy - 1) ? places[copy - 1] : places.last
+    }
+
+    /// Takes edits that can't be undone or repeated any more out of Edit > Undo, where they would do nothing.
+    private func forgetQueueEdits(_ entries: [QueueMutationUndoEntry]) {
+        for manager in registeredUndoManagers.allObjects {
+            for entry in entries { manager.removeAllActions(withTarget: entry.mark) }
         }
-        restoreQueueOrder(from: entry.queueSnapshot)
-        syncQueueSnapshot()
-        preloadNextInEngine()
-        syncQueueUndoFlags()
-        showToast(String(localized: "Undid \(entry.actionName)"), detail: String(localized: "\(countText(entry.queueSnapshot.queue.count, "track")) in queue"))
     }
 
     /// Re-applies the most recently undone queue edit.
@@ -4923,26 +4980,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         guard let entry = queueRedoStack.last else { return false }
         for manager in registeredUndoManagers.allObjects { manager.removeAllActions(withTarget: entry.mark) }
-        redoLastQueueEdit()
+        redoQueueEdit(entry.mark)
         if let undoManager = undoManagerInFront { registerQueueUndo(entry.actionName, entry.mark, isUndo: true, on: undoManager) }
         return true
     }
 
-    private func redoLastQueueEdit() {
-        guard let entry = queueRedoStack.popLast() else { return }
-        let inverse = QueueMutationUndoEntry(
-            actionName: entry.actionName,
-            queueSnapshot: queueManager.snapshot(),
-            playbackTimeSeconds: playbackProgress.currentTimeSeconds,
-            wasPlaying: playbackStatus == .playing,
-            mark: entry.mark
-        )
-        queueUndoStack.append(inverse)
-        restoreQueueOrder(from: entry.queueSnapshot)
-        syncQueueSnapshot()
-        preloadNextInEngine()
+    private func redoQueueEdit(_ mark: QueueEditMark) {
+        guard let place = queueRedoStack.lastIndex(where: { $0.mark === mark }) else { return }
+        let isNewest = place == queueRedoStack.count - 1
+        let entry = queueRedoStack.remove(at: place)
+        queueUndoStack.append(applyQueueEdit(entry, isNewest: isNewest))
         syncQueueUndoFlags()
-        showToast(String(localized: "Redid \(entry.actionName)"), detail: String(localized: "\(countText(entry.queueSnapshot.queue.count, "track")) in queue"))
+        showToast(String(localized: "Redid \(entry.actionName)"), detail: String(localized: "\(countText(queueManager.queue.count, "track")) in queue"))
     }
 
     // MARK: - Mac Named Listening Sessions (Saved Queues · D4)
