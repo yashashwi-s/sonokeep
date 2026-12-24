@@ -987,8 +987,14 @@ public struct MainWindowView: View {
             return true
         }()
 
-        if appState.shouldShowEmptyLibrary && !appState.isScanning && appState.destination.isLibraryOrBrowseDestination {
-            LibraryEmptyStateView()
+        if appState.shouldShowEmptyLibrary && appState.destination.isLibraryOrBrowseDestination {
+            if !appState.musicRoot.hasReadLibrary {
+                ReadingMusicView(isOpening: true)
+            } else if appState.isScanning {
+                ReadingMusicView()
+            } else {
+                LibraryEmptyStateView()
+            }
         } else if needsHydrationLoading {
             VStack(spacing: SKTokens.space12) {
                 ProgressView()
@@ -1145,7 +1151,7 @@ public struct MainWindowView: View {
                     case .albumTracks: AlbumTracksHybridView()
                     case .tracks:
                         TrackTableView(pendingRevealTrackID: pendingRevealTrackID, onRevealCompleted: { pendingRevealTrackID = nil })
-                        if appState.effectiveDisplayedTrackCount == 0 && appState.isListReady && !appState.isScanning && !appState.isHydratingLargeLibrary {
+                        if appState.effectiveDisplayedTrackCount == 0 && appState.isListReady && !appState.isHydratingLargeLibrary {
                             emptyTrackTableOverlay
                         }
                     }
@@ -1202,6 +1208,11 @@ public struct MainWindowView: View {
                     systemImage: "tray",
                     description: Text("Files added to your Inbox folder appear here for tagging before promotion.")
                 )
+            } else if appState.isScanning {
+                ReadingMusicView()
+            } else if case .source(let sourceID) = appState.destination,
+                      let source = appState.sources.first(where: { $0.id == sourceID }) {
+                LibraryEmptyStateView(folder: source)
             } else {
                 SonoKeepUnavailableView(
                     String(localized: "No Tracks"),

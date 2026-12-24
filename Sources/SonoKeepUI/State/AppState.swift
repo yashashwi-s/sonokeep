@@ -1804,6 +1804,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     var isRestoringSessionState: Bool = false
     var bootstrapTask: Task<Void, Never>?
     var hasCompletedBootstrap: Bool = false
+    /// False until the library was read once after launch. Until then nobody knows whether it is empty.
+    @Published var hasReadLibrary: Bool = false
     var hasAppliedLaunchOverrides: Bool = false
     var pendingStartingViewPickerAfterSheetDismissal: Bool = false
 
@@ -2752,6 +2754,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         defer {
             self.bootstrapTask = nil
             self.hasCompletedBootstrap = true
+            if !self.hasReadLibrary { self.hasReadLibrary = true }
         }
         do {
             var loadedPrefs = try await database.fetchPreferences()
@@ -3332,6 +3335,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             virtualizedTrackStore.invalidate()
             let stats = try await database.fetchLibraryStats()
             self.libraryStats = stats
+            if !hasReadLibrary { hasReadLibrary = true }
 
             if stats.totalTracks > virtualizationThreshold {
                 // Virtualized large-library mode: keep launch instant and RAM low on All Tracks / Recently Added / Source.
@@ -7600,6 +7604,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 } else {
                     showToast(String(localized: "WMA Files Skipped"), detail: wmaNotice, durationSeconds: 6.0)
                 }
+            } else if totalScanned == 0, scanSummary.markedOfflineCount == 0 {
+                let quotedName = "“\(source.name)”"
+                showToast(
+                    String(localized: "No Songs Found"),
+                    detail: String(localized: "SonoKeep has not found any songs it can play in \(quotedName)."),
+                    durationSeconds: 6.0
+                )
             } else {
                 showToast(String(localized: "Scan Complete"), detail: String(localized: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name)"))
             }

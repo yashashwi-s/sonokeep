@@ -154,6 +154,46 @@ final class RunningWorkTests: XCTestCase {
         XCTAssertEqual(result.enrichedTracks.filter { $0.fileHash?.isEmpty == false }.count, 3)
     }
 
+    // MARK: - What the window says
+
+    func testTheLineForLongWorkTakesItsOwnPlaceBelowTheSongs() async throws {
+        let robot = try await MacRobot(tracks: MacRobot.songs(40)) { $0.destination = .allTracks }
+        defer { robot.close() }
+        func listHeight() -> CGFloat { robot.table?.enclosingScrollView?.frame.height ?? 0 }
+        await robot.settle(0.5)
+        let before = listHeight()
+        XCTAssertGreaterThan(before, 100)
+
+        let work = robot.state.runningWork.begin("Reading", total: 10)
+        await eventually { await robot.settle(0.1); return listHeight() < before - 10 }
+        XCTAssertEqual(listHeight(), before - RunningWorkStrip.rowHeight, accuracy: 3, "The line must not cover songs")
+
+        robot.state.runningWork.end(work)
+        await eventually { await robot.settle(0.1); return listHeight() > before - 1 }
+        XCTAssertEqual(listHeight(), before, accuracy: 1)
+    }
+
+    func testAnEmptyLibraryIsOnlyCalledEmptyAfterItWasRead() async throws {
+        let state = AppState(appDataDirectory: folder.appendingPathComponent("Fresh"), inMemory: true)
+        XCTAssertTrue(state.shouldShowEmptyLibrary)
+        XCTAssertFalse(state.hasReadLibrary, "Before that the window must not ask for music that may be there")
+        await state.ensureBootstrapped()
+        XCTAssertTrue(state.hasReadLibrary)
+    }
+
+    func testAFolderWithoutSongsSaysSo() async throws {
+        let music = folder.appendingPathComponent("Pictures", isDirectory: true)
+        try FileManager.default.createDirectory(at: music, withIntermediateDirectories: true)
+        try Data("text".utf8).write(to: music.appendingPathComponent("notes.txt"))
+        let state = await makeState("Empty")
+        let source = LibrarySource(name: "Pictures", rootPath: music.path, isOnline: true)
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        await state.scanSource(source, isMacAppStore: false)
+        XCTAssertEqual(state.toast?.title, String(localized: "No Songs Found"))
+        XCTAssertTrue(state.toast?.detail?.contains("Pictures") == true)
+    }
+
     // MARK: - Stop puts files back
 
     func testStoppingATagEditPutsTheFilesBack() async throws {
