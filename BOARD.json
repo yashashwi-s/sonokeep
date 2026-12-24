@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T14:15:56Z",
- "now": "SHORT: the looks, the equalizer and the wall are being recorded; the words, the messy files and the stars come next.",
+ "updated": "2026-12-24T14:30:46Z",
+ "now": "SHORT: the first version of the six looks is on the board. Six more clips are being recorded.",
  "limits": {
   "at": "2026-12-24T14:14:33Z",
   "window": 57,
@@ -24,11 +24,20 @@
    "id": "SHORT-1",
    "title": "SHORT-1: one player, many looks",
    "type": "film",
-   "status": "doing",
-   "note": "Not begun.",
-   "updated": "2026-12-24T13:54:40Z",
+   "status": "testing",
+   "note": "First version. Real recordings of the app in a simulator, one after the other; the edge between them is the only thing added. Still to do: the little knob of the song jumps between the looks, a new recording puts that right.",
+   "updated": "2026-12-24T14:30:46Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "short-1-six-looks-preview.mp4",
+     "caption": "First version"
+    },
+    {
+     "file": "short-1-six-looks-cover.jpg",
+     "caption": "Cover"
+    }
+   ],
    "comments": []
   },
   {
