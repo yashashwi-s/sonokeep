@@ -140,6 +140,23 @@ final class MobilePlayerPagesTests: XCTestCase {
         XCTAssertEqual(player.currentTime, 0.75, accuracy: 0.03)
     }
 
+    /// The added song itself plays and is paused. Undo takes it out, and the music stays paused.
+    @MainActor
+    func testUndoOfAddingTheSongThatPlaysDoesNotStartPausedMusic() async throws {
+        let tracks = try await songs("One", "Two", "Three")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [tracks[0], tracks[1]], startingAt: 0)
+        player.enqueueNext([tracks[2]])
+        await player.nextTrack()
+        XCTAssertEqual(player.currentTrack?.id, tracks[2].id)
+        player.pausePlayback()
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.id), [tracks[0].id, tracks[1].id])
+        XCTAssertEqual(player.currentTrack?.id, tracks[0].id)
+        XCTAssertFalse(player.isPlaying)
+    }
+
     /// A song deleted from the library leaves the queue, and Undo does not bring back a row that cannot play.
     @MainActor
     func testDeletedSongsDoNotComeBackWithUndo() async throws {

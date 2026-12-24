@@ -2413,14 +2413,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         currentTime = snap.elapsedSeconds
         repeatMode = snap.repeatMode
-        if currentTrack?.id == queue[currentQueueIndex].id, isPlaying == snap.wasPlaying,
+        // The song that plays leaves the queue with this change. Paused music stays paused all the same.
+        let playing = snap.keepsPlayingSong ? isPlaying : snap.wasPlaying
+        if currentTrack?.id == queue[currentQueueIndex].id, isPlaying == playing,
            engine.status == .playing || engine.status == .paused {
             playbackGeneration += 1
             seek(to: snap.elapsedSeconds)
             refreshPreloadedNextTrack()
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
         } else {
-            schedulePlayback(at: snap.elapsedSeconds, playing: snap.wasPlaying)
+            schedulePlayback(at: snap.elapsedSeconds, playing: playing)
         }
         persistActiveSavedQueueSnapshotAsync()
     }
