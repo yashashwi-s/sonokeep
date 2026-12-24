@@ -1132,7 +1132,9 @@ public final class PortableFolderSyncEngine: Sendable {
                 }
             }
 
-            let totalSteps = max(1, plan.items.count + plan.playlists.count)
+            // Only what there is to do. Counting songs that stay as they are would fill the bar at once and then leave it
+            // standing while the few new ones are copied.
+            let totalSteps = max(1, plan.items.filter { $0.action != .skipUnchanged }.count + plan.playlists.count)
             var currentStep = 0
             var filesSinceManifestCheckpoint = 0
 
@@ -1145,7 +1147,7 @@ public final class PortableFolderSyncEngine: Sendable {
 
             for item in sortedItems {
                 if Task.isCancelled { break }
-                currentStep += 1
+                if item.action != .skipUnchanged { currentStep += 1 }
                 switch item.action {
                 case .skipUnchanged:
                     skipped += 1
@@ -1153,7 +1155,6 @@ public final class PortableFolderSyncEngine: Sendable {
                     if let id = item.trackID {
                         updatedTrackPaths[id] = item.relativePath
                     }
-                    progress?(currentStep, totalSteps, String(localized: "Up to date: \(item.relativePath)"))
 
                 case .removeOrphan:
                     guard Self.isSafeRelativePath(item.relativePath, inside: destinationURL) else {
