@@ -145,9 +145,10 @@ extension AppState {
                 on: undoManager
             )
             Task { @MainActor in
+                guard let now = target.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs else { return }
                 await target.setManualPlaylistTrackIDs(
                     playlistID: playlistID,
-                    trackIDs: previousIDs,
+                    trackIDs: Self.repeating(from: nextIDs, to: previousIDs, in: now),
                     actionName: actionName,
                     toastTitle: nil,
                     toastDetail: nil,
@@ -156,6 +157,53 @@ extension AppState {
             }
         }
         undoManager.setActionName(actionName)
+    }
+
+    /// Makes the change that led from `before` to `after` in `now`. Songs that another window or the phone has added or
+    /// removed since then stay as they are.
+    nonisolated static func repeating(from before: [UUID], to after: [UUID], in now: [UUID]) -> [UUID] {
+        guard now != before else { return after }
+        /// A song can be in a playlist more than once, so every copy counts for itself.
+        struct Copy: Hashable {
+            let id: UUID
+            let number: Int
+        }
+        func copies(_ ids: [UUID]) -> [Copy] {
+            var seen: [UUID: Int] = [:]
+            return ids.map { id in
+                seen[id, default: 0] += 1
+                return Copy(id: id, number: seen[id, default: 0])
+            }
+        }
+        let old = copies(before), new = copies(after)
+        let oldSet = Set(old), newSet = Set(new)
+        var result = copies(now).filter { newSet.contains($0) || !oldSet.contains($0) }
+
+        // A new order applies to the songs it was made for. They share out the places they have now.
+        if old.filter(newSet.contains) != new.filter(oldSet.contains) {
+            let present = Set(result)
+            let moved = oldSet.intersection(newSet)
+            var ordered = new.filter { moved.contains($0) && present.contains($0) }.makeIterator()
+            result = result.map { moved.contains($0) ? (ordered.next() ?? $0) : $0 }
+        }
+
+        // What comes back goes behind the song it stood behind.
+        let present = Set(result)
+        var behind: [Copy?: [Copy]] = [:]
+        var previous: Copy?
+        for copy in new {
+            if present.contains(copy) {
+                previous = copy
+            } else if !oldSet.contains(copy) {
+                behind[previous, default: []].append(copy)
+            }
+        }
+        var merged = behind[nil] ?? []
+        for copy in result {
+            merged.append(copy)
+            merged.append(contentsOf: behind[copy] ?? [])
+        }
+        return merged.map(\.id)
     }
 
     /// Adds dropped files and folders to the library, and to a playlist when they were dropped on one. There they keep
