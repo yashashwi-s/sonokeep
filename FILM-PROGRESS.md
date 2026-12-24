@@ -41,5 +41,5 @@ Working notes for the launch film. The film's source and pictures are not in thi
 
 ## State
 - 24 Dec 2026, run 1: the whole take can be drawn in both shapes, first second to end card: room, machines, the travelling disc, files that become covers, search, equalizer, three looks, iPhone, iPad, all machines, end card. Camera checked by numbers (tools/smooth.py): no jumps. Sound mixed: minus 15 LUFS, true peak minus 3 dB, also after AAC.
-- Small moving preview seen and repaired. The full vertical preview (540 by 960, 30 pictures a second) is being drawn since 09:46 UTC in the session of run 1.
+- Small moving preview seen and repaired. The full vertical preview (540 by 960, 30 pictures a second) is being drawn since 09:46 UTC in the session of run 1. Seconds 0 to 15 are checked: no jumps, no repeated pictures.
 - Open for the owner: the finished film-source.tar.gz has to be put into the draft by hand (see above), without it the Macs cannot draw the final film.
