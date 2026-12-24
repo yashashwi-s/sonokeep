@@ -1,0 +1,85 @@
+{
+ "area": "ios",
+ "updated": "2026-12-24T09:44:58Z",
+ "now": "The fixes for calls, sync, widgets and iCloud files are written. Next: pictures of every screen.",
+ "cards": [
+  {
+   "id": "IOS-1",
+   "title": "Look at every screen in all sizes and languages",
+   "type": "test",
+   "status": "todo",
+   "note": "Pictures from simulators: small iPhone, large iPhone, iPad upright and sideways, large text.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-2",
+   "title": "Smooth with 50,000 songs",
+   "type": "speed",
+   "status": "todo",
+   "note": "",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-3",
+   "title": "Sheets and scrolling don't get in each other's way",
+   "type": "polish",
+   "status": "todo",
+   "note": "",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-4",
+   "title": "Obvious things that are missing",
+   "type": "feature",
+   "status": "todo",
+   "note": "First a list with reasons, then the most useful and smallest ones. New things only until 25 December, noon.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-5",
+   "title": "A clear progress display wherever something takes longer",
+   "type": "polish",
+   "status": "todo",
+   "note": "Importing, syncing, downloading and measuring songs.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-6",
+   "title": "Songs copied right before iOS ends the app are missing in the library",
+   "type": "bug",
+   "status": "todo",
+   "note": "At most 25 songs. The files are there, the library doesn't list them.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-7",
+   "title": "Only a real iPhone can prove these",
+   "type": "test",
+   "status": "testing",
+   "note": "Calls, AirPods, AirPlay, Lock Screen, sync that goes on in the background, files that went back to iCloud. The code follows Apple's rules, and simulators can't show whether it works.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  }
+ ],
+ "replies": []
+}
