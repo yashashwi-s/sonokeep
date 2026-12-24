@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T19:15:39Z",
+ "updated": "2026-12-24T19:19:00Z",
  "now": "Repairing the last three red tests; two helpers work on dragging and menus, and on speed with 50,000 songs.",
  "limits": {
-  "at": "2026-12-24T19:15:24Z",
-  "window": 10,
+  "at": "2026-12-24T19:18:48Z",
+  "window": 16,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 28
+  "week": 29
  },
  "cards": [
   {
@@ -411,11 +411,38 @@
    "status": "testing",
    "note": "A drive that is pulled out counted as the end of the song, so an audiobook or concert started at 0:00 the next time. Now the place is kept, and the music waits at that song instead of running through the queue. Written with two tests, the check is still to come.",
    "commits": [
-    "8ed6972"
+    "8ed6972",
+    "a4054c5"
    ],
    "media": [],
    "comments": [],
    "updated": "2026-12-24T19:20:00Z"
+  },
+  {
+   "id": "MAC-31",
+   "title": "A failed Undo emptied the whole undo list",
+   "type": "bug",
+   "status": "testing",
+   "note": "Taking back a tag edit while its drive was away failed, and all older steps were lost with it. Now the message says why, the older steps stay, and the same Undo is offered again. Execute Moves in the Tag Workbench also waits until the new preview is ready. Two tests, the check is still to come.",
+   "commits": [
+    "eccb14e"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T19:19:00Z"
+  },
+  {
+   "id": "MAC-32",
+   "title": "More room for the songs beside a list in a small window",
+   "type": "polish",
+   "status": "testing",
+   "note": "On Artists, Genres, Folders and Classical the list at the left took half of a small window and the songs were cut off. It now takes about a third. With a test, the check is still to come.",
+   "commits": [
+    "de75cce"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T19:19:00Z"
   }
  ],
  "replies": []
