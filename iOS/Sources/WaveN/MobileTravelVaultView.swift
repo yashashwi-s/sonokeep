@@ -444,7 +444,7 @@ public struct MobileTravelVaultView: View {
                 } else {
                     let tracks = filteredTracks
                     if tracks.isEmpty {
-                        Text("No matching tracks.")
+                        Text(searchText.isEmpty ? "No Songs" : "No matching tracks.")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
                     } else {

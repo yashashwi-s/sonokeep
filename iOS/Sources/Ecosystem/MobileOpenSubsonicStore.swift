@@ -1,7 +1,9 @@
+import Combine
 import CryptoKit
 import Foundation
 import Network
 import SwiftUI
+import UIKit
 import SonoKeepCore
 import SonoKeepIntegrations
 
@@ -200,6 +202,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     @Published public private(set) var listDownload: MobileServerListDownload?
     /// Why the last "Download All" ended early or left songs out, and the songs it was about.
     @Published public private(set) var listDownloadFailure: (songIDs: [String], message: String)?
+    /// Songs whose own download button was tapped. Each of them can be stopped.
+    @Published public private(set) var stoppableSongIDs: Set<String> = []
 
     private var cachedSongsByAlbumID: [String: [OpenSubsonicSong]] = [:]
     private var cachedSongsByPlaylistID: [String: [OpenSubsonicSong]] = [:]
@@ -220,6 +224,10 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private var snapshotSaveTask: Task<Void, Never>?
     private var snapshotWrites: Task<Void, Never>?
     private var listDownloadTask: Task<Void, Never>?
+    private var songDownloadTasks: [String: Task<Void, Never>] = [:]
+    /// Goes up each time the app is left, so a broken connection can be told from a server that does not answer.
+    private var timesLeft = 0
+    private var leavingObserver: AnyCancellable?
     private var isSavedCatalogLoaded = false
     private var missingCoverKeys: Set<String> = []
 
@@ -253,6 +261,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         self.networkClassProvider = networkClassProvider
         self.cacheDirectory = cacheDirectory
             ?? MobileAppGroup.containerURL.appendingPathComponent("OpenSubsonicCache", isDirectory: true)
+        leavingObserver = NotificationCenter.default
+            .publisher(for: UIApplication.didEnterBackgroundNotification)
+            .sink { [weak self] _ in self?.timesLeft += 1 }
         loadPersistedProfiles()
         if loadsSavedCatalog { loadSavedCatalogIfNeeded() }
     }
@@ -282,6 +293,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     deinit {
         listDownloadTask?.cancel()
+        for task in songDownloadTasks.values { task.cancel() }
         prefetchTask?.cancel()
         pathMonitor?.cancel()
         if ownsURLSession {
@@ -455,7 +467,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     public func deleteProfile(_ id: UUID) {
         cancelPrefetch()
         if id == activeProfile?.id {
-            stopListDownload()
+            stopAllDownloads()
             snapshotSaveTask?.cancel()
             snapshotSaveTask = nil
             snapshotWrites?.cancel()
@@ -489,7 +501,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     public func selectProfile(_ id: UUID) {
         guard profiles.contains(where: { $0.id == id }) else { return }
         cancelPrefetch()
-        if id != activeProfile?.id { stopListDownload() }
+        if id != activeProfile?.id { stopAllDownloads() }
         if snapshotSaveTask != nil { saveSnapshotInBackground() }
         isServerInUse = false
         activeProfileID = id
@@ -974,7 +986,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             for song in missing {
                 guard let self, !Task.isCancelled, self.activeProfile?.id == profileID else { break }
                 do {
-                    _ = try await self.downloadSongForOffline(song, pinned: true)
+                    try await self.downloadGoingOn(song)
                     onSaved(song)
                     if !Task.isCancelled { self.listDownload?.done += 1 }
                 } catch {
@@ -1000,6 +1012,56 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         listDownloadTask?.cancel()
         listDownloadTask = nil
         listDownload = nil
+    }
+
+    /// Downloads one song. It goes on when its page is closed, and `stopSongDownload` ends it.
+    /// `onEnd` gets no error when the song arrived, and is not called after a stop.
+    func downloadSong(_ song: OpenSubsonicSong, onEnd: @escaping @MainActor ((any Error)?) -> Void) {
+        guard songDownloadTasks[song.id] == nil, activeProfile != nil else { return }
+        stoppableSongIDs.insert(song.id)
+        songDownloadTasks[song.id] = Task { [weak self] in
+            var problem: (any Error)?
+            do {
+                try await self?.downloadGoingOn(song)
+            } catch {
+                problem = error
+            }
+            // After a stop, the same song may already be on its way again.
+            guard let self, !Task.isCancelled else { return }
+            self.songDownloadTasks[song.id] = nil
+            self.stoppableSongIDs.remove(song.id)
+            if !(problem is CancellationError) { onEnd(problem) }
+        }
+    }
+
+    func stopSongDownload(_ songID: String) {
+        songDownloadTasks.removeValue(forKey: songID)?.cancel()
+        stoppableSongIDs.remove(songID)
+    }
+
+    private func stopAllDownloads() {
+        stopListDownload()
+        for songID in Array(songDownloadTasks.keys) { stopSongDownload(songID) }
+    }
+
+    /// iOS suspends the app a while after it is left, and that breaks the connection. Asks for the time to finish the
+    /// song, and starts it again when the app is back if that was not enough.
+    private func downloadGoingOn(_ song: OpenSubsonicSong) async throws {
+        while true {
+            let timesLeftBefore = timesLeft
+            let time = MobileBackgroundTime("Server download")
+            defer { time.end() }
+            do {
+                _ = try await downloadSongForOffline(song, pinned: true)
+                return
+            } catch let error as URLError {
+                try Task.checkCancellation()
+                guard timesLeft != timesLeftBefore || MobileBackgroundWork.isInBackground() else { throw error }
+                time.end()
+                await MobileBackgroundWork.waitUntilForeground()
+                try Task.checkCancellation()
+            }
+        }
     }
 
     /// True for a copy the server converted to a smaller format.

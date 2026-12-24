@@ -87,7 +87,10 @@ struct MobileSoundMap: View {
                              map.basis.totalVarianceRetained.formatted(.percent.precision(.fractionLength(0))))
                             .font(.caption.monospacedDigit())
                     } else if loading { ProgressView() }
-                    else { Text(wm("map.empty")).frame(maxWidth: .infinity, minHeight: 44) }
+                    else {
+                        Text(store.tracks.isEmpty ? String(localized: "Songs you sync or import will appear here.") : wm("map.empty"))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: wide ? nil : min(proxy.size.width + 72, proxy.size.height * (voiceOver ? 0.22 : 0.53)))
@@ -116,7 +119,6 @@ struct MobileSoundMap: View {
         }
         .onChange(of: phase) { _, value in
             if value != .active {
-                scan?.cancel()
                 auditionGeneration &+= 1
                 auditionTask?.cancel()
                 auditionTask = nil
@@ -307,7 +309,11 @@ struct MobileSoundMap: View {
                 }
                 if scan != nil {
                     ProgressView(value: Double(min(scanDone, scanTotal)), total: Double(max(1, scanTotal)))
-                    Button(wm("cancel") + " · \(scanDone) / \(scanTotal)") { scan?.cancel() }
+                    Button(wm("cancel") + " · \(scanDone) / \(scanTotal)") {
+                        scan?.cancel()
+                        // The songs measured so far are kept, so they belong on the map.
+                        triggerLoad()
+                    }
                         .buttonStyle(MobileTextButtonStyle())
                 } else if missing > 0 {
                     Button(wm("map.analyze")) { startScan() }.buttonStyle(MobileTextButtonStyle())
@@ -479,7 +485,7 @@ struct MobileSoundMap: View {
         }
         let db = store.database, basis = refit ? nil : map?.basis
         do {
-            let result = try await Task.detached(priority: .userInitiated) {
+            let worker = Task.detached(priority: .userInitiated) {
                 var rows: [MapRow] = []
                 while true {
                     try Task.checkCancellation()
@@ -488,7 +494,8 @@ struct MobileSoundMap: View {
                     if page.count < 512 { break }
                 }
                 return try literal ? SoundMapBuilder.buildLiteralBrightnessEnergy(rows) : SoundMapBuilder.build(rows, basis: basis)
-            }.value
+            }
+            let result = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
             guard !Task.isCancelled, loadGeneration == generation else { return }
             map = result
             missing = result.coverage.totalTracks - result.coverage.mappedCount
@@ -520,6 +527,8 @@ struct MobileSoundMap: View {
             scanTotal = candidates.count
             do {
                 for row in candidates {
+                    // Control Center or a short look at another app must not end this.
+                    await MobileBackgroundWork.waitUntilForeground()
                     try Task.checkCancellation()
                     defer { scanDone += 1 }
                     while ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue ||

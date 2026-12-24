@@ -349,6 +349,8 @@ public final class SupporterStoreManager: ObservableObject {
             @unknown default:
                 break
             }
+        } catch StoreKitError.userCancelled {
+            // Closing the App Store's own sheet is not a problem.
         } catch {
             errorMessage = UserFacingErrorFormatter.format(
                 error,
@@ -372,6 +374,8 @@ public final class SupporterStoreManager: ObservableObject {
             } else {
                 statusMessage = String(localized: "No previous Studio Pass purchase was found for this Apple Account.")
             }
+        } catch StoreKitError.userCancelled {
+            // The sign-in to the App Store was closed.
         } catch {
             errorMessage = UserFacingErrorFormatter.format(
                 error,
@@ -427,6 +431,8 @@ public final class SupporterStoreManager: ObservableObject {
     }
 
     private func applyEntitlement(_ next: SupporterEntitlement) {
+        // An approved purchase arrives later. "Pending approval" must not stay beside "active".
+        if next.isSupporter, !entitlement.isSupporter { statusMessage = nil }
         entitlement = next
         if next.isSupporter {
             errorMessage = nil
