@@ -1081,12 +1081,13 @@ public struct SearchQuery: Sendable, Hashable {
             switch field {
             case .year, .decade, .originalYear, .bpm, .dynamicRange:
                 // Songs without this value match none of these searches, and all of the opposite ones.
-                let rule = convertNumericConstraint(field: smartField, fieldKey: nil, constraint: constraint, negated: false)
-                if negated { return .group(SmartRuleGroup(matchMode: .none, children: [rule])) }
-                guard case .notEqual = constraint else { return rule }
-                return .group(SmartRuleGroup(matchMode: .all, children: [
-                    .predicate(SmartRulePredicate(field: smartField, op: .isNotEmpty)), rule
-                ]))
+                var rule = convertNumericConstraint(field: smartField, fieldKey: nil, constraint: constraint, negated: false)
+                if case .notEqual = constraint {
+                    rule = .group(SmartRuleGroup(matchMode: .all, children: [
+                        .predicate(SmartRulePredicate(field: smartField, op: .isNotEmpty)), rule
+                    ]))
+                }
+                return negated ? .group(SmartRuleGroup(matchMode: .none, children: [rule])) : rule
             default:
                 return convertNumericConstraint(field: smartField, fieldKey: nil, constraint: constraint, negated: negated)
             }
