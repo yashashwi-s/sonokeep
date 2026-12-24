@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import UIKit
 import XCTest
 import SonoKeepAudio
 import SonoKeepCore
@@ -75,13 +76,25 @@ private actor FakeMac: SyncServerHandler {
     }
 }
 
-/// Answers as a music server. A song named "hold" never arrives, like on a connection that went quiet.
+/// Answers as a music server. A song named "hold" never arrives, like on a connection that went quiet, and one named
+/// "broken" loses its connection as long as `losesConnection` is set.
 private final class QuietMusicServer: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
 
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var isLosing = false
+    static var losesConnection: Bool {
+        get { lock.withLock { isLosing } }
+        set { lock.withLock { isLosing = newValue } }
+    }
+
     override func startLoading() {
+        if Self.losesConnection, request.url?.absoluteString.contains("id=broken") == true {
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        }
         guard let url = request.url, !url.absoluteString.contains("id=hold"),
               let response = HTTPURLResponse(
                 url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "audio/flac"]
@@ -420,6 +433,57 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertTrue(store.isSongCachedOffline("first"))
         XCTAssertFalse(store.isSongCachedOffline("third"))
         XCTAssertNil(store.listDownloadFailure?.message, "Stopping is not a failure")
+    }
+
+    func testOneSongFromAServerCanBeStopped() async throws {
+        let store = try makeServerStore()
+        var ends = 0
+        store.downloadSong(try serverSong("hold")) { _ in ends += 1 }
+        let started = await eventually { store.downloadingSongIDs == ["hold"] }
+        XCTAssertTrue(started)
+        XCTAssertEqual(store.stoppableSongIDs, ["hold"])
+
+        store.stopSongDownload("hold")
+        XCTAssertTrue(store.stoppableSongIDs.isEmpty)
+        let stopped = await eventually { store.downloadingSongIDs.isEmpty }
+        XCTAssertTrue(stopped)
+        XCTAssertFalse(store.isSongCachedOffline("hold"))
+        XCTAssertEqual(ends, 0, "Stopping is not a failure")
+    }
+
+    /// iOS cuts the connection of an app that was left. The download ended there and had to be started again by hand.
+    func testADownloadGoesOnWhenTheAppIsBack() async throws {
+        let normal = MobileBackgroundWork.isInBackground
+        defer {
+            MobileBackgroundWork.isInBackground = normal
+            QuietMusicServer.losesConnection = false
+        }
+        QuietMusicServer.losesConnection = true
+        let store = try makeServerStore()
+
+        // On screen a lost connection is reported.
+        MobileBackgroundWork.isInBackground = { false }
+        var firstEnd: (any Error)?
+        store.downloadSong(try serverSong("broken")) { firstEnd = $0 }
+        let reported = await eventually { firstEnd is URLError }
+        XCTAssertTrue(reported)
+
+        // Away from the screen it waits for the app.
+        MobileBackgroundWork.isInBackground = { true }
+        var arrived = false
+        store.downloadSong(try serverSong("broken")) { arrived = $0 == nil }
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertFalse(arrived)
+        XCTAssertEqual(store.stoppableSongIDs, ["broken"])
+
+        QuietMusicServer.losesConnection = false
+        MobileBackgroundWork.isInBackground = { false }
+        let wentOn = await eventually {
+            NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            return arrived
+        }
+        XCTAssertTrue(wentOn)
+        XCTAssertTrue(store.isSongCachedOffline("broken"))
     }
 
     func testServerProblemsAreSaidInPlainWords() {
