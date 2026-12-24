@@ -103,7 +103,7 @@ public struct FirstTagEditPolicyPromptSheet: View {
                 Button(FirstTagEditPromptCopy.keepInSonoKeepLabel) {
                     resolve(.keepInSonoKeepOnly)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(isResolving)
             }

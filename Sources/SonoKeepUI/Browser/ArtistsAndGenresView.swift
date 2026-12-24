@@ -112,7 +112,7 @@ public struct ArtistsView: View {
                         Text("All Artists").tag(false)
                     }
                     .labelsHidden()
-                    .pickerStyle(.segmented)
+                    .segmentedSwitch()
                     .controlSize(.small)
 
                     HStack(spacing: 5) {

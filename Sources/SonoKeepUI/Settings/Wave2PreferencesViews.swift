@@ -428,7 +428,7 @@ public struct ShortcutsSettingsView: View {
                         }
                     }
                 }
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize(horizontal: true, vertical: false)

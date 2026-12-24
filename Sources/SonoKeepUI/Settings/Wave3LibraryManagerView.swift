@@ -120,7 +120,7 @@ public struct LibraryManagerSheetView: View {
                                     }
                                 }
                                 .buttonStyle(.borderedProminent)
-                                .tint(palette.criticalTextColor)
+                                .tint(Color(nsColor: SKTokens.criticalColorLightNS))
                                 .controlSize(.small)
                             } else {
                                 Button("Stop Playback and Switch") {
@@ -136,7 +136,7 @@ public struct LibraryManagerSheetView: View {
                                         }
                                     }
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .prominentButton()
                                 .controlSize(.small)
                             }
                         }
@@ -160,7 +160,7 @@ public struct LibraryManagerSheetView: View {
                         Button("Create") {
                             createNewLibraryAction()
                         }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                         .controlSize(.small)
                         .disabled(newLibraryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         Button("Cancel") {
@@ -195,7 +195,7 @@ public struct LibraryManagerSheetView: View {
                             Button("Duplicate Catalog") {
                                 duplicateLibraryAction(for: source)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .prominentButton()
                             .controlSize(.small)
                             .disabled(duplicateNewName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             Button("Cancel") {
@@ -332,7 +332,7 @@ public struct LibraryManagerSheetView: View {
                         }
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .controlSize(.small)
                 .disabled(appState.isSwitchingLibrary)
             }

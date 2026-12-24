@@ -579,7 +579,7 @@ public struct AlbumDetailView: View {
         } else {
             Text(album.albumArtist)
                 .font(font)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryInk)
                 .multilineTextAlignment(alignment)
         }
     }

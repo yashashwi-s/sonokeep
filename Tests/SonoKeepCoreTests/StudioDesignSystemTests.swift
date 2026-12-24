@@ -64,6 +64,24 @@ final class StudioDesignSystemTests: XCTestCase {
         }
     }
 
+    /// The system draws white text on its own prominent buttons and segmented switches, whatever the accent.
+    func testSystemButtonsKeepReadableWhiteTextWithEveryAccent() {
+        let sources: [StudioAccentSource] = [.system, .ink, .custom(hex: "#FFFF00"), .custom(hex: "#FFFFFF"), .custom(hex: "#000000")]
+            + StudioAccentPresetID.allCases.map(StudioAccentSource.preset)
+        for skin in StudioSkinID.allCases {
+            for isDark in [false, true] {
+                for source in sources {
+                    let accent = StudioColorResolver.resolve(skin: skin, isDark: isDark, accentSource: source).accent
+                    XCTAssertGreaterThanOrEqual(StudioSRGB.white.contrastRatio(against: accent.whiteTextFill), 4.5, "\(source) on \(skin), dark \(isDark)")
+                    if accent.onFill == .white { XCTAssertEqual(accent.whiteTextFill, accent.fill, "\(source) needs no change") }
+                }
+            }
+        }
+        // Vermilion stays a red-orange, only deeper.
+        let vermilion = StudioColorResolver.resolve(skin: .obsidian, isDark: true, accentSource: .preset(.vermilion)).accent
+        XCTAssertEqual(vermilion.whiteTextFill.oklch.h, vermilion.fill.oklch.h, accuracy: 0.12)
+    }
+
     func testOKLCHCustomHexSolverHandlesExtremesWithoutAlteringUserDisk() {
         let extremeHexes = ["#FFFFFF", "#000000", "#FFFF00", "#00FF00", "#FF00FF", "#123456"]
         for hex in extremeHexes {

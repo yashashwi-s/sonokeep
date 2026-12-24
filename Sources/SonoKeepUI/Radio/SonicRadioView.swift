@@ -217,7 +217,7 @@ public struct SonicRadioView: View {
                     Text(mode.displayName).tag(mode)
                 }
             }
-            .pickerStyle(.segmented)
+            .segmentedSwitch()
             .labelsHidden()
             .controlSize(.small)
             .frame(width: 460)
@@ -587,7 +587,7 @@ public struct SonicRadioView: View {
                         Text(level.displayName).tag(level)
                     }
                 }
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .labelsHidden()
                 .frame(width: 240)
                 .disabled(!presetRequiresSeed)

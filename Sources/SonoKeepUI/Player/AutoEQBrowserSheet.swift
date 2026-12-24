@@ -186,7 +186,7 @@ public struct AutoEQBrowserSheet: View {
                 onSelect(entry.toHeadphoneProfile())
                 dismiss()
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.small)
         }
         .padding(.horizontal, 16)

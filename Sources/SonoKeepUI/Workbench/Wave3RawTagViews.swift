@@ -492,7 +492,7 @@ public struct RawTagsWorkbenchView: View {
                     Button("Review Changes (\(activeStagedChanges.count))…") {
                         showReviewChangesSheet = true
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .controlSize(.small)
                 }
             }
@@ -553,7 +553,7 @@ public struct RawTagsWorkbenchView: View {
                     )
                     showAddFramePopover = false
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .controlSize(.small)
                 .disabled(newFrameIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -727,7 +727,7 @@ public struct RawTagsWorkbenchView: View {
                                             stageModify(frame: frame, newValue: editingValue)
                                             editingFrame = nil
                                         }
-                                        .buttonStyle(.borderedProminent)
+                                        .prominentButton()
                                         .controlSize(.small)
                                         Button("Cancel") {
                                             editingFrame = nil
@@ -1089,7 +1089,7 @@ public struct RawTagReviewChangesSheet: View {
                 Button(isWriting ? "Writing…" : "Write Changes") {
                     onWrite()
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .disabled(isWriting || stagedChanges.isEmpty || validationState != .ready)
             }
             .padding(14)

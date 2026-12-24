@@ -133,7 +133,7 @@ public struct Wave6DiscoveryLabView: View {
                         guard !tracks.isEmpty else { return }
                         Task { await appState.playTracks(tracks) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .controlSize(.small)
                     .padding(.top, 2)
                 }
@@ -157,7 +157,7 @@ public struct Wave6DiscoveryLabView: View {
                     Text("New → Old").tag(false)
                 }
                 .labelsHidden()
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .controlSize(.small)
                 .frame(width: 140)
             }
@@ -320,7 +320,7 @@ public struct Wave6DiscoveryLabView: View {
                     Button("Play Journey (\(countText(journeySteps.count, "track")))") {
                         Task { await appState.playTracks(journeySteps.map(\.track)) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .controlSize(.small)
                 }
             }

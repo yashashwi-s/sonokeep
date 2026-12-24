@@ -150,7 +150,7 @@ struct SoundMapView: View {
                     Picker("", selection: $model.drawing) {
                         Text(musicText("map.draw", "Draw")).tag(true)
                         Text(musicText("map.pan", "Pan")).tag(false)
-                    }.labelsHidden().pickerStyle(.segmented).frame(width: 140)
+                    }.labelsHidden().segmentedSwitch(ink.terracottaLow).frame(width: 140)
                     HStack(spacing: 6) {
                         Text(musicText("map.zoom", "Zoom"))
                             .font(.caption)
@@ -465,7 +465,7 @@ struct SoundMapView: View {
                             .disabled(trimmedPlaylistName.isEmpty)
                         }.frame(width: 300).padding()
                     }
-                Button(musicText("map.play", "Play set")) { commit(.play) }.buttonStyle(.borderedProminent)
+                Button(musicText("map.play", "Play set")) { commit(.play) }.prominentButton(ink.terracottaLow)
             }.disabled(!model.canCommit || committing)
         }
     }

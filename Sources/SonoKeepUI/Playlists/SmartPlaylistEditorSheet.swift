@@ -319,7 +319,7 @@ public struct SmartPlaylistEditorSheet: View {
                                     Text("Asc").tag(true)
                                     Text("Desc").tag(false)
                                 }
-                                .pickerStyle(.segmented)
+                                .segmentedSwitch()
                                 .labelsHidden()
                                 .accessibilityLabel("Sort order")
                                 .controlSize(.small)

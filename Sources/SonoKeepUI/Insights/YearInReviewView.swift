@@ -1372,7 +1372,7 @@ public struct YearInReviewExportSheet: View {
                                 Text(p.shortLabel).tag(p)
                             }
                         }
-                        .pickerStyle(.segmented)
+                        .segmentedSwitch()
                         .labelsHidden()
                         .accessibilityLabel("Card aspect ratio preset")
                         Text(preset.displayName)
@@ -1391,7 +1391,7 @@ public struct YearInReviewExportSheet: View {
                                 Text(LocalizedStringKey(t.rawValue)).tag(t)
                             }
                         }
-                        .pickerStyle(.segmented)
+                        .segmentedSwitch()
                         .labelsHidden()
                         .accessibilityLabel("Card color theme")
                     }

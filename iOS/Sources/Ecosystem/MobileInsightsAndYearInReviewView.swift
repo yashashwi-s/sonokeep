@@ -44,6 +44,7 @@ public struct MobileInsightsAndYearInReviewView: View {
         case review(ObjectIdentifier, Int)
     }
     @State private var mode = Mode.insights
+    @State private var tilesWidth: CGFloat = 340
     @State private var period = InsightsTimePeriod.allTime
     @State private var year = Calendar.gregorianHere.component(.year, from: Date())
     @State private var history: MobileListeningHistory?
@@ -204,7 +205,7 @@ public struct MobileInsightsAndYearInReviewView: View {
         } else if report.totalPlays == 0 {
             Text("No completed plays in this period. Try another date range.").foregroundStyle(.secondary)
         } else {
-            stats {
+            stats(4) {
                 stat("Listening Hours", hoursLabel(report.totalListeningHours))
                 stat("Completed Plays", report.totalPlays.formatted())
                 stat("Unique Artists", report.uniqueArtistsCount.formatted())
@@ -239,7 +240,7 @@ public struct MobileInsightsAndYearInReviewView: View {
             ForEach(years, id: \.self) { y in Text(String(y)).tag(y) }
         }
         if let review, review.year == year {
-            stats {
+            stats(5) {
                 stat("Listening Hours", hoursLabel(review.totalListeningHours))
                 stat("Completed Plays", review.totalPlayCount.formatted())
                 stat("Plays vs. \(String(year - 1))", delta(review))
@@ -285,9 +286,12 @@ public struct MobileInsightsAndYearInReviewView: View {
         hours > 0 && hours < 0.1 ? "<\(number(0.1))" : number(hours)
     }
 
-    private func stats<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 220 : 130), spacing: 10)],
-                  spacing: 10) { content() }
+    /// As many tiles side by side as fit, but never one left alone in the last row when two rows of two work.
+    private func stats<Content: View>(_ count: Int, @ViewBuilder content: () -> Content) -> some View {
+        let fitting = max(1, Int((tilesWidth + 10) / (typeSize.isAccessibilitySize ? 230 : 140)))
+        let columns = count == 4 && fitting == 3 ? 2 : min(count, fitting)
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) { content() }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tilesWidth = $0 }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
     }

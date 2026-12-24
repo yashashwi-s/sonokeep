@@ -87,7 +87,7 @@ public struct PressingForensicsView: View {
                         Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                     }
                 }
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .labelsHidden()
                 .controlSize(.small)
                 .frame(width: 340)
@@ -506,7 +506,7 @@ public struct PressingForensicsView: View {
                     Text("Problems (\(mismatchCount))").tag(Optional(VaultVerificationStatus.mismatch))
                     Text("Missing (\(missingCount))").tag(Optional(VaultVerificationStatus.missing))
                 }
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()

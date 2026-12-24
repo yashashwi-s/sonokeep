@@ -560,7 +560,7 @@ public struct DuplicateQualityMatrixView: View {
                 Text("Fingerprint").tag(DuplicateMatchMethod.audioFingerprint)
                 Text("Fuzzy Tags").tag(DuplicateMatchMethod.tags)
             }
-            .pickerStyle(.segmented)
+            .segmentedSwitch()
             .labelsHidden()
             .controlSize(.small)
             .frame(width: 280)
@@ -1056,7 +1056,7 @@ public struct DuplicateQualityMatrixView: View {
                     Task { await trashNonKeptDuplicates(in: clustersToProcess) }
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(palette.criticalTextColor)
+                .tint(Color(nsColor: SKTokens.criticalColorLightNS))
                 .controlSize(.small)
                 .disabled(isLibraryOnly || count == 0)
             }

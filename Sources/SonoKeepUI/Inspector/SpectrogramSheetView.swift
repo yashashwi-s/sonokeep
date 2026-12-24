@@ -896,7 +896,7 @@ public struct SpectrogramSheetView: View {
                 Text("R").tag(SpectrogramChannelMode.right)
                 Text("Mid").tag(SpectrogramChannelMode.mid)
             }
-            .pickerStyle(.segmented)
+            .segmentedSwitch()
             .labelsHidden()
             .controlSize(.small)
             .frame(width: 118)
@@ -907,7 +907,7 @@ public struct SpectrogramSheetView: View {
                 Text("4096").tag(4096)
                 Text("8192").tag(8192)
             }
-            .pickerStyle(.segmented)
+            .segmentedSwitch()
             .labelsHidden()
             .controlSize(.small)
             .frame(width: 152)
@@ -918,7 +918,7 @@ public struct SpectrogramSheetView: View {
                 Text("Linear").tag(SpectrogramFrequencyScale.linear)
                 Text("Log").tag(SpectrogramFrequencyScale.logarithmic)
             }
-            .pickerStyle(.segmented)
+            .segmentedSwitch()
             .labelsHidden()
             .controlSize(.small)
             .frame(width: 112)
@@ -928,7 +928,7 @@ public struct SpectrogramSheetView: View {
                 Text("Grayscale").tag(SpectrogramPalette.grayscaleInk)
                 Text("Magma").tag(SpectrogramPalette.magmaObsidian)
             }
-            .pickerStyle(.segmented)
+            .segmentedSwitch()
             .labelsHidden()
             .controlSize(.small)
             .frame(width: 136)
@@ -946,7 +946,7 @@ public struct SpectrogramSheetView: View {
             Button("Done") {
                 dismiss()
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .controlSize(.small)
             .keyboardShortcut(.escape, modifiers: [])
         }

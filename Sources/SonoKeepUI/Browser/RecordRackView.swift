@@ -312,7 +312,7 @@ struct RecordRackView: View {
                     Text(album.album).font(.system(.title2, design: .serif)).lineLimit(3)
                     Text(album.displayArtist).font(.body.weight(.medium))
                     HStack {
-                        if let year = album.year, year > 0 { Text(String(year)) }
+                        if let year = album.year, year > 0 { Text(verbatim: "\(year) ·") }
                         Text(countText(album.trackCount, "track"))
                     }.foregroundStyle(ref.secondaryInk.color)
                     if let badge {

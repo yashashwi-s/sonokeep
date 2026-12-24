@@ -1028,6 +1028,7 @@ private struct StagePreviewCard: View {
                     ? "\(settings.look.skin.shortName) · \(NSLocalizedString(stageStyle.displayName, comment: "Stage Style"))"
                     : "\(settings.look.skin.shortName) · \(skin.displayName)"
                 Label(subtitle, systemImage: stageStyle != .standard ? stageStyle.systemImage : skin.systemImage)
+                    .mobileButtonLabel()
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(theme.palette.playerAccent)
                     .fixedSize(horizontal: false, vertical: true)

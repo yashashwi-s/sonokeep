@@ -511,7 +511,7 @@ public struct EQAndDSPView: View {
                     Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                 }
             }
-            .pickerStyle(.segmented)
+            .segmentedSwitch()
             .labelsHidden()
             .controlSize(.small)
 
@@ -556,7 +556,7 @@ public struct EQAndDSPView: View {
                             Text(tab.displayName).tag(tab)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .segmentedSwitch()
                     .labelsHidden()
                     .controlSize(.small)
                     .fixedSize()
@@ -710,7 +710,7 @@ public struct EQAndDSPView: View {
                         saveCustomPreset()
                         isInlineSavingPreset = false
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .controlSize(.small)
                     .disabled(newPresetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
@@ -1349,7 +1349,7 @@ public struct EQAndDSPView: View {
                     Text("Album").tag(ReplayGainMode.album)
                     Text("Auto").tag(ReplayGainMode.auto)
                 }
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()
@@ -1479,7 +1479,7 @@ public struct EQAndDSPView: View {
                     Text("Chu Moy").tag(CrossfeedPreset.cmoy)
                     Text("Jan Meier").tag(CrossfeedPreset.jmeier)
                 }
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()

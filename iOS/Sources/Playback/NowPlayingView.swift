@@ -1667,7 +1667,7 @@ private struct NowPlayingSideBreakBanner: View {
                 Button("Continue", action: onContinue)
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.borderedProminent)
-                    .tint(palette.playerAccent)
+                    .mobileProminentButtonTint()
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }

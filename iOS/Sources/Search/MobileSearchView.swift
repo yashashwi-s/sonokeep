@@ -844,7 +844,7 @@ public struct MobileSearchView: View {
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     Text(match.albumArtist)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 }
                 Spacer()
@@ -903,7 +903,7 @@ public struct MobileSearchView: View {
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                         Text(match.artist)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.secondaryInk)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     }
                     Spacer()

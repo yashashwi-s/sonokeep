@@ -496,7 +496,7 @@ public struct FilterBar: View {
                 Button("Cancel") { showSaveSmartPopover = false }
                     .keyboardShortcut(.cancelAction)
                 Button("Save") { commitSaveSmartPlaylist() }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .keyboardShortcut(.defaultAction)
                     .disabled(smartPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

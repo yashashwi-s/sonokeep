@@ -205,7 +205,7 @@ public struct CueAndConverterView: View {
                     Text(LocalizedStringKey(m.rawValue)).tag(m)
                 }
             }
-            .pickerStyle(.segmented)
+            .segmentedSwitch()
             .labelsHidden()
             .accessibilityLabel("CUE sheet or format converter mode")
             .controlSize(.small)

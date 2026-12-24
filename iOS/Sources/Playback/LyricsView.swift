@@ -420,6 +420,7 @@ private struct LyricShareCardSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
+                .mobileProminentButtonTint()
                 .padding(.horizontal)
             }
             .navigationTitle("Lyric Card")

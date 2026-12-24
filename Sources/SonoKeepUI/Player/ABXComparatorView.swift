@@ -246,7 +246,7 @@ public struct ABXComparatorView: View {
                     ))
                     tick &+= 1
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .disabled(trackA == nil || trackB == nil || trackA?.id == trackB?.id)
             }
 
@@ -357,7 +357,7 @@ public struct ABXComparatorView: View {
                         .padding(.vertical, 8)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(isSelected ? palette.accent : palette.surface)
+                    .tint(isSelected ? (palette.buttonTint ?? palette.accent) : palette.surface)
                     .foregroundStyle(isSelected ? Color.white : palette.ink)
                 }
             }
@@ -443,7 +443,7 @@ public struct ABXComparatorView: View {
                     engine.reset()
                     tick &+= 1
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .controlSize(.small)
             }
 
