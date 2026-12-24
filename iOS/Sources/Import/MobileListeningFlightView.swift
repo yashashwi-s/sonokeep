@@ -13,6 +13,7 @@ struct MobileListeningFlightView: View {
     @State private var front = false
     @State private var keeping: Task<Void, Never>?
     @State private var scrub: Double?
+    @State private var isShown = false
     private var palette: WaveKReferencePalette { theme.instrument }
 
     private enum Instrument: String, CaseIterable {
@@ -60,7 +61,14 @@ struct MobileListeningFlightView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { keepBar }
         .background(palette.instrumentPaper.color)
         .foregroundStyle(palette.primaryInk.color).tint(palette.terracottaLow.color)
-        .task { await room.prepare() }
+        .task {
+            isShown = true
+            await room.prepare()
+        }
+        .onChange(of: room.phase) { _, value in
+            // The page of the tab that was just left emptied the room for this one too.
+            if value == .idle, isShown { Task { await room.prepare() } }
+        }
         .onChange(of: tool) { _, value in if value != .eq { room.gain = 0; room.bypass = false } }
         .onChange(of: phase) { _, value in
             // Pulling down Control Center to change the volume must not stop the sample songs.
@@ -68,7 +76,11 @@ struct MobileListeningFlightView: View {
                 room.stop()
             }
         }
-        .onDisappear { keeping?.cancel(); room.cancel() }
+        .onDisappear {
+            isShown = false
+            keeping?.cancel()
+            room.cancel()
+        }
     }
 
     private var header: some View {
@@ -76,7 +88,12 @@ struct MobileListeningFlightView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(wm("flight.title")).font(.title.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 12)
-                Button(wm("done")) { keeping?.cancel(); room.cancel(); done() }
+                Button(wm("done")) {
+                    isShown = false
+                    keeping?.cancel()
+                    room.cancel()
+                    done()
+                }
                     .buttonStyle(.bordered)
             }
             Text(wm("flight.count")).font(.subheadline).foregroundStyle(palette.secondaryInk.color)

@@ -915,11 +915,28 @@ private struct EmptyLibrarySceneHost: View {
     let fileImporterErrorMessage: String?
 
     var body: some View {
-        if presentation.showingListeningRoom && libraryStore.lastErrorMessage == nil
-            && fileImporterErrorMessage == nil && importManager.lastRefusalMessage == nil {
+        content
+            // Something went wrong while the room was open. Only a new message closes it: an old one that is still on
+            // the page must not keep the room from opening.
+            .onChange(of: importManager.lastRefusalMessage) { _, message in leaveRoom(toShow: message) }
+            .onChange(of: libraryStore.lastErrorMessage) { _, message in leaveRoom(toShow: message) }
+            .onChange(of: fileImporterErrorMessage) { _, message in leaveRoom(toShow: message) }
+    }
+
+    private func leaveRoom(toShow message: String?) {
+        guard message != nil, presentation.showingListeningRoom else { return }
+        presentation.showingListeningRoom = false
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if presentation.showingListeningRoom {
             MobileListeningFlightView(room: music.flight, done: {
-                presentation.showingListeningRoom = false
-                Task { await libraryStore.reload() }
+                Task {
+                    // Read the new songs first, or "Add your music" shows once more after they were added.
+                    if music.flight.phase == .kept { await libraryStore.reload() }
+                    presentation.showingListeningRoom = false
+                }
             })
             // The room has its own title and Done button.
             .toolbar(.hidden, for: .navigationBar)
