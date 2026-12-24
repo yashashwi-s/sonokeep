@@ -11,6 +11,13 @@ import XCTest
 private final class ScaledWindow: NSWindow {
     static var scale: CGFloat = 3
     override var backingScaleFactor: CGFloat { Self.scale }
+    // Bars and switches are grey in a window that is not in front.
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+    @objc(hasKeyAppearance) func shotKey() -> Bool { true }
+    @objc(hasMainAppearance) func shotMain() -> Bool { true }
+    @objc(_hasActiveAppearance) func shotActive() -> Bool { true }
+    @objc(_hasActiveControls) func shotControls() -> Bool { true }
 }
 
 /// Temporary branch only: draws the Mac app's windows for the store pictures.
