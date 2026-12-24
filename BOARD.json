@@ -39,7 +39,7 @@
    "title": "STORE-2: App Store video, Own your music",
    "type": "film",
    "status": "testing",
-   "note": "19 seconds. A wall of covers, songs arriving from a browser on another computer, search while typing, a song plays. Checked: Apple's format and loudness.",
+   "note": "19 seconds. A wall of covers, songs arriving from a browser on another computer, search while typing, a song plays. Corrected once: the first version showed a text of the app that names other platforms, which Apple does not allow in a preview. Checked: Apple's format and loudness.",
    "updated": "2026-12-24T15:47:49Z",
    "commits": [],
    "media": [

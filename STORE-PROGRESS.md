@@ -18,3 +18,4 @@
   Classical: "Start with the composer" stood for one second only, so it is gone; the clip "next" showed no change and is gone.
   Mac Sync: below "Paired Mac" the app shows a date, never show that part. Open: iPad, English, all pages.
 - 24 Dec 21:30 IST: six videos (iPhone, English) sent to board and draft as store-PAGE-iphone-en.mp4. Next after 00:22: run 51616648968 (Mac Sync again, German, Japanese), a critic with fresh eyes, more works for each composer in songs.py, then iPad (needs its own steps: sidebar), then es fr ko zh-Hans.
+- 24 Dec 21:35 IST: own-your-music cut again with the other run's plan and sent. Classical keeps the list of composers at the start (`wait`: the screen rests before the finger comes). The run that began at 16:37 goes on here.

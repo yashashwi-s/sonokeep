@@ -188,6 +188,13 @@ def pictures(path, numbers, w, h):
 
 
 def frames(shot):
+    """wait: the screen rests that long before the finger comes."""
+    got = recorded(shot)
+    rest = round(shot.get("wait", 0) * FPS)
+    return ([got[0]] * rest + list(got[:max(0, len(got) - rest)])) if rest else got
+
+
+def recorded(shot):
     """The pictures of one shot in full size: a function that gives picture i."""
     clip = clips[shot["clip"]]
     speed = 10.0 if clip["slow"] else shot.get("speed", 1.0)

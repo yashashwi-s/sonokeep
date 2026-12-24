@@ -32,6 +32,11 @@ shot movements
 tree movements
 tap~ Allegretto
 sleep 3
+clip next
+sleep 0.5
+mark next
+sleep 4
+end
 clip playing slow
 sleep 0.1
 mark open

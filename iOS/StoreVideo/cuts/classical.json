@@ -7,45 +7,63 @@
   "out": 2
  },
  "stills": [
-  0,
   1,
-  3,
-  5,
-  8,
-  11,
-  13,
-  17
+  4,
+  7,
+  9,
+  12,
+  15,
+  17,
+  20
  ],
  "shots": [
   {
    "clip": "composers",
-   "from": "composers+0",
-   "len": 3.4,
-   "say": "by"
+   "from": "composers",
+   "len": 2,
+   "say": "by",
+   "wait": 2.5
+  },
+  {
+   "clip": "composers",
+   "from": "composers",
+   "len": 4,
+   "say": "composer",
+   "wait": 1.2,
+   "fade": 0
   },
   {
    "clip": "work",
-   "from": "work+0",
-   "len": 3,
-   "say": "work"
+   "from": "work",
+   "len": 4,
+   "say": "work",
+   "wait": 1
   },
   {
    "clip": "movements",
-   "from": "movements+0",
+   "from": "movements",
    "len": 4,
+   "say": "movements",
+   "wait": 0.7
+  },
+  {
+   "clip": "next",
+   "from": "next",
+   "len": 2,
    "say": "movements"
   },
   {
    "clip": "playing",
-   "from": "open+0",
+   "from": "open",
    "len": 1,
    "say": "whole"
   },
   {
    "clip": "symphony",
-   "from": "symphony+0",
+   "from": "symphony",
    "len": 5,
-   "say": "whole"
+   "say": "whole",
+   "fade": 0.15
   }
  ]
 }
