@@ -1416,3 +1416,17 @@ summary::-webkit-details-marker {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Shared by the comparison pages and the guides that compare players */
+.get-sonokeep { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: clamp(22px, 2.2vw, 34px); }
+.get-sonokeep .btn { min-height: 54px; border-radius: 40px; padding-inline: 27px; background: #ff6438; color: #1a1512; font-weight: 620; letter-spacing: -.02em; }
+.get-sonokeep .btn:hover { background: #ff805a; }
+.get-sonokeep p { font-size: .92rem; line-height: 1.5; opacity: .88; max-width: 34ch; }
+.yes { color: var(--accent); font-weight: 620; white-space: nowrap; }
+.yes svg { display: inline-block; vertical-align: -.1em; margin-right: .3em; }
+.unknown::before { content: ""; display: inline-block; width: 14px; border-top: 1.5px solid var(--ink-subtle); vertical-align: .3em; }
+.table-title { font-size: var(--text-heading); line-height: 1.15; font-weight: 550; letter-spacing: -.05em; margin: 48px 0 22px; }
+.table-title ~ .prose { margin-top: 40px; }
+@media (max-width: 760px) {
+  .get-sonokeep .btn { width: 100%; }
+}

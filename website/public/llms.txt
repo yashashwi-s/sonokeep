@@ -15,7 +15,7 @@
 ## Who it suits, and who it doesn't
 
 - Good fit: a collection of ripped CDs, Bandcamp or Qobuz downloads and old MP3s; people coming from MusicBee, foobar2000, Swinsian or iTunes; big libraries; listening through a USB DAC.
-- Look elsewhere if you need: Windows, Linux or Android, a macOS older than 14, streaming services, multi-room playback, or an iPhone app before January 18, 2027. The comparison page names other players for each of these.
+- What it doesn't do: it has no streaming catalog and no multi-room playback, and it doesn't run on Windows, Linux, Android or a macOS older than 14. The iPhone and iPad apps arrive January 18, 2027.
 
 ## What the Mac app does today (1.0)
 
@@ -39,7 +39,7 @@
 
 - [Home](https://sonokeep.com/): what SonoKeep is, with a small web player that plays your own file without uploading it
 - [Features](https://sonokeep.com/features): every feature, marked if it only comes with 1.1
-- [Compare](https://sonokeep.com/compare): 17 music players for local files side by side, with sources
+- [Compare](https://sonokeep.com/compare): SonoKeep next to 16 other music players: files and tags, moving over, new downloads, formats, price and more, with sources
 - [FAQ](https://sonokeep.com/faq): short answers about formats, files, moving over, price and privacy
 - [Support](https://sonokeep.com/support): keyboard shortcuts, fixes and contact
 - [Privacy](https://sonokeep.com/privacy): what goes online, and when
@@ -53,15 +53,15 @@
 - [Move playlists, ratings and play counts to a new Mac player](https://sonokeep.com/guides/move-music-library-to-mac): from Apple Music, iTunes, MusicBee, foobar2000 and Swinsian
 - [Is your FLAC really lossless?](https://sonokeep.com/guides/check-lossless-audio-mac): reading a spectrogram, and when not to trust it
 - [Copy music and playlists to an SD card or USB drive](https://sonokeep.com/guides/copy-music-to-sd-card-usb-mac): for cars, portable players and Rockbox iPods
-- [MusicBee alternatives for Mac](https://sonokeep.com/guides/musicbee-alternatives-mac): eight players and what each does well
-- [SonoKeep vs Swinsian, Doppler and Colibri](https://sonokeep.com/guides/sonokeep-vs-swinsian-doppler-colibri)
+- [MusicBee alternatives for Mac](https://sonokeep.com/guides/musicbee-alternatives-mac): moving from MusicBee with playlists and ratings, and eight Mac players side by side
+- [SonoKeep vs Swinsian, Doppler and Colibri](https://sonokeep.com/guides/sonokeep-vs-swinsian-doppler-colibri): four Mac players for music you own, side by side
 - [Bit-perfect audio on a Mac](https://sonokeep.com/guides/bit-perfect-mac): setup and how to check it
 - [What Hog Mode is](https://sonokeep.com/guides/hog-mode-explained): exclusive use of a DAC
 - [Playing DSD on a Mac](https://sonokeep.com/guides/dsd-dop-mac): DSF, DFF and DoP
 
 ## One-to-one comparisons
 
-Every page lists what each app does better, with links to the maker's own pages.
+Every page says what a listener who uses that player gains with SonoKeep, what comes along when moving, and how the two compare, with links to the maker's own pages.
 
 - [Apple Music](https://sonokeep.com/compare/sonokeep-vs-apple-music)
 - [Swinsian 3](https://sonokeep.com/compare/sonokeep-vs-swinsian)

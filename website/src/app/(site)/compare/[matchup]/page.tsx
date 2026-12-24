@@ -1,11 +1,15 @@
 import Link from "@/components/IntentLink";
 import { notFound } from "next/navigation";
+import { AppWindow } from "@/components/AppWindow";
+import { DuelRows, TABLE_NOTE } from "@/components/CompareCells";
+import { GetSonoKeep } from "@/components/GetSonoKeep";
 import { JsonLd } from "@/components/JsonLd";
-import { COMPARE_ROWS, RIVALS, MATCHUPS, VENDOR_SOURCES, comparisonPath } from "@/data/compare";
-import { DECISIONS } from "@/data/decisions";
+import { COMPARE_ROWS, RIVALS, VENDOR_SOURCES, comparisonPath } from "@/data/compare";
 import { FEATURES } from "@/data/features";
+import { VERSION_NOTE } from "@/data/launch";
+import { MATCHUPS } from "@/data/matchups";
 import { longDate, updatedOn } from "@/lib/pages";
-import { APP_STORE_URL, AUTHOR_NAME, AUTHOR_URL, GITHUB_URL, LAUNCH, SITE_URL, buildJsonLdGraph, buildPageMetadata } from "@/lib/seo";
+import { APP_STORE_URL, AUTHOR_NAME, AUTHOR_URL, GITHUB_URL, SITE_URL, buildJsonLdGraph, buildPageMetadata } from "@/lib/seo";
 import "../compare.css";
 import "./decision.css";
 
@@ -20,25 +24,25 @@ async function getComparison({ params }: Props) {
   const path = "/compare/" + matchup;
   const player = RIVALS.find(p => comparisonPath(p.id) === path);
   if (!player) notFound();
-  const decision = DECISIONS[player.id];
-  const title = "SonoKeep vs " + player.name + " | " + decision.focus;
+  const words = MATCHUPS[player.id];
+  const title = "SonoKeep vs " + player.name + " | " + words.focus;
   const image = "/social/" + matchup + ".jpg";
-  return { player, decision, path, title, image };
+  return { player, words, path, title, image };
 }
 
 export async function generateMetadata(props: Props) {
-  const { decision, path, title, image } = await getComparison(props);
-  return buildPageMetadata({ path, title, description: decision.answer, type: "article", image });
+  const { words, path, title, image } = await getComparison(props);
+  return buildPageMetadata({ path, title, description: words.description, type: "article", image });
 }
 
 export default async function Comparison(props: Props) {
-  const { player, decision, path, title, image } = await getComparison(props);
+  const { player, words, path, title, image } = await getComparison(props);
   const { id, name } = player;
   const headline = "SonoKeep vs " + name;
-  const choice = MATCHUPS[id];
   const source = VENDOR_SOURCES.find(item => item.id === id)!;
-  const more = RIVALS.find(item => item.id === decision.related)!;
-  const feature = FEATURES.flatMap(section => section.items).find(item => item.id === decision.link)!;
+  const more = RIVALS.find(item => item.id === words.related)!;
+  const feature = FEATURES.flatMap(section => section.items).find(item => item.id === words.link)!;
+  const rows = words.rows.map(key => COMPARE_ROWS.find(row => row.id === key)!);
   const jsonLd = buildJsonLdGraph({
     path, pageName: title,
     breadcrumbs: [
@@ -47,8 +51,8 @@ export default async function Comparison(props: Props) {
       { name: headline, item: SITE_URL + path },
     ],
     article: {
-      headline, description: decision.answer, datePublished: "2026-12-13",
-      image, sources: [GITHUB_URL, source.href, ...(source.secondary ? [source.secondary.href] : [])],
+      headline, description: words.description, datePublished: "2026-12-13",
+      image, sources: [GITHUB_URL, source.href, ...(source.secondary ?? []).map(item => item.href)],
     },
   });
   return (
@@ -60,63 +64,61 @@ export default async function Comparison(props: Props) {
             <Link href="/">Home</Link> / <Link href="/compare">Compare</Link> / <span>{name}</span>
           </nav>
           <h1>SonoKeep <em>vs <br />{name}</em></h1>
-          <p>{decision.answer}</p>
+          <p className="lead">{words.lead}</p>
+          <GetSonoKeep />
           <aside aria-hidden="true" className="versus" />
         </div>
       </header>
 
-      <div className="wrap listening-choice">
-        <div><h2>Choose SonoKeep if</h2><p>{choice.here}</p></div>
-        <div><h2>Choose {name} if</h2><p>{choice.there}</p></div>
-      </div>
-      <section className="wrap decision-test">
-        <div>
-          <h2>{decision.question}</h2>
-          <p>{decision.explanation}</p>
+      <section className="wrap gain" aria-labelledby="gain-title">
+        <h2 id="gain-title">{words.gain}</h2>
+        <div className="gain-list">
+          {words.gains.map(([heading, text]) => <div key={heading}><h3>{heading}</h3><p>{text}</p></div>)}
         </div>
-        <aside><h3>Try it with your music</h3><p>{decision.test}</p></aside>
+        <AppWindow view={words.picture} sizes="(max-width: 760px) 92vw, 52vw" />
       </section>
-      <section className="wrap pair-facts">
-        <h2>{decision.focus}</h2>
+
+      <section className="wrap pair-facts" aria-labelledby="facts-title">
+        <h2 id="facts-title">SonoKeep and {name}, <em>side by side</em></h2>
         <table className="duel-table">
-          <caption className="sr-only">{headline} for {decision.focus.toLowerCase()}</caption>
-          <thead><tr><th scope="col">Feature</th><th scope="col">SonoKeep</th><th scope="col">{name}</th></tr></thead>
-          <tbody>
-            {decision.features.map(key => {
-              const row = COMPARE_ROWS.find(item => item.id === key)!;
-              return (
-                <tr key={key}>
-                  <th scope="row"><details className="explain"><summary>{row.question}<span aria-hidden="true">?</span></summary><p>{row.explanation}</p></details></th>
-                  <td>{row.values.sonokeep}</td><td>{row.values[id]}</td>
-                </tr>
-              );
-            })}
-          </tbody>
+          <caption className="sr-only">{headline}: {words.focus}</caption>
+          <thead><tr><th scope="col">Your question</th><th scope="col">SonoKeep</th><th scope="col">{name}</th></tr></thead>
+          <DuelRows rows={rows} rival={id} />
         </table>
-        <p className="compare-note">Select a question for an explanation. “Not documented” means the sources didn’t confirm a feature. Prices vary by region.</p>
+        <p className="compare-note">{TABLE_NOTE} Prices vary by region. <Link href={"/compare?with=" + id}>See every row</Link></p>
+      </section>
+
+      <section className="wrap asked">
+        <h2>{words.question}</h2>
+        <div>
+          <p>{words.answer}</p>
+          <p className="kind">{words.kind}</p>
+        </div>
+      </section>
+
+      <section className="compare-outro">
+        <div className="wrap">
+          <div>
+            <h2>{words.closing}</h2>
+            <GetSonoKeep />
+          </div>
+          <nav aria-label="Related reading">
+            <Link href={"/features#" + words.link}>{feature.title}</Link>
+            <Link href={comparisonPath(more.id)}>SonoKeep vs {more.name}</Link>
+            <Link href="/compare">Compare all 17 players</Link>
+          </nav>
+        </div>
       </section>
       <footer className="wrap decision-sources">
         <h2>About this comparison</h2>
-        <p>By <a href={AUTHOR_URL}>{AUTHOR_NAME}</a>, developer of SonoKeep. Updated <time dateTime={updatedOn(path)}>{longDate(updatedOn(path))}</time>.</p>
-        <p>Based on the published documentation below. SonoKeep for Mac is free on the Mac App Store. The iPhone and iPad apps, and anything marked 1.1, are coming {LAUNCH}. <Link href="/changelog#latest">See what each version includes.</Link></p>
+        <p>By <a href={AUTHOR_URL}>{AUTHOR_NAME}</a>, developer of SonoKeep. Updated <time dateTime={updatedOn(path)}>{longDate(updatedOn(path))}</time>. {VERSION_NOTE} <Link href="/changelog#latest">What each version includes</Link></p>
         <div className="source-links">
           <a href={APP_STORE_URL}>SonoKeep on the Mac App Store</a>
           <a href={GITHUB_URL}>SonoKeep on GitHub</a>
           <a href={source.href}>{source.label}</a>
-          {source.secondary && <a href={source.secondary.href}>{source.secondary.label}</a>}
+          {source.secondary?.map(({ label, href }) => <a key={href} href={href}>{label}</a>)}
         </div>
       </footer>
-      <section className="compare-outro">
-        <div className="wrap">
-          <h2>Take a <em>closer look.</em></h2>
-          <nav aria-label="Related reading">
-            <Link href={"/features#" + decision.link}>{feature.title}</Link>
-            <Link href={comparisonPath(more.id)}>SonoKeep vs {more.name}</Link>
-            <Link href="/compare">Compare all 17 players</Link>
-            <Link href="/#listen">Try the web player</Link>
-          </nav>
-        </div>
-      </section>
     </article>
   );
 }

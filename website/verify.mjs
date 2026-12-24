@@ -349,7 +349,9 @@ for (const page of HTML_PAGES) {
     const article = parsedLd["@graph"].find((node) => node["@type"] === "Article");
     assert.equal(article.image, imageUrl);
     assert.ok(article.citation?.length >= 2, `Missing sources in ${page.file}`);
-    assert.equal((bodyWithoutScripts.match(/<th scope="row">/g) || []).length, 5, `Missing comparison rows in ${page.file}`);
+    const rows = (bodyWithoutScripts.match(/<th scope="row">/g) || []).length;
+    assert.ok(rows >= 6 && rows <= 8, `Expected 6 to 8 comparison rows in ${page.file}, got ${rows}`);
+    assert.equal((bodyWithoutScripts.match(/class="get-sonokeep"/g) || []).length, 2, `Missing App Store button at the top or the end of ${page.file}`);
     const sharp = (await import("sharp")).default;
     const { width, height } = await sharp(path.join(OUT_DIR, page.image)).metadata();
     assert.deepEqual([width, height], [1200, 630], page.image);
@@ -587,8 +589,9 @@ assert.equal(
   true,
   "compare.html missing scroll region ARIA"
 );
-assert.equal(compareHtml.includes("Automatic rate switching on Mac is not documented"), true, "compare.html missing Apple Music Automatic rate switching on Mac is not documented");
-assert.equal(compareHtml.includes("Not documented"), true, "compare.html missing Not documented for unverified rival claims");
+assert.equal(compareHtml.includes("Automatic switching not stated"), true, "compare.html must not guess how Apple Music switches rates");
+assert.equal(compareHtml.includes("Their site does not say") && compareHtml.includes("A dash means the maker’s site does not say"), true, "compare.html missing the dash for unverified claims, or its explanation");
+assert.equal((compareHtml.match(/class="get-sonokeep"/g) || []).length, 2, "compare.html missing an App Store button at the top or the end");
 for (const rival of [
   "Vespertine",
   "Trove",
@@ -600,7 +603,7 @@ for (const rival of [
 ]) {
   assert.equal(compareHtml.includes(rival), true, `compare.html missing required rival or primary source URL: ${rival}`);
 }
-assert.equal(compareHtml.includes("Up to 384 kHz PCM and DSD128 DoP"), true, "compare.html missing unified sample-rate wording");
+assert.ok(compareHtml.includes("up to 384 kHz") && compareHtml.includes("DSD128 over DoP"), "compare.html missing unified sample-rate wording");
 assert.equal(featuresHtml.includes("Up to 384 kHz PCM and DSD128 DoP"), true, "features.html missing unified sample-rate wording");
 for (const guidePath of [
   "/guides/play-flac-on-mac",

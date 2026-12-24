@@ -1,16 +1,14 @@
 "use client";
 
 import Link from "@/components/IntentLink";
-import { useEffect, useRef, useState } from "react";
-import {
-  COMPARE_PLAYERS, COMPARE_ROWS, MATCHUPS, TOPICS, RIVALS, comparisonPath, type RivalId,
-} from "@/data/compare";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { COMPARE_PLAYERS, COMPARE_ROWS, RIVALS, comparisonPath, type RivalId } from "@/data/compare";
+import { CompareCell, DuelRows, OwnCell, TABLE_NOTE } from "./CompareCells";
 
 const presets = [
   ["all", "All 17 players"], ["libraries", "Library tools"],
   ["audiophile", "Audio gear"], ["mobile", "Mobile apps"],
 ] as const;
-const topics = [...TOPICS, "All topics"] as const;
 
 function PlayerPicker({ value, onPick }: { value: RivalId; onPick: (id: RivalId) => void }) {
   const name = RIVALS.find(player => player.id === value)!.name;
@@ -27,16 +25,14 @@ function PlayerPicker({ value, onPick }: { value: RivalId; onPick: (id: RivalId)
   );
 }
 
-export function CompareMatrix() {
+// `intro` is SonoKeep's side of the opening, `reasons` the strip below it.
+export function CompareMatrix({ intro, reasons, about }: { intro: ReactNode; reasons: ReactNode; about: Record<RivalId, string> }) {
   const [rival, setRival] = useState<RivalId>("apple-music");
-  const [topic, setTopic] = useState<typeof topics[number]>(topics[0]);
   const [preset, setPreset] = useState<typeof presets[number][0]>("all");
   const matrix = useRef<HTMLDetailsElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const duel = useRef<HTMLHeadingElement>(null);
   const other = RIVALS.find(player => player.id === rival)!;
-  const matchup = MATCHUPS[rival];
   const players = COMPARE_PLAYERS.filter(p => preset === "all" || p.groups.includes(preset));
-  const rows = COMPARE_ROWS.filter(row => topic === "All topics" || row.topic === topic);
 
   useEffect(() => {
     function readLocation() {
@@ -60,57 +56,37 @@ export function CompareMatrix() {
 
   return (
     <>
-      <section className="matchup" aria-labelledby="tradeoffs-h2">
-        <div className="wrap">
-          <h1 className="sr-only" id="tradeoffs-h2" ref={heading} tabIndex={-1}>Music players for Mac compared: SonoKeep and {other.name}</h1>
-          <div className="sides">
-            <div className="side side-a">
-              <div className="side-name"><img src="/assets/sonokeep-icon-128.png" alt="" width="68" height="68" />SonoKeep</div>
-              <p><strong>Choose it if</strong> {matchup.here}</p>
-            </div>
-            <div className="versus" aria-hidden="true"><em>vs</em></div>
-            <div className="side side-b">
-              <div className="side-name"><PlayerPicker value={rival} onPick={pick} /></div>
-              <p><strong>Choose it if</strong> {matchup.there}</p>
-              <Link className="read-pair" href={comparisonPath(rival)}>Read the full comparison ↗</Link>
-            </div>
+      <section className="matchup" aria-labelledby="compare-h1">
+        <div className="wrap sides">
+          <div className="side side-a">{intro}</div>
+          <div className="versus" aria-hidden="true"><em>vs</em></div>
+          <div className="side side-b">
+            <p className="side-ask" aria-hidden="true">What do you use now?</p>
+            <div className="side-name"><PlayerPicker value={rival} onPick={pick} /></div>
+            <p className="side-about">{about[rival]}</p>
+            <Link className="read-pair" href={comparisonPath(rival)}>SonoKeep vs {other.name} ↗</Link>
           </div>
         </div>
       </section>
 
-      <section className="wrap duel" aria-label="Side-by-side comparison">
+      {reasons}
+
+      <section className="wrap duel" aria-labelledby="duel-h2">
         <div className="duel-tools">
-          <div className="topic-buttons" role="group" aria-label="Compare by topic">
-            {topics.map(label => (
-              <button key={label} type="button" aria-pressed={topic === label} onClick={() => setTopic(label)}>{label}</button>
-            ))}
-          </div>
-          <a href="#matrix-h2" onClick={() => { matrix.current!.open = true; }}>Compare all 17 players <span aria-hidden="true">↓</span></a>
+          <h2 id="duel-h2" ref={duel} tabIndex={-1}>SonoKeep <em>and {other.name}</em></h2>
+          <a href="#matrix-h2" onClick={() => { matrix.current!.open = true; }}>All 17 players <span aria-hidden="true">↓</span></a>
         </div>
-        <p className="sr-only" role="status">{topic}, SonoKeep and {other.name}, {rows.length} comparisons</p>
+        <p className="sr-only" role="status">SonoKeep and {other.name}, {COMPARE_ROWS.length} rows</p>
         <table className="duel-table">
-          <caption className="sr-only">SonoKeep and {other.name} compared by {topic.toLowerCase()}</caption>
+          <caption className="sr-only">SonoKeep and {other.name} compared for people with their own music files</caption>
           <thead><tr>
-            <th scope="col">What matters to you?</th>
+            <th scope="col">Your question</th>
             <th scope="col">SonoKeep</th>
             <th scope="col"><PlayerPicker value={rival} onPick={pick} /></th>
           </tr></thead>
-          <tbody>
-            {rows.map(row => (
-              <tr key={row.capability}>
-                <th scope="row">
-                  <details className="explain">
-                    <summary>{row.question}<span aria-hidden="true">?</span></summary>
-                    <p>{row.explanation}</p>
-                  </details>
-                </th>
-                <td>{row.values.sonokeep}</td>
-                <td>{row.values[rival]}</td>
-              </tr>
-            ))}
-          </tbody>
+          <DuelRows rows={COMPARE_ROWS} rival={rival} />
         </table>
-        <p className="compare-note">Select a question for an explanation. “Not documented” means we couldn’t confirm a feature from the available information.</p>
+        <p className="compare-note">{TABLE_NOTE}</p>
 
         <details className="all-players" ref={matrix} id="matrix-h2">
           <summary>All 17 players <em>at a glance.</em></summary>
@@ -119,10 +95,10 @@ export function CompareMatrix() {
               <button key={id} type="button" aria-pressed={preset === id} onClick={() => setPreset(id)}>{label}</button>
             ))}
           </div>
-          <p className="compare-note" role="status">Showing {players.length} players. Scroll across for more, or select a player’s name for a head-to-head comparison.</p>
+          <p className="compare-note" role="status">Showing {players.length} players. Scroll across for more, or select a name to see it beside SonoKeep.</p>
           <div key={preset} className="table-scroll" tabIndex={0} role="region" aria-label="Feature matrix, scrolls horizontally">
             <table className="data-table compare-table">
-              <caption>Technical specifications by player, December 2026</caption>
+              <caption>17 music players for Mac and Windows, December 2026</caption>
               <thead><tr>
                 <th scope="col">Feature</th>
                 {players.map(p => (
@@ -130,17 +106,21 @@ export function CompareMatrix() {
                     {p.isSonoKeep ? p.name :
                       <button type="button" onClick={() => {
                         pick(p.id as RivalId);
-                        heading.current?.focus({ preventScroll: true });
-                        window.scrollTo({ top: 0 });
+                        duel.current?.focus({ preventScroll: true });
+                        duel.current?.scrollIntoView();
                       }}>{p.name} <span aria-hidden="true">↗</span></button>}
                   </th>
                 ))}
               </tr></thead>
               <tbody>
                 {COMPARE_ROWS.map(row => (
-                  <tr key={row.capability}>
+                  <tr key={row.id}>
                     <th scope="row">{row.capability}</th>
-                    {players.map(p => <td key={p.id} className={p.isSonoKeep ? "col-sonokeep" : undefined}>{row.values[p.id]}</td>)}
+                    {players.map(p => (
+                      <td key={p.id} className={p.isSonoKeep ? "col-sonokeep" : undefined}>
+                        {p.isSonoKeep ? <OwnCell value={row.values.sonokeep} /> : <CompareCell value={row.values[p.id]} />}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>

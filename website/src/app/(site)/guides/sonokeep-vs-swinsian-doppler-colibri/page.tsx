@@ -1,16 +1,21 @@
 import Link from "@/components/IntentLink";
 import { JsonLd } from "@/components/JsonLd";
-import { buildJsonLdGraph, buildPageMetadata, LAUNCH, SITE_URL } from "@/lib/seo";
+import { GetSonoKeep } from "@/components/GetSonoKeep";
+import { PlayersTable } from "@/components/PlayersTable";
+import { longDate, updatedOn } from "@/lib/pages";
+import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
+
+const path = "/guides/sonokeep-vs-swinsian-doppler-colibri";
 
 export const metadata = buildPageMetadata({
   title: "Swinsian vs Doppler vs Colibri vs SonoKeep for Mac",
   ogTitle: "Swinsian vs Doppler vs Colibri vs SonoKeep for Mac",
   description:
-    "Four Mac players for music you own: Swinsian ($34.95), Doppler ($30), Colibri ($19.99) and SonoKeep (free). Library, tags, DAC output, iPhone sync and who should pick which.",
+    "Four Mac players for music you own: Swinsian ($34.95), Doppler ($30), Colibri ($19.99) and SonoKeep (free). What each does for your library, tags and downloads.",
   ogDescription:
-    "Price, library, tag safety, DAC output and iPhone sync of four Mac players for music you own, and who should pick which.",
+    "What four Mac players do for the music you own: library, tags, new downloads, DAC output and price.",
   twitterDescription:
-    "Factual comparison of SonoKeep, Swinsian 3, Doppler, and Colibri for local music playback on Mac.",
+    "SonoKeep, Swinsian 3, Doppler and Colibri side by side, for people with their own music files.",
   path: "/guides/sonokeep-vs-swinsian-doppler-colibri",
   type: "article",
 });
@@ -29,7 +34,7 @@ const jsonLd = buildJsonLdGraph({
   article: {
     headline: "SonoKeep vs Swinsian 3, Doppler, and Colibri",
     description:
-      "Four Mac players for music you own, compared by price, library, tag safety, DAC output and iPhone sync, with a reason to pick each one.",
+      "Four Mac players for music you own, compared by library, tags, new downloads, DAC output and price.",
     datePublished: "2026-12-06",
   },
 });
@@ -50,187 +55,70 @@ export default function FourWayComparisonGuidePage() {
           </nav>
           <h1 id="guide-h1">SonoKeep vs Swinsian 3, Doppler, and Colibri.</h1>
           <p className="lead">
-            Four Mac players for music you own, side by side: price, library,
-            tag safety, DAC output and what works on an iPhone.
+            Four Mac players for music you own. All of them play your files
+            without the internet. They differ in what they do for the rest of
+            your collection.
           </p>
           <p className="article-meta">
-            Last checked December 23, 2026 &middot; All four apps run offline
-            without streaming subscriptions.
+            By the developer of SonoKeep. Other players checked {longDate(updatedOn(path))}.
           </p>
+          <GetSonoKeep />
         </div>
       </section>
 
       <section className="section">
         <div className="wrap">
-          <div className="prose">
+          <article className="prose">
             <div className="answer-box">
               <p>
-                <strong>Short answer:</strong> <strong>Swinsian 3</strong>{" "}
-                ($34.95) is the proven library manager and the one that still
-                runs on macOS 10.13. <strong>Doppler</strong> ($30) is the
-                simplest way to keep albums on both a Mac and an iPhone today.{" "}
-                <strong>Colibri</strong> ($19.99) plays folders and CUE sheets
-                through a DAC without a library. <strong>SonoKeep</strong> is
-                free and open source, manages a large library on macOS 14 or
-                later without touching your files by default, and plays DSD and
-                hi-res through a USB DAC. Its iPhone and iPad apps are coming{" "}
-                {LAUNCH}.
+                <strong>Short answer:</strong> SonoKeep is the free one of the
+                four, and its source code is public. It looks after a large
+                library in the folders you already have, leaves the files alone
+                unless you ask, and plays FLAC, hi-res and DSD through a USB
+                DAC.
               </p>
             </div>
-          </div>
 
-          <div
-            className="table-scroll"
-            tabIndex={0}
-            role="region"
-            aria-label="Four-way comparison table, scrolls horizontally"
-          >
-            <table className="data-table compare-table">
-              <caption>
-                SonoKeep, Swinsian 3, Doppler and Colibri, checked December
-                23, 2026
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Criteria</th>
-                  <th scope="col" className="col-sonokeep">
-                    SonoKeep
-                  </th>
-                  <th scope="col">Swinsian 3</th>
-                  <th scope="col">Doppler</th>
-                  <th scope="col">Colibri</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">Price</th>
-                  <td className="col-sonokeep">
-                    Free, open source (Apache-2.0)
-                  </td>
-                  <td>$34.95 one-time license</td>
-                  <td>$30 one-time (Mac) + separate iOS app</td>
-                  <td>$19.99 one-time (Mac App Store)</td>
-                </tr>
-                <tr>
-                  <th scope="row">Supported OS</th>
-                  <td className="col-sonokeep">
-                    macOS 14 Sonoma+ (Apple silicon and Intel). iOS 17+ and
-                    iPadOS 17+ from {LAUNCH}
-                  </td>
-                  <td>macOS 10.13+</td>
-                  <td>macOS 11+ and iOS 26+</td>
-                  <td>macOS 10.13+ (App Store)</td>
-                </tr>
-                <tr>
-                  <th scope="row">Exclusive USB DAC Mode</th>
-                  <td className="col-sonokeep">
-                    Yes (CoreAudio HAL Hog Mode)
-                  </td>
-                  <td>Not documented</td>
-                  <td>Not documented</td>
-                  <td>Yes (Direct/Bit-Perfect + AirPlay 2)</td>
-                </tr>
-                <tr>
-                  <th scope="row">Auto Sample-Rate Switch</th>
-                  <td className="col-sonokeep">
-                    Yes (per track, up to 384 kHz PCM)
-                  </td>
-                  <td>Yes</td>
-                  <td>Not documented</td>
-                  <td>Yes</td>
-                </tr>
-                <tr>
-                  <th scope="row">DSD64 / DSD128</th>
-                  <td className="col-sonokeep">Native DoP v1.1 (DSF &amp; DFF)</td>
-                  <td>Yes (DSF)</td>
-                  <td>Not documented</td>
-                  <td>Yes (DSF &amp; DFF)</td>
-                </tr>
-                <tr>
-                  <th scope="row">Ogg, Opus, WV, APE</th>
-                  <td className="col-sonokeep">Built-in (sandbox-native)</td>
-                  <td>Built-in</td>
-                  <td>Not documented</td>
-                  <td>Built-in</td>
-                </tr>
-                <tr>
-                  <th scope="row">Library Architecture</th>
-                  <td className="col-sonokeep">
-                    SQLite WAL + FTS5 (500k tracks), live-filter Column Browser,
-                    Classical view
-                  </td>
-                  <td>Classic macOS library + Column Browser</td>
-                  <td>Album/artist grid and list</td>
-                  <td>Playlist-centric (no library database)</td>
-                </tr>
-                <tr>
-                  <th scope="row">Tag Safety &amp; Rollback</th>
-                  <td className="col-sonokeep">
-                    Read-only default + opt-in <code>.sktagbak</code> rollback +
-                    atomic Inbox undo
-                  </td>
-                  <td>Writes by default. Can be disabled in preferences.</td>
-                  <td>Direct tag edits</td>
-                  <td>Read-only playback (no tag editor)</td>
-                </tr>
-                <tr>
-                  <th scope="row">iPhone &amp; iPad Sync</th>
-                  <td className="col-sonokeep">
-                    Over Wi-Fi from {LAUNCH}. SD cards, USB drives, portable
-                    players and Rockbox iPods today.
-                  </td>
-                  <td>No</td>
-                  <td>Yes (Doppler Transfer Wi-Fi/USB)</td>
-                  <td>No</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <article className="prose" style={{ marginTop: "36px" }}>
-            <h2>When SonoKeep wins</h2>
+            <h2>What SonoKeep does for your collection</h2>
+            <h3>You can fix a title without touching the file</h3>
             <p>
-              Choose SonoKeep if you have a big collection in folders and want
-              to look after it without risking the files. It leaves them alone
-              until you turn on Safe Tag Writing, and then saves a{" "}
-              <code>.sktagbak</code> copy of the old tags first. New downloads
-              can wait in the Inbox until you file them, and a move can be
-              undone. It has a column browser, a Classical view for works and
-              movements, a duplicate finder, a spectrogram and exclusive USB
-              DAC output, and it imports your library from Swinsian 3,
-              MusicBee, foobar2000 or Apple Music. It costs nothing and the
-              source is public. It is also the youngest app of the four and
-              needs macOS 14 or later.
+              Your edits are kept in SonoKeep’s library. When you want them in
+              the files, turn on Safe Tag Writing and SonoKeep saves the old
+              tags first.
             </p>
-
-            <h2>When Swinsian 3 wins</h2>
+            <h3>New albums are filed the way you like</h3>
             <p>
-              Swinsian 3 ($34.95 one-time) has over a decade of real-world macOS
-              refinement. Choose Swinsian 3 if you run an older macOS version
-              prior to macOS 14 Sonoma or prefer its long-established AppKit
-              workflow. (And if you ever want to try SonoKeep alongside it,
-              SonoKeep imports Swinsian 3 libraries directly.)
+              SonoKeep unpacks a ZIP download, shows the new path of every song
+              and moves the album when you approve.
             </p>
-
-            <h2>When Doppler wins</h2>
+            <h3>You find out what your files really are</h3>
             <p>
-              Doppler ($30 one-time for Mac, plus a separate iOS purchase) wins
-              if you want a minimalist album-first Mac and iOS app live on the
-              App Store today with both Wi-Fi and USB cable sync via Doppler
-              Transfer. Doppler focuses on clean everyday album listening and
-              portable iOS playback rather than documented Exclusive DAC Hog
-              Mode, DSD, or a multi-pane Column Browser.
+              The spectrogram helps you spot a FLAC that may have started as an
+              MP3. If you have an album twice, SonoKeep ranks the copies by
+              quality and gives its reasons.
             </p>
-
-            <h2>When Colibri wins</h2>
+            <h3>Your history comes with you</h3>
             <p>
-              Colibri ($19.99 one-time on the Mac App Store) is purpose-built
-              for listeners who never want a library database or tag editor. If
-              you prefer dragging folders or CUE sheets directly from Finder
-              into a focused playlist window with Direct/Bit-Perfect USB DAC
-              output, automatic sample-rate switching, DSD (DSF/DFF), and
-              built-in extended codecs, Colibri keeps things minimal and 100%
-              offline.
+              SonoKeep reads a Swinsian 3 library directly, with playlists,
+              ratings and play counts. It also imports from Apple Music,
+              MusicBee and foobar2000. From Doppler and Colibri you bring the
+              music files with the tags in them.
+            </p>
+          </article>
+
+          <h2 className="table-title">The four players side by side</h2>
+          <PlayersTable label="SonoKeep, Swinsian 3, Doppler and Colibri" players={["swinsian", "doppler", "colibri"]}
+            rows={["edits", "migration", "inbox", "flac", "cost", "duplicates", "browser", "rates", "dsd", "portable", "platform"]} />
+          <p className="article-meta">A dash means the maker’s site does not say. All 17 players are in the <Link href="/compare">full comparison</Link>.</p>
+
+          <article className="prose">
+            <h2>How the four differ in kind</h2>
+            <p>
+              Swinsian 3 and SonoKeep are both libraries with a column browser
+              and a tag editor. Swinsian also runs on Macs with macOS 10.13,
+              and SonoKeep needs macOS 14. Doppler is built around albums and
+              has an iPhone app of its own. Colibri plays folders and
+              playlists and has no library or tag editor.
             </p>
           </article>
         </div>
@@ -252,12 +140,10 @@ export default function FourWayComparisonGuidePage() {
           <div className="three-grid">
             <article className="three-item">
               <h3>
-                <Link href="/compare">Full 17-Player Comparison Matrix</Link>
+                <Link href="/compare">All 17 players compared</Link>
               </h3>
               <p>
-                See all 17 local music players compared, including Vespertine,
-                Trove, Sonora HiFi, Fidelia 2, Pine Player, Roon, Audirvana,
-                Petrichor, Melody Haven, and Tonal.
+                SonoKeep next to 16 other music players, with a page for each one.
               </p>
             </article>
             <article className="three-item">
@@ -267,8 +153,7 @@ export default function FourWayComparisonGuidePage() {
                 </Link>
               </h3>
               <p>
-                Eight native macOS options evaluated for former Windows MusicBee
-                users.
+                How to bring your playlists and ratings from Windows to a Mac.
               </p>
             </article>
             <article className="three-item">
@@ -278,8 +163,7 @@ export default function FourWayComparisonGuidePage() {
                 </Link>
               </h3>
               <p>
-                Learn how CoreAudio HAL, Hog Mode, and sample-rate switching
-                verify your USB DAC signal path.
+                How to play music through a DAC without macOS changing it.
               </p>
             </article>
           </div>
