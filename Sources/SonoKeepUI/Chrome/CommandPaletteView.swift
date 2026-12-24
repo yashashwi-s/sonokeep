@@ -983,7 +983,7 @@ public struct CommandPaletteView: View {
                     subtitle: String(localized: "Quick-audition queue tracks at 25% for 15 seconds each"),
                     category: String(localized: "Playback"),
                     systemImage: "record.circle",
-                    shortcutHint: appState.isNeedleDropActive ? "ON" : nil
+                    shortcutHint: appState.isNeedleDropActive ? String(localized: "On") : nil
                 ),
                 score: 0
             ) {
@@ -1199,7 +1199,7 @@ public struct CommandPaletteView: View {
                     subtitle: String(localized: "Stop playback when the current track ends"),
                     category: String(localized: "Playback"),
                     systemImage: "stop.circle",
-                    shortcutHint: appState.stopAfterCurrent ? "ON" : dynamicShortcutHint(.stopAfterCurrent)
+                    shortcutHint: appState.stopAfterCurrent ? String(localized: "On") : dynamicShortcutHint(.stopAfterCurrent)
                 ),
                 score: 0
             ) {
@@ -1214,7 +1214,7 @@ public struct CommandPaletteView: View {
                     subtitle: String(localized: "Stop playback after the last track of the current album"),
                     category: String(localized: "Playback"),
                     systemImage: "stop.circle.fill",
-                    shortcutHint: appState.stopAfterCurrentAlbum ? "ON" : nil
+                    shortcutHint: appState.stopAfterCurrentAlbum ? String(localized: "On") : nil
                 ),
                 score: 0
             ) {
@@ -1245,7 +1245,7 @@ public struct CommandPaletteView: View {
                 subtitle: String(localized: "Keep track selection synced to the active playing track"),
                 category: String(localized: "Playback"),
                 systemImage: "arrow.down.to.line",
-                shortcutHint: appState.cursorFollowsPlayback ? "ON" : nil
+                shortcutHint: appState.cursorFollowsPlayback ? String(localized: "On") : nil
             ),
             score: 0
         ) {
@@ -1259,7 +1259,7 @@ public struct CommandPaletteView: View {
                 subtitle: String(localized: "Play the currently highlighted track when the active track ends"),
                 category: String(localized: "Playback"),
                 systemImage: "cursorarrow.click",
-                shortcutHint: appState.playbackFollowsCursor ? "ON" : nil
+                shortcutHint: appState.playbackFollowsCursor ? String(localized: "On") : nil
             ),
             score: 0
         ) {
@@ -1273,7 +1273,7 @@ public struct CommandPaletteView: View {
                 subtitle: String(localized: "Skip tracks rated 1 star or lower during shuffle playback"),
                 category: String(localized: "Playback"),
                 systemImage: "forward.end",
-                shortcutHint: appState.autoSkipLowRatedInShuffle ? "ON" : nil
+                shortcutHint: appState.autoSkipLowRatedInShuffle ? String(localized: "On") : nil
             ),
             score: 0
         ) {
@@ -1287,12 +1287,12 @@ public struct CommandPaletteView: View {
                 subtitle: String(localized: "Keep tracks within each album ordered"),
                 category: String(localized: "Playback"),
                 systemImage: "shuffle",
-                shortcutHint: appState.shuffleMode == .albums ? "ON" : nil
+                shortcutHint: appState.shuffleMode == .albums ? String(localized: "On") : nil
             ),
             score: 0
         ) {
             appState.shuffleMode = appState.shuffleMode == .albums ? .off : .albums
-            appState.showToast(String(localized: "Shuffle Mode"), detail: appState.shuffleMode.rawValue.capitalized)
+            appState.showToast(String(localized: "Shuffle Mode"), detail: appState.shuffleMode == .albums ? String(localized: "Albums") : String(localized: "Off"))
         })
 
         if hasLibraryTracks {

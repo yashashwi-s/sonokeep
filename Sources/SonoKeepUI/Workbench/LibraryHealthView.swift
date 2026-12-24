@@ -814,10 +814,18 @@ public struct LibraryHealthView: View {
     private func previewTagAutoFix(for issue: LibraryHealthIssue) {
         errorBanner = nil
         statusBanner = nil
-        let result = LibraryHealthScanner.previewAutoFix(issue: issue, tracks: appState.allTracks)
-        activeFixIssue = issue
-        fixUpdatedTracks = result.updatedTracks
-        fixDiffPreview = result.preview
+        busyIssueID = issue.id
+        let library = appState.allTracks
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                LibraryHealthScanner.previewAutoFix(issue: issue, tracks: library)
+            }.value
+            guard busyIssueID == issue.id else { return }
+            busyIssueID = nil
+            activeFixIssue = issue
+            fixUpdatedTracks = result.updatedTracks
+            fixDiffPreview = result.preview
+        }
     }
 
     private func commitActiveAutoFix() async {
@@ -851,14 +859,21 @@ public struct LibraryHealthView: View {
         statusBanner = nil
         defer { busyIssueID = nil }
 
-        let donorMap = LibraryHealthScanner.findSiblingArtworkCandidates(for: issue, tracks: appState.allTracks)
+        let library = appState.allTracks
+        let donorMap = await Task.detached(priority: .userInitiated) {
+            LibraryHealthScanner.findSiblingArtworkCandidates(for: issue, tracks: library)
+        }.value
         guard !donorMap.isEmpty else {
             errorBanner = String(localized: "No sibling tracks with artwork could be matched.")
             return
         }
 
         var donorArtCache: [String: EmbeddedArtwork] = [:]
-        let tracksByPath = Dictionary(grouping: appState.allTracks, by: \.filePath)
+        let donorPaths = Set(donorMap.values)
+        var tracksByPath: [String: Track] = [:]
+        for index in library.indices where donorPaths.contains(library[index].filePath) && tracksByPath[library[index].filePath] == nil {
+            tracksByPath[library[index].filePath] = library[index]
+        }
 
         var updatedTracks: [Track] = []
         var artworkEdits: [UUID: EmbeddedArtworkEdit] = [:]
@@ -871,7 +886,7 @@ public struct LibraryHealthView: View {
             } else {
                 var loaded: EmbeddedArtwork?
                 let donorURL = URL(fileURLWithPath: donorPath)
-                if let donorTrack = tracksByPath[donorPath]?.first,
+                if let donorTrack = tracksByPath[donorPath],
                    let hash = donorTrack.artworkHash,
                    let dbArt = try? await appState.database.fetchArtwork(hash: hash) {
                     loaded = EmbeddedArtwork(

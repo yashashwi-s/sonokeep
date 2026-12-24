@@ -509,7 +509,7 @@ public struct AutoTagWizardView: View {
                                                 .frame(width: 96, alignment: .leading)
                                                 .lineLimit(1)
 
-                                            Text(item.entry.oldValue.isEmpty ? "(empty)" : item.entry.oldValue)
+                                            Text(item.entry.oldValue.isEmpty ? String(localized: "(empty)") : item.entry.oldValue)
                                                 .font(.system(.caption, design: .monospaced))
                                                 .foregroundStyle(item.entry.oldValue.isEmpty ? palette.tertiaryInk : palette.secondaryInk)
                                                 .strikethrough(item.isSelected && !item.entry.oldValue.isEmpty)

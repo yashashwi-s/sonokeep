@@ -1431,7 +1431,7 @@ public struct AlbumGridView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if qualityFilter != .all {
             SonoKeepUnavailableView(
-                String(localized: "No \(qualityFilter.rawValue) Albums"),
+                String(localized: "No \(qualityFilter.title) Albums"),
                 systemImage: "square.stack",
                 description: Text("No albums match the current quality filter.")
             ) {

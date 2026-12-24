@@ -52,6 +52,8 @@ public struct TagWorkbenchView: View {
     @State private var scope: TargetScope = .selected
     @State private var activePreview: TagDiffPreview?
     @State private var pendingUpdatedTracks: [Track] = []
+    @State private var previewTask: Task<Void, Never>?
+    @State private var isPreviewing: Bool = false
     @State private var previewLibraryGeneration: UInt64 = 0
     @State private var isApplying: Bool = false
     @State private var errorMessage: String?
@@ -165,10 +167,14 @@ public struct TagWorkbenchView: View {
                         if let preview = activePreview, showsSharedDiffPanel(for: appState.workbenchTab) {
                             TagDiffPreviewPanel(
                                 preview: preview,
-                                isApplying: isApplying,
+                                isApplying: isApplying || isPreviewing,
                                 onApply: { Task { await commitActivePreview() } },
                                 onClear: { clearPreview() }
                             )
+                        } else if isPreviewing {
+                            ProgressView()
+                                .controlSize(.small)
+                                .frame(maxWidth: .infinity)
                         }
                     }
                     .padding(14)
@@ -216,6 +222,8 @@ public struct TagWorkbenchView: View {
         }
         .onDisappear {
             appState.hasUnsavedWorkbenchDrafts = false
+            previewTask?.cancel()
+            previewTask = nil
             rgScanTask?.cancel()
             rgScanTask = nil
             permanentGainTask?.cancel()
@@ -991,20 +999,16 @@ public struct TagWorkbenchView: View {
     }
 
     private func runActionGroupPreview(_ group: TagActionGroup) {
-        errorMessage = nil
-        do {
-            let res = try appState.previewTagActionGroup(group, on: targetTracks)
-            pendingUpdatedTracks = res.updatedTracks
-            activePreview = res.preview
-        } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not preview action group."))
-        }
+        showPreview(failure: String(localized: "Could not preview action group.")) { try TagActionRunner.run(group: group, on: $0) }
     }
 
     private func applyActionGroupDirectly(_ group: TagActionGroup) async {
         errorMessage = nil
+        isApplying = true
+        defer { isApplying = false }
         do {
-            let res = try appState.previewTagActionGroup(group, on: targetTracks)
+            let tracks = targetTracks
+            let res = try await Task.detached(priority: .userInitiated) { try TagActionRunner.run(group: group, on: tracks) }.value
             let changedIDs = Set(res.preview.entries.map(\.trackID))
             let toSave = res.updatedTracks.filter { changedIDs.contains($0.id) }
             guard !toSave.isEmpty else {
@@ -1012,8 +1016,6 @@ public struct TagWorkbenchView: View {
                 activePreview = res.preview
                 return
             }
-            isApplying = true
-            defer { isApplying = false }
             _ = await appState.requestTagEditCommit(
                 updatedTracks: toSave,
                 operationName: res.preview.operationName
@@ -1100,20 +1102,14 @@ public struct TagWorkbenchView: View {
     }
 
     private func runFindReplacePreview() {
-        errorMessage = nil
-        do {
-            let result = try TagWorkbench.regexFindReplace(
-                tracks: targetTracks,
-                fields: Array(findReplaceFields),
-                pattern: regexPattern,
-                replacement: replacementString,
-                caseSensitive: caseSensitive,
-                customKey: findReplaceCustomKey.isEmpty ? nil : findReplaceCustomKey
+        let fields = Array(findReplaceFields)
+        let pattern = regexPattern, replacement = replacementString, matchesCase = caseSensitive
+        let custom = findReplaceCustomKey.isEmpty ? nil : findReplaceCustomKey
+        showPreview(failure: String(localized: "Could not run regular expression search.")) {
+            try TagWorkbench.regexFindReplace(
+                tracks: $0, fields: fields, pattern: pattern, replacement: replacement,
+                caseSensitive: matchesCase, customKey: custom
             )
-            pendingUpdatedTracks = result.updatedTracks
-            activePreview = result.preview
-        } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not run regular expression search."))
         }
     }
 
@@ -1171,51 +1167,27 @@ public struct TagWorkbenchView: View {
     }
 
     private func runCasePreview() {
-        errorMessage = nil
+        let fields = Array(caseTrimFields), style = selectedCaseStyle
         let custom = caseTrimCustomKey.isEmpty ? nil : caseTrimCustomKey
-        let res = TagWorkbench.normalizeCase(
-            tracks: targetTracks,
-            fields: Array(caseTrimFields),
-            style: selectedCaseStyle,
-            customKey: custom
-        )
-        pendingUpdatedTracks = res.updatedTracks
-        activePreview = res.preview
+        showPreview { TagWorkbench.normalizeCase(tracks: $0, fields: fields, style: style, customKey: custom) }
     }
 
     private func runTrimPreview() {
-        errorMessage = nil
+        let fields = Array(caseTrimFields)
         let custom = caseTrimCustomKey.isEmpty ? nil : caseTrimCustomKey
-        let res = TagWorkbench.trimAndNormalizeUnicode(
-            tracks: targetTracks,
-            fields: Array(caseTrimFields),
-            customKey: custom
-        )
-        pendingUpdatedTracks = res.updatedTracks
-        activePreview = res.preview
+        showPreview { TagWorkbench.trimAndNormalizeUnicode(tracks: $0, fields: fields, customKey: custom) }
     }
 
     private func runTrimAndCaseCombinedPreview() {
-        errorMessage = nil
+        let fields = Array(caseTrimFields), style = selectedCaseStyle
         let custom = caseTrimCustomKey.isEmpty ? nil : caseTrimCustomKey
-        let trimmed = TagWorkbench.trimAndNormalizeUnicode(
-            tracks: targetTracks,
-            fields: Array(caseTrimFields),
-            customKey: custom
-        )
-        let cased = TagWorkbench.normalizeCase(
-            tracks: trimmed.updatedTracks,
-            fields: Array(caseTrimFields),
-            style: selectedCaseStyle,
-            customKey: custom
-        )
-        let combinedPreview = TagWorkbench.buildDiffPreview(
-            before: targetTracks,
-            after: cased.updatedTracks,
-            operationName: String(localized: "Clean Unicode + \(selectedCaseStyle.displayLabel)")
-        )
-        pendingUpdatedTracks = cased.updatedTracks
-        activePreview = combinedPreview
+        let name = String(localized: "Clean Unicode + \(selectedCaseStyle.displayLabel)")
+        showPreview { tracks in
+            let trimmed = TagWorkbench.trimAndNormalizeUnicode(tracks: tracks, fields: fields, customKey: custom)
+            let cased = TagWorkbench.normalizeCase(tracks: trimmed.updatedTracks, fields: fields, style: style, customKey: custom)
+            let preview = TagWorkbench.buildDiffPreview(before: tracks, after: cased.updatedTracks, operationName: name)
+            return (updatedTracks: cased.updatedTracks, preview: preview)
+        }
     }
 
     // MARK: - Tab 3: Split & Number
@@ -1293,31 +1265,20 @@ public struct TagWorkbenchView: View {
         case .emDash: delimiterArg = " \u{2014} "; regexFlag = false
         case .custom: delimiterArg = splitCustomDelimiter; regexFlag = splitUseRegex
         }
-        do {
-            let res = try TagWorkbench.splitArtistTitle(
-                tracks: targetTracks,
-                delimiter: delimiterArg,
-                useRegex: regexFlag,
-                swap: splitSwap
-            )
-            pendingUpdatedTracks = res.updatedTracks
-            activePreview = res.preview
-        } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not split artist and title."))
+        let swap = splitSwap
+        showPreview(failure: String(localized: "Could not split artist and title.")) {
+            try TagWorkbench.splitArtistTitle(tracks: $0, delimiter: delimiterArg, useRegex: regexFlag, swap: swap)
         }
     }
 
     private func runAutoNumberPreview() {
-        errorMessage = nil
-        let res = TagWorkbench.autoNumber(
-            tracks: targetTracks,
-            startTrack: autoNumStart,
-            resetPerDisc: autoNumResetPerDisc,
-            setTrackTotals: autoNumSetTrackTotals,
-            setDiscNumbers: autoNumSetDiscNumbers
-        )
-        pendingUpdatedTracks = res.updatedTracks
-        activePreview = res.preview
+        let start = autoNumStart, perDisc = autoNumResetPerDisc
+        let totals = autoNumSetTrackTotals, discs = autoNumSetDiscNumbers
+        showPreview {
+            TagWorkbench.autoNumber(
+                tracks: $0, startTrack: start, resetPerDisc: perDisc, setTrackTotals: totals, setDiscNumbers: discs
+            )
+        }
     }
 
     // MARK: - Tab 4: Copy & Sort Tags
@@ -1369,7 +1330,7 @@ public struct TagWorkbenchView: View {
 
                         if let sampleTrack = targetTracks.first {
                             let sampleOutput = TagWorkbench.formatTemplate(formatTemplate, for: sampleTrack)
-                            Text("Preview: \(sampleOutput.isEmpty ? "(empty)" : sampleOutput)")
+                            Text("Preview: \(sampleOutput.isEmpty ? String(localized: "(empty)") : sampleOutput)")
                                 .font(.system(.caption2, design: .monospaced))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -1409,25 +1370,14 @@ public struct TagWorkbenchView: View {
     }
 
     private func runCopyFormatPreview() {
-        errorMessage = nil
-        let res = TagWorkbench.copyOrFormatField(
-            tracks: targetTracks,
-            template: formatTemplate,
-            targetField: formatTargetField,
-            customKey: formatTargetField == .custom ? formatCustomKey.trimmingCharacters(in: .whitespaces) : nil
-        )
-        pendingUpdatedTracks = res.updatedTracks
-        activePreview = res.preview
+        let template = formatTemplate, field = formatTargetField
+        let custom = field == .custom ? formatCustomKey.trimmingCharacters(in: .whitespaces) : nil
+        showPreview { TagWorkbench.copyOrFormatField(tracks: $0, template: template, targetField: field, customKey: custom) }
     }
 
     private func runSortTagsPreview() {
-        errorMessage = nil
-        let res = TagWorkbench.generateSortTags(
-            tracks: targetTracks,
-            invertPersonNames: invertPersonNames
-        )
-        pendingUpdatedTracks = res.updatedTracks
-        activePreview = res.preview
+        let invert = invertPersonNames
+        showPreview { TagWorkbench.generateSortTags(tracks: $0, invertPersonNames: invert) }
     }
 
     // MARK: - Tab 5: Filename & Move
@@ -1656,25 +1606,28 @@ public struct TagWorkbenchView: View {
     }
 
     private func runTagFromFilenamePreview() {
-        errorMessage = nil
-        do {
-            let res = try TagWorkbench.tagFromFilename(tracks: targetTracks, pattern: filenameParsePattern)
-            pendingUpdatedTracks = res.updatedTracks
-            activePreview = res.preview
-        } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not parse tags from filenames."))
+        let pattern = filenameParsePattern
+        showPreview(failure: String(localized: "Could not parse tags from filenames.")) {
+            try TagWorkbench.tagFromFilename(tracks: $0, pattern: pattern)
         }
     }
 
     private func previewOrganizeMoves() {
         errorMessage = nil
-        let rootURL = URL(fileURLWithPath: organizeRootPath)
-        organizePlan = FileOrganizer.previewOrganizePlan(
-            tracks: targetTracks.filter { !$0.isOffline },
-            rootDirectory: rootURL,
-            pattern: organizePattern,
-            fat32Safe: organizeFat32Safe
-        )
+        previewTask?.cancel()
+        isPreviewing = true
+        let tracks = targetTracks, root = URL(fileURLWithPath: organizeRootPath)
+        let pattern = organizePattern, fat32Safe = organizeFat32Safe
+        previewTask = Task {
+            let plan = await Task.detached(priority: .userInitiated) {
+                FileOrganizer.previewOrganizePlan(
+                    tracks: tracks.filter { !$0.isOffline }, rootDirectory: root, pattern: pattern, fat32Safe: fat32Safe
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            isPreviewing = false
+            organizePlan = plan
+        }
     }
 
     private func executeOrganizePlan() async {
@@ -1979,7 +1932,7 @@ public struct TagWorkbenchView: View {
             var doneTracks = 0
             for albumTracks in albumGroups {
                 if Task.isCancelled { break }
-                let albumName = albumTracks.first?.album ?? "Single"
+                let albumName = albumTracks.first?.album ?? String(localized: "Single")
                 var scanned: [(track: Track, dr: DynamicRangeResult, trackGainDb: Double, trackPeak: Double)] = []
                 for track in albumTracks {
                     if Task.isCancelled { break }
@@ -2295,11 +2248,11 @@ public struct TagWorkbenchView: View {
                                         Text(entry.field.displayLabel)
                                             .foregroundStyle(.secondary)
                                             .frame(width: 84, alignment: .leading)
-                                        Text(entry.oldValue.isEmpty ? "(empty)" : entry.oldValue)
+                                        Text(entry.oldValue.isEmpty ? String(localized: "(empty)") : entry.oldValue)
                                             .foregroundStyle(.primary)
                                         Text("→")
                                             .foregroundStyle(.tertiary)
-                                        Text(entry.newValue.isEmpty ? "(empty)" : entry.newValue)
+                                        Text(entry.newValue.isEmpty ? String(localized: "(empty)") : entry.newValue)
                                             .foregroundStyle(.secondary)
                                     }
                                     .font(.system(.caption2, design: .monospaced))
@@ -2345,7 +2298,34 @@ public struct TagWorkbenchView: View {
         }
     }
 
+    /// Worked out away from the main thread, because the scope can be the whole library. Only the newest one counts.
+    private func showPreview(
+        failure: String = "",
+        _ work: @escaping @Sendable ([Track]) throws -> (updatedTracks: [Track], preview: TagDiffPreview)
+    ) {
+        errorMessage = nil
+        previewTask?.cancel()
+        isPreviewing = true
+        let tracks = targetTracks
+        previewTask = Task {
+            do {
+                let result = try await Task.detached(priority: .userInitiated) { try work(tracks) }.value
+                guard !Task.isCancelled else { return }
+                isPreviewing = false
+                pendingUpdatedTracks = result.updatedTracks
+                activePreview = result.preview
+            } catch {
+                guard !Task.isCancelled else { return }
+                isPreviewing = false
+                errorMessage = UserFacingErrorFormatter.format(error, fallback: failure)
+            }
+        }
+    }
+
     private func clearPreview() {
+        previewTask?.cancel()
+        previewTask = nil
+        isPreviewing = false
         activePreview = nil
         pendingUpdatedTracks = []
     }

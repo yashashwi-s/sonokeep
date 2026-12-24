@@ -318,6 +318,9 @@ extension AppState {
             return
         }
         await createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
+        if matchedIDs.count < imported.entries.count {
+            showToast(String(localized: "Playlist Created"), detail: String(localized: "Matched \(matchedIDs.count) of \(imported.entries.count) songs in your library."), durationSeconds: 6.0)
+        }
     }
 
     public func addTracks(_ ids: [UUID], toManualPlaylist playlistID: UUID) async {
@@ -533,7 +536,8 @@ extension AppState {
         actionName: String,
         _ handler: @escaping @MainActor (AppState) -> Void
     ) {
-        guard let um = undoManager else { return }
+        guard let um = undoManagerInFront else { return }
+        trackRegisteredUndoManager(um)
         let needsExplicitGroup = !um.groupsByEvent
         if needsExplicitGroup { um.beginUndoGrouping() }
         um.registerUndo(withTarget: self) { target in
@@ -543,6 +547,20 @@ extension AppState {
         }
         um.setActionName(actionName)
         if needsExplicitGroup { um.endUndoGrouping() }
+    }
+
+    /// Undo and Redo for something that belongs to the library that is open now.
+    func registerLibraryUndo(
+        _ actionName: String,
+        undo: @escaping @MainActor (AppState) async -> Void,
+        redo: @escaping @MainActor (AppState) async -> Void
+    ) {
+        let library = activeLibraryGeneration
+        registerCustomisationUndo(actionName: actionName) { state in
+            guard state.activeLibraryGeneration == library, !state.isSwitchingLibrary else { return }
+            state.registerLibraryUndo(actionName, undo: redo, redo: undo)
+            Task { await undo(state) }
+        }
     }
 
     public func runGuardingUnsavedInspectorChanges(_ action: @escaping @MainActor () -> Void) {

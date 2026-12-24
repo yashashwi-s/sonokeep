@@ -367,7 +367,7 @@ public struct VirtualTagsEditorView: View {
                                 .foregroundStyle(palette.secondaryInk)
                                 .lineLimit(1)
                             Spacer()
-                            Text(output.text.isEmpty ? "(empty)" : output.text)
+                            Text(output.text.isEmpty ? String(localized: "(empty)") : output.text)
                                 .font(.system(.caption, design: .monospaced))
                                 .foregroundStyle(output.isError ? palette.criticalTextColor : (output.text.isEmpty ? palette.tertiaryInk : palette.ink))
                                 .lineLimit(1)

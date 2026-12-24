@@ -30,6 +30,8 @@ public struct GenreCleanupView: View {
     @State private var activePreview: TagDiffPreview?
     @State private var pendingUpdatedTracks: [Track] = []
     @State private var isApplying: Bool = false
+    @State private var hasAnalyzed = false
+    @State private var previewTask: Task<Void, Never>?
 
     public init() {}
 
@@ -83,14 +85,30 @@ public struct GenreCleanupView: View {
             }
         }
         .background(palette.background)
-        .onAppear { recomputeAnalysis() }
-        .onChange(of: appState.allTracks.count) { _ in recomputeAnalysis() }
+        .task(id: appState.libraryDataRevision) { await recomputeAnalysis() }
+        .onDisappear { previewTask?.cancel() }
     }
 
-    private func recomputeAnalysis() {
+    private func recomputeAnalysis() async {
         let tracks = appState.allTracks
-        genreStats = GenreCleanupEngine.analyzeGenres(tracks: tracks)
-        suggestions = GenreCleanupEngine.suggestCleanups(tracks: tracks)
+        let found = await Task.detached(priority: .userInitiated) {
+            (GenreCleanupEngine.analyzeGenres(tracks: tracks), GenreCleanupEngine.suggestCleanups(tracks: tracks))
+        }.value
+        guard !Task.isCancelled else { return }
+        (genreStats, suggestions) = found
+        hasAnalyzed = true
+    }
+
+    /// Builds the preview away from the main thread. Only the newest one asked for is shown.
+    private func showPreview(_ build: @escaping @Sendable ([Track]) -> (updatedTracks: [Track], preview: TagDiffPreview)) {
+        let library = appState.allTracks
+        previewTask?.cancel()
+        previewTask = Task {
+            let result = await Task.detached(priority: .userInitiated) { build(library) }.value
+            guard !Task.isCancelled else { return }
+            pendingUpdatedTracks = result.updatedTracks
+            activePreview = result.preview
+        }
     }
 
     // MARK: - Header
@@ -113,7 +131,9 @@ public struct GenreCleanupView: View {
 
     private var suggestionsSection: some View {
         WorkbenchCard(title: String(localized: "Cleanup Suggestions (\(enabledSuggestions.count))")) {
-            if suggestions.isEmpty {
+            if !hasAnalyzed {
+                ProgressView().controlSize(.small).padding(.vertical, 6)
+            } else if suggestions.isEmpty {
                 Text("No automatic cleanup suggestions.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -262,7 +282,9 @@ public struct GenreCleanupView: View {
 
             Divider()
 
-            if filteredGenreStats.isEmpty {
+            if !hasAnalyzed {
+                Color.clear
+            } else if filteredGenreStats.isEmpty {
                 Text("No matching genres.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -365,7 +387,9 @@ public struct GenreCleanupView: View {
                             .font(.caption2)
                             .frame(width: 22, height: 22)
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
                     .frame(width: 22)
                     .accessibilityLabel("Choose canonical genre")
 
@@ -396,32 +420,29 @@ public struct GenreCleanupView: View {
             list.map { ($0.sourceGenre.lowercased(), $0.suggestedTargets) },
             uniquingKeysWith: { first, _ in first }
         )
-        let original = appState.allTracks
-        var updated = original
-
-        for i in updated.indices {
-            var rebuilt: [String] = []
-            for genre in updated[i].genres {
-                let key = genre.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                if let targets = lookup[key] {
-                    for target in targets {
-                        let clean = target.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !clean.isEmpty && !rebuilt.contains(where: { $0.caseInsensitiveCompare(clean) == .orderedSame }) {
-                            rebuilt.append(clean)
+        showPreview { original in
+            var updated = original
+            for i in updated.indices where !updated[i].genres.isEmpty {
+                var rebuilt: [String] = []
+                for genre in updated[i].genres {
+                    let key = genre.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    if let targets = lookup[key] {
+                        for target in targets {
+                            let clean = target.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !clean.isEmpty && !rebuilt.contains(where: { $0.caseInsensitiveCompare(clean) == .orderedSame }) {
+                                rebuilt.append(clean)
+                            }
+                        }
+                    } else {
+                        if !rebuilt.contains(where: { $0.caseInsensitiveCompare(genre) == .orderedSame }) {
+                            rebuilt.append(genre)
                         }
                     }
-                } else {
-                    if !rebuilt.contains(where: { $0.caseInsensitiveCompare(genre) == .orderedSame }) {
-                        rebuilt.append(genre)
-                    }
                 }
+                updated[i].genres = rebuilt
             }
-            updated[i].genres = rebuilt
+            return (updated, TagWorkbench.buildDiffPreview(before: original, after: updated, operationName: name))
         }
-
-        let preview = TagWorkbench.buildDiffPreview(before: original, after: updated, operationName: name)
-        pendingUpdatedTracks = updated
-        activePreview = preview
     }
 
     private func runMergePreview() {
@@ -431,22 +452,15 @@ public struct GenreCleanupView: View {
         for src in selectedGenreNames {
             mapping[src] = target
         }
-        let res = GenreCleanupEngine.previewMerge(
-            tracks: appState.allTracks,
-            mapping: mapping,
-            caseInsensitive: mergeCaseInsensitive
-        )
-        pendingUpdatedTracks = res.updatedTracks
-        activePreview = res.preview
+        showPreview { [mapping, mergeCaseInsensitive] library in
+            GenreCleanupEngine.previewMerge(tracks: library, mapping: mapping, caseInsensitive: mergeCaseInsensitive)
+        }
     }
 
     private func runDelimiterSplitPreview() {
-        let res = GenreCleanupEngine.previewSplitDelimiters(
-            tracks: appState.allTracks,
-            delimiters: activeDelimiters
-        )
-        pendingUpdatedTracks = res.updatedTracks
-        activePreview = res.preview
+        showPreview { [activeDelimiters] library in
+            GenreCleanupEngine.previewSplitDelimiters(tracks: library, delimiters: activeDelimiters)
+        }
     }
 
     private func commitPreview() async {
@@ -466,7 +480,6 @@ public struct GenreCleanupView: View {
                 activePreview = nil
                 pendingUpdatedTracks = []
                 selectedGenreNames.removeAll()
-                recomputeAnalysis()
             }
         }
     }

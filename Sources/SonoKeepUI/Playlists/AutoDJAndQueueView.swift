@@ -1032,7 +1032,7 @@ public struct PlayQueueView: View {
                                         .foregroundStyle(palette.tertiaryInk)
                                 }
                             }
-                            .frame(width: 24, alignment: .trailing)
+                            .frame(width: max(24, CGFloat(String(queueEntries.count).count) * 8), alignment: .trailing)
 
                             CachedArtworkView(
                                 hash: track?.artworkHash,

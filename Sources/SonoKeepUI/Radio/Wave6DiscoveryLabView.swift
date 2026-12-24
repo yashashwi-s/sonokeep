@@ -46,25 +46,6 @@ public struct Wave6DiscoveryLabView: View {
         return appState.tracksByID[id]
     }
 
-    private func filteredJourneyTracks(query: String) -> [Track] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let pool = appState.allTracks
-        if q.isEmpty {
-            return Array(pool.prefix(120))
-        }
-        var results: [Track] = []
-        results.reserveCapacity(120)
-        for t in pool {
-            if t.displayTitle.lowercased().contains(q)
-                || t.artistDisplay.lowercased().contains(q)
-                || t.album.lowercased().contains(q) {
-                results.append(t)
-                if results.count >= 120 { break }
-            }
-        }
-        return results
-    }
-
     private var focalTrack: Track? {
         appState.currentTrack ?? appState.selectedTracks.first ?? appState.allTracks.first
     }
@@ -552,8 +533,7 @@ public struct Wave6DiscoveryLabView: View {
         selectedID: Binding<UUID?>,
         isPresented: Binding<Bool>
     ) -> some View {
-        let matches = filteredJourneyTracks(query: query.wrappedValue)
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.ink)
@@ -561,46 +541,53 @@ public struct Wave6DiscoveryLabView: View {
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
                 .accessibilityLabel("\(title) search")
-            if matches.isEmpty {
-                Text("No matching tracks.")
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                    .frame(maxWidth: .infinity, minHeight: 150)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(matches) { track in
-                            let isChosen = selectedID.wrappedValue == track.id
-                            Button {
-                                selectedID.wrappedValue = track.id
-                                isPresented.wrappedValue = false
-                            } label: {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(track.displayTitle)
-                                        .font(SKTokens.captionFont(textSize, weight: isChosen ? .semibold : .medium))
-                                        .foregroundStyle(isChosen ? palette.accent : palette.ink)
-                                        .lineLimit(1)
-                                    Text("\(track.artistDisplay) · \(track.album)")
-                                        .font(.caption2)
-                                        .foregroundStyle(palette.secondaryInk)
-                                        .lineLimit(1)
+            FoundSongs(query: query.wrappedValue, limit: 120) { found in
+                let matches = found ?? []
+                if found == nil {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity, minHeight: 150)
+                } else if matches.isEmpty {
+                    Text("No matching tracks.")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .frame(maxWidth: .infinity, minHeight: 150)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(matches) { track in
+                                let isChosen = selectedID.wrappedValue == track.id
+                                Button {
+                                    selectedID.wrappedValue = track.id
+                                    isPresented.wrappedValue = false
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(track.displayTitle)
+                                            .font(SKTokens.captionFont(textSize, weight: isChosen ? .semibold : .medium))
+                                            .foregroundStyle(isChosen ? palette.accent : palette.ink)
+                                            .lineLimit(1)
+                                        Text("\(track.artistDisplay) · \(track.album)")
+                                            .font(.caption2)
+                                            .foregroundStyle(palette.secondaryInk)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(isChosen ? palette.selectionBackground : Color.clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                    .contentShape(Rectangle())
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .background(isChosen ? palette.selectionBackground : Color.clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
+                    .frame(height: 220)
                 }
-                .frame(height: 220)
-            }
-            if query.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && appState.allTracks.count > matches.count {
-                Text("Showing the first \(matches.count) of \(appState.allTracks.count.formatted()) tracks. Search to find others.")
-                    .font(.caption2)
-                    .foregroundStyle(palette.tertiaryInk)
+                if found != nil && query.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && appState.allTracks.count > matches.count {
+                    Text("Showing the first \(matches.count) of \(appState.allTracks.count.formatted()) tracks. Search to find others.")
+                        .font(.caption2)
+                        .foregroundStyle(palette.tertiaryInk)
+                }
             }
         }
         .padding(12)

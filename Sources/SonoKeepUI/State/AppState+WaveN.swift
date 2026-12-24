@@ -1286,9 +1286,9 @@ public extension AppState {
         }
     }
 
-    public func deleteTrackMarginalia(id: UUID, trackID: UUID) async {
+    public func deleteTrackMarginalia(id: UUID, trackID: UUID, registerUndo: Bool = true) async {
         if let primary = primaryState {
-            await primary.deleteTrackMarginalia(id: id, trackID: trackID)
+            await primary.deleteTrackMarginalia(id: id, trackID: trackID, registerUndo: registerUndo)
             return
         }
         guard !isSwitchingLibrary else { return }
@@ -1297,6 +1297,7 @@ public extension AppState {
         let expectedGen = waveNLibraryGeneration
         let db = database
         let expectedDBID = ObjectIdentifier(db)
+        let removed = (try? await db.fetchTrackMarginalia(trackID: trackID))?.first { $0.id == id }
         do {
             try await db.deleteTrackMarginalia(id: id)
             guard !Task.isCancelled,
@@ -1311,6 +1312,15 @@ public extension AppState {
                 deletedAt: Date(),
                 trackID: trackID
             ))
+            if registerUndo, let removed {
+                registerLibraryUndo(String(localized: "Delete Note")) { state in
+                    try? await state.database.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.marginalia, entityID: id.uuidString)
+                    try? await state.database.upsertTrackMarginalia(removed)
+                    await state.refreshTrackMarginalia(for: trackID)
+                } redo: { state in
+                    await state.deleteTrackMarginalia(id: id, trackID: trackID, registerUndo: false)
+                }
+            }
             guard !Task.isCancelled,
                   waveNLibraryGeneration == expectedGen,
                   ObjectIdentifier(database) == expectedDBID else {

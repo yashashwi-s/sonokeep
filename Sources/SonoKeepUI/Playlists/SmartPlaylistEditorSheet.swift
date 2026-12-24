@@ -761,7 +761,9 @@ private struct PredicateRowEditor: View {
                                 .font(.caption2)
                                 .frame(width: 22, height: 22)
                         }
-                        .menuStyle(.borderlessButton)
+                        .menuStyle(.button)
+                        .buttonStyle(.plain)
+                        .menuIndicator(.hidden)
                         .frame(width: 22)
                         .accessibilityLabel("Choose existing custom field key")
                     }

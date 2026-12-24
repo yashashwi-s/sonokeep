@@ -243,7 +243,7 @@ public struct EditionCompareView: View {
                                     }
                                 }
                             }
-                            let others = appState.allTracks.filter { $0.id != a.id }.prefix(40)
+                            let others = appState.allTracks.prefix(41).filter { $0.id != a.id }.prefix(40)
                             if !others.isEmpty {
                                 Section("Library Tracks") {
                                     ForEach(Array(others)) { track in

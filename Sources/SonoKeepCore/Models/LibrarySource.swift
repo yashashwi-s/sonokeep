@@ -52,7 +52,20 @@ public struct SourceFilter: Codable, Sendable, Hashable {
         return true
     }
 
-    public static func globMatch(pattern: String, text: String) -> Bool {
+    /// "*.flac" is about the file's name. "Live/*" and "*/Live/*" are about a folder at any depth and everything in it.
+    public static func globMatch(pattern: String, text path: String) -> Bool {
+        var pattern = pattern
+        var text = path
+        if !pattern.contains("/") {
+            text = (path as NSString).lastPathComponent
+        } else {
+            if pattern.hasPrefix("*/") {
+                pattern = "*" + pattern
+            } else if !pattern.hasPrefix("/"), !pattern.hasPrefix("*") {
+                pattern = "**/" + pattern
+            }
+            if pattern.hasSuffix("/*") { pattern += "*" }
+        }
         guard let regex = SourceFilterRegexCache.shared.regex(for: pattern) else {
             return false
         }

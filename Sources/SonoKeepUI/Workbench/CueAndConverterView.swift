@@ -48,6 +48,9 @@ public struct CueAndConverterView: View {
     @State private var lastSavedCueSnapshot: String = ""
     @State private var showOverwriteCueConfirmation: Bool = false
     @State private var showDiscardCueConfirmation: Bool = false
+    /// Opened once the unsaved edits are given up. Nil means a blank sheet.
+    @State private var cueToOpen: URL? = nil
+    @State private var libraryCueSheetPaths: [String] = []
 
     // CUE Splitter options
     @State private var splitPresetID: String = ConversionPreset.defaults[0].id
@@ -82,11 +85,6 @@ public struct CueAndConverterView: View {
     @State private var errorBanner: String?
 
     public init() {}
-
-    private var libraryCueSheetPaths: [String] {
-        let paths = Set(appState.allTracks.compactMap(\.cueSheetPath).filter { !$0.isEmpty })
-        return paths.sorted()
-    }
 
     private var activeConverterPreset: ConversionPreset {
         let base = ConversionPreset.defaults.first(where: { $0.id == selectedPresetID }) ?? ConversionPreset.defaults[0]
@@ -152,7 +150,13 @@ public struct CueAndConverterView: View {
                 outputDirectoryPath = musicDir.appendingPathComponent("SonoKeep Converted").path
                 splitOutputDir = musicDir.appendingPathComponent("SonoKeep Split CUE").path
             }
-            if cueRows.isEmpty, let firstCue = libraryCueSheetPaths.first {
+        }
+        .task(id: appState.libraryDataRevision) {
+            let library = appState.allTracks
+            let paths = await Task.detached(priority: .userInitiated) { cueSheetPaths(of: library) }.value
+            guard !Task.isCancelled else { return }
+            libraryCueSheetPaths = paths
+            if cueRows.isEmpty, cueSheetPath == nil, let firstCue = paths.first {
                 loadCueFile(at: URL(fileURLWithPath: firstCue))
             }
         }
@@ -183,11 +187,15 @@ public struct CueAndConverterView: View {
         }
         .alert("Discard Unsaved CUE Changes?", isPresented: $showDiscardCueConfirmation) {
             Button("Cancel", role: .cancel) {}
-            Button("Discard & Create Blank", role: .destructive) {
-                createBlankCueSheet()
+            if let cueToOpen {
+                Button("Discard Changes", role: .destructive) { loadCueFile(at: cueToOpen) }
+            } else {
+                Button("Discard & Create Blank", role: .destructive) { createBlankCueSheet() }
             }
         } message: {
-            Text("Creating a blank CUE sheet will discard your unsaved edits.")
+            Text(cueToOpen == nil
+                ? "Creating a blank CUE sheet will discard your unsaved edits."
+                : "Opening another CUE sheet will discard your unsaved edits.")
         }
     }
 
@@ -224,7 +232,7 @@ public struct CueAndConverterView: View {
                     HStack(spacing: 8) {
                         Button("Open .cue…") {
                             if let url = NativeFilePanels.chooseFile(title: String(localized: "Open CUE Sheet"), allowedExtensions: ["cue"]) {
-                                loadCueFile(at: url)
+                                openCueSheet(at: url)
                             }
                         }
                         .buttonStyle(.borderedProminent)
@@ -235,7 +243,7 @@ public struct CueAndConverterView: View {
                             Menu("Library (\(libraryCueSheetPaths.count))") {
                                 ForEach(libraryCueSheetPaths, id: \.self) { path in
                                     Button(URL(fileURLWithPath: path).lastPathComponent) {
-                                        loadCueFile(at: URL(fileURLWithPath: path))
+                                        openCueSheet(at: URL(fileURLWithPath: path))
                                     }
                                 }
                             }
@@ -245,6 +253,7 @@ public struct CueAndConverterView: View {
 
                         Button("New Blank") {
                             if hasUnsavedCueChanges && !cueRows.isEmpty {
+                                cueToOpen = nil
                                 showDiscardCueConfirmation = true
                             } else {
                                 createBlankCueSheet()
@@ -557,11 +566,12 @@ public struct CueAndConverterView: View {
                                 title: String(localized: "Select Audio Files to Convert"),
                                 allowedExtensions: Array(AudioFormat.supportedExtensions)
                             )
-                            for url in urls {
-                                if let (track, _) = try? MetadataIO.readTrack(at: url),
-                                   !converterTracks.contains(where: { $0.filePath == track.filePath }) {
-                                    converterTracks.append(track)
-                                }
+                            Task {
+                                let added = await Task.detached(priority: .userInitiated) {
+                                    urls.compactMap { try? MetadataIO.readTrack(at: $0).0 }
+                                }.value
+                                let known = Set(converterTracks.map(\.filePath))
+                                converterTracks += added.filter { !known.contains($0.filePath) }
                             }
                         }
                         .buttonStyle(.bordered)
@@ -806,6 +816,15 @@ public struct CueAndConverterView: View {
     }
 
     // MARK: - CUE Actions
+
+    private func openCueSheet(at url: URL) {
+        if hasUnsavedCueChanges {
+            cueToOpen = url
+            showDiscardCueConfirmation = true
+        } else {
+            loadCueFile(at: url)
+        }
+    }
 
     private func loadCueFile(at url: URL) {
         errorBanner = nil
@@ -1102,4 +1121,13 @@ public struct CueAndConverterView: View {
             appState.showToast(String(localized: "Conversion Complete"), detail: String(localized: "\(countText(completedResults.count, "file")) converted"))
         }
     }
+}
+
+/// Every CUE sheet the songs of the library come from.
+func cueSheetPaths(of library: [Track]) -> [String] {
+    var paths: Set<String> = []
+    for index in library.indices {
+        if let path = library[index].cueSheetPath, !path.isEmpty { paths.insert(path) }
+    }
+    return paths.sorted()
 }

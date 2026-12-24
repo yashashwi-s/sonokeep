@@ -48,24 +48,20 @@ public struct MainToolbarContent: CustomizableToolbarContent {
     }
 
     public var body: some CustomizableToolbarContent {
-        // P1-6: Only emit the scan-status ToolbarItem when actually scanning so macOS never draws an empty glass capsule hairline.
-        if appState.isScanning {
-            ToolbarItem(id: "scan-status", placement: .status) {
-                ProgressView()
-                    .controlSize(.small)
-                    .help(appState.scanStatusText.isEmpty ? String(localized: "Scanning library…") : appState.scanStatusText)
-                    .accessibilityLabel(appState.scanStatusText.isEmpty ? String(localized: "Scanning library") : appState.scanStatusText)
-            }
-        }
-
+        // The items never come and go. AppKit repeats every added or removed item in all toolbars of the same name, and SwiftUI
+        // does it there too: with a second window, or one that was closed, the app ended. So what changes lives inside an item.
         ToolbarItem(id: "customize", placement: .primaryAction) {
-            Button { appState.studioPresented.toggle() } label: {
-                Label("Customize", systemImage: "slider.horizontal.3")
-                    .labelStyle(.titleAndIcon)
-                    .foregroundStyle(appState.studioPresented ? palette.accentText : palette.ink)
+            if appState.isScanning {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                        .help(appState.scanStatusText.isEmpty ? String(localized: "Scanning library…") : appState.scanStatusText)
+                        .accessibilityLabel(appState.scanStatusText.isEmpty ? String(localized: "Scanning library") : appState.scanStatusText)
+                    customizeButton
+                }
+            } else {
+                customizeButton
             }
-            .help("Customize (⇧⌘,)")
-            .accessibilityValue(appState.studioPresented ? "Open" : "Closed")
         }
 
         // Default Item 1: View menu (Group By, Layouts, Row Density, Right Panel, Columns, Column Browser, Filter Bar)
@@ -172,32 +168,41 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         }
 
         // Default Item 3: Unified Right Panel toggle (Queue / Lyrics / Inspector)
+        // and behind it the Studio Pass Quick Command Buttons (up to 4 pinned from the shared catalog; none at first).
         ToolbarItem(id: "inspector", placement: .primaryAction) {
-            let isOn = rightPanelToggleBinding.wrappedValue
-            Button {
-                rightPanelToggleBinding.wrappedValue = !isOn
-            } label: {
-                Label("Right Panel", systemImage: "sidebar.trailing")
-                    .symbolVariant(isOn ? .fill : .none)
-                    .foregroundStyle(isOn ? palette.accentText : palette.secondaryInk)
+            if appState.studioWorkspace.pinnedToolbarCommands.isEmpty {
+                rightPanelButton
+            } else {
+                HStack(spacing: 4) {
+                    rightPanelButton
+                    ForEach(0..<4, id: \.self) { quickCommandToolbarSlot($0) }
+                }
+                .labelStyle(.iconOnly)
             }
-            .help("Toggle Right Panel (⌥⌘I)")
-            .accessibilityValue(isOn ? "On" : "Off")
         }
+    }
 
-        // Studio Pass Quick Command Buttons (up to 4 pinned from shared SonoKeepCommandID catalog; defaults to 0)
-        if appState.studioWorkspace.pinnedToolbarCommands.indices.contains(0) {
-            ToolbarItem(id: "quick-cmd-1", placement: .primaryAction) { quickCommandToolbarSlot(0) }
+    private var customizeButton: some View {
+        Button { appState.studioPresented.toggle() } label: {
+            Label("Customize", systemImage: "slider.horizontal.3")
+                .labelStyle(.titleAndIcon)
+                .foregroundStyle(appState.studioPresented ? palette.accentText : palette.ink)
         }
-        if appState.studioWorkspace.pinnedToolbarCommands.indices.contains(1) {
-            ToolbarItem(id: "quick-cmd-2", placement: .primaryAction) { quickCommandToolbarSlot(1) }
+        .help("Customize (⇧⌘,)")
+        .accessibilityValue(appState.studioPresented ? "Open" : "Closed")
+    }
+
+    private var rightPanelButton: some View {
+        let isOn = rightPanelToggleBinding.wrappedValue
+        return Button {
+            rightPanelToggleBinding.wrappedValue = !isOn
+        } label: {
+            Label("Right Panel", systemImage: "sidebar.trailing")
+                .symbolVariant(isOn ? .fill : .none)
+                .foregroundStyle(isOn ? palette.accentText : palette.secondaryInk)
         }
-        if appState.studioWorkspace.pinnedToolbarCommands.indices.contains(2) {
-            ToolbarItem(id: "quick-cmd-3", placement: .primaryAction) { quickCommandToolbarSlot(2) }
-        }
-        if appState.studioWorkspace.pinnedToolbarCommands.indices.contains(3) {
-            ToolbarItem(id: "quick-cmd-4", placement: .primaryAction) { quickCommandToolbarSlot(3) }
-        }
+        .help("Toggle Right Panel (⌥⌘I)")
+        .accessibilityValue(isOn ? "On" : "Off")
     }
 
     @ViewBuilder

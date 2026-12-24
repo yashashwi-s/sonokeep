@@ -131,25 +131,6 @@ public struct SonicRadioView: View {
         SonicRadioModePresentation(mode: resolvedMode)
     }
 
-    private var filteredSeedPickerTracks: [Track] {
-        let q = seedPickerQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let pool = appState.allTracks
-        if q.isEmpty {
-            return Array(pool.prefix(40))
-        }
-        var results: [Track] = []
-        results.reserveCapacity(40)
-        for track in pool {
-            if track.displayTitle.lowercased().contains(q)
-                || track.artistDisplay.lowercased().contains(q)
-                || track.album.lowercased().contains(q) {
-                results.append(track)
-                if results.count >= 40 { break }
-            }
-        }
-        return results
-    }
-
     private var generationKey: String {
         "\(selectedPreset.rawValue)|\(discovery.rawValue)|\(seedTrack?.id.uuidString ?? "none")|\(appState.allTracks.count)|\(generationNonce)"
     }
@@ -365,47 +346,54 @@ public struct SonicRadioView: View {
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
 
-            if filteredSeedPickerTracks.isEmpty {
-                Text("No tracks match your search.")
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.tertiaryInk)
-                    .padding(.vertical, SKTokens.space12)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(filteredSeedPickerTracks) { track in
-                            Button {
-                                seedTrack = track
-                                showSeedPickerPopover = false
-                            } label: {
-                                HStack(spacing: SKTokens.space8) {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(track.displayTitle)
-                                            .font(SKTokens.captionFont(textSize, weight: .medium))
-                                            .foregroundStyle(palette.ink)
-                                            .lineLimit(1)
-                                        Text(track.artistDisplay.isEmpty ? track.album : track.artistDisplay)
-                                            .font(SKTokens.captionFont(textSize))
-                                            .foregroundStyle(palette.secondaryInk)
-                                            .lineLimit(1)
+            FoundSongs(query: seedPickerQuery, limit: 40) { found in
+                let matches = found ?? []
+                if found == nil {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity, minHeight: 60)
+                } else if matches.isEmpty {
+                    Text("No tracks match your search.")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .padding(.vertical, SKTokens.space12)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(matches) { track in
+                                Button {
+                                    seedTrack = track
+                                    showSeedPickerPopover = false
+                                } label: {
+                                    HStack(spacing: SKTokens.space8) {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(track.displayTitle)
+                                                .font(SKTokens.captionFont(textSize, weight: .medium))
+                                                .foregroundStyle(palette.ink)
+                                                .lineLimit(1)
+                                            Text(track.artistDisplay.isEmpty ? track.album : track.artistDisplay)
+                                                .font(SKTokens.captionFont(textSize))
+                                                .foregroundStyle(palette.secondaryInk)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer()
+                                        if seedTrack?.id == track.id {
+                                            Image(systemName: "checkmark")
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(palette.accent)
+                                        }
                                     }
-                                    Spacer()
-                                    if seedTrack?.id == track.id {
-                                        Image(systemName: "checkmark")
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(palette.accent)
-                                    }
+                                    .padding(.horizontal, SKTokens.space8)
+                                    .padding(.vertical, SKTokens.space4)
+                                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, SKTokens.space8)
-                                .padding(.vertical, SKTokens.space4)
-                                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
+                    .frame(maxHeight: 240)
                 }
-                .frame(maxHeight: 240)
             }
         }
         .padding(SKTokens.space12)

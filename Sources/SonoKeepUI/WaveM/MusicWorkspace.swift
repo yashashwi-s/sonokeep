@@ -60,7 +60,7 @@ final class MusicPage {
                     if let data = try await db.fetchArtwork(hash: hash)?.data,
                        !Task.isCancelled, selection?.trackID == id {
                         let decoded = await Task.detached(priority: .userInitiated) {
-                            NSImage(data: data)
+                            CoverDataImage.image(data, maxPixels: 2_400)
                         }.value
                         if !Task.isCancelled, selection?.trackID == id {
                             art = decoded

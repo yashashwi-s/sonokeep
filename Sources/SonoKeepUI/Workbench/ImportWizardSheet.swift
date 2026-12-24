@@ -83,6 +83,7 @@ public struct ImportDryRunSummary: Sendable, Hashable {
     public let sourceURL: URL
     public let addedTrackCount: Int
     public let changedTrackCount: Int
+    /// Songs the file does not have. An import never removes them.
     public let removedTrackCount: Int
     public let addedPlaylistCount: Int
     public let updatedPlaylistCount: Int
@@ -97,7 +98,7 @@ public struct ImportDryRunSummary: Sendable, Hashable {
     public let computedAt: Date
 
     public var totalChangeCount: Int {
-        addedTrackCount + changedTrackCount + removedTrackCount + addedPlaylistCount + updatedPlaylistCount
+        addedTrackCount + changedTrackCount + addedPlaylistCount + updatedPlaylistCount
     }
 
     /// What the other player's file holds, ready to be merged.
@@ -389,6 +390,8 @@ public struct ImportWizardSheet: View {
 
     @State private var state: ImportWizardStateMachine
     @State private var isRunningDryRun: Bool = false
+    /// A changed option starts a new preview while the one before may still run. Only the newest one counts.
+    @State private var dryRunCount: Int = 0
     @State private var isApplyingImport: Bool = false
     @State private var applyCompletedMessage: String?
     @State private var errorMessage: String?
@@ -624,7 +627,8 @@ public struct ImportWizardSheet: View {
                 HStack(spacing: SKTokens.space16) {
                     countMetric(String(localized: "Added"), value: summary.addedTrackCount)
                     countMetric(String(localized: "Changed"), value: summary.changedTrackCount)
-                    countMetric(String(localized: "Removed"), value: summary.removedTrackCount)
+                    countMetric(String(localized: "Only in SonoKeep"), value: summary.removedTrackCount)
+                        .help("These songs are not in the file. They stay in your library.")
                     Divider().frame(height: 28)
                     countMetric(String(localized: "New Playlists"), value: summary.addedPlaylistCount)
                     countMetric(String(localized: "Protected Art"), value: summary.protectedArtworkCount)
@@ -899,7 +903,7 @@ public struct ImportWizardSheet: View {
                 .tint(palette.buttonTint)
                 .controlSize(.small)
                 .keyboardShortcut(.defaultAction)
-                .disabled(state.dryRunSummary == nil || isApplyingImport)
+                .disabled(state.dryRunSummary == nil || isRunningDryRun || isApplyingImport)
 
             case .apply:
                 if errorMessage != nil && !isApplyingImport {
@@ -968,9 +972,11 @@ public struct ImportWizardSheet: View {
 
     private func executeDryRun() async {
         guard let url = state.primaryFileURL else { return }
+        dryRunCount += 1
+        let run = dryRunCount
         isRunningDryRun = true
         errorMessage = nil
-        defer { isRunningDryRun = false }
+        defer { if run == dryRunCount { isRunningDryRun = false } }
 
         let source = state.source
         let aux = state.auxiliaryFileURLs
@@ -993,7 +999,9 @@ public struct ImportWizardSheet: View {
                     options: opts
                 )
             }.value
-            state.dryRunSummary = summary
+            if run == dryRunCount { state.dryRunSummary = summary }
+        } catch where run != dryRunCount {
+            return
         } catch {
             errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not compute import preview."))
         }

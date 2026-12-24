@@ -59,6 +59,12 @@ final class ZZPictureTests: XCTestCase {
         await robot.settle(1)
         send(robot, "songs-small")
         columns(robot, "songs-small")
+        state.isScanning = true
+        state.editWorkspace { $0.pinnedToolbarCommands = [.openEqualizer, .goToInbox] }
+        await robot.settle(1)
+        send(robot, "toolbar-full")
+        state.isScanning = false
+        state.editWorkspace { $0.pinnedToolbarCommands = [] }
         state.setStudioRightPanel(.artworkInspector)
         state.toggleStudioColumnBrowser()
         robot.table?.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)

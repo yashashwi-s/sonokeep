@@ -887,70 +887,70 @@ internal struct SongTableHeaderLook {
         lettering = palette.tableFont(size: NSFont.smallSystemFontSize, weight: .regular)
     }
 
-    /// For the search: 0 as it ships, 1 all system, 2 own view, 3 a new system view.
+    /// For the search: 0 as it ships, 7 with a coloured layer behind the header, 8 with a header view that fills itself.
     nonisolated(unsafe) static var kindForSearch = 0
 }
-private final class OwnHeaderForSearch: NSTableHeaderView {}
-private final class PlainCellForSearch: NSTableHeaderCell {}
-private final class InteriorCellForSearch: NSTableHeaderCell {
-    override func drawInterior(withFrame frame: NSRect, in view: NSView) { super.drawInterior(withFrame: frame, in: view) }
+
+internal final class SongTableHeaderForSearch: NSTableHeaderView {
+    override func draw(_ dirtyRect: NSRect) {
+        (tableView as? SonoKeepNSTableView)?.headerLook?.fill.setFill()
+        dirtyRect.fill()
+        super.draw(dirtyRect)
+    }
 }
 
-/// Draws a column title in the look of its table. The header view stays the system's own: with a view of our own, macOS 26
-/// lays its soft scroll edge over the first row, and pictures of the window lose that row.
+/// Draws a column title in the look of its table. Only the inside of the cell is drawn here: as soon as a header cell brings
+/// its own `draw(withFrame:in:)`, macOS 26 lays a soft scroll edge over the first row, and pictures of the window lose it.
 /// Holds nothing of its own: AppKit copies header cells bit by bit while a column is dragged.
 internal final class SongTableHeaderCell: NSTableHeaderCell {
-    private func place(in view: NSView) -> (header: NSTableHeaderView, look: SongTableHeaderLook)? {
-        guard let header = view as? NSTableHeaderView, let look = (header.tableView as? SonoKeepNSTableView)?.headerLook else { return nil }
-        return (header, look)
-    }
-
-    override func draw(withFrame frame: NSRect, in view: NSView) {
-        guard let (header, look) = place(in: view) else { return super.draw(withFrame: frame, in: view) }
+    override func drawInterior(withFrame frame: NSRect, in view: NSView) {
+        guard let header = view as? NSTableHeaderView, let look = (header.tableView as? SonoKeepNSTableView)?.headerLook else {
+            return super.drawInterior(withFrame: frame, in: view)
+        }
+        let column = header.column(at: NSPoint(x: frame.midX, y: frame.midY))
+        // The whole field of the column. While it is dragged, another column is at this place.
+        var field = column >= 0 ? header.headerRect(ofColumn: column) : frame
+        if !field.insetBy(dx: -1, dy: -1).contains(frame) || field.width > frame.width + 24 { field = frame }
         look.fill.setFill()
-        frame.fill()
+        field.fill()
         if isHighlighted {
             look.ink.withAlphaComponent(0.08).setFill()
-            frame.fill(using: .sourceOver)
+            field.fill(using: .sourceOver)
         }
         look.line.setFill()
-        NSRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1).fill(using: .sourceOver)
-        // Right of the last column there is only the empty rest of the header.
-        guard header.column(at: NSPoint(x: frame.midX, y: frame.midY)) >= 0 else { return }
-        NSRect(x: frame.maxX - 1, y: frame.minY + 6, width: 1, height: max(0, frame.height - 12)).fill(using: .sourceOver)
-        drawInterior(withFrame: frame, in: view)
-    }
+        NSRect(x: field.minX, y: field.maxY - 1, width: field.width, height: 1).fill(using: .sourceOver)
+        guard column >= 0, let table = header.tableView else { return }
+        NSRect(x: field.maxX - 1, y: field.minY + 6, width: 1, height: max(0, field.height - 12)).fill(using: .sourceOver)
 
-    override func drawInterior(withFrame frame: NSRect, in view: NSView) {
-        guard let (header, look) = place(in: view) else { return super.drawInterior(withFrame: frame, in: view) }
         let style = NSMutableParagraphStyle()
         style.alignment = alignment
         style.lineBreakMode = .byTruncatingTail
         let text = NSAttributedString(string: stringValue, attributes: [.font: look.lettering, .foregroundColor: look.ink, .paragraphStyle: style])
-        var space = frame.insetBy(dx: 7, dy: 0)
-        let column = header.column(at: NSPoint(x: frame.midX, y: frame.midY))
-        if column >= 0, let table = header.tableView, let arrow = table.indicatorImage(in: table.tableColumns[column]) {
+        var space = field.insetBy(dx: 7, dy: 0)
+        if let arrow = table.indicatorImage(in: table.tableColumns[column]) {
             let size = arrow.size
             let tinted = arrow.withSymbolConfiguration(.init(paletteColors: [look.ink])) ?? arrow
-            tinted.draw(in: NSRect(x: space.maxX - size.width, y: frame.midY - size.height / 2, width: size.width, height: size.height),
+            tinted.draw(in: NSRect(x: space.maxX - size.width, y: field.midY - size.height / 2, width: size.width, height: size.height),
                         from: .zero, operation: .sourceOver, fraction: 0.7, respectFlipped: true, hints: nil)
             space.size.width = max(0, space.width - size.width - 3)
         }
         let height = ceil(text.size().height)
-        space.origin.y = frame.midY - height / 2
+        space.origin.y = field.midY - height / 2
         space.size.height = height
         text.draw(with: space, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-    }
-
-    override func highlight(_ flag: Bool, withFrame frame: NSRect, in view: NSView) {
-        isHighlighted = flag
-        draw(withFrame: frame, in: view)
-        isHighlighted = false
     }
 }
 
 internal final class SonoKeepNSTableView: NSTableView {
-    var headerLook: SongTableHeaderLook? { didSet { headerView?.needsDisplay = true } }
+    var headerLook: SongTableHeaderLook? {
+        didSet {
+            headerView?.needsDisplay = true
+            if SongTableHeaderLook.kindForSearch == 7 {
+                headerView?.wantsLayer = true
+                headerView?.layer?.backgroundColor = headerLook?.fill.cgColor
+            }
+        }
+    }
     var onNameTyped: ((String) -> Void)?
     private var typedName = ""
     private var lastTypedAt = Date.distantPast
@@ -2358,8 +2358,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
         tableView.registerForDraggedTypes([.sonoKeepTrackID, .fileURL])
 
-        if SongTableHeaderLook.kindForSearch == 2 { tableView.headerView = OwnHeaderForSearch(frame: tableView.headerView?.frame ?? .zero) }
-        if SongTableHeaderLook.kindForSearch == 3 { tableView.headerView = NSTableHeaderView(frame: tableView.headerView?.frame ?? .zero) }
+        if SongTableHeaderLook.kindForSearch == 8 { tableView.headerView = SongTableHeaderForSearch(frame: tableView.headerView?.frame ?? .zero) }
         tableView.headerLook = SongTableHeaderLook(palette)
         let headerMenu = NSMenu(title: String(localized: "Columns"))
         headerMenu.delegate = context.coordinator
@@ -3449,12 +3448,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 var existingSet = Set(tableView.tableColumns.map(\.identifier.rawValue))
                 for cfg in visibleConfigs where !existingSet.contains(cfg.id) {
                     let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(cfg.id))
-                    switch SongTableHeaderLook.kindForSearch {
-                    case 1, 4: break
-                    case 5: col.headerCell = PlainCellForSearch(textCell: cfg.displayTitle)
-                    case 6: col.headerCell = InteriorCellForSearch(textCell: cfg.displayTitle)
-                    default: col.headerCell = SongTableHeaderCell(textCell: cfg.displayTitle)
-                    }
+                    col.headerCell = SongTableHeaderCell(textCell: cfg.displayTitle)
                     col.title = cfg.displayTitle
                     col.width = CGFloat(max(34.0, min(650.0, cfg.width)))
                     col.minWidth = 34
@@ -3486,14 +3480,6 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let clampedWidth = max(34.0, min(650.0, cfg.width))
                 if abs(Double(col.width) - clampedWidth) > 1.5 {
                     col.width = CGFloat(clampedWidth)
-                }
-            }
-            if SongTableHeaderLook.kindForSearch >= 4, let look = (tableView as? SonoKeepNSTableView)?.headerLook {
-                for col in tableView.tableColumns {
-                    let style = NSMutableParagraphStyle()
-                    style.alignment = col.headerCell.alignment
-                    style.lineBreakMode = .byTruncatingTail
-                    col.headerCell.attributedStringValue = NSAttributedString(string: col.title, attributes: [.font: look.lettering, .foregroundColor: look.ink, .paragraphStyle: style])
                 }
             }
             applySortIndicator(lastSortSpec, on: tableView)
@@ -4515,7 +4501,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard rows.indices.contains(row) else { return }
             switch rows[row] {
             case .groupHeader(_, _, _, let trackIDs):
-                let groupTracks = trackIDs.compactMap(shownTrack)
+                let groupTracks = trackIDs.compactMap { shownTrack($0) }
                 guard !groupTracks.isEmpty else { return }
                 pendingPlayTask?.cancel()
                 pendingPlayTask = Task { [weak self] in
@@ -5130,7 +5116,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard rows.indices.contains(clickedRow) else { return nil }
 
             if case .groupHeader(_, let groupTitle, _, let trackIDs) = rows[clickedRow] {
-                let groupTracks = trackIDs.compactMap(shownTrack)
+                let groupTracks = trackIDs.compactMap { shownTrack($0) }
                 guard !groupTracks.isEmpty else { return nil }
                 let groupMenu = NSMenu(title: String(localized: "Group Actions"))
                 groupMenu.addItem(makeActionItem(String(localized: "Play Group"), symbol: "play.fill") { [weak self] in

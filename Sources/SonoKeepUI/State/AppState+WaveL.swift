@@ -983,17 +983,18 @@ public extension AppState {
     }
 
     /// Library key counts across all 24 keys (real measured + tagged counts for the Braun Camelot dial).
-    func libraryHarmonicKeyCounts() -> [HarmonicKey: Int] {
-        if let primary = primaryState {
-            return primary.libraryHarmonicKeyCounts()
-        }
-        var counts: [HarmonicKey: Int] = [:]
-        for track in allTracks {
-            if let key = resolvedHarmonicKey(for: track) {
-                counts[key, default: 0] += 1
+    /// Reads every song, so it runs away from the main thread.
+    func libraryHarmonicKeyCounts() async -> [HarmonicKey: Int] {
+        let tracks = allTracks, analyses = harmonicAnalysesByTrackID
+        return await Task.detached(priority: .utility) {
+            var counts: [HarmonicKey: Int] = [:]
+            for index in tracks.indices {
+                if let key = Self.effectiveHarmonics(for: tracks[index], analysis: analyses[tracks[index].id]).key {
+                    counts[key, default: 0] += 1
+                }
             }
-        }
-        return counts
+            return counts
+        }.value
     }
 
     private func buildHarmonicProfiles(for tracks: [Track]) -> [HarmonicTrackProfile] {
@@ -1777,9 +1778,9 @@ public extension AppState {
     }
 
     /// Deletes a physical edition and its links.
-    func deletePhysicalEdition(id: UUID) async {
+    func deletePhysicalEdition(id: UUID, registerUndo: Bool = true) async {
         if let primary = primaryState {
-            await primary.deletePhysicalEdition(id: id)
+            await primary.deletePhysicalEdition(id: id, registerUndo: registerUndo)
             return
         }
         guard !isSwitchingLibrary else { return }
@@ -1789,10 +1790,12 @@ public extension AppState {
         guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return
         }
-        var capturedAlbumKey = physicalEditions.first(where: { $0.id == id })?.albumKey
-        if capturedAlbumKey == nil {
-            capturedAlbumKey = (try? await targetDB.fetchAllPhysicalEditions())?.first(where: { $0.id == id })?.albumKey
+        var removed = physicalEditions.first(where: { $0.id == id })
+        if removed == nil {
+            removed = (try? await targetDB.fetchAllPhysicalEditions())?.first(where: { $0.id == id })
         }
+        let capturedAlbumKey = removed?.albumKey
+        let links = physicalEditionLinksByEditionID[id] ?? []
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
@@ -1810,6 +1813,15 @@ public extension AppState {
             deletedAt: Date(),
             albumKey: capturedAlbumKey
         ))
+        if registerUndo, let removed {
+            registerLibraryUndo(String(localized: "Delete Physical Edition")) { state in
+                try? await state.database.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEdition, entityID: id.uuidString)
+                try? await state.database.savePhysicalEdition(removed, replaceLinks: true, links: links)
+                await state.refreshPhysicalEditions()
+            } redo: { state in
+                await state.deletePhysicalEdition(id: id, registerUndo: false)
+            }
+        }
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {

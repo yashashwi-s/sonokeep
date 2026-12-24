@@ -28,13 +28,29 @@ public struct FlowStripView: View {
         )
     }
 
-    private var sourceTracks: [Track] {
-        if let overrideTracks { return overrideTracks }
-        return appState.queueTrackIDs.compactMap { appState.queuedTrack(for: $0) }
+    /// The part of a queue the strip shows: a few songs back and what comes next. After "play" in All Tracks the queue
+    /// is the whole library, and a column for every song would make the window stand still.
+    nonisolated static func shownPlaces(count: Int, playing: Int?) -> Range<Int> {
+        let size = 100
+        guard count > size else { return 0..<count }
+        let start = min(max(0, (playing ?? 0) - 5), count - size)
+        return start..<(start + size)
     }
 
-    private var profiles: [HarmonicTrackProfile] {
-        sourceTracks.map { track in
+    private var shownPlaces: Range<Int> {
+        if let overrideTracks { return 0..<overrideTracks.count }
+        return Self.shownPlaces(count: appState.queueTrackIDs.count, playing: appState.queuePlayingIndex)
+    }
+
+    /// The songs shown and their places in the queue. Songs that are still being read are left out.
+    private func shownSongs(in places: Range<Int>) -> [(place: Int, track: Track)] {
+        if let overrideTracks { return overrideTracks.enumerated().map { (place: $0.offset, track: $0.element) } }
+        let queue = appState.queueTrackIDs
+        return places.compactMap { place in appState.queuedTrack(for: queue[place]).map { (place: place, track: $0) } }
+    }
+
+    private func profiles(of tracks: [Track]) -> [HarmonicTrackProfile] {
+        tracks.map { track in
             let energy = appState.sonicEnergyByTrackID[track.id] ?? 0.5
             if let analysis = appState.harmonicAnalysis(for: track.id) {
                 let resolved = AppState.effectiveHarmonics(for: track, analysis: analysis)
@@ -52,23 +68,28 @@ public struct FlowStripView: View {
         }
     }
 
-    private var currentTransitions: [HarmonicTransition] {
-        let p = profiles
+    private func transitions(between p: [HarmonicTrackProfile]) -> [HarmonicTransition] {
         guard p.count >= 2 else { return [] }
         return (1..<p.count).map { idx in
             HarmonicFlowPlanner.transition(from: p[idx - 1], to: p[idx])
         }
     }
 
-    private var analyzedCount: Int {
-        sourceTracks.filter { appState.harmonicAnalysis(for: $0.id) != nil }.count
+    /// Asks for the whole queue, not only for the part that is shown.
+    private func writeTags() async {
+        let queue = overrideTracks ?? appState.queueTrackIDs.compactMap { appState.queuedTrack(for: $0) }
+        await appState.loadHarmonicAnalyses(for: queue.map(\.id))
+        _ = await appState.requestWriteHarmonicTags(for: queue)
     }
 
     public var body: some View {
         let px = 1.0 / max(1.0, displayScale)
-        let tracks = sourceTracks
-        let profs = profiles
-        let transitions = currentTransitions
+        let places = shownPlaces
+        let songs = shownSongs(in: places)
+        let tracks = songs.map(\.track)
+        let profs = profiles(of: tracks)
+        let transitions = self.transitions(between: profs)
+        let hasAnalysis = tracks.contains { appState.harmonicAnalysis(for: $0.id) != nil }
 
         VStack(alignment: .leading, spacing: 8) {
             // Controls row
@@ -123,17 +144,17 @@ public struct FlowStripView: View {
                 .help("Reorder queue for smooth key, BPM, and energy transitions (Undoable)")
 
                 Button {
-                    Task { _ = await appState.requestWriteHarmonicTags(for: tracks) }
+                    Task { await writeTags() }
                 } label: {
                     Text("Write Key/BPM to Tags…")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(analyzedCount == 0 ? surface.secondaryInk.opacity(0.6) : surface.primaryInk)
+                        .foregroundStyle(!hasAnalysis ? surface.secondaryInk.opacity(0.6) : surface.primaryInk)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .overlay(Rectangle().strokeBorder(surface.hairline, lineWidth: px))
                 }
                 .buttonStyle(.plain)
-                .disabled(analyzedCount == 0)
+                .disabled(!hasAnalysis)
                 .help("Opt-in tag write through Safe Tag Writing policy; SonoKeep never writes tags automatically")
             }
 
@@ -145,11 +166,17 @@ public struct FlowStripView: View {
             } else {
                 // Horizontal flow columns + energy contour line
                 if isSnapshotMode {
-                    flowColumnsContent(tracks: tracks, profs: profs, transitions: transitions, px: px)
+                    flowColumnsContent(songs: songs, profs: profs, transitions: transitions, px: px)
                 } else {
                     ScrollView(.horizontal, showsIndicators: true) {
-                        flowColumnsContent(tracks: tracks, profs: profs, transitions: transitions, px: px)
+                        flowColumnsContent(songs: songs, profs: profs, transitions: transitions, px: px)
                     }
+                }
+
+                if overrideTracks == nil, places.count < appState.queueTrackIDs.count {
+                    Text("Songs \((places.lowerBound + 1).formatted())–\(places.upperBound.formatted()) of \(appState.queueTrackIDs.count.formatted())")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(surface.secondaryInk)
                 }
 
                 // Active / summary transition reason readout
@@ -182,7 +209,7 @@ public struct FlowStripView: View {
     }
 
     private func flowColumnsContent(
-        tracks: [Track],
+        songs: [(place: Int, track: Track)],
         profs: [HarmonicTrackProfile],
         transitions: [HarmonicTransition],
         px: CGFloat
@@ -190,7 +217,7 @@ public struct FlowStripView: View {
         VStack(alignment: .leading, spacing: 4) {
             let colWidth: CGFloat = 108
             let gapWidth: CGFloat = 20
-            let totalW = CGFloat(tracks.count) * colWidth + CGFloat(max(0, tracks.count - 1)) * gapWidth
+            let totalW = CGFloat(songs.count) * colWidth + CGFloat(max(0, songs.count - 1)) * gapWidth
 
             Canvas { context, size in
                 guard profs.count >= 2 else { return }
@@ -212,9 +239,9 @@ public struct FlowStripView: View {
             .accessibilityHidden(true)
 
             HStack(alignment: .center, spacing: 0) {
-                ForEach(Array(tracks.enumerated()), id: \.offset) { idx, track in
+                ForEach(Array(songs.enumerated()), id: \.element.place) { idx, song in
                     let prof = profs[idx]
-                    flowColumn(track: track, profile: prof, index: idx, width: colWidth, px: px)
+                    flowColumn(track: song.track, profile: prof, index: song.place, width: colWidth, px: px)
 
                     if idx < transitions.count {
                         transitionMark(transitions[idx], index: idx, width: gapWidth)

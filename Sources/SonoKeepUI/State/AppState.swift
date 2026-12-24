@@ -305,6 +305,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if destination != oldValue, !isSwitchingTabs, !isRestoringSessionState,
                listHoldsWholeLibrary, destination.listsWholeLibrary,
                !supportsVirtualizedTableForCurrentDestination, !studioPagesAlbums {
+                listedDestination = destination
                 pruneHiddenSelectionIfTableDestination(visibleTracks: displayedTracks)
             } else {
                 recomputeDisplayedTracks()
@@ -1768,16 +1769,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public internal(set) var libraryDataRevision: Int = 0
     @Published public var missingTracksCache: [Track] = []
     @Published public var isHealthScanning: Bool = false
+    private var needsHealthScanAgain = false
     var outputDiscoveryRefCount: Int = 0
     internal var filterTask: Task<Void, Never>?
+    /// The page the list was last filled for. Until it is the open page, an empty list only means "not read yet".
+    internal private(set) var listedDestination: SidebarDestination?
+    var isListReady: Bool { listedDestination == destination }
 
     // MARK: - Internal Tasks & Callbacks
     public let launchOverrides: LaunchOverrides
     public private(set) var suppressOnboarding: Bool = false
     public let isSecondaryWindow: Bool
-    /// Every window needs a name of its own. AppKit repeats each change of a toolbar in all toolbars of the same name, and
-    /// SwiftUI makes the change there too: taking a button away with two windows open ended the app.
-    private(set) var toolbarID = AppState.mainToolbarID
     public internal(set) var isUsingInMemoryDatabase: Bool
     @Published public internal(set) var databaseOpenError: String? = nil
     /// Set when the library file can't be read, so the window can offer a backup.
@@ -2218,20 +2220,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public func makeSecondaryBrowserState() -> AppState {
         let root = primaryState ?? self
         let secondary = AppState(sharingPrimary: root)
-        let taken = Set(root.secondaryWindowStates.allObjects.map(\.toolbarID))
-        secondary.toolbarID = (2...).lazy.map { "\(Self.mainToolbarID)-\($0)" }.first { !taken.contains($0) } ?? secondary.toolbarID
-        Self.copyToolbarArrangement(to: secondary.toolbarID)
         root.secondaryWindowStates.add(secondary)
         return secondary
-    }
-
-    static let mainToolbarID = "sonokeep-main"
-
-    /// A new window starts with the buttons as they are arranged in the first one.
-    static func copyToolbarArrangement(to id: String, in defaults: UserDefaults = .standard) {
-        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix("NSToolbar Configuration") && key.hasSuffix(mainToolbarID) {
-            defaults.set(value, forKey: String(key.dropLast(mainToolbarID.count)) + id)
-        }
     }
 
     /// Shows what the first window holds, now and after every change.
@@ -3652,6 +3642,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let effectiveSort = virtualizedActiveSortSpec
             let scopedSourceID = virtualizedActiveSourceID
             let capturedVTags = virtualTags
+            let capturedDest = destination
 
             filterTask = Task(priority: .userInitiated) { [weak self] in
                 do {
@@ -3706,6 +3697,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         }
                         self.cachedDestinationUnfilteredCount = unfilteredTotal
                         self.virtualizedRowCount = total
+                        self.listedDestination = capturedDest
                         self.virtualizedQueryRevision &+= 1
                         self.displayedTracksRevision &+= 1
                         if !self.selectedTrackIDs.isEmpty {
@@ -3717,6 +3709,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                 } catch {
                     // Preserve last known window on cancellation/transient failure
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run { [weak self] in
+                        guard let self, !self.isListReady else { return }
+                        self.listedDestination = capturedDest
+                        self.virtualizedQueryRevision &+= 1
+                    }
                 }
             }
             return
@@ -3733,6 +3731,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 } else {
                     cachedDestinationUnfilteredCount = libraryStats.totalTracks
                 }
+                listedDestination = destination
                 if !displayedTracks.isEmpty {
                     displayedTracksRevision &+= 1
                     displayedTracks = []
@@ -3790,6 +3789,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         guard let self else { return }
                         self.tracksByID = self.tracksByID.merging(byID) { _, fresh in fresh }
                         self.cachedDestinationUnfilteredCount = computed.unfilteredCount
+                        self.listedDestination = capturedDest
                         self.displayedTracksRevision &+= 1
                         self.displayedTracks = computed.tracks
                         self.pruneHiddenSelectionIfTableDestination(visibleTracks: computed.tracks)
@@ -3830,6 +3830,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 sortSpec: sortSpec
             )
             self.cachedDestinationUnfilteredCount = computed.unfilteredCount
+            self.listedDestination = destination
             self.displayedTracksRevision &+= 1
             self.displayedTracks = computed.tracks
             listHoldsWholeLibrary = destination.listsWholeLibrary
@@ -3930,6 +3931,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.cachedDestinationUnfilteredCount = resolvedUnfilteredCount
+                self.listedDestination = capturedDest
                 self.displayedTracksRevision &+= 1
                 self.displayedTracks = computed.tracks
                 self.listHoldsWholeLibrary = capturedDest.listsWholeLibrary
@@ -4189,61 +4191,66 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         Self.staticSortTracks(tracks, by: spec, virtualTags: virtualTags)
     }
 
-    private nonisolated static func staticSortTracks(_ tracks: [Track], by spec: TrackSortSpec, virtualTags: [VirtualTagDefinition]) -> [Track] {
+    /// Sorts the places of the songs, not the songs: moving something with so many fields around takes most of the time.
+    /// What a column shows is put together once per song. A list that is in order already is given back as it is.
+    nonisolated static func staticSortTracks(_ tracks: [Track], by spec: TrackSortSpec, virtualTags: [VirtualTagDefinition]) -> [Track] {
         let asc = spec.ascending
-        let vEngine = VirtualTagEngine.shared
-        return tracks.sorted { a, b in
-            let cmp: ComparisonResult
-            if spec.field.hasPrefix("virtual:") {
-                let key = String(spec.field.dropFirst("virtual:".count))
-                let def = virtualTags.first(where: { $0.key == key })
-                let va = def.map { vEngine.evaluate(definition: $0, for: a) } ?? ""
-                let vb = def.map { vEngine.evaluate(definition: $0, for: b) } ?? ""
-                cmp = va.localizedStandardCompare(vb)
-            } else {
-                switch spec.field {
-                case "trackNumber":
-                    let da = a.discNumber ?? 1, db = b.discNumber ?? 1
-                    if da != db { cmp = da < db ? .orderedAscending : .orderedDescending }
-                    else { cmp = (a.trackNumber ?? 0) < (b.trackNumber ?? 0) ? .orderedAscending : ((a.trackNumber ?? 0) > (b.trackNumber ?? 0) ? .orderedDescending : .orderedSame) }
-                case "title": cmp = (a.sortTitle ?? a.displayTitle).localizedStandardCompare(b.sortTitle ?? b.displayTitle)
-                case "artist": cmp = (a.sortArtist ?? a.artistDisplay).localizedStandardCompare(b.sortArtist ?? b.artistDisplay)
-                case "albumArtist": cmp = (a.sortAlbumArtist ?? a.albumArtistDisplay).localizedStandardCompare(b.sortAlbumArtist ?? b.albumArtistDisplay)
-                case "genre": cmp = a.genreDisplay.localizedStandardCompare(b.genreDisplay)
-                case "composer": cmp = (a.sortComposer ?? a.composerDisplay).localizedStandardCompare(b.sortComposer ?? b.composerDisplay)
-                case "work": cmp = (a.work ?? "").localizedStandardCompare(b.work ?? "")
-                case "movement": cmp = (a.movement ?? "").localizedStandardCompare(b.movement ?? "")
-                case "conductor": cmp = a.conductorDisplay.localizedStandardCompare(b.conductorDisplay)
-                case "year": cmp = compareOptional(a.year, b.year)
-                case "duration": cmp = a.effectiveDurationSeconds < b.effectiveDurationSeconds ? .orderedAscending : (a.effectiveDurationSeconds > b.effectiveDurationSeconds ? .orderedDescending : .orderedSame)
-                case "rating": cmp = a.rating < b.rating ? .orderedAscending : (a.rating > b.rating ? .orderedDescending : .orderedSame)
-                case "playCount": cmp = a.playCount < b.playCount ? .orderedAscending : (a.playCount > b.playCount ? .orderedDescending : .orderedSame)
-                case "bitrate": cmp = a.bitrateKbps < b.bitrateKbps ? .orderedAscending : (a.bitrateKbps > b.bitrateKbps ? .orderedDescending : .orderedSame)
-                case "sampleRate": cmp = a.sampleRate < b.sampleRate ? .orderedAscending : (a.sampleRate > b.sampleRate ? .orderedDescending : .orderedSame)
-                case "dynamicRange": cmp = compareOptional(a.dynamicRangeDR, b.dynamicRangeDR)
-                case "replayGain": cmp = compareOptional(a.replayGainTrackDb, b.replayGainTrackDb)
-                case "integrity":
-                    let ra = SpectralVerdict.resolved(from: a.spectralVerdict).severityRank
-                    let rb = SpectralVerdict.resolved(from: b.spectralVerdict).severityRank
-                    cmp = ra < rb ? .orderedAscending : (ra > rb ? .orderedDescending : .orderedSame)
-                case "format": cmp = a.format.displayName.localizedStandardCompare(b.format.displayName)
-                case "dateAdded": cmp = a.dateAdded < b.dateAdded ? .orderedAscending : (a.dateAdded > b.dateAdded ? .orderedDescending : .orderedSame)
-                default: // album
-                    let albCmp = (a.sortAlbum ?? a.album).localizedStandardCompare(b.sortAlbum ?? b.album)
-                    if albCmp != .orderedSame {
-                        cmp = albCmp
-                    } else if (a.discNumber ?? 1) != (b.discNumber ?? 1) {
-                        cmp = (a.discNumber ?? 1) < (b.discNumber ?? 1) ? .orderedAscending : .orderedDescending
-                    } else {
-                        cmp = (a.trackNumber ?? 0) < (b.trackNumber ?? 0) ? .orderedAscending : ((a.trackNumber ?? 0) > (b.trackNumber ?? 0) ? .orderedDescending : .orderedSame)
-                    }
-                }
+        let text: ((Track) -> String)?
+        switch spec.field {
+        case let field where field.hasPrefix("virtual:"):
+            let key = String(field.dropFirst("virtual:".count))
+            let def = virtualTags.first(where: { $0.key == key })
+            text = { track in def.map { VirtualTagEngine.shared.evaluate(definition: $0, for: track) } ?? "" }
+        case "title": text = { $0.sortTitle ?? $0.displayTitle }
+        case "artist": text = { $0.sortArtist ?? $0.artistDisplay }
+        case "albumArtist": text = { $0.sortAlbumArtist ?? $0.albumArtistDisplay }
+        case "genre": text = { $0.genreDisplay }
+        case "composer": text = { $0.sortComposer ?? $0.composerDisplay }
+        case "work": text = { $0.work ?? "" }
+        case "movement": text = { $0.movement ?? "" }
+        case "conductor": text = { $0.conductorDisplay }
+        case "format": text = { $0.format.displayName }
+        default: text = nil
+        }
+        let shown = text.map { text in tracks.indices.map { text(tracks[$0]) } }
+
+        func compare(_ a: Track, _ b: Track) -> ComparisonResult {
+            switch spec.field {
+            case "trackNumber":
+                let da = a.discNumber ?? 1, db = b.discNumber ?? 1
+                return da != db ? order(da, db) : order(a.trackNumber ?? 0, b.trackNumber ?? 0)
+            case "year": return compareOptional(a.year, b.year)
+            case "duration": return order(a.effectiveDurationSeconds, b.effectiveDurationSeconds)
+            case "rating": return order(a.rating, b.rating)
+            case "playCount": return order(a.playCount, b.playCount)
+            case "bitrate": return order(a.bitrateKbps, b.bitrateKbps)
+            case "sampleRate": return order(a.sampleRate, b.sampleRate)
+            case "dynamicRange": return compareOptional(a.dynamicRangeDR, b.dynamicRangeDR)
+            case "replayGain": return compareOptional(a.replayGainTrackDb, b.replayGainTrackDb)
+            case "integrity":
+                return order(SpectralVerdict.resolved(from: a.spectralVerdict).severityRank,
+                             SpectralVerdict.resolved(from: b.spectralVerdict).severityRank)
+            case "dateAdded": return order(a.dateAdded, b.dateAdded)
+            default: // album
+                let albCmp = (a.sortAlbum ?? a.album).localizedStandardCompare(b.sortAlbum ?? b.album)
+                if albCmp != .orderedSame { return albCmp }
+                let da = a.discNumber ?? 1, db = b.discNumber ?? 1
+                return da != db ? order(da, db) : order(a.trackNumber ?? 0, b.trackNumber ?? 0)
             }
+        }
+
+        let places = tracks.indices.sorted { i, j in
+            let cmp = shown.map { $0[i].localizedStandardCompare($0[j]) } ?? compare(tracks[i], tracks[j])
             if cmp == .orderedSame {
-                return a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
+                return tracks[i].displayTitle.localizedStandardCompare(tracks[j].displayTitle) == .orderedAscending
             }
             return asc ? (cmp == .orderedAscending) : (cmp == .orderedDescending)
         }
+        return places.elementsEqual(tracks.indices) ? tracks : places.map { tracks[$0] }
+    }
+
+    private nonisolated static func order<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult {
+        a < b ? .orderedAscending : (a > b ? .orderedDescending : .orderedSame)
     }
 
     private nonisolated static func compareOptional<T: Comparable>(_ a: T?, _ b: T?) -> ComparisonResult {
@@ -6717,6 +6724,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return loop
     }
 
+    private func reloadPracticeLoopsOfCurrentTrack() async {
+        guard let track = currentTrack,
+              let loops = try? await database.fetchPracticeLoops(
+                  forTrackID: track.id, trackPath: track.filePath, cueSheetPath: track.cueSheetPath, cueTrackNumber: track.cueTrackNumber
+              ), currentTrack?.id == track.id else { return }
+        currentTrackPracticeLoops = loops
+    }
+
     /// Sets both loop endpoints atomically and seeks playback to point A.
     public func applyPracticeLoop(_ loop: TrackPracticeLoop) {
         if let primary = primaryState {
@@ -6827,19 +6842,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    public func deletePracticeLoop(id: UUID) async {
+    public func deletePracticeLoop(id: UUID, registerUndo: Bool = true) async {
         if let primary = primaryState {
-            await primary.deletePracticeLoop(id: id)
+            await primary.deletePracticeLoop(id: id, registerUndo: registerUndo)
             return
         }
         guard !isSwitchingLibrary else { return }
         let targetDB = database
         let expectedGen = activeLibraryGeneration
         let expectedDBID = ObjectIdentifier(targetDB)
-        var capturedTrackID = currentTrackPracticeLoops.first(where: { $0.id == id })?.trackID
-        if capturedTrackID == nil {
-            capturedTrackID = (try? await targetDB.fetchAllPracticeLoops())?.first(where: { $0.id == id })?.trackID
+        var removed = currentTrackPracticeLoops.first(where: { $0.id == id })
+        if removed == nil {
+            removed = (try? await targetDB.fetchAllPracticeLoops())?.first(where: { $0.id == id })
         }
+        let capturedTrackID = removed?.trackID
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               activeLibraryGeneration == expectedGen,
@@ -6859,6 +6875,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             deletedAt: Date(),
             trackID: capturedTrackID
         ))
+        if registerUndo, let removed {
+            registerLibraryUndo(String(localized: "Delete Loop")) { state in
+                try? await state.database.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.practiceLoop, entityID: id.uuidString)
+                try? await state.database.upsertPracticeLoop(removed)
+                await state.reloadPracticeLoopsOfCurrentTrack()
+            } redo: { state in
+                await state.deletePracticeLoop(id: id, registerUndo: false)
+            }
+        }
         guard !Task.isCancelled,
               !isSwitchingLibrary,
               activeLibraryGeneration == expectedGen,
@@ -6963,7 +6988,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     ) async {
         guard FolderWatcher.isSourceOnline(source) else {
             try? await database.markSourceOffline(sourceID: source.id, isOffline: true)
+            sources = (try? await database.fetchSources()) ?? sources
             await reloadTracksFromDatabase()
+            showToast(String(localized: "Drive Disconnected"), detail: String(localized: "\(source.name) tracks marked offline (not deleted)"))
             return
         }
         isScanning = true
@@ -8033,19 +8060,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         folderWatcher.stopAll()
         let watchGeneration = self.activeLibraryGeneration
         let watchDB = self.database
-        for source in sources where source.watchEnabled {
+        var changed: [(id: UUID, online: Bool)] = []
+        for source in sources {
             let online = FolderWatcher.isSourceOnline(source)
-            if online != source.isOnline {
-                Task { [weak self] in
-                    guard let self,
-                          !self.isSwitchingLibrary,
-                          self.activeLibraryGeneration == watchGeneration,
-                          self.database === watchDB else { return }
-                    try? await watchDB.markSourceOffline(sourceID: source.id, isOffline: !online)
-                }
-            }
-            if online {
+            if online != source.isOnline { changed.append((id: source.id, online: online)) }
+            if online && source.watchEnabled {
                 try? folderWatcher.startWatching(source: source)
+            }
+        }
+        if !changed.isEmpty {
+            Task { [weak self] in
+                await self?.showDrivesAsFound(changed, generation: watchGeneration, database: watchDB)
             }
         }
         watcherTask?.cancel()
@@ -8057,6 +8082,35 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                       self.activeLibraryGeneration == watchGeneration,
                       self.database === watchDB else { break }
                 await self.handleFileWatchEvent(event, expectedGeneration: watchGeneration, targetDatabase: watchDB)
+            }
+        }
+    }
+
+    /// A drive was connected or taken away while SonoKeep was closed, so no mount event told about it.
+    private func showDrivesAsFound(
+        _ changed: [(id: UUID, online: Bool)], generation: UInt64, database db: LibraryDatabase
+    ) async {
+        func isStillBoundLibrary() -> Bool {
+            !isSwitchingLibrary && activeLibraryGeneration == generation && database === db
+        }
+        guard isStillBoundLibrary(), beginWriteOperation() else { return }
+        defer { endWriteOperation() }
+        for source in changed {
+            try? await db.markSourceOffline(sourceID: source.id, isOffline: !source.online)
+            guard isStillBoundLibrary() else { return }
+        }
+        let found = (try? await db.fetchSources()) ?? sources
+        guard isStillBoundLibrary() else { return }
+        sources = found
+        await reloadTracksFromDatabase()
+        // Songs may have been added, changed or deleted while the drive was used elsewhere.
+        let back = Set(changed.filter(\.online).map(\.id))
+        let toScan = found.filter { back.contains($0.id) && $0.watchEnabled }
+        guard !toScan.isEmpty else { return }
+        Task { [weak self] in
+            for source in toScan {
+                guard let self, self.activeLibraryGeneration == generation, self.database === db else { return }
+                await self.scanSource(source)
             }
         }
     }
@@ -8755,6 +8809,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         guard let target = eqPresets.first(where: { $0.id == id }), !target.isBuiltIn else { return }
+        let place = eqPresets.firstIndex(of: target) ?? eqPresets.count
+        let selected = preferences.selectedEQPresetID, routing = preferences.autoEQRouting
+        registerCustomisationUndo(actionName: String(localized: "Delete Preset")) { state in
+            guard !state.eqPresets.contains(where: { $0.id == id }) else { return }
+            state.registerCustomisationUndo(actionName: String(localized: "Delete Preset")) { $0.deleteEQPreset(id: id) }
+            state.eqPresets.insert(target, at: min(place, state.eqPresets.count))
+            state.preferences.selectedEQPresetID = selected
+            state.preferences.autoEQRouting = routing
+            state.persistCustomAudioProfiles()
+            state.recomputeAutoEQRouting()
+            state.savePreferences()
+        }
         eqPresets.removeAll { $0.id == id }
         // Only what pointed at the deleted preset falls back to Flat. A preset used by one device rule
         // must not reset the manual choice. `recomputeAutoEQRouting` below picks the new active preset.
@@ -9503,8 +9569,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.runHealthScan()
             return
         }
-        guard !isHealthScanning else { return }
+        guard !isHealthScanning else {
+            // The running check started before the last change. Its answer would still list what was just repaired.
+            needsHealthScanAgain = true
+            return
+        }
         isHealthScanning = true
+        needsHealthScanAgain = false
         let tracksSnapshot = allTracks
         let options = HealthScanOptions(
             lowResThresholdPx: preferences.lowResArtworkThresholdPx
@@ -9518,6 +9589,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.latestHealthReport = report
                 self.missingTracksCache = missing
                 self.isHealthScanning = false
+                if self.needsHealthScanAgain { self.runHealthScan() }
             }
         }
     }

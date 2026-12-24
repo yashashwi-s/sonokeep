@@ -2286,7 +2286,7 @@ private struct InspectorArtworkTab: View {
                 return
             }
             let image = await Task.detached(priority: .userInitiated) {
-                NSImage(data: data)
+                CoverDataImage.image(data, maxPixels: 1_600)
             }.value
             guard !Task.isCancelled else { return }
             decodedArtworkImage = image
@@ -4024,7 +4024,7 @@ struct InspectorAlbumNotesSection: View {
     private func resolveCanonicalAlbumIdentity() async -> AlbumIdentity {
         let currentTrack = track
         let baseTitle = AlbumGrouper.stripDiscSuffix(from: currentTrack.album).baseTitle
-        let fallbackTitle = baseTitle.isEmpty ? "Unknown Album" : baseTitle
+        let fallbackTitle = baseTitle.isEmpty ? String(localized: "Unknown Album") : baseTitle
         let fallbackArtist = AlbumGrouper.resolvedAlbumArtist(for: currentTrack)
         let fallbackKey = LocalAlbumNotesStore.albumKey(for: currentTrack)
 

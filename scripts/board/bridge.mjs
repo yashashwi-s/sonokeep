@@ -95,7 +95,7 @@ export async function fulls() {
   const state = await api(), media = {};
   if (!state.full) return media; // the board is older than this
   for (const a of draft().assets) {
-    const m = a.name.match(/^(film-\d-(?:vertical|landscape)|(?:store|clip|short)-[\w-]+(?<!-preview))\.mp4$/), name = m && `${m[1]}-preview.mp4`, from = `${a.id}`;
+    const m = a.name.match(/^(film-(?:\d-(?:vertical|landscape)|old-landscape(?:-short)?)|(?:store|clip|short)-[\w-]+(?<!-preview))\.mp4$/), name = m && `${m[1]}-preview.mp4`, from = `${a.id}`;
     if (!m || a.size > 110e6 || !state.have[name] || state.full[name] === from) continue;
     try {
       if (spawnSync("ffmpeg", ["-version"]).error) run("bash", ["-c", "sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null"]);

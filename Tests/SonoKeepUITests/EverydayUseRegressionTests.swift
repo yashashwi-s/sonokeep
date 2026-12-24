@@ -3,6 +3,7 @@ import Combine
 import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepCore
+@testable import SonoKeepIntegrations
 @testable import SonoKeepMetadata
 @testable import SonoKeepUI
 
@@ -301,6 +302,184 @@ final class EverydayUseRegressionTests: XCTestCase {
         }
     }
 
+    func testAHealthCheckAskedForDuringAnotherLooksAgain() async throws {
+        let (state, _) = try await makeState(songs: 2)
+        state.runHealthScan()
+        XCTAssertTrue(state.isHealthScanning)
+        state.allTracks = []
+        state.runHealthScan()
+        let done = await eventually { !state.isHealthScanning && state.latestHealthReport?.scannedTrackCount == 0 }
+        XCTAssertTrue(done, "\(String(describing: state.latestHealthReport?.scannedTrackCount))")
+    }
+
+    func testEveryColumnSortsBothWays() throws {
+        var songs = MacRobot.songs(12)
+        for index in songs.indices {
+            let step = (index * 5) % 12 // every number once, in another order
+            songs[index].title = "Song \(100 + step)"
+            songs[index].artists = ["Artist \(step)"]
+            songs[index].albumArtists = ["Band \(step)"]
+            songs[index].album = "Album \(step)"
+            songs[index].genres = ["Genre \(step)"]
+            songs[index].composers = ["Composer \(step)"]
+            songs[index].work = "Work \(step)"
+            songs[index].discNumber = 1
+            songs[index].trackNumber = step
+            songs[index].year = 1_980 + step
+            songs[index].durationSeconds = Double(60 + step)
+            songs[index].rating = step
+            songs[index].playCount = step
+            songs[index].bitrateKbps = 100 + step
+            songs[index].dateAdded = Date(timeIntervalSince1970: Double(step))
+        }
+        let titles = songs.map(\.title).sorted()
+        for field in ["title", "artist", "albumArtist", "album", "genre", "composer", "work", "trackNumber", "year", "duration", "rating", "playCount", "bitrate", "dateAdded"] {
+            for ascending in [true, false] {
+                let sorted = AppState.staticSortTracks(songs, by: TrackSortSpec(field: field, ascending: ascending), virtualTags: [])
+                XCTAssertEqual(sorted.map(\.title), ascending ? titles : titles.reversed(), "\(field) \(ascending)")
+                XCTAssertEqual(AppState.staticSortTracks(sorted, by: TrackSortSpec(field: field, ascending: ascending), virtualTags: []).map(\.id), sorted.map(\.id))
+            }
+        }
+        // Songs that are equal in the column are ordered by their title, whichever way the column goes.
+        for index in songs.indices { songs[index].rating = 60 }
+        for ascending in [true, false] {
+            XCTAssertEqual(AppState.staticSortTracks(songs, by: TrackSortSpec(field: "rating", ascending: ascending), virtualTags: []).map(\.title), titles)
+        }
+    }
+
+    func testSwitchingToCalmModeCanBeUndone() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        state.preferences.workspaceComplexityMode = .studio
+        state.preferences.sidebarConfig.hiddenSections = [.browse]
+        let sidebar = state.preferences.sidebarConfig
+        state.applyWorkspaceComplexityMode(.standard)
+        XCTAssertNotEqual(state.preferences.sidebarConfig, sidebar)
+        undo.undo()
+        XCTAssertEqual(state.preferences.workspaceComplexityMode, .studio)
+        XCTAssertEqual(state.preferences.sidebarConfig, sidebar)
+        undo.redo()
+        XCTAssertEqual(state.preferences.workspaceComplexityMode, .standard)
+        XCTAssertTrue(state.preferences.sidebarConfig.hiddenSections.contains(.tools))
+    }
+
+    func testNotesLoopsRecordsPresetsAndStationsComeBackWithUndo() async throws {
+        let (state, songs) = try await makeState(songs: 2)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        state.currentTrack = songs[0]
+
+        let added = await state.addTrackMarginalia(trackID: songs[0].id, timestampSeconds: 12, note: "Listen to the bass")
+        let note = try XCTUnwrap(added)
+        await state.deleteTrackMarginalia(id: note.id, trackID: songs[0].id)
+        XCTAssertTrue(state.trackMarginalia.isEmpty)
+        undo.undo()
+        let noteIsBack = await eventually { state.trackMarginalia.map(\.note) == ["Listen to the bass"] }
+        XCTAssertTrue(noteIsBack)
+        undo.redo()
+        let noteIsGone = await eventually { state.trackMarginalia.isEmpty }
+        XCTAssertTrue(noteIsGone)
+
+        let edition = PhysicalEdition(albumKey: "band|night", artist: "Band", title: "Night", format: .reel, formatDescription: "LP")
+        await state.savePhysicalEdition(edition, linkedTrackIDs: [songs[1].id])
+        await state.deletePhysicalEdition(id: edition.id)
+        XCTAssertTrue(state.physicalEditions.isEmpty)
+        undo.undo()
+        let recordIsBack = await eventually { state.physicalEditions.map(\.id) == [edition.id] && state.physicalEditionLinksByEditionID[edition.id]?.map(\.trackID) == [songs[1].id] }
+        XCTAssertTrue(recordIsBack)
+
+        let loop = TrackPracticeLoop(trackID: songs[0].id, trackPath: songs[0].filePath, name: "Solo", startSeconds: 1, endSeconds: 5)
+        try await state.database.upsertPracticeLoop(loop)
+        await state.deletePracticeLoop(id: loop.id)
+        XCTAssertTrue(state.currentTrackPracticeLoops.isEmpty)
+        undo.undo()
+        let loopIsBack = await eventually { state.currentTrackPracticeLoops.map(\.name) == ["Solo"] }
+        XCTAssertTrue(loopIsBack)
+
+        var preset = try XCTUnwrap(state.eqPresets.first)
+        preset.id = "own-preset"
+        preset.name = "Living Room"
+        preset.isBuiltIn = false
+        state.eqPresets.append(preset)
+        state.preferences.selectedEQPresetID = preset.id
+        state.deleteEQPreset(id: preset.id)
+        XCTAssertFalse(state.eqPresets.contains { $0.id == preset.id })
+        undo.undo()
+        XCTAssertEqual(state.eqPresets.last, preset)
+        XCTAssertEqual(state.preferences.selectedEQPresetID, preset.id)
+        undo.redo()
+        XCTAssertFalse(state.eqPresets.contains { $0.id == preset.id })
+
+        let name = "SonoKeepStationTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let station = try XCTUnwrap(InternetRadioStation.curatedDefaults.first)
+        XCTAssertEqual(InternetRadioTunerView.putBack(station, at: 3, in: defaults).map(\.id), [station.id])
+        XCTAssertEqual(InternetRadioTunerView.putBack(station, at: 0, in: defaults).map(\.id), [station.id], "Only once")
+    }
+
+    func testARemovedEqualizerRuleComesBackWithUndo() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        state.addGenreEQRule(genreName: "Jazz", presetID: "flat")
+        let rules = state.preferences.autoEQRouting.genreRules
+        let rule = try XCTUnwrap(rules.first { $0.genreName == "Jazz" })
+        state.removeGenreEQRule(id: rule.id)
+        XCTAssertFalse(state.preferences.autoEQRouting.genreRules.contains { $0.id == rule.id })
+        undo.undo()
+        XCTAssertEqual(state.preferences.autoEQRouting.genreRules, rules)
+        undo.redo()
+        XCTAssertFalse(state.preferences.autoEQRouting.genreRules.contains { $0.id == rule.id })
+    }
+
+    func testTheKeyDialCountsTheKeysOfTheLibrary() async throws {
+        let (state, songs) = try await makeState(songs: 3)
+        var tagged = songs
+        tagged[0].musicalKey = "8A"
+        tagged[1].musicalKey = "8A"
+        state.allTracks = tagged
+        let counts = await state.makeSecondaryBrowserState().libraryHarmonicKeyCounts()
+        XCTAssertEqual(counts, [HarmonicKey(camelotNumber: 8, isMajor: false): 2])
+    }
+
+    func testTheQueuePageOpensQuicklyWithTheWholeLibraryInTheQueue() async throws {
+        XCTAssertEqual(FlowStripView.shownPlaces(count: 0, playing: nil), 0..<0)
+        XCTAssertEqual(FlowStripView.shownPlaces(count: 100, playing: 99), 0..<100)
+        XCTAssertEqual(FlowStripView.shownPlaces(count: 5_000, playing: nil), 0..<100)
+        XCTAssertEqual(FlowStripView.shownPlaces(count: 5_000, playing: 2_000), 1_995..<2_095)
+        XCTAssertEqual(FlowStripView.shownPlaces(count: 5_000, playing: 4_999), 4_900..<5_000)
+
+        let robot = try await MacRobot(tracks: MacRobot.songs(5_000)) { state in
+            state.destination = .allTracks
+            state.queueManager.replaceQueue(state.allTracks.map(\.id), startAt: 20, tracksByID: state.tracksByID)
+            state.syncQueueSnapshot()
+        }
+        defer { robot.close() }
+        XCTAssertEqual(robot.state.queueTrackIDs.count, 5_000)
+        let clock = ContinuousClock()
+        let time = await clock.measure {
+            robot.state.destination = .playQueue
+            await robot.settle(0.3)
+            robot.window.contentView?.layoutSubtreeIfNeeded()
+        }
+        XCTAssertLessThan(time, .seconds(4), "It took 5,000 columns, one for each song")
+    }
+
+    func testADroppedPlaylistSaysHowManySongsWereFound() async throws {
+        let (state, songs) = try await makeState(songs: 2)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Trip-\(UUID().uuidString).m3u8")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "#EXTM3U\n\(songs[0].filePath)\n/Nowhere/Unknown Artist/Lost Song.flac\n".write(to: file, atomically: true, encoding: .utf8)
+        await state.importPlaylistFile(file)
+        XCTAssertEqual(state.manualPlaylists.first?.trackIDs, [songs[0].id])
+        XCTAssertEqual(state.toast?.detail, "Matched 1 of 2 songs in your library.")
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")
@@ -397,6 +576,14 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(shown.width, 360)
         XCTAssertEqual(shown.height, 240)
         XCTAssertNil(CoverDataImage.decode(Data("no picture".utf8), maxPixels: 360))
+        // Decoded already, and never made larger than it is.
+        let small = try XCTUnwrap(CoverDataImage.image(data, maxPixels: 360))
+        XCTAssertLessThanOrEqual(max(small.size.width, small.size.height), 360)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cover-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try data.write(to: file)
+        XCTAssertNotNil(CoverDataImage.image(at: file, maxPixels: 100_000))
+        XCTAssertNil(CoverDataImage.image(at: file.appendingPathExtension("missing"), maxPixels: 100))
     }
 
     func testDraggedSongsDoNotLightUpTheSidePanel() {
@@ -499,5 +686,51 @@ final class EverydayUseRegressionTests: XCTestCase {
         try "#EXTM3U\n/Elsewhere/everyday/2.flac\n".write(to: file, atomically: true, encoding: .utf8)
         await state.importPlaylistFile(file)
         XCTAssertEqual(state.manualPlaylists.last?.trackIDs, [songs[1].id])
+    }
+
+    func testSongPickersFindByTitleArtistAlbumAndFormat() {
+        let songs = MacRobot.songs(300)
+        XCTAssertEqual(songsFound(for: "", in: songs, limit: 40).map(\.id), songs.prefix(40).map(\.id))
+        XCTAssertEqual(songsFound(for: "track 00123", in: songs, limit: 40).map(\.id), [songs[123].id])
+        XCTAssertEqual(songsFound(for: "artist 39", in: songs, limit: 40).count, 7)
+        XCTAssertEqual(songsFound(for: "album 0002", in: songs, limit: 5).map(\.id), songs[24..<29].map(\.id))
+        XCTAssertEqual(songsFound(for: "flac", in: songs, limit: 40).count, 40)
+        XCTAssertTrue(songsFound(for: "nowhere", in: songs, limit: 40).isEmpty)
+    }
+
+    /// The import wizard called songs "Removed" that the other player's file does not have. Nothing is removed.
+    func testSongsMissingInAnImportedLibraryAreNoChange() {
+        let summary = ImportDryRunSummary(
+            source: .appleMusic, sourceURL: URL(fileURLWithPath: "/Library.xml"), addedTrackCount: 2, changedTrackCount: 3,
+            removedTrackCount: 500, addedPlaylistCount: 1, updatedPlaylistCount: 0, protectedArtworkCount: 0,
+            skippedConflictCount: 0, fieldDiffs: [], warnings: []
+        )
+        XCTAssertEqual(summary.totalChangeCount, 6)
+    }
+
+    func testTheCueSheetsOfALibraryAreListedOnce() {
+        var songs = MacRobot.songs(6)
+        songs[1].cueSheetPath = "/Records/b.cue"
+        songs[2].cueSheetPath = "/Records/b.cue"
+        songs[3].cueSheetPath = "/Records/a.cue"
+        songs[4].cueSheetPath = ""
+        XCTAssertEqual(cueSheetPaths(of: songs), ["/Records/a.cue", "/Records/b.cue"])
+    }
+
+    /// Swift takes `Text(name.isEmpty ? "(empty)" : name)` as plain text, so the words stayed English in every language.
+    func testWordsBesideAVariableAreTranslated() throws {
+        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let plain = try NSRegularExpression(pattern:
+            #"Text\([^\n]*\?\s*"\(?[A-Za-z]{3,}[^"\n]*"\s*:\s*[a-z][\w.]*\)|(shortcutHint|detail): [^\n]*(\? "[A-Z]{2}|rawValue)"#)
+        let root = repository.appendingPathComponent("Sources/SonoKeepUI")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        XCTAssertGreaterThan(files.count, 100)
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8) as NSString
+            for match in plain.matches(in: text as String, range: NSRange(location: 0, length: text.length)) {
+                XCTFail("\(file.lastPathComponent): \(text.substring(with: match.range))")
+            }
+        }
     }
 }
