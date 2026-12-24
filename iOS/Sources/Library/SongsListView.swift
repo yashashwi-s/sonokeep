@@ -330,6 +330,24 @@ private struct LazySongDragPayload: Transferable, Sendable {
     }
 }
 
+/// Says that songs are being sorted, but only when that takes longer than a moment, so nothing flickers.
+private struct SongsLoadingNote: View {
+    @State private var isTakingLong = false
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            if isTakingLong {
+                ProgressView("Loading songs...")
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { isTakingLong = true }
+        }
+    }
+}
+
 /// Reference-typed tracker kept outside `@State` so per-row `.onAppear`/`.onDisappear`
 /// during 120 Hz ProMotion scrolling never triggers a SwiftUI body invalidation.
 private final class MobileVisibleIndexTracker {
@@ -569,6 +587,22 @@ public struct SongsListView: View {
         }
     }
 
+    private func show(_ result: MobileLibraryStore.CachedSongListResult) {
+        visibleTracker.reset()
+        displayedTracks = result.tracks
+        displayedIndexByID = result.indexByID
+        alphabetAnchors = result.anchors
+        let current = alphabetRailState.activeLetter
+        if current == nil || !result.anchors.contains(where: { $0.letter == current }) {
+            alphabetRailState.activeLetter = result.anchors.first?.letter
+        }
+        loadedQuery = result.query
+        // Another window may have removed a selected song.
+        if !selectedTrackIDs.isEmpty {
+            selectedTrackIDs = selectedTrackIDs.filter { result.indexByID[$0] != nil }
+        }
+    }
+
     public var body: some View {
         let items = displayedTracks
         let effectiveAnchors = alphabetAnchors
@@ -606,7 +640,7 @@ public struct SongsListView: View {
 
             Group {
                 if loadedQuery == nil {
-                    ProgressView("Loading songs...")
+                    SongsLoadingNote()
                 } else if items.isEmpty {
                     ContentUnavailableView {
                         Label(filterOption == .all && selectedArtistFacetKey == nil ? "No Songs" : "No Matching Songs", systemImage: "music.note")
@@ -707,18 +741,7 @@ public struct SongsListView: View {
         .task(id: query) {
             let request = query
             if let hit = store.cachedSongListResult, hit.query == request {
-                if loadedQuery != request {
-                    visibleTracker.reset()
-                    displayedTracks = hit.tracks
-                    displayedIndexByID = hit.indexByID
-                    alphabetAnchors = hit.anchors
-                    if let cur = alphabetRailState.activeLetter, !hit.anchors.contains(where: { $0.letter == cur }) {
-                        alphabetRailState.activeLetter = hit.anchors.first?.letter
-                    } else if alphabetRailState.activeLetter == nil {
-                        alphabetRailState.activeLetter = hit.anchors.first?.letter
-                    }
-                    loadedQuery = request
-                }
+                if loadedQuery != request { show(hit) }
                 return
             }
             let library = store.tracks
@@ -742,25 +765,14 @@ public struct SongsListView: View {
                 worker.cancel()
             }
             guard !Task.isCancelled else { return }
-            store.cachedSongListResult = MobileLibraryStore.CachedSongListResult(
+            let result = MobileLibraryStore.CachedSongListResult(
                 query: request,
                 tracks: updated,
                 indexByID: indexMap,
                 anchors: anchors
             )
-            visibleTracker.reset()
-            displayedTracks = updated
-            displayedIndexByID = indexMap
-            alphabetAnchors = anchors
-            if let cur = alphabetRailState.activeLetter, !anchors.contains(where: { $0.letter == cur }) {
-                alphabetRailState.activeLetter = anchors.first?.letter
-            } else if alphabetRailState.activeLetter == nil {
-                alphabetRailState.activeLetter = anchors.first?.letter
-            }
-            loadedQuery = request
-            if !selectedTrackIDs.isEmpty {
-                selectedTrackIDs.formIntersection(updated.map(\.id))
-            }
+            store.cachedSongListResult = result
+            show(result)
         }
         .toolbar {
             if isSelecting && !items.isEmpty {
@@ -937,6 +949,7 @@ public struct SongsListView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.primaryInk)
                         .monospacedDigit()
+                        .lineLimit(1)
 
                     Button {
                         let chosen = items.filter { selectedTrackIDs.contains($0.id) }
@@ -966,9 +979,14 @@ public struct SongsListView: View {
                     }
                     .buttonStyle(.bordered)
 
-                    Button("Clear") {
+                    Button {
                         selectedTrackIDs.removeAll()
                         isSelecting = false
+                    } label: {
+                        Text("Clear")
+                            .lineLimit(1)
+                            .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
                 } else {
@@ -1010,10 +1028,14 @@ public struct SongsListView: View {
                     }
                 }
 
-                Text(MobileLibraryFormatting.songCountLabel(items.count))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                // "3 of 200 selected" already says how many there are, and the buttons need the room.
+                if !hasActiveSelection {
+                    Text(MobileLibraryFormatting.songCountLabel(items.count))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
             }
             .padding(.horizontal, MobileDesignTokens.libraryMargin)
             .padding(.vertical, 10)
