@@ -1,4 +1,4 @@
-# Three covers in a row, a flick through them, the letters under the thumb, and back to the first picture.
+# Three covers in a row and the letters under the thumb: from letter to letter and back to the first picture.
 music *
 mac look graphite dark
 launch -audio.sonokeep.albumsGrid.columnCount.v1 3
@@ -44,23 +44,17 @@ path 0.952 0.80 0.952 0.80 0.3 0.952 0.26 3 0.952 0.26 0.3
 sleep 3
 flick 0.5 0.3 0.5 0.8 0.2
 sleep 3
+# the title is folded away, the list stands at its beginning, where the letter A brings it
+path 0.952 0.45 0.952 0.45 0.3 0.952 0.36 0.6 0.952 0.36 0.4
+sleep 2
 shot ready
 tree ready
 clip wall slow
-sleep 0.2
-mark wall
-sleep 0.9
-mark flick
-flick 0.5 0.7 0.5 0.4 0.2
-sleep 1.7
-flick 0.5 0.7 0.5 0.4 0.2
-sleep 1.7
-mark letters
-path 0.952 0.40 0.952 0.40 0.25 0.952 0.80 3.6 0.952 0.80 0.35 0.952 0.26 3.6 0.952 0.26 0.3
-mark lifted
 sleep 0.4
-mark top
-flick 0.5 0.45 0.5 0.7 0.2
-sleep 2.2
+mark wall
+# from letter to letter, with a rest on each, and back to A: the first picture again
+path 0.952 0.367 0.952 0.367 0.4 0.952 0.424 0.45 0.952 0.424 0.8 0.952 0.500 0.5 0.952 0.500 0.8 0.952 0.575 0.5 0.952 0.575 0.8 0.952 0.669 0.5 0.952 0.669 0.8 0.952 0.367 1.4 0.952 0.367 0.5
+mark lifted
+sleep 1.5
 end
 shot wall end
