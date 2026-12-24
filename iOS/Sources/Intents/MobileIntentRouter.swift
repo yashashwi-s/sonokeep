@@ -464,6 +464,8 @@ public final class MobileIntentRouter: ObservableObject {
         await concrete?.restoreLastSessionIfNeeded()
         guard controller.currentTrack != nil || !controller.queue.isEmpty else { return nil }
         let shouldPlay = !controller.isPlaying
+        // A song that could not be opened before may work now. Its old message must not end the wait below.
+        concrete?.clearPlaybackError()
         await togglePlayPause()
         // Opening the song can take a moment, for example from a file in iCloud.
         for _ in 0..<60 where controller.isPlaying != shouldPlay && concrete?.lastPlaybackError == nil {

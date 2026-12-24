@@ -139,6 +139,22 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         )
         self.crossfadeEnabled = crossfadeEnabled
         self.crossfadeDurationSeconds = max(0.0, min(12.0, crossfadeDurationSeconds))
+        // A song that goes on from its middle is opened there. The fade at its end is measured from its beginning.
+        self.primaryOutputFramesProduced = outputFrames(of: decoder.currentFrame, in: decoder)
+    }
+
+    private func outputFrames(of frame: Int64, in decoder: any PCMStreamDecoder) -> Int64 {
+        Int64(clamped: (Double(frame) / max(1.0, decoder.format.sampleRate) * outputSampleRate).rounded())
+    }
+
+    /// The file is gone, and much of the song was never read. Some decoders (AAC, Ogg, WavPack) report a drive that
+    /// went away as the end of the song, and the next one would begin as if this one had been heard.
+    private var primaryFileWentAway: Bool {
+        let total = primaryDecoder.format.totalFrames
+        guard total > 0 else { return false }
+        let missing = outputFrames(of: total, in: primaryDecoder) - primaryOutputFramesProduced
+        guard Double(missing) >= 15.0 * outputSampleRate else { return false }
+        return !FileManager.default.fileExists(atPath: primaryTrack.filePath)
     }
 
     public var currentTrack: Track {
@@ -506,7 +522,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     primaryDecoder = nDec
                     primaryResampler = nRes
                     primaryAccessRelease = nextAccessRelease
-                    primaryOutputFramesProduced = crossfadeFramesElapsed
+                    primaryOutputFramesProduced = outputFrames(of: nextStartFrame, in: nDec) + crossfadeFramesElapsed
                     nextTrack = nil
                     nextDecoder = nil
                     nextResampler = nil
@@ -543,6 +559,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                let nDec = nextDecoder,
                let nRes = nextResampler,
                primaryDecoder.currentFrame >= effectivePrimaryTotalFrames {
+                if primaryFileWentAway { throw SonoKeepError.fileNotFound(primaryTrack.filePath) }
                 let oldDecoder = primaryDecoder
                 let oldRelease = primaryAccessRelease
                 let finished = primaryTrack
@@ -551,7 +568,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 primaryDecoder = nDec
                 primaryResampler = nRes
                 primaryAccessRelease = nextAccessRelease
-                primaryOutputFramesProduced = 0
+                primaryOutputFramesProduced = outputFrames(of: nextStartFrame, in: nDec)
                 nextTrack = nil
                 nextDecoder = nil
                 nextResampler = nil
@@ -635,6 +652,8 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 }
             }
 
+            if primaryFileWentAway { throw SonoKeepError.fileNotFound(primaryTrack.filePath) }
+
             // Primary track reached exact EOF or trimmed trailing silence boundary!
             if !stopAtEndOfCurrentTrack,
                let nTrack = nextTrack,
@@ -649,7 +668,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 primaryDecoder = nDec
                 primaryResampler = nRes
                 primaryAccessRelease = nextAccessRelease
-                primaryOutputFramesProduced = 0
+                primaryOutputFramesProduced = outputFrames(of: nextStartFrame, in: nDec)
                 nextTrack = nil
                 nextDecoder = nil
                 nextResampler = nil
@@ -2595,7 +2614,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 Task { @MainActor in
                     if gen == self.currentGeneration {
                         self.isSeeking = false
-                        // Nothing more is decoded. What is left in the buffer is heard, then the song counts as ended.
+                        // Nothing more is decoded. What is left in the buffer is heard, then the song breaks off.
+                        ctx.readFailedFlag.store(true, ordering: .releasing)
                         ctx.decoderFinishedFlag.store(true, ordering: .releasing)
                         if self.status == .playing {
                             ctx.isPlayingFlag.store(true, ordering: .releasing)
