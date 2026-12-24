@@ -90,7 +90,7 @@ final class PlayerEnduranceTests: XCTestCase {
                 guard player.engine.status == .paused else { break }
                 XCTAssertEqual(player.shownSong, "song \(heard.song)", "round \(round)")
                 let place = player.engine.currentTimeSeconds * 44_100
-                XCTAssertEqual(place, Double(heard.frame), accuracy: 15_000, "round \(round)")
+                XCTAssertEqual(place, Double(heard.frame), accuracy: 600, "round \(round)")
                 switch random.below(4) {
                 case 0:
                     player.command("next")
