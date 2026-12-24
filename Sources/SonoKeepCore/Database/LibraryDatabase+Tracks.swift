@@ -456,7 +456,8 @@ extension LibraryDatabase {
     }
 
     /// Removes rows that another row for the same audio file now stands for (old ID → remaining ID).
-    /// Playlist entries and listening history move to the remaining row.
+    /// Playlist entries, listening history, notes, linked editions and saved queues move to the remaining row. Bookmarks
+    /// and practice loops know the file's path and find it by that.
     public func replaceTracks(_ replacements: [UUID: UUID], originDeviceID: String = "local") throws {
         guard !replacements.isEmpty else { return }
         let handle = try requireHandle()
@@ -481,8 +482,15 @@ extension LibraryDatabase {
                 try upsertManualPlaylist(playlist, originDeviceID: originDeviceID)
             }
 
-            for table in ["play_history", "play_events"] {
-                let updStmt = try prepare("UPDATE \(table) SET track_id = ? WHERE track_id = ?;")
+            for queue in try fetchSavedQueues() where queue.trackIDs.contains(where: { replacements[$0] != nil }) {
+                var queue = queue
+                queue.trackIDs = queue.trackIDs.map { replacements[$0] ?? $0 }
+                try upsertSavedQueue(queue)
+            }
+
+            for table in ["play_history", "play_events", "track_marginalia", "vault_integrity_ledger", "physical_edition_links"] {
+                // An edition may already be linked to the remaining row.
+                let updStmt = try prepare("UPDATE OR REPLACE \(table) SET track_id = ? WHERE track_id = ?;")
                 defer { sqlite3_finalize(updStmt) }
                 for (oldID, newID) in replacements {
                     sqlite3_reset(updStmt)
