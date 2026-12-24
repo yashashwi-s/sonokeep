@@ -195,6 +195,11 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertNotNil(arrived)
         let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: stagingFolder.path)) ?? []
         XCTAssertEqual(leftovers.filter { $0.hasSuffix(".skpart") }, [])
+        // The state is written away from the main thread, but it is on disk when the sync ends.
+        XCTAssertNotNil(manager.lastSyncReceipt)
+        let reopened = makeManager(database: database)
+        XCTAssertEqual(reopened.lastSyncReceipt?.peerName, mac.serverDisplayName)
+        XCTAssertEqual(reopened.lastSyncReceipt?.pulledAudioTracks, manager.lastSyncReceipt?.pulledAudioTracks)
     }
 
     /// Sync came back by itself seconds after Stop, as soon as the Mac was seen again.

@@ -201,6 +201,32 @@ internal struct MobilePendingOutboundBatch: Codable, Sendable {
     let studioUpdatedAt: Date?
 }
 
+/// Writes the sync state to its file. A big library makes this slow, so most callers use it away from the main
+/// thread. An older state never replaces a newer one.
+private final class MobileSyncStateWriter: @unchecked Sendable {
+    private let fileURL: URL
+    private let lock = NSLock()
+    private var writtenRevision = 0
+
+    init(fileURL: URL) {
+        self.fileURL = fileURL
+    }
+
+    func write(_ state: MobilePersistedSyncState, revision: Int) {
+        guard lock.withLock({ revision > writtenRevision }) else { return }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        guard let data = try? encoder.encode(state) else { return }
+        lock.withLock {
+            guard revision > writtenRevision else { return }
+            let parent = fileURL.deletingLastPathComponent()
+            try? FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+            guard (try? data.write(to: fileURL, options: .atomic)) != nil else { return }
+            writtenRevision = revision
+        }
+    }
+}
+
 private struct MobilePeerSyncMetadata: Codable, Sendable {
     var scopeUpdatedAt: Date?
     var hasUnpushedScopeChange: Bool = false
@@ -324,6 +350,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     private let peerBrowser: SyncPeerBrowser
     private let stateFileURL: URL
+    private let stateWriter: MobileSyncStateWriter
+    private var stateRevision = 0
     private let notificationCenter: NotificationCenter
     private let autoSyncDebounceSeconds: TimeInterval
     private let autoSyncCooldownSeconds: TimeInterval
@@ -387,7 +415,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         )
         self.backgroundTasks = backgroundTasks ?? MobileSyncBackgroundTasks()
         self.peerBrowser = peerBrowser
-        self.stateFileURL = stateDirectoryURL.appendingPathComponent("mobile-sync-state.json")
+        let stateFileURL = stateDirectoryURL.appendingPathComponent("mobile-sync-state.json")
+        self.stateFileURL = stateFileURL
+        self.stateWriter = MobileSyncStateWriter(fileURL: stateFileURL)
         self.notificationCenter = notificationCenter
         self.autoSyncDebounceSeconds = max(0.05, autoSyncDebounceSeconds)
         self.autoSyncCooldownSeconds = max(0, autoSyncCooldownSeconds)
@@ -671,7 +701,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         persistedState.peerMetadata[targetPeer.peerID] = meta
 
         try? await reloadPairedPeers()
-        savePersistedState()
+        await savePersistedStateInBackground().value
         await refreshOvernightScheduleFromPairedPeers()
         return targetPeer.peerID
     }
@@ -886,7 +916,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 var meta = persistedState.peerMetadata[peer.peerID] ?? MobilePeerSyncMetadata()
                 meta.needsLosslessUpgrade = true
                 persistedState.peerMetadata[peer.peerID] = meta
-                savePersistedState()
+                savePersistedStateInBackground()
             }
             let forceLosslessUpgradePull = !negotiatedScope.saveSpaceTranscodeAAC256
                 && (persistedState.peerMetadata[peer.peerID]?.needsLosslessUpgrade == true)
@@ -1052,7 +1082,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 Self.formatOverLimitSummary(tracks: execution.tracksOverSpaceLimit)
             ].compactMap { $0 }
             failedTransferSummary = failures.isEmpty ? nil : failures.joined(separator: "\n")
-            savePersistedState()
+            await savePersistedStateInBackground().value
             try await reloadPairedPeers()
             await refreshScopeCatalog()
 
@@ -1164,7 +1194,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             persistedState.peerMetadata[key]?.syncedTrackIDs.subtract(ids)
             persistedState.peerMetadata[key]?.tracksToRetry.removeAll { ids.contains($0.id) }
         }
-        savePersistedState()
+        savePersistedStateInBackground()
     }
 
     /// Dismisses pending removal prompts so the user explicitly keeps those songs on device.
@@ -1431,7 +1461,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             meta.hasUnpushedScopeChange = false
             meta.lastSyncedScope = resp.scope
             persistedState.peerMetadata[peerID] = meta
-            savePersistedState()
+            savePersistedStateInBackground()
         }
 
         let anyOvernight = resp.scope.allowOvernightChargingTopUp
@@ -1709,7 +1739,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             meta.lastSyncedStudioAppearanceAt = studioUpdatedAt
         }
         persistedState.peerMetadata[peer.peerID] = meta
-        savePersistedState()
+        savePersistedStateInBackground()
 
         if batch.upToOutSeq > 0 {
             peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
@@ -1758,7 +1788,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             meta.pendingOutboundBatch = nil
             meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
             persistedState.peerMetadata[peer.peerID] = meta
-            savePersistedState()
+            await savePersistedStateInBackground().value
         }
 
         while !meta.pendingOutboundQueue.isEmpty {
@@ -1782,7 +1812,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 }
                 meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
                 persistedState.peerMetadata[peer.peerID] = meta
-                savePersistedState()
+                await savePersistedStateInBackground().value
                 continue
             }
 
@@ -1798,7 +1828,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 }
                 meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
                 persistedState.peerMetadata[peer.peerID] = meta
-                savePersistedState()
+                await savePersistedStateInBackground().value
                 continue
             }
 
@@ -2130,7 +2160,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         meta.pendingOutboundQueue = subBatches
         meta.pendingOutboundBatchID = subBatches.first?.payload.batchID
         persistedState.peerMetadata[peer.peerID] = meta
-        savePersistedState()
+        // On disk before it is sent: after a crash the same batch goes out again, and the Mac counts its plays once.
+        await savePersistedStateInBackground().value
 
         try await drainPendingOutboundQueue(session: session, peer: &peer, meta: &meta, stats: &stats)
         return stats
@@ -2238,7 +2269,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if !presentRemoteIDs.isEmpty && pendingDeletions.contains(where: { presentRemoteIDs.contains($0.trackID) }) {
             pendingDeletions.removeAll { presentRemoteIDs.contains($0.trackID) }
             persistedState.pendingDeletions = pendingDeletions
-            savePersistedState()
+            savePersistedStateInBackground()
         }
 
         // 1. Reconcile full track records returned by Mac.
@@ -2351,7 +2382,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             if newlyQueuedCount > 0 {
                 persistedState.pendingDeletions = pendingDeletions
-                savePersistedState()
+                savePersistedStateInBackground()
             }
         }
 
@@ -3499,13 +3530,22 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return try? dec.decode(MobilePersistedSyncState.self, from: data)
     }
 
+    /// Returns when the state is on disk. For when iOS may end the app right after.
     private func savePersistedState() {
-        let enc = JSONEncoder()
-        enc.dateEncodingStrategy = .millisecondsSince1970
-        guard let data = try? enc.encode(persistedState) else { return }
-        let parent = stateFileURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        try? data.write(to: stateFileURL, options: .atomic)
+        stateRevision += 1
+        stateWriter.write(persistedState, revision: stateRevision)
+    }
+
+    /// Writes the state as it is now without holding up the screen. Await the value where it has to be on disk first.
+    @discardableResult
+    private func savePersistedStateInBackground() -> Task<Void, Never> {
+        stateRevision += 1
+        let revision = stateRevision
+        let state = persistedState
+        let writer = stateWriter
+        return Task.detached(priority: .userInitiated) {
+            writer.write(state, revision: revision)
+        }
     }
 
     private static func defaultDeviceDisplayName() -> String {
