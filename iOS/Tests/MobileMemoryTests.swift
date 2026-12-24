@@ -86,4 +86,29 @@ final class MobileMemoryTests: XCTestCase {
         XCTAssertEqual(player.queue.first?.title, "Two 0")
         XCTAssertFalse(player.canUndoQueueMutation)
     }
+
+    /// Every change of the queue still draws the pages that show it, also when only one song in it changes.
+    func testAHeartInTheQueueReachesThePagesAndEveryCopyOfTheSong() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        var list = Self.songs(2_000)
+        list.append(list[7])
+        await player.play(tracks: list, startingAt: 7)
+        await player.toggleLoveCurrentTrack()
+        XCTAssertEqual(player.queue.indices.filter { player.queue[$0].isLoved }, [7, 2_000])
+
+        var redraws = 0
+        let watcher = player.objectWillChange.sink { redraws += 1 }
+        defer { watcher.cancel() }
+        var changed = list[9]
+        changed.rating = 80
+        player.syncUpdatedTracks([changed])
+        XCTAssertGreaterThan(redraws, 0)
+        XCTAssertEqual(player.queue[9].rating, 80)
+        XCTAssertEqual(player.queue.map(\.id), list.map(\.id))
+        redraws = 0
+        player.enqueueLast([list[3]])
+        XCTAssertGreaterThan(redraws, 0)
+        XCTAssertEqual(player.queue.count, 2_002)
+    }
 }

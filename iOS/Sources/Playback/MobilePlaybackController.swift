@@ -331,7 +331,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
     @Published public private(set) var queueSourceLabel: String? = nil
-    @Published public private(set) var queue: [Track] = []
+    /// Not `@Published`, because that copies the whole queue when one of its songs changes: at 50,000 songs about 65 MB
+    /// for a heart, a rating or a counted play. `_modify` changes the song where it is.
+    public private(set) var queue: [Track] {
+        get { queuedSongs }
+        set {
+            objectWillChange.send()
+            queuedSongs = newValue
+        }
+        _modify {
+            objectWillChange.send()
+            yield &queuedSongs
+        }
+    }
+    private var queuedSongs: [Track] = []
     public var remainingQueueDurationSeconds: Double {
         guard queue.indices.contains(currentQueueIndex) else { return 0 }
         let total = duration > 0 ? duration : queue[currentQueueIndex].effectiveDurationSeconds
@@ -2447,8 +2460,18 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private func applyQueueSnapshot(_ snap: QueueUndoSnapshot) {
         // Hearts, ratings and play counts given since the change stay: the queue's own songs come first.
-        let songs = Dictionary((queue + snap.leaving).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let restored = snap.trackIDs.compactMap { songs[$0] }
+        // Only places are looked up: a table of the songs themselves takes 170 MB for 50,000 of them.
+        let staying = queue
+        var places: [UUID: Int] = [:]
+        places.reserveCapacity(staying.count + snap.leaving.count)
+        for (place, song) in staying.enumerated() where places[song.id] == nil { places[song.id] = place }
+        for (place, song) in snap.leaving.enumerated() where places[song.id] == nil {
+            places[song.id] = staying.count + place
+        }
+        let restored = snap.trackIDs.compactMap { id -> Track? in
+            guard let place = places[id] else { return nil }
+            return place < staying.count ? staying[place] : snap.leaving[place - staying.count]
+        }
         guard !restored.isEmpty else {
             resetQueue()
             return
@@ -3685,14 +3708,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         let newest = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         let changed = Set(newest.keys)
-        let queued = queue
-        let places = queued.indices.filter { changed.contains(queued[$0].id) }
+        let places = queue.indices.filter { changed.contains(queue[$0].id) }
         guard !places.isEmpty else { return }
-        var next = queued
+        Self.replace(places, in: &queue, with: newest)
+    }
+
+    private static func replace(_ places: [Int], in songs: inout [Track], with newest: [UUID: Track]) {
         for place in places {
-            if let updated = newest[queued[place].id] { next[place] = updated }
+            if let updated = newest[songs[place].id] { songs[place] = updated }
         }
-        queue = next
     }
 
     /// A download from a server changed its folder. The song that plays goes on, and the queue finds the others again.
