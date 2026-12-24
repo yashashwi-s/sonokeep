@@ -1,2 +1,2 @@
-draw tall 1080 60 24 14 14 film-1-vertical.mp4
-Thu Dec 24 11:07:58 UTC 2026
+draw wide 1920 60 24 14 14 film-1-landscape.mp4
+Thu Dec 24 11:08:25 UTC 2026
