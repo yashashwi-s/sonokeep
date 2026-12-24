@@ -627,6 +627,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         if isLoadingCatalog { loadedAlbumCount = count }
     }
 
+    /// iOS says "offline" when Local Network was refused, just as it does without Wi-Fi.
+    nonisolated static var localNetworkMessage: String {
+        String(localized: "Nothing on your network can be reached. Check that Wi-Fi is on and that Local Network is turned on for SonoKeep in the Settings app.")
+    }
+
     /// What went wrong with a music server and what to do about it.
     nonisolated static func plainMessage(_ error: any Error, fallback: String) -> String {
         let wrongSignIn = String(localized: "The server didn’t accept the user name or password. Check them under Edit.")
@@ -648,6 +653,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             return notAMusicServer
         case let error as URLError:
             switch error.code {
+            case .notConnectedToInternet where isLocalNetworkHost(error.failingURL?.host):
+                return localNetworkMessage
             case .timedOut:
                 return String(localized: "The server took too long to answer. Try again.")
             case .appTransportSecurityRequiresSecureConnection:

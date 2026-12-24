@@ -136,4 +136,20 @@ final class MobileOfflineDayTests: XCTestCase {
         XCTAssertTrue(queued)
         XCTAssertEqual(player.queue.map(\.title), ["first", "last"])
     }
+
+    // MARK: - Local Network refused
+
+    /// After "Don't Allow", a server at home was said to be off. Nothing pointed to the switch in Settings.
+    func testARefusedLocalNetworkIsNamed() throws {
+        func offline(_ address: String) throws -> URLError {
+            URLError(.notConnectedToInternet, userInfo: [NSURLErrorFailingURLErrorKey: try XCTUnwrap(URL(string: address))])
+        }
+        let hint = MobileOpenSubsonicStore.localNetworkMessage
+        let atHome = try offline("http://192.168.1.20:4533/rest/ping")
+        let elsewhere = try offline("https://music.example.com/rest/ping")
+        XCTAssertEqual(MobileOpenSubsonicStore.plainMessage(atHome, fallback: "FALLBACK"), hint)
+        XCTAssertNotEqual(MobileOpenSubsonicStore.plainMessage(elsewhere, fallback: "FALLBACK"), hint)
+        XCTAssertEqual(MobileRemoteControlClient.plainMessage(atHome), hint)
+        XCTAssertNotEqual(MobileRemoteControlClient.plainMessage(URLError(.timedOut)), hint)
+    }
 }

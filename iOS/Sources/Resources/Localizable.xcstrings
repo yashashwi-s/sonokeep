@@ -121058,6 +121058,52 @@
         }
       }
     },
+    "Nothing on your network can be reached. Check that Wi-Fi is on and that Local Network is turned on for SonoKeep in the Settings app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In deinem Netzwerk ist nichts erreichbar. Prüfe, ob WLAN an ist und ob „Lokales Netzwerk“ für SonoKeep in der App „Einstellungen“ eingeschaltet ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing on your network can be reached. Check that Wi-Fi is on and that Local Network is turned on for SonoKeep in the Settings app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede acceder a nada en tu red. Comprueba que el Wi-Fi esté activado y que Red local esté activada para SonoKeep en la app Ajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’est accessible sur votre réseau. Vérifiez que le Wi-Fi est activé et que Réseau local est activé pour SonoKeep dans l’app Réglages."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネットワーク上の機器に接続できません。Wi-Fiがオンになっていること、「設定」アプリでSonoKeepの「ローカルネットワーク」がオンになっていることを確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "네트워크의 기기에 연결할 수 없습니다. Wi-Fi가 켜져 있는지, 설정 앱에서 SonoKeep의 로컬 네트워크가 켜져 있는지 확인하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接你网络上的任何设备。请检查 Wi-Fi 是否已打开，以及“设置”App 中 SonoKeep 的“本地网络”是否已打开。"
+          }
+        }
+      }
+    },
     "Nothing Was Added": {
       "localizations": {
         "en": {
