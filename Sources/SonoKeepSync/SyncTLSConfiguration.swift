@@ -235,6 +235,8 @@ public enum SyncTLSConfiguration {
         tcpOptions.keepaliveIdle = 15
         tcpOptions.keepaliveInterval = 5
         tcpOptions.keepaliveCount = 3
+        // Keep-alive only watches a quiet connection. This ends one whose data is no longer confirmed.
+        tcpOptions.connectionDropTime = 30
 
         let params = NWParameters(tls: tlsOptions, tcp: tcpOptions)
         params.includePeerToPeer = true

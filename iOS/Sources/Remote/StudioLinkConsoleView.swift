@@ -539,19 +539,14 @@ public struct StudioLinkConsoleView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             console.beginViewing(viewerID: viewerID, scenePhase: scenePhase)
-            syncManager?.startDiscovery()
+            syncManager?.beginDiscovery(for: "studioLink")
         }
         .onDisappear {
             console.endViewing(viewerID: viewerID)
-            syncManager?.stopDiscovery()
+            syncManager?.endDiscovery(for: "studioLink")
         }
         .onChange(of: scenePhase) { _, phase in
             console.setScenePhase(phase, for: viewerID)
-            if phase == .active {
-                syncManager?.startDiscovery()
-            } else {
-                syncManager?.stopDiscovery()
-            }
         }
     }
 
