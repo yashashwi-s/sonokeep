@@ -50,6 +50,10 @@ public struct AutoTagWizardView: View {
     // Apply state
     @State private var isApplying: Bool = false
 
+    /// The songs read from the database: a large library does not keep them in memory.
+    @State private var loadedTracks: [UUID: Track] = [:]
+    @State private var isLoadingTracks = true
+
     public init(trackIDs: [UUID]? = nil) {
         self.explicitTrackIDs = trackIDs
     }
@@ -68,7 +72,7 @@ public struct AutoTagWizardView: View {
 
     private var targetTracks: [Track] {
         if let ids = explicitTrackIDs, !ids.isEmpty {
-            return ids.compactMap { appState.tracksByID[$0] }
+            return ids.compactMap { appState.tracksByID[$0] ?? appState.resolvedTrackCache[$0] ?? loadedTracks[$0] }
         }
         let selected = appState.selectedTracks
         if !selected.isEmpty {
@@ -108,6 +112,8 @@ public struct AutoTagWizardView: View {
                     .padding(12)
                     .frame(minWidth: 240, idealWidth: 440)
                 }
+            } else if isLoadingTracks, explicitTrackIDs?.isEmpty == false {
+                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 6) {
                     Text("No Tracks Selected")
@@ -128,6 +134,12 @@ public struct AutoTagWizardView: View {
         }
         .frame(minWidth: 480, minHeight: 360)
         .background(palette.background)
+        .task {
+            let tracks = await appState.resolveFullTracks(ids: explicitTrackIDs ?? [])
+            loadedTracks = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            isLoadingTracks = false
+            if activeTrackID == nil { activeTrackID = targetTracks.first?.id }
+        }
         .onAppear {
             loadAcoustIDKey()
             if activeTrackID == nil {
@@ -893,7 +905,7 @@ public struct AutoTagWizardView: View {
             operationName: String(localized: "Auto-Tag from \(candidate.sourceName)"),
             artworkEdits: artworkEdits
         ) { ok in
-            if ok, let refreshed = appState.tracksByID[updatedID] {
+            if ok, let refreshed = appState.tracksByID[updatedID] ?? appState.resolvedTrackCache[updatedID] {
                 diffPlan = appState.autoTagMatcher.buildDiffPlan(for: refreshed, candidate: candidate)
             }
         }
