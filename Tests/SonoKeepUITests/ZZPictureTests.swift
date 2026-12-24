@@ -1,87 +1,155 @@
 import AppKit
+import SwiftUI
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
-/// Temporary: small pictures of whole windows to look at.
+/// Small pictures of pages to look at (`zprobe: error: PIC name base64`), and with each one that nothing lies outside the window.
 @MainActor
 final class ZZPictureTests: XCTestCase {
-    private func send(_ robot: MacRobot, _ name: String) {
-        guard let bitmap = onScreen(robot.window) ?? robot.picture(), let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.3]) else {
-            return print("zprobe: error: PIC \(name) none")
-        }
+    /// At most 1,000 points wide, so that all of them fit into the result.
+    private func send(_ window: NSWindow, _ name: String) {
+        guard let image = onScreen(window) else { return print("zprobe: error: PIC \(name) none") }
+        let scale = min(1, 1_000 / CGFloat(image.width))
+        let width = Int(CGFloat(image.width) * scale), height = Int(CGFloat(image.height) * scale)
+        guard let small = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return }
+        small.setFillColor(CGColor(gray: 1, alpha: 1))
+        small.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        small.interpolationQuality = .high
+        small.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let made = small.makeImage(),
+              let data = NSBitmapImageRep(cgImage: made).representation(using: .jpeg, properties: [.compressionFactor: 0.3]) else { return }
         print("zprobe: error: PIC \(name) \(data.base64EncodedString())")
     }
 
     /// What the window server shows of the window.
-    private func onScreen(_ window: NSWindow) -> NSBitmapImageRep? {
+    private func onScreen(_ window: NSWindow) -> CGImage? {
         typealias Grab = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let grab = unsafeBitCast(symbol, to: Grab.self)
-        return grab(.null, 1 << 3, UInt32(window.windowNumber), 1 << 4).map { NSBitmapImageRep(cgImage: $0.takeRetainedValue()) }
+        // Without the shadow (1): it is as wide as a page margin.
+        return grab(.null, 1 << 3, UInt32(window.windowNumber), 1 | 1 << 4)?.takeRetainedValue()
     }
 
-    private func columns(_ robot: MacRobot, _ name: String) {
-        var views = [robot.window.contentView].compactMap { $0 }, found: [String] = []
-        while let view = views.popLast() {
-            if view is NSSplitView || view is NSScrollView {
-                let frame = view.convert(view.bounds, to: nil)
-                found.append("\(type(of: view).description().suffix(24)) \(Int(frame.minX))–\(Int(frame.maxX))")
-            }
-            views += view.subviews
+    private func send(_ robot: MacRobot, _ name: String) {
+        send(robot.window, name)
+        XCTAssertEqual(NarrowWindowTests.panesOutside(robot), [], name)
+    }
+
+    /// A view of its own, such as a sheet or the mini player.
+    private func send<V: View>(_ view: V, _ state: AppState, _ size: NSSize, _ name: String) async {
+        let host = NSHostingView(rootView: view.environmentObject(state).skThemedPresentation(appState: state))
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        for _ in 0..<40 {
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            try? await Task.sleep(for: .milliseconds(20))
         }
-        print("zprobe: error: columns \(name): window \(robot.window.frame.size) \(found.joined(separator: ", "))")
+        send(window, name)
+        window.orderOut(nil)
+        window.contentView = nil
+        window.close()
     }
 
-    func testSmallWindow() async throws {
+    private func library(_ size: NSSize) async throws -> MacRobot {
         let words = ["Symphony No. 9 in D Minor, Op. 125 “Choral”: IV. Finale. Presto – Allegro assai", "Night", "The Long and Winding Road to Nowhere (Remastered 2009)", "Echo"]
+        let artists = ["Berliner Philharmoniker, Herbert von Karajan & Wiener Singverein", "Nina Simone", "Echo & the Bunnymen", "Björk"]
         let songs = MacRobot.songs(120).enumerated().map { index, song in
             var song = song
-            song.title = words[index % words.count] + " \(index)"
-            song.album = index % 24 < 12 ? "Berliner Philharmoniker: The Complete Recordings on Deutsche Grammophon" : "Blue \(index / 12)"
+            song.title = words[index % words.count]
+            song.artists = [artists[(index / 12) % artists.count]]
+            song.album = index % 24 < 12 ? "The Complete Recordings on Deutsche Grammophon, Vol. \(index / 24 + 1)" : "Blue \(index / 12)"
             song.rating = (index % 6) * 20
             song.year = 1_960 + index % 60
-            song.genres = ["Classical"]
-            song.composers = index % 3 == 0 ? ["Ludwig van Beethoven"] : []
+            song.genres = [["Classical", "Jazz & Blues", "Alternative and Independent Rock", "Electronic"][(index / 12) % 4]]
+            if (index / 12) % 4 == 0 {
+                song.composers = ["Ludwig van Beethoven"]
+                song.work = "Symphony No. 9 in D Minor, Op. 125 “Choral”"
+                song.movement = words[0]
+                song.movementNumber = index % 12 + 1
+                song.conductors = ["Herbert von Karajan"]
+            }
             song.durationSeconds = Double(120 + index * 7)
             return song
         }
-        let robot = try await MacRobot(size: NSSize(width: 900, height: 600), tracks: songs) { state in
+        let robot = try await MacRobot(size: size, tracks: songs) { state in
             state.hasStudioPassEntitlement = true
             state.destination = .allTracks
             state.currentTrack = state.allTracks.first
             state.playbackProgress.durationSeconds = 240
             state.playbackProgress.currentTimeSeconds = 80
         }
+        await robot.show()
+        return robot
+    }
+
+    private let small = NSSize(width: 900, height: 600)
+
+    func testBrowsePages() async throws {
+        let robot = try await library(small)
+        defer { robot.close() }
+        for (name, page) in [("artists", SidebarDestination.artists), ("genres", .genres), ("classical", .classical)] {
+            robot.state.destination = page
+            await robot.settle(1.2)
+            send(robot, name)
+        }
+        robot.state.setStudioRightPanel(.artworkInspector)
+        for (name, page) in [("folders-panel", SidebarDestination.folders), ("import-panel", .importExport)] {
+            robot.state.destination = page
+            await robot.settle(1.2)
+            send(robot, name)
+        }
+    }
+
+    func testPlayers() async throws {
+        let robot = try await library(small)
+        defer { robot.close() }
+        robot.state.destination = .theater
+        await robot.settle(1.2)
+        send(robot, "theater")
+        robot.state.listeningBinding(\.miniPlayerStyle).wrappedValue = .compactDeck
+        await send(FloatingPlayerView(openLibrary: {}), robot.state, NSSize(width: 320, height: 232), "mini-player")
+    }
+
+    func testGerman() async throws {
+        try await OtherLanguage.show("de") {
+            let robot = try await library(small)
+            defer { robot.close() }
+            let state = robot.state
+            print("zprobe: error: German words: \(String(localized: "All Tracks")), title \(robot.window.title)")
+            state.setStudioRightPanel(.artworkInspector)
+            await robot.settle(1.2)
+            send(robot, "german-songs-panel")
+            state.setStudioRightPanel(.none)
+            state.destination = .albums
+            await robot.settle(1.2)
+            send(robot, "german-albums")
+            state.destination = .playQueue
+            await robot.settle(1.2)
+            send(robot, "german-queue")
+            await send(PreferencesView(initialPane: .general), state, NSSize(width: 780, height: 540), "german-settings")
+            await send(SmartPlaylistEditorSheet(existing: nil), state, NSSize(width: 780, height: 560), "german-smart-playlist")
+        }
+    }
+
+    func testAllPanelsOpen() async throws {
+        let robot = try await library(NSSize(width: 1_920, height: 1_080))
         defer { robot.close() }
         let state = robot.state
-        await robot.show()
-        await robot.settle(1)
-        send(robot, "songs-small")
-        columns(robot, "songs-small")
-        state.isScanning = true
-        state.editWorkspace { $0.pinnedToolbarCommands = [.openEqualizer, .goToInbox] }
-        await robot.settle(1)
-        send(robot, "toolbar-full")
-        state.isScanning = false
-        state.editWorkspace { $0.pinnedToolbarCommands = [] }
         state.setStudioRightPanel(.artworkInspector)
-        state.toggleStudioColumnBrowser()
-        robot.table?.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
-        await robot.settle(1)
-        send(robot, "songs-small-panels")
-        columns(robot, "songs-small-panels")
-        state.toggleStudioColumnBrowser()
-        state.destination = .albums
-        await robot.settle(1)
-        send(robot, "albums-small-panel")
-        columns(robot, "albums-small-panel")
-        state.setStudioRightPanel(.none)
-        for (name, page) in [("eq", SidebarDestination.eqAndDSP), ("devices", .devices), ("insights", .insights(.overview)), ("queue", .playQueue), ("home", .home)] {
-            state.destination = page
-            await robot.settle(1.2)
-            send(robot, "\(name)-small")
-            columns(robot, "\(name)-small")
-        }
+        if !state.studioFilters { state.toggleStudioColumnBrowser() }
+        state.studioPresented = true
+        await robot.settle(1.5)
+        send(robot, "all-panels-1920")
+        state.editLook { $0.scheme = .dark }
+        robot.window.setContentSize(NSSize(width: 1_100, height: 700))
+        await robot.settle(1.5)
+        send(robot, "all-panels-dark-1100")
     }
 }
