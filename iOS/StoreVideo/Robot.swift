@@ -14,6 +14,7 @@ import XCTest
 ///   pinch <x> <y> <distance at first> <in the end> <seconds>     two fingers, distances in parts of the width
 ///   flick <x1> <y1> <x2> <y2> <seconds>          a finger that leaves while it moves, the page runs on
 ///   upload <pause> <Album|Album>    sends albums through "Transfer from Web Browser" while the robot goes on
+///   beat <seconds> <part of it>   taps it exactly so long after the finger last set off, to stay with the song
 ///   pick <x> <what>        taps a line of a long menu and scrolls the menu at x until the line is there
 ///   type <text> | erase <letters> | back | shot <name> | tree <name> | allow | rotate left|portrait
 ///   find <part of it>      scrolls down until it is there
@@ -25,6 +26,7 @@ final class Robot: XCTestCase {
     private let arguments = (ProcessInfo.processInfo.environment["ROBOT_ARGUMENTS"] ?? "").split(separator: " ").map(String.init)
     private var log = ""
     private var touches = ""
+    private var lastTouch = 0.0
     private var number = 0
     private var slow = 1.0
 
@@ -109,6 +111,7 @@ final class Robot: XCTestCase {
     /// moment it was over, when it left the glass, the size of the screen, and time:x:y for every place.
     private func finger(_ points: [NSValue], _ times: [NSNumber], _ lift: Double, and others: [NSValue]? = nil) -> String? {
         let start = Date().timeIntervalSince1970
+        lastTouch = start
         let failed = Finger.follow(points, and: others, times: times, lift: lift, orientation: XCUIDevice.shared.orientation == .landscapeLeft ? 3 : 1)
         let end = Date().timeIntervalSince1970
         for hand in [points, others].compactMap({ $0 }) {
@@ -234,6 +237,13 @@ final class Robot: XCTestCase {
         case "erase":
             guard let count = Int(rest), count > 0, app.keyboards.firstMatch.waitForExistence(timeout: 5) else { return "no keyboard" }
             app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count))
+        case "beat": // beat <seconds> <part of it>: finds it now, and taps it exactly so long after the finger last set off
+            let split = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            guard split.count == 2, let seconds = Double(split[0]), let found = waitFor(split[1], partly: true, seconds: 3) else { return "not on screen" }
+            let place = found.frame, wait = lastTouch + seconds - Date().timeIntervalSince1970
+            guard wait > 0 else { return "too late by \(-wait)" }
+            Thread.sleep(forTimeInterval: wait)
+            return finger([NSValue(cgPoint: CGPoint(x: place.midX, y: place.midY))], [0], 0.07)
         case "pick":
             let split = rest.split(separator: " ", maxSplits: 1).map(String.init)
             guard split.count == 2, let x = Double(split[0]) else { return "bad step" }
