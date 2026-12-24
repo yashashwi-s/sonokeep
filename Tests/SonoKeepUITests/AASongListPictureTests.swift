@@ -4,31 +4,6 @@ import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
-private final class PlainHeader: NSTableHeaderView {}
-private final class ClippedHeader: NSTableHeaderView {
-    override var clipsToBounds: Bool { get { true } set { } }
-}
-private final class DrawingHeader: NSTableHeaderView {
-    override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect) }
-}
-private final class SilentCell: NSTableHeaderCell {
-    override func draw(withFrame frame: NSRect, in view: NSView) {}
-}
-private final class PassingCell: NSTableHeaderCell {
-    override func draw(withFrame frame: NSRect, in view: NSView) { super.draw(withFrame: frame, in: view) }
-}
-private final class InteriorCell: NSTableHeaderCell {
-    override func drawInterior(withFrame frame: NSRect, in view: NSView) {
-        NSAttributedString(string: stringValue, attributes: [.foregroundColor: NSColor.red]).draw(in: frame)
-    }
-}
-private final class FillingCell: NSTableHeaderCell {
-    override func draw(withFrame frame: NSRect, in view: NSView) {
-        NSColor.red.setFill()
-        frame.fill()
-    }
-}
-
 /// Temporary search for the cause.
 @MainActor
 final class AASongListPictureTests: XCTestCase {
@@ -97,7 +72,7 @@ final class AASongListPictureTests: XCTestCase {
         try await state.database.upsertTracks(MacRobot.songs(60))
         await state.reloadTracksFromDatabase()
         state.currentTrack = state.allTracks.first
-        for kind in [0, 7, 8] {
+        for kind in [0, 1, 2, 3, 10] {
             for (scale, dark) in [(1, false), (1, true)] {
                 SongTableHeaderLook.kindForSearch = kind
                 ShotWindow.scale = CGFloat(scale)
@@ -144,8 +119,25 @@ final class AASongListPictureTests: XCTestCase {
                 NSRect(x: 0, y: 0, width: 930, height: 600).fill()
                 bitmap.draw(in: NSRect(x: 0, y: 0, width: 930, height: 600), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
                 NSGraphicsContext.restoreGraphicsState()
-                if let scroll = songList(in: host) { say("\(name) pocket: \(scroll.subviews.map { outline($0, 1) }.filter { $0.hasPrefix("NSScrollPocket") }.joined())") }
-                if kind != 8 || !dark { send(small, name.replacingOccurrences(of: " ", with: "-"), quality: 0.3) }
+                if (kind == 0) || (kind == 2 && dark) { send(small, name.replacingOccurrences(of: " ", with: "-"), quality: 0.3) }
+                if let scroll = songList(in: host), let table = scroll.documentView as? NSTableView, let header = table.headerView {
+                    func colour(_ point: NSPoint, _ view: NSView, _ picture: NSBitmapImageRep, _ height: CGFloat) -> String {
+                        let place = view.convert(point, to: nil), factor = CGFloat(picture.pixelsHigh) / height
+                        guard let c = picture.colorAt(x: Int(place.x * factor), y: Int((height - place.y) * factor))?.usingColorSpace(.sRGB) else { return "none" }
+                        return String(format: "%02X%02X%02X/%.1f", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255), c.alphaComponent)
+                    }
+                    let title = header.headerRect(ofColumn: 1), last = header.headerRect(ofColumn: table.numberOfColumns - 1).maxX
+                    let places = [("title", NSPoint(x: title.maxX - 30, y: 5), header as NSView), ("end", NSPoint(x: last + 6, y: 5), header),
+                                  ("corner", NSPoint(x: header.bounds.maxX + 4, y: 5), header), ("row", NSPoint(x: title.maxX - 30, y: 4), table)]
+                    let wanted = SKTokens.palette(appearance: state.studioAppearance, dark: dark, seed: nil, increaseContrast: false).surfaceNSColor.usingColorSpace(.sRGB)
+                    say("\(name) hard pocket \(scroll.subviews.map { outline($0, 1) }.joined().contains("NSHardPocketView[0,0,0,0")) vibrant \(header.allowsVibrancy) \(header.effectiveAppearance.name.rawValue) wanted \(wanted.map { "\($0)" } ?? "")")
+                    say("\(name) drawn " + places.map { "\($0.0) \(colour($0.1, $0.2, bitmap, size.height))" }.joined(separator: ", "))
+                    window.orderFrontRegardless()
+                    try await Task.sleep(for: .milliseconds(500))
+                    if let seen = onScreen(window) {
+                        say("\(name) screen " + places.map { "\($0.0) \(colour($0.1, $0.2, seen, size.height))" }.joined(separator: ", "))
+                    }
+                }
                 window.contentView = nil
                 window.close()
             }

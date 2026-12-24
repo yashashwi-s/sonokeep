@@ -887,16 +887,28 @@ internal struct SongTableHeaderLook {
         lettering = palette.tableFont(size: NSFont.smallSystemFontSize, weight: .regular)
     }
 
-    /// For the search: 0 as it ships, 7 with a coloured layer behind the header, 8 with a header view that fills itself.
+    /// For the search on macOS 26, see AASongListPictureTests. 0 is what ships.
     nonisolated(unsafe) static var kindForSearch = 0
 }
 
-internal final class SongTableHeaderForSearch: NSTableHeaderView {
+/// The empty end of the header behind the last column, and the corner above the scroll bar. The system paints them its own way.
+internal final class SongTableHeaderEnd: NSView {
+    var look: SongTableHeaderLook? { didSet { needsDisplay = true } }
+    override var isOpaque: Bool { true }
+    override var isFlipped: Bool { true }
+    override var allowsVibrancy: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func draw(_ dirtyRect: NSRect) {
-        (tableView as? SonoKeepNSTableView)?.headerLook?.fill.setFill()
-        dirtyRect.fill()
-        super.draw(dirtyRect)
+        guard let look else { return }
+        look.fill.setFill()
+        bounds.fill()
+        look.line.setFill()
+        NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill(using: .sourceOver)
     }
+}
+
+internal final class SongTableHeader: NSTableHeaderView {
+    override var allowsVibrancy: Bool { false }
 }
 
 /// Draws a column title in the look of its table. Only the inside of the cell is drawn here: as soon as a header cell brings
@@ -945,11 +957,20 @@ internal final class SonoKeepNSTableView: NSTableView {
     var headerLook: SongTableHeaderLook? {
         didSet {
             headerView?.needsDisplay = true
-            if SongTableHeaderLook.kindForSearch == 7 {
-                headerView?.wantsLayer = true
-                headerView?.layer?.backgroundColor = headerLook?.fill.cgColor
-            }
+            headerEnd.look = headerLook
+            (cornerView as? SongTableHeaderEnd)?.look = headerLook
         }
+    }
+    private let headerEnd = SongTableHeaderEnd()
+
+    override func tile() {
+        super.tile()
+        guard SongTableHeaderLook.kindForSearch < 10, let headerView else { return }
+        if headerEnd.superview !== headerView { headerView.addSubview(headerEnd) }
+        let last = tableColumns.lastIndex { !$0.isHidden }.map { headerView.headerRect(ofColumn: $0).maxX } ?? 0
+        let end = NSRect(x: last, y: 0, width: max(0, headerView.bounds.width - last), height: headerView.bounds.height)
+        headerEnd.isHidden = end.width < 1
+        if headerEnd.frame != end { headerEnd.frame = end }
     }
     var onNameTyped: ((String) -> Void)?
     private var typedName = ""
@@ -2358,7 +2379,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
         tableView.registerForDraggedTypes([.sonoKeepTrackID, .fileURL])
 
-        if SongTableHeaderLook.kindForSearch == 8 { tableView.headerView = SongTableHeaderForSearch(frame: tableView.headerView?.frame ?? .zero) }
+        if SongTableHeaderLook.kindForSearch == 2 { tableView.headerView = SongTableHeader(frame: tableView.headerView?.frame ?? .zero) }
+        if SongTableHeaderLook.kindForSearch == 3 { tableView.headerView?.appearance = NSAppearance(named: ((palette.surfaceNSColor.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.5) ? .darkAqua : .aqua) }
+        if SongTableHeaderLook.kindForSearch != 1 { tableView.cornerView = SongTableHeaderEnd(frame: tableView.cornerView?.frame ?? .zero) }
         tableView.headerLook = SongTableHeaderLook(palette)
         let headerMenu = NSMenu(title: String(localized: "Columns"))
         headerMenu.delegate = context.coordinator
