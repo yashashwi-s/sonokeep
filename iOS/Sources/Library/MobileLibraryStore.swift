@@ -597,6 +597,7 @@ public final class MobileLibraryStore: ObservableObject {
     private var cachedHomeArtistShelves: [HomeSectionItem: [MobileArtistGroup]] = [:]
     private var cachedHomeSavedQueueShelves: [HomeSectionItem: [SavedQueue]] = [:]
     private var cachedFavoriteArtistsByLimit: [Int: [MobileArtistGroup]] = [:]
+    private var cachedHomePlaylistPreviews: [UUID: (songs: [Track], count: Int)] = [:]
 
     private var cachedRecentlyAddedAlbums: [GroupedAlbum] = []
     private var cachedRecentlyAddedTracks: [Track] = []
@@ -1061,11 +1062,9 @@ public final class MobileLibraryStore: ObservableObject {
         reloadTask = worker
 
         do {
-            let snapshot = try await withTaskCancellationHandler {
-                try await worker.value
-            } onCancel: {
-                worker.cancel()
-            }
+            // Only a newer reload stops this one. A page that is closed while it waits must not: the reload before has
+            // been stopped for this one, and what it had to show would stay unseen.
+            let snapshot = try await worker.value
 
             let receipt = try await db.fetchFlightReceipt(packID: MobileImportManager.flightPackID)
             let intact = await Task.detached(priority: .utility) {
@@ -1324,6 +1323,7 @@ public final class MobileLibraryStore: ObservableObject {
             cachedHomeArtistShelves.removeAll(keepingCapacity: true)
             cachedHomeSavedQueueShelves.removeAll(keepingCapacity: true)
             cachedFavoriteArtistsByLimit.removeAll(keepingCapacity: true)
+            cachedHomePlaylistPreviews.removeAll(keepingCapacity: true)
         }
     }
 
@@ -1334,6 +1334,7 @@ public final class MobileLibraryStore: ObservableObject {
         cachedHomeArtistShelves.removeAll(keepingCapacity: true)
         cachedHomeSavedQueueShelves.removeAll(keepingCapacity: true)
         cachedFavoriteArtistsByLimit.removeAll(keepingCapacity: true)
+        cachedHomePlaylistPreviews.removeAll(keepingCapacity: true)
     }
 
     /// Resolves album-based shelves (Recently Added, Albums, Unplayed Albums, Rediscover, Hi-Res, Available Offline, Continue Listening)
@@ -1531,6 +1532,22 @@ public final class MobileLibraryStore: ObservableObject {
         }
         cachedHomeSavedQueueShelves[item] = resolved
         return resolved
+    }
+
+    /// The first songs of a pinned playlist and how many are on this device. Home asks each time another song starts,
+    /// and collecting all songs of a very long playlist for that takes longer than a frame.
+    func homePreview(of playlist: ManualPlaylist, limit: Int = 16) -> (songs: [Track], count: Int) {
+        ensureHomeShelfCacheCurrent()
+        if let cached = cachedHomePlaylistPreviews[playlist.id] { return cached }
+        var songs: [Track] = []
+        var count = 0
+        for id in playlist.trackIDs {
+            guard let index = tracksByID.index(forKey: id) else { continue }
+            count += 1
+            if songs.count < limit { songs.append(tracksByID.values[index]) }
+        }
+        cachedHomePlaylistPreviews[playlist.id] = (songs, count)
+        return (songs, count)
     }
 
     private func resolveHomeGroups<Item>(

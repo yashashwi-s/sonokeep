@@ -1,0 +1,74 @@
+import SonoKeepCore
+import SwiftUI
+import XCTest
+@testable import SonoKeep
+
+/// Home, Settings, Search and what they ask the library for.
+@MainActor
+final class MobileHomeAndSettingsTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func makeStore(_ songs: [Track]) async throws -> MobileLibraryStore {
+        let database = try LibraryDatabase.inMemory()
+        try await database.upsertTracks(songs)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "home-\(UUID().uuidString)"))
+        return MobileLibraryStore(
+            database: database,
+            artworkCache: MobileArtworkCache(cacheDirectory: folder, database: database),
+            userDefaults: defaults
+        )
+    }
+
+    private func song(_ title: String) -> Track {
+        Track(filePath: "/Music/\(title).flac", format: .flac, title: title, artists: ["Tess Arden"], album: "Low Tide")
+    }
+
+    // MARK: - Home
+
+    func testASongThatIsTwiceInAPlaylistHasTwoPlacesOnHome() {
+        let a = song("One"), b = song("Two")
+        let rows = HomeSongRow.rows(of: [a, b, a])
+        XCTAssertEqual(Set(rows.map(\.id)).count, 3)
+        XCTAssertEqual(rows.map(\.index), [0, 1, 2])
+        XCTAssertEqual(rows.map(\.track.id), [a.id, b.id, a.id])
+    }
+
+    func testAPinnedPlaylistShowsItsFirstSongsAndCountsAllOnThisDevice() async throws {
+        let songs = (1...30).map { song("Song \($0)") }
+        let store = try await makeStore(songs)
+        await store.reload()
+        var ids = songs.map(\.id)
+        ids.insert(UUID(), at: 2) // on the Mac only
+        let playlist = try await store.createManualPlaylist(name: "Long", trackIDs: ids)
+
+        let preview = store.homePreview(of: playlist)
+        XCTAssertEqual(preview.count, 30)
+        XCTAssertEqual(preview.songs.map(\.id), Array(store.tracks(for: playlist).prefix(16)).map(\.id),
+                       "A tap plays the song at the same place of the whole playlist")
+
+        try await store.addTracks([songs[0].id], toManualPlaylist: playlist.id, at: .top)
+        let changed = try XCTUnwrap(store.manualPlaylist(by: playlist.id))
+        XCTAssertEqual(store.homePreview(of: changed).count, 31)
+    }
+
+    // MARK: - Library
+
+    func testAPageThatIsClosedDoesNotKeepTheLibraryFromLoading() async throws {
+        let store = try await makeStore([song("One")])
+        let page = Task { await store.reload() }
+        page.cancel()
+        await page.value
+        XCTAssertEqual(store.tracks.count, 1)
+        XCTAssertFalse(store.isLoading)
+        XCTAssertTrue(store.hasCompletedInitialLoad)
+    }
+}
