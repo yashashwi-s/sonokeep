@@ -178,7 +178,7 @@ private struct CassetteShellView: View, Equatable {
 
     var body: some View {
         let g = geometry
-        let palette = CassettePalette(tapeType: g.tapeType)
+        let palette = CassettePalette.of(g.tapeType)
 
         GeometryReader { geo in
             let unit = max(0.01, geo.size.width / 500.0)
@@ -290,7 +290,20 @@ private struct CassettePalette {
     let hubSpool: Color
     let hubMark: Color
 
-    init(tapeType: CassetteTapeType) {
+    // Read from their hex codes once, not sixty times a second.
+    private static let metal = CassettePalette(tapeType: .typeIVMetal)
+    private static let chrome = CassettePalette(tapeType: .typeIIChrome)
+    private static let normal = CassettePalette(tapeType: .typeINormal)
+
+    static func of(_ tapeType: CassetteTapeType) -> CassettePalette {
+        switch tapeType {
+        case .typeIVMetal: return metal
+        case .typeIIChrome: return chrome
+        case .typeINormal: return normal
+        }
+    }
+
+    private init(tapeType: CassetteTapeType) {
         screwMetal = StudioSRGB(hex: "#9EA3A8")?.color ?? .gray
         oxidePack = StudioSRGB(hex: "#2B201B")?.color ?? .brown
         hubSpool = StudioSRGB(hex: "#EAE7DF")?.color ?? .white
@@ -349,6 +362,12 @@ private enum CassetteDrawing {
     static let supplyCenter = CGPoint(x: 164, y: 150)
     static let takeupCenter = CGPoint(x: 336, y: 150)
     static let windowRect = CGRect(x: 120, y: 108, width: 260, height: 84)
+    private static let windowFill = StudioSRGB(hex: "#0B0D10")?.color ?? .black
+    private static let ribbonOxide = StudioSRGB(hex: "#4A352A")?.color ?? .brown
+    private static let boreFill = StudioSRGB(hex: "#0D0F12")?.color ?? .black
+    private static let ledLeft = StudioSRGB(hex: "#FF6E54")?.color ?? .red
+    private static let ledCenter = StudioSRGB(hex: "#D8D6CE")?.color ?? .white
+    private static let ledRight = StudioSRGB(hex: "#4CE89C")?.color ?? .green
 
     static func draw(
         _ ctx: inout GraphicsContext,
@@ -407,7 +426,7 @@ private enum CassetteDrawing {
 
         // 4. Smoked central tape window (recessed)
         let winPath = Path(roundedRect: windowRect, cornerRadius: 10)
-        ctx.fill(winPath, with: .color(StudioSRGB(hex: "#0B0D10")?.color ?? .black))
+        ctx.fill(winPath, with: .color(windowFill))
 
         ctx.drawLayer { layer in
             layer.clip(to: winPath)
@@ -478,7 +497,7 @@ private enum CassetteDrawing {
         var ribbon = Path()
         ribbon.move(to: CGPoint(x: 196, y: 306))
         ribbon.addLine(to: CGPoint(x: 304, y: 306))
-        ctx.stroke(ribbon, with: .color(StudioSRGB(hex: "#4A352A")?.color ?? .brown), lineWidth: 3.5)
+        ctx.stroke(ribbon, with: .color(ribbonOxide), lineWidth: 3.5)
 
         // 7. Micro phase-correlation LED strip (between label and head bridge, y: 235)
         drawPhaseLEDs(&ctx, correlation: phaseCorrelation, y: 236)
@@ -525,7 +544,7 @@ private enum CassetteDrawing {
 
         // Dark spindle aperture
         let bore = Path(ellipseIn: CGRect(x: center.x - innerR, y: center.y - innerR, width: innerR * 2, height: innerR * 2))
-        ctx.fill(bore, with: .color(StudioSRGB(hex: "#0D0F12")?.color ?? .black))
+        ctx.fill(bore, with: .color(boreFill))
 
         // 6 rotating drive teeth
         let teeth = CassetteShellState.sprocketTeeth
@@ -567,9 +586,7 @@ private enum CassetteDrawing {
             let x = startX + CGFloat(i) * pitch
             let led = Path(roundedRect: CGRect(x: x - 3.5, y: y - 1.5, width: 7, height: 3), cornerRadius: 1)
             let isLit = i == activeIdx || (c > 0.1 && i >= 4 && i <= activeIdx) || (c < -0.1 && i <= 4 && i >= activeIdx)
-            let activeColor: Color = i < 3
-                ? (StudioSRGB(hex: "#FF6E54")?.color ?? .red)
-                : (i == 4 ? (StudioSRGB(hex: "#D8D6CE")?.color ?? .white) : (StudioSRGB(hex: "#4CE89C")?.color ?? .green))
+            let activeColor: Color = i < 3 ? ledLeft : (i == 4 ? ledCenter : ledRight)
             ctx.fill(led, with: .color(isLit ? activeColor : Color.white.opacity(0.12)))
         }
     }
