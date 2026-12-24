@@ -644,10 +644,12 @@ public struct IPadNowPlayingSplitView<
                 .accessibilityLabel("Close Now Playing")
             } else if !showWindowControls {
                 Button {
-                    if let showLib = actions.onShowLibraryWindow {
-                        showLib()
-                    } else {
-                        openWindow(id: MobileWindowID.main)
+                    MobileDeepLinkSceneRegistry.shared.showLibraryWindow {
+                        if let showLib = actions.onShowLibraryWindow {
+                            showLib()
+                        } else {
+                            openWindow(id: MobileWindowID.main)
+                        }
                     }
                 } label: {
                     adaptiveTopBarLabel("Show Library", systemImage: "rectangle.grid.2x2", showLabels: showLabels)
@@ -2435,14 +2437,17 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
     }
 
     private func routeMainWindow(to destination: IPadSidebarDestination) {
-        NotificationCenter.default.post(
-            name: .sonoKeepMobileNavigateSidebarDestination,
-            object: destination
-        )
-        if let showMain = actions.onShowLibraryWindow {
-            showMain()
-        } else {
-            openWindow(id: MobileWindowID.main)
+        ask(for: .page(destination))
+    }
+
+    private func ask(for request: MobileLibraryWindowRequest) {
+        MobileDeepLinkSceneRegistry.shared.send(request)
+        MobileDeepLinkSceneRegistry.shared.showLibraryWindow {
+            if let showMain = actions.onShowLibraryWindow {
+                showMain()
+            } else {
+                openWindow(id: MobileWindowID.main)
+            }
         }
     }
 
@@ -2490,15 +2495,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                 }
             }
         case .album(let id):
-            NotificationCenter.default.post(
-                name: .sonoKeepMobileNavigateAlbumRoute,
-                object: id
-            )
-            if let showMain = actions.onShowLibraryWindow {
-                showMain()
-            } else {
-                openWindow(id: MobileWindowID.main)
-            }
+            ask(for: .album(id))
         case .music(let surface):
             guard let music else { return }
             music.open(surface)
@@ -2601,11 +2598,10 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
                 },
                 onOpenSettings: { routeMainWindow(to: .settings) },
                 onImportFromFiles: {
-                    NotificationCenter.default.post(name: .sonoKeepMobileOpenImportSheet, object: nil)
-                    openWindow(id: MobileWindowID.main)
+                    ask(for: .importFromFiles)
                 },
                 onSyncWithMacNow: {
-                    if let syncManager {
+                    if let syncManager, !syncManager.pairedPeers.isEmpty {
                         Task { await syncManager.syncNow() }
                     } else {
                         routeMainWindow(to: .macSync)

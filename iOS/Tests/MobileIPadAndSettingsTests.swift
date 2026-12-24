@@ -38,4 +38,15 @@ final class MobileIPadAndSettingsTests: XCTestCase {
         workspace.sheetClosed(tagEditor)
         XCTAssertEqual(workspace.tier(measured: .workstation), .workstation)
     }
+
+    // MARK: - Several windows
+
+    func testARequestFromThePlayerWindowWaitsForALibraryWindow() {
+        let registry = MobileDeepLinkSceneRegistry()
+        XCTAssertNil(registry.takeWaitingRequest())
+        registry.send(.page(.radio))
+        registry.send(.album("kind of blue"))
+        XCTAssertEqual(registry.takeWaitingRequest(), .album("kind of blue"), "The last wish counts")
+        XCTAssertNil(registry.takeWaitingRequest(), "It is carried out once")
+    }
 }

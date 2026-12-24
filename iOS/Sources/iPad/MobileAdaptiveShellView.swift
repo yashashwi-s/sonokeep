@@ -1,10 +1,27 @@
 import SwiftUI
 import SonoKeepCore
+import UIKit
+
+/// What the separate player window can ask a library window to do.
+enum MobileLibraryWindowRequest: Equatable, Sendable {
+    case page(IPadSidebarDestination)
+    case album(String)
+    case importFromFiles
+
+    @MainActor func post() {
+        let center = NotificationCenter.default
+        switch self {
+        case .page(let destination): center.post(name: .sonoKeepMobileNavigateSidebarDestination, object: destination)
+        case .album(let id): center.post(name: .sonoKeepMobileNavigateAlbumRoute, object: id)
+        case .importFromFiles: center.post(name: .sonoKeepMobileOpenImportSheet, object: nil)
+        }
+    }
+}
 
 /// Scene-keyed deep-link & cross-window notification router so multiple iPadOS windows never
 /// leave dead handlers on close or hijack newly created `⌘N` windows with stale destinations.
 @MainActor
-private final class MobileDeepLinkSceneRegistry {
+final class MobileDeepLinkSceneRegistry {
     static let shared = MobileDeepLinkSceneRegistry()
 
     private struct Entry {
@@ -16,8 +33,48 @@ private final class MobileDeepLinkSceneRegistry {
 
     private var entries: [Entry] = []
     private var installedOnRouter = false
+    private var sessions: [UUID: UISceneSession] = [:]
+    private var waitingRequest: MobileLibraryWindowRequest?
 
-    private init() {}
+    init() {}
+
+    func setSession(_ session: UISceneSession, for id: UUID) {
+        sessions[id] = session
+    }
+
+    /// iPadOS closes windows in the background without telling them. Their session stays, but has no scene.
+    private func isLive(_ entry: Entry) -> Bool {
+        guard let session = sessions[entry.id] else { return true }
+        return session.scene != nil
+    }
+
+    /// Hands the request to an open library window, or keeps it for the next one that opens.
+    func send(_ request: MobileLibraryWindowRequest) {
+        if entries.contains(where: { isLive($0) }) {
+            request.post()
+        } else {
+            waitingRequest = request
+        }
+    }
+
+    func takeWaitingRequest() -> MobileLibraryWindowRequest? {
+        defer { waitingRequest = nil }
+        return waitingRequest
+    }
+
+    /// Brings the library window that was used last to the front. Without one, `openNew` opens a window.
+    /// `openWindow` alone would add another window every time.
+    func showLibraryWindow(orOpen openNew: () -> Void) {
+        let open = UIApplication.shared.openSessions
+        var windows = entries.sorted { $0.lastActivatedAt > $1.lastActivatedAt }
+        if let preferred = preferredEntry() { windows.insert(preferred, at: 0) }
+        for window in windows {
+            guard let session = sessions[window.id], open.contains(session) else { continue }
+            UIApplication.shared.requestSceneSessionActivation(session, userActivity: nil, options: nil, errorHandler: nil)
+            return
+        }
+        openNew()
+    }
 
     func register(id: UUID, isActive: Bool, handler: @escaping (MobileDeepLinkDestination) -> Void) {
         if let idx = entries.firstIndex(where: { $0.id == id }) {
@@ -40,6 +97,7 @@ private final class MobileDeepLinkSceneRegistry {
 
     func unregister(id: UUID) {
         entries.removeAll { $0.id == id }
+        sessions[id] = nil
         if entries.isEmpty {
             MobileIntentRouter.shared.onOpenDestination = nil
             installedOnRouter = false
@@ -52,19 +110,47 @@ private final class MobileDeepLinkSceneRegistry {
     }
 
     private func preferredEntry() -> Entry? {
-        if let active = entries.filter(\.isActive).max(by: { $0.lastActivatedAt < $1.lastActivatedAt }) {
+        let live = entries.filter { isLive($0) }
+        if let active = live.filter(\.isActive).max(by: { $0.lastActivatedAt < $1.lastActivatedAt }) {
             return active
         }
-        return entries.max(by: { $0.lastActivatedAt < $1.lastActivatedAt })
+        return live.max(by: { $0.lastActivatedAt < $1.lastActivatedAt })
     }
 
     private func installForwarderIfNeeded() {
         guard !installedOnRouter else { return }
         installedOnRouter = true
         MobileIntentRouter.shared.onOpenDestination = { [weak self] destination in
+            // Without an open window the wish stays, and the next window takes it when it appears.
+            guard let window = self?.preferredEntry() else { return }
             _ = MobileIntentRouter.shared.consumePendingDestination()
-            self?.preferredEntry()?.handler(destination)
+            window.handler(destination)
         }
+    }
+}
+
+/// Tells which window a view is in.
+private struct WindowSessionReader: UIViewRepresentable {
+    let onSession: (UISceneSession) -> Void
+
+    final class Probe: UIView {
+        var onSession: ((UISceneSession) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let session = window?.windowScene?.session { onSession?(session) }
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.isUserInteractionEnabled = false
+        probe.onSession = onSession
+        return probe
+    }
+
+    func updateUIView(_ probe: Probe, context: Context) {
+        probe.onSession = onSession
     }
 }
 
@@ -270,6 +356,12 @@ public struct MobileAdaptiveShellView<
                 .environment(workspace)
                 .environment(\.nowPlayingLibrary, library)
                 .environment(\.mobileShellLayoutTier, tier)
+                .background {
+                    WindowSessionReader { session in
+                        MobileDeepLinkSceneRegistry.shared.setSession(session, for: windowRouteID)
+                    }
+                    .accessibilityHidden(true)
+                }
         }
     }
 
@@ -311,6 +403,10 @@ public struct MobileAdaptiveShellView<
                 }
                 if let pending = MobileIntentRouter.shared.consumePendingDestination() {
                     handleDeepLink(pending)
+                }
+                if let waiting = MobileDeepLinkSceneRegistry.shared.takeWaitingRequest() {
+                    // This window starts to listen for it only after it has appeared.
+                    Task { @MainActor in waiting.post() }
                 }
             }
             .onChange(of: scenePhase) { _, phase in

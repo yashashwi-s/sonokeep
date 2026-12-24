@@ -745,7 +745,14 @@ private struct SonoKeepMainSceneRoot: View {
                 presentation.presentFilePickerForImport()
             },
             onSyncWithMacNow: {
-                Task { await syncManager.syncNow() }
+                Task {
+                    if syncManager.pairedPeers.isEmpty { try? await syncManager.reloadPairedPeers() }
+                    if syncManager.pairedPeers.isEmpty {
+                        presentation.presentMacSync(isPaired: false)
+                    } else {
+                        await syncManager.syncNow()
+                    }
+                }
             },
             onFocusSearch: { isSearching = true },
             onCompactSheetVisibilityChanged: { isPresented in
