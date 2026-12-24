@@ -60,12 +60,12 @@
    "at": "2026-12-24T21:52:59Z"
   }
  ],
- "now": "The film in landscape is finished. When the next window opens, a fresh critic gives the finished version a mark.",
- "updated": "2026-12-24T22:55:00Z",
+ "now": "A fresh critic is marking every shot of the finished film in landscape.",
+ "updated": "2026-12-24T23:54:00Z",
  "limits": {
-  "at": "2026-12-24T22:53:26Z",
-  "window": 96,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 39
+  "at": "2026-12-24T23:50:36Z",
+  "window": 1,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 40
  }
 }
