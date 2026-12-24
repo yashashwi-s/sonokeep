@@ -210,7 +210,8 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
 
         switch SKAccentColor(rawValue: rawValue) ?? .system {
         case .system:
-            return .accentColor
+            // The blue the app itself uses for this choice. The system's blue is too pale for text on a light widget.
+            return adaptiveColor(light: (46, 100, 190), dark: (128, 182, 255))
         case .vermilion:
             return adaptiveColor(light: (182, 58, 10), dark: (245, 124, 68))
         case .slateBlue:
@@ -642,7 +643,16 @@ struct NowPlayingWidgetView: View {
     // Respect host rendering in StandBy, tinted mode and on the Lock Screen.
     private var oled: Bool { skin == .highContrastOLED && showsContainerBackground && renderingMode == .fullColor }
     private var ink: Color { oled ? .white : .primary }
-    private var detail: Color { oled ? Color(white: 0.84) : .secondary }
+    private var detail: Color {
+        if oled { return Color(white: 0.84) }
+        guard renderingMode == .fullColor else { return .secondary }
+        // The system's secondary grey is too pale for small text on a light widget.
+        return Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor.secondaryLabel.resolvedColor(with: traits)
+                : UIColor(red: 100 / 255, green: 100 / 255, blue: 105 / 255, alpha: 1)
+        })
+    }
     private var accent: Color {
         guard renderingMode == .fullColor else { return .primary }
         return oled ? Color(red: 0.51, green: 0.82, blue: 1) : entry.snapshot.accentColor

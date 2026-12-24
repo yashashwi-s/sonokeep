@@ -105,6 +105,8 @@ struct SonoKeepPlaybackLiveActivity: Widget {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        // The banner is black in light mode too, so the accent has to be the one for dark.
+        .environment(\.colorScheme, .dark)
         .widgetURL(URL(string: "sonokeep://now-playing"))
     }
 
