@@ -145,6 +145,39 @@ final class MobileTagUndoTests: XCTestCase {
         XCTAssertEqual(row.playCount, 1)
     }
 
+    /// Edit Tags offers the newest edit of the chosen songs, so an older edit can be undone before a newer one.
+    func testAnOlderEditUndoneFirstDoesNotComeBack() async throws {
+        let first = song("One", number: 1, year: 1971), second = song("Two", number: 2, year: 1972)
+        try await load([first, second])
+        var draft = MobileTagEditDraft()
+        draft.album = .set("Pier")
+        draft.year = .set(1999)
+        try await store.applyTagEdits(draft, to: [first.id, second.id])
+        var later = MobileTagEditDraft()
+        later.year = .set(2005)
+        try await store.applyTagEdits(later, to: [first.id])
+        let newer = try newestEdit()
+
+        let older = try XCTUnwrap(store.tagUndo.newestEdit(of: [second.id]))
+        try await store.undoTagEdit(older)
+        var one = try await stored(first.id)
+        let two = try await stored(second.id)
+        XCTAssertEqual(one.album, "Harbour")
+        XCTAssertEqual(one.year, 2005, "Changed again later")
+        XCTAssertEqual(two.album, "Harbour")
+        XCTAssertEqual(two.year, 1972)
+
+        try await store.undoTagEdit(newer)
+        one = try await stored(first.id)
+        XCTAssertEqual(one.year, 1999)
+        let rest = try XCTUnwrap(store.tagUndo.newestEdit(of: [first.id]), "The rest of the older edit can still be undone")
+        try await store.undoTagEdit(rest)
+        one = try await stored(first.id)
+        XCTAssertEqual(one.year, 1971)
+        XCTAssertTrue(one.userEditedFields.isEmpty)
+        XCTAssertTrue(store.tagUndo.edits.isEmpty)
+    }
+
     func testDeletedSongsStayDeleted() async throws {
         let kept = song("Kept", number: 1), deleted = song("Deleted", number: 2)
         try await load([kept, deleted])

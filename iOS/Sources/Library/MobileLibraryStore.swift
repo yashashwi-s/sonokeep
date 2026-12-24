@@ -2758,15 +2758,17 @@ public final class MobileLibraryStore: ObservableObject {
             tagUndo.end()
             time.end()
         }
+        let (songs, waiting) = tagUndo.split(edit)
+        guard !songs.isEmpty else { throw MobileTagEditError.changedSince }
         let artwork = TrackMetadataField.artwork.rawValue
-        let changedCover = edit.songs.contains { $0.fields.contains(artwork) }
+        let changedCover = songs.contains { $0.fields.contains(artwork) }
         var restored: [Track] = []
         var found = 0
         do {
-            for start in stride(from: 0, to: edit.songs.count, by: 200) {
-                let end = min(start + 200, edit.songs.count)
+            for start in stride(from: 0, to: songs.count, by: 200) {
+                let end = min(start + 200, songs.count)
                 let part = try await database.undoMobileTagEdit(
-                    edit, songs: Array(edit.songs[start..<end]), originDeviceID: originDeviceID
+                    edit, songs: Array(songs[start..<end]), originDeviceID: originDeviceID
                 )
                 found += part.found
                 restored += part.restored
@@ -2777,7 +2779,8 @@ public final class MobileLibraryStore: ObservableObject {
             if !restored.isEmpty { await showTagChanges(restored, changedCover: changedCover) }
             throw error
         }
-        tagUndo.remove(edit)
+        tagUndo.progress.reach(edit.songs.count)
+        tagUndo.finish(edit, waiting: waiting)
         guard found > 0 else { throw MobileTagEditError.songsGone }
         guard !restored.isEmpty else { throw MobileTagEditError.changedSince }
         await showTagChanges(restored, changedCover: changedCover)

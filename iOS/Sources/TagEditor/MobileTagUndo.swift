@@ -203,9 +203,14 @@ final class MobileTagEditRecord: Identifiable, Sendable {
         let newMarks: Set<String>
         let releaseTypeBefore: AlbumReleaseType
         let releaseTypeAfter: AlbumReleaseType
+
+        func only(_ kept: Set<String>) -> Song {
+            Song(id: id, fields: kept, before: before, newMarks: newMarks.intersection(kept),
+                 releaseTypeBefore: releaseTypeBefore, releaseTypeAfter: releaseTypeAfter)
+        }
     }
 
-    let id = UUID()
+    let id: UUID
     let songs: [Song]
     private let draft: MobileTagEditDraft
     private let cover: ArtworkDimensions?
@@ -213,9 +218,18 @@ final class MobileTagEditRecord: Identifiable, Sendable {
     init(songs: [Song], draft: MobileTagEditDraft, cover: ArtworkDimensions?) {
         var small = draft
         small.replacementArtworkData = nil // Its measures are enough to recognise it again.
+        id = UUID()
         self.songs = songs
         self.draft = small
         self.cover = cover
+    }
+
+    /// What is left of an edit when some of its songs wait for a newer edit to be undone first.
+    init(_ edit: MobileTagEditRecord, waiting: [Song]) {
+        id = edit.id
+        songs = waiting
+        draft = edit.draft
+        cover = edit.cover
     }
 
     /// The fields that still hold what this edit wrote. What was changed again later is not touched.
@@ -267,8 +281,34 @@ final class MobileTagUndoHistory: ObservableObject {
         edits = next
     }
 
-    func remove(_ edit: MobileTagEditRecord) {
-        edits.removeAll { $0.id == edit.id }
+    /// Fields that a newer edit changed again can only be undone after that one. They stay in the history: without
+    /// them, undoing the newer edit later would bring this one back for good.
+    func split(_ edit: MobileTagEditRecord) -> (now: [MobileTagEditRecord.Song], waiting: [MobileTagEditRecord.Song]) {
+        guard let index = edits.firstIndex(where: { $0.id == edit.id }), index < edits.count - 1 else {
+            return (edit.songs, [])
+        }
+        var changedAgain: [UUID: Set<String>] = [:]
+        for newer in edits[(index + 1)...] {
+            for song in newer.songs { changedAgain[song.id, default: []].formUnion(song.fields) }
+        }
+        var now: [MobileTagEditRecord.Song] = []
+        var waiting: [MobileTagEditRecord.Song] = []
+        for song in edits[index].songs {
+            let later = song.fields.intersection(changedAgain[song.id] ?? [])
+            let open = song.fields.subtracting(later)
+            if !later.isEmpty { waiting.append(song.only(later)) }
+            if !open.isEmpty { now.append(later.isEmpty ? song : song.only(open)) }
+        }
+        return (now, waiting)
+    }
+
+    func finish(_ edit: MobileTagEditRecord, waiting: [MobileTagEditRecord.Song]) {
+        guard let index = edits.firstIndex(where: { $0.id == edit.id }) else { return }
+        if waiting.isEmpty {
+            edits.remove(at: index)
+        } else {
+            edits[index] = MobileTagEditRecord(edits[index], waiting: waiting)
+        }
     }
 
     /// False when this edit was undone already or another undo is still running.
