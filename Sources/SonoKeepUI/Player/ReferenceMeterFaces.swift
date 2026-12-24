@@ -90,7 +90,8 @@ struct ReferenceMeterFaces: View {
                 HStack(spacing: 12) {
                     ForEach(channels, id: \.label) { channel in
                         VStack(spacing: 6) {
-                            VUDial(face: face, level: channel.vu, channel: channel.label)
+                            VUDial(face: face, channel: channel.label).equatable()
+                                .overlay { VUNeedle(face: face, level: channel.vu) }
                                 .aspectRatio(240.0 / 156, contentMode: .fit)
                                 .frame(maxWidth: 240)
                                 .accessibilityHidden(true)
@@ -138,7 +139,7 @@ struct ReferenceMeterFaces: View {
                         ? String(localized: "\(channel.label) sample peak \(shownNumber("%.1f", channel.peak)) dBFS, held \(shownNumber("%.1f", channel.held)) dBFS, overload")
                         : String(localized: "\(channel.label) sample peak \(shownNumber("%.1f", channel.peak)) dBFS, held \(shownNumber("%.1f", channel.held)) dBFS")))
                 }
-                peakScale.padding(.leading, 13).padding(.trailing, 58)
+                PeakScale(ink: faceInk).equatable().padding(.leading, 13).padding(.trailing, 58)
             }
         }
         .padding(faceEnclosure == nil ? 0 : (compact ? 8 : 14))
@@ -177,19 +178,6 @@ struct ReferenceMeterFaces: View {
             .accessibilityLabel(Text(verbatim: String(localized: "\(channel.label) \(shownNumber("%.1f", channel.vu)) VU, RMS \(shownNumber("%.1f", channel.rms)) dBFS, sample peak \(shownNumber("%.1f", channel.peak)) dBFS")))
     }
 
-    private var peakScale: some View {
-        Canvas { context, size in
-            let marks = size.width >= 350 ? [-60, -48, -36, -24, -18, -12, -6, -3, 0] : [-60, -36, -18, -6, 0]
-            for mark in marks {
-                let x = size.width * CGFloat(mark + 60) / 60
-                let label = Text(verbatim: String(mark)).font(.system(size: 10).monospacedDigit())
-                    .foregroundColor(faceInk)
-                context.draw(label, at: CGPoint(x: x, y: 7),
-                             anchor: mark == -60 ? .leading : (mark == 0 ? .trailing : .center))
-            }
-        }.frame(height: 14).accessibilityHidden(true)
-    }
-
     private func segments(_ channel: Channel) -> some View {
         Canvas { context, size in
             let pitch = (size.width + 1) / 48
@@ -211,11 +199,52 @@ struct ReferenceMeterFaces: View {
     }
 }
 
-private struct VUDial: View {
+/// What the dial and its needle share.
+private struct VUDialInk {
+    let face: StudioMeterFace
+
+    var ink: Color {
+        switch face {
+        case .blackLaboratory: Color(white: 0.96)
+        case .sapphireGlass: Color(red: 0.87, green: 0.96, blue: 1.0)
+        case .phosphorScope: Color(red: 0.36, green: 0.90, blue: 0.63)
+        case .nagraSilver: Color(red: 0.071, green: 0.078, blue: 0.090)
+        case .precisionIvory, .anodizedSilver, .standard: Color(white: 0.09)
+        }
+    }
+
+    var red: Color {
+        switch face {
+        case .blackLaboratory: Color(red: 1, green: 0.58, blue: 0.46)
+        case .sapphireGlass: Color(red: 1.0, green: 0.42, blue: 0.30)
+        case .phosphorScope: Color(red: 1.0, green: 0.73, blue: 0.26)
+        case .nagraSilver: Color(red: 0.780, green: 0.220, blue: 0.157)
+        case .precisionIvory, .anodizedSilver, .standard: Color(red: 0.51, green: 0.10, blue: 0.04)
+        }
+    }
+
+    let pivot = CGPoint(x: 120, y: 135)
+
+    func point(_ value: Float, radius: Double) -> CGPoint {
+        let radians = AudioTelemetryFrame.vuDeflectionAngle(vu: value) * .pi / 180
+        return CGPoint(x: pivot.x + sin(radians) * radius, y: pivot.y - cos(radians) * radius)
+    }
+
+    func tick(_ value: Float, from start: Double, to end: Double) -> Path {
+        var path = Path()
+        path.move(to: point(value, radius: start))
+        path.addLine(to: point(value, radius: end))
+        return path
+    }
+}
+
+/// The printed dial: drawn once. Only the needle over it moves with the music.
+private struct VUDial: View, Equatable {
     @Environment(\.displayScale) private var displayScale
     let face: StudioMeterFace
-    let level: Float
     let channel: String
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.face == rhs.face && lhs.channel == rhs.channel }
 
     private var paper: Color {
         switch face {
@@ -229,63 +258,18 @@ private struct VUDial: View {
         }
     }
 
-    private var ink: Color {
-        switch face {
-        case .blackLaboratory: Color(white: 0.96)
-        case .sapphireGlass: Color(red: 0.87, green: 0.96, blue: 1.0)
-        case .phosphorScope: Color(red: 0.36, green: 0.90, blue: 0.63)
-        case .nagraSilver: Color(red: 0.071, green: 0.078, blue: 0.090)
-        case .precisionIvory, .anodizedSilver, .standard: Color(white: 0.09)
-        }
-    }
-
     private var numeralInk: Color {
         switch face {
         case .sapphireGlass: Color(red: 0.34, green: 0.93, blue: 0.62)
         case .phosphorScope: Color(red: 0.46, green: 0.95, blue: 0.70)
         case .nagraSilver: Color(red: 0.078, green: 0.086, blue: 0.094)
-        default: ink
+        default: VUDialInk(face: face).ink
         }
-    }
-
-    private var red: Color {
-        switch face {
-        case .blackLaboratory: Color(red: 1, green: 0.58, blue: 0.46)
-        case .sapphireGlass: Color(red: 1.0, green: 0.42, blue: 0.30)
-        case .phosphorScope: Color(red: 1.0, green: 0.73, blue: 0.26)
-        case .nagraSilver: Color(red: 0.780, green: 0.220, blue: 0.157)
-        case .precisionIvory, .anodizedSilver, .standard: Color(red: 0.51, green: 0.10, blue: 0.04)
-        }
-    }
-
-    private var needleColor: Color {
-        switch face {
-        case .sapphireGlass:
-            level >= 0 ? Color(red: 1.0, green: 0.46, blue: 0.30) : Color(red: 0.95, green: 0.99, blue: 1.0)
-        case .phosphorScope:
-            level >= 0 ? Color(red: 1.0, green: 0.74, blue: 0.28) : Color(red: 0.42, green: 0.95, blue: 0.68)
-        case .nagraSilver:
-            Color(red: 0.078, green: 0.086, blue: 0.094)
-        default:
-            ink
-        }
-    }
-
-    private let pivot = CGPoint(x: 120, y: 135)
-
-    private func point(_ value: Float, radius: Double) -> CGPoint {
-        let radians = AudioTelemetryFrame.vuDeflectionAngle(vu: value) * .pi / 180
-        return CGPoint(x: pivot.x + sin(radians) * radius, y: pivot.y - cos(radians) * radius)
-    }
-
-    private func tick(_ value: Float, from start: Double, to end: Double) -> Path {
-        var path = Path()
-        path.move(to: point(value, radius: start))
-        path.addLine(to: point(value, radius: end))
-        return path
     }
 
     var body: some View {
+        let shared = VUDialInk(face: face)
+        let ink = shared.ink, red = shared.red, pivot = shared.pivot
         Canvas { context, size in
             let scale = max(0.01, size.width / 240)
             let pixel = 1 / (scale * displayScale)
@@ -393,29 +377,57 @@ private struct VUDial: View {
                 guard isMajor || value >= -10 || value.isMultiple(of: 2) else { continue }
                 let tickColor = value >= 0 ? red : ink
                 let textColor = value >= 0 ? red : numeralInk
-                context.stroke(tick(Float(value), from: 104, to: isMajor ? 96 : 100),
+                context.stroke(shared.tick(Float(value), from: 104, to: isMajor ? 96 : 100),
                                with: .color(tickColor), lineWidth: isMajor ? 1.25 : pixel)
                 if isMajor {
                     let label = Text(verbatim: value > 0 ? "+\(value)" : "\(value)")
                         .font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(textColor)
-                    context.draw(label, at: point(Float(value), radius: 116))
+                    context.draw(label, at: shared.point(Float(value), radius: 116))
                 }
             }
             let caption = Text(verbatim: "\(channel)   VU").font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .foregroundColor(face == .sapphireGlass ? numeralInk : ink)
             context.draw(caption, at: CGPoint(x: 120, y: 86))
+        }
+    }
+}
 
+private struct VUNeedle: View {
+    @Environment(\.displayScale) private var displayScale
+    let face: StudioMeterFace
+    let level: Float
+
+    private var needleColor: Color {
+        switch face {
+        case .sapphireGlass:
+            level >= 0 ? Color(red: 1.0, green: 0.46, blue: 0.30) : Color(red: 0.95, green: 0.99, blue: 1.0)
+        case .phosphorScope:
+            level >= 0 ? Color(red: 1.0, green: 0.74, blue: 0.28) : Color(red: 0.42, green: 0.95, blue: 0.68)
+        case .nagraSilver:
+            Color(red: 0.078, green: 0.086, blue: 0.094)
+        default:
+            VUDialInk(face: face).ink
+        }
+    }
+
+    var body: some View {
+        let shared = VUDialInk(face: face)
+        let ink = shared.ink, red = shared.red
+        Canvas { context, size in
+            let scale = max(0.01, size.width / 240)
+            let pixel = 1 / (scale * displayScale)
+            context.scaleBy(x: scale, y: scale)
             if face == .phosphorScope || face == .sapphireGlass {
-                context.stroke(tick(level, from: 0, to: 106), with: .color(needleColor.opacity(0.24)), lineWidth: 3.2)
+                context.stroke(shared.tick(level, from: 0, to: 106), with: .color(needleColor.opacity(0.24)), lineWidth: 3.2)
             }
             if face == .nagraSilver {
                 // Swiss knife-edge needle with vermilion overload tip (#C73828)
-                context.stroke(tick(level, from: 0, to: 82), with: .color(needleColor), lineWidth: 1.35)
-                context.stroke(tick(level, from: 80, to: 107), with: .color(red), lineWidth: 1.45)
-                context.stroke(tick(level, from: -14, to: 0), with: .color(needleColor), lineWidth: 2.8)
+                context.stroke(shared.tick(level, from: 0, to: 82), with: .color(needleColor), lineWidth: 1.35)
+                context.stroke(shared.tick(level, from: 80, to: 107), with: .color(red), lineWidth: 1.45)
+                context.stroke(shared.tick(level, from: -14, to: 0), with: .color(needleColor), lineWidth: 2.8)
             } else {
-                context.stroke(tick(level, from: 0, to: 106), with: .color(needleColor), lineWidth: 1.35)
-                context.stroke(tick(level, from: -14, to: 0), with: .color(needleColor), lineWidth: 3)
+                context.stroke(shared.tick(level, from: 0, to: 106), with: .color(needleColor), lineWidth: 1.35)
+                context.stroke(shared.tick(level, from: -14, to: 0), with: .color(needleColor), lineWidth: 3)
             }
 
             let pivotOuter = Path(ellipseIn: CGRect(x: 115, y: 130, width: 10, height: 10))
@@ -435,5 +447,21 @@ private struct VUDial: View {
                 context.fill(pivotOuter, with: .color(ink))
             }
         }
+    }
+}
+
+private struct PeakScale: View, Equatable {
+    let ink: Color
+    var body: some View {
+        Canvas { context, size in
+            let marks = size.width >= 350 ? [-60, -48, -36, -24, -18, -12, -6, -3, 0] : [-60, -36, -18, -6, 0]
+            for mark in marks {
+                let x = size.width * CGFloat(mark + 60) / 60
+                let label = Text(verbatim: String(mark)).font(.system(size: 10).monospacedDigit())
+                    .foregroundColor(ink)
+                context.draw(label, at: CGPoint(x: x, y: 7),
+                             anchor: mark == -60 ? .leading : (mark == 0 ? .trailing : .center))
+            }
+        }.frame(height: 14).accessibilityHidden(true)
     }
 }

@@ -33,6 +33,33 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
     private var varispeedFilter: VarispeedFilter?
     private var isVarispeedPrimed = false
 
+    /// Tape-style speed never jumps: it moves to the new speed in 20 ms, and the filter fades over with it.
+    private struct Glide {
+        let from: Double
+        let to: Double
+        let length: Int
+        /// Tiny extra speed, so that a glide back to normal speed ends exactly on a sample.
+        let correction: Double
+        let oldFilter: VarispeedFilter
+        var position = 0
+
+        /// Share of the new speed, a rounded step from 0 to 1.
+        var share: Double { 0.5 - 0.5 * cos(Double.pi * (Double(position) + 0.5) / Double(length)) }
+        var rate: Double {
+            from + (to - from) * share + correction * (1 - cos(2 * Double.pi * (Double(position) + 0.5) / Double(length)))
+        }
+    }
+
+    private var glide: Glide?
+    /// Tape-style audio is still being played, although normal speed or kept pitch has been asked for.
+    private var isLeavingTape = false
+    /// The last frames that were played at normal speed. Starting tape-style speed from silence instead is a click.
+    private var recentLeft: [Float] = []
+    private var recentRight: [Float] = []
+    private static let glideSeconds = 0.02
+    /// As many frames as the widest filter reaches back.
+    private static let historyFrames = 64
+
     public init(sampleRate: Double = 44_100.0) {
         self.sampleRate = max(8_000.0, sampleRate)
         rebuildWindowGeometry()
@@ -41,7 +68,8 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
     public var currentRate: Double { rate }
     public var isPitchPreserved: Bool { preservePitch }
     private var precise = false
-    public var isIdentity: Bool { precise ? rate == 1 : abs(rate - 1.0) < 0.001 }
+    public var isIdentity: Bool { isNormalSpeed && !isLeavingTape }
+    private var isNormalSpeed: Bool { precise ? rate == 1 : abs(rate - 1.0) < 0.001 }
 
     /// Practice has validated independent pitch and tempo. A one-cent change
     /// must survive even when it is inside the legacy speed control's detent.
@@ -61,13 +89,65 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         return max(0, inLeft.count - cursor)
     }
 
+    /// Changes the speed of music that is playing, without a click and without losing a frame.
+    ///
+    /// Frames that must be played at normal speed before the next `process` result are put into `outLeft` and
+    /// `outRight`; their number is returned. `offset` is how many frames further in the song the player then is than
+    /// counting frames times speed says: the join picks the best matching place, and a glide passes other speeds.
+    public func change(
+        rate newRate: Double,
+        preservePitch newPreservePitch: Bool,
+        outLeft: inout [Float],
+        outRight: inout [Float]
+    ) -> (drained: Int, offset: Double) {
+        outLeft.removeAll(keepingCapacity: true)
+        outRight.removeAll(keepingCapacity: true)
+        let target = max(0.5, min(2.0, newRate))
+        let wasTape = isLeavingTape || (!preservePitch && !isNormalSpeed)
+        var drained = 0, offset = 0.0
+        if !wasTape {
+            if bufferedInputFrameCount > 0 {
+                let waiting = Double(inLeft.count) - readCursor
+                drained = flush(outLeft: &outLeft, outRight: &outRight)
+                offset = waiting - Double(drained)
+                remember(outLeft, outRight, frames: drained)
+            } else {
+                reset(keepingRecent: true)
+            }
+        }
+        precise = false
+        let playing = !wasTape || isLeavingTape ? 1 : rate
+        rate = target
+        preservePitch = newPreservePitch
+        let isTape = !newPreservePitch && !isNormalSpeed
+        isLeavingTape = wasTape && !isTape
+        guard wasTape || isTape else { return (drained, offset) }
+        if !wasTape { primeVarispeed() }
+        let next = isTape ? target : 1
+        return (drained, offset + Double(glideFrames) * (playing - next) / 2)
+    }
+
+    /// Keeps the end of music that is played at normal speed without passing through `process`.
+    public func remember(_ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, frames: Int) {
+        let count = min(frames, Self.historyFrames)
+        guard count > 0 else { return }
+        recentLeft.append(contentsOf: UnsafeBufferPointer(start: left + frames - count, count: count))
+        recentRight.append(contentsOf: UnsafeBufferPointer(start: right + frames - count, count: count))
+        let surplus = recentLeft.count - Self.historyFrames
+        if surplus > 0 {
+            recentLeft.removeFirst(surplus)
+            recentRight.removeFirst(surplus)
+        }
+    }
+
+    /// Sets the speed for music that starts afresh. While music plays, use `change`.
     public func configure(rate: Double, preservePitch: Bool, sampleRate: Double) {
         let clampedRate = max(0.5, min(2.0, rate))
         let clampedSR = max(8_000.0, sampleRate)
         let srChanged = abs(clampedSR - self.sampleRate) >= 1.0
         let modeChanged = (preservePitch != self.preservePitch)
         let nextIsIdentity = abs(clampedRate - 1.0) < 0.001
-        let identityChanged = (nextIsIdentity != self.isIdentity)
+        let identityChanged = isLeavingTape || (nextIsIdentity != self.isIdentity)
         precise = false
         self.rate = clampedRate
         self.preservePitch = preservePitch
@@ -83,6 +163,16 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
     }
 
     public func reset() {
+        reset(keepingRecent: false)
+    }
+
+    private func reset(keepingRecent: Bool) {
+        if !keepingRecent {
+            recentLeft.removeAll(keepingCapacity: true)
+            recentRight.removeAll(keepingCapacity: true)
+        }
+        glide = nil
+        isLeavingTape = false
         inLeft.removeAll(keepingCapacity: true)
         inRight.removeAll(keepingCapacity: true)
         readCursor = 0.0
@@ -120,7 +210,7 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         inLeft.append(contentsOf: UnsafeBufferPointer(start: inputLeft, count: inputFrames))
         inRight.append(contentsOf: UnsafeBufferPointer(start: inputRight, count: inputFrames))
 
-        if preservePitch {
+        if preservePitch, !isLeavingTape {
             return processWSOLA(outLeft: &outLeft, outRight: &outRight)
         } else {
             return processVarispeed(outLeft: &outLeft, outRight: &outRight)
@@ -136,13 +226,17 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
             reset()
             return 0
         }
+        if isVarispeedPrimed {
+            return finishVarispeed(outLeft: &outLeft, outRight: &outRight)
+        }
         var start = min(inLeft.count, max(0, Int(readCursor.rounded(.down))))
         let hop = synthesisHop
-        if preservePitch, hasPreviousFrame, inLeft.count - start >= hop {
-            // The last frame is still fading out. Join it to the rest instead of cutting it off with a click.
+        if preservePitch, hasPreviousFrame, inLeft.count >= hop {
+            // The last frame is still fading out. Join it to the rest instead of cutting it off with a click. Above
+            // 1.5x less than a frame may be left ahead; then the join reaches back into what is kept for the search.
             let latest = inLeft.count - hop
             start = bestCorrelationOffset(
-                minStart: max(0, start - searchTolerance),
+                minStart: max(0, min(latest, start - searchTolerance)),
                 maxStart: min(latest, start + searchTolerance)
             )
             crossfadeTail(into: start, outLeft: &outLeft, outRight: &outRight)
@@ -204,66 +298,181 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
             }
             self.taps = taps
         }
+
+        /// The sound at a position between two samples, or nil when the filter needs samples that are not there yet.
+        @inline(__always)
+        func frame(
+            at cursor: Double,
+            left: UnsafeBufferPointer<Float>,
+            right: UnsafeBufferPointer<Float>,
+            taps: UnsafePointer<Float>
+        ) -> (left: Float, right: Float)? {
+            let index = Int(cursor)
+            guard index + halfWidth < left.count else { return nil }
+            let first = index - halfWidth + 1
+            guard first >= 0 else { return (left[index], right[index]) }
+            let width = 2 * halfWidth
+            let position = (cursor - Double(index)) * Double(Self.phaseCount)
+            let phase = min(Self.phaseCount - 1, Int(position))
+            let blend = Float(position - Double(phase))
+            let row = taps + phase * width
+            let length = vDSP_Length(width)
+            var l0: Float = 0, l1: Float = 0, r0: Float = 0, r1: Float = 0
+            vDSP_dotpr(left.baseAddress! + first, 1, row, 1, &l0, length)
+            vDSP_dotpr(left.baseAddress! + first, 1, row + width, 1, &l1, length)
+            vDSP_dotpr(right.baseAddress! + first, 1, row, 1, &r0, length)
+            vDSP_dotpr(right.baseAddress! + first, 1, row + width, 1, &r1, length)
+            return (l0 + (l1 - l0) * blend, r0 + (r1 - r0) * blend)
+        }
     }
 
-    private func processVarispeed(outLeft: inout [Float], outRight: inout [Float]) -> Int {
-        if varispeedFilter?.rate != rate {
-            varispeedFilter = VarispeedFilter(rate: rate)
-        }
-        guard let filter = varispeedFilter else { return 0 }
-        let half = filter.halfWidth
-        let width = 2 * half
-        if !isVarispeedPrimed {
-            // Silence before the first sample, so the output starts exactly with it.
-            inLeft.insert(contentsOf: repeatElement(0, count: half), at: 0)
-            inRight.insert(contentsOf: repeatElement(0, count: half), at: 0)
-            readCursor += Double(half)
-            isVarispeedPrimed = true
-        }
+    private var glideFrames: Int { max(1, Int(sampleRate * Self.glideSeconds)) }
 
+    /// Puts the frames played last in front of the input; at the start of the music that is silence.
+    private func primeVarispeed() {
+        let missing = Self.historyFrames - recentLeft.count
+        inLeft.insert(contentsOf: recentLeft, at: 0)
+        inRight.insert(contentsOf: recentRight, at: 0)
+        inLeft.insert(contentsOf: repeatElement(0, count: missing), at: 0)
+        inRight.insert(contentsOf: repeatElement(0, count: missing), at: 0)
+        readCursor += Double(Self.historyFrames)
+        isVarispeedPrimed = true
+        varispeedFilter = nil
+        glide = nil
+    }
+
+    /// The speed tape-style audio is heading for.
+    private var varispeedTarget: Double { isLeavingTape ? 1 : rate }
+
+    private func processVarispeed(outLeft: inout [Float], outRight: inout [Float]) -> Int {
+        let isFresh = !isVarispeedPrimed
+        if isFresh { primeVarispeed() }
         let n = inLeft.count
-        let estimate = Int(Double(n) / max(0.5, rate)) + 4
+        let estimate = Int(Double(n) / 0.5) + 4
         outLeft.reserveCapacity(estimate)
         outRight.reserveCapacity(estimate)
-        let length = vDSP_Length(width)
-        inLeft.withUnsafeBufferPointer { left in
-            inRight.withUnsafeBufferPointer { right in
-                filter.taps.withUnsafeBufferPointer { taps in
-                    while true {
-                        let index = Int(readCursor)
-                        // A higher speed set while playing needs more samples on both sides than the last one kept.
-                        guard index + half < n else { break }
-                        let first = index - half + 1
-                        let position = (readCursor - Double(index)) * Double(VarispeedFilter.phaseCount)
-                        let phase = min(VarispeedFilter.phaseCount - 1, Int(position))
-                        let blend = Float(position - Double(phase))
-                        if first >= 0 {
-                            let row = taps.baseAddress! + phase * width
-                            var l0: Float = 0, l1: Float = 0, r0: Float = 0, r1: Float = 0
-                            vDSP_dotpr(left.baseAddress! + first, 1, row, 1, &l0, length)
-                            vDSP_dotpr(left.baseAddress! + first, 1, row + width, 1, &l1, length)
-                            vDSP_dotpr(right.baseAddress! + first, 1, row, 1, &r0, length)
-                            vDSP_dotpr(right.baseAddress! + first, 1, row + width, 1, &r1, length)
-                            outLeft.append(l0 + (l1 - l0) * blend)
-                            outRight.append(r0 + (r1 - r0) * blend)
-                        } else {
-                            outLeft.append(left[index])
-                            outRight.append(right[index])
-                        }
-                        readCursor += rate
+
+        while true {
+            if glide == nil, varispeedFilter?.rate != varispeedTarget {
+                let target = varispeedTarget
+                if isFresh {
+                    varispeedFilter = VarispeedFilter(rate: target)
+                } else {
+                    // Music is playing: glide. A change during a glide waits for its end, at most 20 ms.
+                    let old = varispeedFilter ?? VarispeedFilter(rate: 1)
+                    let length = glideFrames
+                    var correction = 0.0
+                    if isLeavingTape {
+                        let end = readCursor + Double(length) * (old.rate + target) / 2
+                        correction = (end.rounded(.up) - end) / Double(length)
                     }
+                    glide = Glide(from: old.rate, to: target, length: length, correction: correction, oldFilter: old)
+                    varispeedFilter = VarispeedFilter(rate: target)
                 }
             }
+            guard let filter = varispeedFilter else { return 0 }
+            guard let current = glide else {
+                if isLeavingTape {
+                    finishLeavingTape(outLeft: &outLeft, outRight: &outRight)
+                    return outLeft.count
+                }
+                renderVarispeed(filter, outLeft: &outLeft, outRight: &outRight)
+                break
+            }
+            guard renderGlide(current, into: filter, outLeft: &outLeft, outRight: &outRight) else { break }
+            glide = nil
+            if isLeavingTape { readCursor = readCursor.rounded() }
         }
 
         // Keep enough history for the widest filter, so a speed change while playing stays seamless.
-        let consume = min(inLeft.count, max(0, Int(readCursor) - 65))
+        let consume = min(inLeft.count, max(0, Int(readCursor) - Self.historyFrames - 1))
         if consume > 0 {
             inLeft.removeFirst(consume)
             inRight.removeFirst(consume)
             readCursor -= Double(consume)
         }
         return outLeft.count
+    }
+
+    /// The song's end: the last frames are played at the speed of the ones before.
+    private func finishVarispeed(outLeft: inout [Float], outRight: inout [Float]) -> Int {
+        let end = Double(inLeft.count)
+        inLeft.append(contentsOf: repeatElement(0, count: Self.historyFrames))
+        inRight.append(contentsOf: repeatElement(0, count: Self.historyFrames))
+        let start = readCursor
+        let speed = varispeedTarget
+        _ = processVarispeed(outLeft: &outLeft, outRight: &outRight)
+        let count = min(outLeft.count, max(0, Int(((end - start) / speed).rounded(.up))))
+        outLeft.removeLast(outLeft.count - count)
+        outRight.removeLast(outRight.count - count)
+        reset()
+        return count
+    }
+
+    /// The glide has reached normal speed exactly on a sample: from here on the input is played as it is, or goes to
+    /// the stage that keeps the pitch, whose first frame is untouched too.
+    private func finishLeavingTape(outLeft: inout [Float], outRight: inout [Float]) {
+        let start = Int(readCursor)
+        let restLeft = Array(inLeft[start...]), restRight = Array(inRight[start...])
+        let first = max(0, start - Self.historyFrames)
+        let pastLeft = Array(inLeft[first..<start]), pastRight = Array(inRight[first..<start])
+        reset()
+        remember(pastLeft, pastRight, frames: pastLeft.count)
+        if isIdentity {
+            remember(restLeft, restRight, frames: restLeft.count)
+            outLeft.append(contentsOf: restLeft)
+            outRight.append(contentsOf: restRight)
+        } else {
+            inLeft = restLeft
+            inRight = restRight
+            _ = processWSOLA(outLeft: &outLeft, outRight: &outRight)
+        }
+    }
+
+    /// Plays on at a steady speed as far as the input reaches.
+    private func renderVarispeed(_ filter: VarispeedFilter, outLeft: inout [Float], outRight: inout [Float]) {
+        inLeft.withUnsafeBufferPointer { left in
+            inRight.withUnsafeBufferPointer { right in
+                filter.taps.withUnsafeBufferPointer { taps in
+                    while let frame = filter.frame(at: readCursor, left: left, right: right, taps: taps.baseAddress!) {
+                        outLeft.append(frame.left)
+                        outRight.append(frame.right)
+                        readCursor += filter.rate
+                    }
+                }
+            }
+        }
+    }
+
+    /// Plays on while the speed moves. Returns false when the input ends before the glide does.
+    private func renderGlide(
+        _ start: Glide,
+        into filter: VarispeedFilter,
+        outLeft: inout [Float],
+        outRight: inout [Float]
+    ) -> Bool {
+        var current = start
+        inLeft.withUnsafeBufferPointer { left in
+            inRight.withUnsafeBufferPointer { right in
+                filter.taps.withUnsafeBufferPointer { newTaps in
+                    current.oldFilter.taps.withUnsafeBufferPointer { oldTaps in
+                        while current.position < current.length,
+                              let new = filter.frame(at: readCursor, left: left, right: right, taps: newTaps.baseAddress!),
+                              let old = current.oldFilter.frame(
+                                  at: readCursor, left: left, right: right, taps: oldTaps.baseAddress!
+                              ) {
+                            let share = Float(current.share)
+                            outLeft.append(old.left + (new.left - old.left) * share)
+                            outRight.append(old.right + (new.right - old.right) * share)
+                            readCursor += current.rate
+                            current.position += 1
+                        }
+                    }
+                }
+            }
+        }
+        glide = current
+        return current.position == current.length
     }
 
     // MARK: - Stereo Phase-Coherent WSOLA Time-Scaler (preservePitch == true)

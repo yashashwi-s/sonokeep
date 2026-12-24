@@ -27,6 +27,15 @@ public struct EQResponseSnapshot: Sendable, Equatable {
         self.revision = revision
     }
 
+    /// The curve at the measured point nearest to `hz`. The points end below 20 kHz when the sample rate is low, so a
+    /// place on the 20 Hz to 20 kHz axis is not an index.
+    public func magnitudeDb(nearestToFrequencyHz hz: Double) -> Double? {
+        let above = frequenciesHz.firstIndex { $0 >= hz } ?? frequenciesHz.count
+        let nearest = [above - 1, above].filter(frequenciesHz.indices.contains)
+            .min { abs(frequenciesHz[$0] - hz) < abs(frequenciesHz[$1] - hz) }
+        return nearest.flatMap { magnitudeDb.indices.contains($0) ? magnitudeDb[$0] : nil }
+    }
+
     public static func flat(sampleRate: Double = 48_000.0, sampleCount: Int = 256, revision: UInt64 = 0) -> EQResponseSnapshot {
         let freqs = EQPlotGeometry.logarithmicFrequencies(count: sampleCount, sampleRate: sampleRate)
         return EQResponseSnapshot(
