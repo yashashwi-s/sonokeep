@@ -582,6 +582,7 @@ extension AppState {
                     edited.insert(TrackMetadataField.artwork.rawValue)
                 }
                 track.userEditedFields = edited
+                track.tagsUpdatedAt = SyncMergeEngine.tagEditTime(track.tagsUpdatedAt, previous: prev?.tagsUpdatedAt)
             }
             if let prev, let now = rowsNowByID[track.id] { track.keepWhatHappenedMeanwhile(since: prev, now: now) }
             return track

@@ -55,9 +55,11 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         var byHand = try XCTUnwrap(fetchedEdited)
         byHand.title = "Typed by hand"
         byHand.userEditedFields = ["title"]
-        byHand.tagsUpdatedAt = Date()
         try await db.upsertTracks([byHand])
-        try await db.upsertScannedTracks([scanned, scannedEdited])
+        let saved = try await db.upsertScannedTracks([scanned, scannedEdited])
+        XCTAssertEqual(saved.map(\.title), ["New title from the file", "Typed by hand"], "the lists on screen show what is stored")
+        XCTAssertEqual(saved.map(\.rating), [80, 0])
+        XCTAssertEqual(saved.map(\.isLoved), [true, false])
 
         let after = try await db.fetchTrack(id: song.id)
         XCTAssertEqual(after?.title, "New title from the file")
@@ -69,6 +71,78 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         let afterEdit = try await db.fetchTrack(id: edited.id)
         XCTAssertEqual(afterEdit?.title, "Typed by hand")
         XCTAssertEqual(afterEdit?.userEditedFields, ["title"])
+    }
+
+    /// The phone only asks for what the change log names.
+    func testThePhoneHearsOfADriveThatComesBackAndOfARemovedFolder() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let drive = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive"), other = LibrarySource(name: "Other", rootPath: "/music")
+        try await db.upsertSource(drive)
+        try await db.upsertSource(other)
+        let songs = (1...3).map { Track(sourceID: drive.id, filePath: "/Volumes/Drive/\($0).flac", title: "Song \($0)") }
+        let stays = Track(sourceID: other.id, filePath: "/music/1.flac", title: "Stays")
+        try await db.upsertTracks(songs + [stays])
+        let mixed = ManualPlaylist(name: "Mix", trackIDs: [songs[0].id, stays.id]), untouched = ManualPlaylist(name: "Other", trackIDs: [stays.id])
+        try await db.upsertManualPlaylist(mixed)
+        try await db.upsertManualPlaylist(untouched)
+
+        try await db.markSourceOffline(sourceID: drive.id, isOffline: true)
+        var known = try await db.latestChangeLogSeq()
+        for _ in 0..<3 { // Plugged in three times.
+            try await db.markSourceOffline(sourceID: drive.id, isOffline: false)
+            try await db.markSourceOffline(sourceID: drive.id, isOffline: false)
+            let news = try await db.fetchChangeLog(afterSeq: known)
+            XCTAssertEqual(news.map(\.entityID).sorted(), songs.map(\.id.uuidString).sorted())
+            XCTAssertEqual(Set(news.map(\.op)), [.upsert])
+            known = try await db.latestChangeLogSeq()
+            try await db.markSourceOffline(sourceID: drive.id, isOffline: true)
+        }
+        let all = try await db.fetchChangeLog(afterSeq: 0)
+        XCTAssertEqual(all.filter { $0.entityType == .track }.count, 4, "one entry for each song, however often the drive comes and goes")
+
+        try await db.deleteSource(id: drive.id, deleteTracks: true)
+        let news = try await db.fetchChangeLog(afterSeq: known)
+        XCTAssertEqual(news.filter { $0.entityType == .track && $0.op == .delete }.map(\.entityID).sorted(), songs.map(\.id.uuidString).sorted())
+        XCTAssertEqual(news.filter { $0.entityType == .manualPlaylist }.map(\.entityID), [mixed.id.uuidString])
+        let left = try await db.fetchManualPlaylist(id: mixed.id)
+        XCTAssertEqual(left?.trackIDs, [stays.id])
+    }
+
+    /// The user takes an edit back, or writes tags into the file, after the scan has read it.
+    func testAScanKeepsAnUndoneEditAndTagsWrittenAfterReading() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeep-\(UUID().uuidString).flac")
+        try Data("new content".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let stamp = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: url.path)
+
+        var undone = Track(filePath: "/music/undone.flac", title: "Typed by hand", artists: ["Typed too"])
+        undone.userEditedFields = ["title", "artist", "artists"]
+        var written = Track(filePath: url.path, title: "Old title")
+        written.dateModified = stamp.addingTimeInterval(-500)
+        try await db.upsertTracks([undone, written])
+        let scannedUndone = try await db.fetchTrack(id: undone.id), scannedWritten = try await db.fetchTrack(id: written.id)
+
+        undone.title = "From the file"
+        undone.userEditedFields = ["artist", "artists"]
+        written.title = "Written into the file"
+        written.fileSize = 11
+        written.dateModified = stamp
+        try await db.upsertTracks([undone, written])
+        var saved = try await db.upsertScannedTracks([XCTUnwrap(scannedUndone), XCTUnwrap(scannedWritten)])
+        XCTAssertEqual(saved.map(\.title), ["From the file", "Written into the file"])
+        XCTAssertEqual(saved[0].artists, ["Typed too"])
+        XCTAssertEqual(saved[0].userEditedFields, ["artist", "artists"])
+        XCTAssertEqual(saved[1].dateModified, stamp)
+
+        // An older copy of the file replaces it: the scan is right.
+        try FileManager.default.setAttributes([.modificationDate: stamp.addingTimeInterval(-900)], ofItemAtPath: url.path)
+        var older = saved[1]
+        older.title = "In the older copy"
+        older.dateModified = stamp.addingTimeInterval(-900)
+        saved = try await db.upsertScannedTracks([older])
+        XCTAssertEqual(saved[0].title, "In the older copy")
     }
 
     func testReplacingARowKeepsItsPlaylistPlaceAndHistory() async throws {

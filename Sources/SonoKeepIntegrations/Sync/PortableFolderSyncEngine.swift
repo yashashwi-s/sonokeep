@@ -1450,8 +1450,12 @@ public final class PortableFolderSyncEngine: Sendable {
                 var newlyWrittenPlaylists: [String] = []
                 var failedPlaylistLowerPaths = Set<String>()
 
+                var stoppedEarly = false
                 for pl in plan.playlists {
-                    if Task.isCancelled { break }
+                    if Task.isCancelled {
+                        stoppedEarly = true
+                        break
+                    }
                     currentStep += 1
                     let safeName = Self.sanitizePathComponent(pl.name, fat32Safe: profile.fat32SafeFilenames, maxLength: 80)
                     let baseFilename = "\(safeName).m3u8"
@@ -1525,7 +1529,8 @@ public final class PortableFolderSyncEngine: Sendable {
                     if newPlaylistLowerSet.contains(staleLower) {
                         continue
                     }
-                    if failedPlaylistLowerPaths.contains(staleLower) {
+                    // Playlists that were not reached any more are not stale.
+                    if stoppedEarly || failedPlaylistLowerPaths.contains(staleLower) {
                         keptPlaylists.append(stalePL)
                         continue
                     }

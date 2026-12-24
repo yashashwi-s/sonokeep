@@ -2711,8 +2711,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
 
             if let local = localTracksByID[remoteTrack.id] {
-                let merged = mergeRemoteTrackIntoLocal(
-                    local: local, remote: remoteTrack, remoteOrigin: remoteOrigin, localPeerID: localPeerID
+                let merged = SyncMergeEngine.mergePulledTrack(
+                    local: local, localPeerID: localPeerID, remote: remoteTrack, remoteOrigin: remoteOrigin
                 )
                 let remoteSHA = (remoteTrack.contentSHA256?.isEmpty == false ? remoteTrack.contentSHA256 : remoteTrack.fileHash)
                 let localSHA = (local.contentSHA256?.isEmpty == false ? local.contentSHA256 : local.fileHash)
@@ -2752,97 +2752,6 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return (metadataOnly, needingTransfer)
     }
 
-    nonisolated private static func mergeRemoteTrackIntoLocal(
-        local: Track, remote: Track, remoteOrigin: String, localPeerID: String
-    ) -> Track {
-        var merged = local
-
-        // Rating LWW
-        if let remoteRatingAt = remote.ratingUpdatedAt {
-            let ratingMerge = SyncMergeEngine.mergeRating(
-                localRating: local.rating,
-                localUpdatedAt: local.ratingUpdatedAt,
-                localOriginDeviceID: localPeerID,
-                incoming: SyncRatingUpdate(
-                    trackID: remote.id,
-                    rating: remote.rating,
-                    updatedAt: remoteRatingAt,
-                    originDeviceID: remoteOrigin
-                )
-            )
-            merged.rating = ratingMerge.rating
-            merged.ratingUpdatedAt = ratingMerge.updatedAt
-        } else if local.ratingUpdatedAt == nil {
-            merged.rating = remote.rating
-        }
-
-        // Loved LWW
-        if let remoteLovedAt = remote.lovedUpdatedAt {
-            let lovedMerge = SyncMergeEngine.mergeLoved(
-                localIsLoved: local.isLoved,
-                localUpdatedAt: local.lovedUpdatedAt,
-                localOriginDeviceID: localPeerID,
-                incoming: SyncLovedUpdate(
-                    trackID: remote.id,
-                    isLoved: remote.isLoved,
-                    updatedAt: remoteLovedAt,
-                    originDeviceID: remoteOrigin
-                )
-            )
-            merged.isLoved = lovedMerge.isLoved
-            merged.lovedUpdatedAt = lovedMerge.updatedAt
-        } else if local.lovedUpdatedAt == nil {
-            merged.isLoved = remote.isLoved
-        }
-
-        // Play count delta reconciliation (preserve any un-pushed local plays)
-        let pendingLocalPlays = SyncMergeEngine.pendingPlayCountDelta(for: local)
-        let remoteIncrease = max(0, remote.playCount - local.playCountSyncedBaseline)
-        if remoteIncrease > 0 {
-            merged.playCount = max(remote.playCount, local.playCountSyncedBaseline + remoteIncrease) + pendingLocalPlays
-            merged.playCountSyncedBaseline = local.playCountSyncedBaseline + remoteIncrease
-        }
-        if let remoteLast = remote.lastPlayed {
-            if let localLast = local.lastPlayed {
-                merged.lastPlayed = max(localLast, remoteLast)
-            } else {
-                merged.lastPlayed = remoteLast
-            }
-        }
-
-        // Tag metadata LWW (keeping local filePath & mobile audio copy properties intact).
-        // When local pending edits exist (`!userEditedFields.isEmpty`), compare explicit `tagsUpdatedAt` ONLY —
-        // never let a Mac file-rescan `dateModified` bump overwrite unsynced phone tag edits (M6).
-        let localTagTime = local.tagsUpdatedAt
-        let shouldTakeRemoteTags: Bool
-        if local.userEditedFields.isEmpty {
-            shouldTakeRemoteTags = true
-        } else if let remoteTagTime = remote.tagsUpdatedAt {
-            shouldTakeRemoteTags = (localTagTime == nil)
-                || remoteTagTime > (localTagTime ?? .distantPast)
-                || (remoteTagTime == localTagTime && remoteOrigin > localPeerID)
-        } else {
-            shouldTakeRemoteTags = false
-        }
-
-        if shouldTakeRemoteTags {
-            merged.copyDescriptiveTags(from: remote)
-            merged.replayGainTrackDb = remote.replayGainTrackDb ?? local.replayGainTrackDb
-            merged.replayGainTrackPeak = remote.replayGainTrackPeak ?? local.replayGainTrackPeak
-            merged.replayGainAlbumDb = remote.replayGainAlbumDb ?? local.replayGainAlbumDb
-            merged.replayGainAlbumPeak = remote.replayGainAlbumPeak ?? local.replayGainAlbumPeak
-            merged.tagsUpdatedAt = remote.tagsUpdatedAt ?? local.tagsUpdatedAt
-            merged.dateModified = max(local.dateModified, remote.dateModified)
-            merged.userEditedFields = []
-        }
-
-        if let remoteSHA = remote.contentSHA256, !remoteSHA.isEmpty {
-            merged.contentSHA256 = remoteSHA
-        }
-
-        return merged
-    }
-
     private func buildUpdatedPlaylistSnapshot(for playlist: ManualPlaylist) async throws -> SyncPlaylistSnapshot {
         let previous = persistedState.playlistSnapshots[playlist.id] ?? SyncPlaylistSnapshot(
             playlistID: playlist.id,
@@ -2851,32 +2760,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             originDeviceID: localPeerID,
             entries: []
         )
-        // Deleting a song from this device also takes it out of the playlists here. The user did not take it out of
-        // the playlist itself, so the playlist on the Mac must keep it.
-        var current = playlist
-        let known = previous.liveTrackIDs
-        let missing = Set(known).subtracting(playlist.trackIDs)
-        if !missing.isEmpty {
-            let onDevice = Set(try await database.fetchTracks(ids: Array(missing)).map(\.id))
-            current.trackIDs = Self.puttingBack(missing.subtracting(onDevice), of: known, into: playlist.trackIDs)
+        // Songs deleted from this device are gone from its playlists too. They must stay in the playlist on the Mac.
+        let gone = Set(previous.liveTrackIDs).subtracting(playlist.trackIDs)
+        var absent = gone
+        if !gone.isEmpty {
+            let present = try await database.fetchTracks(ids: Array(gone))
+            absent.subtract(present.map(\.id))
         }
-        return previous.reconciled(with: current, originDeviceID: localPeerID)
-    }
-
-    /// Puts songs of an older song list back behind the song they followed there.
-    nonisolated static func puttingBack(_ songs: Set<UUID>, of known: [UUID], into trackIDs: [UUID]) -> [UUID] {
-        guard !songs.isEmpty else { return trackIDs }
-        var result = trackIDs
-        var place = 0
-        for id in known {
-            if songs.contains(id) {
-                result.insert(id, at: place)
-                place += 1
-            } else if let found = result[place...].firstIndex(of: id) {
-                place = found + 1
-            }
-        }
-        return result
+        return previous.reconciled(with: playlist, originDeviceID: localPeerID, absentTrackIDs: absent)
     }
 
     private func makeSnapshot(from playlist: ManualPlaylist, originDeviceID: String) -> SyncPlaylistSnapshot {

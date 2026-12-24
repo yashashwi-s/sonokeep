@@ -992,13 +992,23 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertEqual(pushed?.liveTrackIDs, [ids[0], ids[1]])
     }
 
-    func testSongsArePutBackAtTheirOldPlace() {
+    func testSongsNotOnThePhoneKeepTheirPlace() {
         let ids = (0..<5).map { _ in UUID() }
-        let put = MobileSyncManager.puttingBack
-        XCTAssertEqual(put([ids[0], ids[3]], ids, [ids[1], ids[2], ids[4]]), ids)
-        XCTAssertEqual(put([ids[2]], ids, []), [ids[2]])
-        XCTAssertEqual(put([], ids, [ids[4]]), [ids[4]])
-        XCTAssertEqual(put([ids[4]], ids, [ids[3], ids[0]]), [ids[3], ids[0], ids[4]])
+        let start = Date(timeIntervalSince1970: 1_000)
+        let known = SyncPlaylistSnapshot(
+            playlistID: UUID(), name: "Evening", metadataUpdatedAt: start, originDeviceID: "mac",
+            entries: ids.enumerated().map { index, id in
+                SyncPlaylistEntry(trackID: id, orderKey: Double(index + 1) * 1000, addedAt: start, originDeviceID: "mac")
+            }
+        )
+        func live(_ onPhone: [UUID], without absent: Set<UUID>) -> [UUID] {
+            var edit = ManualPlaylist(id: known.playlistID, name: "Late Evening", trackIDs: onPhone)
+            edit.dateModified = start.addingTimeInterval(10)
+            return known.reconciled(with: edit, originDeviceID: "phone", absentTrackIDs: absent).liveTrackIDs
+        }
+        XCTAssertEqual(live([ids[1], ids[2], ids[4]], without: [ids[0], ids[3]]), ids)
+        XCTAssertEqual(live([], without: [ids[2]]), [ids[2]])
+        XCTAssertEqual(live([ids[4]], without: []), [ids[4]])
     }
 
     // MARK: - 5. Disk-Full Clean Stop With Exact Shortfall Bytes & Mac Notification

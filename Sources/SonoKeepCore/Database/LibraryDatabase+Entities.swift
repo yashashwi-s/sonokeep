@@ -72,45 +72,26 @@ extension LibraryDatabase {
         let handle = try requireHandle()
         try withTransaction {
             if deleteTracks {
-                let findStmt = try prepare("""
-                SELECT rowid, duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
-                       is_hires, is_lossless, format, sample_rate, bit_depth, is_offline, is_corrupt,
-                       album, is_compilation, album_artist_display, artists_json, genres_json
-                FROM tracks WHERE source_id = ?;
+                // The same way as single songs, so that the phone hears of it.
+                let songs = try prepare("SELECT id FROM tracks WHERE source_id = ?;")
+                defer { sqlite3_finalize(songs) }
+                Self.bindText(songs, 1, id.uuidString)
+                var trackIDs: [UUID] = []
+                while sqlite3_step(songs) == SQLITE_ROW {
+                    if let trackID = UUID(uuidString: Self.columnString(songs, 0)) { trackIDs.append(trackID) }
+                }
+                let playlists = try prepare("""
+                SELECT DISTINCT playlist_id FROM manual_playlist_tracks
+                WHERE track_id IN (SELECT id FROM tracks WHERE source_id = ?);
                 """)
-                defer { sqlite3_finalize(findStmt) }
-                Self.bindText(findStmt, 1, id.uuidString)
-                var rowIDs: [Int64] = []
-                var statsDelta = LibraryStatsDelta()
-                while sqlite3_step(findStmt) == SQLITE_ROW {
-                    rowIDs.append(sqlite3_column_int64(findStmt, 0))
-                    statsDelta.recordSQLRow(findStmt, startCol: 1, sign: -1)
+                defer { sqlite3_finalize(playlists) }
+                Self.bindText(playlists, 1, id.uuidString)
+                var playlistIDs: [String] = []
+                while sqlite3_step(playlists) == SQLITE_ROW { playlistIDs.append(Self.columnString(playlists, 0)) }
+                try self.deleteTracks(ids: trackIDs)
+                for playlistID in playlistIDs {
+                    try Self.insertChangeLogRow(handle: handle, entityType: .manualPlaylist, entityID: playlistID, op: .upsert)
                 }
-                // Both indexes: row numbers are used again, so a leftover would find another song by these words.
-                for index in ["tracks_fts", "tracks_lyrics_fts"] {
-                    let delFts = try prepare("DELETE FROM \(index) WHERE rowid = ?;")
-                    defer { sqlite3_finalize(delFts) }
-                    for r in rowIDs {
-                        sqlite3_reset(delFts)
-                        sqlite3_bind_int64(delFts, 1, r)
-                        guard sqlite3_step(delFts) == SQLITE_DONE else {
-                            throw SonoKeepError.databaseError(Self.errorMessage(handle))
-                        }
-                    }
-                }
-                let delPlaylistTracks = try prepare("DELETE FROM manual_playlist_tracks WHERE track_id IN (SELECT id FROM tracks WHERE source_id = ?);")
-                defer { sqlite3_finalize(delPlaylistTracks) }
-                Self.bindText(delPlaylistTracks, 1, id.uuidString)
-                guard sqlite3_step(delPlaylistTracks) == SQLITE_DONE else {
-                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
-                }
-                let delTracks = try prepare("DELETE FROM tracks WHERE source_id = ?;")
-                defer { sqlite3_finalize(delTracks) }
-                Self.bindText(delTracks, 1, id.uuidString)
-                guard sqlite3_step(delTracks) == SQLITE_DONE else {
-                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
-                }
-                try Self.applyLibraryStatsDelta(statsDelta, handle: handle)
             }
             let stmt = try prepare("DELETE FROM sources WHERE id = ?;")
             defer { sqlite3_finalize(stmt) }
@@ -166,6 +147,26 @@ extension LibraryDatabase {
             Self.bindText(countStmt, 1, sourceID.uuidString)
             sqlite3_bind_int(countStmt, 2, isOffline ? 0 : 1)
             let changingCount = (sqlite3_step(countStmt) == SQLITE_ROW) ? Self.columnInt(countStmt, 0) : 0
+
+            if !isOffline, changingCount > 0 {
+                // Songs that are away are left out of a sync, so the phone has to hear that they are back. An older entry
+                // of the same song says no more than the new one; without it the log does not grow with every visit of a drive.
+                let back = "SELECT id FROM tracks WHERE source_id = ? AND is_offline = 1"
+                for sql in [
+                    "DELETE FROM change_log WHERE entity_type = 'track' AND op = 'upsert' AND entity_id IN (\(back));",
+                    """
+                    INSERT INTO change_log (entity_type, entity_id, op, payload_json, origin_device_id, updated_at)
+                    SELECT 'track', id, 'upsert', '{}', 'local', \(Date().timeIntervalSince1970) FROM tracks WHERE id IN (\(back));
+                    """,
+                ] {
+                    let log = try prepare(sql)
+                    defer { sqlite3_finalize(log) }
+                    Self.bindText(log, 1, sourceID.uuidString)
+                    guard sqlite3_step(log) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                }
+            }
 
             let trkStmt = try prepare("UPDATE tracks SET is_offline = ? WHERE source_id = ?;")
             defer { sqlite3_finalize(trkStmt) }
@@ -467,6 +468,13 @@ extension LibraryDatabase {
 
     public func upsertSmartPlaylist(_ playlist: SmartPlaylist, originDeviceID: String = "local") throws {
         let handle = try requireHandle()
+        var playlist = playlist
+        // An edit to a playlist from a device whose clock runs ahead still has to count as the later one.
+        if let stored = try fetchSmartPlaylist(id: playlist.id), playlist.dateModified < stored.dateModified {
+            playlist.dateModified = SyncMergeEngine.nextMonotonicTimestamp(
+                after: stored.dateModified, now: playlist.dateModified
+            )
+        }
         let jsonData = try JSONEncoder().encode(playlist)
         let json = String(data: jsonData, encoding: .utf8) ?? "{}"
 
@@ -1718,14 +1726,9 @@ extension LibraryDatabase {
         }
     }
 
-    public func deleteBookmark(id: UUID) throws {
-        let handle = try requireHandle()
-        let stmt = try prepare("DELETE FROM track_bookmarks WHERE id = ?;")
-        defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, id.uuidString)
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
-        }
+    public func deleteBookmark(id: UUID, now: Date = Date()) throws {
+        try deleteForSync(from: "track_bookmarks", id: id.uuidString, kind: SidecarMergeEngine.EntityKind.bookmark,
+                          columns: "created_at, track_id, NULL", now: now)
     }
 
     public func fetchBookmarks(
@@ -1817,7 +1820,7 @@ extension LibraryDatabase {
             name = excluded.name,
             start_seconds = excluded.start_seconds,
             end_seconds = excluded.end_seconds,
-            updated_at = excluded.updated_at;
+            updated_at = \(Self.laterEditTimeSQL("track_practice_loops.updated_at", "excluded.updated_at"));
         """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, loop.id.uuidString)
@@ -1835,14 +1838,9 @@ extension LibraryDatabase {
         }
     }
 
-    public func deletePracticeLoop(id: UUID) throws {
-        let handle = try requireHandle()
-        let stmt = try prepare("DELETE FROM track_practice_loops WHERE id = ?;")
-        defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, id.uuidString)
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
-        }
+    public func deletePracticeLoop(id: UUID, now: Date = Date()) throws {
+        try deleteForSync(from: "track_practice_loops", id: id.uuidString, kind: SidecarMergeEngine.EntityKind.practiceLoop,
+                          columns: "updated_at, track_id, NULL", now: now)
     }
 
     public func fetchPracticeLoops(

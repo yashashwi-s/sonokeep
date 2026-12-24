@@ -100,6 +100,40 @@ final class PlayWhileScanningAndStartingViewPickerTests: XCTestCase {
         XCTAssertTrue(state.preferences.hasCompletedOnboarding)
     }
 
+    /// The scan saves songs that it read before they were rated. The list on screen has to show the rating all the same.
+    func testRatingsGivenDuringAScanStayOnScreen() async throws {
+        let musicDir = tempDir.appendingPathComponent("RatedMusic", isDirectory: true)
+        try populateMusicFolder(at: musicDir, trackCount: 60)
+        let state = AppState(appDataDirectory: tempDir.appendingPathComponent("DataRated"), inMemory: true)
+        await state.bootstrap()
+        let source = LibrarySource(name: "RatedMusic", rootPath: musicDir.path, isOnline: true)
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        let config = ScanStreamingConfiguration(firstBatchSize: 20, subsequentBatchSize: 20, uiRefreshThrottleSeconds: 0.05)
+        await state.scanSource(source, isMacAppStore: false, streamingConfig: config)
+        let songs = state.allTracks.map(\.id)
+        XCTAssertEqual(songs.count, 60)
+
+        for number in 1...60 {
+            let url = musicDir.appendingPathComponent(String(format: "%03d Track.wav", number))
+            try writeMinimalWAV(to: url, title: "New Title \(number)", artist: "Artist", album: "Album")
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: url.path)
+        }
+        let scan = Task { await state.scanSource(source, isMacAppStore: false, streamingConfig: config) }
+        for (index, id) in songs.enumerated() {
+            await state.setTracksRating(trackIDs: [id], rating: 20 + index % 5 * 20)
+        }
+        await scan.value
+
+        let stored = Dictionary(uniqueKeysWithValues: try await state.database.fetchTracks(ids: songs).map { ($0.id, $0) })
+        for (index, id) in songs.enumerated() {
+            let shown = state.allTracks.first { $0.id == id }
+            XCTAssertEqual(stored[id]?.rating, 20 + index % 5 * 20)
+            XCTAssertEqual(shown?.rating, 20 + index % 5 * 20)
+            XCTAssertEqual(shown?.title.hasPrefix("New Title"), true)
+        }
+    }
+
     func testIncrementalScanBatchRefreshesPreserveSelectionPlaybackAndQueue() async throws {
         let musicDir = tempDir.appendingPathComponent("SteadyMusic", isDirectory: true)
         try populateMusicFolder(at: musicDir, trackCount: 50)

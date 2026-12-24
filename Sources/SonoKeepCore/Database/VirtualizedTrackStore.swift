@@ -308,10 +308,13 @@ extension LibraryDatabase {
                 Self.bindText(stmt, 1, sourceID.uuidString)
             }
             var map: [String: (hash: String?, path: String?)] = [:]
+            // Only the first song of a value counts, so the many songs with the same text need no second look.
+            var seen = Set<String>()
             while true {
                 let rc = sqlite3_step(stmt)
                 if rc == SQLITE_ROW {
                     let rawVal = Self.columnString(stmt, 0)
+                    guard seen.insert(rawVal).inserted else { continue }
                     let hash = Self.columnOptionalString(stmt, 1).flatMap { $0.isEmpty ? nil : $0 }
                     let path = Self.columnOptionalString(stmt, 2)
                     switch mode {
