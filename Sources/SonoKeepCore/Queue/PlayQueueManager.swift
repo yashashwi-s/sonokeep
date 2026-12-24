@@ -42,8 +42,8 @@ public final class PlayQueueManager: @unchecked Sendable {
     private var _queue: [UUID]
     private var _originalOrder: [UUID]
     private var _currentIndex: Int? { didSet { _currentLeftQueue = false } }
-    /// The playing song was taken out of the queue. `_currentIndex` then stands on the song before it, so that the queue
-    /// goes on with the song that followed.
+    /// The playing song was taken out of the queue. `_currentIndex` then stands on the song before it, or is nil when there
+    /// was none, so that the queue goes on with the song that followed.
     private var _currentLeftQueue = false
     private var _repeatMode: RepeatMode
     private var _shuffleMode: ShuffleMode
@@ -275,11 +275,7 @@ public final class PlayQueueManager: @unchecked Sendable {
         if let idx = _currentIndex, idx >= 0 && idx < _queue.count {
             let insertPos = idx + 1
             _queue.insert(trackID, at: insertPos)
-            if let origIdx = _originalOrder.firstIndex(of: _queue[idx]) {
-                _originalOrder.insert(trackID, at: origIdx + 1)
-            } else {
-                _originalOrder.append(trackID)
-            }
+            insertInOriginalOrderLocked([trackID], afterSongAt: idx)
             _currentIndex = insertPos
         } else if _queue.isEmpty {
             _queue = [trackID]
@@ -301,14 +297,22 @@ public final class PlayQueueManager: @unchecked Sendable {
         if let idx = _currentIndex, idx >= 0 && idx < _queue.count {
             let insertPos = idx + 1
             _queue.insert(contentsOf: trackIDs, at: insertPos)
-            if let origIdx = _originalOrder.firstIndex(of: _queue[idx]) {
-                _originalOrder.insert(contentsOf: trackIDs, at: origIdx + 1)
-            } else {
-                _originalOrder.append(contentsOf: trackIDs)
-            }
+            insertInOriginalOrderLocked(trackIDs, afterSongAt: idx)
         } else {
             _queue.insert(contentsOf: trackIDs, at: 0)
             _originalOrder.insert(contentsOf: trackIDs, at: 0)
+        }
+    }
+
+    /// After songs were put into the queue behind the one at `index`.
+    private func insertInOriginalOrderLocked(_ trackIDs: [UUID], afterSongAt index: Int) {
+        if _shuffleMode == .off {
+            // The same song can be in the queue twice, so its first place is not always the right one.
+            _originalOrder = _queue
+        } else if let place = originalIndexLocked(of: _queue[index]) {
+            _originalOrder.insert(contentsOf: trackIDs, at: place + 1)
+        } else {
+            _originalOrder.append(contentsOf: trackIDs)
         }
     }
 
@@ -389,7 +393,7 @@ public final class PlayQueueManager: @unchecked Sendable {
                 }
             }
         }
-        _currentLeftQueue = currentLeaves && _currentIndex != nil
+        _currentLeftQueue = currentLeaves
 
         if _shuffleMode == .off {
             _originalOrder = _queue
@@ -514,6 +518,9 @@ public final class PlayQueueManager: @unchecked Sendable {
         _shuffleMode = mode
 
         guard !_queue.isEmpty else { return }
+        // Moving the songs does not bring the playing one back into the queue.
+        let currentLeftQueue = _currentLeftQueue
+        defer { _currentLeftQueue = currentLeftQueue }
 
         if mode == .off {
             _queue = _originalOrder
@@ -559,7 +566,8 @@ public final class PlayQueueManager: @unchecked Sendable {
             }
             result.append(contentsOf: remaining)
             _queue = result
-            _currentIndex = anchorTrackID != nil ? 0 : (result.isEmpty ? nil : 0)
+            // Nil keeps the first song next: it is not the playing one, which was taken out of the queue.
+            _currentIndex = result.isEmpty || (anchorTrackID == nil && _currentLeftQueue) ? nil : 0
 
         case .albums:
             // Group original order into contiguous album groups, keeping each album's tracks sorted together.

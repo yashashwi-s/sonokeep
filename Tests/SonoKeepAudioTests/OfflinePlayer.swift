@@ -98,6 +98,7 @@ final class OfflinePlayer {
         for song in songs { songsByID[song.track.id] = song }
         engine.offlineOutputRateForTesting = outputRate
         engine.volume = 1
+        engine.replayGainSettings.mode = .off // It would lower songs without loudness tags.
         engine.onTrackFinished = { [weak self] track in
             guard let self, let song = self.songsByID[track.id] else { return }
             self.finished.append((song.number, self.left.count))

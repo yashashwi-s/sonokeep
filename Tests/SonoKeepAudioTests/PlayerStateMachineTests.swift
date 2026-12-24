@@ -50,7 +50,7 @@ final class PlayerStateMachineTests: XCTestCase {
         // The first song fades in, the others follow without a gap.
         XCTAssertEqual(runs.dropFirst().map(\.frame), [0, 0, 0, 0])
         XCTAssertEqual(runs.dropFirst().map(\.count), [44_100, 100_001, 30_011, 70_000])
-        XCTAssertTrue(player.left[runs.last!.end...].allSatisfy { $0 == 0 })
+        XCTAssertTrue(player.left[(runs.last?.end ?? 0)...].allSatisfy { $0 == 0 })
         player.checkEverySample()
         report(player, "album")
     }
@@ -156,6 +156,7 @@ final class PlayerStateMachineTests: XCTestCase {
             player.queue.repeatMode = .all
             engine.crossfadeSeconds = random.pick([0, 0.3, 0.8])
             engine.skipCrossfadeOnConsecutiveAlbumTracks = false
+            engine.replayGainSettings.mode = random.pick([.off, .auto])
             player.command("play")
             await player.play(songs)
             for _ in 0..<25 {
