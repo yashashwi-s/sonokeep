@@ -1,6 +1,6 @@
 {
  "area": "mac",
- "updated": "2026-12-24T19:19:00Z",
+ "updated": "2026-12-24T19:21:00Z",
  "now": "Repairing the last three red tests; two helpers work on dragging and menus, and on speed with 50,000 songs.",
  "limits": {
   "at": "2026-12-24T19:18:48Z",
@@ -443,6 +443,19 @@
    "media": [],
    "comments": [],
    "updated": "2026-12-24T19:19:00Z"
+  },
+  {
+   "id": "MAC-33",
+   "title": "Album notes disappeared when the album was renamed",
+   "type": "bug",
+   "status": "testing",
+   "note": "Notes are kept under artist and album name. After correcting a typing mistake in the name, the note was no longer shown. Now it goes along, and Undo takes it back. Three tests, the check is still to come.",
+   "commits": [
+    "005d1d7"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T19:21:00Z"
   }
  ],
  "replies": []
