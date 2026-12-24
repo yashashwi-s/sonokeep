@@ -97,17 +97,18 @@ final class AASongListPictureTests: XCTestCase {
         try await state.database.upsertTracks(MacRobot.songs(60))
         await state.reloadTracksFromDatabase()
         state.currentTrack = state.allTracks.first
-        for kind in 0...3 {
-            for (scale, page) in [(1, SidebarDestination.allTracks)] {
+        for kind in [1, 4, 5, 6] {
+            for (scale, dark) in [(1, false), (1, true)] {
                 SongTableHeaderLook.kindForSearch = kind
                 ShotWindow.scale = CGFloat(scale)
-                state.destination = page
+                state.destination = .allTracks
+                state.editDetails { $0.patch.appearance = StudioAppearancePreferences(skin: dark ? .graphite : .paper, scheme: dark ? .dark : .light) }
                 let size = NSSize(width: 1_240, height: 800)
-                let palette = SKTokens.palette(appearance: state.studioAppearance, dark: false, seed: nil, increaseContrast: false)
+                let palette = SKTokens.palette(appearance: state.studioAppearance, dark: dark, seed: nil, increaseContrast: false)
                 let host = NSHostingView(rootView: AnyView(MainWindowView()
                     .environmentObject(state)
                     .environment(\.skPalette, palette)
-                    .environment(\.colorScheme, .light)
+                    .environment(\.colorScheme, dark ? .dark : .light)
                     .environment(\.controlActiveState, .key)
                     .tint(palette.accentText)
                     .frame(width: size.width, height: size.height)))
@@ -118,7 +119,7 @@ final class AASongListPictureTests: XCTestCase {
                 window.isReleasedWhenClosed = false
                 window.titlebarAppearsTransparent = true
                 window.titleVisibility = .hidden
-                window.appearance = NSAppearance(named: .aqua)
+                window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
                 window.contentView = host
                 window.layoutIfNeeded()
                 window.setContentSize(size)
@@ -132,7 +133,7 @@ final class AASongListPictureTests: XCTestCase {
                                                             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
                 bitmap.size = host.bounds.size
                 host.cacheDisplay(in: host.bounds, to: bitmap)
-                let name = "store kind\(kind)"
+                let name = "store kind\(kind)\(dark ? "dark" : "")"
                 say("\(name): \(grid(bitmap))")
                 // Smaller, on red where the picture is see-through.
                 let small = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 930, pixelsHigh: 600, bitsPerSample: 8, samplesPerPixel: 4,
@@ -144,7 +145,7 @@ final class AASongListPictureTests: XCTestCase {
                 bitmap.draw(in: NSRect(x: 0, y: 0, width: 930, height: 600), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
                 NSGraphicsContext.restoreGraphicsState()
                 if let scroll = songList(in: host) { say("\(name) pocket: \(scroll.subviews.map { outline($0, 1) }.filter { $0.hasPrefix("NSScrollPocket") }.joined())") }
-                if kind < 2 { send(small, name.replacingOccurrences(of: " ", with: "-"), quality: 0.3) }
+                if kind == 4 || kind == 6 { send(small, name.replacingOccurrences(of: " ", with: "-"), quality: 0.3) }
                 window.contentView = nil
                 window.close()
             }

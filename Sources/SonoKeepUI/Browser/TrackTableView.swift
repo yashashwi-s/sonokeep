@@ -891,6 +891,10 @@ internal struct SongTableHeaderLook {
     nonisolated(unsafe) static var kindForSearch = 0
 }
 private final class OwnHeaderForSearch: NSTableHeaderView {}
+private final class PlainCellForSearch: NSTableHeaderCell {}
+private final class InteriorCellForSearch: NSTableHeaderCell {
+    override func drawInterior(withFrame frame: NSRect, in view: NSView) { super.drawInterior(withFrame: frame, in: view) }
+}
 
 /// Draws a column title in the look of its table. The header view stays the system's own: with a view of our own, macOS 26
 /// lays its soft scroll edge over the first row, and pictures of the window lose that row.
@@ -3428,7 +3432,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 var existingSet = Set(tableView.tableColumns.map(\.identifier.rawValue))
                 for cfg in visibleConfigs where !existingSet.contains(cfg.id) {
                     let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(cfg.id))
-                    if SongTableHeaderLook.kindForSearch != 1 { col.headerCell = SongTableHeaderCell(textCell: cfg.displayTitle) }
+                    switch SongTableHeaderLook.kindForSearch {
+                    case 1, 4: break
+                    case 5: col.headerCell = PlainCellForSearch(textCell: cfg.displayTitle)
+                    case 6: col.headerCell = InteriorCellForSearch(textCell: cfg.displayTitle)
+                    default: col.headerCell = SongTableHeaderCell(textCell: cfg.displayTitle)
+                    }
                     col.title = cfg.displayTitle
                     col.width = CGFloat(max(34.0, min(650.0, cfg.width)))
                     col.minWidth = 34
@@ -3460,6 +3469,14 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let clampedWidth = max(34.0, min(650.0, cfg.width))
                 if abs(Double(col.width) - clampedWidth) > 1.5 {
                     col.width = CGFloat(clampedWidth)
+                }
+            }
+            if SongTableHeaderLook.kindForSearch >= 4, let look = (tableView as? SonoKeepNSTableView)?.headerLook {
+                for col in tableView.tableColumns {
+                    let style = NSMutableParagraphStyle()
+                    style.alignment = col.headerCell.alignment
+                    style.lineBreakMode = .byTruncatingTail
+                    col.headerCell.attributedStringValue = NSAttributedString(string: col.title, attributes: [.font: look.lettering, .foregroundColor: look.ink, .paragraphStyle: style])
                 }
             }
             applySortIndicator(lastSortSpec, on: tableView)
