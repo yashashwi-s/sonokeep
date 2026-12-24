@@ -391,7 +391,7 @@ public struct ImportHubView: View {
                 }
             }
         } message: {
-            Text("Original audio files inside this folder remain untouched on disk.")
+            Text("Its songs leave your library and your playlists, with their hearts, ratings and plays. The files stay in the folder. If the folder only has another place now, choose it again with “Link a Folder in Place” instead: then everything is kept.")
         }
     }
 
