@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T19:25:29Z",
- "now": "A reviewer's first day is played through: twelve faults found and repaired. Widgets, iPad pages and touch are being read. A check of the first repairs is running.",
+ "updated": "2026-12-24T19:29:31Z",
+ "now": "The first repairs of this round are built, the Mac tests pass, the iPhone tests are running. After that everything else of the night is checked together.",
  "limits": {
-  "at": "2026-12-24T19:24:11Z",
-  "window": 26,
+  "at": "2026-12-24T19:28:37Z",
+  "window": 40,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 30
+  "week": 32
  },
  "cards": [
   {
@@ -664,12 +664,19 @@
   },
   {
    "id": "IOS-39",
-   "title": "Widgets, iPad pages and touch, read once more",
-   "type": "test",
-   "status": "doing",
-   "note": "Looking for buttons that do nothing, gestures that disturb each other and things that go stale.",
-   "updated": "2026-12-24T19:22:25Z",
-   "commits": [],
+   "title": "Lock Screen card, widgets and two iPad windows",
+   "type": "bug",
+   "status": "testing",
+   "note": "When iOS had ended the app, the card on the Lock Screen still said that music plays. A widget had a button that did nothing before the first song. A command in one iPad window moved the page in the other. Lyrics scrolled with a trackpad jumped back. The check is to come; the Lock Screen and the trackpad need real devices.",
+   "updated": "2026-12-24T19:29:31Z",
+   "commits": [
+    "a18f1d7",
+    "1465628",
+    "90b5192",
+    "8427def",
+    "0810d6d",
+    "6f39234"
+   ],
    "media": [],
    "comments": []
   },
@@ -739,6 +746,17 @@
    "commits": [
     "eff9804"
    ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-45",
+   "title": "A day without network, and Siri once more",
+   "type": "test",
+   "status": "doing",
+   "note": "Every page that could need the internet is played through without it: nothing may hang, and the words must say what is wrong.",
+   "updated": "2026-12-24T19:29:31Z",
+   "commits": [],
    "media": [],
    "comments": []
   }
