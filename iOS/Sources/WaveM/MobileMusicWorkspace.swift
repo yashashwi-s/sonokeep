@@ -266,7 +266,7 @@ struct MusicNavigation: View {
         let ink = theme.instrument
         return VStack(alignment: .leading, spacing: 8) {
             if let selection = workspace.selection, let track = workspace.store.track(by: selection.trackID) {
-                Text(track.title).font(.headline)
+                Text(track.displayTitle).font(.headline)
                 if let range = selection.mediaRange {
                     Text(shownNumber("%.3f – %.3f s", range.lowerBound, range.upperBound))
                         .font(.callout.monospacedDigit())

@@ -137,7 +137,7 @@ struct MobileGatefold: View {
                             Text(row.displayTitle).bold(workspace.selection?.trackID == row.id)
                             Spacer()
                             Text(MobileLibraryFormatting.trackDuration(row.effectiveDurationSeconds)).font(.caption.monospacedDigit())
-                        }.frame(minHeight: 44)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
                     }
                 }
             }.padding(12)

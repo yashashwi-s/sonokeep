@@ -22,6 +22,7 @@ struct MobileSessionLines: View {
     @State private var pickingTarget = false
     @State private var search = ""
     @State private var result: ThreadResult?
+    @State private var tracing = false
     @State private var expanded: Int?
     @State private var proof: Station?
     @State private var budget = ThreadQuery.defaultExpansionBudget
@@ -99,8 +100,13 @@ struct MobileSessionLines: View {
                 }
             }.font(.headline)
             if indexing {
-                ProgressView(wm("lines.partial") + "  \(indexCount) / \(store.tracks.count)")
+                let total = store.tracks.count
+                ProgressView(wm("lines.partial") + "  \(indexCount) / \(total)",
+                             value: Double(min(indexCount, total)), total: Double(max(1, total)))
                 Button(wm("cancel")) { indexingTask?.cancel() }.buttonStyle(MobileTextButtonStyle())
+            } else if store.tracks.isEmpty {
+                ContentUnavailableView("No Songs", systemImage: "music.note",
+                                       description: Text("Songs you sync or import will appear here."))
             } else {
                 GeometryReader { proxy in
                     let wide = proxy.size.width >= 720 && !itinerary && !voiceOver
@@ -116,6 +122,7 @@ struct MobileSessionLines: View {
                                 if indexCount < store.tracks.count {
                                     Button(wm("lines.partial") + "  \(indexCount) / \(store.tracks.count)") { index() }
                                 }
+                                if tracing { MobileLateView { ProgressView() } }
                                 if let result {
                                     if wide { TransitPrint(result: result, ink: ink) }
                                     if result.continuation.isPausedAtBudget {
@@ -162,12 +169,18 @@ struct MobileSessionLines: View {
         .task(id: query) {
             result = nil
             expanded = nil
+            tracing = query != nil
             guard let query else { return }
             do {
                 let answer = try await SessionLineSearch(database: store.database).trace(query)
                 try Task.checkCancellation()
                 result = answer
-            } catch { if !Task.isCancelled { workspace.error = error.plainText } }
+                tracing = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                tracing = false
+                workspace.error = error.plainText
+            }
         }
         .sheet(isPresented: $picking) { picker }
         .sheet(item: $proof) { station in
@@ -207,7 +220,8 @@ struct MobileSessionLines: View {
     private func choose(_ end: Bool) { search = ""; pickingTarget = end; picking = true }
     private var picker: some View {
         NavigationStack {
-            let shown = names.filter { search.isEmpty || $0.displayName.localizedStandardContains(search) }
+            let words = search.trimmingCharacters(in: .whitespacesAndNewlines)
+            let shown = names.filter { words.isEmpty || $0.displayName.localizedStandardContains(words) }
             MobileList {
                 ForEach(shown, id: \.self) { name in
                     Button {
