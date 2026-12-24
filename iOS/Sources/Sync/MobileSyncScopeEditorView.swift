@@ -45,6 +45,8 @@ public struct MobileSyncScopeEditorView: View {
         }
     }
 
+    private var hasChanges: Bool { draftScope != initialLoadedScope }
+
     public var body: some View {
         MobileForm {
             libraryScopeSection
@@ -62,8 +64,11 @@ public struct MobileSyncScopeEditorView: View {
         .navigationTitle("Sync Scope")
         .navigationBarTitleDisplayMode(.inline)
         .iPadNowPlayingToolbarItem()
+        // Going back would throw the choice away without a word. Cancel and Save say what happens.
+        .navigationBarBackButtonHidden(hasChanges && !isPresentedAsSheet)
+        .interactiveDismissDisabled(hasChanges)
         .toolbar {
-            if isPresentedAsSheet {
+            if isPresentedAsSheet || hasChanges {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
                         dismiss()
@@ -344,7 +349,9 @@ private struct ScopeAlbumPickerView: View {
 
     var body: some View {
         MobileList {
-            if filteredAlbums.isEmpty {
+            if filteredAlbums.isEmpty, !albums.isEmpty {
+                ContentUnavailableView.search(text: query)
+            } else if filteredAlbums.isEmpty {
                 ContentUnavailableView(
                     "No Albums Available",
                     systemImage: "square.stack",
@@ -434,7 +441,9 @@ private struct ScopeArtistPickerView: View {
             }
 
             Section("Artists") {
-                if allDisplayArtists.isEmpty {
+                if allDisplayArtists.isEmpty, !query.isEmpty, !artists.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else if allDisplayArtists.isEmpty {
                     Text("No artists loaded yet.")
                         .foregroundStyle(.secondary)
                 } else {
