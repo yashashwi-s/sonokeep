@@ -576,6 +576,8 @@ public final class MobileLibraryStore: ObservableObject {
     private var rebuildArtistsGeneration: UInt64 = 0
     /// Counts changes to songs in memory, so work done from an older copy is noticed.
     private var songChangeCount: UInt64 = 0
+    /// Counts deleted saved queues, so a reload that read them before notices.
+    private var savedQueueDeletions: UInt64 = 0
     private var statsRefreshTask: Task<Void, Never>?
     private var statsRefreshGeneration: UInt64 = 0
     private var backgroundPatchRecomputeTask: Task<Void, Never>?
@@ -751,6 +753,16 @@ public final class MobileLibraryStore: ObservableObject {
                     self?.isPlaybackPlaying = playing
                 }
                 .store(in: &playbackStateCancellables)
+            // A queue can be deleted in the player too. Home must not go on offering it.
+            var knownQueues = Set(concrete.savedQueues.map(\.id))
+            concrete.$savedQueues
+                .sink { [weak self] queues in
+                    let ids = Set(queues.map(\.id))
+                    let gone = knownQueues.subtracting(ids)
+                    knownQueues = ids
+                    if !gone.isEmpty { self?.forgetSavedQueues(gone) }
+                }
+                .store(in: &playbackStateCancellables)
             onTrackUpdated = { [weak concrete] updated in
                 concrete?.syncUpdatedTrack(updated)
             }
@@ -862,6 +874,7 @@ public final class MobileLibraryStore: ObservableObject {
         let splitMultiValue = self.splitMultiValueArtists
         let artistsGeneration = rebuildArtistsGeneration
         let playlistVersion = playlistMutationVersion
+        let queueDeletions = savedQueueDeletions
         self.hasCheckedRelocatedContainerPaths = true
 
         let worker = Task.detached(priority: .userInitiated) { () throws -> ReloadSnapshot in
@@ -1058,12 +1071,18 @@ public final class MobileLibraryStore: ObservableObject {
                     return row.canListenLocally
                 } ?? false
             }.value
-            // A playlist made, changed or deleted while the library was read is not in the snapshot.
+            // A playlist made, changed or deleted while the library was read is not in the snapshot, and a saved queue
+            // deleted meanwhile still is.
             var manualPlaylists = snapshot.manualPlaylists
             var smartPlaylists = snapshot.smartPlaylists
+            var savedQueues = snapshot.savedQueues
             var readVersion = playlistVersion
-            while generation == activeReloadGeneration, readVersion != playlistMutationVersion {
+            var readQueueDeletions = queueDeletions
+            while generation == activeReloadGeneration,
+                  readVersion != playlistMutationVersion || readQueueDeletions != savedQueueDeletions {
                 readVersion = playlistMutationVersion
+                readQueueDeletions = savedQueueDeletions
+                savedQueues = try await db.fetchSavedQueues()
                 manualPlaylists = try await db.fetchManualPlaylists()
                 smartPlaylists = try await db.fetchSmartPlaylists()
             }
@@ -1114,7 +1133,7 @@ public final class MobileLibraryStore: ObservableObject {
             self.manualPlaylists = manualPlaylists
             self.smartPlaylists = smartPlaylists
             self.smartPlaylistTracksByID = snapshot.smartPlaylistTracksByID
-            self.savedQueues = snapshot.savedQueues
+            self.savedQueues = savedQueues
             self.playHistoryStats = snapshot.playHistoryStats
             self.thisTimeLastYearTracks = snapshot.thisTimeLastYearTracks
             self.cachedRecentlyAddedAlbums = snapshot.recentlyAddedAlbums
@@ -2204,9 +2223,7 @@ public final class MobileLibraryStore: ObservableObject {
             } else {
                 try await database.deleteSavedQueue(id: id)
             }
-            savedQueues.removeAll { $0.id == id }
-            homeShelfMutationRevision &+= 1
-            invalidateHomeShelfCache()
+            forgetSavedQueues([id])
         } catch {
             lastErrorMessage = UserFacingErrorFormatter.format(
                 error,
@@ -2214,6 +2231,13 @@ public final class MobileLibraryStore: ObservableObject {
             )
             MobileHaptics.error()
         }
+    }
+
+    private func forgetSavedQueues(_ ids: Set<UUID>) {
+        savedQueueDeletions &+= 1
+        savedQueues.removeAll { ids.contains($0.id) }
+        homeShelfMutationRevision &+= 1
+        invalidateHomeShelfCache()
     }
 
     // MARK: - Track Rating & Loved Mutations (Synced LWW + Change Log)
