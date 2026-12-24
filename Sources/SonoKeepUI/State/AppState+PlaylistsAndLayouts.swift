@@ -134,6 +134,8 @@ extension AppState {
         actionName: String,
         on undoManager: UndoManager
     ) {
+        // Opening another library empties these: a restored copy of a library has playlists with the same ids.
+        trackRegisteredUndoManager(undoManager)
         undoManager.registerUndo(withTarget: self) { target in
             target.registerManualPlaylistUndo(
                 playlistID: playlistID,
@@ -502,6 +504,7 @@ extension AppState {
     }
 
     private func registerFolderUndo(playlistID: UUID, previous: UUID?, next: UUID?, on undoManager: UndoManager) {
+        trackRegisteredUndoManager(undoManager)
         undoManager.registerUndo(withTarget: self) { target in
             target.registerFolderUndo(playlistID: playlistID, previous: next, next: previous, on: undoManager)
             Task { @MainActor in await target.moveManualPlaylist(id: playlistID, toFolder: previous, undoManager: nil) }

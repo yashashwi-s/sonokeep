@@ -79,4 +79,23 @@ final class PlaylistEditTests: XCTestCase {
             XCTAssertTrue(isThere, "queue \(back)")
         }
     }
+
+    func testAnotherLibraryForgetsThePlaylistEditsOfEveryWindow() async throws {
+        let songs = MacRobot.songs(2)
+        let state = try await library(songs)
+        await state.createManualPlaylist(name: "Mix", trackIDs: [songs[0].id])
+        await state.createPlaylistFolder(name: "Evenings")
+        let playlist = try XCTUnwrap(state.manualPlaylists.first?.id), folder = try XCTUnwrap(state.playlistFolders.first?.id)
+        let second = state.makeSecondaryBrowserState()
+        let undo = UndoManager()
+        second.undoManager = undo
+        await second.addTracks([songs[1].id], toManualPlaylist: playlist)
+        XCTAssertTrue(undo.canUndo)
+        state.invalidateAllRegisteredUndoManagers()
+        XCTAssertFalse(undo.canUndo)
+        await second.moveManualPlaylist(id: playlist, toFolder: folder)
+        XCTAssertTrue(undo.canUndo)
+        state.invalidateAllRegisteredUndoManagers()
+        XCTAssertFalse(undo.canUndo)
+    }
 }
