@@ -21592,48 +21592,48 @@
         }
       }
     },
-    "All probe tones are mathematically capped at −24.0 dBFS with 25 ms raised-cosine ramps to protect hearing and drivers.": {
+    "Test tones never go above −24 dBFS and fade in and out within 25 ms. How loud they are at your ear depends on the volume, so start low.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Testtöne sind mathematisch auf −24,0 dBFS mit 25 ms Raised-Cosine-Rampen begrenzt, um Gehör und Treiber zu schützen."
+            "value": "Testtöne liegen nie über −24 dBFS und werden in 25 ms ein- und ausgeblendet. Wie laut sie am Ohr sind, hängt von der Lautstärke ab, also fang leise an."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All probe tones are mathematically capped at −24.0 dBFS with 25 ms raised-cosine ramps to protect hearing and drivers."
+            "value": "Test tones never go above −24 dBFS and fade in and out within 25 ms. How loud they are at your ear depends on the volume, so start low."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todos los tonos de prueba están limitados matemáticamente a −24,0 dBFS con rampas de coseno alzado de 25 ms para proteger tu audición y los transductores."
+            "value": "Los tonos de prueba nunca superan −24 dBFS y entran y salen en 25 ms. Lo fuertes que suenen en tu oído depende del volumen, así que empieza bajo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toutes les tonalités de test sont mathématiquement plafonnées à −24,0 dBFS avec des rampes en cosinus surélevé de 25 ms pour protéger votre audition et vos transducteurs."
+            "value": "Les sons de test ne dépassent jamais −24 dBFS et apparaissent et disparaissent en 25 ms. Leur niveau à l’oreille dépend du volume : commencez bas."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "聴覚とドライバを保護するため、すべてのプローブ音は25 msのレイズドコサインランプ付きで−24.0 dBFS以下に厳密に制限されています。"
+            "value": "テスト音は−24 dBFSを超えず、25ミリ秒でフェードイン・アウトします。耳に届く大きさは音量によって変わるため、小さい音量から始めてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "청력과 드라이버를 보호하기 위해 모든 테스트 톤은 25 ms 레이즈드 코사인 램프와 함께 수학적으로 −24.0 dBFS로 제한됩니다."
+            "value": "테스트 음은 −24 dBFS를 넘지 않으며 25ms 동안 페이드 인·아웃됩니다. 귀에 들리는 크기는 음량에 따라 달라지므로 낮은 음량에서 시작하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有测试音在算法层面均限制于 −24.0 dBFS 以下，并采用 25 ms 升余弦淡入淡出，以保护听力与发声单元。"
+            "value": "测试音不会超过 −24 dBFS，并在 25 毫秒内淡入淡出。到达耳朵的响度取决于音量，请从低音量开始。"
           }
         }
       }
@@ -154410,94 +154410,94 @@
         }
       }
     },
-    "Safe Limit ≤ −24 dBFS": {
+    "Never above −24 dBFS": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sicherheitslimit ≤ −24 dBFS"
+            "value": "Nie über −24 dBFS"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Safe Limit ≤ −24 dBFS"
+            "value": "Never above −24 dBFS"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Límite seguro ≤ −24 dBFS"
+            "value": "Nunca por encima de −24 dBFS"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Limite sûre ≤ −24 dBFS"
+            "value": "Jamais au-dessus de −24 dBFS"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "安全上限 ≤ −24 dBFS"
+            "value": "−24 dBFS以下"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "안전 한계 ≤ −24 dBFS"
+            "value": "−24 dBFS 이하"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "安全上限 ≤ −24 dBFS"
+            "value": "不超过 −24 dBFS"
           }
         }
       }
     },
-    "Safe probe level": {
+    "Test tone level": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sicherer Testton-Pegel"
+            "value": "Pegel der Testtöne"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Safe probe level"
+            "value": "Test tone level"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nivel seguro del tono de prueba"
+            "value": "Nivel del tono de prueba"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niveau de test sécurisé"
+            "value": "Niveau du son de test"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "安全なプローブレベル"
+            "value": "テスト音のレベル"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "안전 테스트 톤 레벨"
+            "value": "테스트 음 레벨"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "安全测试音电平"
+            "value": "测试音电平"
           }
         }
       }
