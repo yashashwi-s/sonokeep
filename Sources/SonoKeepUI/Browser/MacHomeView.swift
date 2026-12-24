@@ -167,42 +167,61 @@ public struct MacHomeView: View {
     // MARK: - Editorial Header
 
     private var headerBanner: some View {
-        HStack(alignment: .bottom, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(timeOfDayGreeting)
-                    .font(palette.headingFont(size: textSize.bodyFontSize + 15))
-                    .foregroundStyle(palette.ink)
-                Text(headerSubtitle)
-                    .font(SKTokens.bodyFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: 14) {
+                headerWords.fixedSize()
+                Spacer(minLength: 0)
+                headerButtons.fixedSize()
             }
+            VStack(alignment: .leading, spacing: 10) {
+                headerWords
+                headerButtons.fixedSize()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 10) {
+                headerWords
+                headerButtons.labelStyle(.iconOnly)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 
-            Spacer()
+    private var headerWords: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(timeOfDayGreeting)
+                .font(palette.headingFont(size: textSize.bodyFontSize + 15))
+                .foregroundStyle(palette.ink)
+            Text(headerSubtitle)
+                .font(SKTokens.bodyFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+        }
+    }
 
-            HStack(spacing: 8) {
-                Button {
-                    appState.toggleWorkspaceComplexityMode()
-                } label: {
-                    Label(
-                        appState.preferences.workspaceComplexityMode == .standard ? "Calm Mode" : "Studio Mode",
-                        systemImage: appState.preferences.workspaceComplexityMode == .standard ? "leaf" : "slider.horizontal.3"
-                    )
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help("Switch between distraction-free Calm Mode and full Studio & Power Mode")
+    private var headerButtons: some View {
+        HStack(spacing: 8) {
+            Button {
+                appState.toggleWorkspaceComplexityMode()
+            } label: {
+                Label(
+                    appState.preferences.workspaceComplexityMode == .standard ? "Calm Mode" : "Studio Mode",
+                    systemImage: appState.preferences.workspaceComplexityMode == .standard ? "leaf" : "slider.horizontal.3"
+                )
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Switch between distraction-free Calm Mode and full Studio & Power Mode")
 
-                Button {
-                    showCustomizePopover.toggle()
-                } label: {
-                    Label("Customize Home", systemImage: "rectangle.stack")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .popover(isPresented: $showCustomizePopover, arrowEdge: .bottom) {
-                    customizeShelvesPopover
-                        .skThemedPresentation(appState: appState)
-                }
+            Button {
+                showCustomizePopover.toggle()
+            } label: {
+                Label("Customize Home", systemImage: "rectangle.stack")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Customize Home")
+            .popover(isPresented: $showCustomizePopover, arrowEdge: .bottom) {
+                customizeShelvesPopover
+                    .skThemedPresentation(appState: appState)
             }
         }
     }
@@ -348,37 +367,10 @@ public struct MacHomeView: View {
                     .font(SKTokens.bodyFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
 
-                    HStack(spacing: 8) {
-                        Button {
-                            if isCurrent {
-                                appState.togglePlayPause()
-                            } else {
-                                Task { await appState.playTrack(track, inContext: albumTracks) }
-                            }
-                        } label: {
-                            Label(isPlayingNow ? "Pause" : "Resume", systemImage: isPlayingNow ? "pause.fill" : "play.fill")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(palette.buttonTint)
-                        .controlSize(.small)
-
-                        if albumTracks.count > 1 {
-                            Button {
-                                Task { await appState.playTracks(albumTracks) }
-                            } label: {
-                                Label("Play Album", systemImage: "square.stack")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-
-                        Button {
-                            appState.startRadio(from: track)
-                        } label: {
-                            Label("Sonic Radio", systemImage: "dot.radiowaves.left.and.right")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                    // In a small window the two buttons after the first one show their symbols only.
+                    ViewThatFits(in: .horizontal) {
+                        heroButtons(track, albumTracks: albumTracks, isCurrent: isCurrent, isPlayingNow: isPlayingNow, words: true).fixedSize()
+                        heroButtons(track, albumTracks: albumTracks, isCurrent: isCurrent, isPlayingNow: isPlayingNow, words: false)
                     }
                     .padding(.top, 4)
                 }
@@ -391,6 +383,49 @@ public struct MacHomeView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
             )
+        }
+    }
+
+    private func heroButtons(_ track: Track, albumTracks: [Track], isCurrent: Bool, isPlayingNow: Bool, words: Bool) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                if isCurrent {
+                    appState.togglePlayPause()
+                } else {
+                    Task { await appState.playTrack(track, inContext: albumTracks) }
+                }
+            } label: {
+                Label(isPlayingNow ? "Pause" : "Resume", systemImage: isPlayingNow ? "pause.fill" : "play.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(palette.buttonTint)
+            .controlSize(.small)
+
+            if albumTracks.count > 1 {
+                Button {
+                    Task { await appState.playTracks(albumTracks) }
+                } label: {
+                    heroLabel("Play Album", "square.stack", words: words)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            Button {
+                appState.startRadio(from: track)
+            } label: {
+                heroLabel("Sonic Radio", "dot.radiowaves.left.and.right", words: words)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+    }
+
+    @ViewBuilder private func heroLabel(_ title: LocalizedStringKey, _ symbol: String, words: Bool) -> some View {
+        if words {
+            Label(title, systemImage: symbol)
+        } else {
+            Label(title, systemImage: symbol).labelStyle(.iconOnly).help(Text(title))
         }
     }
 
@@ -470,6 +505,8 @@ public struct MacHomeView: View {
                         .font(.title3)
                         .foregroundStyle(palette.secondaryInk)
                 }
+                // Symbols differ in height by a point or two, which would shift the words of tiles beside each other.
+                .frame(height: 20)
                 Text(title)
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
