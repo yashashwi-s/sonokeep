@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T19:29:31Z",
- "now": "The first repairs of this round are built, the Mac tests pass, the iPhone tests are running. After that everything else of the night is checked together.",
+ "updated": "2026-12-24T19:37:22Z",
+ "now": "The iPhone tests of the first repairs are running. All later repairs of the night are written and go into one check after that.",
  "limits": {
-  "at": "2026-12-24T19:28:37Z",
-  "window": 40,
+  "at": "2026-12-24T19:36:52Z",
+  "window": 58,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 32
+  "week": 34
  },
  "cards": [
   {
@@ -751,12 +751,44 @@
   },
   {
    "id": "IOS-45",
-   "title": "A day without network, and Siri once more",
-   "type": "test",
-   "status": "doing",
-   "note": "Every page that could need the internet is played through without it: nothing may hang, and the words must say what is wrong.",
-   "updated": "2026-12-24T19:29:31Z",
-   "commits": [],
+   "title": "A day without network, and refused permissions",
+   "type": "bug",
+   "status": "testing",
+   "note": "An album from a music server left out songs for good when the connection was gone for a moment, now it asks again. When Local Network was refused, the app blamed the server, now it names the switch in Settings. The Mac Remote no longer asks for a Mac out of reach every second and a half. Mac Sync says when Background App Refresh stops the overnight sync. Written with tests, the check is to come.",
+   "updated": "2026-12-24T19:37:22Z",
+   "commits": [
+    "a459334",
+    "d816e8a",
+    "a16bb4c",
+    "ed3d20c"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-46",
+   "title": "Siri knows more of your albums and artists",
+   "type": "bug",
+   "status": "testing",
+   "note": "Siri knew only the first 25 albums and artists by name. Now it is up to 120 each, the most played ones in a large library. Written with a test; Siri itself needs a real iPhone.",
+   "updated": "2026-12-24T19:37:22Z",
+   "commits": [
+    "2727873"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-47",
+   "title": "Songs that iOS moved to iCloud are left in peace",
+   "type": "bug",
+   "status": "testing",
+   "note": "Measuring loudness could have downloaded them again, also over mobile data, and the file check called them damaged. Now they are skipped and the app says so. The check is to come; the download part needs a real iPhone.",
+   "updated": "2026-12-24T19:37:22Z",
+   "commits": [
+    "e2e862f",
+    "efb177b"
+   ],
    "media": [],
    "comments": []
   }

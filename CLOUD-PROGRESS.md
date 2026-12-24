@@ -22,6 +22,8 @@ A reviewer's day (wt4-journey, MobileJourneyTests): 1110b14 8362d8e 8969fff 3f97
 Still small and open from there: the app killed while sample songs are added leaves WAV files in Music/ListeningRoom-v1; a song deleted while a rescan reads its changed file can come back as a new song.
 Widgets, iPad, touch (wt4-touch, MobileTouchAndWindowsTests): a18f1d7 1465628 90b5192 8427def 0810d6d, and 6f39234 (a repeating passage renews the Live Activity). Waits for a check.
 Small, open from there: with two iPad windows, "Couldn't Resume Queue" and "Import Failed" show in both (SavedQueueResumeFeedback), and Stop beside "Contacting server" works only in the window that asked. Widgets ask for a refresh every 30 minutes, on purpose (they recover after a restart).
+A day offline, permissions, Siri, tools (wt4-offline, MobileOfflineDayTests): a459334 d816e8a a16bb4c ed3d20c 2727873 e2e862f, and efb177b (loudness scan). Waits for a check.
+Decision: "Pause SonoKeep" and "Resume SonoKeep" both run Play or Pause and stay so. Separate actions need two more App Shortcuts, and all ten allowed ones are used.
 Left until after the launch, with R-30: a Mac restored from a backup does not get the phone's older ratings, hearts and playlist edits again (pushOutboundMutations, lastOutSeq), and its new plays reach the phone only once they pass the old count (mergePulledTrack). Sending everything again could count plays twice.
 Small, open: Play Next in the last seconds of the last song with Repeat All is heard a round later (handleGaplessAdvance); AudioDecoder.swift:260 has an English message that shows for about two seconds.
 When claude/sound-library comes in: MobileSyncManager already uses SyncMergeEngine.mergePulledTrack; take its tests for it from there.
