@@ -197,7 +197,8 @@ final class RandomTagTests: XCTestCase {
         let result = try ExternalToolLocator.runProcess(executable: ffmpeg, arguments: [
             "-v", "error", "-i", url.path, "-map", "0:a:0", "-c", "copy", "-f", "md5", "-"
         ])
-        return String(decoding: result.stdout + result.stderr, as: UTF8.self)
+        // Empty for the made-up song without real audio.
+        return result.exitCode == 0 ? String(decoding: result.stdout, as: UTF8.self) : ""
     }
 
     /// The tags as another program reads them.
@@ -269,7 +270,7 @@ final class RandomTagTests: XCTestCase {
                     try once.write(to: url)
                 }
 
-                if ExternalToolLocator.ffmpegURL != nil {
+                if !sound.isEmpty {
                     let checksum = try audioChecksum(url)
                     if checksum != sound { report("\(sample.name) audio", "round \(round): \(sound) became \(checksum)") }
                     let track = try MetadataIO.readTrack(at: url).track

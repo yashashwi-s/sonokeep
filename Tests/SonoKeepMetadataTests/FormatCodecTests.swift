@@ -257,6 +257,40 @@ final class FormatCodecTests: XCTestCase {
         try TestAudioFixtures.assertValidWithFFprobe(url: opusURL)
     }
 
+    /// ID3v2.3 keeps lists as one text with semicolons, but these fields are no lists.
+    func testSingleValuesInID3v23KeepTheirSemicolons() throws {
+        var track = Track(filePath: "/song.mp3", format: .mp3, title: "Song")
+        track.catalogNumber = "ABC 1; second pressing"
+        track.barcode = "0123; 4567"
+        track.work = "Mass; for choir"
+        track.orchestra = "Strings; winds"
+        track.moods = ["Calm", "Warm"]
+        let tag = ID3TagCodec.updateID3v2(existingTags: [], previous: nil, track: track, artworks: [], version: .v23, paddingBytes: 0)
+        var read = Track(filePath: "/song.mp3", format: .mp3, title: "")
+        var artworks: [EmbeddedArtwork] = []
+        try ID3TagCodec.parseID3v2(data: tag, into: &read, artworks: &artworks)
+        XCTAssertEqual(read.catalogNumber, track.catalogNumber)
+        XCTAssertEqual(read.barcode, track.barcode)
+        XCTAssertEqual(read.work, track.work)
+        XCTAssertNil(read.grouping, "The work is not a grouping")
+        XCTAssertEqual(read.orchestra, track.orchestra)
+        XCTAssertEqual(read.moods, track.moods)
+    }
+
+    func testAZeroByteAtTheEndOfAnAIFFTextIsNotPartOfIt() throws {
+        func chunk(_ id: String, _ payload: Data) -> Data {
+            Data(id.utf8) + TestAudioFixtures.uint32BE(UInt32(payload.count)) + payload + Data(count: payload.count % 2)
+        }
+        let common = Data([0, 1, 0, 0, 0, 1, 0, 16, 0x40, 0x0E, 0xAC, 0x44, 0, 0, 0, 0, 0, 0])
+        let body = Data("AIFF".utf8) + chunk("COMM", common) + chunk("NAME", Data("A song\0\0".utf8)) + chunk("AUTH", Data("Someone\0".utf8))
+            + chunk("SSND", Data(count: 10))
+        let track = try RIFFAndDSDCodec.readAIFF(
+            data: Data("FORM".utf8) + TestAudioFixtures.uint32BE(UInt32(body.count)) + body, url: URL(fileURLWithPath: "/song.aiff")
+        ).track
+        XCTAssertEqual(track.title, "A song")
+        XCTAssertEqual(track.artists, ["Someone"])
+    }
+
     func testWAVAndAIFFID3RoundTrip() throws {
         // WAV
         let wavURL = tempDir.appendingPathComponent("roundtrip.wav")

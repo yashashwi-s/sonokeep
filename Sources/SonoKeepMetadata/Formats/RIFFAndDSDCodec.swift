@@ -273,7 +273,9 @@ public enum RIFFAndDSDCodec {
     }
 
     /// Decodes text written either as UTF-8 or in the encoding older software used for this container.
-    private static func decodeText(_ bytes: Data, legacyEncoding: String.Encoding) -> String {
+    private static func decodeText(_ stored: Data, legacyEncoding: String.Encoding) -> String {
+        // Some programs, ffmpeg among them, fill a text up with a zero byte and count it as part of the text.
+        let bytes = stored.prefix((stored.lastIndex { $0 != 0 }).map { $0 - stored.startIndex + 1 } ?? 0)
         let text = String(data: bytes, encoding: .utf8)
             ?? String(data: bytes, encoding: legacyEncoding)
             ?? String(decoding: bytes, as: UTF8.self)

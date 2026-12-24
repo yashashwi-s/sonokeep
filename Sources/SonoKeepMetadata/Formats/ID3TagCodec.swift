@@ -1538,6 +1538,10 @@ public enum ID3TagCodec {
         return result
     }
 
+    private static let singleValueDescriptions: Set<String> = [
+        "WORK", "MOVEMENT", "MOVEMENTNAME", "ORCHESTRA", "BARCODE", "UPC", "CATALOGNUMBER", "CATALOG NUMBER"
+    ]
+
     private static func decodeTXXXFrame(_ payload: Data, majorVersion: UInt8) -> (String, [String])? {
         guard payload.count >= 2 else { return nil }
         let encoding = payload[0]
@@ -1546,7 +1550,8 @@ public enum ID3TagCodec {
         guard !parts.isEmpty else { return nil }
         let desc = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
         var values = Array(parts.dropFirst()).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        if majorVersion != 4 && values.count == 1 && values[0].contains(";") {
+        // A field with a single value keeps its semicolons: only the first part would be read.
+        if majorVersion != 4 && values.count == 1 && values[0].contains(";") && !singleValueDescriptions.contains(desc.uppercased()) {
             values = TagParseHelpers.splitMultiValues(values[0], allowSemicolon: true)
         }
         return (desc, values)
