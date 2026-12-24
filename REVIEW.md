@@ -156,5 +156,9 @@ Settled: a drive pulled during a scan can leave one batch marked as available, b
 Doubts without proof: album notes hang on artist and album name, renaming the album may lose them; Command-Z on a tag edit while the drive is away may throw away other undo steps (AppState+TagWritingAndSnapshots.swift:731).
 For the owner, not a fault of the app: website/vercel.json has its "git" section twice on this branch and on others; the second one counts. The website is not touched here.
 
+## Next, after 05:22
+1. Read what is new: claude/mac-app d41580d (panel after Undo, radio stations), claude/sound-library d40ee2c and 9ba96f2, claude/audiophile ba04e5f, and the results of their checks.
+2. When claude/mac-app is green: take everything into claude/all-wip-merge, apply claude/languages 70c9acd, check, then claude/all without [skip ci].
+
 ## Unfinished work
 claude/all-wip-merge: only a workshop for merging, nothing is kept there. claude/all-wip-lab: the lab, not meant for the app.

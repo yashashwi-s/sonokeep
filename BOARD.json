@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T21:48:48Z",
- "now": "The Mac branch alone has red tests in its newest check. Some are mistakes in the tests, some are still being looked into. The fifth version waits until that is settled; iPhone and iPad are green.",
+ "updated": "2026-12-24T22:16:49Z",
+ "now": "Waiting for the new usage window at 05:22. Then the newest repairs of the Mac are read, and the fifth version goes to the Macs as soon as the Mac branch is green.",
  "limits": {
-  "at": "2026-12-24T21:48:48Z",
-  "window": 93,
+  "at": "2026-12-24T22:16:36Z",
+  "window": 95,
   "reset": "2026-12-24T23:50:00Z",
   "week": 39
  },
