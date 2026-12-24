@@ -12,6 +12,10 @@ if [ "$what" != --edit ]; then
   [ ! -x "Clips/prepare/$clip.sh" ] || "Clips/prepare/$clip.sh" "$music"
   defaults write com.apple.finder CreateDesktop -bool false; killall Finder || true
   defaults write com.apple.dock autohide -bool true; killall Dock || true
+  if [ -n "${CI:-}" ]; then   # a machine that is thrown away: every clip starts with a new library
+    pkill -x SonoKeep || true; rm -rf "$HOME/Library/Application Support/SonoKeep"
+    defaults delete "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' clips-app/SonoKeep.app/Contents/Info.plist)" 2>/dev/null || true
+  fi
   rm -rf "$out"; mkdir -p "$out"
   clips-app/person clips-app/SonoKeep.app "Clips/steps/$clip.txt" "$out" "$music" 2>&1 | tee "$out/log.txt" || echo "some steps failed, see log.txt"
 fi

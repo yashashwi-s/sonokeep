@@ -1,0 +1,39 @@
+# Everything by typing. The pointer lies still.
+launch
+sleep 4
+click~ Choose Folder
+sleep 3
+folder music
+wait 90 Slow Lantern
+sleep 12
+window 0 40 1060 640
+key cmd+=
+sleep 1
+click All Tracks
+sleep 2
+point 1050 670
+record no-mouse 0 40 1060 640
+sleep 1.5
+key cmd+k
+sleep 1.2
+type slwo lantern
+sleep 1.8
+shot typing mistake
+key return
+sleep 2.5
+shot after return
+key cmd+k
+sleep 1
+type rate 5
+sleep 1.5
+shot rate
+key return
+sleep 1.5
+key cmd+right
+sleep 2
+key ctrl+cmd+3
+sleep 2.5
+shot albums layout
+key ctrl+cmd+4
+sleep 3
+cut

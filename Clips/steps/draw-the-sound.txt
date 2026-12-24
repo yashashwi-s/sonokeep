@@ -1,0 +1,39 @@
+# A point of the equalizer is dragged slowly while a song plays, then the equalizer is switched off and on.
+launch
+sleep 4
+click~ Choose Folder
+sleep 3
+folder music
+wait 90 Slow Lantern
+sleep 12
+window 0 40 1060 640
+key cmd+=
+sleep 1
+click All Tracks
+sleep 2
+key cmd+f
+sleep 1
+type slow lantern
+sleep 1.5
+double~ Slow Lantern
+sleep 1
+key cmd+a
+key cmd+f
+sleep 0.3
+key cmd+a
+key delete
+key escape
+sleep 1
+menu Playback > Equalizer & Effects…
+sleep 2
+shot equalizer
+tree equalizer
+try~ Expand
+sleep 1
+click~ Add Band
+sleep 1
+shot one band
+tree one band
+record draw-the-sound 0 40 1060 640
+sleep 4
+cut

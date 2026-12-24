@@ -1,0 +1,47 @@
+# One window, one song playing on, and the window becomes somebody else's.
+launch
+sleep 4
+click~ Choose Folder
+sleep 3
+folder music
+wait 90 Slow Lantern
+sleep 12
+window 0 40 1060 640
+key cmd+=
+sleep 1
+click All Tracks
+sleep 2
+key cmd+f
+sleep 1
+type slow lantern
+sleep 1.5
+double~ Slow Lantern
+sleep 1
+key cmd+a
+key cmd+f
+sleep 0.3
+key cmd+a
+key delete
+key escape
+sleep 1
+point 900 600
+record same-library 0 40 1060 640
+sleep 2
+mark compact
+menu View > Row Density > Compact
+sleep 2.5
+shot compact
+key ctrl+cmd+1
+sleep 3
+shot layout 1
+key ctrl+cmd+2
+sleep 3
+shot layout 2
+key ctrl+cmd+3
+sleep 3
+shot layout 3
+key ctrl+cmd+4
+sleep 3
+shot layout 4
+cut
+tree layout 4
