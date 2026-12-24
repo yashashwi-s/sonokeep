@@ -39,6 +39,38 @@ final class MobileIPadAndSettingsTests: XCTestCase {
         XCTAssertEqual(workspace.tier(measured: .workstation), .workstation)
     }
 
+    func testASheetThatClosedUnnoticedDoesNotHoldTheWindow() throws {
+        final class Sheet {
+            var isOpen = true
+        }
+        let workspace = try makeWorkspace()
+        let sheet = Sheet()
+        let id = UUID()
+        workspace.shownTier = .workstation
+        workspace.sheetOpened(id) { sheet.isOpen }
+        workspace.sheetOpened(id) { sheet.isOpen }
+        workspace.forgetClosedSheets()
+        XCTAssertTrue(workspace.hasOpenSheet)
+        XCTAssertEqual(workspace.tier(measured: .compact), .split)
+
+        sheet.isOpen = false // nobody calls sheetClosed
+        XCTAssertFalse(workspace.hasOpenSheet)
+        XCTAssertEqual(workspace.tier(measured: .compact), .compact)
+        workspace.forgetClosedSheets()
+        sheet.isOpen = true
+        XCTAssertFalse(workspace.hasOpenSheet, "A forgotten sheet does not come back")
+    }
+
+    func testASheetIsOpenOnlyWhileItIsPresented() {
+        let place = SheetPlace()
+        XCTAssertTrue(place.isOpen, "Just opening")
+        XCTAssertFalse(place.isCovered)
+        let page = UIViewController()
+        place.put(on: page)
+        XCTAssertFalse(place.isOpen, "Nothing presents this page")
+        XCTAssertFalse(place.isCovered)
+    }
+
     // MARK: - Several windows
 
     func testARequestFromThePlayerWindowWaitsForALibraryWindow() {

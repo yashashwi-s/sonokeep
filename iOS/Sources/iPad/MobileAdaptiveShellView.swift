@@ -358,7 +358,15 @@ public struct MobileAdaptiveShellView<
             let metrics = MobileLayoutMetrics(size: proxy.size)
             let measured: MobileLayoutTier = UIDevice.current.userInterfaceIdiom == .phone ? .compact : metrics.layoutTier
             let tier = workspace.tier(measured: measured)
+            let waitsForSheet = (tier == .compact) != (measured == .compact)
             shell(tier: tier)
+                .task(id: waitsForSheet) {
+                    // Nothing else would look again if a sheet closed without a word.
+                    while waitsForSheet && !Task.isCancelled {
+                        try? await Task.sleep(for: .milliseconds(300))
+                        workspace.forgetClosedSheets()
+                    }
+                }
                 .environment(workspace)
                 .environment(\.nowPlayingLibrary, library)
                 .environment(\.mobileShellLayoutTier, tier)
@@ -733,7 +741,7 @@ public struct MobileAdaptiveShellView<
 
     /// A page shortcut waits while a sheet is open: the page below would go, and an unsaved tag edit with it.
     private func navigateFromKeyboard(_ destination: IPadSidebarDestination, tier: MobileLayoutTier) {
-        guard workspace.openSheets.isEmpty else { return }
+        guard !workspace.hasOpenSheet else { return }
         navigate(destination, tier: tier)
     }
 
@@ -1142,7 +1150,7 @@ public struct MobileAdaptiveShellView<
             },
             onSelectHome: { navigateFromKeyboard(.home, tier: tier) },
             onSelectLibrary: {
-                guard workspace.openSheets.isEmpty else { return }
+                guard !workspace.hasOpenSheet else { return }
                 navigate(.library(lastLibraryCategory), tier: tier)
                 if tier == .compact {
                     compactSource = nil
@@ -1155,7 +1163,7 @@ public struct MobileAdaptiveShellView<
             onSelectJournal: { navigateFromKeyboard(.listeningJournal, tier: tier) },
             onFocusSearch: { navigateFromKeyboard(.search, tier: tier) },
             onOpenCommandPalette: {
-                guard activeShellModal == .commandPalette || workspace.openSheets.isEmpty else { return }
+                guard activeShellModal == .commandPalette || !workspace.hasOpenSheet else { return }
                 if isPresentingNowPlaying {
                     pendingActionAfterNowPlayingDismiss = .palette
                     isPresentingNowPlaying = false
@@ -1167,7 +1175,7 @@ public struct MobileAdaptiveShellView<
             },
             onToggleInspector: { execute(.inspector, tier: tier) },
             onOpenAudioLab: {
-                guard workspace.openSheets.isEmpty else { return }
+                guard !workspace.hasOpenSheet else { return }
                 execute(.audioLab, tier: tier)
             },
             onToggleLove: { execute(.love, tier: tier) },
@@ -1180,7 +1188,7 @@ public struct MobileAdaptiveShellView<
                 openWindow(id: MobileWindowID.nowPlaying)
             },
             onToggleLyrics: {
-                guard workspace.openSheets.isEmpty else { return }
+                guard !workspace.hasOpenSheet else { return }
                 if tier == .compact {
                     compactPanel = isPresentingNowPlaying && compactPanel == .lyrics ? nil : .lyrics
                     isPresentingNowPlaying = true
@@ -1192,7 +1200,7 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onToggleQueue: {
-                guard workspace.openSheets.isEmpty else { return }
+                guard !workspace.hasOpenSheet else { return }
                 if tier == .compact {
                     compactPanel = isPresentingNowPlaying && compactPanel == .upNext ? nil : .upNext
                     isPresentingNowPlaying = true
@@ -1204,7 +1212,7 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onOpenSettings: {
-                guard workspace.openSheets.isEmpty else { return }
+                guard !workspace.hasOpenSheet else { return }
                 if tier != .compact {
                     isPresentingNowPlaying = false
                     iPadDetailPath = NavigationPath()
@@ -1272,7 +1280,7 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onJumpToPlayingTrack: {
-                guard workspace.openSheets.isEmpty, let track = nowPlayingState.currentTrack else { return }
+                guard !workspace.hasOpenSheet, let track = nowPlayingState.currentTrack else { return }
                 if isPresentingNowPlaying {
                     nowPlayingPanel = .upNext
                     NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: nil)

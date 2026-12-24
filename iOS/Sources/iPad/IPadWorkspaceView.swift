@@ -1,6 +1,7 @@
 import SwiftUI
 import SonoKeepCore
 import SonoKeepMetadata
+import UIKit
 
 // MARK: - iPad Sidebar Destination Model
 
@@ -113,7 +114,8 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
     var stackResets = 0
 
     /// Sheets that are open over this window's pages. Read only where it matters, so opening one redraws nothing.
-    private(set) var openSheets: Set<UUID> = []
+    /// Each one answers whether it is really still there, so a sheet that closed unnoticed can never hold the window.
+    private var openSheets: [UUID: @MainActor () -> Bool] = [:]
     /// The width class the window shows right now.
     @ObservationIgnored var shownTier: MobileLayoutTier?
     /// What is typed in Search, for the next time its page is built.
@@ -126,13 +128,26 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         let page: UUID
     }
 
-    func sheetOpened(_ id: UUID) { openSheets.insert(id) }
-    func sheetClosed(_ id: UUID) { openSheets.remove(id) }
+    func sheetOpened(_ id: UUID, isStillOpen: @escaping @MainActor () -> Bool = { true }) {
+        openSheets[id] = isStillOpen
+    }
+
+    func sheetClosed(_ id: UUID) {
+        if openSheets[id] != nil { openSheets[id] = nil }
+    }
+
+    @MainActor var hasOpenSheet: Bool {
+        openSheets.values.contains { isStillOpen in isStillOpen() }
+    }
+
+    @MainActor func forgetClosedSheets() {
+        for (id, isStillOpen) in openSheets where !isStillOpen() { openSheets[id] = nil }
+    }
 
     /// The narrow and the wide layout are two different sets of pages, and a sheet closes with the page it belongs to.
     /// So a window that is resized with a sheet open, such as the tag editor, changes over when the sheet is closed.
-    func tier(measured: MobileLayoutTier) -> MobileLayoutTier {
-        guard let shownTier, (shownTier == .compact) != (measured == .compact), !openSheets.isEmpty else { return measured }
+    @MainActor func tier(measured: MobileLayoutTier) -> MobileLayoutTier {
+        guard let shownTier, (shownTier == .compact) != (measured == .compact), hasOpenSheet else { return measured }
         return shownTier == .compact ? .compact : .split
     }
 
@@ -158,11 +173,78 @@ struct HoldsWindowLayout: ViewModifier {
     let isActive: Bool
     @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
     @State private var sheetID = UUID()
+    @State private var place = SheetPlace()
 
     func body(content: Content) -> some View {
         content
-            .onAppear { if isActive { workspace?.sheetOpened(sheetID) } }
-            .onDisappear { workspace?.sheetClosed(sheetID) }
+            .background {
+                SheetPlaceReader(place: place).accessibilityHidden(true)
+            }
+            .onAppear { hold() }
+            .onDisappear {
+                // A full-screen page above the sheet hides it, but the sheet is still open.
+                if !place.isCovered { workspace?.sheetClosed(sheetID) }
+            }
+    }
+
+    private func hold() {
+        guard isActive else { return }
+        let sheet = place
+        // The place goes with the sheet's view, so a sheet that is torn down counts as closed.
+        workspace?.sheetOpened(sheetID) { [weak sheet] in sheet?.isOpen ?? false }
+    }
+}
+
+/// Where a sheet is on screen. UIKit knows whether it is still presented, also when SwiftUI said nothing.
+@MainActor
+final class SheetPlace {
+    private weak var page: UIViewController?
+    private var wasPlaced = false
+
+    func put(on page: UIViewController) {
+        self.page = page
+        wasPlaced = true
+    }
+
+    var isOpen: Bool {
+        guard wasPlaced else { return true } // just opening
+        return page?.presentingViewController != nil
+    }
+
+    var isCovered: Bool {
+        isOpen && page?.presentedViewController != nil
+    }
+}
+
+private struct SheetPlaceReader: UIViewRepresentable {
+    let place: SheetPlace
+
+    final class Probe: UIView {
+        weak var place: SheetPlace?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            var responder: UIResponder? = next
+            while let current = responder {
+                if let page = current as? UIViewController {
+                    place?.put(on: page)
+                    return
+                }
+                responder = current.next
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.isUserInteractionEnabled = false
+        probe.place = place
+        return probe
+    }
+
+    func updateUIView(_ probe: Probe, context: Context) {
+        probe.place = place
     }
 }
 
