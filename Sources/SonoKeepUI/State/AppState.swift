@@ -635,6 +635,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         discardPendingDeferredEditPrompts()
     }
 
+    /// The same for Close All, asked of every window.
+    public var losesEditsWhenAllWindowsClose: Bool {
+        ([musicRoot] + musicRoot.secondaryWindowStates.allObjects).contains { $0.losesEditsWhenClosed }
+    }
+
+    public func discardEditsOfAllWindows() {
+        for state in [musicRoot] + musicRoot.secondaryWindowStates.allObjects { state.discardEditsOfClosingWindow() }
+    }
+
     /// True if the primary window OR any open secondary browser window has unsaved Inspector, Tag Workbench, lyrics
     /// or deferred first-edit policy prompt drafts.
     public var hasAnyWindowUnsavedEdits: Bool {

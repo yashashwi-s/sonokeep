@@ -83,11 +83,10 @@ final class InboxUndoPerLibraryTests: XCTestCase {
         let store = InboxSessionStore(inboxService: NewMusicInboxService())
         let first = try album("First"), second = try album("Second")
         let undo = UndoManager()
-        undo.groupsByEvent = false
         for album in [first, second] {
-            undo.beginUndoGrouping()
             try await store.file([album], to: folder.appendingPathComponent("Music"), pattern: pattern, appState: state, undoManager: undo)
-            undo.endUndoGrouping()
+            // Each in an event of its own, as by hand.
+            try await Task.sleep(for: .milliseconds(50))
         }
         _ = await store.undoLastFiling(appState: state)
         XCTAssertTrue(isInInbox(second))
