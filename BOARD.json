@@ -1,7 +1,7 @@
 {
  "area": "ios",
- "updated": "2026-12-24T11:30:08Z",
- "now": "More than 70 repairs are put together and go to the test Macs now. Next: undo for changed song details.",
+ "updated": "2026-12-24T11:34:48Z",
+ "now": "Undo for changed song details, lists and the sound engine are being read a second time. The earlier repairs are on the test Macs.",
  "limits": {
   "at": "2026-12-24T11:29:24Z",
   "window": 62,
@@ -257,8 +257,30 @@
    "title": "Undo for changed song details",
    "type": "feature",
    "status": "doing",
-   "note": "Changed titles, artists and covers can't be undone on iPhone and iPad so far.",
-   "updated": "2026-12-24T11:29:12Z",
+   "note": "Changed titles, artists, covers and lyrics can be taken back with Undo. Written; a second reader looks at it now. Then it goes to the test Macs.",
+   "updated": "2026-12-24T11:34:48Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-15",
+   "title": "Swipes and playlists do what you expect in every list",
+   "type": "polish",
+   "status": "doing",
+   "note": "The swipes chosen in Settings work in every song list, a new playlist opens at once, and adding a song twice asks first. Written; a second reader looks at it now.",
+   "updated": "2026-12-24T11:34:48Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-16",
+   "title": "Many quick skips and very high-resolution files play without a hitch",
+   "type": "bug",
+   "status": "doing",
+   "note": "Skipping ten times opens only the last song, and the last tap on Pause counts. Written; it gets a strict second reading because it touches how every song starts.",
+   "updated": "2026-12-24T11:34:48Z",
    "commits": [],
    "media": [],
    "comments": []
