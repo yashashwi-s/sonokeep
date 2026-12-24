@@ -4594,6 +4594,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         checkScrobbleThreshold()
     }
 
+    /// As on the Mac: the reference level stands for a song at -14 LUFS, and every dB more or less arrives at the ear.
+    static func levelAboveTypicalSongDb(track: Track?, replayGainDb: Double?) -> Double {
+        let songLUFS = track?.replayGainTrackDb.map { max(-36.0, min(0.0, -18.0 - $0)) } ?? -14.0
+        return songLUFS + 14.0 + (replayGainDb ?? 0.0)
+    }
+
     public func estimatedCurrentSPLdB() -> Double {
         let outputLinear: Double
         if enableSystemIntegration {
@@ -4602,10 +4608,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             outputLinear = max(0.001, nightContourSettings.listeningVolumeLinear)
         }
         let volumeAttenuationDb = max(0.0, -20.0 * log10(outputLinear))
-        // As on the Mac: the reference stands for a song at -14 LUFS, and every dB more or less arrives at the ear.
-        let songLUFS = currentTrack?.replayGainTrackDb.map { max(-36.0, min(0.0, -18.0 - $0)) } ?? -14.0
         let spl = nightContourSettings.referenceSPLdB - volumeAttenuationDb + fineDigitalTrimDb
-            + songLUFS + 14.0 + (telemetry.replayGainDB ?? 0.0)
+            + Self.levelAboveTypicalSongDb(track: currentTrack, replayGainDb: telemetry.replayGainDB)
         return max(30.0, min(115.0, spl))
     }
 
