@@ -1514,8 +1514,7 @@ public struct BookmarkConfirmationBanner: View {
                     .monospacedDigit()
 
                 Button("Rename") {
-                    appState.bookmarkConfirmationDismissTask?.cancel()
-                    appState.bookmarkConfirmationDismissTask = nil
+                    appState.keepBookmarkConfirmation()
                     draftName = bookmark.name
                     isRenaming = true
                     isRenameFieldFocused = true
@@ -1523,8 +1522,7 @@ public struct BookmarkConfirmationBanner: View {
                 .controlSize(.small)
 
                 Button("Undo") {
-                    appState.bookmarkConfirmationDismissTask?.cancel()
-                    appState.bookmarkConfirmationDismissTask = nil
+                    appState.keepBookmarkConfirmation()
                     Task { await appState.deleteBookmark(id: bookmark.id, registerUndo: false) }
                 }
                 .controlSize(.small)
@@ -1532,9 +1530,8 @@ public struct BookmarkConfirmationBanner: View {
             }
 
             Button {
-                appState.bookmarkConfirmationDismissTask?.cancel()
-                appState.bookmarkConfirmationDismissTask = nil
-                appState.lastBookmarkConfirmation = nil
+                appState.keepBookmarkConfirmation()
+                appState.musicRoot.lastBookmarkConfirmation = nil
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .semibold))
@@ -1559,7 +1556,7 @@ public struct BookmarkConfirmationBanner: View {
         isRenaming = false
         Task {
             await appState.renameBookmark(id: bookmark.id, newName: name)
-            appState.lastBookmarkConfirmation = nil
+            appState.musicRoot.lastBookmarkConfirmation = nil
         }
     }
 }
