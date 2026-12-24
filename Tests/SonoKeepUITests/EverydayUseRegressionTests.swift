@@ -346,6 +346,24 @@ final class EverydayUseRegressionTests: XCTestCase {
         }
     }
 
+    func testSwitchingToCalmModeCanBeUndone() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        state.preferences.workspaceComplexityMode = .studio
+        state.preferences.sidebarConfig.hiddenSections = [.browse]
+        let sidebar = state.preferences.sidebarConfig
+        state.applyWorkspaceComplexityMode(.standard)
+        XCTAssertNotEqual(state.preferences.sidebarConfig, sidebar)
+        undo.undo()
+        XCTAssertEqual(state.preferences.workspaceComplexityMode, .studio)
+        XCTAssertEqual(state.preferences.sidebarConfig, sidebar)
+        undo.redo()
+        XCTAssertEqual(state.preferences.workspaceComplexityMode, .standard)
+        XCTAssertTrue(state.preferences.sidebarConfig.hiddenSections.contains(.tools))
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")

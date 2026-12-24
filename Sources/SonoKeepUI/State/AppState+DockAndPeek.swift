@@ -32,6 +32,7 @@ public extension AppState {
     /// Calm mode hides Workbench/Browse/Smart Playlists clutter from the sidebar while keeping every tool
     /// reachable via Command Palette (`⌘K`) and the menu bar.
     func applyWorkspaceComplexityMode(_ mode: WorkspaceComplexityPreset) {
+        registerComplexityUndo()
         preferences.workspaceComplexityMode = mode
         let advancedSections: Set<SidebarSectionID> = [.tools, .browse, .smartPlaylists]
         switch mode {
@@ -50,6 +51,20 @@ public extension AppState {
                 ? String(localized: "Simplified sidebar active. Press ⌘K anytime for Workbench and tools.")
                 : String(localized: "Full Workbench, Browse facets, and Studio controls restored.")
         )
+    }
+
+    /// The switch hides or shows whole parts of the sidebar, also those the user arranged one by one.
+    private func registerComplexityUndo() {
+        let mode = preferences.workspaceComplexityMode, sidebar = preferences.sidebarConfig
+        let filters = showColumnBrowser, inspector = showInspector
+        registerCustomisationUndo(actionName: String(localized: "Workspace Complexity")) { state in
+            state.registerComplexityUndo()
+            state.preferences.workspaceComplexityMode = mode
+            state.preferences.sidebarConfig = sidebar
+            state.showColumnBrowser = filters
+            state.showInspector = inspector
+            state.savePreferences()
+        }
     }
 
     /// Toggles between Calm (Standard) and Studio & Power mode.
