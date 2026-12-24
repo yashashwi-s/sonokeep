@@ -674,13 +674,13 @@ public final class PortableFolderSyncEngine: Sendable {
             let url = destinationURL.appendingPathComponent(name)
             let tmp = destinationURL.appendingPathComponent(".skmanifest.tmp.\(UUID().uuidString)")
             try data.write(to: tmp, options: .atomic)
-            Self.flushToDrive(tmp)
+            DriveFlush.keepOrder(tmp)
             if FileManager.default.fileExists(atPath: url.path) {
                 _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
             } else {
                 try FileManager.default.moveItem(at: tmp, to: url)
             }
-            Self.flushToDrive(url)
+            DriveFlush.waitUntilStored(url)
         }
         // One after the other, so a drive pulled out in between always keeps one whole list. Without any, the next sync
         // would take every song on the drive for somebody else's and copy all of them again.
@@ -689,17 +689,6 @@ public final class PortableFolderSyncEngine: Sendable {
         // The list has reached the drive, so the journal is no longer needed.
         let journalURL = destinationURL.appendingPathComponent(PortableSyncManifest.journalFilename)
         try? FileManager.default.removeItem(at: journalURL)
-    }
-
-    /// Waits until the file is really on the drive, not only in the computer's memory.
-    private static func flushToDrive(_ url: URL) {
-        let descriptor = open(url.path, O_RDONLY)
-        guard descriptor >= 0 else { return }
-        defer { close(descriptor) }
-        #if canImport(Darwin)
-        if fcntl(descriptor, F_FULLFSYNC) == 0 { return }
-        #endif
-        fsync(descriptor)
     }
 
     // MARK: - Path & FAT32 Sanitization
@@ -1296,6 +1285,9 @@ public final class PortableFolderSyncEngine: Sendable {
                             artworkHash: track.artworkHash,
                             syncedByteSize: writtenSize
                         )
+
+                        // The song has to be on the drive before any list says so.
+                        DriveFlush.keepOrder(tmpURL)
 
                         let writtenNorm = effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased()
                         if let owner = ownerByLowerPath[writtenNorm], owner != track.id.uuidString, let ownerID = UUID(uuidString: owner),
