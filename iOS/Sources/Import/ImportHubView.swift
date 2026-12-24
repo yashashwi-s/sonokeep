@@ -314,6 +314,7 @@ public struct ImportHubView: View {
                     Task { await music.store.reload() }
                 }) {
                     MobileListeningFlightView(room: music.flight, done: { showingRoom = false })
+                        .mobileSheetTheme()
                 }
             }
             if showSampleMusicOption {
