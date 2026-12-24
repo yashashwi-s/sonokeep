@@ -1471,9 +1471,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 report.duplicatesSkipped += pendingDuplicates
                 for url in pending { try? FileManager.default.removeItem(at: url) }
             } catch {
-                for track in tracks { try? FileManager.default.removeItem(atPath: track.filePath) }
+                let kept = tracks.filter { savedTrackIDs.contains($0.id) }
+                for track in tracks where !savedTrackIDs.contains(track.id) {
+                    try? FileManager.default.removeItem(atPath: track.filePath)
+                }
                 report.failedItems += pending.map { retainForRetry($0, reason: String(localized: "Couldn’t save to the library.")) }
-                tracks.removeAll()
+                tracks = kept
             }
         }
         applyFinishedReport(report, imported: tracks)
