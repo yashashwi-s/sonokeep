@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T21:52:00Z",
- "now": "The first full test run of the night: most repairs are proved, ten tests were red. Those that were clear are repaired; the rest goes on in the new window at 05:20.",
+ "updated": "2026-12-24T23:58:00Z",
+ "now": "Repairing the last red tests. Two helpers: slow pages (radio, equalizer), and small gaps such as undo for renaming a playlist.",
  "limits": {
-  "at": "2026-12-24T21:48:44Z",
-  "window": 93,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 39
+  "at": "2026-12-24T23:51:32Z",
+  "window": 1,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 40
  },
  "cards": [
   {
@@ -576,8 +576,8 @@
    "id": "MAC-41",
    "title": "Quit and Stop lose the place in a long recording; Pause from outside does not stop the radio",
    "type": "bug",
-   "status": "testing",
-   "note": "Stop, Quit and opening another library keep the place in a long recording. Pause and Stop from Shortcuts, links and remotes also mean the radio, and unplugged headphones pause it. Undo of a playlist or queue change keeps what another window added. Unsaved lyrics are asked about. Written with tests, the check is still to come.",
+   "status": "done",
+   "note": "Stop, Quit and opening another library keep the place in a long recording. Pause and Stop from Shortcuts, links and remotes also mean the radio, and unplugged headphones pause it. Undo of a playlist or queue change keeps what another window added. Unsaved lyrics are asked about. Proved by the check of 25 December, 04:00.",
    "commits": [
     "873a0b5",
     "06ec7f1",
@@ -590,7 +590,7 @@
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:55:00Z"
+   "updated": "2026-12-24T23:58:00Z"
   },
   {
    "id": "MAC-42",
@@ -609,14 +609,14 @@
    "id": "MAC-43",
    "title": "Built-in radio stations could disappear after a bookmark",
    "type": "bug",
-   "status": "testing",
-   "note": "Brought in by a repair of tonight and found by the second pair of eyes before any release. With a test, the check is still to come.",
+   "status": "done",
+   "note": "Brought in by a repair of tonight and found by the second pair of eyes before any release. Proved by the check of 25 December, 04:00.",
    "commits": [
     "4441d910"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T20:36:00Z"
+   "updated": "2026-12-24T23:58:00Z"
   },
   {
    "id": "MAC-44",

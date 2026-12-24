@@ -80,7 +80,7 @@ public struct FolderTreeView: View {
     public var body: some View {
         let activePath = resolvedActivePath
 
-        HSplitView {
+        ListAndSongs(page: pageWidth) {
             // Left Pane: Folder Outline Tree
             VStack(spacing: 0) {
                 HStack(spacing: 5) {
@@ -208,7 +208,7 @@ public struct FolderTreeView: View {
                 }
             }
             .modifier(ListPaneWidth(page: pageWidth, ideal: 280, most: 400))
-
+        } songs: {
             // Right Pane: Folder Track List
             if let activePath {
                 let folderURL = URL(fileURLWithPath: activePath)

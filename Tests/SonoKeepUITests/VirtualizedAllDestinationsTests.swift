@@ -20,7 +20,7 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
         let appState = AppState(appDataDirectory: tmpDir)
         appState.virtualizationThreshold = 100
 
-        let source = LibrarySource(name: "Large Archive", rootPath: tmpDir.path)
+        let source = LibrarySource(name: "Large Archive", rootPath: tmpDir.path, lastScanDate: Date())
         try await appState.database.upsertSource(source)
 
         var seeded: [Track] = []

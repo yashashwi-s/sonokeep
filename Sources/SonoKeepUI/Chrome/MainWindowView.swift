@@ -14,6 +14,7 @@ public struct MainWindowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var panelStillSlidesIn = false
     @State private var availableDecades: [Int] = []
     @State private var availableGenres: [String] = []
     @State private var selectedPromoteSourceID: UUID?
@@ -102,10 +103,17 @@ public struct MainWindowView: View {
 
     private var rightPanelPresentedBinding: Binding<Bool> {
         Binding(
-            get: { !appState.studioWorkspace.rightPanelSlots.isEmpty },
+            get: { !appState.studioWorkspace.rightPanelSlots.isEmpty || panelStillSlidesIn },
             set: { isPresented in
-                // SwiftUI also writes what it is still sliding in. A panel taken back by Undo in that moment would open again.
-                if !isPresented { appState.setStudioRightPanelVisible(false) }
+                guard isPresented else { return appState.setStudioRightPanelVisible(false) }
+                // SwiftUI also writes this for a panel that still slides in. When it was closed again in that moment, by Undo or
+                // a second click, the system forgets about the closing. So it slides in, and is closed right after that.
+                guard appState.studioWorkspace.rightPanelSlots.isEmpty, !panelStillSlidesIn else { return }
+                panelStillSlidesIn = true
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(450))
+                    panelStillSlidesIn = false
+                }
             }
         )
     }
