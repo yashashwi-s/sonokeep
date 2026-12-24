@@ -1233,6 +1233,8 @@ public actor SyncClientSession {
             dataPool = created
             pool = created
         }
+        // Stopped while the connections were being opened: nothing else would end the wait for the first answer.
+        try Task.checkCancellation()
 
         return try await pool.downloadFile(
             contentSHA256: contentSHA256,
