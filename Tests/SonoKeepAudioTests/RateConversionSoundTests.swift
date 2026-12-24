@@ -89,9 +89,8 @@ final class RateConversionSoundTests: XCTestCase {
             resampler.reset()
             let odd = try drain(decoder, through: resampler) { 1 + random.below(3_000) }
             XCTAssertEqual(even.left.count, odd.left.count)
-            let difference = max(
-                zip(even.left, odd.left).map { abs($0 - $1) }.max() ?? 1, zip(even.right, odd.right).map { abs($0 - $1) }.max() ?? 1
-            )
+            func largest(_ one: [Float], _ other: [Float]) -> Float { zip(one, other).map { abs($0 - $1) }.max() ?? 1 }
+            let difference = max(largest(even.left, odd.left), largest(even.right, odd.right))
             XCTAssertLessThan(difference, 1e-6, "\(from) to \(to) Hz: largest difference \(difference)")
         }
     }

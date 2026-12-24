@@ -21,7 +21,7 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | iPhone signal path: "64-tap FIR decimation on device" | wrong, it was 128 taps | read | fixed, no number any more |
 | Compare A/B (equalizer off and on) is fair | on the iPhone the side without equalizer was up to 5.9 LU louder; the Mac had no such button | lab: all presets and built-in headphones with noise shaped like average music: within 0.28 LU; very bassy or bright sound: within 1.3 and 2.6 LU; own test | built on both; "about the same loudness" is what the help says; both apps built and tested (ec9c0e1) |
 | Speed from 0.5x to 2x | pitch right within 0.001 cents, level within 0.001 dB, distortion -104 dB or lower (tape style) and -142 dB (pitch kept) for 100 Hz, 1 and 8 kHz; a tone too high for the new speed is removed, what folds back is below -97 dB; song length within 0.1 % (tape style) | lab, 44.1 and 96 kHz | right |
-| Changing the speed never clicks | it did on the Mac: a 200 Hz tone at -12 dBFS got -30 to -43 dBFS above 6 kHz in tape style, -30 with pitch kept from 1.95x to normal | lab: nine changes, 44.1 and 96 kHz | fixed by claude/sound-library (cd39628), which is used here; its remaining clicks: being measured |
+| Changing the speed never clicks | it did on the Mac: a 200 Hz tone at -12 dBFS got -30 to -43 dBFS above 6 kHz in tape style, -30 with pitch kept from 1.95x to normal | lab: nine changes, 44.1 and 96 kHz | fixed by claude/sound-library (cd39628), which is used here; measured again here: -61 dBFS or lower in tape style, below -140 with pitch kept, no frame lost. The player also fades and reads the music again 60 ms after a change, so even that is hardly heard; Mac check open |
 | Meters, waterfall and curves cost little to draw | no meter reaches the song list; one timer, none when hidden or paused; but scales were laid out 30 times a second and the waterfall was up to 3,072 shapes | counted in the code; pure parts timed in the lab | fixed: scales drawn once, waterfall one picture (0.15 ms); Mac and iPhone check open, frame times on devices not measured |
 | Headphone correction at launch | read all 8,850 entries on the main thread | lab, own test | fixed: only the line needed; Mac check open |
 | Goniometer labels (Mac) | +S and -S were swapped (S = L - R goes to the left) | read, geometry checked twice | fixed |
@@ -100,6 +100,7 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 1. ec9c0e1: Mac and iPhone build and all tests pass.
 2. Random but repeatable test of all setting combinations for "bit-perfect" and the signal path (`SignalPathBuilder`).
 3. ccac703 (room correction at other rates, meters, DR, false lossless, ReplayGain, converter): Mac and iPhone build and all tests pass.
+3b. Everything after ccac703 is in the check started on 25 December about 01:37 Indian time; 121 tests pass in the lab with the same code.
 5. The list of what listeners from other players miss (part D).
 
 The lab also runs the repository's own test files: DSPTests, DSDAndDecoderTests, BroadcastLoudnessDetectorTests and AutoEQCatalogTests all pass there; in Wave4DSPLabTests one of its tests cannot run, because it needs Apple's file reader.
