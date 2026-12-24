@@ -5,8 +5,8 @@ The film's source, pictures and music are only in the private draft, never here.
 1. Trial pictures of every second: done, on the board.
 2. New frames for every shot: done; looked at as stills and as a rough moving version.
 3. Moving preview: a rough one (640 by 360, 15 pictures a second) is on the board as film-old-landscape-preview.mp4. A 1280 by 720 one is made from the full film.
-4. Full film: version 2 drawn and checked (3750 pictures, none black or repeated, peak -2.3 dB); it is in the draft, its preview and the short cut made from it are on the board. Version 3 is being drawn (film-wide-now.txt, source 26b6c2fc).
-5. Then: check version 3, make film-old-landscape-preview.mp4 (1280 by 720), film-old-landscape-short.mp4 and its preview from it, send them, answer the comment as done.
+4. Full film: version 3 drawn, checked and in the draft (3750 pictures, none black or repeated, peak -2.3 dB); looked at every second.
+5. Previews and the short cut are made from version 3 and sent; the comment is answered. Nothing is open. Start again only for a new comment of the owner.
 
 The short cut: pictures 720-1560, 1920-2040, 2880-3120 and 3360-3750 of the full film; sound from sound/mix-short.py in the source (the song joined where its bars are alike), 26.5 seconds.
 

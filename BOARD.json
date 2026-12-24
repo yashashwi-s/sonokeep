@@ -13,7 +13,7 @@
     },
     {
      "file": "film-old-landscape-preview.mp4",
-     "caption": "The whole film in landscape, second version"
+     "caption": "The whole film in landscape, finished"
     },
     {
      "file": "film-old-landscape-short-preview.mp4",
@@ -23,9 +23,9 @@
    "comments": [
     "cmy1i9l364zpl"
    ],
-   "status": "doing",
-   "note": "The same film, song and rhythm, 62.5 seconds. The preview here is the second full version, and the short cut of 26.5 seconds is made from it. A fresh critic gave it 8 of 10 and found one real fault: in many shots words of the next line came in before the line above was finished, so for a moment it read \"Fix names.\" instead of \"Fix messy names.\" Now the words come in the order you read them. Also fixed: the search words no longer touch the Mac, the cover beside the disc is no longer pale, the tape has more room below, the iPhone is whole from the start of the Wi-Fi shot, and two odd objects are gone. That third version is being drawn and will replace this one.",
-   "updated": "2026-12-24T19:12:51Z"
+   "status": "done",
+   "note": "Finished: the same film, song and rhythm, 62.5 seconds, 1920 by 1080, 60 pictures a second, and a short cut of 26.5 seconds that starts where the box opens. Checked: all 3750 pictures are there, none black or repeated, only the cuts and colour changes jump, sound to the end. A critic gave the version before this one 8 of 10; the faults they found are fixed here: words now come in the order you read them, the search words no longer touch the Mac, the cover beside the disc is no longer pale, the iPhone is whole in the Wi-Fi shot, two odd objects are gone. I looked at the finished version myself; no second critic marked it.",
+   "updated": "2026-12-24T21:52:59Z"
   }
  ],
  "replies": [
@@ -52,14 +52,20 @@
    "text": "A better second version and the short cut are on this ticket. I found that some words appeared in the wrong order for a moment; that is fixed, and a third version is being drawn now.",
    "status": "doing",
    "at": "2026-12-24T19:12:51Z"
+  },
+  {
+   "to": "cmy1i9l364zpl",
+   "text": "The landscape version is finished, in full quality, 62.5 seconds. There is also a short cut of 26.5 seconds that shows the app almost at once. Both are on this ticket.",
+   "status": "done",
+   "at": "2026-12-24T21:52:59Z"
   }
  ],
- "now": "The third version is being drawn: 9 of 12 parts are there.",
- "updated": "2026-12-24T21:22:18Z",
+ "now": "The film in landscape and its short cut are finished.",
+ "updated": "2026-12-24T21:52:59Z",
  "limits": {
-  "at": "2026-12-24T21:22:12Z",
-  "window": 90,
+  "at": "2026-12-24T21:52:49Z",
+  "window": 94,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 38
+  "week": 39
  }
 }
