@@ -26,7 +26,7 @@ A day offline, permissions, Siri, tools (wt4-offline, MobileOfflineDayTests): a4
 Decision: "Pause SonoKeep" and "Resume SonoKeep" both run Play or Pause and stay so. Separate actions need two more App Shortcuts, and all ten allowed ones are used.
 REVIEW.md, 25 December (MobileSecondReaderLibraryTests, MobilePlayerSecondReaderTests; wait for the check after 68aea5b): R-76 (DSD, taken from claude/sound-library), R-47 34e85eb, R-65 1ef8abd, R-44 6fd1df4, R-73 fe74823, R-46 43d26e4, R-75 0558300 (no test), R-67 e2a31c3 (`shownName`, only where names are shown), R-62 4236e5c, R-74 192b53d, R-48 b2e95e8, R-71 2b944fd, R-43 87d9502, R-49 59b972b. R-34 R-63 R-68 R-69 were repaired here before.
 When claude/sound-library comes in: the body of `mobileLook(keeping:)` (MobileAppearanceCoordinator.swift) becomes `toAppearancePreferences(keeping: current)`.
-Open from there: while the radio plays, the widget shows the paused song (updateSystemNowPlaying); "Various Artists" stays English.
+The widget shows the station while the radio plays: c79d30d. Open: "Various Artists" stays English.
 Left until after the launch, with R-30: a Mac restored from a backup does not get the phone's older ratings, hearts and playlist edits again (pushOutboundMutations, lastOutSeq), and its new plays reach the phone only once they pass the old count (mergePulledTrack). Sending everything again could count plays twice.
 Small, open: Play Next in the last seconds of the last song with Repeat All is heard a round later (handleGaplessAdvance); AudioDecoder.swift:260 has an English message that shows for about two seconds.
 When claude/sound-library comes in: MobileSyncManager already uses SyncMergeEngine.mergePulledTrack; take its tests for it from there.
