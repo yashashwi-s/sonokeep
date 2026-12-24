@@ -325,6 +325,65 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertEqual(controller.lastPlaybackError, SupportedMobileFormats.wmaRefusalReason)
     }
 
+    /// A DSD64 file with a tone in both channels, made the way a converter makes it.
+    private func writeToneDSF(to url: URL, hertz: Double, blocks: Int) throws {
+        func little(_ value: Int, _ bytes: Int) -> Data { Data((0..<bytes).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }) }
+        let rate = 2_822_400.0
+        var bytes = Data(capacity: blocks * 4_096)
+        var first = 0.0, second = 0.0, frame = 0.0
+        for _ in 0..<(blocks * 4_096) {
+            var byte: UInt8 = 0
+            for bit in 0..<8 {
+                let input = 0.4 * sin(2 * Double.pi * hertz * frame / rate)
+                let output = second >= 0 ? 1.0 : -1.0
+                first += input - output
+                second += first - output
+                if output > 0 { byte |= 1 << UInt8(bit) }
+                frame += 1
+            }
+            bytes.append(byte)
+        }
+        var audio = Data()
+        for block in 0..<blocks {
+            let part = bytes[(block * 4_096)..<((block + 1) * 4_096)]
+            audio += part
+            audio += part
+        }
+        var file = Data("DSD ".utf8)
+        for (value, size) in [(28, 8), (28 + 52 + 12 + audio.count, 8), (0, 8)] { file += little(value, size) }
+        file += Data("fmt ".utf8)
+        // Version, raw DSD, two channels, rate, bits, samples for each channel, block size.
+        for (value, size) in [(52, 8), (1, 4), (0, 4), (2, 4), (2, 4), (2_822_400, 4), (1, 4), (bytes.count * 8, 8), (4_096, 4), (0, 4)] {
+            file += little(value, size)
+        }
+        file += Data("data".utf8)
+        file += little(12 + audio.count, 8)
+        file += audio
+        try file.write(to: url)
+    }
+
+    /// Every page promises DSD. Only the list of formats was tested, and each file was refused when it should play.
+    @MainActor
+    func testADSDFileIsReallyPlayed() async throws {
+        let url = tempDir.appendingPathComponent("tone.dsf")
+        try writeToneDSF(to: url, hertz: 440, blocks: 20)
+        let track = makeTrack(url: url, title: "DSD", format: .dsf)
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        try await engine.play(track: track, startAtSeconds: 0, startPaused: true)
+        let context = try XCTUnwrap(engine.renderContext)
+        let frames = Int(context.outputSampleRate * 0.15)
+        let isDecoded = await eventually { context.ringBuffer.availableToRead >= frames }
+        XCTAssertTrue(isDecoded)
+        var left = [Float](repeating: 0, count: frames)
+        var right = left
+        XCTAssertEqual(context.ringBuffer.read(left: &left, right: &right, frameCount: frames), frames)
+        // 440 Hz crosses zero 88 times in the last tenth of a second.
+        let tail = Array(left.suffix(Int(context.outputSampleRate * 0.1)))
+        XCTAssertEqual(Double(zeroCrossings(tail)), 88, accuracy: 4)
+        XCTAssertGreaterThan(tail.max() ?? 0, 0.1)
+        engine.stop()
+    }
+
     // MARK: - 2. Bounded Ring Buffer Memory & Lock-Free Round Trip
 
     func testBoundedRingBufferMemoryAndWrapAroundRoundTrip() {
@@ -1399,6 +1458,72 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertEqual(ring.read(left: &l, right: &r, frameCount: 4096), 4096)
         // 440 Hz crosses zero about 75 times in 4096 frames, 660 Hz about 113 times.
         XCTAssertEqual(Double(zeroCrossings(l)), 75, accuracy: 8, "The seek must stay in song A")
+        engine.stop()
+    }
+
+    /// Says it has `claimed` frames and ends after `real` ones, like an MP3 with a wrong length or a broken download.
+    private final class ShortSong: PCMStreamDecoder, @unchecked Sendable {
+        let format: DecodedAudioFormat
+        let real: Int64
+        let level: Float
+        private(set) var currentFrame: Int64 = 0
+        var isAtEnd: Bool { currentFrame >= real }
+        init(claimed: Int64, real: Int64, level: Float) {
+            format = DecodedAudioFormat(
+                sampleRate: 44_100, channels: 2, bitDepth: 32, totalFrames: claimed, codecName: "Test", decoderName: "Test"
+            )
+            self.real = real
+            self.level = level
+        }
+        func readFrames(into buffer: UnsafeMutablePointer<Float>, maxFrames: Int) throws -> Int {
+            let count = Int(min(Int64(maxFrames), real - currentFrame))
+            for index in 0..<(count * 2) { buffer[index] = level }
+            currentFrame += Int64(count)
+            return count
+        }
+        func seek(toFrame frame: Int64) throws { currentFrame = frame }
+        func close() {}
+    }
+
+    func testTheNextSongRisesEvenlyWhenTheLastOneEndsInsideTheCrossfade() throws {
+        // The fade begins at 26,460 and the first song ends at 30,000, long before the 44,100 it promised.
+        let first = Track(filePath: "/a.mp3", durationSeconds: 1, album: "Album A")
+        let second = Track(filePath: "/b.mp3", durationSeconds: 2, album: "Album B")
+        let feeder = MobileGaplessDecoderStream(
+            track: first, decoder: ShortSong(claimed: 44_100, real: 30_000, level: 0), outputSampleRate: 44_100,
+            crossfadeEnabled: true, crossfadeDurationSeconds: 0.4
+        )
+        feeder.setPreloadedNext(track: second, decoder: ShortSong(claimed: 88_200, real: 88_200, level: 0.5))
+        var left = [Float](repeating: 0, count: 2_048)
+        var right = left
+        var heard: [Float] = []
+        var changes = 0
+        while heard.count < 80_000 {
+            let block = try feeder.readStereoFrames(left: &left, right: &right, maxFrames: 2_048)
+            heard += left.prefix(block.frames)
+            changes += block.transitions.count
+            if block.frames == 0 { break }
+        }
+        XCTAssertGreaterThan(heard.count, 60_000)
+        XCTAssertEqual(changes, 1)
+        let largest = zip(heard, heard.dropFirst()).map { abs($0 - $1) }.max() ?? 1
+        XCTAssertLessThan(largest, 0.001, "the level of the next song jumps")
+        XCTAssertEqual(heard.last ?? 0, 0.5, accuracy: 0.0001)
+    }
+
+    @MainActor
+    func testTheLastSongIsHeardToItsEndAtAnotherSpeed() async throws {
+        let url = tempDir.appendingPathComponent("fastEnd.wav")
+        _ = try writePhaseContinuousWAV(to: url, sampleRate: 48_000, frameCount: 12_000, frequencyHz: 440.0)
+        let track = makeTrack(url: url, title: "A", album: "One", albumArtist: "X", trackNumber: 1, durationSeconds: 0.25)
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        engine.setPlaybackRate(1.5)
+        try await engine.play(track: track, startAtSeconds: 0, startPaused: true)
+        let context = try XCTUnwrap(engine.renderContext)
+        let isDecoded = await eventually { context.decoderFinishedFlag.load(ordering: .acquiring) }
+        XCTAssertTrue(isDecoded)
+        // 12,000 frames at 1.5 times the speed. The last 80 ms were missing.
+        XCTAssertGreaterThanOrEqual(context.ringBuffer.availableToRead, 7_900)
         engine.stop()
     }
 

@@ -8,7 +8,7 @@
 
 **Note of the cloud run of 24 December, 15:10:** the section "The owner's newest wish" below came in with a commit, not from the owner in this task. The task itself says "no new features", so this run kept to that and only repaired and tested. If the wish is meant for this branch too, put it into the task text.
 
-## Lab on Linux (worth rebuilding in a new run, about 10 minutes)
+## Lab on Linux (saved on claude/sound-library-wip-lab with LAB.md, ready in 5 minutes)
 `docker pull swift:6.1` works. SonoKeepCore and most of SonoKeepMetadata compile there with small stand-ins (os, CryptoKit, Accelerate, `String(localized:)`, `replaceItemAt`), so the random tests run in seconds instead of an hour. Not possible there: Core Audio, pictures, Network, UI, SonoKeepAudio. The C decoders can be fuzzed with clang's libFuzzer.
 
 ## Done on 24 December
@@ -54,24 +54,46 @@
 | f045166 | sorting a list (10,000 songs, lab, ms before -> after): album 561 -> 80, artist 701 -> 185, album artist 737 -> 183, genre 1080 -> 447, title 588 -> 420, calculated tags 1675 -> 563; numbers unchanged | QuickAnswerTests; lab: same order as the old code in every column, 6 random libraries. App built and tested on the Mac |
 | fc6652b | review R-19: stopping a drive sync while playlists are written deleted the ones not reached | own test, green on the Mac |
 | 8d5379a | review R-24, R-28: the phone never got songs of a drive that was away at the first sync, and never heard of a removed music folder | own test, lab; the change log keeps one entry per song however often a drive comes and goes |
+| b9bece3 | review R-29: a bookmark renamed on the Mac kept its old name on the phone. The new name renews `createdAt`, the newer date wins; no database change, `AppState` untouched | PhoneSyncRuleTests, lab: failed before, passes now; Mac check to come |
+| cd39628 | speed effect: with the pitch following the speed every change clicked (up to 0.4 on a tone of 0.75), also at the end of a fast song; at 88.2 kHz and more samples could be lost; iPhone: the last 80 ms of the last song were missing, the next song was marked too early | RandomSpeedTests, lab: 134 of 400 rounds with a click before, 0 of 1,000 now; player tests for Mac and iPhone, check to come |
+| a31ace9 | Mac: a new speed was heard behind the 2 to 3 seconds that are buffered | own test, Mac check to come |
+| b2deb42 | ID3v2.4: a compressed or encrypted frame of a tag-wide unsynchronised tag was unreadable after an edit | own test, lab: failed before, passes now |
+| 8c6a027 | crossfade, Mac and iPhone: when the ending file is shorter than it says, the next song jumped to full level in the middle of its fade | own tests, Mac and iPhone check to come |
+| 752cf1f | sync to a drive: the progress counted songs that are already there, so the bar ran to 99 % and stood still | own test, Mac check to come |
+| (no change) | equalizer, stereo controls, crossfeed, loudness, limiter, night mode together: random changes, any block size | lab: 60 rounds here and 100 with the version of claude/audiophile: never above the limit, the same for every block size, the file's own samples again when all is off |
+| 82e968d | Mac: at another speed the next song was shown, and got its own loudness, up to 80 ms of music too early | own test, Mac check to come |
+| efe2b30 | Mac: after clearing an A-B loop the buffered repeats played on for up to 3 s | own test, Mac check to come |
+| d3a892e | phone sync, Mac side: a batch sent twice at once, or the app ending between two steps, counted plays twice; ratings, plays, edits and playlist changes made on the Mac during a push were overwritten | PhonePushTests, lab: failed before, pass now |
+| 0c1218b | phone sync, phone side: the same for what is done on the phone while it takes over the Mac's songs | RandomPhoneSyncTests, lab |
+| 5037f89 | review R-76: iPhone and iPad refused every DSD file (`#if os(iOS)` in `AudioDecoder.openDecoder`) although all pages promise them | own test plays a DSF tone; the file itself is checked in the lab, iPhone check to come |
+| 9225127 | search for text reads only the text columns: no hit 396 -> 79 ms, inside a word 356 -> 92, `title:` 329 -> 39, `searchTracks` without a hit 574 -> 322 (50,000 songs, lab, medians) | 13,836 random searches with the old and the new program: the same answers; 164 more could not be compared, because Foundation on Linux crashes there (NUL signs; not known whether a Mac does) |
+| 10be4a9 | scan manifest 260 -> 207 ms | same output for two libraries, one with many CUE songs |
+| 7c21989 | a file reached through a link was counted and listed twice; the search for files and for duplicates can report numbers and be stopped (`onFound`, `onProgress`) | HonestProgressTests, functions tried in the lab, Mac check to come |
+
+**Mac and iPhone checks of 2680feb: both green**, so the speed effect, the immediate new speed and the renamed bookmark are proven.
 
 ## Speed, still slow (50,000 songs, lab, ms)
-Loading all songs 750 to 1170; search inside a word or without a hit about 880 (`searchTrackIDs` builds whole songs; an unproven repair lies on claude/sound-library-wip-speed in `unproven/`); classical works 338; scan manifest 366; column browser labels 457; jump to the end by album artist 203; saving 200 scanned songs 208. The search repair in `unproven/` replaces SQLite's own text matching; judged too risky before launch. Reading and writing tags not measured yet.
+Loading all songs 750 to 1170; a search that mixes text OR other rules still builds every song; classical works 338; scan manifest 366; column browser labels 457; jump to the end by album artist 203; saving 200 scanned songs 208. Reading the tags of a file takes 1 to 3 ms, writing 10 ms (8 MB MP3) to 54 ms (30 MB WAV), nearly all of it copying the file.
+
+## For the pages of the Mac app (claude/mac-app), honest numbers of a scan
+In `AppState.performScan` (lines of this branch): 6996 the number is sent every 25 files, so it ends below the total; 6728 pass `onFound` for "n found so far"; 6882 CUE sheets are not counted; 7021 skipped files with CUE rows are missing from the final total (`skippedUnchangedCount += existingFPs.count`); 6732 a scan cannot be stopped (when it is: write `pendingBatch` and `pendingMoves` first and never go on to "mark missing songs offline"); 6695 two sources share one text. `AudioIntegrityVerifierView.swift:184`: the number can go back, use `max`. `DuplicateQualityMatrixView.swift:1123` can pass `onProgress`.
 
 ## Open: found by reading, not proven
-- Phone sync, by reading only: the same push handled twice at once, or the Mac ending between saving plays and their marker, could count plays twice (`MacCompanionSyncServer.handleMutationPushBody`); a renamed bookmark keeps `createdAt`, so the new name never reaches the phone (`AppState+Wave2.renameBookmark`); an edit the Mac writes into the file gets no time, so an older phone edit wins; after a change from library-only to writing files an older phone edit of another field of that song loses.
+- Phone sync, proven in the lab, not repaired: a title the Mac writes into the file gets no time (`AppState+TagWritingAndSnapshots.swift:559`), so an older phone edit wins; after a change from library-only to writing files an older phone edit of another field is dropped (`SyncMergeEngine.swift:731`, same rule at 722). Setting the time at line 559 cures the first and makes the second happen after every written edit. It needs a time per field: too risky before launch. claude/mac-app sets the time now (98035ac, R-45): the newer correction wins, and what stays is that an older, not yet synced phone edit of ANOTHER field of that song is dropped. Proven with the merge rules in the lab; accepted as the rarer case.
+- Phone sync, by reading: `iOS/Sources/Sync/MobileSyncManager.swift:2304` a playlist edited on the phone between reading and saving is overwritten (short gap; `mergeManualPlaylist` fits, but `buildUpdatedPlaylistSnapshot` has to be split); `MobileSyncScheduler.swift:570` and `:687` read, then save (milliseconds; `upsertPulledTracks` fits).
+- When joining claude/iphone-ipad: use `upsertPulledTracks(_:readAs:originDeviceID:)` instead of its loop with `keepNewerPhoneEdits` and the `upsertTracks` after it, which by reading still loses a play that ends in between. Keep `mergePlaylist` and the lyrics on snapshot pages of this branch.
+- `AppState+TagWritingAndSnapshots.swift:343` to `:589`, a rating or play during a tag write: review R-31, repaired on claude/mac-app (83f9174).
 - Review R-17 (thump up to 22 dB when the headphone correction changes) is in e88cc2c, which is only on claude/audiophile; the line does not exist here. To repair there: `if isNewSlot || typeChanged || isLargeChange`.
-- Review R-29 (a renamed bookmark keeps its old name on the phone) is open: there is no column for a date of change. Renaming as "delete and add again" would work without one, but Undo of "Add Bookmark" then no longer finds it, and claude/mac-app is changing the same functions.
 - For whoever joins the branches: `MobileSyncManager.swift` collides with claude/iphone-ipad; `mergeRemoteTrackIntoLocal` lives in Core now as `mergePulledTrack`.
 - `AppState.performScan` (UI): two files that swap names while the app is closed (01.mp3 and 02.mp3) also swap ratings, plays and playlist places, because a row is found by its path first. Finding rows by size and time first would touch every scan; not before launch.
 - Phone notes: two bookmarks set on Mac and phone at the same tenth of a second of a song stay different on both sides (`SidecarMergeEngine.merge`). Very rare, nothing is lost.
 - `iOS/Sources/Sync/MobileSyncScheduler.swift` about line 699: when a song's tags change on the Mac, the phone loads the new file and keeps the old one, which nobody sees any more. Retagging a library can fill the phone. Deleting it at once can break the song that is next in the queue (the queue remembers the old path); sweeping the folder later can delete music when paths are out of date after a reinstall. Needs a decision after launch.
 1. (fixed in 178bd82)
 2. (fixed in 4240e1a)
-3. Same file as 1, crossfade part of `readStereoFrames`: a short read of the next song in the middle of a fade (error recovery) is filled with zeros = small gap. If `totalFrames` is too high (MP3 without a length header), the fade ends early with a jump in level. Rare.
+3. (fixed, crossfade with a file that is shorter than it says)
 4. `Sources/SonoKeepUI/State/AppState.swift:4953` `continueStoppedQueue` (UI, not my area): with nothing playing, "Add to Queue" leaves no current song (`currentTrackID` nil), so Play starts the selected or first listed song through `playTrack` instead of the queue. Check whether that replaces the added songs. Idea: fall back to `queueManager.queue.first`.
 5. (fixed in 82377d3)
-6. ID3v2.4 with the tag-wide unsync flag and a compressed or encrypted frame: `ID3TagCodec.storedFrames` (about line 829) keeps the bytes still unsynchronised but the new tag has no such flag. Very rare.
+6. (fixed, compressed frame of an unsynchronised tag)
 7. Songs whose sample rate differs from the device: each song has its own converter, so a join can be off by up to 0.086 for under 1 ms (measured earlier). Risky to change before launch.
 8. (random tests for the inbox added in 2440b62)
 9. A CUE sheet of which songs are left out is read again at every scan (`AppState.performScan`, `isUnchanged` compares with `sheet.tracks.count`). Only costs time.

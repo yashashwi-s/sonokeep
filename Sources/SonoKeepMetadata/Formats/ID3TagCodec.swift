@@ -830,6 +830,8 @@ public enum ID3TagCodec {
                 isOpaque = (frameFlags & 0x000C) != 0
                 if isOpaque {
                     outFlags = frameFlags & 0x004F // grouping, compression, encryption, unsync and length flags as-is
+                    // The bytes stay unsynchronised. The new tag does not say so for all frames, so this one has to.
+                    if tagUnsync { outFlags |= 0x0002 }
                 } else {
                     if tagUnsync || frameUnsync {
                         payload = removeUnsynchronization(payload)

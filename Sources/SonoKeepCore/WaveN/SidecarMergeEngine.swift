@@ -536,12 +536,13 @@ public enum SidecarMergeEngine: Sendable {
             .sorted { $0.dayKey > $1.dayKey }
 
         // 7. Bookmarks: union-merge by id AND (trackID, Int(clamped: (positionSeconds * 10).rounded())) preserving unversioned existing bookmarks.
+        // The same bookmark on both sides: the newer date wins, a new name makes it new (`upsertBookmark`).
         struct BookmarkSemanticKey: Hashable {
             let trackID: UUID
             let tenthSecondBucket: Int
         }
         var mergedBookmarks: [TrackBookmark] = []
-        var seenBookmarkIDs: Set<UUID> = []
+        var placeOfBookmark: [UUID: Int] = [:]
         var seenBookmarkPositions: Set<BookmarkSemanticKey> = []
 
         func ingestBookmarks(_ list: [TrackBookmark]) {
@@ -553,10 +554,12 @@ public enum SidecarMergeEngine: Sendable {
                     trackID: bm.trackID,
                     tenthSecondBucket: safeInt(max(0.0, bm.positionSeconds.isFinite ? bm.positionSeconds : 0.0) * 10.0)
                 )
-                guard !seenBookmarkIDs.contains(bm.id), !seenBookmarkPositions.contains(posKey) else {
+                if let place = placeOfBookmark[bm.id] {
+                    if bm.createdAt > mergedBookmarks[place].createdAt { mergedBookmarks[place] = bm }
                     continue
                 }
-                seenBookmarkIDs.insert(bm.id)
+                guard !seenBookmarkPositions.contains(posKey) else { continue }
+                placeOfBookmark[bm.id] = mergedBookmarks.count
                 seenBookmarkPositions.insert(posKey)
                 mergedBookmarks.append(bm)
             }

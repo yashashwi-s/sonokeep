@@ -188,7 +188,7 @@ private final class Phone: Device {
     }
 
     /// `pullRemoteChanges`, for songs whose file is on the phone already
-    func pull(_ link: Link, _ peer: inout SyncPeerRecord) async throws -> Int64 {
+    func pull(_ link: Link, _ peer: inout SyncPeerRecord, editDuringSync: () async throws -> Void) async throws -> Int64 {
         var cursor = peer.lastInSeq
         var full = link.asksForEverything
         var highest = cursor
@@ -214,12 +214,11 @@ private final class Phone: Device {
         }
 
         let known = try await database.fetchTracks(ids: Array(remoteTracks.keys))
-        for local in known {
-            guard let remote = remoteTracks[local.id] else { continue }
-            try await database.upsertTracks([SyncMergeEngine.mergePulledTrack(
-                local: local, localPeerID: peerID, remote: remote, remoteOrigin: macID
-            )], originDeviceID: macID)
-        }
+        let merged = known.compactMap { local in remoteTracks[local.id].map {
+            SyncMergeEngine.mergePulledTrack(local: local, localPeerID: peerID, remote: $0, remoteOrigin: macID)
+        } }
+        try await editDuringSync()
+        try await database.upsertPulledTracks(merged, readAs: known, originDeviceID: macID)
         try link.maybeStop()
 
         var deleted = Set<UUID>(), deletedSmart = Set<UUID>()
@@ -267,7 +266,7 @@ private final class Phone: Device {
         try await push(link, &peer)
         try await editDuringSync()
         try link.maybeStop()
-        let highest = try await pull(link, &peer)
+        let highest = try await pull(link, &peer, editDuringSync: editDuringSync)
         try link.maybeStop()
         // `performSyncSidecarBundle`
         let mine = try await database.fetchLocalSidecarBundle(originDeviceID: peerID, albumNotes: await notes.allNotes())
@@ -305,6 +304,8 @@ private final class Link {
     var dice: Dice
     /// Requests whose answer never came; some reach the Mac later.
     var late: [SyncMutationPushMessage] = []
+    /// What somebody does on the Mac while it works on a push.
+    var useMacDuringPush: () async throws -> Void = {}
 
     init(server: MacCompanionSyncServer, phoneID: String, dice: Dice, trouble: Int) {
         self.server = server
@@ -327,7 +328,15 @@ private final class Link {
             throw Broken()
         }
         let sent = try wire(message)
-        let ack = try await server.handleMutationPush(sent, fromPeerID: phoneID)
+        let server = server, phoneID = phoneID
+        // Sometimes the phone gives up waiting and sends the same again while the Mac still works on the first one.
+        let deliveries = (0..<(dice.chance(trouble) ? 2 : 1)).map { _ in
+            Task { try await server.handleMutationPush(sent, fromPeerID: phoneID) }
+        }
+        // Tag edits are saved by the app itself, which this test only imitates.
+        if sent.tagEdits.isEmpty, dice.chance(50) { try await useMacDuringPush() }
+        var ack = try await deliveries[0].value
+        for delivery in deliveries.dropFirst() { ack = try await delivery.value }
         if dice.chance(trouble) { _ = try await server.handleMutationPush(sent, fromPeerID: phoneID) }
         try maybeStop()
         return try wire(ack)
@@ -390,6 +399,8 @@ private final class SyncWorld {
     var removed: [UUID: Set<UUID>] = [:]
     /// Songs in a playlist when a device deleted it. An edit on the other device brings the playlist back without them.
     var maybeGone: [UUID: Set<UUID>] = [:]
+    /// Songs taken out of a playlist before it was deleted. The device that brings it back may not know of that yet.
+    var mayReturn: [UUID: Set<UUID>] = [:]
     /// The times of the tag edits that replaced a value.
     var tagTimes: [String: [String: Date]] = [:]
 
@@ -514,6 +525,24 @@ private final class SyncWorld {
         }
     }
 
+    /// Plays and rates some songs on the Mac.
+    func useMac() async throws {
+        for _ in 0..<(1 + dice.below(6)) {
+            time.time += 31 // Two plays of a song in the same second count as one.
+            guard let track = dice.pick(tracks) else { return }
+            if dice.chance(50) {
+                try await mac.database.recordPlay(trackID: track, durationPlayed: 30, playedAt: mac.clock.now)
+                plays[track, default: 0] += 1
+                events += 1
+            } else {
+                let old = try await mac.database.fetchTrack(id: track)!
+                try await mac.database.setRating(trackID: track, rating: dice.below(101), now: mac.clock.now)
+                let new = try await mac.database.fetchTrack(id: track)!
+                changed("rating|\(track)", from: Self.rating(old), to: Self.rating(new))
+            }
+        }
+    }
+
     func edit(_ device: Device) async throws {
         time.time += Double(dice.below(2_000_000)) / 1_000
         let database = device.database
@@ -567,6 +596,7 @@ private final class SyncWorld {
                     try await database.deleteManualPlaylist(id: playlist.id)
                     deletedOnce.insert("playlist|\(playlist.id)")
                     maybeGone[playlist.id, default: []].formUnion(playlist.trackIDs)
+                    mayReturn[playlist.id, default: []].formUnion(removed[playlist.id, default: []])
                     return
                 }
                 guard playlist.trackIDs.count > 1 else { return }
@@ -629,7 +659,14 @@ private final class SyncWorld {
             }
         case 18:
             counter += 1
-            if let mark = dice.pick(try await database.fetchAllBookmarks()), dice.chance(50) {
+            if var mark = dice.pick(try await database.fetchAllBookmarks()), dice.chance(60) {
+                if dice.chance(50) {
+                    let old = mark.name
+                    mark.name = text("Mark")
+                    try await database.upsertBookmark(mark, now: now)
+                    changed("bookmark|\(mark.id)", from: old, to: mark.name)
+                    break
+                }
                 try await database.deleteBookmark(id: mark.id, now: now)
                 try await tombstone("bookmark", mark.id.uuidString, trackID: mark.trackID)
                 changed("bookmark|\(mark.id)", from: mark.name, to: nil)
@@ -738,6 +775,7 @@ private final class SyncWorld {
             for _ in 0..<dice.below(8) { try await edit(dice.chance(50) ? mac : phone) }
             let late = link.late
             link = Link(server: server, phoneID: phone.peerID, dice: Dice(state: dice.next()), trouble: dice.below(3) * 12)
+            link.useMacDuringPush = { try await self.useMac() }
             if !late.isEmpty, dice.chance(50) {
                 for message in late { _ = try await server.handleMutationPush(message, fromPeerID: phone.peerID) }
             } else { link.late = late }
@@ -787,7 +825,7 @@ private final class SyncWorld {
             guard let list = try await mac.database.fetchManualPlaylist(id: id) else { continue }
             let wanted = songs.subtracting(removed[id, default: []])
             let found = Set(list.trackIDs)
-            if !found.isSubset(of: wanted) || !wanted.subtracting(maybeGone[id, default: []]).isSubset(of: found)
+            if !found.isSubset(of: wanted.union(mayReturn[id, default: []])) || !wanted.subtracting(maybeGone[id, default: []]).isSubset(of: found)
                 || list.trackIDs.count != found.count {
                 problems.append("songs in \(list.name): \(list.trackIDs.count) instead of \(wanted.count)")
             }

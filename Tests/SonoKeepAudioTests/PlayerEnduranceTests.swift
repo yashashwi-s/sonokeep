@@ -69,6 +69,76 @@ final class PlayerEnduranceTests: XCTestCase {
         XCTAssertLessThan(after.megabytes, before.megabytes + 40, "memory")
     }
 
+    /// Two to three seconds are buffered, and a new speed was only heard behind them.
+    func testANewSpeedIsHeardAtOnce() async throws {
+        let player = OfflinePlayer(songs: try songs([120_000, 120_000]), speed: 1)
+        await player.play(player.songs)
+        await player.listen(6_000)
+        player.engine.playbackSpeedRate = 2
+        let changed = player.left.count
+        while player.engine.renderState.currentPositionSnapshot().mediaSpeedRate < 1.9, player.left.count < changed + 80_000 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertLessThan(player.left.count - changed, 22_050, "frames until the new speed was heard")
+        await player.listen(8_000)
+        XCTAssertLessThan(player.biggestStep().step, 0.05)
+        XCTAssertEqual(player.problems, [])
+        player.close()
+    }
+
+    /// The repeats that are already buffered do not play on after the loop is cleared.
+    func testAClearedLoopStopsRepeatingAtOnce() async throws {
+        let player = OfflinePlayer(songs: try songs([120_000]), speed: 1)
+        await player.play(player.songs)
+        player.engine.setLoopPointA(0.1)
+        player.engine.setLoopPointB(0.3)
+        await player.listen(30_000)
+        player.engine.clearABLoop()
+        let cleared = player.left.count
+        await player.listen(40_000)
+        // Nearly a second later the song is far behind the end of the loop, in one piece.
+        XCTAssertGreaterThan(player.engine.liveCurrentTimeSeconds, 0.6)
+        let repeats = player.runs().dropFirst().filter { $0.at > cleared + 11_025 && $0.frame < 6_000 }
+        XCTAssertTrue(repeats.isEmpty, "\(repeats.count) repeats after the loop was cleared at \(cleared)")
+        XCTAssertLessThan(player.biggestStep().step, 0.05)
+        player.close()
+    }
+
+    /// The speed effect holds back up to 80 ms of music. The next song was shown, and got its own loudness, that much early.
+    func testAtHalfSpeedTheNextSongIsShownWhenItIsHeard() async throws {
+        let player = OfflinePlayer(songs: try songs([30_000, 60_000]), speed: 4)
+        player.engine.playbackSpeedRate = 0.5
+        await player.play(player.songs)
+        await player.listen(80_000)
+        // The right side carries the number of the song: up to 0.021 for the first, from 0.031 for the second.
+        let heard = try XCTUnwrap(player.right.firstIndex { $0 > 0.026 })
+        let shown = try XCTUnwrap(player.finished.first { $0.song == 1 }).at
+        XCTAssertEqual(Double(shown), Double(heard), accuracy: 2_500)
+        XCTAssertEqual(player.problems, [])
+        player.close()
+    }
+
+    /// At 96 kHz the buffer has less room left than the speed effect holds back, so samples were lost at a change.
+    func testChangingTheSpeedWhilePlayingNeverClicks() async throws {
+        let songs = try (1...2).map { try CountedSong(number: $0, frames: 120_000, album: "Album", sampleRate: 96_000, in: folder) }
+        for keepsPitch in [true, false] {
+            let player = OfflinePlayer(songs: songs, speed: 40)
+            player.queue.repeatMode = .all
+            player.engine.preservePitchOnSpeedChange = keepsPitch
+            await player.play(songs)
+            for speed in [1.5, 1.0, 0.75, 0.8, 1.0, 1.25, 1.6, 1.0] {
+                player.engine.playbackSpeedRate = speed
+                await player.listen(12_000)
+            }
+            await player.listen(300_000)
+            XCTAssertEqual(player.problems, [])
+            // The tones move by 0.0022 a sample, at the highest speed by 0.0035.
+            let step = player.biggestStep()
+            XCTAssertLessThan(step.step, 0.01, "pitch kept: \(keepsPitch), at \(step.at) of \(player.left.count)")
+            player.close()
+        }
+    }
+
     /// The song and the place in it stay, whatever is pressed while there is nothing to play on.
     func testUnpluggingTheOutputKeepsSongAndPlace() async throws {
         let songs = try songs([90_000, 80_000, 100_000])
