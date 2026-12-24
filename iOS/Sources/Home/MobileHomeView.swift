@@ -6,6 +6,7 @@ import SwiftUI
 /// when no local songs have been imported or synced yet.
 public struct MobileHomeView: View {
     @ObservedObject private var store: MobileLibraryStore
+    private let importer: MobileImportManager?
     private let onOpenEmptyStateAction: ((MobileEmptyStateAction) -> Void)?
 
     @Environment(\.displayScale) private var displayScale
@@ -34,9 +35,11 @@ public struct MobileHomeView: View {
 
     public init(
         store: MobileLibraryStore,
+        importer: MobileImportManager? = nil,
         onOpenEmptyStateAction: ((MobileEmptyStateAction) -> Void)? = nil
     ) {
         self.store = store
+        self.importer = importer
         self.onOpenEmptyStateAction = onOpenEmptyStateAction
     }
 
@@ -253,78 +256,81 @@ public struct MobileHomeView: View {
 
     private var homeScrollContent: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 32) {
-                if let errorMessage = store.lastErrorMessage {
-                    MobileLibraryErrorBanner(
-                        message: errorMessage,
-                        onRetry: { Task { await store.reload() } },
-                        onDismiss: { store.clearError() }
-                    )
-                    .padding(.horizontal, horizontalMargin)
-                }
-
-                let now = Date()
-                let visible = store.homeConfig.visibleSections.filter { item in
-                    store.presentation(forHomeSectionID: item.id).timeOfDayRule.matches(date: now)
-                }
-                let visiblePinned = store.homeCustomization.pinnedSections.filter {
-                    $0.isVisible && $0.timeOfDayRule.matches(date: now)
-                }
-                // M9: check only visible, valid smart-playlist pins so hidden or deleted pins
-                // do not suppress the automatic smart playlists shelf.
-                let hasVisibleValidPin = visible.contains { item in
-                    if case .smartPlaylist(let id) = item.kind {
-                        return store.smartPlaylist(by: id) != nil
+            VStack(alignment: .leading, spacing: 0) {
+                if let importer { HomeImportStatus(importer: importer) }
+                LazyVStack(alignment: .leading, spacing: 32) {
+                    if let errorMessage = store.lastErrorMessage {
+                        MobileLibraryErrorBanner(
+                            message: errorMessage,
+                            onRetry: { Task { await store.reload() } },
+                            onDismiss: { store.clearError() }
+                        )
+                        .padding(.horizontal, horizontalMargin)
                     }
-                    return false
-                }
-                let showSmart = !store.smartPlaylists.isEmpty && (studio.value.smart == .show || (studio.value.smart == .automatic && !hasVisibleValidPin))
-                if visible.isEmpty && visiblePinned.isEmpty && !showSmart {
-                    ContentUnavailableView {
-                        Label("No Home Sections", systemImage: "rectangle.stack")
-                    } description: {
-                        Text("Choose sections to show on Home.")
-                    } actions: {
-                        Button("Customize Home") {
-                            showingSectionEditor = true
+
+                    let now = Date()
+                    let visible = store.homeConfig.visibleSections.filter { item in
+                        store.presentation(forHomeSectionID: item.id).timeOfDayRule.matches(date: now)
+                    }
+                    let visiblePinned = store.homeCustomization.pinnedSections.filter {
+                        $0.isVisible && $0.timeOfDayRule.matches(date: now)
+                    }
+                    // M9: check only visible, valid smart-playlist pins so hidden or deleted pins
+                    // do not suppress the automatic smart playlists shelf.
+                    let hasVisibleValidPin = visible.contains { item in
+                        if case .smartPlaylist(let id) = item.kind {
+                            return store.smartPlaylist(by: id) != nil
                         }
-                        .buttonStyle(.borderedProminent)
-                        .mobileProminentButtonTint()
-                        .mobilePointerHover(.highlight)
+                        return false
                     }
-                    .padding(.top, 36)
-                } else {
-                    ForEach(visible) { item in
-                        sectionView(for: item)
-                            .contextMenu {
-                                Button("Customize Home Sections…", systemImage: "slider.horizontal.3") {
-                                    showingSectionEditor = true
-                                }
+                    let showSmart = !store.smartPlaylists.isEmpty && (studio.value.smart == .show || (studio.value.smart == .automatic && !hasVisibleValidPin))
+                    if visible.isEmpty && visiblePinned.isEmpty && !showSmart {
+                        ContentUnavailableView {
+                            Label("No Home Sections", systemImage: "rectangle.stack")
+                        } description: {
+                            Text("Choose sections to show on Home.")
+                        } actions: {
+                            Button("Customize Home") {
+                                showingSectionEditor = true
                             }
-                    }
-
-                    ForEach(visiblePinned) { pinned in
-                        pinnedSectionView(for: pinned)
-                            .contextMenu {
-                                Button("Customize Home Sections…", systemImage: "slider.horizontal.3") {
-                                    showingSectionEditor = true
+                            .buttonStyle(.borderedProminent)
+                            .mobileProminentButtonTint()
+                            .mobilePointerHover(.highlight)
+                        }
+                        .padding(.top, 36)
+                    } else {
+                        ForEach(visible) { item in
+                            sectionView(for: item)
+                                .contextMenu {
+                                    Button("Customize Home Sections…", systemImage: "slider.horizontal.3") {
+                                        showingSectionEditor = true
+                                    }
                                 }
-                            }
+                        }
+
+                        ForEach(visiblePinned) { pinned in
+                            pinnedSectionView(for: pinned)
+                                .contextMenu {
+                                    Button("Customize Home Sections…", systemImage: "slider.horizontal.3") {
+                                        showingSectionEditor = true
+                                    }
+                                }
+                        }
+
+                        mobileInstantMixesHeader
+
+                        if showSmart { defaultSmartPlaylistsShelf }
+
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { footerButtons(stacked: false) }
+                            VStack(alignment: .leading, spacing: 10) { footerButtons(stacked: true) }
+                        }
+                        .padding(.horizontal, horizontalMargin)
+                        .padding(.top, 4)
                     }
-
-                    mobileInstantMixesHeader
-
-                    if showSmart { defaultSmartPlaylistsShelf }
-
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) { footerButtons(stacked: false) }
-                        VStack(alignment: .leading, spacing: 10) { footerButtons(stacked: true) }
-                    }
-                    .padding(.horizontal, horizontalMargin)
-                    .padding(.top, 4)
                 }
+                .padding(.vertical, horizontalMargin)
             }
-            .padding(.vertical, horizontalMargin)
         }
         .background(palette.canvasBackground)
         .refreshable {
@@ -1322,6 +1328,27 @@ public struct MobileHomeView: View {
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
+    }
+}
+
+/// An import goes on after its page was closed, so Home says how far it is and can stop it.
+private struct HomeImportStatus: View {
+    @ObservedObject var importer: MobileImportManager
+    @Environment(\.mobileThemePalette) private var palette
+
+    var body: some View {
+        if importer.isLongImport {
+            ImportProgressRow(
+                text: importer.importProgressText ?? String(localized: "Importing audio"),
+                fraction: importer.importFraction,
+                onStop: importer.canStopImport ? { importer.stopImport() } : nil
+            )
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, MobileDesignTokens.libraryMargin)
+            .padding(.top, 8)
+        }
     }
 }
 

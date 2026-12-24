@@ -106,10 +106,7 @@ struct MobileListeningFlightView: View {
             Divider()
             Group {
                 if room.phase == .keeping {
-                    Button(role: .cancel) { keeping?.cancel() } label: {
-                        HStack(spacing: 8) { ProgressView(); Text(wm("cancel")) }.frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
+                    keepProgress
                 } else {
                     Button {
                         keeping = Task {
@@ -130,6 +127,19 @@ struct MobileListeningFlightView: View {
         }
         .frame(maxWidth: .infinity)
         .background(palette.instrumentPaper.color)
+    }
+
+    @ViewBuilder
+    private var keepProgress: some View {
+        if let step = room.keepStep {
+            ImportProgressRow(
+                text: String(localized: "Importing \(step.song) of \(step.total)"),
+                fraction: Double(step.song - 1) / Double(max(1, step.total)),
+                onStop: { keeping?.cancel() }
+            )
+        } else {
+            ImportProgressRow(text: String(localized: "Preparing import"), onStop: { keeping?.cancel() })
+        }
     }
 
     private func cover(_ pack: ListeningFlight, id: UUID, size: CGFloat) -> some View {

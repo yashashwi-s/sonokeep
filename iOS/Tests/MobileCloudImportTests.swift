@@ -1,3 +1,4 @@
+import Combine
 import SonoKeepCore
 import XCTest
 @testable import SonoKeep
@@ -143,5 +144,82 @@ final class MobileCloudImportTests: XCTestCase {
         XCTAssertEqual(names(in: copies.directory), [])
         let count = try await database.fetchTrackCount()
         XCTAssertEqual(count, 1)
+    }
+
+    // MARK: - What is shown and said
+
+    @MainActor
+    func testAnEmptyOrDamagedFileSaysWhyItWasNotAdded() async throws {
+        let empty = folder.appendingPathComponent("Empty.mp3")
+        try Data().write(to: empty)
+        let importer = makeImporter()
+        await importer.importFileURLs([empty], linkFolderIfPossible: true)
+        let report = try XCTUnwrap(importer.lastImportReport)
+        XCTAssertEqual(report.failedItems.count, 1)
+        XCTAssertTrue(report.needsExplanation)
+        let reason = try XCTUnwrap(report.failedItems.first?.reason)
+        XCTAssertFalse(reason.isEmpty)
+        XCTAssertTrue(report.summaryText.contains(reason), report.summaryText)
+    }
+
+    @MainActor
+    func testOnlyAnImportWithoutSurprisesNeedsNoExplanation() async throws {
+        let importer = makeImporter()
+        let song = try writeTone("Song.wav", pitch: 440, in: folder.appendingPathComponent("Files"))
+        await importer.importFileURLs([song], linkFolderIfPossible: false)
+        XCTAssertEqual(importer.lastImportReport?.needsExplanation, false)
+        await importer.importFileURLs([song], linkFolderIfPossible: false)
+        XCTAssertEqual(importer.lastImportReport?.duplicatesSkipped, 1)
+        XCTAssertEqual(importer.lastImportReport?.needsExplanation, true, "The same song again adds nothing")
+    }
+
+    @MainActor
+    func testSharedSongsCountUpAndTheRestWaitsAfterStop() async throws {
+        let importer = makeImporter()
+        let inbox = folder.appendingPathComponent("ShareInbox", isDirectory: true)
+        for index in 1...3 { try writeTone("0000000\(index)__Song \(index).wav", pitch: 300 + Double(index) * 50, in: inbox) }
+        var shown: [Double] = []
+        let watcher = importer.$importFraction.sink { fraction in
+            guard let fraction else { return }
+            shown.append(fraction)
+            // The second song has started. It is finished, the third one is not begun.
+            if fraction > 0 { MainActor.assumeIsolated { importer.stopImport() } }
+        }
+        await importer.ingestShareExtensionInbox()
+        watcher.cancel()
+
+        XCTAssertEqual(shown.count, 2)
+        XCTAssertEqual(shown.first ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(shown.last ?? -1, 1.0 / 3.0, accuracy: 0.001)
+        XCTAssertEqual(importer.lastImportReport?.wasStopped, true)
+        XCTAssertEqual(importer.lastImportReport?.importedCount, 2)
+        XCTAssertEqual(importer.retryableFileCount, 1)
+        XCTAssertEqual(names(in: inbox), [])
+        XCTAssertNil(importer.importFraction)
+        XCTAssertFalse(importer.isLongImport)
+
+        await importer.retryFailedImports()
+        let count = try await database.fetchTrackCount()
+        XCTAssertEqual(count, 3)
+        XCTAssertEqual(importer.retryableFileCount, 0)
+    }
+
+    @MainActor
+    func testAddingTheSampleSongsCanBeStopped() async throws {
+        let importer = makeImporter()
+        let watcher = importer.$importFraction.sink { fraction in
+            if let fraction, fraction > 0 { MainActor.assumeIsolated { importer.stopImport() } }
+        }
+        await importer.importSampleMusic()
+        watcher.cancel()
+        let count = try await database.fetchTrackCount()
+        XCTAssertEqual(count, 0)
+        XCTAssertFalse(importer.isImporting)
+        XCTAssertFalse(importer.canStopImport)
+        XCTAssertEqual(names(in: music.appendingPathComponent("ListeningRoom-v1", isDirectory: true)), [])
+
+        await importer.importSampleMusic()
+        let again = try await database.fetchTrackCount()
+        XCTAssertEqual(again, 7)
     }
 }

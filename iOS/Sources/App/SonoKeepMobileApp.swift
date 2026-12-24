@@ -675,6 +675,7 @@ private struct SonoKeepMainSceneRoot: View {
     @State private var sidebarSyncPhase: MobileSyncPhase
     @State private var isSearching = false
     @State private var fileImporterErrorMessage: String?
+    @State private var importResult: MobileImportReport?
 
     init(
         container: MobileAppContainer,
@@ -710,6 +711,14 @@ private struct SonoKeepMainSceneRoot: View {
             .environment(\.musicWorkspace, music)
     }
 
+    /// "Add your music" says itself what happened. Every other page would keep quiet about files that were left out.
+    private func explainImport() async {
+        guard !libraryStore.isEmpty, let report = importManager.lastImportReport, report.needsExplanation else { return }
+        // The file picker is still closing, and nothing else can be shown until it is gone.
+        try? await Task.sleep(for: .milliseconds(500))
+        importResult = report
+    }
+
     private var mainShellContent: some View {
         MobileAdaptiveShellView(
             isLoadingInitialLibrary: !libraryStore.hasCompletedInitialLoad,
@@ -731,6 +740,7 @@ private struct SonoKeepMainSceneRoot: View {
                     defer { MobileAudioDropHelper.cleanupStagedDropURLs(urls) }
                     await importManager.importFileURLs(urls, linkFolderIfPossible: false)
                     await libraryStore.reload()
+                    await explainImport()
                 }
             },
             onDropTracksToPlaylist: { trackIDs, playlistID in
@@ -751,6 +761,7 @@ private struct SonoKeepMainSceneRoot: View {
             home: {
                 MobileHomeView(
                     store: libraryStore,
+                    importer: importManager,
                     onOpenEmptyStateAction: { action in
                         container.handleEmptyStateAction(action, presentation: presentation)
                     }
@@ -868,6 +879,7 @@ private struct SonoKeepMainSceneRoot: View {
                 Task {
                     await importManager.importFileURLs(urls, linkFolderIfPossible: true)
                     await libraryStore.reload()
+                    await explainImport()
                 }
             case .success:
                 break
@@ -889,6 +901,7 @@ private struct SonoKeepMainSceneRoot: View {
         } message: {
             Text(fileImporterErrorMessage ?? "")
         }
+        .modifier(ImportResultAlert(result: $importResult))
         .sheet(item: $presentation.activeSheet) { sheet in
             UtilitySheetDestinationView(container: container, sheet: sheet)
                 .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
@@ -902,6 +915,26 @@ private struct SonoKeepMainSceneRoot: View {
         .environment(\.mobileRadioStore, container.radioStore)
         .environment(\.mobilePlaybackController, playback)
         .environment(\.mobileSyncManager, syncManager)
+    }
+}
+
+private struct ImportResultAlert: ViewModifier {
+    @Binding var result: MobileImportReport?
+
+    private var title: LocalizedStringKey {
+        (result?.importedCount ?? 0) == 0 ? "Nothing Was Added" : "Some Files Were Not Added"
+    }
+
+    private var message: String {
+        [result?.summaryText, result?.firstRefusalMessage].compactMap { $0 }.joined(separator: " ")
+    }
+
+    func body(content: Content) -> some View {
+        content.alert(title, isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } })) {
+            Button("OK", role: .cancel) { result = nil }
+        } message: {
+            Text(message)
+        }
     }
 }
 
@@ -944,6 +977,7 @@ private struct EmptyLibrarySceneHost: View {
             EmptyLibraryView(
                 isImporting: importManager.isImporting,
                 progressText: importManager.importProgressText,
+                progressFraction: importManager.importFraction,
                 statusMessage: importManager.lastImportSummary,
                 refusalMessage: importManager.lastRefusalMessage,
                 errorMessage: fileImporterErrorMessage ?? libraryStore.lastErrorMessage,

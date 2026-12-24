@@ -51,6 +51,11 @@ public struct MobileImportReport: Sendable, Equatable {
         self.refusalMessages = refusalMessages
     }
 
+    /// Something was left out, or nothing was added. The new songs in the library would not tell.
+    var needsExplanation: Bool {
+        failedCount + refusedCount + stillInCloudCount > 0 || (importedCount == 0 && !wasStopped)
+    }
+
     public var firstRefusalMessage: String? {
         refusalMessages.first
     }
@@ -68,6 +73,9 @@ public struct MobileImportReport: Sendable, Equatable {
         }
         if failedCount > 0 {
             parts.append(String(localized: "Could not import \(countText(failedCount, "file"))."))
+            // One reason for all of them is worth saying here. The page "Add Music" lists every file.
+            let reasons = Set(failedItems.map(\.reason))
+            if reasons.count == 1, let reason = reasons.first, !reason.isEmpty { parts.append(reason) }
         }
         if stillInCloudCount > 0 {
             let songs = countText(stillInCloudCount, "song")
@@ -91,7 +99,13 @@ public struct MobileImportReport: Sendable, Equatable {
 /// Browser Wi-Fi Transfer server, Share Sheet inbox ingestion, Open in SonoKeep, and Sample Music generation.
 @MainActor
 public final class MobileImportManager: ObservableObject, MobileImportControlling {
-    @Published public private(set) var isImporting: Bool = false
+    @Published public private(set) var isImporting: Bool = false {
+        didSet { if !isImporting { importFraction = nil } }
+    }
+    /// How much of the import is done, 0 to 1. Nil while the amount is not known.
+    @Published private(set) var importFraction: Double?
+    /// An import the user waits for has been running long enough to be worth a word on other pages.
+    @Published private(set) var isLongImport = false
     @Published public private(set) var importProgressText: String? = nil
     @Published public private(set) var canStopImport = false
     @Published public private(set) var lastImportSummary: String? = nil
@@ -117,6 +131,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private var stopRequested = false
     private var backgroundTime: MobileBackgroundTime?
     private var cloudDownloadTask: Task<Bool, Never>?
+    private var sampleTask: Task<(FlightReceipt, [Track]), any Error>?
     /// Songs of the running import that are in the library already.
     private var savedTrackIDs = Set<UUID>()
     private static let songsPerSave = 25
@@ -249,6 +264,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         stopRequested = true
         importProgressText = String(localized: "Stopping")
         cloudDownloadTask?.cancel()
+        sampleTask?.cancel()
+    }
+
+    private func showProgress(_ text: String, _ step: Int, of total: Int) {
+        guard !stopRequested else { return }
+        importProgressText = text
+        importFraction = total > 1 ? Double(step) / Double(total) : nil
     }
 
     /// For imports the user started and waits for: they can be stopped, and the screen stays on, because a locked
@@ -257,7 +279,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let awake = UUID()
         SharedIdleTimerCoordinator.shared.acquire(token: awake)
         canStopImport = true
+        let patience = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { isLongImport = true }
+        }
         defer {
+            patience.cancel()
+            isLongImport = false
             canStopImport = false
             SharedIdleTimerCoordinator.shared.release(token: awake)
         }
@@ -330,7 +358,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 continue // The next start tries again.
             }
             isImporting = true
-            importProgressText = String(localized: "Importing \(index + 1) of \(leftovers.count)")
+            showProgress(String(localized: "Importing \(index + 1) of \(leftovers.count)"), index, of: leftovers.count)
             let outcome = await importSingleFile(
                 sourceURL: leftover.file, preferredFilename: leftover.file.lastPathComponent, database: database,
                 inPlace: true, sourceID: nil, linkedRootURL: nil, seenHashes: &seenHashes
@@ -495,9 +523,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     newlyImportedTracks.append(contentsOf: folderResult.tracks)
                 }
             } else {
-                if urls.count > 1 { importProgressText = String(localized: "Importing \(index + 1) of \(urls.count)") }
+                if urls.count > 1 {
+                    showProgress(String(localized: "Importing \(index + 1) of \(urls.count)"), index, of: urls.count)
+                }
                 if Self.isOnlyInCloud(rawURL) {
-                    importProgressText = String(localized: "Downloading \(index + 1) of \(urls.count) from iCloud")
+                    showProgress(String(localized: "Downloading \(index + 1) of \(urls.count) from iCloud"),
+                                 index, of: urls.count)
                     guard await fetchFromCloud(rawURL) else {
                         if stopRequested {
                             report.wasStopped = true
@@ -569,7 +600,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 report.wasStopped = true
                 break
             }
-            importProgressText = String(localized: "Scanning \(record.displayName)")
+            showProgress(String(localized: "Scanning \(record.displayName)"), 0, of: 0)
             guard let resolved = linkedFoldersStore.resolve(record: record) else {
                 try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
                 linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
@@ -696,23 +727,36 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     /// metadata. A preview always keeps the actual seven files that were auditioned.
     public func importSampleMusic() async {
         do { _ = try await keepFlight(nil) }
+        catch is CancellationError { lastImportSummary = String(localized: "Stopped before the end.") }
         catch { lastImportSummary = error.plainText }
     }
 
     @discardableResult
-    func keepFlight(_ flight: ListeningFlight?) async throws -> FlightReceipt {
+    func keepFlight(
+        _ flight: ListeningFlight?, onStep: @escaping @MainActor @Sendable (Int, Int) -> Void = { _, _ in }
+    ) async throws -> FlightReceipt {
         try await runSerializedImport {
             try Task.checkCancellation()
             guard let database else { throw MobileMusicError.busy }
             isImporting = true
             importProgressText = wm("flight.preparing")
             lastRefusalMessage = nil
-            defer { isImporting = false; importProgressText = nil }
+            canStopImport = true
+            defer {
+                sampleTask = nil
+                canStopImport = false
+                isImporting = false
+                importProgressText = nil
+            }
             let root = musicDirectoryURL.appendingPathComponent("ListeningRoom-v1", isDirectory: true)
             let cache = artworkCacheDirectoryURL
             let task = Task.detached(priority: .userInitiated) {
-                try await Self.stageFlight(flight, root: root, database: database, cache: cache)
+                try await Self.stageFlight(flight, root: root, database: database, cache: cache) { [weak self] step, total in
+                    await self?.showProgress(String(localized: "Importing \(step) of \(total)"), step - 1, of: total)
+                    await onStep(step, total)
+                }
             }
+            sampleTask = task
             let (receipt, added) = try await withTaskCancellationHandler {
                 try await task.value
             } onCancel: { task.cancel() }
@@ -726,7 +770,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     }
 
     private nonisolated static func stageFlight(_ requested: ListeningFlight?, root: URL,
-                                                database: LibraryDatabase, cache: URL) async throws -> (FlightReceipt, [Track]) {
+                                                database: LibraryDatabase, cache: URL,
+                                                onStep: @Sendable (Int, Int) async -> Void) async throws -> (FlightReceipt, [Track]) {
         let fm = FileManager.default
         let prior = try await database.fetchFlightReceipt(packID: flightPackID)
         let version = requested?.revision ?? prior?.packRevision ?? 0
@@ -763,6 +808,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var features: [SonicFeaturesRecord] = []
         for (i, input) in inputs.enumerated() {
             try Task.checkCancellation()
+            await onStep(i + 1, inputs.count)
             let item = flight?.catalogue[i]
             let key = item?.key ?? "legacy.\(i)"
             let hash = try digest(input)
@@ -882,11 +928,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let collector = TrackCollector()
 
         let summary = await appleMusicImporter.importLocalSongs(
-            progress: { [weak self] status in
-                await MainActor.run { [weak self] in
-                    guard let self, !self.stopRequested else { return }
-                    self.importProgressText = status
-                }
+            progress: { [weak self] status, step, total in
+                await self?.showProgress(status, step, of: total)
             },
             mayGoOn: { [weak self] in await self?.mayGoOn() ?? false },
             isAlreadyImported: { exportedURL in
@@ -929,6 +972,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         )
 
+        guard summary.hadAccess else {
+            // Nothing was looked at. The page of the last import keeps its numbers.
+            lastImportSummary = summary.message
+            return (0, 0, summary.message)
+        }
         let importedTracks = collector.all()
         var report = collector.report()
         report.duplicatesSkipped = summary.duplicatesSkipped
@@ -1139,14 +1187,16 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     public func ingestShareExtensionInbox() async {
         await runSerializedImport {
             let files = stagedFiles(in: shareInboxDirectoryURL)
-            await processStagedFiles(files)
+            guard !files.isEmpty else { return }
+            await whileTheUserWaits { await processStagedFiles(files) }
         }
     }
 
     public func retryFailedImports() async {
         await runSerializedImport {
             let files = stagedFiles(in: retryDirectory)
-            await processStagedFiles(files)
+            guard !files.isEmpty else { return }
+            await whileTheUserWaits { await processStagedFiles(files) }
         }
     }
 
@@ -1196,8 +1246,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var pendingDuplicates = 0
         var seenHashes = Set<String>()
         for (index, url) in files.enumerated() {
-            guard await mayGoOn() else { break }
-            importProgressText = String(localized: "Importing shared file \(index + 1) of \(files.count)")
+            guard await mayGoOn() else {
+                report.wasStopped = true
+                // The rest waits under "Files to Try Again" instead of starting by itself at the next visit.
+                for rest in files[index...] { _ = retainForRetry(rest, reason: "") }
+                break
+            }
+            showProgress(String(localized: "Importing shared file \(index + 1) of \(files.count)"), index, of: files.count)
             guard let database else {
                 report.failedItems.append(retainForRetry(url, reason: String(localized: "Library database is unavailable.")))
                 continue
@@ -1303,7 +1358,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             let standardizedPath = candidate.path
 
             if evictedPaths.contains(standardizedPath) {
-                importProgressText = String(localized: "Downloading \(idx + 1) of \(candidates.count) from iCloud")
+                showProgress(String(localized: "Downloading \(idx + 1) of \(candidates.count) from iCloud"),
+                             idx, of: candidates.count)
                 LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
                     for next in candidates.dropFirst(idx + 1).prefix(3) {
                         try? FileManager.default.startDownloadingUbiquitousItem(at: next.url)
@@ -1330,7 +1386,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 evictedPaths.remove(standardizedPath)
                 discoveredPaths.insert(standardizedPath)
             }
-            importProgressText = String(localized: "Importing \(idx + 1) of \(candidates.count)")
+            showProgress(String(localized: "Importing \(idx + 1) of \(candidates.count)"), idx, of: candidates.count)
 
             let outcome: SingleFileImportOutcome = await LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
                 await importSingleFile(
@@ -1524,7 +1580,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         return .failure(MobileImportRefusalError(reason: reason))
                     }
                     if detectedMagic == nil {
-                        return .failure(MobileImportFailureError(reason: String(localized: "Could not read audio header in \(preferredFilename).")))
+                        return .failure(MobileImportFailureError(reason: String(localized: "This audio file appears to be damaged and couldn't be read.")))
                     }
                     let hash = try SyncSHA256.hashFile(at: readableURL)
                     return .success((resolvedFormat, hash))

@@ -80,6 +80,7 @@ public struct ImportHubView: View {
                 Section("Progress") {
                     ImportProgressRow(
                         text: importManager.importProgressText ?? String(localized: "Importing audio"),
+                        fraction: importManager.importFraction,
                         onStop: importManager.canStopImport ? { importManager.stopImport() } : nil
                     )
                 }

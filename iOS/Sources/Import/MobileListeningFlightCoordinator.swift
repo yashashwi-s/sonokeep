@@ -12,6 +12,8 @@ final class MobileListeningFlightCoordinator: ObservableObject {
     @Published private(set) var selected: UUID?
     @Published private(set) var position = 0.0
     @Published private(set) var starting = false
+    /// The sample song that is being added now.
+    @Published private(set) var keepStep: (song: Int, total: Int)?
     @Published var repeating = true
     @Published var error: String?
     @Published var manualOffset = 0.0
@@ -65,8 +67,12 @@ final class MobileListeningFlightCoordinator: ObservableObject {
         keepGeneration += 1
         let keepRequest = keepGeneration
         phase = .keeping
+        defer { if keepRequest == keepGeneration { keepStep = nil } }
         do {
-            try await importer.keepFlight(pack)
+            try await importer.keepFlight(pack) { [weak self] song, total in
+                guard let self, keepRequest == self.keepGeneration else { return }
+                self.keepStep = (song, total)
+            }
             guard keepRequest == keepGeneration else { return }
             phase = .kept
         } catch {
@@ -87,6 +93,7 @@ final class MobileListeningFlightCoordinator: ObservableObject {
 
     func cancel() {
         keepGeneration += 1
+        keepStep = nil
         stop()
         phase = .idle
         pack = nil
