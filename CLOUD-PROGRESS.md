@@ -20,6 +20,10 @@ GREEN and proven: 649a490 (iPhone 280 tests, all Mac tests). That covers everyth
 Third round (24 December, 19:30): five helpers, all merged (0202ee4), NOT built yet: its check is the first thing to look at. Two more helpers (pages2, sync2) are merged after it and need a check of their own.
 First suspects if it is red: HomeSongRow.ID, NavigationPath.showing, asksAboutRepeatedSongs with a private method, the radio store in MobileKeyboardCommands, MobilePlaybackEdgeTests (testAnOldReportOfTheFade...), MobileScreenSizeTests.
 R-6 of REVIEW.md: confirmed and repaired in b604ea6, together with five more ways to the same loss (MobileScanSafetyTests).
+R-21: repaired in 16f7560: a song that is missing in the phone's playlist because it was deleted from the phone is put back before the playlist goes to the Mac; this covers confirmPendingDeletions too (MobileSyncClientTests).
+R-23: repaired in b6adfa5: a Mac whose newest number is lower than the known one is asked for everything again (MobileSyncedDeletionTests). Not covered: the Mac has made more changes than it lost before the phone syncs.
+R-26: repaired in b6adfa5 at all three places (MobileSyncedDeletionTests).
+R-30 (two paired Macs count plays differently): right, but left until after the launch. A count for each Mac changes how all plays are merged, and a mistake there counts plays twice for everybody.
 SWIFT_VERSION stays 5 in iOS/project.yml: with 6, main-actor closures that system frameworks call on other queues would crash on real devices.
 Second run: six subagents wrote (speed, player, iPad and settings, import, library pages, sync and servers), another one read each part and repaired what it found.
 What changed is in BOARD.json, ticket by ticket with commits. Tests: MobileLargeLibraryTests, MobilePlayerPagesTests, MobileIPadAndSettingsTests, MobileCloudImportTests,

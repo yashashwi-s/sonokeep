@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T14:22:06Z",
- "now": "All seven parts are written and put together. The first five are being checked on a Mac now.",
+ "updated": "2026-12-24T14:33:27Z",
+ "now": "The faults the second reader found in syncing are repaired. The check of the first five parts is running on a Mac.",
  "limits": {
-  "at": "2026-12-24T14:21:49Z",
-  "window": 68,
+  "at": "2026-12-24T14:32:17Z",
+  "window": 75,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 22
+  "week": 23
  },
  "cards": [
   {
@@ -415,12 +415,13 @@
    "title": "Syncing with the Mac forgets nothing",
    "type": "bug",
    "status": "testing",
-   "note": "Music chosen while a sync was running went back to the old choice. Deleting a song on the phone could also take it out of a playlist on the Mac. Songs deleted after an interrupted sync came back. Not built or tested yet.",
-   "updated": "2026-12-24T14:15:38Z",
+   "note": "Music chosen while a sync was running went back to the old choice. Deleting a song on the phone could also take it out of a playlist on the Mac. Songs deleted after an interrupted sync came back. Bookmarks and records deleted on the phone came back with the next sync. After a backup was restored on the Mac, its changes no longer reached the phone. Not built or tested yet.",
+   "updated": "2026-12-24T14:33:27Z",
    "commits": [
     "16f7560",
     "e72c82b",
-    "d4106e6"
+    "d4106e6",
+    "b6adfa5"
    ],
    "media": [],
    "comments": []
