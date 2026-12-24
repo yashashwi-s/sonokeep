@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T15:17:51Z",
- "now": "Waiting for the check on the Macs, about an hour; what it finds is repaired first.",
+ "updated": "2026-12-24T15:32:50Z",
+ "now": "The latest repairs passed the check on the Macs. Waiting for the last two and for the new time window at 00:20.",
  "cards": [
   {
    "id": "SND-1",
@@ -87,9 +87,9 @@
    "id": "SND-7",
    "title": "Headphones unplugged and back, a broken file in the middle of the queue",
    "type": "test",
-   "status": "testing",
-   "note": "The song and the place stay when headphones are pulled out. New today: the song goes on exactly where it was; before, it could jump back by up to a quarter of a second. The proof on a real Mac is still to come.",
-   "updated": "2026-12-24T14:11:58Z",
+   "status": "done",
+   "note": "The song and the place stay when headphones are pulled out. New today: the song goes on exactly where it was; before, it could jump back by up to a quarter of a second. Proved on a real Mac.",
+   "updated": "2026-12-24T15:32:50Z",
    "commits": [
     "70c7f7d"
    ],
@@ -100,9 +100,9 @@
    "id": "SND-8",
    "title": "Files that change during a scan, the app ended while writing tags",
    "type": "test",
-   "status": "testing",
-   "note": "Files that change during a scan and an app that is ended at any moment are tested and repaired. New today: ratings, hearts and edits made while a scan runs stay. The proof of that last part on a real Mac is still to come.",
-   "updated": "2026-12-24T14:11:58Z",
+   "status": "done",
+   "note": "Files that change during a scan and an app that is ended at any moment are tested and repaired. New today: ratings, hearts and edits made while a scan runs stay. Proved on a real Mac.",
+   "updated": "2026-12-24T15:32:50Z",
    "commits": [
     "bf2fa02",
     "f440282",
@@ -117,8 +117,8 @@
    "title": "Sync with lost connection, full disk and wrong clock",
    "type": "test",
    "status": "testing",
-   "note": "Copying to drives is done. The phone: random edits on both sides with lost and doubled messages and wrong clocks found real faults: removed songs, deleted notes and old playlist names could come back, and some tag edits never arrived. All repaired; 500 random rounds pass in the test lab. The proof on a real Mac and a simulated iPhone is still to come. Also repaired: stopping a copy to a drive could delete playlists there, and songs on a drive that was away never reached the phone.",
-   "updated": "2026-12-24T15:03:15Z",
+   "note": "The phone: random edits on both sides with lost and doubled messages and wrong clocks found real faults: removed songs, deleted notes and old playlist names could come back, and some tag edits never arrived. All repaired and proved on a real Mac and a simulated iPhone. Two later repairs still wait for their proof: stopping a copy to a drive could delete playlists there, and songs on a drive that was away never reached the phone.",
+   "updated": "2026-12-24T15:32:50Z",
    "commits": [
     "7bd6206",
     "aea36ed",
@@ -151,9 +151,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T15:17:38Z",
-  "window": 91,
+  "at": "2026-12-24T15:32:33Z",
+  "window": 93,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 25
+  "week": 26
  }
 }
