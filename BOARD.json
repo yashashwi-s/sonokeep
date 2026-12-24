@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:07:36Z",
- "now": "Eleven faults found in the sync between Mac and iPhone and with drives; each one has a run that repairs it.",
+ "updated": "2026-12-24T14:11:25Z",
+ "now": "33 faults written down with proof, five repaired. Going slower to save the limit; the next check of everything together starts at 20:46 (Indian time).",
  "limits": {
-  "at": "2026-12-24T14:07:30Z",
-  "window": 40,
+  "at": "2026-12-24T14:11:08Z",
+  "window": 53,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 19
+  "week": 20
  },
  "cards": [
   {
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "All changes of all runs up to this evening are read. Thirty faults so far, each proven by exact steps or in a small test; five are repaired. Playing a whole day of a user found eleven of them, where the Mac and the iPhone meet and nobody was looking.",
-   "updated": "2026-12-24T14:14:00Z",
+   "note": "All changes of all runs up to this evening are read. 33 faults so far, each proven by exact steps or in a small test; five are repaired, the others wait for the runs. Still to be played through: the first start on Mac and iPad, two windows, very large libraries.",
+   "updated": "2026-12-24T14:16:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -159,6 +159,17 @@
    "status": "todo",
    "note": "Songs on a drive that was away during the first sync never reach the phone. A drive that comes back under another name stays offline until SonoKeep is started again. The Mac and sound runs repair it.",
    "updated": "2026-12-24T14:14:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-15",
+   "title": "Ratings given while tags are written, and the place in a long recording, can get lost",
+   "type": "bug",
+   "status": "todo",
+   "note": "A heart, rating or play is overwritten when a large tag edit ends. And when a drive disappears in the middle of an audiobook or long recording, it later starts at 0:00. Both are older than this week. The Mac and iPhone runs repair them.",
+   "updated": "2026-12-24T14:16:00Z",
    "commits": [],
    "media": [],
    "comments": []
