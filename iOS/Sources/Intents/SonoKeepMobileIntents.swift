@@ -529,9 +529,11 @@ public struct TogglePlaybackIntent: AudioPlaybackIntent {
             return .result(dialog: radioIsOn ? "Playing SonoKeep." : "Paused SonoKeep.")
         }
         await MobileIntentRouter.shared.togglePlayPause()
-        let isPlaying = await MainActor.run {
-            MobileIntentRouter.shared.currentQueueSnapshot().isPlaying
+        let snapshot = await MainActor.run { MobileIntentRouter.shared.currentQueueSnapshot() }
+        guard snapshot.currentTrack != nil || !snapshot.queue.isEmpty else {
+            throw SonoKeepIntentError.notFound(String(localized: "Nothing is currently playing in SonoKeep."))
         }
+        let isPlaying = snapshot.isPlaying
         return .result(dialog: isPlaying ? "Playing SonoKeep." : "Paused SonoKeep.")
     }
 }

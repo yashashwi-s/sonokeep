@@ -28,6 +28,7 @@ final class SonoKeepMobileAppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
+        WidgetNowPlayingSnapshot.saveStoppedBeforeTermination()
         MobileLiveActivityCoordinator.endAllBeforeTermination()
     }
 }

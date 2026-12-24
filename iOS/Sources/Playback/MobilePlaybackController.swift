@@ -132,6 +132,20 @@ extension WidgetNowPlayingSnapshot {
         }
     }
 
+    /// For the moment the app is swiped away: afterwards nothing could tell the widgets that the music stopped.
+    static func saveStoppedBeforeTermination() {
+        updatePreservingQueueIdentity { snapshot in
+            snapshot.isPlaying = false
+            snapshot.updatedAt = Date()
+        }
+        MobilePlaybackPersistenceQueue.queue.sync {
+            WidgetCenter.shared.reloadAllTimelines()
+            if #available(iOS 18.0, *) {
+                ControlCenter.shared.reloadAllControls()
+            }
+        }
+    }
+
     static func updatePreservingQueueIdentity(_ mutate: @escaping @Sendable (inout WidgetNowPlayingSnapshot) -> Void) {
         let url = MobileAppGroup.widgetSnapshotURL
         MobilePlaybackPersistenceQueue.queue.async {
@@ -840,6 +854,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var currentWidgetArtworkPath: String?
     private let privateNowPlayingTrack = Track(filePath: "", title: "SonoKeep")
     private var lastWidgetReloadDate: Date = .distantPast
+    private var widgetReloadTask: Task<Void, Never>?
     private var lastNowPlayingProgressPush: Date = .distantPast
     private var lastNotedPositionAt = Date.distantPast
     private var lifecycleObservers: [NSObjectProtocol] = []
@@ -5280,6 +5295,25 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
     }
 
+    private nonisolated static func reloadWidgets() {
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
+    }
+
+    /// Several changes come within a moment, such as "loading" and "playing". The last one has to arrive too.
+    private func reloadWidgetsSoon() {
+        guard widgetReloadTask == nil else { return }
+        widgetReloadTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard let self else { return }
+            self.widgetReloadTask = nil
+            self.lastWidgetReloadDate = Date()
+            MobilePlaybackPersistenceQueue.queue.async { Self.reloadWidgets() }
+        }
+    }
+
     private func updateSystemNowPlaying(
         includeArtwork: Bool,
         artworkData: Data? = nil,
@@ -5355,25 +5389,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 updatedAt: Date()
             )
         }
-        let shouldReloadWidget: Bool
+        var shouldReloadWidget = false
         if enableSystemIntegration && reloadWidget {
-            let now = Date()
-            if now.timeIntervalSince(lastWidgetReloadDate) >= 0.4 {
-                lastWidgetReloadDate = now
+            let sinceLast = Date().timeIntervalSince(lastWidgetReloadDate)
+            if sinceLast >= 0.4 {
+                lastWidgetReloadDate = Date()
                 shouldReloadWidget = true
             } else {
-                shouldReloadWidget = false
+                reloadWidgetsSoon()
             }
-        } else {
-            shouldReloadWidget = false
         }
 
         snapshot.save(activeSavedQueueID: widgetQueue?.id) {
             guard shouldReloadWidget else { return }
-            WidgetCenter.shared.reloadAllTimelines()
-            if #available(iOS 18.0, *) {
-                ControlCenter.shared.reloadAllControls()
-            }
+            Self.reloadWidgets()
         }
 
         if enableSystemIntegration {

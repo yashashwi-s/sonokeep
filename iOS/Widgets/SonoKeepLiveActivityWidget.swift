@@ -3,6 +3,7 @@ import SwiftUI
 import WidgetKit
 #if canImport(ActivityKit)
 import ActivityKit
+import SonoKeepCore
 
 @available(iOS 16.2, *)
 struct SonoKeepPlaybackLiveActivity: Widget {
@@ -115,17 +116,9 @@ struct SonoKeepPlaybackLiveActivity: Widget {
         if let sideLabel = state.displaySessionSideLabel {
             let now = Date()
             if state.isPlaying, let endDate = state.sideEndDate, endDate > now {
-                HStack(spacing: 3) {
-                    Text("\(sideLabel) ·")
-                        .lineLimit(1)
-                    Text(timerInterval: now...endDate, countsDown: true)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                    Text("left")
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
+                // One sentence, because the words around the time stand in another order in other languages.
+                Text("\(sideLabel) · \(Text(timerInterval: now...endDate, countsDown: true)) left")
+                .lineLimit(1)
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.white.opacity(opacity))
             } else if let sessionLine = state.formattedSessionLine {
@@ -205,7 +198,7 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             } else if let songs = snapshot.remainingSongs, songs > 0 {
-                Text(songs == 1 ? "1 song" : "\(songs) songs")
+                Text(countText(songs, "song"))
                     .monospacedDigit()
                     .lineLimit(1)
             } else {
@@ -238,10 +231,10 @@ private struct LiveActivitySleepTimerSnapshot: Codable {
 
     var shortLabel: String {
         switch modeRawValue {
-        case "endOfSong": return "End song"
-        case "endOfAlbum": return "End album"
-        case "endOfQueue": return "End queue"
-        default: return "Sleep"
+        case "endOfSong": return String(localized: "End of this song")
+        case "endOfAlbum": return String(localized: "End of this album")
+        case "endOfQueue": return String(localized: "End of Queue")
+        default: return String(localized: "Sleep")
         }
     }
 

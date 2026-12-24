@@ -124,8 +124,9 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
     private static let cosmeticsDefaultsKey = "audio.sonokeep.mobile.cosmeticPreferences.v1"
     private static let entitlementDefaultsKey = "audio.sonokeep.mobile.supporterEntitlement.v1"
 
+    /// The app writes the title in its own language when nothing is playing.
     var hasActiveTrack: Bool {
-        trackID != nil || (!title.isEmpty && title != "Not Playing")
+        trackID != nil || (!title.isEmpty && title != "Not Playing" && title != String(localized: "Not Playing"))
     }
 
     var accentColor: Color {
@@ -232,12 +233,12 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         if isPrivacyRedacted && hasActiveTrack {
             return "SonoKeep"
         }
-        return title
+        return hasActiveTrack ? title : String(localized: "Not Playing")
     }
 
     var displayArtist: String {
         if isPrivacyRedacted && hasActiveTrack {
-            return isPlaying ? "Private Listening" : "Paused"
+            return isPlaying ? String(localized: "Private Listening") : String(localized: "Paused")
         }
         return artist
     }
@@ -1044,12 +1045,14 @@ struct NowPlayingWidgetView: View {
                     .background(ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
-            .disabled(!entry.snapshot.hasActiveTrack)
             .accessibilityLabel(entry.snapshot.isLoved ? "Remove from Loved" : "Love Song")
         }
+        // Without a song a tap opens the app.
+        .disabled(!entry.snapshot.hasActiveTrack)
+        .opacity(entry.snapshot.hasActiveTrack ? 1 : 0.45)
     }
 
-    private func quickLinkRow(title: String, systemImage: String, destination: URL) -> some View {
+    private func quickLinkRow(title: LocalizedStringKey, systemImage: String, destination: URL) -> some View {
         Link(destination: destination) {
             HStack(spacing: 10) {
                 Image(systemName: systemImage)
