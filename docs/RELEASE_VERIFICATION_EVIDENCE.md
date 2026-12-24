@@ -198,7 +198,7 @@ Version `2.0` introduces zero-dependency in-process decoders for all 12 built-in
 
 ### 8.1 Real 500,000-Track Virtualized Scale Benchmark (`Scale500kTests`)
 
-Command: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test -c release --filter Scale500kTests`
+Command: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test -c release -Xswiftc -DDEBUG --filter Scale500kTests`
 Hardware: Apple M2 (8 GB RAM), macOS 27.2.1 (`26B131`), Release build.
 
 | Metric (500,000 Tracks, SQLite WAL + FTS5 + `VirtualizedTrackStore`) | Measured Result (Apple Silicon) |

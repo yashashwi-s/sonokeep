@@ -21,9 +21,10 @@ jobs:
 
       - name: Run 200k-track release benchmark
         # Naming bash makes the step fail with the tests. Without it only the result of `tee` counts.
+        # The tests need the Studio Pass switch that release builds leave out, hence -DDEBUG. The database code has no use of it.
         shell: bash
         run: |
-          swift test -c release --filter Scale200kBenchmarkTests | tee benchmark.log
+          swift test -c release -Xswiftc -DDEBUG --filter Scale200kBenchmarkTests | tee benchmark.log
           {
             echo "## 200k-Track SQLite WAL Benchmark"
             echo '```text'

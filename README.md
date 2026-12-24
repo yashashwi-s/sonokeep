@@ -119,7 +119,7 @@ swift test --skip Scale200kBenchmarkTests --skip Scale500kTests
 SONOKEEP_MAC_APP_STORE=1 swift test --skip Scale200kBenchmarkTests --skip Scale500kTests
 
 # Run the 500,000-track virtualized scale benchmark (release)
-swift test -c release --filter Scale500kTests
+swift test -c release -Xswiftc -DDEBUG --filter Scale500kTests
 
 # Generate and test the iOS/iPadOS 17.0+ Xcode project
 xcodegen generate --spec iOS/project.yml

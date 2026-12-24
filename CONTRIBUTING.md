@@ -22,7 +22,7 @@ swift build
 swift test --skip Scale200kBenchmarkTests --skip Scale500kTests
 
 # Optional: run the 200,000-track SQLite WAL scale benchmark
-swift test -c release --filter Scale200kBenchmarkTests
+swift test -c release -Xswiftc -DDEBUG --filter Scale200kBenchmarkTests
 
 # Build and verify signed local app bundle
 ./scripts/package-app.sh release
