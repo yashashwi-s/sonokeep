@@ -209,24 +209,44 @@ final class MobileAppContainer: ObservableObject {
                 database: db
             )
 
-            Task { [weak self] in
-                guard let self else { return }
-                await playback.restoreLastSessionIfNeeded()
-                await importer.ingestShareExtensionInbox()
-                await library.reload()
-                await playback.refreshSavedQueues()
-                // C4: Do NOT fetch StoreKit products on startup; keep launch strictly zero-network.
-                self.syncWidgetAccentDefaults(reloadTimelines: true)
-                self.hasCompletedInitialStartup = true
-                if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
-                    sync.startDiscovery()
-                }
-                await importer.addCopiesLeftBehind()
-                if playback.loudnessLevellingEnabled {
-                    playback.startBackgroundLoudnessScan()
-                }
+            startUsingLibrary(library, playback: playback, importer: importer, sync: sync)
+        }
+    }
+
+    /// The library comes first. Shared files and linked folders can take minutes and must not keep it from showing.
+    private func startUsingLibrary(
+        _ library: MobileLibraryStore, playback: MobilePlaybackController,
+        importer: MobileImportManager, sync: MobileSyncManager
+    ) {
+        Task { [weak self] in
+            await playback.restoreLastSessionIfNeeded()
+            await library.reload()
+            await playback.refreshSavedQueues()
+            guard let self else { return }
+            // C4: Do NOT fetch StoreKit products on startup; keep launch strictly zero-network.
+            self.syncWidgetAccentDefaults(reloadTimelines: true)
+            if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
+                sync.startDiscovery()
+            }
+            self.hasCompletedInitialStartup = true
+            await self.addWaitingMusic(importer)
+            await importer.addCopiesLeftBehind()
+            if playback.loudnessLevellingEnabled {
+                playback.startBackgroundLoudnessScan()
             }
         }
+    }
+
+    /// Songs shared from other apps, and new files in linked folders.
+    private func addWaitingMusic(_ importer: MobileImportManager) async {
+        await importer.ingestShareExtensionInbox()
+        // Throttle linked-folder disk walks to at most once every 5 minutes on foreground resume (E-P0-2).
+        // A widget or a background task can start the app without showing it.
+        let now = Date()
+        guard !importer.linkedFolders.isEmpty, !MobileBackgroundWork.isInBackground(),
+              now.timeIntervalSince(lastLinkedFolderRescanAt) >= 300 else { return }
+        lastLinkedFolderRescanAt = now
+        await importer.rescanLinkedFolders()
     }
 
     /// Re-opens the durable SQLite database and rebuilds all dependent services cleanly (C5 recovery flow).
@@ -281,22 +301,7 @@ final class MobileAppContainer: ObservableObject {
                     playbackController: playback,
                     database: durableDB
                 )
-                Task { [weak self] in
-                    guard let self else { return }
-                    await playback.restoreLastSessionIfNeeded()
-                    await importer.ingestShareExtensionInbox()
-                    await library.reload()
-                    await playback.refreshSavedQueues()
-                    self.syncWidgetAccentDefaults(reloadTimelines: true)
-                    self.hasCompletedInitialStartup = true
-                    if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
-                        sync.startDiscovery()
-                    }
-                    await importer.addCopiesLeftBehind()
-                    if playback.loudnessLevellingEnabled {
-                        playback.startBackgroundLoudnessScan()
-                    }
-                }
+                startUsingLibrary(library, playback: playback, importer: importer, sync: sync)
             }
         } catch {
             databaseOpenError = UserFacingErrorFormatter.format(
@@ -314,17 +319,7 @@ final class MobileAppContainer: ObservableObject {
         }
         guard hasCompletedInitialStartup else { return }
         guard let importer = importManager, let sync = syncManager else { return }
-        Task { [weak self] in
-            guard let self else { return }
-            await importer.ingestShareExtensionInbox()
-            // Throttle linked-folder disk walks to at most once every 5 minutes on foreground resume (E-P0-2).
-            let now = Date()
-            if !importer.linkedFolders.isEmpty,
-               now.timeIntervalSince(self.lastLinkedFolderRescanAt) >= 300 {
-                self.lastLinkedFolderRescanAt = now
-                await importer.rescanLinkedFolders()
-            }
-        }
+        Task { [weak self] in await self?.addWaitingMusic(importer) }
         if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
             sync.startDiscovery()
         }
