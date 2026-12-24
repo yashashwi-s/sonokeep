@@ -192,6 +192,8 @@ def frames(shot):
     speed = 10.0 if clip["slow"] else shot.get("speed", 1.0)
     at, more = moment(shot["from"])
     begin = max(0, at - clip["start"] + more * speed)
+    if "arrival" in shot:
+        begin = change(f"{rec}/{clip['name']}.mov", begin, shot["arrival"]) - shot["before"]
     n = round(shot["len"] * FPS)
     if "to" in shot:
         last = moment(shot["to"])[0]
@@ -209,6 +211,21 @@ def frames(shot):
     if len(got) < n:
         sys.exit(f"{shot['clip']} is too short: {len(got)} of {n} pictures")
     return got
+
+
+def change(path, begin, number):
+    """When the screen changes for the number-th time after begin, with at least a second of rest before: something arrived."""
+    small = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", "fps=20:start_time=0,scale=110:240,format=gray", "-f", "rawvideo", "-"],
+                                         capture_output=True).stdout, np.uint8).reshape(-1, 240, 110)[:, 20:].astype(np.float32)
+    seen, last = 0, -99
+    for i in range(1, len(small)):
+        if np.abs(small[i] - small[i - 1]).mean() > 1.0:
+            if i - last > 20 and i / 20 > begin:
+                seen += 1
+                if seen == number:
+                    return i / 20
+            last = i
+    sys.exit(f"{path}: no change number {number}")
 
 
 def ease(t):

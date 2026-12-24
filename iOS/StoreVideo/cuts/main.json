@@ -24,15 +24,25 @@
  "shots": [
   {
    "clip": "in",
-   "from": "in+1.2",
-   "len": 4,
-   "say": "in"
+   "from": "in",
+   "len": 2,
+   "say": "in",
+   "arrival": 1,
+   "before": 0.7
+  },
+  {
+   "clip": "in",
+   "from": "in",
+   "len": 2,
+   "say": "in",
+   "arrival": 2,
+   "before": 0.5,
+   "fade": 0.2
   },
   {
    "clip": "wall",
    "from": "wall",
    "to": "wall-end",
-   "glide": 3.7,
    "len": 4,
    "say": "wall",
    "colour": "teal"
@@ -61,7 +71,6 @@
    "clip": "home",
    "from": "home",
    "to": "home-end",
-   "glide": 1.7,
    "len": 2,
    "say": "home",
    "colour": "cream"

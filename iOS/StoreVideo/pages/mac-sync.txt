@@ -54,12 +54,13 @@ tree mac sync
 sleep 2
 shot scope
 tree scope
-? touch 0.87 0.17
+touch 0.87 0.205
 sleep 1
 shot scope chosen
-? tap {Save}
 clip sync
+sleep 0.5
 mark sync
+tap {Save}
 sleep 25
 end
 shot synced

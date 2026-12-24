@@ -73,26 +73,3 @@ mark choose
 sleep 0.9
 end
 shot preset
-clip parametric slow
-sleep 0.1
-mark parametric
-tap {Parametric}
-sleep 0.7
-end
-find {Add Band}
-sleep 1
-tap {Add Band}
-sleep 1
-slide 0.5 0.4 0.5 0.85 0.4
-slide 0.5 0.4 0.5 0.85 0.4
-sleep 1
-shot band
-tree band
-clip fine slow
-sleep 0.1
-mark fine
-slide 0.557 0.645 0.40 0.585 1.2 0.1
-slide 0.40 0.585 0.62 0.69 1.6 0.1
-sleep 0.2
-end
-shot fine
