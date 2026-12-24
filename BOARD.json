@@ -1,7 +1,7 @@
 {
  "area": "launch",
- "now": "The new comparison pages are finished and wait for your yes (WEB-1).",
- "updated": "2026-12-24T19:50:35Z",
+ "now": "Rewriting the comparison pages for everyone with music files, in every format, as you asked.",
+ "updated": "2026-12-24T20:50:00Z",
  "cards": [
   {
    "id": "WEB-1",
@@ -118,11 +118,18 @@
    "updated": "2026-12-24T14:49:33Z"
   }
  ],
- "replies": [],
+ "replies": [
+  {
+   "to": "cmy1zmmlv9fdy",
+   "text": "Agreed. I am rewriting the pages so they speak to everyone with music of their own, in any format: MP3 and AAC as much as FLAC and hi-res.",
+   "status": "doing",
+   "at": "2026-12-24T20:50:00Z"
+  }
+ ],
  "limits": {
-  "at": "2026-12-24T19:50:35Z",
-  "window": 71,
+  "at": "2026-12-24T20:46:52Z",
+  "window": 86,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 36
+  "week": 38
  }
 }
