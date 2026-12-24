@@ -230,3 +230,5 @@ Here a translated sentence gets an English word, an internal name or a wrong for
 | Rarely seen: SonoKeepUI/Player/TransportBarView.swift:1866; SonoKeepUI/Inspector/InspectorDrawerView.swift:3033; SonoKeepUI/Devices/DevicesSyncHubView.swift:1919; iOS/Sources/Playback/QueueAndSavedQueuesSheet.swift:277 | “track”, “lyrics file”, “Device”, “Change” |
 
 Numbers with a point in every language (German, Spanish and French want a comma): SpectralIntegrityAnalyzer.swift:801–806 and 1048, SonoKeepMetadata/Health/DuplicateQualityRanker.swift:291, SonoKeepCore/Models/Wave2PowerModels.swift:486.
+
+More of the kind “glued together”: SonoKeepUI/Workbench/TagWorkbenchView.swift:474 (“ · Built-in”, “ · Custom”), SonoKeepUI/Workbench/AutoTagWizardView.swift:435 (“ · Dur -”), SonoKeepUI/Player/AirPlayAndVolumeControls.swift:678, iOS/Sources/Remote/StudioLinkConsoleView.swift:1028 (“Mac Output”). One singular sentence for several values: SonoKeepUI/Workbench/LibraryHealthView.swift:671 (folders), SonoKeepUI/Workbench/RipVerificationTabView.swift:128 (“on track 3, 5”).

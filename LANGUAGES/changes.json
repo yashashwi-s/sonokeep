@@ -10059,6 +10059,15 @@
   "why": "value is Aus or Last.fm"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "If storage is full, free up space in iOS Settings and tap Try Again. Your existing library file at %@ has not been modified.",
+  "language": "de",
+  "form": "",
+  "old": "Falls der Speicher voll ist, schaffe in den iOS-Einstellungen Platz und tippe auf „Erneut versuchen“. Deine vorhandene Mediathek-Datei unter %@ wurde nicht verändert.",
+  "new": "Falls der Speicher voll ist, schaffe in den iOS-Einstellungen Platz und tippe auf „Mediathek erneut öffnen“. Deine vorhandene Mediathek-Datei unter %@ wurde nicht verändert.",
+  "why": "names the button as the button is called"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "All %@",
   "language": "de",
@@ -36906,6 +36915,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ has its own setting, so changes here affect only this device. To share one setting, choose Use Global for the device in Settings > Audio.",
+  "language": "es",
+  "form": "",
+  "old": "%@ tiene su propio ajuste, así que los cambios aquí solo afectan a este dispositivo. Para compartir un ajuste, elige Usar global para el dispositivo en Ajustes > Audio.",
+  "new": "%@ tiene su propio ajuste, así que los cambios aquí solo afectan a este dispositivo. Para compartir un ajuste, elige Usar ajuste global para el dispositivo en Ajustes > Audio.",
+  "why": "names the button as the button is called"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "If storage is full, free up space in iOS Settings and tap Try Again. Your existing library file at %@ has not been modified.",
+  "language": "es",
+  "form": "",
+  "old": "Si no queda espacio, libera almacenamiento en Ajustes de iOS y toca Reintentar. Tu archivo de biblioteca en %@ no se ha modificado.",
+  "new": "Si no queda espacio, libera almacenamiento en Ajustes de iOS y toca «Volver a abrir la biblioteca». Tu archivo de biblioteca en %@ no se ha modificado.",
+  "why": "names the button as the button is called"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
   "form": "",
@@ -42963,15 +42990,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "If storage is full, free up space in iOS Settings and tap Try Again. Your existing library file at %@ has not been modified.",
-  "language": "fr",
-  "form": "",
-  "old": "Si le stockage est plein, libérez de l’espace dans Réglages iOS, puis touchez Réessayer. Votre fichier de bibliothèque (%@) n’a pas été modifié.",
-  "new": "Si le stockage est plein, libérez de l’espace dans les réglages d’iOS, puis touchez Réessayer. Votre fichier de bibliothèque (%@) n’a pas été modifié.",
-  "why": "Réglages iOS lacked its article"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Audition Loudness-Matched",
   "language": "fr",
   "form": "",
@@ -45471,6 +45489,33 @@
   "old": "les %@ trames %@ communes sont identiques",
   "new": "les %1$@ trames communes (%2$@) sont identiques",
   "why": "value can be \"6 canaux\""
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tap Drop Pin while sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs) to capture an exact parametric cut and fine-tune gain and Q.",
+  "language": "fr",
+  "form": "",
+  "old": "Pendant le balayage, touchez Marquer lorsqu’un son devient perçant (souvent 6 à 8 kHz avec des intra-auriculaires). SonoKeep y crée une atténuation dont vous ajustez le gain et le Q.",
+  "new": "Pendant le balayage, touchez « Placer un repère » lorsqu’un son devient perçant (souvent 6 à 8 kHz avec des intra-auriculaires). SonoKeep y crée une atténuation dont vous ajustez le gain et le Q.",
+  "why": "names the button as the button is called"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Travel Vault Budget Planner",
+  "language": "fr",
+  "form": "",
+  "old": "Activer le planificateur d’espace du coffre de voyage",
+  "new": "Activer le planificateur d’espace pour le voyage",
+  "why": "names the button as the button is called"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "If storage is full, free up space in iOS Settings and tap Try Again. Your existing library file at %@ has not been modified.",
+  "language": "fr",
+  "form": "",
+  "old": "Si le stockage est plein, libérez de l’espace dans Réglages iOS, puis touchez Réessayer. Votre fichier de bibliothèque (%@) n’a pas été modifié.",
+  "new": "Si le stockage est plein, libérez de l’espace dans les réglages d’iOS, puis touchez « Réessayer d’ouvrir la bibliothèque ». Votre fichier de bibliothèque (%@) n’a pas été modifié.",
+  "why": "names the button as the button is called"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -68796,6 +68841,24 @@
   "old": "保存しました。スクロブルは%@です。",
   "new": "保存しました。スクロブル：%@。",
   "why": "value is オフ or Last.fm"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Weighted Mixer…",
+  "language": "ja",
+  "form": "",
+  "old": "加重ミキサーを開く…",
+  "new": "重み付けミキサーを開く…",
+  "why": "names the button as the button is called"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "ja",
+  "form": "",
+  "old": "Live Customisation Studioを開く…",
+  "new": "カスタマイズスタジオを開く…",
+  "why": "was still English"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -129769,6 +129832,15 @@
   "old": "选择年份，当前为 %@",
   "new": "选择年份，当前为 %@ 年",
   "why": "value is a bare year"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "If storage is full, free up space in iOS Settings and tap Try Again. Your existing library file at %@ has not been modified.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "如果储存空间已满，请在 iOS“设置”中释放空间，然后轻点“重试”。现有资料库文件（%@）未被修改。",
+  "new": "如果储存空间已满，请在 iOS“设置”中释放空间，然后轻点“再次打开资料库”。现有资料库文件（%@）未被修改。",
+  "why": "names the button as the button is called"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

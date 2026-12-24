@@ -8,8 +8,15 @@
   "form": "",
   "old": "Turn on Allow external URL scheme mutations in Settings ▸ Integrations.",
   "new": "Turn on “Allow links from other apps to make changes” in Settings ▸ Integrations.",
-  "why": "“mutations” is programmer language",
-  "translations": {},
+  "why": "quotes the switch word for word",
+  "translations": {
+   "de": "Aktiviere „Externe Links dürfen etwas ändern“ unter Einstellungen ▸ Integrationen.",
+   "es": "Activa «Permitir cambios desde enlaces externos» en Ajustes ▸ Integraciones.",
+   "fr": "Activez « Autoriser les liens externes à faire des modifications » dans Réglages ▸ Intégrations.",
+   "ja": "設定 ▸ 連携で「外部リンクによる変更を許可」をオンにしてください。",
+   "ko": "설정 ▸ 연동에서 ‘외부 링크로 변경 허용’을 켜세요.",
+   "zh-Hans": "请在“设置”▸“集成”中打开“允许外部链接进行更改”。"
+  },
   "places": [
    "Sources/SonoKeepApp/SonoKeepAppMain.swift:305"
   ]
@@ -376,8 +383,8 @@
   "key_changes": true,
   "form": "",
   "old": "Bench or private audition is unavailable on the current output.",
-  "new": "Private preview is not available on the current output.",
-  "why": "“Bench” and “audition” are unclear",
+  "new": "Private audition is not available on the current output.",
+  "why": "one name: private audition",
   "translations": {
    "de": "Privates Probehören ist mit der aktuellen Ausgabe nicht verfügbar.",
    "es": "La escucha privada no está disponible en la salida actual.",
@@ -445,8 +452,8 @@
   "key_changes": true,
   "form": "",
   "old": "Private audio replay buffer is busy.",
-  "new": "The private preview is busy. Try again in a moment.",
-  "why": "“replay buffer” is jargon, no advice",
+  "new": "The private audition is busy. Try again in a moment.",
+  "why": "one name: private audition",
   "translations": {
    "de": "Das private Probehören ist gerade belegt. Versuche es gleich noch einmal.",
    "fr": "L’écoute privée est occupée. Réessayez dans un instant.",
@@ -536,8 +543,8 @@
   "key_changes": true,
   "form": "",
   "old": "Duplicate catalogue key '%@' in Listening Flight import.",
-  "new": "The Listening Room albums could not be added because '%@' is in the list twice.",
-  "why": "code name “Listening Flight”, jargon",
+  "new": "The Listening Room albums could not be added because “%@” is in the list twice.",
+  "why": "quotation marks as elsewhere",
   "translations": {
    "de": "Die Alben für den Hörraum konnten nicht hinzugefügt werden, weil „%@“ zweimal in der Liste steht.",
    "es": "No se han podido añadir los álbumes de la Sala de escucha porque «%@» aparece dos veces en la lista.",
@@ -582,8 +589,8 @@
   "key_changes": true,
   "form": "",
   "old": "Missing content digest for Listening Flight entry '%@'.",
-  "new": "The Listening Room track '%@' could not be checked. Try again.",
-  "why": "“content digest” is jargon",
+  "new": "The Listening Room track “%@” could not be checked. Try again.",
+  "why": "quotation marks as elsewhere",
   "translations": {
    "de": "Der Hörraum-Titel „%@“ konnte nicht überprüft werden. Versuche es erneut.",
    "es": "No se ha podido comprobar la pista «%@» de la Sala de escucha. Inténtalo de nuevo.",
@@ -2268,8 +2275,8 @@
   "key_changes": true,
   "form": "",
   "old": "Infer consensus Album Artist per album or assign 'Various Artists' for multi-artist albums.",
-  "new": "Fill in the artist that most tracks of an album share, or 'Various Artists' for albums with several artists.",
-  "why": "“infer consensus” is jargon",
+  "new": "Fill in the artist that most tracks of an album share, or “Various Artists” for albums with several artists.",
+  "why": "quotation marks as elsewhere",
   "translations": {
    "de": "Den Künstler eintragen, den die meisten Titel eines Albums gemeinsam haben, oder „Various Artists“ bei Alben mit mehreren Künstlern.",
    "es": "Rellena el artista que comparten la mayoría de las pistas del álbum, o «Various Artists» en los álbumes con varios artistas.",
@@ -4126,15 +4133,15 @@
   "key_changes": true,
   "form": "",
   "old": "Q1–Q3 IQR",
-  "new": "Middle half of albums (Q1–Q3)",
-  "why": "same words as the line above the chart",
+  "new": "Middle half (Q1–Q3)",
+  "why": "legend, must stay short",
   "translations": {
-   "de": "Mittlere Hälfte der Alben (Q1–Q3)",
-   "es": "Mitad central de los álbumes (Q1–Q3)",
-   "fr": "Moitié centrale des albums (Q1–Q3)",
-   "ja": "中央の半数のアルバム（Q1–Q3）",
-   "ko": "가운데 절반의 앨범(Q1–Q3)",
-   "zh-Hans": "中间一半的专辑（Q1–Q3）"
+   "de": "Mittlere Hälfte (Q1–Q3)",
+   "es": "Mitad central (Q1–Q3)",
+   "fr": "Moitié centrale (Q1–Q3)",
+   "ja": "中央の半数（Q1–Q3）",
+   "ko": "가운데 절반(Q1–Q3)",
+   "zh-Hans": "中间一半（Q1–Q3）"
   },
   "places": [
    "Sources/SonoKeepUI/Insights/MasteringAtlasCard.swift:243"
@@ -4236,9 +4243,16 @@
   "key_changes": true,
   "form": "",
   "old": "Switch to Safe Tag Writing (saves a compact rollback backup before every file edit)",
-  "new": "Switch to Safe Tag Writing (saves a small backup before every file edit)",
-  "why": "\"rollback backup\" is jargon",
-  "translations": {},
+  "new": "Switch to Safe Tag Writing (saves a snapshot before every file edit)",
+  "why": "one name: snapshot before tag writing",
+  "translations": {
+   "de": "Zu sicherem Tag-Schreiben wechseln (sichert vor jeder Dateiänderung einen Schnappschuss)",
+   "es": "Cambiar a escritura segura de etiquetas (guarda una instantánea antes de cada cambio)",
+   "fr": "Passer à l’écriture sécurisée des tags (enregistre un instantané avant chaque modification)",
+   "ja": "「安全なタグ書き込み」に切り替える（ファイルを編集する前に毎回スナップショットを保存）",
+   "ko": "안전한 태그 쓰기로 전환(파일을 편집하기 전마다 스냅샷 저장)",
+   "zh-Hans": "切换到安全标签写入（每次编辑文件前存储快照）"
+  },
   "places": [
    "Sources/SonoKeepUI/Inspector/InspectorDrawerView.swift:691"
   ]
@@ -4251,11 +4265,15 @@
   "key_changes": true,
   "form": "",
   "old": "SonoKeep will write tag and artwork edits to your audio files and automatically save an atomic rollback backup before every change. You can switch back to Library Only anytime in Settings.",
-  "new": "SonoKeep will write tag and artwork edits to your audio files and automatically save a backup before every change. You can switch back to Library Only anytime in Settings.",
-  "why": "\"atomic rollback\" is jargon",
+  "new": "SonoKeep will write tag and artwork edits to your audio files and automatically save a snapshot before every change. You can switch back to Library Only anytime in Settings.",
+  "why": "one name: snapshot before tag writing",
   "translations": {
-   "fr": "SonoKeep écrira les modifications de tags et de pochettes dans vos fichiers audio et enregistrera automatiquement une copie de sauvegarde avant chaque changement. Vous pouvez revenir à Bibliothèque uniquement à tout moment dans Réglages.",
-   "zh-Hans": "SonoKeep 会将标签和封面编辑写入你的音频文件，并在每次更改前自动存储备份。你可随时在“设置”中切回“仅限资料库”。"
+   "de": "SonoKeep schreibt Tag- und Coveränderungen in deine Audiodateien und sichert vor jeder Änderung automatisch einen Schnappschuss. In den Einstellungen kannst du jederzeit zu „Nur Mediathek“ zurückwechseln.",
+   "es": "SonoKeep escribirá los cambios de etiquetas y carátulas en tus archivos de audio y guardará automáticamente una instantánea antes de cada cambio. Puedes volver a Solo biblioteca cuando quieras en Ajustes.",
+   "fr": "SonoKeep écrira les modifications de tags et de pochettes dans vos fichiers audio et enregistrera automatiquement un instantané avant chaque changement. Vous pouvez revenir à Bibliothèque uniquement à tout moment dans Réglages.",
+   "ja": "SonoKeepはタグとアートワークの編集をオーディオファイルに書き込み、変更の前に毎回スナップショットを自動で保存します。「ライブラリのみ」には設定でいつでも戻せます。",
+   "ko": "SonoKeep이 태그와 아트워크 편집 내용을 오디오 파일에 기록하고, 변경하기 전마다 스냅샷을 자동으로 저장합니다. 설정에서 언제든지 라이브러리 전용으로 되돌릴 수 있습니다.",
+   "zh-Hans": "SonoKeep 会将标签和封面编辑写入你的音频文件，并在每次更改前自动存储快照。你可随时在“设置”中切回“仅限资料库”。"
   },
   "places": [
    "Sources/SonoKeepUI/Inspector/InspectorDrawerView.swift:700"
@@ -4603,21 +4621,6 @@
   "translations": {},
   "places": [
    "Sources/SonoKeepUI/Inspector/SpectrogramSheetView.swift:606"
-  ]
- },
- {
-  "files": [
-   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
-  ],
-  "key": "Use Left or Right Arrow keys to seek by 5 seconds",
-  "key_changes": true,
-  "form": "",
-  "old": "Use Left or Right Arrow keys to seek by 5 seconds",
-  "new": "Use the Left or Right Arrow key to seek by 5 seconds",
-  "why": "wrong English",
-  "translations": {},
-  "places": [
-   "Sources/SonoKeepUI/Inspector/SpectrogramSheetView.swift:856"
   ]
  },
  {
@@ -6280,8 +6283,8 @@
   "key_changes": true,
   "form": "",
   "old": "Allow external URL scheme mutations",
-  "new": "Let external links make changes",
-  "why": "\"mutations\" is a programmer word",
+  "new": "Allow links from other apps to make changes",
+  "why": "same words as the text that quotes it",
   "translations": {
    "de": "Externe Links dürfen etwas ändern",
    "es": "Permitir cambios desde enlaces externos",
@@ -7228,21 +7231,6 @@
   "files": [
    "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
   ],
-  "key": "Could not read dropped audio files.",
-  "key_changes": true,
-  "form": "",
-  "old": "Could not read dropped audio files.",
-  "new": "The dropped audio files could not be read.",
-  "why": "article missing",
-  "translations": {},
-  "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1781"
-  ]
- },
- {
-  "files": [
-   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
-  ],
   "key": "%lld scratch tracks",
   "key_changes": false,
   "form": "plural.one",
@@ -7555,8 +7543,8 @@
   "key_changes": true,
   "form": "",
   "old": "Queued Play Next",
-  "new": "Added to Play Next",
-  "why": "wrong English",
+  "new": "Will Play Next",
+  "why": "no list is called Play Next",
   "translations": {},
   "places": [
    "Sources/SonoKeepUI/State/AppState.swift:4978"
@@ -8046,8 +8034,8 @@
   "key_changes": true,
   "form": "",
   "old": "Mark a download or ripping folder as an Inbox source to tag and audit new albums before promoting them into your main library folder.",
-  "new": "Mark a download or ripping folder as an Inbox source to check and tag new albums before you promote them to your main library folder.",
-  "why": "\"audit\" is jargon",
+  "new": "Mark a download or ripping folder as an Inbox source to check and tag new albums before you move them to your main library folder.",
+  "why": "one word: move, not promote",
   "translations": {},
   "places": [
    "Sources/SonoKeepUI/Support/SonoKeepHelpView.swift:308"
@@ -8159,12 +8147,12 @@
   "key_changes": false,
   "form": "",
   "old": "Accession",
-  "new": "Physical Edition",
-  "why": "\"Accession\" is museum jargon; one name for the thing",
+  "new": "Physical Copies",
+  "why": "one name: Physical Copy; “edition” is a release; a count follows",
   "translations": {
-   "de": "Physische Ausgabe",
-   "es": "Edición física",
-   "fr": "Édition physique",
+   "de": "Physische Exemplare",
+   "es": "Copias físicas",
+   "fr": "Exemplaires physiques",
    "ja": "フィジカル盤",
    "ko": "실물 음반",
    "zh-Hans": "实体副本"
@@ -9096,8 +9084,8 @@
   "key_changes": true,
   "form": "",
   "old": "%@ duplicate clusters",
-  "new": "%@ groups of duplicates",
-  "why": "\"clusters\" is jargon",
+  "new": "%@ duplicate groups",
+  "why": "one name: duplicate group",
   "translations": {},
   "places": [
    "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1166"
@@ -9111,8 +9099,8 @@
   "key_changes": true,
   "form": "",
   "old": "1 duplicate cluster",
-  "new": "1 group of duplicates",
-  "why": "\"clusters\" is jargon",
+  "new": "1 duplicate group",
+  "why": "one name: duplicate group",
   "translations": {},
   "places": [
    "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift:1166"
@@ -10349,15 +10337,15 @@
   "key_changes": true,
   "form": "",
   "old": "Rollback snapshot validation failed.",
-  "new": "A backup could not be prepared, so nothing can be written. Check the file and its permissions.",
-  "why": "jargon; now says what to do",
+  "new": "A snapshot could not be prepared, so nothing can be written. Check the file and its permissions.",
+  "why": "one name: snapshot before tag writing",
   "translations": {
-   "de": "Es konnte kein Backup vorbereitet werden, daher wird nichts geschrieben. Prüfe die Datei und ihre Zugriffsrechte.",
-   "es": "No se ha podido preparar una copia de seguridad, así que no se puede escribir nada. Comprueba el archivo y sus permisos.",
-   "fr": "Impossible de préparer une sauvegarde, rien ne peut donc être écrit. Vérifiez le fichier et ses autorisations.",
-   "ja": "バックアップを準備できないため、書き込めません。ファイルとアクセス権を確認してください。",
-   "ko": "백업을 준비할 수 없어 파일에 쓸 수 없습니다. 파일과 권한을 확인하세요.",
-   "zh-Hans": "无法准备备份，因此无法写入。请检查文件及其权限。"
+   "de": "Es konnte kein Schnappschuss vorbereitet werden, daher wird nichts geschrieben. Prüfe die Datei und ihre Zugriffsrechte.",
+   "es": "No se ha podido preparar una instantánea, así que no se puede escribir nada. Comprueba el archivo y sus permisos.",
+   "fr": "Impossible de préparer un instantané, rien ne peut donc être écrit. Vérifiez le fichier et ses autorisations.",
+   "ja": "スナップショットを準備できないため、書き込めません。ファイルとアクセス権を確認してください。",
+   "ko": "스냅샷을 준비할 수 없어 파일에 쓸 수 없습니다. 파일과 권한을 확인하세요.",
+   "zh-Hans": "无法准备快照，因此无法写入。请检查文件及其权限。"
   },
   "places": [
    "Sources/SonoKeepUI/Workbench/Wave3RawTagViews.swift:948",
@@ -10394,15 +10382,15 @@
   "key_changes": true,
   "form": "",
   "old": "Validating file permissions and rollback snapshot readiness…",
-  "new": "Checking the file and preparing a backup…",
-  "why": "jargon \"rollback snapshot readiness\"",
+  "new": "Checking the file and preparing a snapshot…",
+  "why": "one name: snapshot before tag writing",
   "translations": {
-   "de": "Datei wird geprüft und ein Backup vorbereitet …",
-   "es": "Comprobando el archivo y preparando una copia de seguridad…",
-   "fr": "Vérification du fichier et préparation d’une sauvegarde…",
-   "ja": "ファイルを確認し、バックアップを準備中…",
-   "ko": "파일을 확인하고 백업을 준비하는 중…",
-   "zh-Hans": "正在检查文件并准备备份…"
+   "de": "Datei wird geprüft und ein Schnappschuss vorbereitet …",
+   "es": "Comprobando el archivo y preparando una instantánea…",
+   "fr": "Vérification du fichier et préparation d’un instantané…",
+   "ja": "ファイルを確認し、スナップショットを準備中…",
+   "ko": "파일을 확인하고 스냅샷을 준비하는 중…",
+   "zh-Hans": "正在检查文件并准备快照…"
   },
   "places": [
    "Sources/SonoKeepUI/Workbench/Wave3RawTagViews.swift:988"
@@ -10436,9 +10424,16 @@
   "key_changes": true,
   "form": "",
   "old": "Rollback snapshot precheck failed.",
-  "new": "A backup could not be prepared, so nothing can be written. Check the file and its permissions.",
-  "why": "jargon; now says what to do",
-  "translations": {},
+  "new": "A snapshot could not be prepared, so nothing can be written. Check the file and its permissions.",
+  "why": "one name: snapshot before tag writing",
+  "translations": {
+   "de": "Es konnte kein Schnappschuss vorbereitet werden, daher wird nichts geschrieben. Prüfe die Datei und ihre Zugriffsrechte.",
+   "es": "No se ha podido preparar una instantánea, así que no se puede escribir nada. Comprueba el archivo y sus permisos.",
+   "fr": "Impossible de préparer un instantané, rien ne peut donc être écrit. Vérifiez le fichier et ses autorisations.",
+   "ja": "スナップショットを準備できないため、書き込めません。ファイルとアクセス権を確認してください。",
+   "ko": "스냅샷을 준비할 수 없어 파일에 쓸 수 없습니다. 파일과 권한을 확인하세요.",
+   "zh-Hans": "无法准备快照，因此无法写入。请检查文件及其权限。"
+  },
   "places": [
    "Sources/SonoKeepUI/Workbench/Wave3RawTagViews.swift:1111"
   ]
@@ -10451,12 +10446,15 @@
   "key_changes": true,
   "form": "",
   "old": "Store tag edits only in SonoKeep's library, or write tags back to audio files with automatic rollback backups.",
-  "new": "Store tag edits only in SonoKeep’s library, or write tags back to audio files with automatic backups.",
-  "why": "jargon \"rollback backups\"",
+  "new": "Store tag edits only in SonoKeep’s library, or write tags back to audio files with automatic snapshots.",
+  "why": "one name: snapshot before tag writing",
   "translations": {
-   "de": "Tag-Änderungen nur in der SonoKeep-Mediathek speichern oder in die Audiodateien schreiben, mit automatischem Backup.",
-   "fr": "Conservez les modifications de tags uniquement dans la bibliothèque SonoKeep, ou écrivez-les dans les fichiers audio avec sauvegardes automatiques.",
-   "zh-Hans": "标签编辑可以只存储在 SonoKeep 资料库中，也可以写回音频文件并自动备份。"
+   "de": "Tag-Änderungen nur in der SonoKeep-Mediathek speichern oder in die Audiodateien schreiben, mit automatischen Schnappschüssen.",
+   "es": "Guarda los cambios de etiquetas solo en la biblioteca de SonoKeep o escríbelos en los archivos de audio con instantáneas automáticas.",
+   "fr": "Conservez les modifications de tags uniquement dans la bibliothèque SonoKeep, ou écrivez-les dans les fichiers audio avec instantanés automatiques.",
+   "ja": "タグの編集をSonoKeepのライブラリ内だけに保存するか、スナップショットを自動で保存してオーディオファイルに書き戻すかを選びます。",
+   "ko": "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 스냅샷을 자동으로 저장하고 오디오 파일에 씁니다.",
+   "zh-Hans": "标签编辑可以只存储在 SonoKeep 资料库中，也可以写回音频文件并自动存储快照。"
   },
   "places": [
    "Sources/SonoKeepUI/Workbench/WorkbenchSharedComponents.swift:329"
@@ -10470,13 +10468,15 @@
   "key_changes": true,
   "form": "",
   "old": "SonoKeep will write future tag edits into your audio files using atomic writes and automatic rollback backups.",
-  "new": "SonoKeep will write future tag edits into your audio files. It saves a backup before every change, so you can undo it.",
-  "why": "jargon \"atomic writes\", \"rollback backups\"",
+  "new": "SonoKeep will write future tag edits into your audio files. It saves a snapshot before every change, so you can undo it.",
+  "why": "one name: snapshot before tag writing",
   "translations": {
-   "de": "SonoKeep schreibt künftige Tag-Änderungen in deine Audiodateien. Vor jeder Änderung wird ein Backup gesichert, damit du sie widerrufen kannst.",
-   "fr": "SonoKeep écrira les prochaines modifications de tags dans vos fichiers audio. Une sauvegarde est enregistrée avant chaque changement, pour que vous puissiez l’annuler.",
-   "ja": "今後のタグ編集は、オーディオファイルにも書き込まれます。変更の前に毎回バックアップを保存するので、取り消せます。",
-   "zh-Hans": "今后 SonoKeep 会将标签编辑写入你的音频文件。每次更改前都会存储备份，因此你可以撤销。"
+   "de": "SonoKeep schreibt künftige Tag-Änderungen in deine Audiodateien. Vor jeder Änderung wird ein Schnappschuss gesichert, damit du sie widerrufen kannst.",
+   "es": "A partir de ahora, SonoKeep escribirá los cambios de etiquetas en tus archivos de audio. Guarda una instantánea antes de cada cambio para que puedas deshacerlo.",
+   "fr": "SonoKeep écrira les prochaines modifications de tags dans vos fichiers audio. Un instantané est enregistré avant chaque changement, pour que vous puissiez l’annuler.",
+   "ja": "今後のタグ編集は、オーディオファイルにも書き込まれます。変更の前に毎回スナップショットを保存するので、取り消せます。",
+   "ko": "앞으로 태그를 편집하면 오디오 파일에 기록됩니다. 변경하기 전마다 스냅샷을 저장하므로 실행 취소할 수 있습니다.",
+   "zh-Hans": "今后 SonoKeep 会将标签编辑写入你的音频文件。每次更改前都会存储快照，因此你可以撤销。"
   },
   "places": [
    "Sources/SonoKeepUI/Workbench/WorkbenchSharedComponents.swift:368"
@@ -10838,15 +10838,15 @@
   "key_changes": true,
   "form": "",
   "old": "Unpin %@ from permanent offline cache",
-  "new": "Remove the download of %@",
-  "why": "two names: pin, download",
+  "new": "Stop keeping %@ in Downloads",
+  "why": "the file is not removed, only unpinned",
   "translations": {
-   "de": "Download von %@ entfernen",
-   "es": "Eliminar la descarga de %@",
-   "fr": "Supprimer le téléchargement de %@",
-   "ja": "%@のダウンロードを削除",
-   "ko": "%@ 다운로드 제거",
-   "zh-Hans": "移除“%@”的下载"
+   "de": "%@ nicht mehr in Downloads behalten",
+   "es": "Dejar de conservar %@ en Descargas",
+   "fr": "Ne plus garder %@ dans les téléchargements",
+   "ja": "%@をダウンロードに残さない",
+   "ko": "%@ 다운로드에 보관 안 함",
+   "zh-Hans": "不再将“%@”保留在已下载项目中"
   },
   "places": [
    "iOS/Sources/Ecosystem/MobileOpenSubsonicView.swift:721"
@@ -13297,24 +13297,6 @@
   "files": [
    "iOS/Sources/Resources/Localizable.xcstrings"
   ],
-  "key": "Cycle Repeat",
-  "key_changes": true,
-  "form": "",
-  "old": "Cycle Repeat",
-  "new": "Cycle Repeat Mode",
-  "why": "same command is Cycle Repeat Mode on the Mac",
-  "translations": {
-   "fr": "Changer le mode de répétition",
-   "ja": "リピートモードを切り替え"
-  },
-  "places": [
-   "iOS/Sources/iPad/IPadCommandPaletteSheet.swift:105"
-  ]
- },
- {
-  "files": [
-   "iOS/Sources/Resources/Localizable.xcstrings"
-  ],
   "key": "Full-screen StandBy display with large artwork, live lyrics, and telemetry.",
   "key_changes": true,
   "form": "",
@@ -13376,6 +13358,1530 @@
   "translations": {},
   "places": [
    "iOS/Widgets/SonoKeepWidgetPlaybackIntents.swift:169"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused to prepare rollback snapshot for '%@' (%@)",
+  "key_changes": true,
+  "form": "",
+  "old": "Refused to prepare rollback snapshot for '%@' (%@)",
+  "new": "No snapshot was prepared for “%@” (%@)",
+  "why": "“rollback” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Formats/SafeTagWriter.swift:141"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Rollback snapshot '%@' is damaged or from a newer version; left '%@' untouched.",
+  "key_changes": true,
+  "form": "",
+  "old": "Rollback snapshot '%@' is damaged or from a newer version; left '%@' untouched.",
+  "new": "The snapshot “%@” is damaged or from a newer version. “%@” was not changed.",
+  "why": "“rollback” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Formats/SafeTagWriter.swift:695"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Rollback snapshot verification failed for '%@'; left file untouched.",
+  "key_changes": true,
+  "form": "",
+  "old": "Rollback snapshot verification failed for '%@'; left file untouched.",
+  "new": "The snapshot of “%@” could not be verified. The file was not changed.",
+  "why": "“rollback” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Formats/SafeTagWriter.swift:182"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "File organization failed (%@); rollback encountered %lld error(s): %@",
+  "key_changes": false,
+  "form": "plural.one",
+  "old": "File organization failed (%@); rollback encountered %lld error: %@",
+  "new": "The files could not be organized (%@). Moving them back caused %lld error: %@",
+  "why": "“rollback” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Workbench/FileOrganizer.swift:43"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "File organization failed (%@); rollback encountered %lld error(s): %@",
+  "key_changes": false,
+  "form": "plural.other",
+  "old": "File organization failed (%@); rollback encountered %lld errors: %@",
+  "new": "The files could not be organized (%@). Moving them back caused %lld errors: %@",
+  "why": "“rollback” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Workbench/FileOrganizer.swift:43"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Cannot restore transaction '%@' while in read-only mode",
+  "key_changes": true,
+  "form": "",
+  "old": "Cannot restore transaction '%@' while in read-only mode",
+  "new": "Cannot restore “%@” while Library Only mode is on",
+  "why": "one name: Library Only; “transaction” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Formats/SafeTagWriter.swift:628"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Inbox filing transaction %@ not found or already undone",
+  "key_changes": true,
+  "form": "",
+  "old": "Inbox filing transaction %@ not found or already undone",
+  "new": "This Inbox filing (%@) was not found or is already undone",
+  "why": "“transaction” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1594"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Bulk artwork resize refused in read-only mode",
+  "key_changes": true,
+  "form": "",
+  "old": "Bulk artwork resize refused in read-only mode",
+  "new": "Artwork cannot be resized while Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Media/ArtworkManager.swift:258"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused extracting artwork sidecar next to '%@' while in read-only mode",
+  "key_changes": true,
+  "form": "",
+  "old": "Refused extracting artwork sidecar next to '%@' while in read-only mode",
+  "new": "The artwork cannot be saved next to “%@” while Library Only mode is on",
+  "why": "one name: Library Only; “sidecar” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Media/ArtworkManager.swift:226"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused permanent gain adjustment on '%@' while in read-only mode",
+  "key_changes": true,
+  "form": "",
+  "old": "Refused permanent gain adjustment on '%@' while in read-only mode",
+  "new": "Permanent gain cannot be applied to “%@” while Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Media/ReplayGainScanner.swift:332"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused to file %lld inbox album(s) while in read-only mode",
+  "key_changes": false,
+  "form": "plural.one",
+  "old": "Refused to file %lld inbox album while in read-only mode",
+  "new": "%lld Inbox album was not filed because Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1408"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused to file %lld inbox album(s) while in read-only mode",
+  "key_changes": false,
+  "form": "plural.other",
+  "old": "Refused to file %lld inbox albums while in read-only mode",
+  "new": "%lld Inbox albums were not filed because Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1408"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused to move or organize %lld file(s) while in read-only mode",
+  "key_changes": false,
+  "form": "plural.one",
+  "old": "Refused to move or organize %lld file while in read-only mode",
+  "new": "%lld file was not moved or organized because Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Workbench/FileOrganizer.swift:351"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused to move or organize %lld file(s) while in read-only mode",
+  "key_changes": false,
+  "form": "plural.other",
+  "old": "Refused to move or organize %lld files while in read-only mode",
+  "new": "%lld files were not moved or organized because Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Workbench/FileOrganizer.swift:351"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused to trash %lld duplicate file(s) while in read-only mode",
+  "key_changes": false,
+  "form": "plural.one",
+  "old": "Refused to trash %lld duplicate file while in read-only mode",
+  "new": "%lld duplicate file was not moved to the Trash because Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Health/DuplicateFinder.swift:157"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused to trash %lld duplicate file(s) while in read-only mode",
+  "key_changes": false,
+  "form": "plural.other",
+  "old": "Refused to trash %lld duplicate files while in read-only mode",
+  "new": "%lld duplicate files were not moved to the Trash because Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Health/DuplicateFinder.swift:157"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused to undo %lld file move(s) while in read-only mode",
+  "key_changes": false,
+  "form": "plural.one",
+  "old": "Refused to undo %lld file move while in read-only mode",
+  "new": "%lld file move was not undone because Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Workbench/FileOrganizer.swift:575"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused to undo %lld file move(s) while in read-only mode",
+  "key_changes": false,
+  "form": "plural.other",
+  "old": "Refused to undo %lld file moves while in read-only mode",
+  "new": "%lld file moves were not undone because Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Workbench/FileOrganizer.swift:575"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused to undo inbox filing transaction while in read-only mode",
+  "key_changes": true,
+  "form": "",
+  "old": "Refused to undo inbox filing transaction while in read-only mode",
+  "new": "Inbox filing cannot be undone while Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1588"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused to undo inbox filing while in read-only mode",
+  "key_changes": true,
+  "form": "",
+  "old": "Refused to undo inbox filing while in read-only mode",
+  "new": "Inbox filing cannot be undone while Library Only mode is on",
+  "why": "one name: Library Only",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1533"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Refused writing lyrics sidecar for '%@' while in read-only mode",
+  "key_changes": true,
+  "form": "",
+  "old": "Refused writing lyrics sidecar for '%@' while in read-only mode",
+  "new": "The lyrics file for “%@” cannot be saved while Library Only mode is on",
+  "why": "one name: Library Only; “sidecar” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Media/LyricsManager.swift:164"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Device %@ does not support Exclusive/Hog Mode",
+  "key_changes": true,
+  "form": "",
+  "old": "Device %@ does not support Exclusive/Hog Mode",
+  "new": "Device %@ does not support Exclusive Mode",
+  "why": "one name: Exclusive Mode",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepAudio/Devices/CoreAudioDeviceManager.swift:198"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Exclusive/Hog Mode is held by another process (PID %@)",
+  "key_changes": true,
+  "form": "",
+  "old": "Exclusive/Hog Mode is held by another process (PID %@)",
+  "new": "Another app is using Exclusive Mode (PID %@)",
+  "why": "one name: Exclusive Mode",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepAudio/Devices/CoreAudioDeviceManager.swift:224"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Exclusive/Hog Mode is not settable on device %@",
+  "key_changes": true,
+  "form": "",
+  "old": "Exclusive/Hog Mode is not settable on device %@",
+  "new": "Exclusive Mode cannot be set on device %@",
+  "why": "one name: Exclusive Mode",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepAudio/Devices/CoreAudioDeviceManager.swift:204"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Failed to acquire Exclusive/Hog Mode (OSStatus %@)",
+  "key_changes": true,
+  "form": "",
+  "old": "Failed to acquire Exclusive/Hog Mode (OSStatus %@)",
+  "new": "Could not turn on Exclusive Mode (OSStatus %@)",
+  "why": "one name: Exclusive Mode",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepAudio/Devices/CoreAudioDeviceManager.swift:219"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Configure DAC hardware, exclusive mode, ReplayGain, and pause fade in Audio settings.",
+  "key_changes": true,
+  "form": "",
+  "old": "Configure DAC hardware, exclusive mode, ReplayGain, and pause fade in Audio settings.",
+  "new": "Configure DAC hardware, Exclusive Mode, ReplayGain, and pause fade in Audio settings.",
+  "why": "one name: Exclusive Mode, capitals",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Settings/Wave2PreferencesViews.swift:161"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Output hardware, exclusive mode, transitions, and ReplayGain.",
+  "key_changes": true,
+  "form": "",
+  "old": "Output hardware, exclusive mode, transitions, and ReplayGain.",
+  "new": "Output hardware, Exclusive Mode, transitions, and ReplayGain.",
+  "why": "one name: Exclusive Mode, capitals",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Settings/SettingsNavigation.swift:50"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "A sidecar file named \"%@\" already exists next to \"%@\".",
+  "key_changes": true,
+  "form": "",
+  "old": "A sidecar file named \"%@\" already exists next to \"%@\".",
+  "new": "A lyrics file named “%@” already exists next to “%@”.",
+  "why": "“sidecar” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Inspector/InspectorDrawerView.swift:3044"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Cannot write empty lyrics sidecar",
+  "key_changes": true,
+  "form": "",
+  "old": "Cannot write empty lyrics sidecar",
+  "new": "Cannot write an empty lyrics file",
+  "why": "“sidecar” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Media/LyricsManager.swift:173"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Could not save lyrics sidecar file.",
+  "key_changes": true,
+  "form": "",
+  "old": "Could not save lyrics sidecar file.",
+  "new": "Could not save the lyrics file.",
+  "why": "“sidecar” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Inspector/InspectorDrawerView.swift:3329"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Lyrics Sidecar Saved",
+  "key_changes": true,
+  "form": "",
+  "old": "Lyrics Sidecar Saved",
+  "new": "Lyrics File Saved",
+  "why": "“sidecar” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Inspector/InspectorDrawerView.swift:3326"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Save Sidecar .lrc",
+  "key_changes": true,
+  "form": "",
+  "old": "Save Sidecar .lrc",
+  "new": "Save .lrc File",
+  "why": "“sidecar” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Inspector/LyricsSyncStudioSheet.swift:246"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Save sidecar lyrics file next to the audio file",
+  "key_changes": true,
+  "form": "",
+  "old": "Save sidecar lyrics file next to the audio file",
+  "new": "Save a lyrics file next to the audio file",
+  "why": "“sidecar” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Inspector/InspectorDrawerView.swift:3002"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Saved synced .lrc sidecar",
+  "key_changes": true,
+  "form": "",
+  "old": "Saved synced .lrc sidecar",
+  "new": "Saved synced .lrc file",
+  "why": "“sidecar” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Inspector/InspectorDrawerView.swift:3088"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Tap-to-sync timestamps and save a sidecar .lrc file for the active track",
+  "key_changes": true,
+  "form": "",
+  "old": "Tap-to-sync timestamps and save a sidecar .lrc file for the active track",
+  "new": "Time the lyrics by tapping and save an .lrc file for the active track",
+  "why": "“sidecar” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Chrome/CommandPaletteView.swift:709"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Atomic write failed for %@: %@",
+  "key_changes": true,
+  "form": "",
+  "old": "Atomic write failed for %@: %@",
+  "new": "Could not write %@: %@",
+  "why": "“atomic write” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Formats/SafeTagWriter.swift:1307"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Cannot stage an empty album for Brimdrop handoff",
+  "key_changes": true,
+  "form": "",
+  "old": "Cannot stage an empty album for Brimdrop handoff",
+  "new": "Cannot prepare an empty album for Brimdrop",
+  "why": "“stage” and “handoff” are jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepIntegrations/Sync/BrimdropHandoffService.swift:273"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "LAN Port & Credentials",
+  "key_changes": true,
+  "form": "",
+  "old": "LAN Port & Credentials",
+  "new": "Port & Sign-In",
+  "why": "“credentials” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Settings/OpenSubsonicBridgeSettingsCard.swift:61"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Last.fm credentials missing: %@",
+  "key_changes": true,
+  "form": "",
+  "old": "Last.fm credentials missing: %@",
+  "new": "Last.fm sign-in details missing: %@",
+  "why": "“credentials” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepIntegrations/Scrobbling/LastFMClient.swift:112"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Unsaved Last.fm credential changes",
+  "key_changes": true,
+  "form": "",
+  "old": "Unsaved Last.fm credential changes",
+  "new": "Unsaved changes to your Last.fm sign-in details",
+  "why": "“credential” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Settings/PreferencesView.swift:2223"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Payload peer ID '%@' does not match authenticated TLS-PSK peer '%@'.",
+  "key_changes": true,
+  "form": "",
+  "old": "Payload peer ID '%@' does not match authenticated TLS-PSK peer '%@'.",
+  "new": "The device ID “%@” does not match the paired device “%@”.",
+  "why": "“payload” and “TLS-PSK peer” are jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepSync/SyncTLSConfiguration.swift:376"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "ZIP payload bounds invalid for '%@'",
+  "key_changes": true,
+  "form": "",
+  "old": "ZIP payload bounds invalid for '%@'",
+  "new": "The ZIP file is damaged at “%@”",
+  "why": "“payload bounds” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:248"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "SonoKeep never sends telemetry or automatic crash uploads.",
+  "key_changes": true,
+  "form": "",
+  "old": "SonoKeep never sends telemetry or automatic crash uploads.",
+  "new": "SonoKeep never sends usage data and never uploads crash reports automatically.",
+  "why": "“telemetry” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Support/DiagnosticsExporter.swift:356"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Invalid custom field key '%@'.",
+  "key_changes": true,
+  "form": "",
+  "old": "Invalid custom field key '%@'.",
+  "new": "The custom field name “%@” is not valid.",
+  "why": "one name: custom field name",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepCore/Design/StudioWave1Models.swift:250"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Inbox Promote Failed",
+  "key_changes": true,
+  "form": "",
+  "old": "Inbox Promote Failed",
+  "new": "Could Not Move from Inbox",
+  "why": "one word: move, not promote",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/State/AppState.swift:6536"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Promote %@ to %@",
+  "key_changes": true,
+  "form": "",
+  "old": "Promote %@ to %@",
+  "new": "Move %@ to %@",
+  "why": "one word: move, not promote",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/State/AppState.swift:6496"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Promote from Inbox",
+  "key_changes": true,
+  "form": "",
+  "old": "Promote from Inbox",
+  "new": "Move from Inbox",
+  "why": "one word: move, not promote",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/State/AppState.swift:6452"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Promoted to %@",
+  "key_changes": true,
+  "form": "",
+  "old": "Promoted to %@",
+  "new": "Moved to %@",
+  "why": "one word: move, not promote",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/State/AppState.swift:6421"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Tracks Promoted",
+  "key_changes": true,
+  "form": "",
+  "old": "Tracks Promoted",
+  "new": "Tracks Moved",
+  "why": "one word: move, not promote",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/State/AppState.swift:6511"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Add Physical Edition",
+  "key_changes": true,
+  "form": "",
+  "old": "Add Physical Edition",
+  "new": "Add Physical Copy",
+  "why": "one name: Physical Copy; “edition” is a release",
+  "translations": {
+   "de": "Physisches Exemplar hinzufügen",
+   "es": "Añadir copia física",
+   "fr": "Ajouter un exemplaire physique"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Inspector/PhysicalEditionCardView.swift:316"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Edit physical edition",
+  "key_changes": true,
+  "form": "",
+  "old": "Edit physical edition",
+  "new": "Edit physical copy",
+  "why": "one name: Physical Copy; “edition” is a release",
+  "translations": {
+   "de": "Physisches Exemplar bearbeiten",
+   "es": "Editar copia física",
+   "fr": "Modifier l’exemplaire physique"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Inspector/PhysicalEditionCardView.swift:73",
+   "Sources/SonoKeepUI/Inspector/PhysicalEditionCardView.swift:74"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Edit Physical Edition",
+  "key_changes": true,
+  "form": "",
+  "old": "Edit Physical Edition",
+  "new": "Edit Physical Copy",
+  "why": "one name: Physical Copy; “edition” is a release",
+  "translations": {
+   "de": "Physisches Exemplar bearbeiten",
+   "es": "Editar copia física",
+   "fr": "Modifier l’exemplaire physique"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Inspector/PhysicalEditionCardView.swift:316"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Delete physical edition",
+  "key_changes": true,
+  "form": "",
+  "old": "Delete physical edition",
+  "new": "Delete physical copy",
+  "why": "one name: Physical Copy; “edition” is a release",
+  "translations": {
+   "de": "Physisches Exemplar löschen",
+   "es": "Eliminar copia física",
+   "fr": "Supprimer l’exemplaire physique"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Inspector/PhysicalEditionCardView.swift:86",
+   "Sources/SonoKeepUI/Inspector/PhysicalEditionCardView.swift:87"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Delete Physical Edition",
+  "key_changes": true,
+  "form": "",
+  "old": "Delete Physical Edition",
+  "new": "Delete Physical Copy",
+  "why": "one name: Physical Copy; “edition” is a release",
+  "translations": {
+   "de": "Physisches Exemplar löschen",
+   "es": "Eliminar copia física",
+   "fr": "Supprimer l’exemplaire physique"
+  },
+  "places": [
+   "Sources/SonoKeepUI/State/AppState+WaveL.swift:1840"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "waveM.deck.noCard",
+  "key_changes": false,
+  "form": "",
+  "old": "No linked physical edition.",
+  "new": "No linked physical copy.",
+  "why": "one name: Physical Copy; “edition” is a release",
+  "translations": {
+   "de": "Kein physisches Exemplar verknüpft.",
+   "es": "No hay copia física vinculada.",
+   "fr": "Aucun exemplaire physique lié."
+  },
+  "places": [
+   "Sources/SonoKeepUI/WaveM/GatefoldView.swift:165"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Physical accession card: %@ by %@",
+  "key_changes": true,
+  "form": "",
+  "old": "Physical accession card: %@ by %@",
+  "new": "Physical copy: %@ by %@",
+  "why": "“accession card” is jargon",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Inspector/PhysicalEditionCardView.swift:252"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "%@ Marginalia.md",
+  "key_changes": true,
+  "form": "",
+  "old": "%@ Marginalia.md",
+  "new": "%@ Notes.md",
+  "why": "one name: track notes",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/WaveN/AnnotatedFolioView.swift:329",
+   "iOS/Sources/WaveN/MobileAnnotatedFolioView.swift:372"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "%@ Marginalia.json",
+  "key_changes": true,
+  "form": "",
+  "old": "%@ Marginalia.json",
+  "new": "%@ Notes.json",
+  "why": "one name: track notes",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/WaveN/AnnotatedFolioView.swift:348",
+   "iOS/Sources/WaveN/MobileAnnotatedFolioView.swift:384"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Annotated Folio (Track Marginalia)",
+  "key_changes": true,
+  "form": "",
+  "old": "Annotated Folio (Track Marginalia)",
+  "new": "Annotated Folio (Track Notes)",
+  "why": "one name: track notes",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Chrome/CommandPaletteView.swift:615"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Unable to start audio output for private preview.",
+  "key_changes": true,
+  "form": "",
+  "old": "Unable to start audio output for private preview.",
+  "new": "Unable to start audio output for private audition.",
+  "why": "one name: private audition",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepAudio/iOS/MobileAudioEngine.swift:2792"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "DSP adjustments are paused while a blind ABX or private audition is active.",
+  "key_changes": true,
+  "form": "",
+  "old": "DSP adjustments are paused while a blind ABX or private audition is active.",
+  "new": "DSP adjustments are paused during a blind test or private audition.",
+  "why": "same words as the EQ message",
+  "translations": {},
+  "places": [
+   "iOS/Sources/WaveN/MobileNightContourView.swift:84"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Finish blind ABX or private audition before running Ear-Match probes.",
+  "key_changes": true,
+  "form": "",
+  "old": "Finish blind ABX or private audition before running Ear-Match probes.",
+  "new": "Finish the blind test or private audition before running Ear-Match probes.",
+  "why": "same words as the EQ message",
+  "translations": {},
+  "places": [
+   "iOS/Sources/WaveN/MobileEarMatchView.swift:507"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Save Current Session…",
+  "key_changes": true,
+  "form": "",
+  "old": "Save Current Session…",
+  "new": "Save Current Queue…",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Aktuelle Warteschlange sichern …",
+   "es": "Guardar cola actual…",
+   "fr": "Enregistrer la file en cours…",
+   "ja": "現在のキューを保存…",
+   "ko": "현재 대기열 저장…",
+   "zh-Hans": "存储当前队列…"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:882"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Save Listening Session",
+  "key_changes": true,
+  "form": "",
+  "old": "Save Listening Session",
+  "new": "Save Queue",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Warteschlange sichern",
+   "es": "Guardar cola",
+   "fr": "Enregistrer la file",
+   "ja": "キューを保存",
+   "ko": "대기열 저장",
+   "zh-Hans": "存储队列"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:916"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Save Session",
+  "key_changes": true,
+  "form": "",
+  "old": "Save Session",
+  "new": "Save Queue",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Warteschlange sichern",
+   "es": "Guardar cola",
+   "fr": "Enregistrer la file",
+   "ja": "キューを保存",
+   "ko": "대기열 저장",
+   "zh-Hans": "存储队列"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:930"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Session %@",
+  "key_changes": true,
+  "form": "",
+  "old": "Session %@",
+  "new": "Queue %@",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Warteschlange %@",
+   "es": "Cola %@",
+   "fr": "File %@",
+   "ja": "キュー %@",
+   "ko": "대기열 %@",
+   "zh-Hans": "队列 %@"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:883"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Session Name",
+  "key_changes": true,
+  "form": "",
+  "old": "Session Name",
+  "new": "Queue Name",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Name der Warteschlange",
+   "es": "Nombre de la cola",
+   "fr": "Nom de la file",
+   "ja": "キュー名",
+   "ko": "대기열 이름",
+   "zh-Hans": "队列名称"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:921"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Sessions",
+  "key_changes": true,
+  "form": "",
+  "old": "Sessions",
+  "new": "Saved Queues",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Gespeicherte Warteschlangen",
+   "es": "Colas guardadas",
+   "fr": "Files enregistrées",
+   "ja": "保存済みキュー",
+   "ko": "저장된 대기열",
+   "zh-Hans": "存储的队列"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:908"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Sessions (%lld)",
+  "key_changes": true,
+  "form": "",
+  "old": "Sessions (%lld)",
+  "new": "Saved Queues (%lld)",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Gespeicherte Warteschlangen (%lld)",
+   "es": "Colas guardadas (%lld)",
+   "fr": "Files enregistrées (%lld)",
+   "ja": "保存済みキュー（%lld）",
+   "ko": "저장된 대기열(%lld)",
+   "zh-Hans": "存储的队列（%lld）"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:909"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Delete Session",
+  "key_changes": true,
+  "form": "",
+  "old": "Delete Session",
+  "new": "Delete Saved Queue",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Gespeicherte Warteschlange löschen",
+   "es": "Eliminar cola guardada",
+   "fr": "Supprimer la file enregistrée",
+   "ja": "保存済みキューを削除",
+   "ko": "저장된 대기열 삭제",
+   "zh-Hans": "删除存储的队列"
+  },
+  "places": [
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:899",
+   "Sources/SonoKeepUI/State/AppState.swift:4962"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Session Saved",
+  "key_changes": true,
+  "form": "",
+  "old": "Session Saved",
+  "new": "Queue Saved",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Warteschlange gesichert",
+   "es": "Cola guardada",
+   "fr": "File enregistrée",
+   "ja": "キューを保存しました",
+   "ko": "대기열 저장됨",
+   "zh-Hans": "队列已存储"
+  },
+  "places": [
+   "Sources/SonoKeepUI/State/AppState.swift:4852"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Could Not Save Session",
+  "key_changes": true,
+  "form": "",
+  "old": "Could Not Save Session",
+  "new": "Could Not Save Queue",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Warteschlange konnte nicht gesichert werden",
+   "es": "No se ha podido guardar la cola",
+   "fr": "Impossible d’enregistrer la file",
+   "ja": "キューを保存できませんでした",
+   "ko": "대기열을 저장할 수 없음",
+   "zh-Hans": "无法存储队列"
+  },
+  "places": [
+   "Sources/SonoKeepUI/State/AppState.swift:4855"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Session Restored",
+  "key_changes": true,
+  "form": "",
+  "old": "Session Restored",
+  "new": "Queue Restored",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Warteschlange wiederhergestellt",
+   "es": "Cola restaurada",
+   "fr": "File restaurée",
+   "ja": "キューを復元しました",
+   "ko": "대기열 복원됨",
+   "zh-Hans": "队列已恢复"
+  },
+  "places": [
+   "Sources/SonoKeepUI/State/AppState.swift:4911"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Session Unavailable",
+  "key_changes": true,
+  "form": "",
+  "old": "Session Unavailable",
+  "new": "Saved Queue Unavailable",
+  "why": "one name: Saved Queue",
+  "translations": {
+   "de": "Gespeicherte Warteschlange nicht verfügbar",
+   "es": "Cola guardada no disponible",
+   "fr": "File enregistrée indisponible",
+   "ja": "保存済みキューを使用できません",
+   "ko": "저장된 대기열을 사용할 수 없음",
+   "zh-Hans": "存储的队列不可用"
+  },
+  "places": [
+   "Sources/SonoKeepUI/State/AppState.swift:4876"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Cancelled.",
+  "key_changes": true,
+  "form": "",
+  "old": "Cancelled.",
+  "new": "Canceled.",
+  "why": "US spelling: canceled",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepCore/Support/UserFacingErrorFormatter.swift:34",
+   "iOS/Sources/WaveN/MobilePressingForensicsView.swift:517"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Operation cancelled",
+  "key_changes": true,
+  "form": "",
+  "old": "Operation cancelled",
+  "new": "Operation canceled",
+  "why": "US spelling: canceled",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepCore/Models/ServiceContracts.swift:30"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Portable Sync Cancelled",
+  "key_changes": true,
+  "form": "",
+  "old": "Portable Sync Cancelled",
+  "new": "Portable Sync Canceled",
+  "why": "US spelling: canceled",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Devices/DevicesSyncHubView.swift:1510"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Sync cancelled",
+  "key_changes": true,
+  "form": "",
+  "old": "Sync cancelled",
+  "new": "Sync canceled",
+  "why": "US spelling: canceled",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Devices/DevicesSyncHubView.swift:1509"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Sync cancelled. Files already synced stay on the device and are skipped next time.",
+  "key_changes": true,
+  "form": "",
+  "old": "Sync cancelled. Files already synced stay on the device and are skipped next time.",
+  "new": "Sync canceled. Files already synced stay on the device and are skipped next time.",
+  "why": "US spelling: canceled",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepIntegrations/Sync/PortableFolderSyncEngine.swift:1492"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "A-B Loop",
+  "key_changes": true,
+  "form": "",
+  "old": "A-B Loop",
+  "new": "A–B Loop",
+  "why": "one form: A–B",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepApp/SonoKeepAppMain.swift:1650"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Clear A-B Loop",
+  "key_changes": true,
+  "form": "",
+  "old": "Clear A-B Loop",
+  "new": "Clear A–B Loop",
+  "why": "one form: A–B",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Chrome/CommandPaletteView.swift:1548"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Mark A-B loop end at current playhead",
+  "key_changes": true,
+  "form": "",
+  "old": "Mark A-B loop end at current playhead",
+  "new": "Set the end of the A–B loop at the current position",
+  "why": "one form: A–B",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Chrome/CommandPaletteView.swift:1533"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Mark A-B loop start at current playhead",
+  "key_changes": true,
+  "form": "",
+  "old": "Mark A-B loop start at current playhead",
+  "new": "Set the start of the A–B loop at the current position",
+  "why": "one form: A–B",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Chrome/CommandPaletteView.swift:1519"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Remove active A-B loop points",
+  "key_changes": true,
+  "form": "",
+  "old": "Remove active A-B loop points",
+  "new": "Clear the active A–B loop",
+  "why": "one form: A–B",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Chrome/CommandPaletteView.swift:1549"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "EarMatch Notches Applied",
+  "key_changes": true,
+  "form": "",
+  "old": "EarMatch Notches Applied",
+  "new": "Ear-Match Notches Applied",
+  "why": "one form: Ear-Match",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1128"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "EarMatch Probe Unavailable",
+  "key_changes": true,
+  "form": "",
+  "old": "EarMatch Probe Unavailable",
+  "new": "Ear-Match Probe Unavailable",
+  "why": "one form: Ear-Match",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1072"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Delete filter %lld",
+  "key_changes": true,
+  "form": "",
+  "old": "Delete filter %lld",
+  "new": "Remove band %lld",
+  "why": "one name in the EQ: band",
+  "translations": {},
+  "places": [
+   "iOS/Sources/Playback/MobileMasteringEQDeck.swift:312"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Add a filter to begin.",
+  "key_changes": true,
+  "form": "",
+  "old": "Add a filter to begin.",
+  "new": "Add a band to begin.",
+  "why": "one name in the EQ: band",
+  "translations": {},
+  "places": [
+   "iOS/Sources/Playback/MobileMasteringEQDeck.swift:322"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Filter %lld",
+  "key_changes": true,
+  "form": "",
+  "old": "Filter %lld",
+  "new": "Band %lld",
+  "why": "one name in the EQ: band",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Browser/ColumnBrowserView.swift:829",
+   "iOS/Sources/Playback/MobileMasteringEQDeck.swift:303"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Enable the equalizer to tune filters.",
+  "key_changes": true,
+  "form": "",
+  "old": "Enable the equalizer to tune filters.",
+  "new": "Enable the equalizer to tune bands.",
+  "why": "one name in the EQ: band",
+  "translations": {},
+  "places": [
+   "iOS/Sources/Playback/MobileMasteringEQDeck.swift:322"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Double-tap to add a filter or zero its gain. Drag a node to tune frequency and gain, pinch to adjust Q, or press and hold for filter type options.",
+  "key_changes": true,
+  "form": "",
+  "old": "Double-tap to add a filter or zero its gain. Drag a node to tune frequency and gain, pinch to adjust Q, or press and hold for filter type options.",
+  "new": "Double-tap to add a band or zero its gain. Drag a node to tune frequency and gain, pinch to adjust Q, or press and hold for filter type options.",
+  "why": "one name in the EQ: band",
+  "translations": {},
+  "places": [
+   "iOS/Sources/Playback/MobileMasteringEQDeck.swift:103"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Go To Inbox, Radio, Insights, Devices",
+  "key_changes": true,
+  "form": "",
+  "old": "Go To Inbox, Radio, Insights, Devices",
+  "new": "Go to Inbox, Radio, Insights, Devices",
+  "why": "capitals as in the other Go to commands",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Support/SonoKeepHelpView.swift:115"
   ]
  }
 ]
