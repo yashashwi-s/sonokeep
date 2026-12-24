@@ -1383,6 +1383,16 @@ struct IPadListeningInspector: View {
                             }
                             .buttonStyle(.plain)
                             .mobileDraggableTrack(track)
+                            .contextMenu { // a mouse cannot swipe a row
+                                Button("Play", systemImage: "play") {
+                                    guard state.queue.indices.contains(index) else { return }
+                                    actions.onSelectQueueIndex(index)
+                                }
+                                Button("Remove", systemImage: "trash", role: .destructive) {
+                                    guard state.queue.indices.contains(index) else { return }
+                                    actions.onRemoveQueueItems(IndexSet(integer: index))
+                                }
+                            }
                             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                             .listRowBackground(Color.clear)
                             .id(entry.id)

@@ -1900,45 +1900,9 @@ public struct IPadDefaultUpNextPanel: View {
     public var body: some View {
         let entries = queueEntries
         VStack(spacing: 0) {
-            HStack(spacing: MobileDesignTokens.space8) {
-                Text("\(MobileLibraryFormatting.songCountLabel(entries.count)) in queue")
-                    .font(.footnote)
-                    .foregroundStyle(palette.secondaryInk)
-
-                Spacer()
-
-                if !entries.isEmpty {
-                    Button("Save Queue") {
-                        newQueueName = defaultQueueName
-                        showingSavePrompt = true
-                    }
-                    .font(.footnote.weight(.medium))
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .mobilePointerHover(.highlight)
-
-                    Button(editMode == .active ? "Done" : "Reorder") {
-                        editMode = editMode == .active ? .inactive : .active
-                    }
-                    .font(.footnote.weight(.medium))
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .mobilePointerHover(.highlight)
-
-                    if actions.onClearQueue != nil {
-                        Button("Clear", role: .destructive) {
-                            showingClearConfirm = true
-                        }
-                        .font(.footnote.weight(.medium))
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .mobilePointerHover(.highlight)
-                        .accessibilityLabel("Clear Queue")
-                    }
-                }
-            }
-            .padding(.horizontal, MobileDesignTokens.space16)
-            .padding(.vertical, MobileDesignTokens.space8)
+            queueHeader(count: entries.count)
+                .padding(.horizontal, MobileDesignTokens.space16)
+                .padding(.vertical, MobileDesignTokens.space8)
 
             if entries.isEmpty {
                 ContentUnavailableView(
@@ -2067,6 +2031,57 @@ public struct IPadDefaultUpNextPanel: View {
         }
     }
 
+    /// Long languages and large text need more than the one line that English fits in.
+    private func queueHeader(count: Int) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: MobileDesignTokens.space8) {
+                queueCount(count).lineLimit(1)
+                Spacer(minLength: MobileDesignTokens.space8)
+                if count > 0 { queueButtons }
+            }
+            VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
+                queueCount(count)
+                if count > 0 {
+                    HStack(spacing: MobileDesignTokens.space8) { queueButtons }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
+                queueCount(count)
+                if count > 0 { queueButtons }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func queueCount(_ count: Int) -> some View {
+        Text("\(MobileLibraryFormatting.songCountLabel(count)) in queue")
+            .font(.footnote)
+            .foregroundStyle(palette.secondaryInk)
+    }
+
+    @ViewBuilder
+    private var queueButtons: some View {
+        Group {
+            Button("Save Queue") {
+                newQueueName = defaultQueueName
+                showingSavePrompt = true
+            }
+            Button(editMode == .active ? "Done" : "Reorder") {
+                editMode = editMode == .active ? .inactive : .active
+            }
+            if actions.onClearQueue != nil {
+                Button("Clear", role: .destructive) {
+                    showingClearConfirm = true
+                }
+                .accessibilityLabel("Clear Queue")
+            }
+        }
+        .font(.footnote.weight(.medium))
+        .buttonStyle(.bordered)
+        .mobilePointerHover(.highlight)
+    }
+
     private func queueRow(entry: QueueRowEntry) -> some View {
         let index = entry.index
         let track = entry.track
@@ -2110,10 +2125,27 @@ public struct IPadDefaultUpNextPanel: View {
         .listRowBackground(Color.clear)
         .mobilePointerHover(.highlight)
         .mobileDraggableTrack(track)
+        .contextMenu { queueRowMenu(index: index, isCurrent: isCurrent) } // a mouse cannot swipe a row
         .focused($focusedQueueIndex, equals: index)
         .id(entry.id)
         .accessibilityLabel("\(MobileDesignTokens.trackDisplayTitle(for: track)) by \(artist)")
         .accessibilityValue(isCurrent ? (state.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")
+    }
+}
+
+private extension IPadDefaultUpNextPanel {
+    @ViewBuilder
+    func queueRowMenu(index: Int, isCurrent: Bool) -> some View {
+        Button("Play", systemImage: "play") {
+            guard state.queue.indices.contains(index) else { return }
+            actions.onSelectQueueIndex(index)
+        }
+        if !isCurrent {
+            Button("Remove", systemImage: "trash", role: .destructive) {
+                guard state.queue.indices.contains(index) else { return }
+                actions.onRemoveQueueItems(IndexSet(integer: index))
+            }
+        }
     }
 }
 
