@@ -40,7 +40,8 @@
 | aea36ed | drive sync: when the list of songs on the drive was damaged (drive pulled out too early), the next sync copied every song again as "Song (2)" | RandomDriveSyncTests now damages the list; lab 250 rounds |
 | 32eda7e | Opus: some jumps were off by up to 0.05 for a moment | SeekAccuracyTests (every kind of file against playing straight through; all others were exact: FLAC, ALAC, MP3, AAC, AIFF, WAV, WavPack, also as CUE sheet) |
 | 82377d3 | large library: Next pressed twice quickly could play the earlier song while the later one was shown in the queue | own test, check still running when this was written |
-| (no change) | full disk | lab, on a real tiny disk: 900 tag edits and their undo (file complete or untouched to the byte), 60 drive syncs, a library with 556 refused writes; nothing lost, half-written or doubled |
+| c180db9 | precaution: tag edits, moves to another drive and drive syncs wait until the data has reached the drive before the old file goes | a real power cut cannot be tested; old tests stay green in the lab |
+| (no change) | full disk | lab, on a real tiny disk: 900 tag edits and their undo (file complete or untouched to the byte), 60 drive syncs, 300 moves to another drive and back, a library with 556 refused writes; nothing lost, half-written or doubled |
 | (no change) | 700 damaged library files opened, read and written | lab: no crash, none lost; 285 refused with a message |
 | (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
 | (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
