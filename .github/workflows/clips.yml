@@ -29,7 +29,7 @@ jobs:
   record:
     if: github.event_name != 'push'
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v7
         with: { ref: "${{ inputs.commit }}" }

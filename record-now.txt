@@ -1,4 +1,10 @@
-# one name of a clip in each line, seventh try
+# one name of a clip in each line, eighth try
 two-files
+works
+moving-in
+undo
+draw-the-sound
+no-mouse
+same-library
 half-a-million
 rows
