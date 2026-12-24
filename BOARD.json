@@ -1,28 +1,46 @@
 {
  "area": "film",
- "updated": "2026-12-24T11:05:44Z",
- "now": "Films 2 and 3 are finished. They wait for your permission to be sent to the board.",
+ "updated": "2026-12-24T11:42:50Z",
+ "now": "Films 2 and 3 are finished and can be watched here.",
  "cards": [
   {
    "id": "FILM-2",
    "title": "No letter lost",
    "type": "film",
-   "status": "you",
-   "note": "Finished in vertical and landscape, 38 seconds. To see it here, open the session that made it and write: I allow it, send the films, previews and sources with scripts/board/send.sh film.\n\nhttps://claude.ai/code/session_01CcEqHBbqN3SzouMUrgLWRL\n\nOnly letters: messy file names sort themselves into the real library of the app.\nMusic: A Special Feeling. Vertical and landscape.",
-   "updated": "2026-12-24T11:05:44Z",
+   "status": "done",
+   "note": "Finished in vertical and landscape, 38 seconds. Messy file names sort themselves, letter by letter, into the real library of the app.\nMusic: A Special Feeling.\nNot proved: nobody has listened yet. Please listen once, above all at second 24, where the song is cut. The song names of the albums Préludes and Nocturnes were not in the material and were set by hand; please check them.",
+   "updated": "2026-12-24T11:42:50Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "film-2-vertical-preview.mp4",
+     "caption": "Vertical"
+    },
+    {
+     "file": "film-2-landscape-preview.mp4",
+     "caption": "Landscape"
+    }
+   ],
    "comments": []
   },
   {
    "id": "FILM-3",
    "title": "All the way in",
    "type": "film",
-   "status": "you",
-   "note": "Finished in vertical and landscape, 40 seconds. To see it here, open the session that made it and write: I allow it, send the films, previews and sources with scripts/board/send.sh film.\n\nhttps://claude.ai/code/session_01CcEqHBbqN3SzouMUrgLWRL\n\nOne endless zoom that loops: covers, album, song, waveform, record groove, iPhone, iPad, Mac and back to the covers.\nMusic: Under the Full Moon. Vertical and landscape.",
-   "updated": "2026-12-24T11:05:44Z",
+   "status": "done",
+   "note": "Finished in vertical and landscape, 40 seconds, made to run in a circle. One zoom, always inwards: covers, album, song, waveform, a single sample that is a record, iPhone, and the Mac with the covers again.\nMusic: Under the Full Moon.\nNot proved: nobody has listened yet. Please listen once where the end meets the beginning.",
+   "updated": "2026-12-24T11:42:50Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "film-3-vertical-preview.mp4",
+     "caption": "Vertical"
+    },
+    {
+     "file": "film-3-landscape-preview.mp4",
+     "caption": "Landscape"
+    }
+   ],
    "comments": []
   }
  ],

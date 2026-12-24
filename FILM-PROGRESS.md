@@ -18,15 +18,14 @@ Working notes for two launch films. The films, their source, music and pictures 
 ## State
 - 24 Dec 2026, run 1: BOTH FILMS ARE FINISHED in both formats and were handed over in the session with films-b-source.tar.gz. A later run has nothing to draw unless the owner asks for a change.
 - Film 2: 37.8 seconds, minus 15 LUFS, true peak minus 4.5 dB. Film 3: 40 seconds, minus 15 LUFS, true peak minus 2.7 dB. Every picture there, none repeated, no jump. The last and the first picture of film 3 fit together.
-- The board script (scripts/board/send.sh) was not used: it puts films, encrypted, into this public repository, and the task of this run forbids that. The owner decides.
+- The owner allowed sending with scripts/board/send.sh (24 December). The four films, four previews and films-b-source.tar.gz are in the draft release, checksums compared, and the previews are on the board.
 
 ## Open
-- The four films and the source archive are not in the draft release yet.
 - The music was chosen and cut by measurement only. Somebody has to listen once, above all to the cut at second 24 in film 2 and to the end and beginning of film 3.
 - Film 2: the song names of the albums Préludes and Nocturnes were not in the material. They are the well-known titles by Debussy and Chopin, set by hand, seen for some seconds. All other names are from the material.
 
 ## Where the files go
-This machine can read the draft release but not write to it (the upload is refused: only JSON bodies pass), and films or their source may not go into this public repository. Finished films and films-b-source.tar.gz are handed over in the session. The owner can put them into the draft: `gh release upload film-cloud <files> --clobber`.
+Finished films, previews and films-b-source.tar.gz are in the draft release film-cloud. Direct uploads are refused from the cloud; the owner allowed `scripts/board/send.sh film FILE "caption"` for these.
 A later run: look for films-b-source.tar.gz in the draft first. README.txt inside says how to go on.
 
 ## Film 2, seconds
