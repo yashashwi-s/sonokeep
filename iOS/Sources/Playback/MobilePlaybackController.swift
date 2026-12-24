@@ -2156,11 +2156,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// Switches to a persisted saved queue while preserving its shuffle, repeat, original order,
     /// and (when `preservePauseState` is true) keeping playback paused if the user was already paused (H11).
     public func switchToSavedQueue(_ id: UUID, preservePauseState: Bool) async {
-        await savedQueueWriteTask?.value
-        await destinationUndoTask?.value
-        let wasPaused = (playbackStatus == .paused)
+        // Counted before waiting for the library: what the listener starts meanwhile wins.
         savedQueueSwitchGeneration += 1
         let generation = savedQueueSwitchGeneration
+        await savedQueueWriteTask?.value
+        await destinationUndoTask?.value
+        guard generation == savedQueueSwitchGeneration else { return }
+        let wasPaused = (playbackStatus == .paused)
         queueError = nil
         await persistActiveSavedQueueSnapshotIfNeeded()
         guard generation == savedQueueSwitchGeneration else { return }

@@ -243,6 +243,34 @@ final class MobilePlayerPagesTests: XCTestCase {
         XCTAssertEqual(place, 1)
     }
 
+    /// Going back to a saved queue has to wait for a busy library. Music started meanwhile is not interrupted later.
+    @MainActor
+    func testMusicStartedWhileASavedQueueIsLoadingWins() async throws {
+        let tracks = try await songs("One", "Two", "Three")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: tracks, startingAt: 0)
+        await player.saveCurrentQueue(named: "Evening")
+        let evening = try XCTUnwrap(player.activeSavedQueueID)
+
+        let goOn = DispatchSemaphore(value: 0)
+        let busy = try await occupyLibrary(until: goOn)
+        await player.play(tracks: [tracks[1]], startingAt: 0)
+        var asked = false
+        let goingBack = Task { @MainActor in
+            asked = true
+            await player.switchToSavedQueue(evening)
+        }
+        while !asked { await Task.yield() }
+        await player.play(tracks: [tracks[2]], startingAt: 0)
+        player.pausePlayback()
+        goOn.signal()
+        _ = await busy.value
+        await goingBack.value
+        XCTAssertEqual(player.queue.map(\.id), [tracks[2].id])
+        XCTAssertNil(player.activeSavedQueueID)
+    }
+
     // MARK: - Equalizer
 
     /// Scrolling the page with a finger on the curve must not change the sound. Only a handle can be dragged.
