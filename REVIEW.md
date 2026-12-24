@@ -20,7 +20,7 @@ States: open, fixed in <commit>, wrong (looked like a fault and is none).
 ## Put together
 | state of claude/all | mac-app | iphone-ipad | sound-library | audiophile | check |
 |---|---|---|---|---|---|
-| first combined version | 869898a | 649a490 | 7dfcb0b | cc53541 (same code as sound-library) | waiting for a free Mac (620d5e5) |
+| first combined version | 869898a | 649a490 | 7dfcb0b | cc53541 (same code as sound-library) | running (620d5e5) |
 
 - Only the board's files collided; they come from main. The files that two branches changed were compared by hand
   (iPhone sound engine, saving songs, transfer from the Mac, start of the database): both sides are complete.

@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T12:19:41Z",
- "now": "Seven faults found so far; the first check of everything together is running.",
+ "updated": "2026-12-24T12:31:05Z",
+ "now": "Seven faults are written down for the other runs. Waiting for the new five-hour window at 19:20 (Indian time); the first full check is running meanwhile.",
  "limits": {
-  "at": "2026-12-24T12:19:24Z",
-  "window": 85,
+  "at": "2026-12-24T12:30:55Z",
+  "window": 91,
   "reset": "2026-12-24T13:50:00Z",
-  "week": 11
+  "week": 12
  },
  "cards": [
   {
