@@ -5630,6 +5630,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // With its whole folder gone, stay on the song, so Play goes on here when the drive is back.
             if brokeOff, await isMusicFolderGone(of: finished) {
                 guard playbackCommandCount == commandCount else { return }
+                stoppedBecauseSongEnded = false
                 stopPlayback()
                 return
             }
