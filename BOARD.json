@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T14:13:47Z",
- "now": "The work of five parallel helpers is put together and waits for its build on GitHub's Mac.",
+ "updated": "2026-12-24T14:21:22Z",
+ "now": "Repairs a crash with two windows, and waits for the build of the helpers' work.",
  "limits": {
-  "at": "2026-12-24T14:13:33Z",
-  "window": 56,
+  "at": "2026-12-24T14:20:03Z",
+  "window": 65,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 21
+  "week": 22
  },
  "cards": [
   {
@@ -14,11 +14,12 @@
    "title": "Song list and sidebar are empty in pictures on macOS 26",
    "type": "bug",
    "status": "testing",
-   "note": "The reason is found: macOS 26 swaps the solid strip under the column titles for a soft one as soon as we draw a whole title ourselves. Now only the inside is drawn, and the list is complete in pictures, light and dark. The real window was never affected. Still open: the end of the title row and its dark colour. The sidebar stays empty in this kind of picture, that is the system.",
-   "updated": "2026-12-24T14:01:23Z",
+   "note": "The reason is found and the list is complete in pictures, light and dark, proved by the check of 19:50. The title row now has the look's colour there, too; the last version of that waits for its check. The real window was never affected. The sidebar stays blank in this kind of picture, that is the system.",
+   "updated": "2026-12-24T14:21:22Z",
    "commits": [
     "91c05b1",
-    "76d2652"
+    "76d2652",
+    "b346346"
    ],
    "media": [
     {
@@ -28,6 +29,14 @@
     {
      "file": "MAC-1-after.jpg",
      "caption": "After: the list is there (the sidebar is still blank in this kind of picture)"
+    },
+    {
+     "file": "MAC-1-before-dark.jpg",
+     "caption": "Before: the title row is too light in a dark look"
+    },
+    {
+     "file": "MAC-1-after-dark.jpg",
+     "caption": "After: the title row has the colour of the look"
     }
    ],
    "comments": []
@@ -97,9 +106,9 @@
    "id": "MAC-7",
    "title": "A clear progress display wherever something takes longer",
    "type": "polish",
-   "status": "doing",
-   "note": "Written: a strip at the bottom shows scans, large tag edits, moving files, converting, splitting, syncing and the search for duplicates, with a bar and Stop, also while you are on another page. Still going through the rest.",
-   "updated": "2026-12-24T14:13:47Z",
+   "status": "testing",
+   "note": "A strip at the bottom names every long work with a bar, numbers and Stop, also while you are on another page: scans, dropped files, large tag edits, moving files, converting, splitting, syncing a drive, duplicates, analyses, exports. Stop puts files back as they were. Still without numbers or Stop: playlist files, the import wizard, restoring a library, the health check.",
+   "updated": "2026-12-24T14:21:22Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -181,13 +190,14 @@
   },
   {
    "id": "MAC-14",
-   "title": "The app could end when a toolbar button was pinned or a scan started with two windows open",
+   "title": "The app could end when the right panel opened, a button was pinned or a scan started with two windows",
    "type": "bug",
    "status": "testing",
-   "note": "Buttons and the scan sign now live in places that are always there. The last test run stopped before it reached this test, so it is not proved yet. The next run also says why a run stops.",
-   "updated": "2026-12-24T14:01:23Z",
+   "note": "The first repair did not cover the right panel. The real reason: macOS repeats every change of a toolbar in all windows whose toolbar has the same name. Every window now has its own, and moved buttons are handed on to the next window. Written with a test that opens and closes the panel in two windows.",
+   "updated": "2026-12-24T14:21:22Z",
    "commits": [
-    "b44cd36"
+    "b44cd36",
+    "4f2f684"
    ],
    "media": [],
    "comments": []
@@ -244,9 +254,9 @@
    "id": "MAC-19",
    "title": "One ⌘Z takes back a whole movement of an equalizer slider",
    "type": "bug",
-   "status": "testing",
-   "note": "Broken for some hours by another repair, found by the second pair of eyes. Written with a test, the check is still running.",
-   "updated": "2026-12-24T14:01:23Z",
+   "status": "done",
+   "note": "Broken for some hours by another repair, found by the second pair of eyes. Proved by the check of 24 December, 19:50.",
+   "updated": "2026-12-24T14:21:22Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -255,9 +265,9 @@
    "id": "MAC-20",
    "title": "Undo in Customize could delete a saved layout, or an undone one came back",
    "type": "bug",
-   "status": "testing",
-   "note": "Found by the second pair of eyes. Written with a test, the check is still running.",
-   "updated": "2026-12-24T14:01:23Z",
+   "status": "done",
+   "note": "Found by the second pair of eyes. Proved by the check of 24 December, 19:50.",
+   "updated": "2026-12-24T14:21:22Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -266,9 +276,9 @@
    "id": "MAC-21",
    "title": "The bookmark strip closed while its new name was typed in a second window",
    "type": "bug",
-   "status": "testing",
-   "note": "Found by the second pair of eyes. Written with a test, the check is still running.",
-   "updated": "2026-12-24T14:01:23Z",
+   "status": "done",
+   "note": "Found by the second pair of eyes. Proved by the check of 24 December, 19:50.",
+   "updated": "2026-12-24T14:21:22Z",
    "commits": [],
    "media": [],
    "comments": []
