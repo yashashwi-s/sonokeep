@@ -1,0 +1,82 @@
+mac: build success, tests failure
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.028 (0.029) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.041 (0.041) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.051 (0.052) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.066 (0.067) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.131 (0.132) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.152 (0.153) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.156 (0.157) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.328 (0.329) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.918 (0.920) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.000 (1.002) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.785 (1.785) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.020 (0.020) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.023 (0.024) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.085 (0.086) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.341 (0.342) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.553 (0.554) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 1.633 (1.634) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 10.028 (10.030) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 13.324 (13.325) seconds
+	 Executed 5 tests, with 1 test skipped and 0 failures (0 unexpected) in 3.885 (3.886) seconds
+	 Executed 5 tests, with 7 failures (0 unexpected) in 56.312 (56.315) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.004 (0.004) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.006 (0.007) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.017 (0.019) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.018 (0.019) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.022 (0.023) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.029 (0.030) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.064 (0.065) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.106 (0.107) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.144 (0.146) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.230 (0.231) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.314 (0.316) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.570 (0.571) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 10.184 (10.185) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.592 (2.594) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 3.382 (3.383) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.061 (0.063) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.107 (0.109) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.192 (0.193) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.219 (0.220) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.252 (0.253) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.526 (0.527) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.552 (0.553) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.918 (0.919) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.937 (0.938) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.985 (0.987) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 7.130 (7.132) seconds
+	 Executed 7 tests, with 7 tests skipped and 0 failures (0 unexpected) in 0.007 (0.008) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.010 (0.012) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.023 (0.024) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.044 (0.046) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.312 (0.314) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 13.559 (13.563) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 2.312 (2.314) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 3.217 (3.219) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 3.314 (3.316) seconds
+	 Executed 8 tests, with 1 test skipped and 0 failures (0 unexpected) in 6.319 (6.322) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.063 (0.065) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.142 (0.144) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.429 (0.431) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.551 (0.553) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.427 (1.429) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.544 (1.546) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 18.322 (18.324) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 2.544 (2.545) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 24.454 (24.456) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 33.521 (33.523) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 4.168 (4.169) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 4.762 (4.764) seconds
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerStateMachineTests.swift:104: error: -[SonoKeepAudioTests.PlayerStateMachineTests testAnyOrderOfButtonsKeepsEverySampleAndTheRightSongOnScreen] : failed - round 0: a click of 0.4981059 at 126848 [at 131712, after ["play or pause", "next", "play or pause", "play or pause"]]
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerStateMachineTests.swift:104: error: -[SonoKeepAudioTests.PlayerStateMachineTests testAnyOrderOfButtonsKeepsEverySampleAndTheRightSongOnScreen] : failed - round 1: a click of 0.09479745 at 13824 [at 135552, after ["repeat", "move", "move", "play or pause"]]
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerStateMachineTests.swift:104: error: -[SonoKeepAudioTests.PlayerStateMachineTests testAnyOrderOfButtonsKeepsEverySampleAndTheRightSongOnScreen] : failed - round 2: a click of 0.38024238 at 12672 [at 138496, after ["move", "move", "play or pause", "next"]]
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerStateMachineTests.swift:104: error: -[SonoKeepAudioTests.PlayerStateMachineTests testAnyOrderOfButtonsKeepsEverySampleAndTheRightSongOnScreen] : failed - round 3: a click of 0.05011909 at 50688 [at 134912, after ["move", "move", "play or pause", "next"]]
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerStateMachineTests.swift:104: error: -[SonoKeepAudioTests.PlayerStateMachineTests testAnyOrderOfButtonsKeepsEverySampleAndTheRightSongOnScreen] : failed - round 4: a click of 0.49967203 at 12672 [at 145280, after ["move", "move", "play or pause", "next"]]
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerStateMachineTests.swift:104: error: -[SonoKeepAudioTests.PlayerStateMachineTests testAnyOrderOfButtonsKeepsEverySampleAndTheRightSongOnScreen] : failed - round 5: a click of 0.4327743 at 12672 [at 142464, after ["move", "move", "play or pause", "next"]]
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerStateMachineTests.swift:194: error: -[SonoKeepAudioTests.PlayerStateMachineTests testAShortSongIsHeardInFullLevelInsideALongCrossfade] : XCTAssertEqual failed: ("242756") is not equal to ("242550") - The songs overlap by half of the short one
+No crash report was written: the tests failed without a crash.
