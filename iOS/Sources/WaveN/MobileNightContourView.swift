@@ -561,25 +561,56 @@ public struct MobileNightContourView: View {
                         Text("RECENT 7-DAY LEDGER")
                             .font(.system(.caption2, design: .monospaced, weight: .semibold))
                             .foregroundStyle(palette.secondaryInk.color)
-                        ForEach(recentDoseHistory.prefix(7)) { day in
-                            HStack {
-                                Text(Self.dayText(day.dayKey))
-                                Spacer()
-                                Text(formattedHoursMinutes(day.listeningSeconds))
-                                Text(Self.number("%.0f dB", day.estimatedEquivalentSPLdB))
-                                    .frame(minWidth: 48, alignment: .trailing)
-                                Text(Self.number("NIOSH %.0f%%", day.nioshDosePercent))
-                                    .frame(minWidth: 82, alignment: .trailing)
-                                    .foregroundStyle(day.nioshDosePercent >= 100 ? criticalAlertColor : palette.secondaryInk.color)
-                            }
-                            .font(.system(.caption2, design: .monospaced))
-                            .monospacedDigit()
+                        // All days change together, so that the columns stay in line.
+                        ViewThatFits(in: .horizontal) {
+                            doseLedger(onOneLine: true)
+                            doseLedger(onOneLine: false)
                         }
                     }
                     .padding(.top, 4)
                 }
             }
         }
+    }
+
+    private func doseLedger(onOneLine: Bool) -> some View {
+        VStack(alignment: .leading, spacing: onOneLine ? 6 : 10) {
+            ForEach(recentDoseHistory.prefix(7)) { day in
+                if onOneLine {
+                    HStack {
+                        doseDayAndTime(day)
+                        doseLevels(day)
+                    }
+                } else {
+                    VStack(spacing: 2) {
+                        HStack { doseDayAndTime(day) }
+                        HStack {
+                            Spacer(minLength: 0)
+                            doseLevels(day)
+                        }
+                    }
+                }
+            }
+        }
+        .lineLimit(onOneLine ? 1 : nil)
+        .font(.system(.caption2, design: .monospaced))
+        .monospacedDigit()
+    }
+
+    @ViewBuilder
+    private func doseDayAndTime(_ day: HearingDoseDailyRecord) -> some View {
+        Text(Self.dayText(day.dayKey))
+        Spacer()
+        Text(formattedHoursMinutes(day.listeningSeconds))
+    }
+
+    @ViewBuilder
+    private func doseLevels(_ day: HearingDoseDailyRecord) -> some View {
+        Text(Self.number("%.0f dB", day.estimatedEquivalentSPLdB))
+            .frame(minWidth: 48, alignment: .trailing)
+        Text(Self.number("NIOSH %.0f%%", day.nioshDosePercent))
+            .frame(minWidth: 82, alignment: .trailing)
+            .foregroundStyle(day.nioshDosePercent >= 100 ? criticalAlertColor : palette.secondaryInk.color)
     }
 
     private func doseGaugeBar(title: String, percent: Double) -> some View {
