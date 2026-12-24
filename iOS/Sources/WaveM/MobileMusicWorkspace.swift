@@ -165,6 +165,9 @@ extension Track {
 private struct MusicWorkspaceKey: EnvironmentKey {
     static let defaultValue: MobileMusicWorkspace? = nil
 }
+private struct ShowsMusicKey: EnvironmentKey {
+    static let defaultValue = false
+}
 private struct PresentMusicKey: EnvironmentKey {
     static let defaultValue: () -> Void = {}
 }
@@ -172,6 +175,11 @@ extension EnvironmentValues {
     var musicWorkspace: MobileMusicWorkspace? {
         get { self[MusicWorkspaceKey.self] }
         set { self[MusicWorkspaceKey.self] = newValue }
+    }
+    /// True for a view under the pages that `musicHost()` opens over it.
+    var showsMusicWorkspace: Bool {
+        get { self[ShowsMusicKey.self] }
+        set { self[ShowsMusicKey.self] = newValue }
     }
     var presentMusicWorkspace: () -> Void {
         get { self[PresentMusicKey.self] }
@@ -219,6 +227,7 @@ private struct MusicHost: ViewModifier {
     @State private var presented = false
     func body(content: Content) -> some View {
         content.environment(\.presentMusicWorkspace, { presented = true })
+            .environment(\.showsMusicWorkspace, presented)
             .focusedSceneValue(\.musicCommand, { surface in
                 guard let workspace else { return }
                 workspace.open(surface)

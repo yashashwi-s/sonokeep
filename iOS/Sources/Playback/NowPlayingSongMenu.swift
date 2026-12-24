@@ -19,6 +19,8 @@ struct NowPlayingSongMenu: View {
     @ObservedObject var store: MobileLibraryStore
     /// The colour of the icons beside it. Without one it takes the quieter text colour of the look.
     var ink: Color? = nil
+    /// Tells the player that a page from this menu lies over it, so that reel, cassette and disc stop drawing.
+    var coversPlayer: Binding<Bool>? = nil
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var palette
@@ -42,6 +44,8 @@ struct NowPlayingSongMenu: View {
             }
         }
     }
+
+    private var showsPage: Bool { customizing || destination != nil }
 
     var body: some View {
         Menu {
@@ -108,6 +112,8 @@ struct NowPlayingSongMenu: View {
         .mobilePointerHover(.highlight)
         .accessibilityLabel("More song actions")
         .accessibilityValue(track.displayTitle)
+        .onChange(of: showsPage) { _, shown in coversPlayer?.wrappedValue = shown }
+        .onDisappear { coversPlayer?.wrappedValue = false }
         .sheet(isPresented: $customizing) {
             MobilePlayerStudio()
                 .mobilePresentationSizingPage()
