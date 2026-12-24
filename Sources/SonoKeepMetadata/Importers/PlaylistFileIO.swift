@@ -202,15 +202,16 @@ public enum PlaylistFileIO {
     ) -> String {
         var lines: [String] = ["#EXTM3U"]
         if !name.isEmpty {
-            lines.append("#PLAYLIST:\(name)")
+            lines.append("#PLAYLIST:\(oneLine(name))")
         }
         for track in tracks {
             let dur = Int(clamped: track.effectiveDurationSeconds.rounded())
             let label = track.artistDisplay.isEmpty ? track.displayTitle : "\(track.artistDisplay) - \(track.displayTitle)"
-            lines.append("#EXTINF:\(dur),\(label)")
+            lines.append("#EXTINF:\(dur),\(oneLine(label))")
             let path = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: useRelativePaths)
-            // A line that starts with "#" is a comment in M3U, so a folder such as "#1 Hits" needs "./" in front.
-            lines.append(path.hasPrefix("#") ? "./" + path : path)
+            // A line that starts with "#" is a comment in M3U, so a folder such as "#1 Hits" needs "./" in front. A space
+            // there would be cut off.
+            lines.append(path.hasPrefix("#") || path.hasPrefix(" ") ? "./" + path : path)
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -277,8 +278,8 @@ public enum PlaylistFileIO {
             let path = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: useRelativePaths)
             let label = track.artistDisplay.isEmpty ? track.displayTitle : "\(track.artistDisplay) - \(track.displayTitle)"
             let dur = Int(clamped: track.effectiveDurationSeconds.rounded())
-            lines.append("File\(n)=\(path)")
-            lines.append("Title\(n)=\(label)")
+            lines.append("File\(n)=\(path.hasPrefix(" ") ? "./" + path : path)")
+            lines.append("Title\(n)=\(oneLine(label))")
             lines.append("Length\(n)=\(dur)")
         }
         lines.append("NumberOfEntries=\(tracks.count)")
@@ -417,15 +418,16 @@ public enum PlaylistFileIO {
         useRelativePaths: Bool
     ) -> String {
         var lines: [String] = []
-        lines.append("TITLE \"\(name.replacingOccurrences(of: "\"", with: "'"))\"")
+        lines.append("TITLE \"\(oneLine(name).replacingOccurrences(of: "\"", with: "'"))\"")
         for (idx, track) in tracks.enumerated() {
-            let path = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: useRelativePaths)
+            let exported = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: useRelativePaths)
+            let path = exported.hasPrefix(" ") ? "./" + exported : exported
             let fileType = track.format == .mp3 ? "MP3" : "WAVE"
             lines.append("FILE \"\(path)\" \(fileType)")
             lines.append(String(format: "  TRACK %02d AUDIO", idx + 1))
-            lines.append("    TITLE \"\(track.displayTitle.replacingOccurrences(of: "\"", with: "'"))\"")
+            lines.append("    TITLE \"\(oneLine(track.displayTitle).replacingOccurrences(of: "\"", with: "'"))\"")
             if !track.artistDisplay.isEmpty {
-                lines.append("    PERFORMER \"\(track.artistDisplay.replacingOccurrences(of: "\"", with: "'"))\"")
+                lines.append("    PERFORMER \"\(oneLine(track.artistDisplay).replacingOccurrences(of: "\"", with: "'"))\"")
             }
             lines.append("    INDEX 01 00:00:00")
         }
@@ -498,8 +500,16 @@ public enum PlaylistFileIO {
         return relParts.joined(separator: "/")
     }
 
+    /// A line break in a title would begin a new entry of the list.
+    private static func oneLine(_ s: String) -> String {
+        s.components(separatedBy: .newlines).joined(separator: " ")
+    }
+
     private static func xmlEscape(_ s: String) -> String {
-        s.replacingOccurrences(of: "&", with: "&amp;")
+        // One control character, which XML does not allow, and no program can open the whole list.
+        String(String.UnicodeScalarView(s.unicodeScalars.filter {
+            $0.value >= 0x20 ? $0.value != 0xFFFE && $0.value != 0xFFFF : [0x09, 0x0A, 0x0D].contains($0.value)
+        })).replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
             .replacingOccurrences(of: "\"", with: "&quot;")
