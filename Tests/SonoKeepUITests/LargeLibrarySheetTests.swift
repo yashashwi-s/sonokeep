@@ -28,6 +28,31 @@ final class LargeLibrarySheetTests: XCTestCase {
         XCTAssertTrue(state.allTracks.isEmpty, "Nothing was loaded for this")
     }
 
+    func testRecordsAndNotesFindTheirAlbumsInALargeLibrary() async throws {
+        let state = AppState(inMemory: true)
+        state.virtualizationThreshold = 10
+        await state.ensureBootstrapped()
+        var songs = MacRobot.songs(30)
+        for index in 0..<4 {
+            songs[index].album = index < 2 ? "Night Drive (Disc 1)" : "Night Drive (Disc 2)"
+            songs[index].albumArtists = ["The Band"]
+        }
+        songs[4].album = "Night Drive Home"
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.allTracks.isEmpty)
+
+        let found = await state.songsOfAlbums(named: "Night Drive")
+        XCTAssertEqual(Set(found.map(\.id)), Set(songs[0..<4].map(\.id)))
+
+        let result = try await state.importDiscogsCollectionCSV("""
+        Catalog#,Artist,Title,Label,Format,Rating,Released,release_id
+        X 1,The Band,Night Drive,Own,"2xLP, Album",5,1980,77
+        """)
+        XCTAssertEqual(result.editions.count, 1)
+        XCTAssertEqual(result.matches.count, 1)
+    }
+
     func testAutoTagShowsTheSongsOfALargeLibrary() async throws {
         let songs = MacRobot.songs(30)
         let robot = try await MacRobot(tracks: []) { state in

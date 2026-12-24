@@ -4014,15 +4014,20 @@ struct InspectorAlbumNotesSection: View {
 
         let fallback = AlbumIdentity(key: fallbackKey, title: fallbackTitle, artist: fallbackArtist)
 
-        let allTracksSnapshot = appState.allTracks
-        guard !allTracksSnapshot.isEmpty, !baseTitle.isEmpty else { return fallback }
+        guard !baseTitle.isEmpty else { return fallback }
 
         // Every track of an album shares one answer until the library changes.
         let revision = appState.libraryDataRevision
-        let cacheKey = "\(fallbackKey)|\(currentTrack.albumArtists.isEmpty)|\(allTracksSnapshot.count)"
+        let cacheKey = "\(fallbackKey)|\(currentTrack.albumArtists.isEmpty)|\(appState.allTracks.count)"
         if identityCache.revision == revision, let cached = identityCache.entries[cacheKey] { return cached }
 
         let targetAlbumToken = AlbumGrouper.normalizeGroupingToken(fallbackTitle)
+        var allTracksSnapshot = appState.allTracks
+        if allTracksSnapshot.isEmpty {
+            // A large library is not in memory. Its answer has to be the same, or the note is not found again later.
+            allTracksSnapshot = await appState.songsOfAlbums(named: baseTitle)
+        }
+        guard !allTracksSnapshot.isEmpty, !Task.isCancelled else { return fallback }
         let scan = Task.detached(priority: .userInitiated) { () -> AlbumIdentity in
             // Album names repeat for every track, so each distinct one is normalised once.
             var matchesTarget: [String: Bool] = [:]

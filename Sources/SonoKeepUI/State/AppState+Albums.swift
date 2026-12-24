@@ -961,6 +961,18 @@ public extension AppState {
         return rows.map(AlbumSummaryCardModel.init(row:))
     }
 
+    /// The songs of all albums with this name, whoever they are by, and of their other discs. For libraries that are not in memory.
+    func songsOfAlbums(named title: String) async -> [Track] {
+        let token = AlbumGrouper.normalizeGroupingToken(title)
+        var songs: [Track] = []
+        for album in await fetchAlbumSummaries(filter: AlbumQueryFilter(includeOffline: true), search: title) {
+            guard !Task.isCancelled else { return [] }
+            guard AlbumGrouper.normalizeGroupingToken(AlbumGrouper.stripDiscSuffix(from: album.album).baseTitle) == token else { continue }
+            songs += await fetchTracksForAlbum(album: album.album, albumArtist: album.albumArtist)
+        }
+        return songs
+    }
+
     /// Loads all tracks belonging to `(album, albumArtist)` on demand via the indexed SQLite album query.
     func fetchTracksForAlbum(
         album: String,

@@ -1830,10 +1830,10 @@ public extension AppState {
         guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             throw CancellationError()
         }
-        let result = try DiscogsCollectionCSVImporter.importCollection(
-            csvText: csvText,
-            libraryTracks: allTracks
-        )
+        let library = try await wholeLibraryTracks()
+        let result = try await Task.detached(priority: .userInitiated) {
+            try DiscogsCollectionCSVImporter.importCollection(csvText: csvText, libraryTracks: library)
+        }.value
         if !result.editions.isEmpty {
             guard !Task.isCancelled,
                   isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {

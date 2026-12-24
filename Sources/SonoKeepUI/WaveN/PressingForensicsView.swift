@@ -42,6 +42,9 @@ public struct PressingForensicsView: View {
     @State private var selectedAlbumBaseKey: String = ""
     @State private var loadedPhysicalEditions: [PhysicalEdition] = []
     @State private var multiPressingGroups: [PressingGroup] = []
+    @State private var isGroupingAlbums = true
+    /// The library's songs that can be read right now, also while a large library shows its pages from the database.
+    @State private var onlineLocalTracks: [Track] = []
 
     public init() {}
 
@@ -55,15 +58,11 @@ public struct PressingForensicsView: View {
             .frame(height: hairlineHeight)
     }
 
-    private var onlineLocalTracks: [Track] {
-        (appState.allTracks.isEmpty ? appState.displayedTracks : appState.allTracks)
-            .filter { !$0.isOffline && !$0.filePath.isEmpty }
-    }
-
     private func resolveTrack(id: UUID) -> Track? {
         appState.queuedTrack(for: id)
-            ?? appState.allTracks.first(where: { $0.id == id })
-            ?? appState.displayedTracks.first(where: { $0.id == id })
+            ?? appState.tracksByID[id]
+            ?? appState.resolvedTrackCache[id]
+            ?? onlineLocalTracks.first(where: { $0.id == id })
     }
 
     public var body: some View {
@@ -121,16 +120,20 @@ public struct PressingForensicsView: View {
         }
         .frame(minWidth: 820, minHeight: 560)
         .background(palette.background)
-        .task {
-            await bootstrapForensicsState()
-        }
         .task(id: appState.libraryDataRevision) {
-            let tracks = onlineLocalTracks
+            let library = (try? await appState.wholeLibraryTracks()) ?? []
+            let tracks = await Task.detached(priority: .userInitiated) {
+                library.filter { !$0.isOffline && !$0.filePath.isEmpty }
+            }.value
+            guard !Task.isCancelled else { return }
+            onlineLocalTracks = tracks
+            await bootstrapForensicsState()
             let groups = await Task.detached(priority: .utility) {
                 Self.computeMultiPressingGroups(from: tracks)
             }.value
             guard !Task.isCancelled else { return }
             multiPressingGroups = groups
+            isGroupingAlbums = false
             if selectedAlbumBaseKey.isEmpty, let firstGroup = groups.first {
                 selectedAlbumBaseKey = firstGroup.baseKey
             }
@@ -703,6 +706,13 @@ public struct PressingForensicsView: View {
                             pressingColumnCard(edition)
                         }
                     }
+                }
+            } else if isGroupingAlbums {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading albums…")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                 }
             } else {
                 Text("No local albums indexed yet.")
