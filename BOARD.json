@@ -1,18 +1,27 @@
 {
  "area": "launch",
- "now": "The compare page is being rewritten.",
- "updated": "2026-12-24T14:20:00Z",
+ "now": "New words and a new layout for the compare page are being written.",
+ "updated": "2026-12-24T14:12:00Z",
  "cards": [
   {
    "id": "WEB-1",
    "title": "The compare page makes SonoKeep look as good as it is",
    "type": "polish",
-   "status": "todo",
+   "status": "doing",
    "note": "The page is written anew: what SonoKeep does best comes first, in short and clear answers. Pictures of before and after come here first.",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "WEB-1-before-compare-phone.png",
+     "caption": "Before: the compare page on the phone"
+    },
+    {
+     "file": "WEB-1-before-compare-mac.png",
+     "caption": "Before: the compare page on the Mac"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-24T14:20:00Z"
+   "updated": "2026-12-24T14:12:00Z"
   },
   {
    "id": "WEB-2",
@@ -21,10 +30,25 @@
    "status": "todo",
    "note": "Each page starts with what a listener gains with SonoKeep, and has its own thought.",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "WEB-1-before-sonokeep-vs-roon-phone.png",
+     "caption": "Before: a single comparison on the phone"
+    },
+    {
+     "file": "WEB-1-before-sonokeep-vs-roon-mac.png",
+     "caption": "Before: a single comparison on the Mac"
+    }
+   ],
    "comments": [],
    "updated": "2026-12-24T14:20:00Z"
   }
  ],
- "replies": []
+ "replies": [],
+ "limits": {
+  "at": "2026-12-24T14:07:08Z",
+  "window": 40,
+  "reset": "2026-12-24T18:50:00Z",
+  "week": 19
+ }
 }
