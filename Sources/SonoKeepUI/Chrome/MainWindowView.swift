@@ -986,6 +986,7 @@ public struct MainWindowView: View {
             .task(id: appState.destination) {
                 await appState.ensureAllTracksHydratedIfNeeded()
             }
+            .shownAfterAMoment()
         } else {
             switch appState.destination {
             case .home:

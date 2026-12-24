@@ -216,10 +216,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
     @Published public internal(set) var virtualizedQueryRevision: Int = 0
     @Published public var allTracks: [Track] = [] {
-        didSet { updateCachedDestinationUnfilteredCountFastPath() }
+        didSet {
+            LongLists.letGo(oldValue)
+            if let wholeList { LongLists.letGo(wholeList.songs) }
+            wholeList = nil
+            updateCachedDestinationUnfilteredCountFastPath()
+        }
     }
-    @Published public var displayedTracks: [Track] = []
-    @Published public var tracksByID: [UUID: Track] = [:]
+    @Published public var displayedTracks: [Track] = [] {
+        didSet { LongLists.letGo(oldValue) }
+    }
+    @Published public var tracksByID: [UUID: Track] = [:] {
+        didSet { LongLists.letGo(oldValue) }
+    }
     @Published public var sources: [LibrarySource] = [] {
         didSet { updateCachedDestinationUnfilteredCountFastPath() }
     }
@@ -1758,6 +1767,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// True while `displayedTracks` is the finished list for the pages that share the whole library with the current
     /// filters and order, so going from one of them to another needs no new filtering and sorting.
     private var listHoldsWholeLibrary = false
+    /// All songs in the order of the song list, without a search or filter. A page that shows the whole library gets it
+    /// back at once after a page that does not, for example All Tracks, a playlist or Albums. Gone as soon as `allTracks` changes.
+    private var wholeList: (songs: [Track], sort: TrackSortSpec, virtualTags: [VirtualTagDefinition])?
 
     @Published public internal(set) var bookletAvailabilityRevision: Int = 0
     internal var bookletAvailabilityCache: [String: Bool] = [:]
@@ -3761,7 +3773,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let capturedSort = sortSpec
                 let capturedDest = destination
                 let idsToLoad = pl.trackIDs
-                filterTask = Task(priority: .userInitiated) { [weak self] in
+                filterTask = Task.detached(priority: .userInitiated) { [weak self] in
                     let fetched = (try? await db.fetchTracks(ids: idsToLoad)) ?? []
                     guard !Task.isCancelled else { return }
                     let byID = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
@@ -3833,6 +3845,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.displayedTracks = computed.tracks
             listHoldsWholeLibrary = destination.listsWholeLibrary
             pruneHiddenSelectionIfTableDestination(visibleTracks: computed.tracks)
+            if studioWorkspace.showStatusBar {
+                refreshStatusBarStats()
+            }
+            return
+        }
+
+        let isWholeList = destination.listsWholeLibrary && trimmed.isEmpty && !capturedFocus.isActive && capturedPivots.isEmpty
+            && !(studioFilters && (columnBrowserSelections.values.contains { !$0.isEmpty } || extras.values.contains { !$0.isEmpty }))
+        if isWholeList, let wholeList, wholeList.sort == sortSpec, wholeList.virtualTags == virtualTags {
+            filterTask?.cancel()
+            cachedDestinationUnfilteredCount = allTracks.count
+            listedDestination = destination
+            if !LongLists.isSame(displayedTracks, wholeList.songs) {
+                displayedTracksRevision &+= 1
+                displayedTracks = wholeList.songs
+            }
+            listHoldsWholeLibrary = true
+            pruneHiddenSelectionIfTableDestination(visibleTracks: wholeList.songs)
             if studioWorkspace.showStatusBar {
                 refreshStatusBarStats()
             }
@@ -3933,6 +3963,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.displayedTracksRevision &+= 1
                 self.displayedTracks = computed.tracks
                 self.listHoldsWholeLibrary = capturedDest.listsWholeLibrary
+                if isWholeList, LongLists.isSame(self.allTracks, capturedAll) {
+                    self.wholeList = (computed.tracks, capturedSort, capturedVTags)
+                }
                 self.pruneHiddenSelectionIfTableDestination(visibleTracks: computed.tracks)
                 if self.studioWorkspace.showStatusBar {
                     self.refreshStatusBarStats()

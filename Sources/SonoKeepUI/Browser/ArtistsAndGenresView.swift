@@ -274,6 +274,7 @@ public struct ArtistsView: View {
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
+                .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
             } else if !artistSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -326,6 +327,9 @@ public struct ArtistsView: View {
         .onChange(of: indexKey) { _, _ in
             rebuildArtistIndex()
         }
+        .onChange(of: appState.isListReady) { _, _ in
+            rebuildArtistIndex()
+        }
         .onChange(of: artistSearch) { _, _ in
             applyArtistSearch()
         }
@@ -339,6 +343,7 @@ public struct ArtistsView: View {
             refreshActiveTableTracks()
         }
         .onDisappear {
+            LongLists.letGo(tracksByArtist)
             indexTask?.cancel()
             indexTask = nil
             albumsTask?.cancel()
@@ -665,6 +670,8 @@ public struct ArtistsView: View {
     private func rebuildArtistIndex() {
         indexTask?.cancel()
         indexTask = nil
+        // Until the list belongs to this page, it can still be that of a playlist, or empty.
+        guard appState.isListReady else { return }
 
         let tracks = appState.displayedTracks
         let albumArtistsOnly = useAlbumArtistsOnly
@@ -684,6 +691,7 @@ public struct ArtistsView: View {
             await MainActor.run {
                 guard !Task.isCancelled else { return }
                 self.allEntries = entries
+                LongLists.letGo(self.tracksByArtist)
                 self.tracksByArtist = map
                 self.hasLoadedOnce = true
                 self.applyArtistSearch()
@@ -1109,6 +1117,7 @@ public struct GenresView: View {
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
+                .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
             } else if !genreSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1146,6 +1155,9 @@ public struct GenresView: View {
         .onChange(of: tracksToken) { _, _ in
             rebuildGenreIndex()
         }
+        .onChange(of: appState.isListReady) { _, _ in
+            rebuildGenreIndex()
+        }
         .onChange(of: genreSearch) { _, _ in
             applyGenreSearch()
         }
@@ -1153,6 +1165,7 @@ public struct GenresView: View {
             refreshActiveTableTracks()
         }
         .onDisappear {
+            LongLists.letGo(tracksByGenre)
             indexTask?.cancel()
             indexTask = nil
             albumsTask?.cancel()
@@ -1265,6 +1278,8 @@ public struct GenresView: View {
     private func rebuildGenreIndex() {
         indexTask?.cancel()
         indexTask = nil
+        // Until the list belongs to this page, it can still be that of a playlist, or empty.
+        guard appState.isListReady else { return }
 
         let tracks = appState.displayedTracks
         if tracks.count <= 4_000, !hasLoadedOnce {
@@ -1281,6 +1296,7 @@ public struct GenresView: View {
             await MainActor.run {
                 guard !Task.isCancelled else { return }
                 self.allEntries = entries
+                LongLists.letGo(self.tracksByGenre)
                 self.tracksByGenre = map
                 self.hasLoadedOnce = true
                 self.applyGenreSearch()
