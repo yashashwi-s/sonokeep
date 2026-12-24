@@ -3,7 +3,11 @@
 Working notes for two launch films: 4 "The band is the app", 5 "Side A". The films, their source, music and pictures are not in this repository; they are in the private draft release.
 
 ## State
-- 24 Dec 2026, run 1: branch started, collecting the material.
+- 24 Dec 2026, run 1: branch started, material read, songs chosen.
+- Film 4: music edit, measuring, all cut-out parts and the drawing program are built; first full pictures of the vertical film are being drawn.
+
+## Files
+This machine may read the draft release but not write into it (binary uploads are refused), and the source may not go into this public repository, so a workflow could not reach it either. Finished films and films-c-source.tar.gz are therefore handed over in the session itself. The owner can put them into the draft: `gh release upload film-cloud <files> --clobber`. A later run should first look for films-c-source.tar.gz in the draft; README.txt inside says how to go on.
 
 ## Music (taken, please choose others)
 - Film 4: "Keep the Funk ON" (97 bpm). It begins with a snare alone on two and four, then a riff, then the bass, then the whole band, so the parts of the app can come in one by one without any trick.
