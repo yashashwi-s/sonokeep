@@ -1215,7 +1215,7 @@ extension AppState {
             restorePreSessionPlaybackSettings(in: &destPrefs)
             resetWaveLStateForLibrarySwitch()
             resetWaveNStateForLibrarySwitch()
-            stopPlayback()
+            let savingPlace = stopAndSavePlace()
             hasUnsavedInspectorChanges = false
             hasUnsavedWorkbenchDrafts = false
             discardPendingDeferredEditPrompts()
@@ -1236,6 +1236,7 @@ extension AppState {
             preferencesPersistTask?.cancel(); preferencesPersistTask = nil
             folderWatcher.stopAll()
 
+            await savingPlace?.value
             if !previousWasInMemory {
                 await previousDB.close()
             }

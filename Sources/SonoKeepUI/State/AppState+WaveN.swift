@@ -237,6 +237,8 @@ public extension AppState {
         let clampedDuration = max(0.05, min(120.0, secondsPerTrack.isFinite ? secondsPerTrack : 15.0))
         let clampedFraction = max(0.0, min(0.95, startFraction.isFinite ? startFraction : 0.25))
 
+        // The samples start elsewhere in the song and do not count as its place.
+        if !isNeedleDropActive, let currentTrack { saveListeningState(of: currentTrack) }
         needleDropTask?.cancel()
         needleDropTask = nil
         needleDropSessionID &+= 1

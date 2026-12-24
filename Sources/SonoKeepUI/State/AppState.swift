@@ -253,7 +253,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private let songsByIDChanges = PassthroughSubject<SongsByIDChange, Never>()
 
     /// Puts the new version of some songs, or new songs, into `tracksByID` without copying the others.
-    private func putIntoTracksByID(_ changed: [UUID: Track]) {
+    func putIntoTracksByID(_ changed: [UUID: Track]) {
         guard !changed.isEmpty else { return }
         objectWillChange.send()
         for (id, track) in changed { songsByID[id] = track }
@@ -559,6 +559,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var selectionWhenStopped: Set<UUID> = []
     /// True when the current queue entry was played to its end, so Play goes on with the one after it.
     private var stoppedBecauseSongEnded = false
+    /// Where recordings were left, or nil for "at the beginning", since the app was started. Pages of a large library hold
+    /// their own copies of songs, and those still have the place from before.
+    var placesInRecordings: [UUID: Double?] = [:]
     /// The song that could not be read to its end, until it finishes.
     private var unreadableTrackID: UUID?
     /// Where that song was when its file could not be read any further.
@@ -4980,6 +4983,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if activeAlbumSessionTracker != nil {
             _ = await endAlbumSession()
         }
+        if let currentTrack { saveListeningState(of: currentTrack) }
         cacheResolvedTracks(orderedTracks)
         let clampedIndex = min(max(0, session.currentIndex), orderedTracks.count - 1)
         queueManager.replaceQueue(
@@ -5389,15 +5393,30 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         await showSavedPlayCounts(of: track.id)
     }
 
+    /// Where `track` is now. Nil while the engine does not have it open: before a song is ready and after the music has
+    /// stopped, the time belongs to another song or is 0:00, and saving that would lose the place.
+    private func placeNow(in track: Track) -> Double? {
+        guard playbackEngine.status == .playing || playbackEngine.status == .paused,
+              playbackEngine.currentTrack?.id == track.id,
+              !playbackEngine.isPrivateABXAuditionActive, !isNeedleDropActive else { return nil }
+        return playbackEngine.liveCurrentTimeSeconds
+    }
+
+    /// Play after Stop goes on with the queue unless other songs were selected since; see `selectionChangedSinceStop`.
+    func noteSelectionAtStop() {
+        if playbackStatus != .stopped { selectionWhenStopped = selectedTrackIDs }
+    }
+
     /// Captures how far `track` got and how long it was heard, then saves both without holding up playback.
     @discardableResult
     func saveListeningState(of track: Track) -> Task<Void, Never> {
-        let elapsed = currentTimeSeconds
         let duration = max(durationSeconds, track.effectiveDurationSeconds)
         let recordedAt = hasRecordedCurrentPlayEvent ? currentPlayEventRecordedAt : nil
         let listened = accumulatedListenSeconds
         let generation = activeLibraryGeneration
-        let resume = rememberResumePosition(for: track, elapsedSeconds: elapsed, durationSeconds: duration)
+        let resume = placeNow(in: track).flatMap {
+            rememberResumePosition(for: track, elapsedSeconds: $0, durationSeconds: duration)
+        }
         return Task { @MainActor [weak self] in
             guard let self, self.activeLibraryGeneration == generation else { return }
             if let resume {
@@ -5474,7 +5493,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             saveListeningState(of: previousTrack)
         }
         guard let tid = queueManager.currentTrackID,
-              let track = await resolveFullTrack(id: tid) else { return false }
+              var track = await resolveFullTrack(id: tid) else { return false }
+        if let place = placesInRecordings[tid] { track.resumePositionSeconds = place }
         self.currentTrack = track
         self.scrobbleTrackedTrackID = track.id
         self.hasScrobbledCurrentPlay = false
@@ -5807,6 +5827,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
 
         await advanceToNextPlayableTrack()
+        // Nothing came after the song that broke off, so Play goes on in it.
+        if brokeOff, playbackCommandCount == commandCount, playbackEngine.status == .stopped,
+           queueManager.currentTrackID == finished.id {
+            stoppedBecauseSongEnded = false
+        }
     }
 
     /// Starts the next queue entry. A damaged or missing file is skipped so the music goes on, but only a few in a row:
@@ -5890,6 +5915,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Stores how far a long recording got. Called at Quit, before the engine is shut down and forgets it.
+    public func savePlaceBeforeQuit() {
+        guard let track = currentTrack, let place = placeNow(in: track),
+              let resume = rememberResumePosition(for: track, elapsedSeconds: place, durationSeconds: durationSeconds) else { return }
+        let db = database
+        let saved = DispatchSemaphore(value: 0)
+        Task.detached(priority: .userInitiated) {
+            try? await db.updateResumePosition(trackID: resume.trackID, seconds: resume.seconds)
+            saved.signal()
+        }
+        _ = saved.wait(timeout: .now() + .milliseconds(350))
+    }
+
     /// P1 #1: Best-effort synchronous flush called from `applicationWillTerminate` before closing SQLite.
     public func flushPendingPlayDurationSynchronously() {
         guard let track = currentTrack,
@@ -5909,13 +5947,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             sem.signal()
         }
         _ = sem.wait(timeout: .now() + .milliseconds(350))
-    }
-
-    func flushCurrentPlayDurationIfRecorded(for track: Track) async {
-        guard hasRecordedCurrentPlayEvent,
-              let recordedAt = currentPlayEventRecordedAt,
-              accumulatedListenSeconds > 0 else { return }
-        await savePlayDuration(trackID: track.id, recordedAt: recordedAt, seconds: accumulatedListenSeconds)
     }
 
     private func savePlayDuration(trackID: UUID, recordedAt: Date, seconds finalDuration: Double) async {

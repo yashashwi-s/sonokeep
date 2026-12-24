@@ -262,6 +262,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             hotkeyRecordingObserver = nil
         }
         floatingMiniPlayerController?.close()
+        appState?.savePlaceBeforeQuit()
         appState?.playbackEngine.shutDownForTermination()
         appState?.folderWatcher.stopAll()
         appState?.networkRendererDiscovery.stopDiscovery()

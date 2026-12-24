@@ -399,18 +399,19 @@ extension AppState {
     }
 
     func updateInMemoryResumePosition(trackID: UUID, seconds: Double?) {
+        placesInRecordings.updateValue(seconds, forKey: trackID)
+        if currentTrack?.id == trackID, currentTrack?.resumePositionSeconds != seconds {
+            currentTrack?.resumePositionSeconds = seconds
+        }
         if var local = tracksByID[trackID] {
             guard local.resumePositionSeconds != seconds else { return }
             local.resumePositionSeconds = seconds
-            tracksByID[trackID] = local
+            putIntoTracksByID([trackID: local])
             if let idx = allTracks.firstIndex(where: { $0.id == trackID }) {
                 allTracks[idx] = local
             }
             if let idx = displayedTracks.firstIndex(where: { $0.id == trackID }) {
                 displayedTracks[idx] = local
-            }
-            if currentTrack?.id == trackID {
-                currentTrack = local
             }
             displayedTracksRevision &+= 1
         }
@@ -485,15 +486,16 @@ extension AppState {
         playbackEngine.pause()
     }
     public func handleStop() async {
+        if let primary = primaryState {
+            await primary.handleStop()
+            return
+        }
         playbackCommandCount &+= 1
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
         stopEarMatchProbe()
         if let track = currentTrack {
-            let elapsed = currentTimeSeconds
-            let duration = max(durationSeconds, track.effectiveDurationSeconds)
-            await persistResumePositionIfNeeded(for: track, elapsedSeconds: elapsed, durationSeconds: duration)
-            await flushCurrentPlayDurationIfRecorded(for: track)
+            await saveListeningState(of: track).value
         }
         playbackEngine.stop()
         if activeAlbumSessionTracker != nil {
