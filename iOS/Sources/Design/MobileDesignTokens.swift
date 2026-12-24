@@ -643,7 +643,7 @@ public struct MobileAlphabetJumpMenu: View {
                 }
             } label: {
                 Label(
-                    current.map { "Index: \($0)" } ?? "Jump to Letter",
+                    current.map { String(localized: "Index: \($0)") } ?? String(localized: "Jump to Letter"),
                     systemImage: "textformat.abc"
                 )
                 .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
