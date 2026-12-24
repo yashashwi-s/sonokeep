@@ -619,34 +619,42 @@ public struct EQAndDSPView: View {
                         parametricEQSection(compact: false)
                         hairline
                         graphicEQSection(compact: false)
-                        hairline
-                        EarMatchAndToneConsoleView()
-
-                        hairline
-
-                        if consoleWidth < 760 {
-                            VStack(alignment: .leading, spacing: 16) {
-                                headphoneProfileSection(compact: false)
+                        LaterSection(turn: 1) {
+                            VStack(alignment: .leading, spacing: 18) {
                                 hairline
-                                crossfeedAndTransitionsSection
-                                hairline
-                                replayGainSection
+                                EarMatchAndToneConsoleView()
                             }
-                        } else {
-                            HStack(alignment: .top, spacing: 24) {
-                                VStack(alignment: .leading, spacing: 16) {
-                                    headphoneProfileSection(compact: false)
-                                    hairline
-                                    crossfeedAndTransitionsSection
+                        }
+
+                        LaterSection(turn: 2) {
+                            VStack(alignment: .leading, spacing: 18) {
+                                hairline
+
+                                if consoleWidth < 760 {
+                                    VStack(alignment: .leading, spacing: 16) {
+                                        headphoneProfileSection(compact: false)
+                                        hairline
+                                        crossfeedAndTransitionsSection
+                                        hairline
+                                        replayGainSection
+                                    }
+                                } else {
+                                    HStack(alignment: .top, spacing: 24) {
+                                        VStack(alignment: .leading, spacing: 16) {
+                                            headphoneProfileSection(compact: false)
+                                            hairline
+                                            crossfeedAndTransitionsSection
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        Rectangle()
+                                            .fill(palette.hairline)
+                                            .frame(width: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+
+                                        replayGainSection
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                                Rectangle()
-                                    .fill(palette.hairline)
-                                    .frame(width: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
-
-                                replayGainSection
-                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
 
