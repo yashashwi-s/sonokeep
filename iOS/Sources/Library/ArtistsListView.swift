@@ -330,6 +330,7 @@ public struct ArtistDetailView: View {
         .onAppear {
             if anchorTrackID == nil { anchorTrackID = artist?.tracks.first?.id }
         }
+        .opensSongPages(store: store, from: .artist(artistKey))
         .iPadNowPlayingToolbarItem()
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },

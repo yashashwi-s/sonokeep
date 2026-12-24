@@ -158,4 +158,14 @@ final class MobileListHandlingTests: XCTestCase {
         XCTAssertEqual(counter.done, 6)
         XCTAssertEqual(counter.total, 6)
     }
+
+    func testAPageDoesNotOfferToOpenItself() async throws {
+        let one = song("One")
+        let store = try await makeStore([one])
+        let album = try XCTUnwrap(store.album(containing: one.id))
+        let artist = try XCTUnwrap(store.artists.first)
+        // The keys the lists open these pages with are the ones the song menu compares.
+        XCTAssertEqual(SongPageOpener(current: .album(album.id)).current, SongPage.albumPage(of: one, in: store))
+        XCTAssertEqual(SongPageOpener(current: .artist(artist.id)).current, SongPage.artistPage(of: one, in: store))
+    }
 }

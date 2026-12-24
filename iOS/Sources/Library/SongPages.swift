@@ -27,6 +27,12 @@ enum SongPage: Hashable, Identifiable {
 @MainActor
 final class SongPageOpener: ObservableObject {
     @Published var page: SongPage?
+    /// The page the song is on. Its menu does not offer to open that one again.
+    let current: SongPage?
+
+    init(current: SongPage? = nil) {
+        self.current = current
+    }
 }
 
 private struct SongPageOpenerKey: EnvironmentKey {
@@ -43,7 +49,12 @@ extension EnvironmentValues {
 
 private struct SongPagesModifier: ViewModifier {
     let store: MobileLibraryStore
-    @StateObject private var opener = SongPageOpener()
+    @StateObject private var opener: SongPageOpener
+
+    init(store: MobileLibraryStore, current: SongPage?) {
+        self.store = store
+        _opener = StateObject(wrappedValue: SongPageOpener(current: current))
+    }
 
     func body(content: Content) -> some View {
         content
@@ -64,8 +75,8 @@ private struct SongPagesModifier: ViewModifier {
 
 extension View {
     /// Song menus on this page get "Go to Album" and "Go to Artist". The page has to be inside a navigation stack.
-    func opensSongPages(store: MobileLibraryStore) -> some View {
-        modifier(SongPagesModifier(store: store))
+    func opensSongPages(store: MobileLibraryStore, from current: SongPage? = nil) -> some View {
+        modifier(SongPagesModifier(store: store, current: current))
     }
 }
 
@@ -77,16 +88,16 @@ struct SongPageButtons: View {
 
     var body: some View {
         if let opener {
-            if store.album(containing: track.id) != nil {
+            if let album = SongPage.albumPage(of: track, in: store), album != opener.current {
                 Button {
-                    opener.page = SongPage.albumPage(of: track, in: store)
+                    opener.page = album
                 } label: {
                     Label("Go to Album", systemImage: "square.stack")
                 }
             }
-            if !track.artistDisplay.isEmpty {
+            if !track.artistDisplay.isEmpty, let artist = SongPage.artistPage(of: track, in: store), artist != opener.current {
                 Button {
-                    opener.page = SongPage.artistPage(of: track, in: store)
+                    opener.page = artist
                 } label: {
                     Label("Go to Artist", systemImage: "music.mic")
                 }

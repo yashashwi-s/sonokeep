@@ -107,6 +107,7 @@ public struct AlbumDetailView: View {
         .onAppear {
             if anchorTrackID == nil { anchorTrackID = store.album(by: albumID)?.tracks.first?.id }
         }
+        .opensSongPages(store: store, from: .album(albumID))
         .iPadNowPlayingToolbarItem()
         .modifier(KeepsOpenAlbum(albumID: albumID))
         .musicHost()
