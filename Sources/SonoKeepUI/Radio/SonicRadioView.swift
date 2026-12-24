@@ -199,10 +199,8 @@ public struct SonicRadioView: View {
                     Text(mode.displayName).tag(mode)
                 }
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
             .controlSize(.small)
-            .frame(width: 460)
             .accessibilityLabel("Radio workspace mode")
 
             Spacer(minLength: SKTokens.space8)
@@ -576,9 +574,7 @@ public struct SonicRadioView: View {
                         Text(level.displayName).tag(level)
                     }
                 }
-                .segmentedSwitch()
-                .labelsHidden()
-                .frame(width: 240)
+                .segmentsOrMenu()
                 .disabled(!presetRequiresSeed)
             }
 

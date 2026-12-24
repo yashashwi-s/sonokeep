@@ -312,11 +312,9 @@ public struct TagWorkbenchView: View {
                 Text("View (\(appState.displayedTracks.count))").tag(TargetScope.currentView)
                 Text("Library (\(appState.allTracks.count))").tag(TargetScope.entireLibrary)
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
             .accessibilityLabel("Target scope")
             .controlSize(.small)
-            .fixedSize()
 
             TagWritePolicyBadge()
         }
@@ -1132,10 +1130,8 @@ public struct TagWorkbenchView: View {
                             Text(style.displayLabel).tag(style)
                         }
                     }
-                    .segmentedSwitch()
-                    .labelsHidden()
+                    .segmentsOrMenu()
                     .controlSize(.small)
-                    .fixedSize()
 
                     Text(selectedCaseStyle.exampleOutput)
                         .font(.system(.caption2, design: .monospaced))
@@ -1669,11 +1665,9 @@ public struct TagWorkbenchView: View {
                             Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                         }
                     }
-                    .segmentedSwitch()
-                    .labelsHidden()
+                    .segmentsOrMenu()
                     .accessibilityLabel("Loudness scan mode")
                     .controlSize(.small)
-                    .fixedSize()
                     .disabled(isScanningRG || isApplyingPermanentGain)
 
                     Spacer()

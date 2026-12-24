@@ -313,17 +313,15 @@ public struct SmartPlaylistEditorSheet: View {
                                 .labelsHidden()
                                 .accessibilityLabel("Sort field")
                                 .controlSize(.small)
-                                .frame(width: 132)
+                                .frame(width: 160)
 
                                 Picker("Order", selection: $sortAscending) {
                                     Text("Asc").tag(true)
                                     Text("Desc").tag(false)
                                 }
-                                .segmentedSwitch()
-                                .labelsHidden()
+                                .segmentsOrMenu()
                                 .accessibilityLabel("Sort order")
                                 .controlSize(.small)
-                                .frame(width: 100)
                                 .disabled(sortBy == .random)
                             }
 
@@ -725,7 +723,7 @@ private struct PredicateRowEditor: View {
             .labelsHidden()
             .accessibilityLabel("Rule field")
             .controlSize(.small)
-            .frame(width: 140)
+            .frame(width: 172)
 
             if predicate.field == .virtualTag {
                 Picker("Virtual Tag", selection: Binding(
@@ -788,7 +786,7 @@ private struct PredicateRowEditor: View {
             .labelsHidden()
             .accessibilityLabel("Rule operator")
             .controlSize(.small)
-            .frame(width: 136)
+            .frame(width: 172)
 
             if needsValueInput {
                 if predicate.field == .rating {

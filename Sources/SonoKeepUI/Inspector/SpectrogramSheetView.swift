@@ -896,10 +896,8 @@ public struct SpectrogramSheetView: View {
                 Text("R").tag(SpectrogramChannelMode.right)
                 Text("Mid").tag(SpectrogramChannelMode.mid)
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
             .controlSize(.small)
-            .frame(width: 118)
             .accessibilityLabel("Channel mode")
 
             Picker("FFT Size", selection: $fftSize) {
@@ -907,10 +905,8 @@ public struct SpectrogramSheetView: View {
                 Text("4096").tag(4096)
                 Text("8192").tag(8192)
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
             .controlSize(.small)
-            .frame(width: 152)
             .accessibilityLabel("FFT window size")
             .help("Higher numbers separate pitches better. Lower numbers show quick sounds better.")
 
@@ -918,20 +914,16 @@ public struct SpectrogramSheetView: View {
                 Text("Linear").tag(SpectrogramFrequencyScale.linear)
                 Text("Log").tag(SpectrogramFrequencyScale.logarithmic)
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
             .controlSize(.small)
-            .frame(width: 112)
             .accessibilityLabel("Frequency scale")
 
             Picker("Color Ramp", selection: $spectrogramPalette) {
                 Text("Grayscale").tag(SpectrogramPalette.grayscaleInk)
                 Text("Magma").tag(SpectrogramPalette.magmaObsidian)
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
             .controlSize(.small)
-            .frame(width: 136)
             .accessibilityLabel("Spectrogram color ramp")
 
             Spacer()

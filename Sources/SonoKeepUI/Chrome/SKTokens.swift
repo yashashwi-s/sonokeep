@@ -817,6 +817,13 @@ private struct WhiteTextTint: ViewModifier {
 /// colour, light in dark looks, where white on it can't be read. Pages with their own ink pass that in.
 extension View {
     func segmentedSwitch(_ color: StudioSRGB? = nil) -> some View { pickerStyle(.segmented).modifier(WhiteTextTint(color: color)) }
+    /// Segments as wide as their words. Where the row has no room for them, a pop-up menu, so that no word is cut off in any language.
+    func segmentsOrMenu() -> some View {
+        ViewThatFits(in: .horizontal) {
+            segmentedSwitch().labelsHidden().fixedSize()
+            pickerStyle(.menu).labelsHidden().fixedSize()
+        }
+    }
     func prominentButton(_ color: StudioSRGB? = nil) -> some View { buttonStyle(.borderedProminent).modifier(WhiteTextTint(color: color)) }
 }
 

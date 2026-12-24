@@ -61,10 +61,8 @@ public struct InternetRadioTunerView: View {
                         Text(LocalizedStringKey(f.rawValue)).tag(f)
                     }
                 }
-                .segmentedSwitch()
-                .labelsHidden()
+                .segmentsOrMenu()
                 .controlSize(.small)
-                .frame(width: 260)
 
                 TextField("Filter stations…", text: $searchQuery)
                     .textFieldStyle(.roundedBorder)
