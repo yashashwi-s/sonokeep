@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T11:40:18Z",
- "now": "Undo for changed song details, lists and the sound engine are being read a second time. The earlier repairs are on the test Macs.",
+ "updated": "2026-12-24T11:41:03Z",
+ "now": "All repairs of this afternoon are on their way to the test Macs. Results take about an hour.",
  "limits": {
-  "at": "2026-12-24T11:29:24Z",
-  "window": 62,
+  "at": "2026-12-24T11:41:08Z",
+  "window": 68,
   "reset": "2026-12-24T13:50:00Z",
-  "week": 8
+  "week": 9
  },
  "cards": [
   {
@@ -300,10 +300,28 @@
    "id": "IOS-16",
    "title": "Many quick skips and very high-resolution files play without a hitch",
    "type": "bug",
-   "status": "doing",
-   "note": "Skipping ten times opens only the last song, and the last tap on Pause counts. Written; it gets a strict second reading because it touches how every song starts.",
-   "updated": "2026-12-24T11:34:48Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Skipping ten times opens only the last song, the last tap on Pause counts, jumping close to the end shows the right next song, and 192 kHz songs start with more reserve. Written and read strictly a second time, not built or tested yet. Headphone amplifiers that change their rate need a real device.",
+   "updated": "2026-12-24T11:41:03Z",
+   "commits": [
+    "9b031c1",
+    "d1d7459",
+    "2b56ab8",
+    "829e947",
+    "e6f2aaa",
+    "9e025b4",
+    "f050e59",
+    "b5f1962",
+    "6b9c227",
+    "a060cba",
+    "2fee132",
+    "47b5547",
+    "e2fe3f2",
+    "0eac570",
+    "ac21430",
+    "daff4f2",
+    "909fbc8"
+   ],
    "media": [],
    "comments": []
   }
