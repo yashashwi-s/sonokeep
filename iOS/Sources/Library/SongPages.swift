@@ -49,10 +49,12 @@ extension EnvironmentValues {
 
 private struct SongPagesModifier: ViewModifier {
     let store: MobileLibraryStore
+    let onOpen: () -> Void
     @StateObject private var opener: SongPageOpener
 
-    init(store: MobileLibraryStore, current: SongPage?) {
+    init(store: MobileLibraryStore, current: SongPage?, onOpen: @escaping () -> Void) {
         self.store = store
+        self.onOpen = onOpen
         _opener = StateObject(wrappedValue: SongPageOpener(current: current))
     }
 
@@ -61,6 +63,9 @@ private struct SongPagesModifier: ViewModifier {
             .environment(\.songPageOpener, opener)
             .navigationDestination(item: $opener.page) { page in
                 destination(page)
+            }
+            .onChange(of: opener.page) { _, page in
+                if page != nil { onOpen() }
             }
     }
 
@@ -75,8 +80,10 @@ private struct SongPagesModifier: ViewModifier {
 
 extension View {
     /// Song menus on this page get "Go to Album" and "Go to Artist". The page has to be inside a navigation stack.
-    func opensSongPages(store: MobileLibraryStore, from current: SongPage? = nil) -> some View {
-        modifier(SongPagesModifier(store: store, current: current))
+    func opensSongPages(
+        store: MobileLibraryStore, from current: SongPage? = nil, onOpen: @escaping () -> Void = {}
+    ) -> some View {
+        modifier(SongPagesModifier(store: store, current: current, onOpen: onOpen))
     }
 }
 
