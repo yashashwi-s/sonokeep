@@ -53,10 +53,10 @@ final class PlaylistEditTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepQueues-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let songs = try (0..<6).map { number in
+        let songs: [Track] = try (0..<6).map { number in
             let url = folder.appendingPathComponent("\(number).wav")
             try TestFixtures.writeTaggedWAV(to: url, title: "Song \(number)", durationSeconds: 20)
-            return Track(filePath: url.path, format: .wav, title: "Song \(number)", artists: ["A"], album: "B", durationSeconds: 20)
+            return Track(filePath: url.path, format: .wav, durationSeconds: 20, title: "Song \(number)", artists: ["A"], album: "B")
         }
         let state = try await library(songs)
         let undo = UndoManager()
@@ -71,7 +71,8 @@ final class PlaylistEditTests: XCTestCase {
         await play(songs[0..<2])
         await play(songs[2..<4])
         await play(songs[4..<6])
-        let queues = [songs[0..<2], songs[2..<4], songs[4..<6]].map { $0.map(\.id) }
+        let ids = songs.map(\.id)
+        let queues: [[UUID]] = [Array(ids[0..<2]), Array(ids[2..<4]), Array(ids[4..<6])]
         XCTAssertEqual(state.queueManager.queue, queues[2])
         for (step, back) in [(true, 1), (true, 0), (false, 1), (false, 2)] {
             if step { undo.undo() } else { undo.redo() }
