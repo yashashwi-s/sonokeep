@@ -127,4 +127,111 @@ final class LargeLibraryWorkTests: XCTestCase {
         state.pruneHiddenSelectionIfTableDestination(visibleTracks: [])
         XCTAssertTrue(state.selectedTrackIDs.isEmpty)
     }
+
+    // MARK: - Inspector with very many songs
+
+    /// Songs that share some values and differ in others, some of them only at the very end.
+    private func mixedSongs(_ count: Int) -> [Track] {
+        var songs = MacRobot.songs(count)
+        for index in songs.indices {
+            songs[index].album = "Same"
+            songs[index].year = 1_999
+            songs[index].genres = index % 2 == 0 ? ["Folk", "Live"] : ["Live", "Rock"]
+            songs[index].comment = index == count - 1 ? "Last" : "All"
+            songs[index].customFields = index % 3 == 0 ? ["MIX": ["a", "b"]] : ["MIX": ["a", "b"], "ONLY": ["x"]]
+            songs[index].rating = 60
+            songs[index].isLoved = index == 0
+            songs[index].isGapless = true
+            songs[index].playCount = 2
+        }
+        return songs
+    }
+
+    func testTheInspectorReadsTheSameValuesInOneGo() throws {
+        let songs = mixedSongs(700)
+        let values = try XCTUnwrap(SelectionTagValues(of: songs))
+        /// The slow way: all values of a field, then a look at how many there are.
+        func only<Value: Hashable>(_ all: [Value]) -> Value? { Set(all).count == 1 ? all.first : nil }
+        XCTAssertEqual(values.texts["album"], only(songs.map(\.album)))
+        XCTAssertEqual(values.texts["title"], only(songs.map(\.title)) ?? "")
+        XCTAssertEqual(values.texts["year"], "1999")
+        XCTAssertEqual(values.texts["comment"], "")
+        XCTAssertEqual(values.texts["grouping"], "")
+        XCTAssertEqual(values.lists["genres"], ["Live"])
+        XCTAssertEqual(values.lists["artists"], [])
+        XCTAssertEqual(values.lists["composers"], [])
+        XCTAssertEqual(values.customFields, [.init(key: "MIX", value: "a; b"), .init(key: "ONLY", value: "")])
+        XCTAssertEqual(values.mixed, ["title", "comment", "trackNumber", "genres", "artists", "isLoved", "custom:ONLY"])
+        XCTAssertEqual(values.rating, 60)
+        XCTAssertFalse(values.isLoved)
+        XCTAssertTrue(values.isGapless)
+        XCTAssertEqual(values.stats, SelectionStats(plays: 1_400, skips: 0, lastPlayed: nil, allSkipped: false, anySkipped: false))
+        XCTAssertEqual(SelectionTagValues(of: []), SelectionTagValues())
+        XCTAssertNil(SelectionTagValues(of: songs, isCancelled: { true }))
+    }
+
+    func testReadingStopsAtTheFirstDifference() {
+        let songs = mixedSongs(5_000)
+        var read = 0
+        XCTAssertNil(SharedTrackValues.value(in: songs) { song -> String in
+            read += 1
+            return song.pointee.title
+        })
+        XCTAssertEqual(read, 2)
+        read = 0
+        _ = SharedTrackValues.list(in: songs) { song -> [String] in
+            read += 1
+            return song.pointee.artists
+        }
+        XCTAssertEqual(read, 2)
+    }
+
+    func testOnlyTheNewestSelectionIsShown() async {
+        let reader = SelectionValuesReader()
+        var shown: [String] = []
+        let few = Array(mixedSongs(500)), many = mixedSongs(3_000)
+        reader.read(few) { shown.append($0.texts["album"] ?? "") }
+        XCTAssertEqual(shown, ["Same"], "a normal selection shows at once")
+
+        reader.read(many) { shown.append("many \($0.stats.plays)") }
+        XCTAssertEqual(shown.count, 1, "the click does not wait for 3,000 songs")
+        reader.read(few) { shown.append("few \($0.stats.plays)") }
+        try? await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(shown, ["Same", "few 1000"], "the selection had changed")
+
+        reader.read(many) { shown.append("many \($0.stats.plays)") }
+        let isThere = await eventually { shown.last == "many 6000" }
+        XCTAssertTrue(isThere)
+        reader.read(many) { _ in shown.append("late") }
+        reader.stop()
+        try? await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(shown.last, "many 6000")
+    }
+
+    /// The fields of 3,000 selected songs fill, open for editing, and follow the selection.
+    func testTheInspectorFillsForAVeryLongSelection() async throws {
+        let robot = try await MacRobot(tracks: mixedSongs(3_000)) { state in
+            state.destination = .allTracks
+            state.inspectorTab = .tags
+        }
+        defer { robot.close() }
+        let state = robot.state
+        func albumField() -> NSTextField? { robot.views(NSTextField.self).first { $0.isEditable && $0.stringValue == "Same" } }
+        await eventually { await robot.settle(0.05); return state.displayedTracks.count == 3_000 }
+        state.selectedTrackIDs = Set(state.allTracks.map(\.id))
+        state.setStudioRightPanel(.artworkInspector)
+        let isFilled = await eventually { await robot.settle(0.05); return albumField()?.isEnabled == true }
+        XCTAssertTrue(isFilled, "\(robot.views(NSTextField.self).filter(\.isEditable).map(\.stringValue))")
+        XCTAssertFalse(state.inspectorTagsDraftCoordinator.hasUnsavedChanges)
+        XCTAssertNil(state.inspectorTagsDraftCoordinator.buildCommitPayload?(), "nothing was edited")
+
+        // One song: its own title, at once.
+        let song = state.allTracks[7]
+        state.selectedTrackIDs = [song.id]
+        let isOne = await eventually {
+            await robot.settle(0.05)
+            return robot.views(NSTextField.self).contains { $0.isEditable && $0.stringValue == song.title }
+        }
+        XCTAssertTrue(isOne)
+    }
 }
