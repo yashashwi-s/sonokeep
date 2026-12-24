@@ -16,8 +16,8 @@
     "cmy1i9l364zpl"
    ],
    "status": "doing",
-   "note": "The same film, song, words and rhythm, 62.5 seconds. The first picture shows how it looked before any work: words lie on top of things, the Mac is small, records and tapes are cut off. All of that is being framed anew.",
-   "updated": "2026-12-24T12:17:25Z"
+   "note": "The same film, song, words and rhythm, 62.5 seconds. Every shot has a new wide frame: large words beside the thing, the Mac close enough to read the shelf, the search, the tag editor and the equalizer, and Mac, iPad and iPhone side by side. A moving preview is being drawn now, the full film comes after it.",
+   "updated": "2026-12-24T12:24:45Z"
   }
  ],
  "replies": [
@@ -28,12 +28,12 @@
    "at": "2026-12-24T12:17:25Z"
   }
  ],
- "now": "Every shot of the film is being framed anew for a wide picture.",
- "updated": "2026-12-24T12:17:25Z",
+ "now": "All shots are framed anew; a moving preview is being drawn.",
+ "updated": "2026-12-24T12:24:45Z",
  "limits": {
-  "at": "2026-12-24T12:17:30Z",
-  "window": 84,
+  "at": "2026-12-24T12:24:50Z",
+  "window": 89,
   "reset": "2026-12-24T13:50:00Z",
-  "week": 11
+  "week": 12
  }
 }
