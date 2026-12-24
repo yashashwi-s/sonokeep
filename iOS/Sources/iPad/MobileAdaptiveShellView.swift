@@ -121,10 +121,16 @@ final class MobileDeepLinkSceneRegistry {
         guard !installedOnRouter else { return }
         installedOnRouter = true
         MobileIntentRouter.shared.onOpenDestination = { [weak self] destination in
-            // Without an open window the wish stays, and the next window takes it when it appears.
-            guard let window = self?.preferredEntry() else { return }
             _ = MobileIntentRouter.shared.consumePendingDestination()
-            window.handler(destination)
+            guard let self else { return }
+            if let window = self.preferredEntry() {
+                window.handler(destination)
+            } else {
+                // No window is open. Without a handler the router keeps the wish, and the next window takes it.
+                MobileIntentRouter.shared.onOpenDestination = nil
+                self.installedOnRouter = false
+                MobileIntentRouter.shared.openDestination(destination)
+            }
         }
     }
 }
