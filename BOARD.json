@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T20:10:50Z",
- "now": "A Mac is checking the third version. Fourteen iPhone repairs are read a second time: ten are right, and eight smaller points are back with the iPhone run.",
+ "updated": "2026-12-24T20:21:24Z",
+ "now": "A Mac is still checking the third version. The iPhone run has already repaired five of the eight points given back to it, all read here and right. The Mac run has six to do.",
  "limits": {
-  "at": "2026-12-24T20:10:49Z",
-  "window": 81,
+  "at": "2026-12-24T20:20:47Z",
+  "window": 83,
   "reset": "2026-12-24T23:50:00Z",
   "week": 37
  },
@@ -237,9 +237,9 @@
    "id": "ALL-21",
    "title": "Downloading a server album while it plays stops the music on the iPhone",
    "type": "bug",
-   "status": "doing",
-   "note": "The player now finds the downloaded file at its new place. One case is left: if the sound output changes during the download, for example when headphones are plugged in, the music still stops. That is with the iPhone run.",
-   "updated": "2026-12-24T20:10:50Z",
+   "status": "testing",
+   "note": "The player now finds the downloaded file at its new place, also when the sound output changes during the download. A short loss of the network no longer cuts off the rest of the album. Repaired by the iPhone run, read here and right, the check on a Mac is still to come.",
+   "updated": "2026-12-24T20:21:24Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -248,9 +248,9 @@
    "id": "ALL-22",
    "title": "The radio does not obey some Pause, Stop and heart buttons",
    "type": "bug",
-   "status": "doing",
-   "note": "On the Mac, Pause, Stop and Play from Shortcuts, scripts and the remote now mean the radio while a station is on, and unplugged headphones pause it too. Read here and right, the check is still to come. Still open on the iPhone: \"Resume\" with a song name in CarPlay starts the station, and the card on the Lock Screen shows the paused song while its buttons control the station.",
-   "updated": "2026-12-24T20:10:50Z",
+   "status": "testing",
+   "note": "Pause, Stop, Play and the heart now mean the radio while a station is on, on the Mac and the iPhone. \"Resume\" with a song name in CarPlay plays that song again, and the Lock Screen no longer shows the song that was paused before the station. Read here and right, the check on a Mac is still to come.",
+   "updated": "2026-12-24T20:21:24Z",
    "commits": [],
    "media": [],
    "comments": []
