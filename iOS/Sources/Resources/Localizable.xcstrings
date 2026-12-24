@@ -186918,6 +186918,53 @@
         }
       }
     },
+    "The radio is playing. This works only with songs from your library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerade läuft das Radio. Das geht nur mit Titeln aus deiner Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The radio is playing. This works only with songs from your library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La radio está sonando. Esto solo funciona con canciones de tu biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La radio est en cours de lecture. Cela fonctionne uniquement avec les morceaux de votre bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ラジオを再生中です。この操作はライブラリの曲でのみ使えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "라디오가 재생 중입니다. 이 기능은 보관함의 노래에서만 사용할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在播放电台。此操作仅适用于你资料库中的歌曲。"
+          }
+        }
+      }
+    },
     "The Rest at %lld kbps": {
       "extractionState": "manual",
       "localizations": {

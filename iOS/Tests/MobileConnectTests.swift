@@ -543,4 +543,35 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertNil(emptyQueue)
         XCTAssertEqual(router.queuedCommandCount, 0)
     }
+
+    /// "Play or Pause" and "Current Song" mean the station while the radio is on, not the song paused before it.
+    func testPlayOrPauseAnswersForTheRadio() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let router = MobileIntentRouter(database: database, registerSystemObservers: false)
+        let player = try makePlayer(database)
+        router.attach(playbackController: player, database: database)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "MobileConnectTests-\(UUID().uuidString)"))
+        let radio = MobileRadioStore(userDefaults: defaults)
+        radio.attach(playback: player)
+        XCTAssertNil(router.stationOnAir)
+        let song = Track(
+            filePath: folder.appendingPathComponent("before.flac").path, format: .flac, durationSeconds: 60,
+            isLossless: true, title: "Before", artists: ["Nobody"], album: "Lost", albumArtists: ["Nobody"]
+        )
+        player.enqueueLast([song])
+
+        radio.player.play(station: InternetRadioStation(name: "Night Radio", streamURL: "https://radio.invalid/live.mp3"))
+        XCTAssertEqual(router.stationOnAir?.name, "Night Radio")
+        XCTAssertEqual(router.currentTrackInfoSummary(), "Night Radio")
+
+        let afterFirst = await router.togglePlayPauseAndWait()
+        XCTAssertEqual(afterFirst, false, "The station is paused")
+        XCTAssertFalse(player.isPlaying, "and the song before it stays quiet")
+        XCTAssertNil(router.stationOnAir)
+
+        let afterSecond = await router.togglePlayPauseAndWait()
+        XCTAssertEqual(afterSecond, true)
+        XCTAssertTrue(radio.isOn)
+        radio.stop()
+    }
 }
