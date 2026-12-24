@@ -21,3 +21,4 @@
 - For the Mac app: the dark lines between the excerpts of the spectrogram run through the empty part above the cut and look like sound; "high confidence" stands beside a sentence that says it may be otherwise; "22.0k" is cut off at larger text.
 - 01:15: clips 9 and 10 are prepared and merged (`notes-rows.md`), never recorded. Their trial waits until the iPad job (Actions run 51654012929) has started, because a new push of `record-now.txt` would take its place in the line. Then record: half-a-million, rows, two-files.
 - 01:30: Actions run 51653703741 still waits for a free Mac. When it is done: look at the recordings, cut, critic.
+- 02:36: Actions run 51653703741 recorded all seven clips without a failed step. Next in the line: ipad-wide, then two-files, half-a-million and rows.
