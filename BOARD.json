@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T15:03:15Z",
- "now": "Waiting for the checks on the Macs; what they find is repaired first.",
+ "updated": "2026-12-24T15:17:51Z",
+ "now": "Waiting for the check on the Macs, about an hour; what it finds is repaired first.",
  "cards": [
   {
    "id": "SND-1",
@@ -151,8 +151,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T15:02:56Z",
-  "window": 89,
+  "at": "2026-12-24T15:17:38Z",
+  "window": 91,
   "reset": "2026-12-24T18:50:00Z",
   "week": 25
  }
