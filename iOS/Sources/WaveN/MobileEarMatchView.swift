@@ -25,6 +25,8 @@ public struct MobileEarMatchView: View {
     @State private var ownedPreviewToken: UUID?
     @State private var auditionTask: Task<Void, Never>?
     @State private var statusMessage: String?
+    /// What Apply and Copy did. It stands beside those buttons, far below the probe.
+    @State private var routeMessage: String?
     @State private var showingExportPreview = false
     @State private var draftPins: [EarMatchNotchPin] = []
     @State private var isEditingPinSlider = false
@@ -347,7 +349,7 @@ public struct MobileEarMatchView: View {
                     .foregroundStyle(palette.secondaryInk.color)
             } else {
                 VStack(spacing: 12) {
-                    ForEach($draftPins) { $pin in
+                    ForEach(draftPins) { pin in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(formatFrequency(pin.frequencyHz))
@@ -387,7 +389,7 @@ public struct MobileEarMatchView: View {
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(palette.secondaryInk.color)
                                     Slider(
-                                        value: $pin.gainDb,
+                                        value: binding(for: pin, \.gainDb),
                                         in: -12.0...6.0,
                                         step: 0.5,
                                         onEditingChanged: { editing in
@@ -404,7 +406,7 @@ public struct MobileEarMatchView: View {
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(palette.secondaryInk.color)
                                     Slider(
-                                        value: $pin.q,
+                                        value: binding(for: pin, \.q),
                                         in: 0.5...18.0,
                                         step: 0.5,
                                         onEditingChanged: { editing in
@@ -427,6 +429,20 @@ public struct MobileEarMatchView: View {
                 }
             }
         }
+    }
+
+    /// Finds the pin by its identity each time. A slider that is still on its way out after Delete
+    /// would otherwise read a place in the list that no longer exists.
+    private func binding(
+        for pin: EarMatchNotchPin, _ field: WritableKeyPath<EarMatchNotchPin, Double>
+    ) -> Binding<Double> {
+        Binding(
+            get: { (draftPins.first { $0.id == pin.id } ?? pin)[keyPath: field] },
+            set: { value in
+                guard let index = draftPins.firstIndex(where: { $0.id == pin.id }) else { return }
+                draftPins[index][keyPath: field] = value
+            }
+        )
     }
 
     // MARK: - EqualizerAPO Export & Direct EQ Apply
@@ -457,6 +473,12 @@ public struct MobileEarMatchView: View {
                 .buttonStyle(.plain)
                 .disabled(isApplyDisabled)
 
+                if let routeMessage {
+                    Text(routeMessage)
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryInk.color)
+                }
+
                 HStack(spacing: 10) {
                     ShareLink(
                         item: exportedAPOText,
@@ -473,7 +495,7 @@ public struct MobileEarMatchView: View {
 
                     Button {
                         UIPasteboard.general.string = exportedAPOText
-                        statusMessage = String(localized: "Copied EqualizerAPO profile to clipboard.")
+                        routeMessage = String(localized: "Copied EqualizerAPO profile to clipboard.")
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
                         Label("Copy APO Text", systemImage: "doc.on.doc")
@@ -533,7 +555,7 @@ public struct MobileEarMatchView: View {
             } catch {
                 if ownedPreviewToken == token {
                     ownedPreviewToken = nil
-                    statusMessage = String(localized: "This song could not be measured: \(error.plainText)")
+                    statusMessage = String(localized: "The test tone could not start: \(error.plainText)")
                 }
             }
         }
@@ -572,7 +594,7 @@ public struct MobileEarMatchView: View {
 
     private func applyPinsToCurrentEQ() {
         guard !isPrivateAuditionBlocking else {
-            statusMessage = String(localized: "Route EQ cannot be changed while a blind ABX or private audition is active.")
+            routeMessage = String(localized: "Route EQ cannot be changed while a blind ABX or private audition is active.")
             return
         }
         flushDraftPins()
@@ -592,7 +614,7 @@ public struct MobileEarMatchView: View {
             for: playback.telemetry.outputRouteKind,
             deviceName: playback.telemetry.outputRouteName
         )
-        statusMessage = String(localized: "Applied \(countText(newBands.count, "Ear-Match band")) to \(playback.telemetry.outputRouteName).")
+        routeMessage = String(localized: "Applied \(countText(newBands.count, "Ear-Match band")) to \(playback.telemetry.outputRouteName).")
         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
     }
 
