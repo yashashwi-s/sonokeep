@@ -4452,7 +4452,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         currentTrack = newTrack
         isMiniPlayerDismissed = false
         isCurrentTrackLoved = newTrack.isLoved
-        currentTime = 0.0
+        // After a crossfade the song has been heard for some seconds, and the Lock Screen counts on from here.
+        let heard = engine.currentTrack?.id == newTrack.id ? engine.currentPlaybackTimeSeconds : 0.0
+        currentTime = heard.isFinite ? max(0.0, min(heard, max(0.0, newTrack.effectiveDurationSeconds))) : 0.0
         duration = newTrack.effectiveDurationSeconds
         clearABLoop()
         restoreLyricsOffset(for: newTrack)
@@ -5395,6 +5397,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private func wireRemoteCommands() {
         nowPlayingController.onPlay = { [weak self] in
             guard let self, self.liveRadio?.answer(.play) != true else { return }
+            guard self.currentTrack != nil else { return self.playWhatWasThere() }
             self.resumePlayback()
         }
         nowPlayingController.onPause = { [weak self] in
@@ -5403,6 +5406,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         nowPlayingController.onTogglePlayPause = { [weak self] in
             guard let self, self.liveRadio?.answer(.toggle) != true else { return }
+            guard self.currentTrack != nil else { return self.playWhatWasThere() }
             self.togglePlayPause()
         }
         nowPlayingController.onStop = { [weak self] in
@@ -5459,6 +5463,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         nowPlayingController.activate()
     }
 
+    /// Headphone buttons can start the app without showing it. The press then comes before the last queue is back.
+    private func playWhatWasThere() {
+        Task { @MainActor in
+            await restoreLastSessionIfNeeded()
+            if !isPlaying { togglePlayPause() }
+        }
+    }
+
     /// Called by the radio when it starts, stops or announces another song.
     func liveRadioDidChange() {
         if liveRadio?.isOn == true {
@@ -5500,9 +5512,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 title: song?.title ?? "", artist: song?.artist ?? "", isPlaying: radio.isOn
             )
         } else if enableSystemIntegration {
+            // While the next song opens, the button shows what the listener asked for and doesn't jump to Play and back.
+            let shownStatus = playbackStatus == .loading && isPlaying ? PlaybackStatus.playing : playbackStatus
             nowPlayingController.updateNowPlaying(
                 track: hideTrackTitleOnLockScreen && currentTrack != nil ? privateNowPlayingTrack : currentTrack,
-                status: playbackStatus,
+                status: shownStatus,
                 elapsedSeconds: currentTime,
                 durationSeconds: duration,
                 artworkData: includeArtwork && !hideTrackTitleOnLockScreen ? artworkData : nil,
