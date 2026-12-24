@@ -1229,6 +1229,7 @@ extension AppState {
                 items.append(String(localized: "\(corners.displayName) cover corners"))
             }
             if a.zebraStyle != baseApp.zebraStyle { items.append(String(localized: "Alternating rows: \(a.zebraStyle.displayName)")) }
+            if a.accentScope != baseApp.accentScope { items.append(String(localized: "Accent scope: \(a.accentScope.displayName)")) }
             if a.waveformPresentation != baseApp.waveformPresentation {
                 items.append(String(localized: "Waveform: \(a.waveformPresentation.displayName)"))
             }

@@ -74,6 +74,11 @@ public struct PortableSetupBundle: Codable, Sendable, Hashable {
     public var dockProgressBadgeEnabled: Bool
     public var quickPeekHUDEnabled: Bool
     public var pauseOnOutputDeviceDisconnect: Bool
+    // Missing in files written before version 1.1; an import leaves these settings alone then.
+    public var textSize: SKTextSize?
+    public var rowDensity: SKRowDensity?
+    public var artworkFrame: StudioArtworkFrameStyle?
+    public var studioListening: StudioListeningPreferences?
 
     public init(
         appVersion: String = "1.1.0",
@@ -90,7 +95,11 @@ public struct PortableSetupBundle: Codable, Sendable, Hashable {
         workspaceComplexityMode: WorkspaceComplexityPreset,
         dockProgressBadgeEnabled: Bool,
         quickPeekHUDEnabled: Bool,
-        pauseOnOutputDeviceDisconnect: Bool
+        pauseOnOutputDeviceDisconnect: Bool,
+        textSize: SKTextSize? = nil,
+        rowDensity: SKRowDensity? = nil,
+        artworkFrame: StudioArtworkFrameStyle? = nil,
+        studioListening: StudioListeningPreferences? = nil
     ) {
         self.kind = Self.kindIdentifier
         self.schemaVersion = Self.currentSchemaVersion
@@ -109,6 +118,10 @@ public struct PortableSetupBundle: Codable, Sendable, Hashable {
         self.dockProgressBadgeEnabled = dockProgressBadgeEnabled
         self.quickPeekHUDEnabled = quickPeekHUDEnabled
         self.pauseOnOutputDeviceDisconnect = pauseOnOutputDeviceDisconnect
+        self.textSize = textSize
+        self.rowDensity = rowDensity
+        self.artworkFrame = artworkFrame
+        self.studioListening = studioListening
     }
 
     public func validate() throws {

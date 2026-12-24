@@ -2138,6 +2138,9 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         if editedFree.waveformPresentation != baselineFree.waveformPresentation {
             merged.waveformPresentation = editedFree.waveformPresentation
         }
+        if editedFree.accentScope != baselineFree.accentScope {
+            merged.accentScope = editedFree.accentScope
+        }
         // Stage, meter, liner and lyrics have only one free choice (.standard).
         // Keep all four stored choices dormant even when editing a resolved free profile.
         return merged
@@ -2884,8 +2887,16 @@ public struct StudioThemeDocument: Codable, Sendable, Hashable {
     public var chromeStyle: StudioChromeStyle?
     public var zebraStyle: StudioZebraStyle
     public var ratingGlyph: StudioRatingGlyph
+    // Missing in files written before version 1.1; whoever opens such a file keeps what they have.
+    public var stageStyle: StudioStageStyle?
+    public var meterFace: StudioMeterFace?
+    public var linerTreatment: StudioLinerTreatment?
+    public var lyricsTreatment: StudioLyricsTreatment?
+    public var spectrogramPalette: LiveSpectrogramPalette?
+    public var waveformPresentation: WaveformPresentation?
+    public var artworkFrame: StudioArtworkFrameStyle?
 
-    public init(name: String, appearance: StudioAppearancePreferences) {
+    public init(name: String, appearance: StudioAppearancePreferences, artworkFrame: StudioArtworkFrameStyle? = nil) {
         self.kind = Self.kindIdentifier
         self.version = Self.currentVersion
         self.name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
@@ -2903,9 +2914,17 @@ public struct StudioThemeDocument: Codable, Sendable, Hashable {
         self.chromeStyle = appearance.chromeStyleOverride
         self.zebraStyle = appearance.zebraStyle
         self.ratingGlyph = appearance.ratingGlyph
+        self.stageStyle = appearance.stageStyle
+        self.meterFace = appearance.meterFace
+        self.linerTreatment = appearance.linerTreatment
+        self.lyricsTreatment = appearance.lyricsTreatment
+        self.spectrogramPalette = appearance.spectrogramPalette
+        self.waveformPresentation = appearance.waveformPresentation
+        self.artworkFrame = artworkFrame
     }
 
-    public func toAppearancePreferences() -> StudioAppearancePreferences {
+    /// `current` keeps what is not in the file: saved colors, the app icon, and all that an older file does not know.
+    public func toAppearancePreferences(keeping current: StudioAppearancePreferences = .default) -> StudioAppearancePreferences {
         let resolvedSkin = parentSkin ?? skin
         return StudioAppearancePreferences(
             skin: resolvedSkin,
@@ -2918,11 +2937,21 @@ public struct StudioThemeDocument: Codable, Sendable, Hashable {
             chromeStyleOverride: chromeStyle,
             zebraStyle: zebraStyle,
             ratingGlyph: ratingGlyph,
+            recentCustomHexes: current.recentCustomHexes,
+            lastFreeSkin: resolvedSkin.isStudioPass ? current.lastFreeSkin : resolvedSkin,
+            lastFreeAccent: accentSource.isStudioPass ? current.lastFreeAccent : accentSource,
             customFonts: customFonts ?? .default,
             themeOverrides: StudioThemeInheritanceOverrides(
                 light: lightOverrides ?? .empty,
                 dark: darkOverrides ?? .empty
-            )
+            ),
+            stageStyle: stageStyle ?? current.stageStyle,
+            meterFace: meterFace ?? current.meterFace,
+            linerTreatment: linerTreatment ?? current.linerTreatment,
+            lyricsTreatment: lyricsTreatment ?? current.lyricsTreatment,
+            spectrogramPalette: spectrogramPalette ?? current.spectrogramPalette,
+            waveformPresentation: waveformPresentation ?? current.waveformPresentation,
+            appIcon: current.appIcon
         )
     }
 
