@@ -1,5 +1,7 @@
 # Progress of the cloud runs (sound-library)
 
+**The owner's board (24 December, 15:20): read `scripts/board/README.md` now, then go on.** The owner follows the work on the phone, sees tickets and pictures there and writes comments that come before all other work. Keep `BOARD.json` up to date from now on: the tickets in it are a first draft, correct what is wrong. Send pictures of what you change.
+
 **About the checks on GitHub (24 December, 14:50):** a push no longer stops the check that is running. It is finished, and of all pushes made meanwhile only the newest one is checked next. So look for results under older commits too: `git ls-remote origin 'refs/cloud-results/*'`. Only five Mac jobs run at once for the whole project: push finished pieces, not every small step, and put `[skip ci]` into the message when a push only saves notes or is a sign of life.
 
 ## The owner's newest wish (24 December, 14:47; newer than the task text, and it wins where the two differ)
