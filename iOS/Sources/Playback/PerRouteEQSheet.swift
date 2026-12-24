@@ -284,7 +284,7 @@ public struct PerRouteEQSheet: View {
             }
             .disabled(selectedRoute != activeRoute && !bypassed)
             .accessibilityAddTraits(bypassed ? .isSelected : [])
-            .accessibilityHint(bypassed ? "Restore equalization" : "Bypass EQ, headphone correction and crossfeed")
+            .accessibilityHint(bypassed ? "Restore equalization" : "Turns equalizer, headphone correction and crossfeed off, at about the same loudness")
             Spacer()
             Button {
                 controller.undoLastEQChange(for: selectedRoute, deviceName: activeDeviceName)
@@ -1506,7 +1506,7 @@ private struct AudioLabSections: View {
                 Text("Convolution IR")
                 MobileInfoPopoverButton(
                     title: String(localized: "Convolution IR"),
-                    message: String(localized: "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or studio acoustic modeling.")
+                    message: String(localized: "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or the sound of another room.")
                 )
             }
         }

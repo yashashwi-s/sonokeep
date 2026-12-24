@@ -406,6 +406,9 @@ public enum AudioOutputRouteKind: String, Codable, CaseIterable, Sendable, Hasha
     }
 
     /// True when the transport typically uses lossy wireless compression (Bluetooth AAC/SBC).
+    /// iOS does not tell what is sent over these ways, so nothing is claimed about them.
+    public var hidesTransportQuality: Bool { self == .airPlay || self == .carPlay }
+
     public var isLossyWirelessTransport: Bool {
         switch self {
         case .airPods, .bluetooth:
@@ -607,32 +610,37 @@ public enum MobileSignalPathVerdict: String, Codable, Sendable, Hashable {
     case resampled
     case lossyWireless
     case lossySource
+    /// Unchanged by the app, but the rest of the way (AirPlay, CarPlay) is hidden from it.
+    case unconfirmed
 
     public var displayName: String {
         switch self {
-        case .losslessDirect: return String(localized: "Lossless Direct")
+        case .losslessDirect: return String(localized: "Lossless")
         case .losslessProcessed: return String(localized: "Lossless + DSP")
         case .dsdToPCM: return String(localized: "DSD → PCM")
         case .resampled: return String(localized: "Resampled")
         case .lossyWireless: return String(localized: "Bluetooth Wireless")
         case .lossySource: return String(localized: "Lossy Source")
+        case .unconfirmed: return String(localized: "Not confirmed")
         }
     }
 
     public var summaryExplanation: String {
         switch self {
         case .losslessDirect:
-            return String(localized: "Bit-depth and sample rate match the active iOS output with no DSP alteration.")
+            return String(localized: "SonoKeep hands the music to iOS unchanged. iOS may still mix in other sounds, change the volume or adapt the sound to the speaker.")
         case .losslessProcessed:
-            return String(localized: "Lossless source running through active SonoKeep DSP in 32-bit floating-point precision.")
+            return String(localized: "The file is lossless, but SonoKeep changes the sound on its way. The list shows how.")
         case .dsdToPCM:
-            return String(localized: "Native 1-bit DSD stream decimated on-device to high-resolution PCM in pure Swift.")
+            return String(localized: "SonoKeep converts DSD to PCM on this device, so it is no longer the original 1-bit stream.")
         case .resampled:
             return String(localized: "Sample rate converted to match the active hardware output rate.")
         case .lossyWireless:
             return String(localized: "iOS compresses audio over Bluetooth (AAC/SBC) regardless of lossless source files.")
         case .lossySource:
             return String(localized: "Playing a lossy-compressed source file.")
+        case .unconfirmed:
+            return String(localized: "SonoKeep changes nothing, but cannot see what happens to the sound on the way over AirPlay or CarPlay.")
         }
     }
 }
@@ -644,6 +652,7 @@ public struct MobileSignalPathStage: Identifiable, Sendable, Equatable, Hashable
         case enhanced
         case converted
         case lossy
+        case unknown
     }
 
     public let id: String

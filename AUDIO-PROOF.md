@@ -9,25 +9,65 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Equalizer off changes nothing | 20,000 random samples bit-identical | lab | right |
 | Built-in presets do not clip | Classical +0.023, Electronic +0.033, Vocal Clarity +0.003 dB at some sample rates | lab, 8 rates; own test | fixed, now at most -0.045 dB (Flat: 0); lab and Mac (9f0acad) |
 | Ten built-in headphones "AutoEQ (Harman Over-Ear)" | none of them was an AutoEQ entry; largest difference to the matching entry 2 to 6 dB, 1 to 2 dB rms | lab, compared with the bundled catalogue | fixed: exact copies of catalogue entries, true source shown; lab and Mac (9f0acad) |
-| Headphone catalogue (8,850): the entry's preamp prevents clipping | from 20 Hz up, 941 entries exceed full scale by more than 0.05 dB at 44.1 kHz (at most 0.33 dB) and 1,913 at 96 kHz (at most 0.65 dB); below 20 Hz more is possible (Sundara 1.5 dB from 10 Hz up) | lab, 150 points from 20 Hz to 20 kHz | open: check that the limiter catches it, or lower the preamp in use |
-| Moving an equalizer or crossfeed control never clicks | it did: what a 200 Hz tone at -12 dBFS got above 6 kHz was -20 dBFS (band removed), -42 (filter type), -53 (preamp, 32-frame blocks), -44 (crossfeed strength) | lab: 16 equalizer and 3 crossfeed changes, blocks of 32 and 512; own test, all 16 of its cases fail on the old code | fixed: -104 dBFS or lower in every case; Mac check open |
-| Moving balance, width, polarity, night contour or ReplayGain never clicks | it did: -18 dBFS (polarity), -28 (balance), -32 (night contour off), -51 (ReplayGain). The channel block also went through untouched whenever its settings were being written at that moment | lab, blocks of 32 and 512; own test, all 10 of its cases fail on the old code | fixed: -127 dBFS or lower for the channel controls, about -90 for the night contour, -91 or lower for ReplayGain; Mac check open |
-| Room correction: gain, mix, another file, off, file removed never click | all five did; swapping or removing a file cut straight from one sound to another | lab, blocks of 32 and 512; own test, all 10 cases fail on the old code | fixed; a new file starts once its main peak has passed, until then (at most 3 s for a very long file, usually 20 ms) the music plays uncorrected; Mac check open |
+| Headphone catalogue (8,850): the entry's preamp prevents clipping | from 20 Hz up, 941 entries exceed full scale by more than 0.05 dB at 44.1 kHz (at most 0.33 dB) and 1,913 at 96 kHz (at most 0.65 dB); below 20 Hz more is possible (Sundara 1.5 dB from 10 Hz up) | lab, 150 points from 20 Hz to 20 kHz | left as published by AutoEQ; the limiter behind the equalizer is on unless the listener turns clipping prevention off, and holds true peaks at -0.15 dBTP |
+| Moving an equalizer or crossfeed control never clicks | it did: what a 200 Hz tone at -12 dBFS got above 6 kHz was -20 dBFS (band removed), -42 (filter type), -53 (preamp, 32-frame blocks), -44 (crossfeed strength) | lab: 16 equalizer and 3 crossfeed changes, blocks of 32 and 512; own test, all 16 of its cases fail on the old code | fixed: -104 dBFS or lower in every case; lab and Mac (ec9c0e1) |
+| Moving balance, width, polarity, night contour or ReplayGain never clicks | it did: -18 dBFS (polarity), -28 (balance), -32 (night contour off), -51 (ReplayGain). The channel block also went through untouched whenever its settings were being written at that moment | lab, blocks of 32 and 512; own test, all 10 of its cases fail on the old code | fixed: -127 dBFS or lower for the channel controls, about -90 for the night contour, -91 or lower for ReplayGain; lab and Mac (ec9c0e1) |
+| Room correction: gain, mix, another file, off, file removed never click | all five did; swapping or removing a file cut straight from one sound to another | lab, blocks of 32 and 512; own test, all 10 cases fail on the old code | fixed; a new file starts once its main peak has passed, until then (at most 3 s for a very long file, usually 20 ms) the music plays uncorrected; lab and Mac (ec9c0e1) |
+| Room correction computes exactly the filter in the file | error 131 dB below the music, both sides, random block sizes | lab against numpy | right |
+| A room correction file made for another sample rate keeps its curve | 44.1 kHz file: 0.2 dB off at 20 kHz with 96 kHz music, 0.5 dB with 192 kHz, because only 32 frames of its converted beginning were kept | lab with a stand-in for Apple's converter; own test, uses Apple's on the Mac | fixed: 0.001 dB in the lab; the latency shown includes the 1.5 ms it needs; Mac check open |
 | Limiter | noise bursts and impulses 12 dB over, tones 3 to 6 dB over: true peak -0.15 dBTP or lower at 44.1 and 96 kHz; 40 Hz tone 6 dB over: distortion and noise -150 dB; -1 dBFS tone passes at its level; both sides get the same gain | lab, true peak read at 16 times the rate | right |
 | Integer output for bit-perfect playback | all 16,777,216 values of 24 bits leave as they came, as 24 and as 32 bit; too large values stop at full scale | lab | right |
-| DSD to PCM is flat in the audible range | it was not: 64 and 128 taps are too short. DSD64 at 20 kHz: -0.66 dB at 352.8 kHz, -0.42 dB at 176.4 kHz (the usual one), -1.62 dB at 88.2 kHz | lab: DSF with six tones from 100 Hz to 20 kHz; own test | fixed with 384 and 768 taps: within 0.012 dB at all three; DSD128 and DSD256 not measured yet; Mac check open |
+| DSD to PCM is flat in the audible range | it was not: 64 and 128 taps are too short. DSD64 at 20 kHz: -0.66 dB at 352.8 kHz, -0.42 dB at 176.4 kHz (the usual one), -1.62 dB at 88.2 kHz | lab: DSF with six tones from 100 Hz to 20 kHz; own test | fixed with 384 and 768 taps: within 0.012 dB at all three; DSD128 and DSD256 within 0.004 dB at 20 kHz; decoding costs 6 to 30 % of one core for both sides together; lab and Mac (ec9c0e1) |
 | iPhone signal path: "64-tap FIR decimation on device" | wrong, it was 128 taps | read | fixed, no number any more |
-| Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; Mac check open |
+| Compare A/B (equalizer off and on) is fair | on the iPhone the side without equalizer was up to 5.9 LU louder; the Mac had no such button | lab: all presets and built-in headphones with noise shaped like average music: within 0.28 LU; very bassy or bright sound: within 1.3 and 2.6 LU; own test | built on both; "about the same loudness" is what the help says; both apps built and tested (ec9c0e1) |
+| Speed from 0.5x to 2x | pitch right within 0.001 cents, level within 0.001 dB, distortion -104 dB or lower (tape style) and -142 dB (pitch kept) for 100 Hz, 1 and 8 kHz; a tone too high for the new speed is removed, what folds back is below -97 dB; song length within 0.1 % (tape style) | lab, 44.1 and 96 kHz | right; a jump of the speed from 1.1x to 0.9x in tape style leaves a faint tick (about -64 dBFS) |
+| Processing cost at 96 kHz, percent of one core of a cloud machine | 20 equalizer filters 0.9, limiter 0.8, crossfeed, balance and night contour below 0.1 each, room correction 0.8 (8,192 samples) to 7.9 (131,072) | lab | right |
+| Mac: "Bit-perfect" | in no round did a sample change under this badge; an untouched, verified exclusive path is always called so | lab, 4,000 random combinations sent through the render code, bits compared (SignalPathTruthTests) | badge right |
+| Mac: "Lossless" | was also shown for surround mixed to stereo, for 32-bit whole-number files (the app works in 32-bit float) and for devices with fewer bits than the file | lab, same test, fails on the old code | fixed; lab and Mac (ec9c0e1) |
+| Mac: "1:1 Native Match" | a conversion inside the app was hidden when file and device had the same rate | lab, same test | fixed; lab and Mac (ec9c0e1) |
+| Mac: no stage is missing | surround mix, peak limiter, A/B level match and sleep timer fade were missing; equalizer and headphone correction were named even when flat | lab for the list, what the player hands over only read | fixed; lab and Mac (ec9c0e1) |
+| Mac: mute, speed with changed pitch | mute was "-120 dB", speed was called "Practice" | lab | fixed; lab and Mac (ec9c0e1) |
+| AirPlay and CarPlay | nobody can see what is sent; it was called lossless | lab for the badge | fixed: "Not confirmed"; lab and Mac (ec9c0e1) |
+| Bit-perfect from the first sample | every song start had a fade of up to 25 ms, also in bit-perfect mode | read; without the fade the render code passes bits unchanged (lab) | fixed for a start at 0:00; jumps and pauses still fade on purpose; lab and Mac (ec9c0e1) |
+| iPhone signal path | ReplayGain missing for the first song; "Matched" wrong for converted DSD; lossless marks wrong for surround and AirPlay; speed 1.25 shown as 1.2 | lab for the logic, 6,000 combinations, no samples sent; the rest read | fixed; lab and iPhone (ec9c0e1) |
+| "Enhanced", "Verified Lossless", "true hi-res", "macOS never resamples", "64-bit" for every effect and others | not provable or wrong | read, compared with the code | reworded in seven languages |
+| Meter labels: 1 s hold, 20 dB/s, OVER at -0.1 dBFS, 0 VU = -18 dBFS; waveform bands 160 Hz and 2.5 kHz | the same in the code | read | right |
+| Dynamic range score (DR) | ignored the rest after the last full 3 s and the 44.1 kHz block rule; up to 1 point off | lab: 17 made-up files against an own numpy version of dr14_t.meter; own test | fixed, equal within 0.02 dB; album DR averages whole-number scores as the TT log does; stored values stay until scanned again; Mac check open |
+| Spectrum: 0 dB is full scale | read -1.6 to -3.2 dB (-5.9 at 384 kHz), one side only -8 to -9, one side inverted nothing | lab: 40 tones at 8 rates; own test | fixed: 0.00 dB; low tones stay in their own band at high rates too; Mac check open |
+| VU, sample peak, true peak, OVER, correlation, balance | 0 VU = -18 dBFS RMS, 99 % after 300 ms; peaks right within 0.002 dB; +1, -1 and 0 | lab, 8 rates | right |
+| "Suspected fake lossless" | 51 of 164 honest files were accused (radio, old records, early digital) | lab: 164 honest and 106 doubtful made-up files, real codecs through ffmpeg; own test | fixed: 0 of 164. Still found: 12 of 22 blown-up CDs, 4 of 6 for each low-bitrate codec; the rest is answered with "can't tell"; Mac check open |
+| ReplayGain with broken tags | "nan" or an endless cut made silence, a peak of 32767 turned the song down 90 dB | lab; own test fails on the old code | fixed: counted as missing; Mac check open |
+| Permanent gain | raised without looking at the peak (29 % of the samples clipped in the test), made 16-bit FLAC 24 bits | ffmpeg by hand; own test for the limit | fixed; the whole tool has not run yet, Mac check open |
+| Converter through ffmpeg | 96 to 44.1 kHz folded 23 kHz back at -20 dB and took 1.3 dB off 20 kHz; no dither at 16 bits; DSD became 16 bits | ffmpeg by hand with the new settings: -124 dB and 0.0 dB | fixed; the whole converter has not run yet, Mac check open |
+| Blind test statistics, edition alignment, bit comparison | probability equals scipy; alignment within 1 ms; one 24-bit step is found | lab | right; files with 32-bit whole numbers are compared at 24 bits only |
+| Cost of meters and spectrum | 0.5 % of a core at 44.1 kHz, 4 % at 384 kHz | lab | right |
+| Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; lab and Mac (ec9c0e1) |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
 | Short-term and momentary loudness | Tech 3341 cases 9 and 12: -22.98 and -22.96 at the worst rate, wanted -23 | lab | right |
 | Loudness range | Tech 3342 cases 1 to 4: exact at 4 rates | lab | right |
 | True peak | Tech 3341 cases 15 to 19, tones with a 20 ms fade: within 0.03 dB at 44.1, 48 and 192 kHz (allowed +0.2/-0.4) | lab | right |
 
+## What a listener from foobar2000, Roon, Audirvana or JRiver looks for (part D)
+| Looked for | SonoKeep | Decision |
+|---|---|---|
+| Hearing an effect against the untouched sound at equal loudness | iPhone without loudness match, Mac not at all | built (HIFI-13) |
+| A setup for each output device | there: headphone, crossfeed, bit-perfect, exclusive, highest rate on the Mac; equalizer for each output on the iPhone | nothing to do |
+| Room correction files, convolution | there on the Mac | nothing to do |
+| Headroom control, clipping warning | there | nothing to do |
+| Signal path, exclusive mode, DoP | there | nothing to do |
+| Choosing the output rate by hand, upsampling to a fixed rate | not there, only a highest rate | not now: more risk than use, and Apple's converter is used where rates differ |
+| Dither for 16-bit outputs | not there; the player hands over 24 or 32 bits | not now: only matters for old 16-bit devices |
+| Playing from memory | not there | not needed: files are read well ahead |
+
 ## Not possible in the lab
 Apple's sample rate converter, file decoding, real devices. These need tests on the Mac.
 
 ## Suspicions from reading, not measured yet
+- 96 kHz copies of radio or early digital recordings may still be called "possibly upsampled".
+- `ReplayGainScanner.applyPermanentGainAdjustment` keeps a file without tags if they cannot be written back (`try?`); tag writing belongs to claude/sound-library.
+- iPhone signal path: a running crossfade and the sleep timer fade are not shown.
+- Words not compared in depth yet: bit comparator, hearing dose, dynamic range, website and press kit.
 - `ReplayGainScanner.applyPermanentGainAdjustment`: raises the level of a file without checking the peak first.
 - Stereo impulse files converted to another sample rate: check the level of the result.
 
@@ -35,13 +75,13 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).
 
 ## Next
-1. Push without [skip ci] after 19:50 Indian time and read the result. 9f0acad: iPhone green; on the Mac only two player tests failed (Opus jump, unplugged output), both repaired on claude/sound-library and merged here since.
+1. ec9c0e1: Mac and iPhone build and all tests pass.
 2. Random but repeatable test of all setting combinations for "bit-perfect" and the signal path (`SignalPathBuilder`).
-3. DSD128 and DSD256, cost of the longer filter, dynamic range, meters and spectrum, false hi-res detection, speed and pitch, converter.
-4. Headphone preamps that leave the curve above full scale.
+3. Everything merged after ec9c0e1 (room correction at other rates, meters, DR, false lossless, ReplayGain, converter) still needs a push without [skip ci], from 21:50 Indian time on.
+4. The faint tick when the speed jumps in tape style.
 5. The list of what listeners from other players miss (part D).
 
 The lab also runs the repository's own test files: DSPTests, DSDAndDecoderTests, BroadcastLoudnessDetectorTests and AutoEQCatalogTests all pass there; in Wave4DSPLabTests one of its tests cannot run, because it needs Apple's file reader.
 
 ## Unfinished work on other branches
-None.
+None; claude/audiophile-wip-analysis and claude/audiophile-wip-honesty are merged.

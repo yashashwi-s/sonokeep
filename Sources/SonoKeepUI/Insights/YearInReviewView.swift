@@ -732,7 +732,7 @@ public struct YearInReviewView: View {
 
                 let bpSegment = bitPerfectPercent.map { String(localized: " · \(String(format: "%.0f", $0))% bit-perfect minutes") } ?? ""
                 Text(
-                    String(localized: "\(String(format: "%.0f", report.purity.losslessPercent))% lossless plays · \(String(format: "%.0f", report.purity.trueHiResPercent))% true hi-res\(bpSegment) · \(String(format: "%.0f", report.purity.suspectPercent))% suspect files played")
+                    String(localized: "\(String(format: "%.0f", report.purity.losslessPercent))% lossless plays · \(String(format: "%.0f", report.purity.trueHiResPercent))% with hi-res content\(bpSegment) · \(String(format: "%.0f", report.purity.suspectPercent))% suspect files played")
                 )
                 .font(SKTokens.monoCaption(textSize))
                 .foregroundStyle(palette.ink)
@@ -1236,7 +1236,7 @@ struct YearInReviewExportCardCanvas: View {
                 }
             }
             Text(
-                String(localized: "PURITY  \(String(format: "%.0f", report.purity.losslessPercent))% lossless · \(String(format: "%.0f", report.purity.trueHiResPercent))% true hi-res\(bitPerfectSegment) · \(String(format: "%.0f", report.purity.suspectPercent))% suspect")
+                String(localized: "PURITY  \(String(format: "%.0f", report.purity.losslessPercent))% lossless · \(String(format: "%.0f", report.purity.trueHiResPercent))% hi-res content\(bitPerfectSegment) · \(String(format: "%.0f", report.purity.suspectPercent))% suspect")
             )
             .font(.system(size: 14, weight: .medium, design: .monospaced))
             .foregroundStyle(palette.ink)

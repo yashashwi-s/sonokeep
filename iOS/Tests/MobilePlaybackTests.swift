@@ -1236,9 +1236,11 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertEqual(controller.activeEQSettings.graphicGainsDb[0], 4.5, accuracy: 0.01)
         XCTAssertTrue(engine.equalizerDSP.isEffectivelyActive)
 
-        // Compare A/B bypass disables live DSP without losing saved settings
+        // Compare A/B plays without the curve, as loud as with it (about the -3 dB of the preamp), and keeps the settings
         controller.isEQBypassedForCompare = true
-        XCTAssertFalse(engine.equalizerDSP.isEffectivelyActive)
+        XCTAssertEqual(engine.equalizerDSP.graphicGainsDb, Array(repeating: 0, count: 10))
+        XCTAssertEqual(engine.equalizerDSP.preampDb, -3, accuracy: 0.5)
+        XCTAssertEqual(controller.activeEQSettings.graphicGainsDb[0], 4.5, accuracy: 0.01)
         controller.isEQBypassedForCompare = false
         XCTAssertTrue(engine.equalizerDSP.isEffectivelyActive)
 

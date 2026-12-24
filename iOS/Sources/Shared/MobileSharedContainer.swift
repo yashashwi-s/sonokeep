@@ -538,6 +538,10 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
     public var codecName: String
     public var bitDepth: Int
     public var sampleRateHz: Int
+    /// The rate the decoder delivers: the file's own, for DSD the rate of the PCM made from it. 0 while unknown.
+    public var decodedSampleRateHz: Double
+    /// The file holds floating-point samples.
+    public var isFloatingPoint: Bool
     public var channels: Int
     public var outputRouteName: String
     public var outputRouteKind: AudioOutputRouteKind
@@ -554,6 +558,8 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
         codecName: String = "",
         bitDepth: Int = 0,
         sampleRateHz: Int = 0,
+        decodedSampleRateHz: Double = 0,
+        isFloatingPoint: Bool = false,
         channels: Int = 2,
         outputRouteName: String = "Device Speaker",
         outputRouteKind: AudioOutputRouteKind = .speaker,
@@ -569,6 +575,8 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
         self.codecName = codecName
         self.bitDepth = bitDepth
         self.sampleRateHz = sampleRateHz
+        self.decodedSampleRateHz = decodedSampleRateHz
+        self.isFloatingPoint = isFloatingPoint
         self.channels = max(1, channels)
         self.outputRouteName = outputRouteName
         self.outputRouteKind = outputRouteKind
@@ -602,7 +610,22 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
         return parts.joined(separator: " · ")
     }
 
-    /// Honest audiophile verdict over the live 6-stage iOS playback chain.
+    /// Every sample rate on the way, from the decoder through the app's own output to iOS. One entry: nothing is converted.
+    private var rateSteps: [Double] {
+        let decoded = decodedSampleRateHz > 0 ? decodedSampleRateHz : isDSDSource ? 0 : Double(sampleRateHz)
+        return [decoded, outputSampleRateHz, audioSessionSampleRateHz].filter { $0 > 0 }.reduce(into: []) { steps, rate in
+            if let last = steps.last, abs(last - rate) < 1 { return }
+            steps.append(rate)
+        }
+    }
+
+    /// The app works in 32-bit float, which holds whole numbers up to 24 bits and 32-bit float itself.
+    private var fitsFloat32: Bool { bitDepth <= (isFloatingPoint ? 32 : 24) }
+
+    /// Surround is always mixed down to two channels, also when a list of stages comes from elsewhere.
+    private var isProcessed: Bool { !activeDSPStages.isEmpty || channels > 2 || !fitsFloat32 }
+
+    /// What can be said about the whole way, the worst news first.
     public var signalPathVerdict: MobileSignalPathVerdict {
         if outputRouteKind.isLossyWirelessTransport {
             return .lossyWireless
@@ -613,14 +636,14 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
         if isDSDSource {
             return .dsdToPCM
         }
-        let sourceRate = Double(sampleRateHz)
-        let effectiveOut = audioSessionSampleRateHz > 0 ? audioSessionSampleRateHz : outputSampleRateHz
-        let resampled = sourceRate > 0 && effectiveOut > 0 && abs(sourceRate - effectiveOut) >= 100.0
-        if resampled {
+        if rateSteps.count > 1 {
             return .resampled
         }
-        if !activeDSPStages.isEmpty {
+        if isProcessed {
             return .losslessProcessed
+        }
+        if outputRouteKind.hidesTransportQuality {
+            return .unconfirmed
         }
         return .losslessDirect
     }
@@ -644,21 +667,25 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
         }()
 
         let decoderDetail: String = isDSDSource
-            ? String(localized: "Pure-Swift DSD → 32-bit Float PCM (\(Self.formatRate(effectiveOut)))")
-            : String(localized: "Native 32-bit Float PCM (\(Self.formatRate(sourceRate > 0 ? sourceRate : effectiveOut)))")
+            ? String(localized: "DSD → 32-bit Float PCM (\(Self.formatRate(rateSteps.first ?? effectiveOut)))")
+            : isLosslessSource && !fitsFloat32
+                ? String(localized: "Rounded to 32-bit Float PCM at \(Self.formatRate(sourceRate > 0 ? sourceRate : effectiveOut)) (24-bit precision)")
+                : String(localized: "Decoded to \(Self.formatRate(sourceRate > 0 ? sourceRate : effectiveOut)) / 32-bit Float PCM")
 
-        let dspDetail: String = activeDSPStages.isEmpty
+        let surround = String(localized: "Surround to Stereo")
+        let stages = (channels > 2 && !activeDSPStages.contains(surround) ? [surround] : []) + activeDSPStages
+        let dspDetail: String = stages.isEmpty
             ? String(localized: "Bypassed (Bit-Transparent)")
-            : activeDSPStages.joined(separator: " · ")
+            : stages.joined(separator: " · ")
 
-        let resampled = !isDSDSource && sourceRate > 0 && sessionRate > 0 && abs(sourceRate - sessionRate) >= 100.0
+        let resampled = rateSteps.count > 1
         let sampleRateDetail: String = resampled
-            ? "\(Self.formatRate(sourceRate)) → \(Self.formatRate(sessionRate))"
+            ? rateSteps.map(Self.formatRate).joined(separator: " → ")
             : String(localized: "Matched at \(Self.formatRate(sessionRate))")
 
         let sessionDetail: String = "AVAudioSession · \(Self.formatRate(sessionRate))"
         let sessionSubtitle: String? = outputRouteKind == .usbDAC
-            ? (isUSBDACSampleRateMatching ? String(localized: "USB DAC sample-rate matching active") : String(localized: "USB DAC sample-rate matching off"))
+            ? (isUSBDACSampleRateMatching ? String(localized: "USB DAC sample-rate matching on") : String(localized: "USB DAC sample-rate matching off"))
             : nil
 
         let outputSubtitle: String? = {
@@ -668,11 +695,11 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
             case .usbDAC:
                 return String(localized: "External USB-C / Lightning DAC")
             case .airPlay:
-                return String(localized: "AirPlay lossless ALAC / PCM transport")
+                return String(localized: "Quality over AirPlay unknown")
             case .wiredHeadphones:
                 return String(localized: "Direct wired headphone / line output")
             case .carPlay:
-                return String(localized: "CarPlay vehicle audio system")
+                return String(localized: "Quality on the way to the car unknown")
             case .speaker:
                 return String(localized: "Built-in device speaker")
             }
@@ -683,7 +710,7 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
                 id: "source",
                 title: String(localized: "Source File"),
                 detail: sourceDetail.isEmpty ? String(localized: "Ready") : sourceDetail,
-                subtitle: isLosslessSource || isDSDSource ? String(localized: "Lossless master") : String(localized: "Lossy compressed"),
+                subtitle: isLosslessSource || isDSDSource ? String(localized: "Lossless file") : String(localized: "Lossy compressed"),
                 symbolName: "doc.text.magnifyingglass",
                 tier: (isLosslessSource || isDSDSource) ? .lossless : .lossy
             ),
@@ -693,21 +720,21 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
                 detail: decoderDetail,
                 subtitle: isDSDSource ? String(localized: "DSD-to-PCM FIR Decimator") : String(localized: "Built-in decoder"),
                 symbolName: "cpu",
-                tier: isDSDSource ? .converted : .lossless
+                tier: isDSDSource ? .converted : !isLosslessSource ? .lossy : fitsFloat32 ? .lossless : .converted
             ),
             MobileSignalPathStage(
                 id: "dsp",
                 title: String(localized: "DSP Engine"),
                 detail: dspDetail,
-                subtitle: activeDSPStages.isEmpty ? String(localized: "All processors flat/off") : String(localized: "64-bit internal filter coefficients"),
+                subtitle: stages.isEmpty ? String(localized: "All processors flat/off") : String(localized: "This changes the sound"),
                 symbolName: "slider.horizontal.3",
-                tier: activeDSPStages.isEmpty ? .lossless : .enhanced
+                tier: stages.isEmpty ? .lossless : .enhanced
             ),
             MobileSignalPathStage(
                 id: "resampler",
                 title: String(localized: "Sample Rate"),
                 detail: sampleRateDetail,
-                subtitle: resampled ? String(localized: "High-precision streaming resampler") : String(localized: "1:1 native rate preserved"),
+                subtitle: resampled ? String(localized: "Sample Rate Conversion") : String(localized: "1:1 native rate preserved"),
                 symbolName: "waveform.path",
                 tier: resampled ? .converted : .lossless
             ),
@@ -717,7 +744,7 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
                 detail: sessionDetail,
                 subtitle: sessionSubtitle,
                 symbolName: "waveform.circle",
-                tier: abs(sessionRate - effectiveOut) >= 100.0 ? .converted : .lossless
+                tier: abs(sessionRate - effectiveOut) >= 1 ? .converted : .lossless
             ),
             MobileSignalPathStage(
                 id: "device",
@@ -725,13 +752,13 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
                 detail: outputRouteName.isEmpty ? outputRouteKind.displayName : outputRouteName,
                 subtitle: outputSubtitle,
                 symbolName: outputRouteKind.systemImage,
-                tier: outputRouteKind.isLossyWirelessTransport ? .lossy : .lossless
+                tier: outputRouteKind.isLossyWirelessTransport ? .lossy : outputRouteKind.hidesTransportQuality ? .unknown : .lossless
             )
         ]
     }
 
     public static func formatRate(_ hz: Double) -> String {
-        guard hz > 0 else { return "48 kHz" }
+        guard hz > 0 else { return "–" }
         if hz >= 1_000_000.0 {
             return shownNumber("%.2f MHz", hz / 1_000_000.0)
         }

@@ -2007,6 +2007,7 @@ static SKCodecError wp_build_index(SKWavPackDecoder *dec) {
     dec->info.sample_rate = sample_rate;
     dec->info.channels = channels;
     dec->info.bit_depth = bit_depth;
+    dec->info.is_float = (dec->first_flags & WP_FLOAT_DATA) ? 1 : 0;
     if (header_total_samples >= 0) {
         dec->has_total_samples = true;
         dec->info.total_frames = header_total_samples;

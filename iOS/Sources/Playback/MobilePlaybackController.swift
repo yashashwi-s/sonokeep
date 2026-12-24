@@ -5030,7 +5030,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// without persisting or mutating Undo history, while merging active `toneConsoleSettings`
     /// and honoring Compare A/B bypass.
     public func previewActiveRouteEQ(_ settings: EQSettings) {
-        let effective = isEQBypassedForCompare ? EQSettings.flat : effectiveEQSettings(for: settings)
+        var effective = effectiveEQSettings(for: settings)
+        if isEQBypassedForCompare { effective = EqualizerDSP.comparisonSettings(for: effective, sampleRate: engine.configuredSampleRateHz) }
         engine.applyEQSettings(effective)
         syncEngineDSPStagesToTelemetry()
     }
@@ -5039,7 +5040,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// to `UserDefaults` during continuous slider drags.
     public func previewToneConsole(_ tone: ToneConsoleSettings) {
         let active = perRouteEQ.settings(for: telemetry.outputRouteKind, deviceName: telemetry.outputRouteName)
-        let effective = isEQBypassedForCompare ? EQSettings.flat : effectiveEQSettings(for: active, toneConsole: tone)
+        var effective = effectiveEQSettings(for: active, toneConsole: tone)
+        if isEQBypassedForCompare { effective = EqualizerDSP.comparisonSettings(for: effective, sampleRate: engine.configuredSampleRateHz) }
         engine.applyEQSettings(effective)
     }
 
@@ -5229,7 +5231,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         next.outputSampleRateHz = snapshot.outputSampleRateHz
         next.audioSessionSampleRateHz = snapshot.audioSessionSampleRateHz
         next.replayGainDB = snapshot.replayGainDB
-        next.isLosslessSource = fallbackTrack.isLossless
+        next.decodedSampleRateHz = snapshot.decodedSampleRateHz
+        next.isFloatingPoint = snapshot.isFloatingPoint
+        next.isLosslessSource = fallbackTrack.isLosslessSource
         next.isDSDSource = snapshot.isDSDSource || fallbackTrack.format == .dsf || fallbackTrack.format == .dff
         next.dsdRateLabel = snapshot.dsdRateLabel
         next.activeDSPStages = snapshot.activeDSPStages

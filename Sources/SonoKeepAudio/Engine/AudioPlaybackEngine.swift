@@ -3321,7 +3321,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private var positionTimer: Timer?
     private var renderEventTimer: Timer?
     private var sleepCountdownTimer: Timer?
-    var sleepFadeTriggered: Bool = false
+    var sleepFadeTriggered: Bool = false {
+        didSet { if sleepFadeTriggered != oldValue { refreshBitPerfectAndSignalPath() } }
+    }
     /// The last song ended with "sleep at the end of the track (or album)" set, so nothing may follow it.
     public private(set) var didStopForSleepTimer = false
     private var isDoPSleepStopPending: Bool = false
@@ -4152,7 +4154,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             startSeconds: max(0.0, seconds),
             sampleRate: currentOutputSampleRate,
             isDoP: decFormat.isDoP,
-            fadeInMs: min(25.0, pauseFadeMilliseconds),
+            // Unchanged output means unchanged from the first sample on, and a song that starts at its start cannot click.
+            fadeInMs: isProtectedOutputBypassingDSP && seconds <= 0 ? 0.0 : min(25.0, pauseFadeMilliseconds),
             startRingFrame: 0,
             generation: generation,
             preserveSleepFade: preserveCountdownFade,
@@ -6170,7 +6173,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             : (isDoPActive ? 1.0 : Self.perceptualVolumeToLinear(volume))
 
         let effectiveFineTrimDb = isDoPActive ? 0.0 : fineDigitalTrimDb
-        let fineTrimActive = effectiveFineTrimDb < -0.005
+        let fineTrimActive = effectiveFineTrimDb <= -0.005
         let practiceActive = practiceController.session.active
         let effectiveRateForPath: Double
         let effectivePitchCentsForPath: Double
@@ -6183,7 +6186,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             let requestedNonUnity = (try? RehearsalMath.ratios(for: practiceController.drive).isUnity) == false
             practiceBypassReasonForPath = (requestedNonUnity && protectedStatus.isBypassed) ? protectedStatus.speedBypassReason : nil
         } else {
-            effectiveRateForPath = effectivePlaybackSpeedRate
+            // `PlaybackSpeedDSP` passes the music through untouched this close to normal speed.
+            effectiveRateForPath = abs(effectivePlaybackSpeedRate - 1.0) < 0.001 ? 1.0 : effectivePlaybackSpeedRate
             effectivePitchCentsForPath = (!protectedStatus.isBypassed && !preservePitchOnSpeedChange && abs(effectivePlaybackSpeedRate - 1.0) >= 0.001)
                 ? (1_200.0 * log2(effectivePlaybackSpeedRate))
                 : 0.0
@@ -6267,10 +6271,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             deviceSettings: devSettings,
             outputSampleRate: currentOutputSampleRate,
             replayGain: effectiveReplayGain,
-            eqActive: !protectedStatus.isBypassed && equalizer.isEnabled && eqActive,
-            eqDescription: equalizer.activePresetName ?? activeEQPresetName,
+            eqActive: !protectedStatus.isBypassed && equalizer.isEqualizerActive,
+            eqDescription: equalizer.isComparing ? String(localized: "Compare A/B") : (equalizer.activePresetName ?? activeEQPresetName),
             autoEQRouteSummary: activeAutoEQRouteSummary,
-            headphoneProfileName: protectedStatus.isBypassed ? nil : equalizer.headphoneProfile?.name,
+            headphoneProfileName: !protectedStatus.isBypassed && equalizer.isHeadphoneCorrectionActive
+                ? equalizer.headphoneProfile?.name : nil,
             audioUnitsActiveCount: activeAUCount,
             audioUnitsLatencyMs: audioUnitHost.totalLatencyMilliseconds,
             audioUnitsBypassedReason: auBypassedReason,
@@ -6292,7 +6297,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             practiceSpeedBypassReason: practiceBypassReasonForPath,
             nightContourSummary: nightSummary,
             fineDigitalTrimDb: effectiveFineTrimDb,
-            clippingMetrics: clippingMetrics
+            clippingMetrics: clippingMetrics,
+            abxGainTrimDb: isDoPActive ? 0.0 : abxGainTrimDb,
+            // The same condition as in `recomputeCurrentReplayGain`.
+            limiterEnabled: !isDoPActive && !protectedStatus.isBypassed && !isPrivateABXAuditionActive
+                && replayGainSettings.preventClipping,
+            isSleepFading: sleepFadeTriggered && !isDoPActive
         )
         let built = SignalPathBuilder.build(context: ctx)
         if built != signalPath {

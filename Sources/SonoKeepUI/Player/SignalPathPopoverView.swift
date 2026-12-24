@@ -62,6 +62,7 @@ public struct SignalPathPopoverView: View {
                             ForEach(Array(path.nodes.enumerated()), id: \.offset) { index, node in
                                 signalNodeRow(
                                     node: node,
+                                    badge: path.badge,
                                     isFirst: index == 0,
                                     isLast: index == path.nodes.count - 1
                                 )
@@ -176,7 +177,7 @@ public struct SignalPathPopoverView: View {
             Text(style.subtitle)
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.secondaryInk)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, embedded ? 0 : 12)
         .padding(.vertical, embedded ? 6 : 10)
@@ -199,7 +200,7 @@ public struct SignalPathPopoverView: View {
         .padding(.vertical, 6)
     }
 
-    private func signalNodeRow(node: SignalPathNode, isFirst: Bool, isLast: Bool) -> some View {
+    private func signalNodeRow(node: SignalPathNode, badge: SignalQualityBadge, isFirst: Bool, isLast: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             // Minimal monochrome vertical chain rail
             VStack(spacing: 0) {
@@ -227,7 +228,7 @@ public struct SignalPathPopoverView: View {
 
                     Spacer(minLength: 4)
 
-                    Text(nodeStatusTag(for: node))
+                    Text(nodeStatusTag(for: node, badge: badge))
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.tertiaryInk)
                         .multilineTextAlignment(.trailing)
@@ -245,7 +246,7 @@ public struct SignalPathPopoverView: View {
             .padding(.bottom, isLast ? 2 : 9)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(displayStageLabel(node.stage)): \(node.title), \(node.detail), \(nodeStatusTag(for: node))")
+        .accessibilityLabel("\(displayStageLabel(node.stage)): \(node.title), \(node.detail), \(nodeStatusTag(for: node, badge: badge))")
     }
 
     private var idleView: some View {
@@ -278,7 +279,7 @@ public struct SignalPathPopoverView: View {
         }
     }
 
-    private func nodeStatusTag(for node: SignalPathNode) -> String {
+    private func nodeStatusTag(for node: SignalPathNode, badge: SignalQualityBadge) -> String {
         if node.isLosslessStep {
             return String(localized: "Lossless")
         }
@@ -288,6 +289,9 @@ public struct SignalPathPopoverView: View {
         }
         if lowerStage == "source" {
             return String(localized: "Lossy")
+        }
+        if lowerStage == "output", badge == .unconfirmed {
+            return String(localized: "Not confirmed")
         }
         return String(localized: "Processed")
     }
@@ -328,8 +332,8 @@ internal struct SignalQualityStyle {
             )
         case .enhanced:
             return SignalQualityStyle(
-                label: String(localized: "Enhanced"),
-                subtitle: String(localized: "DSP, ReplayGain, or software volume active."),
+                label: String(localized: "Processed"),
+                subtitle: String(localized: "Something changes the sound on its way: an effect, the volume, a stereo mix or fewer bits. The list shows where."),
                 symbolName: nil,
                 dotColor: Color.primary.opacity(0.60)
             )
@@ -344,6 +348,13 @@ internal struct SignalQualityStyle {
             return SignalQualityStyle(
                 label: String(localized: "Lossy"),
                 subtitle: String(localized: "Compressed music file, or compressed on the way to Bluetooth headphones."),
+                symbolName: nil,
+                dotColor: Color.secondary.opacity(0.55)
+            )
+        case .unconfirmed:
+            return SignalQualityStyle(
+                label: String(localized: "Not confirmed"),
+                subtitle: String(localized: "SonoKeep changes nothing, but cannot see what AirPlay does on the way to the speaker."),
                 symbolName: nil,
                 dotColor: Color.secondary.opacity(0.55)
             )
@@ -370,7 +381,7 @@ internal enum PlayerIcons {
         case .builtIn: return String(localized: "Built-in")
         case .usb: return String(localized: "USB DAC")
         case .bluetooth: return "Bluetooth"
-        case .airPlay: return "AirPlay 2"
+        case .airPlay: return "AirPlay"
         case .hdmiDisplayPort: return String(localized: "HDMI / DisplayPort")
         case .networkRenderer: return String(localized: "Network")
         case .virtual: return String(localized: "Virtual")

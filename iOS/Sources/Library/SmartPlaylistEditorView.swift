@@ -240,9 +240,9 @@ struct SmartRuleRows: View {
         ("fakehires", String(localized: "Fake Hi-Res")),
         ("fakelossless", String(localized: "Fake Lossless (Lossy Origin)")),
         ("lossy", String(localized: "Lossy")),
-        ("hires", String(localized: "Verified Hi-Res")),
-        ("lossless", String(localized: "Verified Lossless")),
-        ("verified", String(localized: "Verified Lossless or Hi-Res")),
+        ("hires", String(localized: "Hi-res content found")),
+        ("lossless", String(localized: "No sign of lossy encoding")),
+        ("verified", String(localized: "Hi-res content or no sign of lossy encoding")),
         ("inconclusive", String(localized: "Inconclusive")),
         ("unscanned", String(localized: "Unscanned"))
     ]

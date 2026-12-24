@@ -3544,14 +3544,16 @@ private struct InspectorDetailsAndQualityTab: View {
                 case .lossless:
                     return String(localized: "Lossless")
                 case .enhanced:
-                    return appState.signalPath.isResampling ? String(localized: "Enhanced (Resampled)") : String(localized: "Enhanced (DSP)")
+                    return String(localized: "Processed")
                 case .resampled:
                     return String(localized: "Resampled")
                 case .lossy:
                     return String(localized: "Lossy")
+                case .unconfirmed:
+                    return String(localized: "Not confirmed")
                 }
             }
-            return track.isLossless ? String(localized: "Lossless source") : String(localized: "Lossy source")
+            return track.isLosslessSource ? String(localized: "Lossless source") : String(localized: "Lossy source")
         }()
 
         return WorkbenchCard(title: String(localized: "Quality")) {

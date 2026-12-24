@@ -43,6 +43,10 @@ public struct MobileEngineFormatSnapshot: Sendable, Equatable {
     public let codecName: String
     public let bitDepth: Int
     public let sampleRateHz: Int
+    /// The rate the decoder delivers: the file's own, for DSD the rate of the PCM made from it. 0 while unknown.
+    public let decodedSampleRateHz: Double
+    /// The file holds floating-point samples.
+    public let isFloatingPoint: Bool
     public let channels: Int
     public let outputSampleRateHz: Double
     public let audioSessionSampleRateHz: Double
@@ -55,6 +59,8 @@ public struct MobileEngineFormatSnapshot: Sendable, Equatable {
         codecName: String = "",
         bitDepth: Int = 0,
         sampleRateHz: Int = 0,
+        decodedSampleRateHz: Double = 0,
+        isFloatingPoint: Bool = false,
         channels: Int = 2,
         outputSampleRateHz: Double = 48_000.0,
         audioSessionSampleRateHz: Double = 48_000.0,
@@ -66,6 +72,8 @@ public struct MobileEngineFormatSnapshot: Sendable, Equatable {
         self.codecName = codecName
         self.bitDepth = bitDepth
         self.sampleRateHz = sampleRateHz
+        self.decodedSampleRateHz = decodedSampleRateHz
+        self.isFloatingPoint = isFloatingPoint
         self.channels = channels
         self.outputSampleRateHz = outputSampleRateHz
         self.audioSessionSampleRateHz = audioSessionSampleRateHz
@@ -2209,14 +2217,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             codecName: opened.format.codecName.isEmpty ? track.format.displayName : opened.format.codecName,
             bitDepth: Self.sourceBitDepth(of: track, decoded: opened.format.bitDepth),
             sampleRateHz: isDSD ? (track.sampleRate > 0 ? track.sampleRate : 2_822_400) : Int(clamped: opened.format.sampleRate.rounded()),
+            decodedSampleRateHz: opened.format.sampleRate,
+            isFloatingPoint: opened.format.isFloatingPoint,
             channels: opened.format.channels,
             outputSampleRateHz: targetOutputRate,
             audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
             replayGainDB: rg.isActive ? rg.appliedGainDb : nil,
             isDSDSource: isDSD,
-            dsdRateLabel: dsdLabel,
-            activeDSPStages: activeDSPStageLabels()
+            dsdRateLabel: dsdLabel
         )
+        // The labels are read from the snapshot (ReplayGain, channels), so they come after it.
+        refreshFormatSnapshotDSPStages()
 
         // Start audio engine immediately so tap-to-sound stays < 150 ms
         openingGeneration = nil
@@ -3017,19 +3028,26 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     /// Returns human-readable labels for every active DSP stage in the mobile signal path.
     public func activeDSPStageLabels() -> [String] {
         var labels: [String] = []
+        if currentFormatSnapshot.channels > 2 {
+            labels.append(String(localized: "Surround to Stereo"))
+        }
         if currentFormatSnapshot.replayGainDB != nil {
             labels.append("ReplayGain")
         }
         if !isPrivateAuditionActive && abs(auditionGainTrimDb) >= 0.005 {
             labels.append(String(localized: "Audition Trim \(shownNumber("%+.2f", auditionGainTrimDb)) dB"))
         }
-        if equalizerDSP.isEffectivelyActive {
+        if equalizerDSP.isEqualizerActive {
             labels.append(String(localized: "Equalizer"))
+        }
+        if equalizerDSP.isHeadphoneCorrectionActive {
+            labels.append(String(localized: "Headphone Correction"))
         }
         if nightContourDSP.isAudioThreadActive || nightContourSettings.isEffectivelyActive {
             labels.append(String(localized: "Night Contour"))
         }
-        if convolutionEngine.isAudioThreadActive || convolutionEngine.currentSettings.isEffectivelyActive {
+        // Switched on is not enough: without a loaded file nothing is changed.
+        if convolutionEngine.isAudioThreadActive {
             labels.append(String(localized: "Convolution (\(convolutionEngine.currentSettings.effectiveDisplayName))"))
         }
         if stereoMatrixDSP.currentSettings.isEffectivelyActive {
@@ -3038,7 +3056,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if crossfeedDSP.isActive {
             labels.append(String(localized: "Crossfeed"))
         }
-        if fineDigitalTrimDb < -0.005 {
+        // The same condition as in `applyDSPChainOnAudioThread` and `ReplayGainProcessor.processLimiterStereo`.
+        let raisesLevel = (currentFormatSnapshot.replayGainDB ?? 0) > 0.001 || (!isPrivateAuditionActive && abs(auditionGainTrimDb) >= 0.005)
+            || equalizerDSP.isEffectivelyActive || nightContourDSP.isAudioThreadActive || convolutionEngine.isAudioThreadActive
+            || stereoMatrixDSP.currentSettings.isEffectivelyActive || crossfeedDSP.isActive
+        if replayGainSettings.preventClipping, raisesLevel {
+            labels.append(String(localized: "Peak Limiter"))
+        }
+        if fineDigitalTrimDb <= -0.005 {
             labels.append(String(localized: "Fine Trim \(shownNumber("%.1f", fineDigitalTrimDb)) dB"))
         }
         if practiceController.session.active {
@@ -3052,8 +3077,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             } else if hasRate {
                 labels.append(String(localized: "Speed \(shownNumber("%.3g", effectivePracticeRatios.effectiveMediaRate))×"))
             }
-        } else if abs(playbackRate - 1.0) > 0.005 {
-            labels.append(String(localized: "Speed \(shownNumber("%.2g", playbackRate))x"))
+        } else if abs(playbackRate - 1.0) >= 0.001 {
+            labels.append(String(localized: "Speed \(shownNumber("%.4g", playbackRate))×"))
         }
         return labels
     }
@@ -3063,6 +3088,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             codecName: currentFormatSnapshot.codecName,
             bitDepth: currentFormatSnapshot.bitDepth,
             sampleRateHz: currentFormatSnapshot.sampleRateHz,
+            decodedSampleRateHz: currentFormatSnapshot.decodedSampleRateHz,
+            isFloatingPoint: currentFormatSnapshot.isFloatingPoint,
             channels: currentFormatSnapshot.channels,
             outputSampleRateHz: configuredOutputSampleRate,
             audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
@@ -3212,6 +3239,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 sampleRateHz: isDSD
                     ? (transition.nextTrack.sampleRate > 0 ? transition.nextTrack.sampleRate : 2_822_400)
                     : Int(clamped: transition.nextFormat.sampleRate.rounded()),
+                decodedSampleRateHz: transition.nextFormat.sampleRate,
+                isFloatingPoint: transition.nextFormat.isFloatingPoint,
                 channels: transition.nextFormat.channels,
                 outputSampleRateHz: outRate,
                 audioSessionSampleRateHz: outRate,
@@ -4076,6 +4105,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         codecName: info.format.codecName,
                         bitDepth: info.format.bitDepth,
                         sampleRateHz: info.format.sampleRateHz,
+                        decodedSampleRateHz: info.format.decodedSampleRateHz,
+                        isFloatingPoint: info.format.isFloatingPoint,
                         channels: info.format.channels,
                         outputSampleRateHz: configuredOutputSampleRate,
                         audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
@@ -4177,14 +4208,16 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             codecName: currentFormatSnapshot.codecName,
             bitDepth: currentFormatSnapshot.bitDepth,
             sampleRateHz: currentFormatSnapshot.sampleRateHz,
+            decodedSampleRateHz: currentFormatSnapshot.decodedSampleRateHz,
+            isFloatingPoint: currentFormatSnapshot.isFloatingPoint,
             channels: currentFormatSnapshot.channels,
             outputSampleRateHz: currentFormatSnapshot.outputSampleRateHz,
             audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
             replayGainDB: rg.isActive ? rg.appliedGainDb : nil,
             isDSDSource: currentFormatSnapshot.isDSDSource,
-            dsdRateLabel: currentFormatSnapshot.dsdRateLabel,
-            activeDSPStages: activeDSPStageLabels()
+            dsdRateLabel: currentFormatSnapshot.dsdRateLabel
         )
+        refreshFormatSnapshotDSPStages()
     }
 
     private func consumePendingTransition(

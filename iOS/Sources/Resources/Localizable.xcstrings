@@ -14829,53 +14829,6 @@
         }
       }
     },
-    "64-bit internal filter coefficients": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "64-Bit-Filterkoeffizienten intern"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "64-bit internal filter coefficients"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Coeficientes de filtro internos de 64 bits"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Coefficients de filtre internes 64 bits"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内部64ビットフィルタ係数"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "64비트 내부 필터 계수"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内部 64 位滤波器系数"
-          }
-        }
-      }
-    },
     "7″ Single": {
       "extractionState": "manual",
       "localizations": {
@@ -19565,53 +19518,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "空气感（14.5 kHz）"
-          }
-        }
-      }
-    },
-    "AirPlay lossless ALAC / PCM transport": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verlustfreie ALAC-/PCM-Übertragung per AirPlay"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AirPlay lossless ALAC / PCM transport"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transmisión AirPlay sin pérdida en ALAC / PCM"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transmission AirPlay sans perte ALAC / PCM"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AirPlayのロスレスALAC／PCM伝送"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AirPlay 무손실 ALAC / PCM 전송"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AirPlay 无损 ALAC / PCM 传输"
           }
         }
       }
@@ -31744,53 +31650,6 @@
         }
       }
     },
-    "Bit-depth and sample rate match the active iOS output with no DSP alteration.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bittiefe und Abtastrate entsprechen dem aktiven iOS-Ausgang, ohne DSP-Änderung."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bit-depth and sample rate match the active iOS output with no DSP alteration."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La profundidad de bits y la frecuencia de muestreo coinciden con la salida activa de iOS, sin alteración por DSP."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La profondeur de bits et la fréquence d’échantillonnage correspondent à la sortie iOS active, sans traitement DSP."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ビット深度とサンプルレートは使用中のiOS出力と一致し、DSPによる変更はありません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "비트 심도와 샘플 레이트가 현재 iOS 출력과 일치하며 DSP 변경이 없습니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "位深和采样率与当前 iOS 输出一致，未经 DSP 处理。"
-          }
-        }
-      }
-    },
     "Bit-exact PCM comparator & Vault Integrity Ledger": {
       "extractionState": "manual",
       "localizations": {
@@ -34079,52 +33938,6 @@
         }
       }
     },
-    "Bypass EQ, headphone correction and crossfeed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "EQ, Kopfhörerkorrektur und Crossfeed umgehen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bypass EQ, headphone correction and crossfeed"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Omitir EQ, corrección de auriculares y crossfeed"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Contourner l’EQ, la correction casque et le crossfeed"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "EQ、ヘッドホン補正、クロスフィードをバイパス"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "EQ, 헤드폰 보정 및 크로스피드 바이패스"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "直通跳过均衡器、耳机校正与交叉馈送"
-          }
-        }
-      }
-    },
     "Bypass Mac EQ": {
       "localizations": {
         "de": {
@@ -35798,53 +35611,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "画布"
-          }
-        }
-      }
-    },
-    "CarPlay vehicle audio system": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CarPlay-Audiosystem im Fahrzeug"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CarPlay vehicle audio system"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sistema de audio del vehículo con CarPlay"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Système audio du véhicule CarPlay"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CarPlay車載オーディオシステム"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CarPlay 차량 오디오 시스템"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CarPlay 车载音频系统"
           }
         }
       }
@@ -45099,52 +44865,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "卷积已开启"
-          }
-        }
-      }
-    },
-    "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or studio acoustic modeling.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Faltet die Wiedergabe über eine lokale WAV-, AIFF- oder CAF-Impulsantwort für Raumkorrektur, Crossfeed oder Studioakustik."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or studio acoustic modeling."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aplica convolución a la reproducción con una respuesta al impulso local WAV, AIFF o CAF para corrección de sala, crossfeed o modelado acústico de estudio."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Applique par convolution une réponse impulsionnelle locale WAV, AIFF ou CAF pour la correction acoustique de pièce, le crossfeed ou la modélisation de studio."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ローカルのWAV、AIFF、またはCAFインパルス応答を畳み込み、ルーム補正・クロスフィード・スタジオ音響モデリングを行います。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "룸 보정, 크로스피드 또는 스튜디오 음향 모델링을 위해 로컬 WAV, AIFF 또는 CAF 임펄스 응답을 통해 재생 오디오를 컨볼루션 처리합니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通过本地 WAV、AIFF 或 CAF 脉冲响应文件对播放音频进行卷积处理，实现房间声学校正、交叉馈送或录音室声学模拟。"
           }
         }
       }
@@ -54965,53 +54685,6 @@
         }
       }
     },
-    "DSD tracks are decoded cleanly to high-resolution PCM on iPhone and iPad for loudness-matched blind audition.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSD-Titel werden auf iPhone und iPad sauber in hochauflösendes PCM dekodiert, für einen lautheitsangepassten Blindvergleich."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSD tracks are decoded cleanly to high-resolution PCM on iPhone and iPad for loudness-matched blind audition."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las pistas DSD se decodifican limpiamente a PCM de alta resolución en el iPhone y el iPad para una escucha a ciegas con sonoridad igualada."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les morceaux DSD sont décodés proprement en PCM haute résolution sur iPhone et iPad pour une écoute à l’aveugle à niveau aligné."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSDの曲は、ラウドネスを合わせたブラインド試聴のため、iPhoneとiPadで高解像度PCMに正しくデコードされます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSD 트랙은 라우드니스를 맞춘 블라인드 청취를 위해 iPhone 및 iPad에서 고해상도 PCM으로 깨끗하게 디코딩됩니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSD 曲目会在 iPhone 和 iPad 上干净地解码为高解析度 PCM，用于响度匹配的盲听。"
-          }
-        }
-      }
-    },
     "DSD%@ (%@ / 1-bit %@)": {
       "extractionState": "manual",
       "localizations": {
@@ -55242,53 +54915,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "DSP"
-          }
-        }
-      }
-    },
-    "DSP ACTIVE": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSP AKTIV"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSP ACTIVE"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSP ACTIVO"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSP ACTIF"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSP 作動中"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSP 작동 중"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSP 已启用"
           }
         }
       }
@@ -83787,53 +83413,6 @@
         }
       }
     },
-    "Hi-Res Masters": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hi-Res-Master"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hi-Res Masters"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Másteres Hi-Res"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Masters Hi-Res"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ハイレゾマスター"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "고해상도 마스터"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "高解析度母带"
-          }
-        }
-      }
-    },
     "Hi-Res Only": {
       "localizations": {
         "de": {
@@ -84853,53 +84432,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "高偏压母带"
-          }
-        }
-      }
-    },
-    "High-precision streaming resampler": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hochpräziser Streaming-Resampler"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "High-precision streaming resampler"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remuestreador en tiempo real de alta precisión"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rééchantillonneur en continu haute précision"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "高精度ストリーミングリサンプラー"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "고정밀 스트리밍 리샘플러"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "高精度流式重采样器"
           }
         }
       }
@@ -100637,53 +100169,6 @@
         }
       }
     },
-    "Lossless Direct": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verlustfrei direkt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lossless Direct"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin pérdida directo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sans perte direct"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ロスレスダイレクト"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "무손실 다이렉트"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无损直通"
-          }
-        }
-      }
-    },
     "Lossless FLAC": {
       "extractionState": "manual",
       "localizations": {
@@ -100918,53 +100403,6 @@
         }
       }
     },
-    "Lossless master": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verlustfreier Master"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lossless master"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Máster sin pérdida"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Master sans perte"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ロスレスマスター"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "무손실 마스터"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无损母版"
-          }
-        }
-      }
-    },
     "Lossless playback, per-output EQ, tag editing, smart playlists, album notes, and direct Wi-Fi sync with your Mac are included at no cost.": {
       "localizations": {
         "de": {
@@ -101007,53 +100445,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无损播放、分输出均衡器、标签编辑、智能播放列表、专辑笔记以及与 Mac 的 Wi-Fi 直接同步均免费提供。"
-          }
-        }
-      }
-    },
-    "Lossless source running through active SonoKeep DSP in 32-bit floating-point precision.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verlustfreie Quelle mit aktivem SonoKeep-DSP in 32-Bit-Gleitkommapräzision."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lossless source running through active SonoKeep DSP in 32-bit floating-point precision."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fuente sin pérdida procesada por el DSP activo de SonoKeep en coma flotante de 32 bits."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Source sans perte traitée par le DSP actif de SonoKeep en virgule flottante 32 bits."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ロスレスソースを、有効なSonoKeep DSPで32ビット浮動小数点処理しています。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "무손실 소스가 활성화된 SonoKeep DSP에서 32비트 부동소수점 정밀도로 처리됩니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无损音源正经由 SonoKeep DSP 以 32 位浮点精度处理。"
           }
         }
       }
@@ -111811,100 +111202,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "原生 %@"
-          }
-        }
-      }
-    },
-    "Native 1-bit DSD stream decimated on-device to high-resolution PCM in pure Swift.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nativer 1-Bit-DSD-Stream, auf dem Gerät in reinem Swift zu hochauflösendem PCM dezimiert."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native 1-bit DSD stream decimated on-device to high-resolution PCM in pure Swift."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Flujo DSD nativo de 1 bit diezmado a PCM de alta resolución en el dispositivo, en Swift puro."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Flux DSD natif 1 bit décimé en PCM haute résolution sur l’appareil, en pur Swift."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ネイティブ1ビットDSDストリームを、デバイス上で純粋なSwiftによりハイレゾPCMにデシメーションしています。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "네이티브 1비트 DSD 스트림을 기기에서 순수 Swift로 고해상도 PCM으로 데시메이션합니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生 1 位 DSD 数据流在设备上由纯 Swift 抽取为高解析度 PCM。"
-          }
-        }
-      }
-    },
-    "Native 32-bit Float PCM (%@)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Natives 32-Bit-Float-PCM (%@)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native 32-bit Float PCM (%@)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PCM nativo de 32 bits en coma flotante (%@)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PCM 32 bits flottants natif (%@)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ネイティブ32ビットFloat PCM（%@）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "네이티브 32비트 Float PCM(%@)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生 32 位浮点 PCM（%@）"
           }
         }
       }
@@ -127166,53 +126463,6 @@
         }
       }
     },
-    "Output spectrum · Mono sum": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ausgangsspektrum · Monosumme"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Output spectrum · Mono sum"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Espectro de salida · Suma mono"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spectre de sortie · Somme mono"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力スペクトル・モノ合成"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "출력 스펙트럼 · 모노 합산"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "输出频谱 · 单声道合成"
-          }
-        }
-      }
-    },
     "Output spectrum · Paused": {
       "localizations": {
         "de": {
@@ -139220,53 +138470,6 @@
         }
       }
     },
-    "Precision 0.5 dB attenuation between coarse 16-step iOS USB-C DAC volume detents. Saved independently per output device.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Feine Absenkung in 0,5-dB-Schritten zwischen den 16 groben Lautstärkestufen von iOS am USB-C-DAC. Wird für jeden Ausgang getrennt gesichert."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Precision 0.5 dB attenuation between coarse 16-step iOS USB-C DAC volume detents. Saved independently per output device."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Atenuación precisa en pasos de 0,5 dB entre los 16 niveles de volumen de iOS para DAC USB-C. Se guarda por separado para cada salida."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Atténuation fine par pas de 0,5 dB entre les 16 crans de volume d’iOS pour DAC USB-C. Enregistrée séparément pour chaque sortie."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "USB-C DAC使用時のiOSの16段階の音量の間を、0.5 dB単位で細かく調整します。出力デバイスごとに保存されます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "USB-C DAC에서 iOS의 16단계 음량 사이를 0.5dB 단위로 세밀하게 조절합니다. 출력 기기별로 따로 저장됩니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 iOS 对 USB-C DAC 的 16 级音量之间，以 0.5 dB 精细衰减。按输出设备分别保存。"
-          }
-        }
-      }
-    },
     "Precision Ivory": {
       "localizations": {
         "de": {
@@ -142465,53 +141668,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "纯 OLED 黑曜石"
-          }
-        }
-      }
-    },
-    "Pure-Swift DSD → 32-bit Float PCM (%@)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSD → 32-Bit-Float-PCM in reinem Swift (%@)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pure-Swift DSD → 32-bit Float PCM (%@)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSD → PCM de 32 bits en coma flotante en Swift puro (%@)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DSD → PCM 32 bits flottants en Swift pur (%@)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "純粋なSwiftによるDSD → 32ビットFloat PCM（%@）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "순수 Swift DSD → 32비트 Float PCM(%@)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "纯 Swift DSD → 32 位浮点 PCM（%@）"
           }
         }
       }
@@ -174692,53 +173848,6 @@
         }
       }
     },
-    "Speed %@x": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tempo %@x"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speed %@x"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Velocidad %@x"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vitesse %@x"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "速度 %@x"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "속도 %@x"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "速度 %@x"
-          }
-        }
-      }
-    },
     "Speed %@×": {
       "extractionState": "manual",
       "localizations": {
@@ -199391,53 +198500,6 @@
         }
       }
     },
-    "USB DAC sample-rate matching active": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abtastratenanpassung für USB-DAC aktiv"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "USB DAC sample-rate matching active"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajuste de frecuencia de muestreo del DAC USB activo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adaptation de la fréquence d’échantillonnage du DAC USB active"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "USB DACのサンプルレート一致：オン"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "USB DAC 샘플 레이트 맞춤 사용 중"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "USB DAC 采样率匹配已启用"
-          }
-        }
-      }
-    },
     "USB DAC sample-rate matching off": {
       "extractionState": "manual",
       "localizations": {
@@ -205129,147 +204191,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已校验 %@ 并记入完整性记录。"
-          }
-        }
-      }
-    },
-    "Verified Hi-Res": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geprüftes Hi-Res"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verified Hi-Res"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hi-Res verificado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hi-Res vérifié"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "検証済みハイレゾ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "검증된 고해상도"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已验证高解析度"
-          }
-        }
-      }
-    },
-    "Verified Lossless": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geprüft verlustfrei"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verified Lossless"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin pérdida verificado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sans perte vérifié"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "検証済みロスレス"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "검증된 무손실"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已验证无损"
-          }
-        }
-      }
-    },
-    "Verified Lossless or Hi-Res": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geprüft verlustfrei oder Hi-Res"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verified Lossless or Hi-Res"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin pérdida o Hi-Res verificado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sans perte ou Hi-Res vérifié"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "検証済みロスレスまたはハイレゾ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "검증된 무손실 또는 고해상도"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已验证无损或高解析度"
           }
         }
       }
@@ -224677,6 +223598,1180 @@
           "stringUnit": {
             "state": "translated",
             "value": "夜明けのパルス · Dawn Pulse"
+          }
+        }
+      }
+    },
+    "Can't tell. The sound stops sharply at %@. Files made from an MP3 or AAC do that, but so do honest recordings from radio or older digital equipment.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't tell. The sound stops sharply at %@. Files made from an MP3 or AAC do that, but so do honest recordings from radio or older digital equipment."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Aussage möglich. Der Klang bricht bei %@ abrupt ab. Das tun Dateien aus MP3 oder AAC, aber auch ehrliche Aufnahmen aus dem Radio oder von älteren Digitalgeräten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede saber. El sonido se corta de golpe en %@. Así ocurre en archivos hechos a partir de un MP3 o AAC, pero también en grabaciones auténticas de radio o de equipos digitales antiguos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible à dire. Le son s’arrête net à %@. C’est le cas des fichiers issus d’un MP3 ou d’un AAC, mais aussi d’enregistrements authentiques de radio ou d’anciens appareils numériques."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "判断できません。音は%@で急に途切れています。MP3やAACから作られたファイルに見られますが、ラジオや古いデジタル機器による本物の録音でも同じことが起こります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "판단할 수 없습니다. 소리가 %@에서 갑자기 끊깁니다. MP3나 AAC로 만든 파일이 그렇지만, 라디오나 오래된 디지털 장비로 만든 정상 녹음도 마찬가지입니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法判断。声音在 %@ 处骤然中断。由 MP3 或 AAC 制成的文件会这样，但来自广播或早期数字设备的真实录音也会如此。"
+          }
+        }
+      }
+    },
+    "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or the sound of another room.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltet die Wiedergabe mit einer lokalen Impulsantwort (WAV, AIFF oder CAF) für Raumkorrektur, Crossfeed oder den Klang eines anderen Raums."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or the sound of another room."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convoluciona la reproducción con una respuesta al impulso local WAV, AIFF o CAF para corregir la sala, aplicar crossfeed o recrear el sonido de otra sala."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convolue la lecture avec une réponse impulsionnelle locale WAV, AIFF ou CAF pour la correction de pièce, le crossfeed ou le son d’une autre pièce."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルのWAV、AIFF、CAFのインパルス応答で再生音を畳み込みます。ルーム補正、クロスフィード、別の部屋の響きの再現に使えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 WAV, AIFF, CAF 임펄스 응답으로 재생음을 컨볼루션합니다. 룸 보정, 크로스피드, 다른 공간의 울림 재현에 쓸 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用本地 WAV、AIFF 或 CAF 脉冲响应对播放进行卷积，用于房间校正、交叉馈送或模拟其他房间的声音。"
+          }
+        }
+      }
+    },
+    "DSD tracks are converted to PCM on iPhone and iPad for loudness-matched blind audition.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSD-Titel werden auf iPhone und iPad für den lautheitsgleichen Blindtest in PCM umgewandelt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSD tracks are converted to PCM on iPhone and iPad for loudness-matched blind audition."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las pistas DSD se convierten a PCM en el iPhone y el iPad para la audición a ciegas con volumen igualado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les titres DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à niveau égal."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSDの曲は、音量をそろえたブラインド試聴のためにiPhoneとiPadでPCMに変換されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSD 트랙은 음량을 맞춘 블라인드 청취를 위해 iPhone과 iPad에서 PCM으로 변환됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 iPhone 和 iPad 上，DSD 曲目会转换为 PCM，用于响度匹配的盲听。"
+          }
+        }
+      }
+    },
+    "DSD → 32-bit Float PCM (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSD → 32-Bit-Float-PCM (%@)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSD → 32-bit Float PCM (%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSD → PCM de 32 bits en coma flotante (%@)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSD → PCM flottant 32 bits (%@)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSD → 32ビット浮動小数点PCM（%@）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSD → 32비트 부동소수점 PCM(%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSD → 32 位浮点 PCM（%@）"
+          }
+        }
+      }
+    },
+    "high confidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hohe Sicherheit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "high confidence"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "confianza alta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fiabilité élevée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信頼度：高"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "신뢰도 높음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可信度高"
+          }
+        }
+      }
+    },
+    "Hi-res content or no sign of lossy encoding": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hi-Res-Inhalt oder kein Hinweis auf verlustbehaftete Kodierung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hi-res content or no sign of lossy encoding"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contenido Hi-Res o sin indicios de codificación con pérdida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contenu Hi-Res ou aucun signe d’encodage avec perte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ハイレゾの内容、または非可逆圧縮の痕跡なし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고해상도 내용 또는 손실 인코딩 흔적 없음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有高解析度内容或无有损编码迹象"
+          }
+        }
+      }
+    },
+    "Lossless file": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlustfreie Datei"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lossless file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivo sin pérdida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichier sans perte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ロスレスファイル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무손실 파일"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无损文件"
+          }
+        }
+      }
+    },
+    "low confidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "geringe Sicherheit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "low confidence"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "confianza baja"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fiabilité faible"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信頼度：低"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "신뢰도 낮음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可信度低"
+          }
+        }
+      }
+    },
+    "moderate confidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mittlere Sicherheit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "moderate confidence"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "confianza moderada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fiabilité moyenne"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信頼度：中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "신뢰도 보통"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可信度中等"
+          }
+        }
+      }
+    },
+    "NOT BIT-PERFECT": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NICHT BITPERFEKT"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NOT BIT-PERFECT"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NO BIT-PERFECT"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PAS BIT-PERFECT"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビットパーフェクトではない"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비트 퍼펙트 아님"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非比特完美"
+          }
+        }
+      }
+    },
+    "Not confirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht bestätigt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not confirmed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin confirmar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non confirmé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인 안 됨"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未确认"
+          }
+        }
+      }
+    },
+    "Output spectrum · Louder channel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output spectrum · Louder channel"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgangsspektrum · Lauterer Kanal"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espectro de salida · Canal más fuerte"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spectre de sortie · Canal le plus fort"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力スペクトル・大きい方のチャンネル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "출력 스펙트럼 · 더 큰 채널"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出频谱 · 较响的声道"
+          }
+        }
+      }
+    },
+    "Peak Limiter": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spitzenbegrenzer"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peak Limiter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limitador de picos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limiteur de crêtes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピークリミッター"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피크 리미터"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "峰值限制器"
+          }
+        }
+      }
+    },
+    "Quality on the way to the car unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualität auf dem Weg zum Auto unbekannt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quality on the way to the car unknown"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calidad de camino al coche desconocida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualité jusqu’à la voiture inconnue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "車までの伝送の音質は不明"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "차량까지 전송되는 음질 알 수 없음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "传到车载音响途中的音质未知"
+          }
+        }
+      }
+    },
+    "Quality over AirPlay unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualität über AirPlay unbekannt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quality over AirPlay unknown"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calidad por AirPlay desconocida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualité via AirPlay inconnue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AirPlay経由の音質は不明"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AirPlay 음질 알 수 없음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经 AirPlay 传输的音质未知"
+          }
+        }
+      }
+    },
+    "Rounded to 32-bit Float PCM at %@ (24-bit precision)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf 32-Bit-Float-PCM mit %@ gerundet (24 Bit genau)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rounded to 32-bit Float PCM at %@ (24-bit precision)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redondeado a PCM de 32 bits en coma flotante a %@ (precisión de 24 bits)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrondi en PCM flottant 32 bits à %@ (précision de 24 bits)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@の32ビット浮動小数点PCMに丸め（精度24ビット）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 32비트 부동소수점 PCM으로 반올림(정밀도 24비트)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以 %@ 舍入为 32 位浮点 PCM（精度 24 位）"
+          }
+        }
+      }
+    },
+    "SonoKeep changes nothing, but cannot see what happens to the sound on the way over AirPlay or CarPlay.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep ändert nichts, sieht aber nicht, was unterwegs über AirPlay oder CarPlay mit dem Klang passiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep changes nothing, but cannot see what happens to the sound on the way over AirPlay or CarPlay."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep no cambia nada, pero no puede ver qué le pasa al sonido por AirPlay o CarPlay."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep ne change rien, mais ne voit pas ce qui arrive au son via AirPlay ou CarPlay."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepは何も変更しませんが、AirPlayやCarPlayの途中で音がどうなるかは確認できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep은 아무것도 바꾸지 않지만, AirPlay나 CarPlay로 가는 동안 소리가 어떻게 되는지는 알 수 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 未作任何改动，但无法得知声音经 AirPlay 或 CarPlay 传输时发生了什么。"
+          }
+        }
+      }
+    },
+    "SonoKeep converts DSD to PCM on this device, so it is no longer the original 1-bit stream.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep wandelt DSD auf diesem Gerät in PCM um. Es ist also nicht mehr der ursprüngliche 1-Bit-Strom."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep converts DSD to PCM on this device, so it is no longer the original 1-bit stream."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep convierte DSD a PCM en este dispositivo, así que ya no es el flujo original de 1 bit."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep convertit le DSD en PCM sur cet appareil : ce n’est donc plus le flux 1 bit d’origine."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepはこのデバイスでDSDをPCMに変換するため、元の1ビットストリームではなくなります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep은 이 기기에서 DSD를 PCM으로 변환하므로 더 이상 원래의 1비트 스트림이 아닙니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 在此设备上将 DSD 转换为 PCM，因此不再是原始的 1 位数据流。"
+          }
+        }
+      }
+    },
+    "SonoKeep hands the music to iOS unchanged. iOS may still mix in other sounds, change the volume or adapt the sound to the speaker.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep übergibt die Musik unverändert an iOS. iOS kann noch andere Töne beimischen, die Lautstärke ändern oder den Klang an den Lautsprecher anpassen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep hands the music to iOS unchanged. iOS may still mix in other sounds, change the volume or adapt the sound to the speaker."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep entrega la música a iOS sin cambios. iOS aún puede mezclar otros sonidos, cambiar el volumen o adaptar el sonido al altavoz."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep transmet la musique à iOS sans modification. iOS peut encore mélanger d’autres sons, changer le volume ou adapter le son au haut-parleur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepは音楽をそのままiOSに渡します。その後、iOSがほかの音を混ぜたり、音量を変えたり、スピーカーに合わせて音を調整したりすることがあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep은 음악을 그대로 iOS에 넘깁니다. 이후 iOS가 다른 소리를 섞거나 음량을 바꾸거나 스피커에 맞게 소리를 조정할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 将音乐原样交给 iOS。之后 iOS 仍可能混入其他声音、改变音量或针对扬声器调整声音。"
+          }
+        }
+      }
+    },
+    "Surround to Stereo": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Surround zu Stereo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Surround to Stereo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De envolvente a estéreo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Surround vers stéréo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サラウンドからステレオへ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서라운드에서 스테레오로"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "环绕声转立体声"
+          }
+        }
+      }
+    },
+    "The file is lossless, but SonoKeep changes the sound on its way. The list shows how.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei ist verlustfrei, aber SonoKeep verändert den Klang unterwegs. Die Liste zeigt, wie."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is lossless, but SonoKeep changes the sound on its way. The list shows how."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo no tiene pérdida, pero SonoKeep cambia el sonido por el camino. La lista muestra cómo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier est sans perte, mais SonoKeep modifie le son en chemin. La liste montre comment."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルはロスレスですが、途中でSonoKeepが音を変えています。どう変えているかは一覧で確認できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일은 무손실이지만 SonoKeep이 도중에 소리를 바꿉니다. 어떻게 바꾸는지는 목록에 나옵니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件是无损的，但 SonoKeep 在途中改变了声音。列表会显示具体方式。"
+          }
+        }
+      }
+    },
+    "This changes the sound": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das verändert den Klang"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This changes the sound"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto cambia el sonido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cela modifie le son"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これにより音が変化します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "소리가 바뀝니다"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这会改变声音"
+          }
+        }
+      }
+    },
+    "Turns equalizer, headphone correction and crossfeed off, at about the same loudness": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schaltet Equalizer, Kopfhörerkorrektur und Crossfeed aus, bei etwa gleicher Lautstärke"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turns equalizer, headphone correction and crossfeed off, at about the same loudness"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactiva el ecualizador, la corrección de auriculares y el crossfeed, con un volumen parecido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactive l’égaliseur, la correction du casque et le crossfeed, à volume à peu près égal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "イコライザー、ヘッドフォン補正、クロスフィードをオフにします。音の大きさはほぼ同じままです"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이퀄라이저, 헤드폰 보정, 크로스피드를 끄며, 음량은 거의 같게 유지합니다"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭均衡器、耳机校正和交叉馈送，响度大致保持不变"
+          }
+        }
+      }
+    },
+    "Turns this output down in steps of 0.5 dB, finer than the volume buttons. Saved for each output device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senkt diesen Ausgang in Schritten von 0,5 dB ab, feiner als die Lautstärketasten. Wird für jedes Ausgabegerät gespeichert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turns this output down in steps of 0.5 dB, finer than the volume buttons. Saved for each output device."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baja esta salida en pasos de 0,5 dB, más finos que los de los botones de volumen. Se guarda para cada dispositivo de salida."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baisse cette sortie par pas de 0,5 dB, plus fins que ceux des boutons de volume. Enregistré pour chaque appareil de sortie."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この出力を0.5 dB単位で下げます。音量ボタンより細かく調整でき、出力デバイスごとに保存されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 출력을 0.5dB씩 낮춥니다. 음량 버튼보다 세밀하며 출력 기기별로 저장됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以 0.5 dB 为步进降低此输出，比音量键更精细，并按输出设备分别保存。"
+          }
+        }
+      }
+    },
+    "USB DAC sample-rate matching on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abtastraten-Anpassung für USB-DAC ein"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB DAC sample-rate matching on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuste de frecuencia de muestreo del DAC USB activado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaptation de la fréquence du DAC USB activée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB DACのサンプルレート合わせ：オン"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB DAC 샘플 레이트 맞춤 켬"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB DAC 采样率匹配已开启"
           }
         }
       }

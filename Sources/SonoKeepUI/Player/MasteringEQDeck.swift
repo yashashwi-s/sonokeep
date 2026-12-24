@@ -90,6 +90,7 @@ struct MasteringEQDeck: View {
     @State private var wheelTask: Task<Void, Never>?
     @State private var lastPreviewVersion: UInt64?
     @State private var inViewport = true
+    @State private var isComparing = false
     @FocusState private var focused: Bool
 
     private var eq: EqualizerDSP { state.playbackEngine.equalizer }
@@ -128,9 +129,12 @@ struct MasteringEQDeck: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Text("Mastering EQ").font(.system(size: 13, weight: .semibold))
-                Text(active ? "Combined response" : "EQ bypassed")
+                Text(active && !isComparing ? "Combined response" : "EQ bypassed")
                     .foregroundStyle(ref.secondaryInk.color)
                 Spacer()
+                Toggle("Compare A/B", isOn: $isComparing).toggleStyle(.checkbox)
+                    .disabled(protected || !(isComparing || eq.isEffectivelyActive))
+                    .help("Turns equalizer and headphone correction off, at about the same loudness")
                 Toggle("Phase", isOn: $phase).toggleStyle(.checkbox)
                 Button {
                     expanded.toggle()
@@ -179,7 +183,13 @@ struct MasteringEQDeck: View {
         }
         .onChange(of: transactionIdentity) { _, _ in cancel() }
         .onChange(of: state.effectiveHeadphoneProfileID(in: state.preferences)) { _, _ in cancel() }
-        .onDisappear { cancel() }
+        .onDisappear {
+            cancel()
+            isComparing = false
+            eq.isComparing = false
+        }
+        .onChange(of: isComparing) { _, new in eq.isComparing = new }
+        .onChange(of: protected) { _, new in if new { isComparing = false } }
     }
 
     private var readout: String {
@@ -228,7 +238,7 @@ struct MasteringEQDeck: View {
         .onExitCommand { cancel() }
         .help("Double-click to add a filter or reset gain. Shift-drag for precision. Option-scroll for Q. Right-click for filter options.")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Mastering EQ. Output spectrum · Mono sum")
+        .accessibilityLabel("Mastering EQ. Output spectrum · Louder channel")
         .accessibilityValue(readout)
         .accessibilityAction(named: "Increase frequency") { adjust(hz: 1) }
         .accessibilityAction(named: "Decrease frequency") { adjust(hz: -1) }
@@ -504,7 +514,7 @@ private struct EQDeckSpectrum: View {
                 }
             }
             if !protected {
-                Text(current.isAvailable ? String(localized: "Output spectrum · Mono sum") : current.unavailableReason ?? String(localized: "Output spectrum unavailable"))
+                Text(current.isAvailable ? String(localized: "Output spectrum · Louder channel") : current.unavailableReason ?? String(localized: "Output spectrum unavailable"))
                     .lineLimit(1)
                     .foregroundStyle(current.isAvailable ? ref.steelReference.color : ref.terracottaLow.color)
                     .padding(.horizontal, 12)

@@ -330,9 +330,12 @@ public struct PerDeviceAudioSettings: Codable, Sendable, Hashable {
 public enum SignalQualityBadge: String, Codable, Sendable, Hashable {
     case bitPerfect
     case lossless
+    /// Something changes the sound on its way: an effect, the volume, a stereo mix or fewer bits.
     case enhanced
     case resampled
     case lossy
+    /// Unchanged as far as the app can see, but the rest of the way (AirPlay) is hidden from it.
+    case unconfirmed
 }
 
 public struct SignalPathNode: Codable, Sendable, Hashable, Identifiable {

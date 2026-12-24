@@ -573,7 +573,7 @@ public struct CommandPaletteView: View {
             item: CommandPaletteItem(
                 id: "cmd-waven-tone-console",
                 title: String(localized: "Tone Console & Ear-Match Bench"),
-                subtitle: String(localized: "6-band transparent Tone Console, EqualizerAPO .txt codec & psychoacoustic sweep bench"),
+                subtitle: String(localized: "6-band Tone Console, EqualizerAPO text import and export, ear resonance sweep"),
                 category: String(localized: "Audio"),
                 systemImage: "tuningfork"
             ),

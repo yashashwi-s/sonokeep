@@ -1,5 +1,6 @@
 import XCTest
 import SonoKeepCore
+import SonoKeepMetadata
 @testable import SonoKeepAudio
 
 final class DSPTests: XCTestCase {
@@ -311,6 +312,73 @@ final class DSPTests: XCTestCase {
                 }, change: { do { try change(engine) } catch { failure = error } })
                 XCTAssertNil(failure)
                 XCTAssertLessThan(heard, 1e-4, "\(name), blocks of \(blockSize)")
+            }
+        }
+    }
+
+    /// Louder always seems better, so the side without equalizer has to be as loud as the side with it.
+    func testComparingWithoutEqualizerKeepsTheLoudness() {
+        var seed: UInt64 = 11
+        // Noise shaped like average music: strongest around 100 Hz, less towards the lowest bass and the treble.
+        var low = 0.0
+        let music = (0..<240_000).map { _ -> Float in
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            let white = Double(Int32(truncatingIfNeeded: seed >> 32)) / 2_147_483_648
+            low += 0.0124 * (white - low)
+            return Float(low)
+        }
+        func loudness(_ prepare: (EqualizerDSP) -> Void) -> Double {
+            let equalizer = EqualizerDSP(sampleRate: 48_000)
+            prepare(equalizer)
+            equalizer.resetImmediate()
+            var left = music, right = music
+            equalizer.processStereo(left: &left, right: &right, frameCount: music.count)
+            return ReplayGainScanner.analyzePCM(samples: [left, right], sampleRate: 48_000).integratedLUFS
+        }
+        for preset in EQPreset.builtIns {
+            let with = loudness { $0.apply(preset: preset, enabled: true) }
+            let without = loudness { $0.apply(preset: preset, enabled: true); $0.isComparing = true }
+            XCTAssertEqual(without, with, accuracy: 1.0, preset.id)
+        }
+        // Never louder than the file, and nothing changes for good.
+        let equalizer = EqualizerDSP(sampleRate: 48_000)
+        equalizer.updateConfiguration(enabled: true, preampDb: 0, graphicGainsDb: Array(repeating: 6, count: 10), parametricBands: [], headphoneProfile: nil)
+        equalizer.isComparing = true
+        XCTAssertFalse(equalizer.isEffectivelyActive)
+        equalizer.isComparing = false
+        XCTAssertTrue(equalizer.isEffectivelyActive)
+        XCTAssertEqual(equalizer.graphicGainsDb, Array(repeating: 6, count: 10))
+        // The signal path still names the equalizer while only its level is applied.
+        equalizer.preampDb = -12
+        equalizer.isComparing = true
+        XCTAssertTrue(equalizer.isEqualizerActive)
+    }
+
+    /// A room correction file keeps its curve up to 20 kHz when the music has another sample rate.
+    func testRoomCorrectionFileKeepsItsCurveAtOtherSampleRates() throws {
+        // One-pole low-pass at 3 kHz, made at 44.1 kHz. It starts with its loudest sample, the hardest case.
+        let pole = exp(-2 * Double.pi * 3000 / 44_100)
+        let file = (0..<4_000).map { Float((1 - pole) * pow(pole, Double($0))) }
+        for sampleRate in [48_000.0, 96_000, 192_000] {
+            let engine = ConvolutionEngine(sampleRate: sampleRate)
+            engine.updateSettings(ConvolutionSettings(isEnabled: true, impulseFilePath: "memory://impulse.wav", autoNormalizeGain: false))
+            _ = try engine.loadRawImpulse(left: file, sampleRate: 44_100)
+            engine.reset()
+            var left = [Float](repeating: 0, count: 32_768)
+            left[4_096] = 1
+            var right = left
+            engine.processStereo(left: &left, right: &right, frameCount: left.count)
+            for frequency in [100.0, 1_000, 5_000, 10_000, 15_000, 20_000] {
+                var sine = 0.0, cosine = 0.0
+                for (i, x) in left.enumerated() where x != 0 {
+                    let angle = 2 * Double.pi * frequency * Double(i) / sampleRate
+                    sine += Double(x) * sin(angle)
+                    cosine += Double(x) * cos(angle)
+                }
+                let angle = 2 * Double.pi * frequency / 44_100
+                let wanted = (1 - pole) / (1 - 2 * pole * cos(angle) + pole * pole).squareRoot()
+                let difference = 20 * log10((sine * sine + cosine * cosine).squareRoot() / wanted)
+                XCTAssertEqual(difference, 0, accuracy: 0.1, "\(frequency) Hz at \(sampleRate) Hz")
             }
         }
     }

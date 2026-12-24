@@ -16,6 +16,7 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         public let totalFrames: Int64
         public let codecName: String
         public let decoderName: String
+        public var isFloatingPoint = false
 
         public var durationSeconds: Double {
             guard sampleRate > 0, totalFrames > 0 else { return 0 }
@@ -499,7 +500,8 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
             bitDepth: max(8, Int(info.bit_depth)),
             totalFrames: max(0, info.total_frames),
             codecName: name,
-            decoderName: decoderName
+            decoderName: decoderName,
+            isFloatingPoint: info.is_float != 0
         )
     }
 

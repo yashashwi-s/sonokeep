@@ -13,6 +13,8 @@ public struct DecodedAudioFormat: Sendable, Equatable {
     public let decoderName: String
     public let isDoP: Bool
     public let sourceDSDRate: Int?
+    /// The file holds floating-point samples, so its bit depth counts differently from whole numbers.
+    public let isFloatingPoint: Bool
 
     public var durationSeconds: Double {
         guard sampleRate > 0, totalFrames > 0 else { return 0 }
@@ -27,7 +29,8 @@ public struct DecodedAudioFormat: Sendable, Equatable {
         codecName: String,
         decoderName: String,
         isDoP: Bool = false,
-        sourceDSDRate: Int? = nil
+        sourceDSDRate: Int? = nil,
+        isFloatingPoint: Bool = false
     ) {
         self.sampleRate = sampleRate
         self.channels = channels
@@ -37,6 +40,7 @@ public struct DecodedAudioFormat: Sendable, Equatable {
         self.decoderName = decoderName
         self.isDoP = isDoP
         self.sourceDSDRate = sourceDSDRate
+        self.isFloatingPoint = isFloatingPoint
     }
 }
 
@@ -189,7 +193,8 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
                 bitDepth: bitDepth,
                 totalFrames: effectiveTotalFrames,
                 codecName: codecName,
-                decoderName: "Apple CoreAudio (ExtAudioFile)"
+                decoderName: "Apple CoreAudio (ExtAudioFile)",
+                isFloatingPoint: fileASBD.mFormatID == kAudioFormatLinearPCM && (fileASBD.mFormatFlags & kAudioFormatFlagIsFloat) != 0
             )
         } catch {
             song.close()
