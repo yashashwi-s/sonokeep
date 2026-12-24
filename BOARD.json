@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T16:11:34Z",
- "now": "The second version together is green on the iPhone and nearly green on the Mac. Waiting for the new five-hour window at 00:20 (Indian time).",
+ "updated": "2026-12-24T19:22:00Z",
+ "now": "Reading what the Mac and iPhone runs changed since the evening. Two faults in the sound are repaired here.",
  "limits": {
-  "at": "2026-12-24T16:10:43Z",
-  "window": 95,
-  "reset": "2026-12-24T18:50:00Z",
-  "week": 26
+  "at": "2026-12-24T19:17:54Z",
+  "window": 14,
+  "reset": "2026-12-24T23:50:00Z",
+  "week": 28
  },
  "cards": [
   {
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "33 faults found, each proven. The runs have repaired 28 of them within three hours; eight of the repairs still have to be read here. Five are open. What the runs changed since the evening is read next.",
-   "updated": "2026-12-24T15:26:00Z",
+   "note": "33 faults found, each proven. 30 are repaired, some of these still have to be read or checked. The changes to sound, library and sync are read, without a new fault. The changes to the Mac and iPhone apps since the evening are being read now.",
+   "updated": "2026-12-24T19:22:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -112,10 +112,12 @@
    "id": "ALL-10",
    "title": "Loud thump when the headphone correction is changed",
    "type": "bug",
-   "status": "todo",
-   "note": "Today's repair of the tick made a low thump worse, on Mac and iPhone. Measured with the app's own code. A repair was tried and works: no thump in 360 changes. The sound run puts it in; if it does not within four hours, it is done here.",
-   "updated": "2026-12-24T14:06:00Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Changing the headphone correction no longer thumps, on Mac and iPhone. Measured with the app's own code: before, 56 of 360 changes were clearly too loud, the worst about fourteen times the music; now none. The check of the whole app is still to come.",
+   "updated": "2026-12-24T19:22:00Z",
+   "commits": [
+    "857af67"
+   ],
    "media": [],
    "comments": []
   },
@@ -123,9 +125,9 @@
    "id": "ALL-11",
    "title": "Cancelling a sync to a drive can delete playlists there",
    "type": "bug",
-   "status": "testing",
-   "note": "Cancel no longer deletes playlists that were not reached. Repaired by the sound run. The check of both apps shows no failure from it, but the repair still has to be read here.",
-   "updated": "2026-12-24T16:14:00Z",
+   "status": "done",
+   "note": "Cancel no longer deletes playlists that were not reached. Repaired by the sound run, the repair was read and is right, and the check of both apps shows no failure from it.",
+   "updated": "2026-12-24T19:22:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -171,6 +173,19 @@
    "note": "Hearts, ratings and plays given while tags are written are kept now, but the repair still has to be read here. The place in a long recording when its drive disappears is still open.",
    "updated": "2026-12-24T15:26:00Z",
    "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-16",
+   "title": "On the iPhone the first song starts without the room correction and then jumps back",
+   "type": "bug",
+   "status": "testing",
+   "note": "With some room correction files the first song played for a moment without the correction and then began again. It now begins with the correction. Repaired here, with a test; the check on the iPhone is still to come.",
+   "updated": "2026-12-24T19:22:00Z",
+   "commits": [
+    "857af67"
+   ],
    "media": [],
    "comments": []
   }
