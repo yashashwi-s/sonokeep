@@ -481,7 +481,9 @@ public enum SyncMergeEngine {
     /// Merges concurrent playlist edits (add, remove, reorder, rename) cleanly without silent wipes.
     ///
     /// - Entries added independently on each side both survive.
-    /// - Entry updates and deletion tombstones resolve per `entryID` by latest timestamp.
+    /// - Entry updates resolve per `entryID` by latest timestamp. A removed entry stays removed: adding a song again
+    ///   makes a new entry, so a later time on the other side only means that the song was moved, which already
+    ///   happens when another song is put in front of it.
     /// - Reordering updates `orderKey` + `updatedAt`, preserving the latest move.
     public static func mergePlaylist(
         local: SyncPlaylistSnapshot,
@@ -509,6 +511,17 @@ public enum SyncMergeEngine {
         for remoteEntry in remote.entries {
             guard let localEntry = byEntryID[remoteEntry.entryID] else {
                 byEntryID[remoteEntry.entryID] = remoteEntry
+                continue
+            }
+
+            if localEntry.isDeleted != remoteEntry.isDeleted {
+                var removed = localEntry.isDeleted ? localEntry : remoteEntry
+                let live = localEntry.isDeleted ? remoteEntry : localEntry
+                if live.effectiveTimestamp >= removed.effectiveTimestamp {
+                    // Later than the move, so that an older version of the app on the other side takes it too.
+                    removed.deletedAt = nextMonotonicTimestamp(after: live.effectiveTimestamp, now: removed.effectiveTimestamp)
+                }
+                byEntryID[remoteEntry.entryID] = removed
                 continue
             }
 
