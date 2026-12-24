@@ -32,7 +32,7 @@ States: open, fixed in <commit>, wrong (looked like a fault and is none).
   Read afterwards without a fault: 05dc481 5ed0ca7 e48e388 e52705b.
 - **iphone-ipad up to c586ba1:** read as one difference: playback, sound engine, imports, tags and undo, playlists, queue, sync, database (117 commits).
   Only partly read (Home, Settings, widgets, search, looks): 9114e24 52f1595 35504e5 9e76b39 a055c24 9f64e54 3360f87 55f926e e82f289 86ff649 f3310e2 33b5056 8ce0c8a a1ca3e3 055b956 78da40a 47a332b 8eddca0 c27c5c1 58b9986.
-  Read afterwards without a fault: 741f392 and 5ccdc7c. Not read: 5cfee9b (start with this) 41dcbbc b61a658 8b5a69b e0239f9 4524420 8bffd93 d5f3ef4 36b1527 550f49e, and the tests baabc4a 8e0e080 c1f089a 1a9c0b5 44bb212 8e4aa55 d966a7c.
+  Read afterwards without a fault: 741f392 5ccdc7c 5cfee9b 41dcbbc b61a658 8b5a69b e0239f9 4524420 8bffd93 d5f3ef4 36b1527 550f49e, and the tests baabc4a 8e0e080 1a9c0b5 44bb212 8e4aa55 d966a7c. Not read: c1f089a (test).
 - **sound-library up to 7dfcb0b:** app code is read, except the end of `executeSync` (7bd6206), the AIFF part of a2a6655 and `CueSheetEngine` in ea5ed60. Read afterwards without a fault: aea36ed.
   Not read, tests only: ca46b58 743ca1b bd6b114 bac927e fffa52b ef49581 97b5e65 e4d765a 8e338f3 ff66b12 bc93d62.
 - **Lab:** SonoKeepCore compiles and runs on Linux; branch claude/all-wip-lab has the stand-ins and LAB.md.
