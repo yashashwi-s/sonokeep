@@ -103,8 +103,17 @@ final class Robot: XCTestCase {
 
     /// soft: starts and stops like a hand. Otherwise the finger leaves the glass at full speed.
     private func move(_ a: CGPoint, _ b: CGPoint, _ seconds: Double, press: Double = 0.08, rest: Double = 0.12, soft: Bool = true) -> String? {
-        let length = seconds * slow, before = press * slow, count = max(8, Int(length * 60))
+        let length = seconds * slow, count = max(8, Int(length * 60))
         var points = [NSValue(cgPoint: a)], times = [NSNumber(value: 0.0)]
+        var a = a, before = press * slow
+        if slow > 1 {
+            // A slow finger that rests is a long press. So it sets off at once, just far enough to count as a movement.
+            let far = max(1, hypot(b.x - a.x, b.y - a.y))
+            a = CGPoint(x: a.x + (b.x - a.x) / far * 14, y: a.y + (b.y - a.y) / far * 14)
+            before = 0.06
+            points.append(NSValue(cgPoint: a))
+            times.append(NSNumber(value: before))
+        }
         for i in 1...count {
             let t = Double(i) / Double(count)
             let s = soft ? t * t * t * (t * (6 * t - 15) + 10) : t * t * (0.5 * t + 0.5)
@@ -119,7 +128,8 @@ final class Robot: XCTestCase {
     private func run(_ verb: String, _ rest: String) -> String? {
         switch verb {
         case "launch":
-            app.launchArguments = arguments + rest.split(separator: " ").map(String.init)
+            let look = (try? String(contentsOf: out.appendingPathComponent("look"), encoding: .utf8)) ?? ""
+            app.launchArguments = arguments + look.split(separator: " ").map(String.init) + rest.split(separator: " ").map(String.init)
             app.launch()
             return app.wait(for: .runningForeground, timeout: 60) ? nil : "the app did not open"
         case "quit": app.terminate()

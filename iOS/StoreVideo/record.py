@@ -69,7 +69,7 @@ def look(text):
     skin, scheme = text.split()
     assert skin in ("studio", "paper", "graphite", "mono")
     value = json.dumps({"look": {"skin": skin, "accentSource": {"preset": {"_0": "vermilion"}}}}).encode().hex()
-    sh("xcrun", "simctl", "spawn", U, "defaults", "write", BID, "mobile.studio.preferences.v1", "-data", value)
+    open(os.path.join(out, "look"), "w").write("-mobile.studio.preferences.v1 <%s>" % value)  # the robot launches the app with it
     sh("xcrun", "simctl", "ui", U, "appearance", scheme)
     return "ok"
 
