@@ -720,6 +720,11 @@ public final class PortableFolderSyncEngine: Sendable {
             s = String(s.prefix(maxLength)).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
             if s.isEmpty { s = "Track" }
         }
+        // Drives limit names to 255 bytes, and a Japanese or Chinese character takes three. Leaves room for " (2)" and ".flac".
+        if s.utf8.count > 230 {
+            while s.utf8.count > 230 { s.removeLast() }
+            s = s.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        }
         return s
     }
 
@@ -865,6 +870,9 @@ public final class PortableFolderSyncEngine: Sendable {
 
         var items: [PortableSyncItem] = []
         var usedLowerPaths = Set<String>()
+        /// Paths that a song of this plan really gets. `usedLowerPaths` also has those a song would have got if its file
+        /// did not have another name already.
+        var takenLowerPaths = Set<String>()
         var trackPathsByID: [UUID: String] = [:]
         var activeTrackIDStrings = Set<String>()
         var bytesToWrite: Int64 = 0
@@ -913,7 +921,8 @@ public final class PortableFolderSyncEngine: Sendable {
                     let prevBase = prevURL.deletingPathExtension().lastPathComponent
                     return prevBase.hasPrefix("\(plannedBase) (") && prevBase.hasSuffix(")")
                 }()
-                if prevIsSameOrDisambiguated {
+                // "Song (2)" can be the second "Song" or a song of that title, which may have got the name in this plan.
+                if prevIsSameOrDisambiguated, !takenLowerPaths.contains(normalized(prev.relativePath)) {
                     let prevDestURL = destinationURL.appendingPathComponent(prev.relativePath)
                     if fm.fileExists(atPath: prevDestURL.path) {
                         effectivePlanPath = prev.relativePath
@@ -924,6 +933,7 @@ public final class PortableFolderSyncEngine: Sendable {
             }
 
             trackPathsByID[track.id] = effectivePlanPath
+            takenLowerPaths.insert(normalized(effectivePlanPath))
 
             if matchedExistingPath {
                 items.append(PortableSyncItem(
@@ -974,7 +984,7 @@ public final class PortableFolderSyncEngine: Sendable {
         if profile.pruneRemovedSonoKeepFiles, let manifest = existingManifest {
             for (key, record) in manifest.entries where !activeTrackIDStrings.contains(key) {
                 let normOrphan = record.relativePath.precomposedStringWithCanonicalMapping.lowercased()
-                if usedLowerPaths.contains(normOrphan) {
+                if takenLowerPaths.contains(normOrphan) {
                     continue
                 }
                 let orphanURL = destinationURL.appendingPathComponent(record.relativePath)
@@ -1034,6 +1044,14 @@ public final class PortableFolderSyncEngine: Sendable {
             var manifestEntries = plan.existingManifest?.entries ?? [:]
             var knownManagedLowerPaths = Set(
                 manifestEntries.values.map { $0.relativePath.precomposedStringWithCanonicalMapping.lowercased() }
+            )
+            let unchangedLowerPaths = Set(plan.items.filter { $0.action == .skipUnchanged }.map {
+                $0.relativePath.precomposedStringWithCanonicalMapping.lowercased()
+            })
+            // Which song the list of files names for each path.
+            var ownerByLowerPath = Dictionary(
+                manifestEntries.map { ($0.value.relativePath.precomposedStringWithCanonicalMapping.lowercased(), $0.key) },
+                uniquingKeysWith: { first, _ in first }
             )
             let plannedActiveLowerPaths = Set(
                 plan.trackRelativePathsByID.values.map { $0.precomposedStringWithCanonicalMapping.lowercased() }
@@ -1179,6 +1197,11 @@ public final class PortableFolderSyncEngine: Sendable {
                         if oldNorm != newNorm && !plannedActiveLowerPaths.contains(oldNorm) {
                             return oldRecord.relativePath
                         }
+                        // Another song of this plan gets the name. Until it does, the file there is this song's old one,
+                        // which nobody would know any more if the sync ended before that.
+                        if oldNorm != newNorm, ownerByLowerPath[oldNorm] == track.id.uuidString, !unchangedLowerPaths.contains(oldNorm) {
+                            return oldRecord.relativePath
+                        }
                         return nil
                     }()
 
@@ -1197,7 +1220,8 @@ public final class PortableFolderSyncEngine: Sendable {
                             let candidateRel = relDir.isEmpty || relDir == "." ? candidateName : "\(relDir)/\(candidateName)"
                             let candidateURL = destinationURL.appendingPathComponent(candidateRel)
                             let candidateNorm = candidateRel.precomposedStringWithCanonicalMapping.lowercased()
-                            if !fm.fileExists(atPath: candidateURL.path) && !knownManagedLowerPaths.contains(candidateNorm) {
+                            if !fm.fileExists(atPath: candidateURL.path) && !knownManagedLowerPaths.contains(candidateNorm)
+                                && !plannedActiveLowerPaths.contains(candidateNorm) {
                                 effectiveRelPath = candidateRel
                                 destURL = candidateURL
                                 warnings.append(String(localized: "Preserved existing drive file at \(item.relativePath); wrote \(candidateRel) instead."))
@@ -1251,6 +1275,22 @@ public final class PortableFolderSyncEngine: Sendable {
                             artworkHash: track.artworkHash,
                             syncedByteSize: writtenSize
                         )
+
+                        let writtenNorm = effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased()
+                        if let owner = ownerByLowerPath[writtenNorm], owner != track.id.uuidString, let ownerID = UUID(uuidString: owner),
+                           manifestEntries[owner]?.relativePath.precomposedStringWithCanonicalMapping.lowercased() == writtenNorm {
+                            // The file there was another song. Forgotten first: after a pulled cable the list must not say
+                            // that the other song is still here.
+                            manifestEntries[owner] = nil
+                            self.appendJournalEvent(
+                                PortableSyncJournalEvent(
+                                    kind: .remove, profileID: profile.id, deviceKind: profile.deviceKind,
+                                    trackID: ownerID, record: nil, coverPath: nil, timestamp: Date()
+                                ),
+                                to: destinationURL
+                            )
+                        }
+                        ownerByLowerPath[writtenNorm] = track.id.uuidString
 
                         if fm.fileExists(atPath: destURL.path) {
                             _ = try fm.replaceItemAt(destURL, withItemAt: tmpURL)
