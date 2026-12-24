@@ -6,7 +6,7 @@ import SonoKeepCore
 
 private extension AlbumSummaryCardModel {
     var editionItem: ArchiveEditionItem {
-        ArchiveEditionItem(albumID: id, title: album, artist: displayArtist, year: year, artworkHash: artworkHash)
+        ArchiveEditionItem(albumID: id, title: displayAlbum, artist: displayArtist, year: year, artworkHash: artworkHash)
     }
 }
 
@@ -297,7 +297,7 @@ struct ArchiveEditionSheet: View {
                 }
                 guard !Task.isCancelled else { return }
                 ranked.append(ArchiveEditionItem(
-                    albumID: album.id, title: album.album, artist: album.albumArtist, year: representative?.year,
+                    albumID: album.id, title: GroupedNames.shown(album.album), artist: GroupedNames.shown(album.albumArtist), year: representative?.year,
                     artworkHash: album.artworkHash ?? representative?.artworkHash
                 ))
             }

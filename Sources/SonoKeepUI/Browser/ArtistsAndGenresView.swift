@@ -1522,7 +1522,7 @@ private struct MiniAlbumStripView: View {
                                 RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
                                     .strokeBorder(isSelected ? palette.accent : Color.clear, lineWidth: 2)
                             )
-                            Text(album.album)
+                            Text(GroupedNames.shown(album.album))
                                 .font(SKTokens.captionFont(textSize, weight: .medium))
                                 .foregroundStyle(palette.ink)
                                 .lineLimit(1)

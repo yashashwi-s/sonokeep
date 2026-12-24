@@ -199,7 +199,7 @@ public struct ClassicalBrowserView: View {
                     let isSelected = activeComposer == comp.name
                     let useCustomSelection = !(palette.resolved == nil && palette.preset == .studio && palette.accentColor == .system)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(comp.name)
+                        Text(GroupedNames.shown(comp.name))
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                             .foregroundStyle(palette.ink)
                             .lineLimit(1)
@@ -425,7 +425,7 @@ public struct ClassicalBrowserView: View {
                     )
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(summary.composer)
+                        Text(GroupedNames.shown(summary.composer))
                             .font(SKTokens.captionFont(textSize, weight: .medium))
                             .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)

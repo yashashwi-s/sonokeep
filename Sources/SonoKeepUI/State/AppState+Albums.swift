@@ -93,6 +93,19 @@ public struct AlbumGridQueryState: Equatable, Sendable, Hashable {
 
 /// Lightweight value model for `LazyVGrid` album cards that scales smoothly to 5,000–20,000+ albums
 /// without retaining full `Track` structs or per-album `[UUID]` arrays in virtualized libraries.
+/// Albums, artists and works without such a tag have English names, because these are part of the keys they are found by.
+/// They are translated only where they are shown.
+public enum GroupedNames {
+    public static func shown(_ name: String) -> String {
+        switch name {
+        case "Unknown Artist": return String(localized: "Unknown Artist")
+        case "Unknown Album": return String(localized: "Unknown Album")
+        case "Unknown Composer": return String(localized: "Unknown Composer")
+        default: return name
+        }
+    }
+}
+
 public struct AlbumSummaryCardModel: Identifiable, Hashable, Sendable {
     public let id: String
     public let album: String
@@ -207,8 +220,10 @@ public struct AlbumSummaryCardModel: Identifiable, Hashable, Sendable {
     }
 
     public var displayArtist: String {
-        albumArtist.isEmpty ? String(localized: "Unknown Artist") : albumArtist
+        GroupedNames.shown(albumArtist.isEmpty ? "Unknown Artist" : albumArtist)
     }
+
+    public var displayAlbum: String { GroupedNames.shown(album) }
 
     public var subtleFormatLabel: String? {
         if isHiRes { return String(localized: "Hi-Res") }

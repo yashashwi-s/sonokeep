@@ -240,9 +240,9 @@ struct ReverseSleeveView: View {
                 }
                 rule
                 VStack(alignment: .leading, spacing: 4) {
-                    Button(document.albumArtist) { follow(document.albumArtist) }
+                    Button(GroupedNames.shown(document.albumArtist)) { follow(document.albumArtist) }
                         .buttonStyle(.plain).font(.system(size: 16, weight: .medium)).foregroundStyle(accent)
-                    Text(document.albumTitle)
+                    Text(GroupedNames.shown(document.albumTitle))
                         .font(.system(size: 30, weight: .semibold, design: treatment == .swissCatalogue ? .default : .serif))
                         .accessibilityAddTraits(.isHeader)
                 }

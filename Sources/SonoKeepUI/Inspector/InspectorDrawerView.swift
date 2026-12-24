@@ -3880,7 +3880,7 @@ struct InspectorAlbumNotesSection: View {
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("\(displayAlbumTitle) · \(displayAlbumArtist)")
+                    Text("\(GroupedNames.shown(displayAlbumTitle)) · \(GroupedNames.shown(displayAlbumArtist))")
                         .font(.caption2)
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
@@ -3959,7 +3959,7 @@ struct InspectorAlbumNotesSection: View {
                             Button("Delete Note…", role: .destructive) { confirmClear = true }
                                 .controlSize(.small)
                                 .disabled(isSavingNote)
-                                .confirmationDialog("Delete the note for “\(displayAlbumTitle)”?", isPresented: $confirmClear) {
+                                .confirmationDialog("Delete the note for “\(GroupedNames.shown(displayAlbumTitle))”?", isPresented: $confirmClear) {
                                     Button("Delete Note", role: .destructive) {
                                         commitSave(key: loadedAlbumKey, title: displayAlbumTitle, artist: displayAlbumArtist, note: "", acquired: "")
                                     }

@@ -13,6 +13,28 @@ final class KeyWindowKind: ObservableObject {
     @Published var isBrowser = false
 }
 
+/// Stands between the red button and the window. SwiftUI owns the window's delegate, so that one is left alone.
+@MainActor
+final class CloseButtonQuestion: NSObject {
+    private weak var target: AnyObject?
+    private let action: Selector?
+    private let mayClose: @MainActor () -> Bool
+
+    init(button: NSButton, mayClose: @escaping @MainActor () -> Bool) {
+        target = button.target
+        action = button.action
+        self.mayClose = mayClose
+        super.init()
+        button.target = self
+        button.action = #selector(pressed(_:))
+    }
+
+    @objc private func pressed(_ sender: NSButton) {
+        guard mayClose(), let action else { return }
+        NSApp.sendAction(action, to: target ?? sender.window, from: sender)
+    }
+}
+
 @MainActor
 final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     var appState: AppState?
@@ -27,6 +49,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     let keyWindowKind = KeyWindowKind()
     private let trackedWindowStates = NSHashTable<AppState>.weakObjects()
     private let trackedBrowserWindows = NSHashTable<NSWindow>.weakObjects()
+    private let closeButtons = NSMapTable<NSWindow, CloseButtonQuestion>.weakToStrongObjects()
     private let windowStateMap = NSMapTable<NSWindow, AppState>.weakToWeakObjects()
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -94,7 +117,27 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             )
             lookUpKeyWindow()
         }
+        if closeButtons.object(forKey: window) == nil, let button = window.standardWindowButton(.closeButton) {
+            closeButtons.setObject(CloseButtonQuestion(button: button) { [weak self, weak window] in
+                guard let self, let window else { return true }
+                return self.mayClose(window)
+            }, forKey: window)
+        }
         window.titlebarSeparatorStyle = .none
+    }
+
+    /// Asks before a window is closed that would take unsaved edits with it.
+    func mayClose(_ window: NSWindow) -> Bool {
+        guard let state = windowStateMap.object(forKey: window), state.losesEditsWhenClosed else { return true }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Close this window and discard its unsaved edits?")
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: String(localized: "Close Window")).hasDestructiveAction = true
+        guard alert.runModal() == .alertSecondButtonReturn else { return false }
+        // Answered: whatever closes the window now must not ask a second time.
+        state.discardEditsOfClosingWindow()
+        return true
     }
 
     @objc private func handleBrowserWindowWillClose(_ notification: Notification) {
@@ -235,7 +278,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         if appState.hasAnyWindowUnsavedEdits {
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = String(localized: "Quit and discard unsaved tag edits?")
+            alert.messageText = String(localized: "Quit and discard unsaved edits?")
             alert.addButton(withTitle: String(localized: "Cancel"))
             alert.addButton(withTitle: String(localized: "Quit")).hasDestructiveAction = true
             if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
@@ -262,6 +305,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             hotkeyRecordingObserver = nil
         }
         floatingMiniPlayerController?.close()
+        appState?.savePlaceBeforeQuit()
         appState?.playbackEngine.shutDownForTermination()
         appState?.folderWatcher.stopAll()
         appState?.networkRendererDiscovery.stopDiscovery()
@@ -905,7 +949,8 @@ struct SonoKeepCommands: Commands {
                 if shouldCloseActiveTab {
                     targetState.closeTab(id: targetState.activeTabID)
                 } else {
-                    NSApp.keyWindow?.performClose(nil)
+                    guard let window = NSApp.keyWindow, appDelegate.mayClose(window) else { return }
+                    window.performClose(nil)
                 }
             }
             .keyboardShortcut("w", modifiers: .command)

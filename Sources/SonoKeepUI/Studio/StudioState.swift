@@ -868,6 +868,15 @@ extension AppState {
     }
 
     public func stopPlayback() {
+        stopAndSavePlace()
+    }
+
+    /// Stops the music and saves how far it got. The task ends when that is stored.
+    @discardableResult
+    func stopAndSavePlace() -> Task<Void, Never>? {
+        if let primary = primaryState { return primary.stopAndSavePlace() }
+        // Before the engine stops: afterwards it only knows 0:00.
+        let saving = currentTrack.map { saveListeningState(of: $0) }
         playbackCommandCount &+= 1
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
@@ -876,7 +885,9 @@ extension AppState {
             endAlbumSessionOnInterrupt()
         }
         playbackEngine.stop()
+        noteSelectionAtStop()
         playbackStatus = .stopped
+        return saving
     }
 
     public func toggleMute() {
@@ -897,7 +908,7 @@ extension AppState {
     public func performCommand(_ command: SonoKeepCommandID, triggeredGlobally: Bool = false) {
         switch command {
         case .playPause: togglePlayPause()
-        case .stop: stopPlayback()
+        case .stop: answerPress(.stop)
         case .nextTrack: Task { await nextTrack() }
         case .previousTrack: Task { await previousTrack() }
         case .stopAfterCurrent: stopAfterCurrent.toggle()
