@@ -736,7 +736,7 @@ public struct CollectionInsightsView: View {
                             }
                         }
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button).buttonStyle(.plain)
                     .controlSize(.small)
                     .fixedSize()
                     .accessibilityLabel("Filter library by audio format")
@@ -818,7 +818,7 @@ public struct CollectionInsightsView: View {
                             }
                         }
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button).buttonStyle(.plain)
                     .controlSize(.small)
                     .fixedSize()
                     .accessibilityLabel("Filter library by resolution")
@@ -900,7 +900,7 @@ public struct CollectionInsightsView: View {
                             }
                         }
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button).buttonStyle(.plain)
                     .controlSize(.small)
                     .fixedSize()
                     .accessibilityLabel("Filter library by dynamic range")
@@ -1032,7 +1032,7 @@ public struct CollectionInsightsView: View {
                             }
                         }
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button).buttonStyle(.plain)
                     .controlSize(.small)
                     .fixedSize()
                     .accessibilityLabel("Filter library by spectral integrity")
@@ -1178,7 +1178,7 @@ public struct CollectionInsightsView: View {
                             }
                         }
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button).buttonStyle(.plain)
                     .controlSize(.small)
                     .fixedSize()
                     .accessibilityLabel("Filter library by storage format")
@@ -1261,7 +1261,7 @@ public struct CollectionInsightsView: View {
                                 }
                             }
                         }
-                        .menuStyle(.borderlessButton)
+                        .menuStyle(.button).buttonStyle(.plain)
                         .controlSize(.small)
                         .fixedSize()
                         .accessibilityLabel("Open top artist in library")
