@@ -675,7 +675,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         // be honest anywhere, it never counts as more than a moderate sign.
         var hasUnexplainedWall = false
         if verdict == .fakeLossless, !hasSpectralHoles {
-            hasUnexplainedWall = !(15_900.0...19_000.0).contains(effectiveCutoffHz)
+            hasUnexplainedWall = !(15_750.0...19_000.0).contains(effectiveCutoffHz)
             confidence = hasUnexplainedWall ? 0.45 : min(confidence, 0.80)
             if hasUnexplainedWall { verdict = .inconclusive }
         }
