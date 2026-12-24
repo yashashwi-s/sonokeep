@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-24T12:19:27Z",
- "now": "STORE: a Mac at GitHub is recording the main page, the classical page and a real sync right now.",
+ "updated": "2026-12-24T12:55:50Z",
+ "now": "STORE: pausing until 19:22, because the plan's limit is nearly used up. Then the main page comes first.",
  "cards": [
   {
    "id": "STORE-0",
    "title": "STORE-0: the recording tool for the App Store videos",
    "type": "film",
    "status": "doing",
-   "note": "A robot opens the real app in a simulator, touches it like a hand, and records the screen. The first run worked: 303 sample songs came in, the robot walked through the library and recorded two test scrolls. Each video is meant to be made again with one command for each page, device and language.\nNot proved yet: how smooth the recordings are.",
-   "updated": "2026-12-24T11:51:04Z",
+   "note": "A robot opens the real app in a simulator and records the screen. Two runs are done. Works: opening pages, the player and lyrics move smoothly. Does not work yet: long scrolls move unevenly, because the machine is slow. The recordings have enough pictures to even that out in the cut, that is the next step.\nNo video is finished yet.",
+   "updated": "2026-12-24T12:55:50Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -99,8 +99,8 @@
    "title": "STORE-7: App Store video, Mac sync",
    "type": "film",
    "status": "todo",
-   "note": "Only what can really be recorded.",
-   "updated": "2026-12-24T11:14:19Z",
+   "note": "Only what can really be recorded. First success: the phone finds a Mac on the network. Pairing and the sync itself are not recorded yet.",
+   "updated": "2026-12-24T12:55:50Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -117,9 +117,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T12:19:23Z",
-  "window": 85,
+  "at": "2026-12-24T12:55:39Z",
+  "window": 99,
   "reset": "2026-12-24T13:50:00Z",
-  "week": 11
+  "week": 13
  }
 }
