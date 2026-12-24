@@ -31,6 +31,7 @@ public struct MobileABXView: View {
     @State private var isAuditioning: Bool = false
     @State private var auditionTask: Task<Void, Never>?
     @State private var auditionGeneration: UInt64 = 0
+    @State private var lastGuessAt: TimeInterval = 0
     @State private var auditionToken: UUID? = nil
     @State private var errorMessage: String?
     @State private var verificationReport: String? = nil
@@ -654,6 +655,10 @@ public struct MobileABXView: View {
     }
 
     private func submitGuess(_ guess: ABXSource) {
+        // The buttons stay in place for the next trial. A double tap must not answer that one unheard.
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastGuessAt > 0.5 else { return }
+        lastGuessAt = now
         stopAudition()
         engine.submitGuess(guess)
         currentTrialIndex = engine.currentTrialIndex

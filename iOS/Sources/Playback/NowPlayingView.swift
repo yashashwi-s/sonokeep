@@ -497,7 +497,7 @@ private struct NowPlayingStage: View {
                                     .font(palette.bodyFont(.body, baseSize: 16))
                                     .foregroundStyle(palette.secondaryInk)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(CreditButtonStyle())
                             .disabled(library == nil)
                             .accessibilityHint("Opens artist page")
                         }
@@ -622,7 +622,7 @@ private struct NowPlayingStage: View {
                                 .font(palette.bodyFont(.body, baseSize: 17))
                                 .foregroundStyle(palette.secondaryInk)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(CreditButtonStyle())
                         .disabled(library == nil)
                         .accessibilityHint("Opens artist page")
                     }
@@ -681,7 +681,7 @@ private struct NowPlayingStage: View {
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(CreditButtonStyle())
                             .disabled(library == nil)
                             .accessibilityHint("Opens artist page")
                         }
@@ -710,7 +710,8 @@ private struct NowPlayingStage: View {
                             .font(.system(size: 12, weight: .regular, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(palette.secondaryInk)
-                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Signal path, \(spec)")
@@ -912,43 +913,49 @@ private struct NowPlayingStage: View {
     private func errorBanner(_ message: String) -> some View {
         let canSkip = controller.currentQueueIndex + 1 < controller.queue.count
             || (controller.repeatMode == .all && controller.queue.count > 1)
-        return HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle")
-                .foregroundStyle(palette.cautionColor)
-                .accessibilityHidden(true)
-            Text(message)
-                .font(.caption)
-                .foregroundStyle(palette.primaryInk)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if canSkip {
-                Button("Skip") {
-                    Task {
-                        await controller.nextTrack()
-                    }
+        // A longer reason needs the whole width, or a small phone cuts it off in the middle.
+        let skipBelow = typeSize.isAccessibilitySize || message.utf8.count > 70
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(palette.cautionColor)
+                    .accessibilityHidden(true)
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(palette.primaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if canSkip && !skipBelow { errorSkipButton }
+                Button {
+                    controller.clearPlaybackError()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.secondaryInk)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss error")
             }
-            Button {
-                controller.clearPlaybackError()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(palette.secondaryInk)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss error")
+            if canSkip && skipBelow { errorSkipButton }
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1) // the player below still needs room
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(palette.surfaceBackground)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var errorSkipButton: some View {
+        Button("Skip") {
+            Task { await controller.nextTrack() }
+        }
+        .font(.subheadline.weight(.semibold))
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
     }
 
     // MARK: - Signature artwork stages
@@ -1091,7 +1098,7 @@ private struct NowPlayingStage: View {
                             .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(CreditButtonStyle())
                     .disabled(library == nil)
                     .accessibilityHint("Opens artist page")
                 }
@@ -1126,7 +1133,7 @@ private struct NowPlayingStage: View {
                             .font(palette.bodyFont(.body, baseSize: 17))
                             .foregroundStyle(palette.secondaryInk)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(CreditButtonStyle())
                     .disabled(library == nil)
                     .accessibilityHint("Opens artist page")
                 }
@@ -1205,9 +1212,10 @@ private struct NowPlayingStage: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .background(palette.playerAccent.opacity(0.14), in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.top, 4)
             .accessibilityLabel("Stop after current song enabled")
             .accessibilityHint("Tap to cancel")
         }
@@ -1741,6 +1749,17 @@ struct MobileCreditLine: View {
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 .multilineTextAlignment(multiline)
         }
+    }
+}
+
+/// The artist under the title is one line of text. It answers to a finger around it too, without taking more room.
+private struct CreditButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+            .padding(.vertical, -11)
     }
 }
 
