@@ -1,0 +1,161 @@
+import SonoKeepCore
+import XCTest
+@testable import SonoKeep
+
+/// A library of 50,000 songs has to feel like one of 50. These tests compare the fast ways with the plain ones and
+/// write down how long things take. The limits are wide because GitHub's simulators are slow.
+@MainActor
+final class MobileLargeLibraryTests: XCTestCase {
+    private nonisolated static let words = [
+        "Ångström", "Angstrom", "Äther", "Ether", "éclair", "Eclair", "zebra", "Zebra", "Track 2", "Track 10", "track 1",
+        "The End", "End", "10 Years", "9 Years", "Привет", "漢字", "ひらがな", "Øresund", "Orient", "Night (Live)", "Night"
+    ]
+
+    private nonisolated static func songs(_ count: Int, sameGenre: Bool = false) -> [Track] {
+        (0..<count).map { index in
+            let word = words[(index &* 7) % words.count]
+            let artist = words[(index / 60) % words.count] + " \(index / 600)"
+            let album = "\(words[(index / 12) % words.count]) \(index / 24)" + (index % 24 < 12 ? " (Disc 1)" : " [CD 2]")
+            return Track(
+                filePath: "/Music/\(index / 500)/\(index).flac",
+                dateAdded: Date(timeIntervalSince1970: Double(index % 97) * 86_400),
+                format: .flac,
+                durationSeconds: Double(100 + index % 300),
+                isLossless: true,
+                title: index % 5 == 0 ? word : "\(word) \(index % 2_000)",
+                artists: index % 9 == 0 ? [artist, "Guest"] : [artist],
+                album: album,
+                genres: [sameGenre ? "Rock" : words[index % 8]],
+                trackNumber: index % 12 + 1,
+                discNumber: index % 4 == 0 ? index % 3 : nil,
+                rating: (index % 6) * 20,
+                playCount: index % 11,
+                isLoved: index % 13 == 0
+            )
+        }
+    }
+
+    private func seconds(_ work: () -> Void) -> Double {
+        let start = Date()
+        work()
+        return Date().timeIntervalSince(start)
+    }
+
+    private func note(_ text: String) {
+        print("[50k] \(text)")
+        XCTContext.runActivity(named: text) { _ in }
+    }
+
+    private func query(
+        _ sort: MobileSongSortOption, ascending: Bool = true, filter: MobileSongFilterOption = .all
+    ) -> SongListQuery {
+        SongListQuery(filter: filter, sort: sort, ascending: ascending, version: 1)
+    }
+
+    // MARK: - Songs: sorting, filtering, letters
+
+    /// Compares two songs field by field, as the list did before names had places.
+    private nonisolated static func plainlyPrecedes(_ a: Track, _ b: Track, sort: MobileSongSortOption) -> Bool {
+        func names(_ lhs: String, _ rhs: String) -> Bool? {
+            let result = lhs.localizedStandardCompare(rhs)
+            return result == .orderedSame ? nil : result == .orderedAscending
+        }
+        let title = names(a.displayTitle, b.displayTitle)
+        let artist = names(a.artistDisplay, b.artistDisplay)
+        let id = a.id.uuidString < b.id.uuidString
+        switch sort {
+        case .title: return title ?? artist ?? id
+        case .artist: return artist ?? title ?? id
+        case .album:
+            let first = AlbumGrouper.stripDiscSuffix(from: a.album)
+            let second = AlbumGrouper.stripDiscSuffix(from: b.album)
+            if let album = names(first.baseTitle, second.baseTitle) { return album }
+            if let credit = names(AlbumGrouper.resolvedAlbumArtist(for: a), AlbumGrouper.resolvedAlbumArtist(for: b)) {
+                return credit
+            }
+            let firstDisc = (a.discNumber ?? 0) > 0 ? a.discNumber! : (first.inferredDisc ?? 1)
+            let secondDisc = (b.discNumber ?? 0) > 0 ? b.discNumber! : (second.inferredDisc ?? 1)
+            if firstDisc != secondDisc { return firstDisc < secondDisc }
+            let firstNumber = a.trackNumber ?? Int.max
+            let secondNumber = b.trackNumber ?? Int.max
+            if firstNumber != secondNumber { return firstNumber < secondNumber }
+            return title ?? id
+        case .recentlyAdded: return a.dateAdded == b.dateAdded ? (title ?? id) : a.dateAdded < b.dateAdded
+        case .mostPlayed: return a.playCount == b.playCount ? (title ?? id) : a.playCount < b.playCount
+        case .rating: return a.rating == b.rating ? (title ?? id) : a.rating < b.rating
+        case .duration:
+            let first = a.effectiveDurationSeconds
+            let second = b.effectiveDurationSeconds
+            return first == second ? (title ?? id) : first < second
+        }
+    }
+
+    func testSongsKeepExactlyTheirOldOrder() {
+        let library = Self.songs(900)
+        let order = SongNameOrder()
+        for sort in MobileSongSortOption.allCases {
+            let expected = library.sorted { Self.plainlyPrecedes($0, $1, sort: sort) }.map(\.id)
+            XCTAssertEqual(query(sort).rows(in: library, order: order).map(\.id), expected, "\(sort) ascending")
+            XCTAssertEqual(query(sort).rows(in: library).map(\.id), expected, "\(sort) with nothing remembered")
+            let backwards = library.sorted { Self.plainlyPrecedes($1, $0, sort: sort) }.map(\.id)
+            XCTAssertEqual(query(sort, ascending: false).rows(in: library, order: order).map(\.id), backwards, "\(sort) descending")
+        }
+        let loved = library.filter(\.isLoved).sorted { Self.plainlyPrecedes($0, $1, sort: .title) }.map(\.id)
+        XCTAssertEqual(query(.title, filter: .loved).rows(in: library, order: order).map(\.id), loved)
+    }
+
+    func testNamesLearnedLaterFindTheirPlace() {
+        let order = SongNameOrder()
+        let library = Self.songs(6_000)
+        // Few names first, then many, then one: each step joins the names in a different way.
+        for count in [30, 5_000, 5_001, 6_000] {
+            let part = Array(library.prefix(count))
+            let expected = query(.title).rows(in: part).map(\.id)
+            XCTAssertEqual(query(.title).rows(in: part, order: order).map(\.id), expected, "\(count) songs")
+        }
+        let places = order.places(of: Self.words)
+        for one in Self.words {
+            for other in Self.words {
+                let result = one.localizedStandardCompare(other)
+                let first = places[one] ?? -1
+                let second = places[other] ?? -1
+                XCTAssertEqual(result == .orderedAscending, first < second, "\(one), \(other)")
+                XCTAssertEqual(result == .orderedSame, first == second, "\(one), \(other)")
+            }
+        }
+    }
+
+    func testLetterIndexIsTheSameAsLookingAtEveryName() {
+        let library = Self.songs(900)
+        for sort in [MobileSongSortOption.title, .artist, .album] {
+            let rows = query(sort).rows(in: library)
+            var seen = Set<String>()
+            var expected: [AlphabetIndexAnchor] = []
+            for (index, track) in rows.enumerated() {
+                let letter = LibraryDatabase.alphabetBucket(for: SongListQuery.alphabetKey(for: track, sort: sort))
+                if seen.insert(letter).inserted { expected.append(AlphabetIndexAnchor(letter: letter, firstRowIndex: index)) }
+            }
+            XCTAssertEqual(SongsListView.computeAlphabetAnchors(tracks: rows, sort: sort), expected, "\(sort)")
+        }
+        var letters = SongLetters()
+        for name in ["", " Space", "\u{00A0}x", "1", "é", "e\u{301}", "漢", "\n", "(a)", "ß"] {
+            XCTAssertEqual(letters.letter(for: name), LibraryDatabase.alphabetBucket(for: name), name)
+        }
+    }
+
+    func testSortingFiftyThousandSongs() {
+        let library = Self.songs(50_000)
+        let order = SongNameOrder()
+        let learning = seconds { SongListQuery.learnNames(of: library, in: order) }
+        note("names compared for the first time: \(learning) s")
+        for sort in MobileSongSortOption.allCases {
+            var rows: [Track] = []
+            let sorting = seconds { rows = query(sort).rows(in: library, order: order) }
+            let letters = seconds { _ = SongsListView.computeAlphabetAnchors(tracks: rows, sort: sort) }
+            note("\(sort): \(sorting) s, letters \(letters) s")
+            XCTAssertEqual(rows.count, library.count)
+            XCTAssertLessThan(sorting, timeLimit(6), "\(sort)")
+            XCTAssertLessThan(letters, timeLimit(6), "\(sort)")
+        }
+    }
+}

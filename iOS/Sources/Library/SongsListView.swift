@@ -43,8 +43,8 @@ public enum MobileSongFilterOption: String, CaseIterable, Identifiable, Sendable
 }
 
 /// Keep expensive sorting off the main thread and independent of playback and selection updates.
-/// Uses a Schwartzian transform (precomputed sort keys) so `stripDiscSuffix` regex and artist
-/// resolution run O(N) instead of O(N log N) inside the comparator.
+/// Names are compared once, by `SongNameOrder`. The songs themselves are sorted by small rows of numbers, because one
+/// song is more than a kilobyte and sorting would move it about sixteen times.
 struct SongListQuery: Hashable, Sendable {
     let filter: MobileSongFilterOption
     let sort: MobileSongSortOption
@@ -116,7 +116,60 @@ struct SongListQuery: Hashable, Sendable {
         return false
     }
 
-    func rows(in tracks: [Track]) -> [Track] {
+    /// The song's place in the list. The first field that differs decides, and the ID makes every place unique.
+    private struct Place {
+        var number = 0.0
+        var first: Int32 = 0
+        var second: Int32 = 0
+        var disc = 0
+        var trackNumber = 0
+        var third: Int32 = 0
+        let id: (UInt64, UInt64)
+        let index: Int
+
+        init(id uuid: UUID, index: Int) {
+            // The bytes of an ID are in the same order as its written form.
+            let b = uuid.uuid
+            let firstHalf: [UInt8] = [b.0, b.1, b.2, b.3, b.4, b.5, b.6, b.7]
+            let secondHalf: [UInt8] = [b.8, b.9, b.10, b.11, b.12, b.13, b.14, b.15]
+            var high: UInt64 = 0
+            for byte in firstHalf { high = (high << 8) | UInt64(byte) }
+            var low: UInt64 = 0
+            for byte in secondHalf { low = (low << 8) | UInt64(byte) }
+            id = (high, low)
+            self.index = index
+        }
+
+        func precedes(_ other: Place) -> Bool {
+            if number != other.number { return number < other.number }
+            if first != other.first { return first < other.first }
+            if second != other.second { return second < other.second }
+            if disc != other.disc { return disc < other.disc }
+            if trackNumber != other.trackNumber { return trackNumber < other.trackNumber }
+            if third != other.third { return third < other.third }
+            if id.0 != other.id.0 { return id.0 < other.id.0 }
+            return id.1 < other.id.1
+        }
+    }
+
+    private struct Credits: Hashable {
+        let albumArtists: [String]
+        let artists: [String]
+        let isCompilation: Bool
+    }
+
+    /// Learns the names of a new library before somebody opens Songs.
+    static func learnNames(of tracks: [Track], in order: SongNameOrder) {
+        var names: [String] = []
+        names.reserveCapacity(tracks.count * 2)
+        for track in tracks {
+            names.append(track.displayTitle)
+            names.append(track.artistDisplay)
+        }
+        _ = order.places(of: names, isWholeLibrary: true)
+    }
+
+    func rows(in tracks: [Track], order: SongNameOrder = SongNameOrder()) -> [Track] {
         guard !Task.isCancelled else { return [] }
         let filterMatched: [Track]
         switch filter {
@@ -141,159 +194,100 @@ struct SongListQuery: Hashable, Sendable {
         }
         guard !Task.isCancelled, filtered.count > 1 else { return Task.isCancelled ? [] : filtered }
 
-        switch sort {
-        case .title:
-            var keyed: [(title: String, artist: String, id: String, track: Track)] = []
-            keyed.reserveCapacity(filtered.count)
-            for track in filtered {
-                if Task.isCancelled { return [] }
-                keyed.append((track.displayTitle, track.artistDisplay, track.id.uuidString, track))
-            }
-            guard !Task.isCancelled else { return [] }
-            keyed.sort { lhs, rhs in
-                let a = ascending ? lhs : rhs
-                let b = ascending ? rhs : lhs
-                let title = a.title.localizedStandardCompare(b.title)
-                if title != .orderedSame { return title == .orderedAscending }
-                let artist = a.artist.localizedStandardCompare(b.artist)
-                if artist != .orderedSame { return artist == .orderedAscending }
-                return a.id < b.id
-            }
-            return keyed.map(\.track)
-
-        case .artist:
-            var keyed: [(artist: String, title: String, id: String, track: Track)] = []
-            keyed.reserveCapacity(filtered.count)
-            for track in filtered {
-                if Task.isCancelled { return [] }
-                keyed.append((track.artistDisplay, track.displayTitle, track.id.uuidString, track))
-            }
-            guard !Task.isCancelled else { return [] }
-            keyed.sort { lhs, rhs in
-                let a = ascending ? lhs : rhs
-                let b = ascending ? rhs : lhs
-                let artist = a.artist.localizedStandardCompare(b.artist)
-                if artist != .orderedSame { return artist == .orderedAscending }
-                let title = a.title.localizedStandardCompare(b.title)
-                if title != .orderedSame { return title == .orderedAscending }
-                return a.id < b.id
-            }
-            return keyed.map(\.track)
-
-        case .album:
-            struct AlbumSortKey {
-                let baseAlbum: String
-                let albumArtist: String
-                let disc: Int
-                let trackNum: Int
-                let title: String
-                let id: String
-                let track: Track
-            }
-            var keyed: [AlbumSortKey] = []
-            keyed.reserveCapacity(filtered.count)
-            for track in filtered {
-                if Task.isCancelled { return [] }
-                let stripped = AlbumGrouper.stripDiscSuffix(from: track.album)
-                let disc = (track.discNumber ?? 0) > 0 ? track.discNumber! : (stripped.inferredDisc ?? 1)
-                keyed.append(AlbumSortKey(
-                    baseAlbum: stripped.baseTitle,
-                    albumArtist: AlbumGrouper.resolvedAlbumArtist(for: track),
-                    disc: disc,
-                    trackNum: track.trackNumber ?? Int.max,
-                    title: track.displayTitle,
-                    id: track.id.uuidString,
-                    track: track
-                ))
-            }
-            guard !Task.isCancelled else { return [] }
-            keyed.sort { lhs, rhs in
-                let a = ascending ? lhs : rhs
-                let b = ascending ? rhs : lhs
-                let albumCmp = a.baseAlbum.localizedStandardCompare(b.baseAlbum)
-                if albumCmp != .orderedSame { return albumCmp == .orderedAscending }
-                let artistCmp = a.albumArtist.localizedStandardCompare(b.albumArtist)
-                if artistCmp != .orderedSame { return artistCmp == .orderedAscending }
-                if a.disc != b.disc { return a.disc < b.disc }
-                if a.trackNum != b.trackNum { return a.trackNum < b.trackNum }
-                let titleCmp = a.title.localizedStandardCompare(b.title)
-                if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
-                return a.id < b.id
-            }
-            return keyed.map(\.track)
-
-        case .recentlyAdded:
-            var keyed: [(date: Date, title: String, id: String, track: Track)] = []
-            keyed.reserveCapacity(filtered.count)
-            for track in filtered {
-                if Task.isCancelled { return [] }
-                keyed.append((track.dateAdded, track.displayTitle, track.id.uuidString, track))
-            }
-            guard !Task.isCancelled else { return [] }
-            keyed.sort { lhs, rhs in
-                let a = ascending ? lhs : rhs
-                let b = ascending ? rhs : lhs
-                if a.date != b.date { return a.date < b.date }
-                let titleCmp = a.title.localizedStandardCompare(b.title)
-                if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
-                return a.id < b.id
-            }
-            return keyed.map(\.track)
-
-        case .mostPlayed:
-            var keyed: [(plays: Int, title: String, id: String, track: Track)] = []
-            keyed.reserveCapacity(filtered.count)
-            for track in filtered {
-                if Task.isCancelled { return [] }
-                keyed.append((track.playCount, track.displayTitle, track.id.uuidString, track))
-            }
-            guard !Task.isCancelled else { return [] }
-            keyed.sort { lhs, rhs in
-                let a = ascending ? lhs : rhs
-                let b = ascending ? rhs : lhs
-                if a.plays != b.plays { return a.plays < b.plays }
-                let titleCmp = a.title.localizedStandardCompare(b.title)
-                if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
-                return a.id < b.id
-            }
-            return keyed.map(\.track)
-
-        case .rating:
-            var keyed: [(rating: Int, title: String, id: String, track: Track)] = []
-            keyed.reserveCapacity(filtered.count)
-            for track in filtered {
-                if Task.isCancelled { return [] }
-                keyed.append((track.rating, track.displayTitle, track.id.uuidString, track))
-            }
-            guard !Task.isCancelled else { return [] }
-            keyed.sort { lhs, rhs in
-                let a = ascending ? lhs : rhs
-                let b = ascending ? rhs : lhs
-                if a.rating != b.rating { return a.rating < b.rating }
-                let titleCmp = a.title.localizedStandardCompare(b.title)
-                if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
-                return a.id < b.id
-            }
-            return keyed.map(\.track)
-
-        case .duration:
-            var keyed: [(duration: Double, title: String, id: String, track: Track)] = []
-            keyed.reserveCapacity(filtered.count)
-            for track in filtered {
-                if Task.isCancelled { return [] }
-                keyed.append((track.effectiveDurationSeconds, track.displayTitle, track.id.uuidString, track))
-            }
-            guard !Task.isCancelled else { return [] }
-            keyed.sort { lhs, rhs in
-                let a = ascending ? lhs : rhs
-                let b = ascending ? rhs : lhs
-                if a.duration != b.duration { return a.duration < b.duration }
-                let titleCmp = a.title.localizedStandardCompare(b.title)
-                if titleCmp != .orderedSame { return titleCmp == .orderedAscending }
-                return a.id < b.id
-            }
-            return keyed.map(\.track)
+        var places = sort == .album
+            ? Self.albumPlaces(of: filtered, order: order)
+            : namePlaces(of: filtered, order: order)
+        guard !Task.isCancelled, places.count == filtered.count else { return [] }
+        if ascending {
+            places.sort { $0.precedes($1) }
+        } else {
+            places.sort { $1.precedes($0) }
         }
+        guard !Task.isCancelled else { return [] }
+        return places.map { filtered[$0.index] }
+    }
+
+    private func namePlaces(of tracks: [Track], order: SongNameOrder) -> [Place] {
+        let titles = tracks.map(\.displayTitle)
+        let comparesArtists = sort == .title || sort == .artist
+        let artists = comparesArtists ? tracks.map(\.artistDisplay) : []
+        guard !Task.isCancelled else { return [] }
+        let known = order.places(of: titles + artists)
+
+        var places: [Place] = []
+        places.reserveCapacity(tracks.count)
+        for (index, track) in tracks.enumerated() {
+            var place = Place(id: track.id, index: index)
+            let title = known[titles[index]] ?? 0
+            switch sort {
+            case .title:
+                place.first = title
+                place.second = known[artists[index]] ?? 0
+            case .artist:
+                place.first = known[artists[index]] ?? 0
+                place.second = title
+            case .recentlyAdded:
+                place.number = track.dateAdded.timeIntervalSinceReferenceDate
+                place.first = title
+            case .mostPlayed:
+                place.number = Double(track.playCount)
+                place.first = title
+            case .rating:
+                place.number = Double(track.rating)
+                place.first = title
+            case .duration:
+                place.number = track.effectiveDurationSeconds
+                place.first = title
+            case .album:
+                break
+            }
+            places.append(place)
+        }
+        return places
+    }
+
+    /// The songs of an album share its name and its artist, so those are worked out once per album.
+    private static func albumPlaces(of tracks: [Track], order: SongNameOrder) -> [Place] {
+        var albums: [String: (baseTitle: String, inferredDisc: Int?)] = [:]
+        var artists: [Credits: String] = [:]
+        var baseTitles: [String] = []
+        var albumArtists: [String] = []
+        baseTitles.reserveCapacity(tracks.count)
+        albumArtists.reserveCapacity(tracks.count)
+        var places: [Place] = []
+        places.reserveCapacity(tracks.count)
+
+        for (index, track) in tracks.enumerated() {
+            if Task.isCancelled { return [] }
+            let album = albums[track.album] ?? AlbumGrouper.stripDiscSuffix(from: track.album)
+            albums[track.album] = album
+            let credits = Credits(
+                albumArtists: track.albumArtists, artists: track.artists, isCompilation: track.isCompilation
+            )
+            let artist = artists[credits] ?? AlbumGrouper.resolvedAlbumArtist(for: track)
+            artists[credits] = artist
+            baseTitles.append(album.baseTitle)
+            albumArtists.append(artist)
+
+            var place = Place(id: track.id, index: index)
+            if let disc = track.discNumber, disc > 0 {
+                place.disc = disc
+            } else {
+                place.disc = album.inferredDisc ?? 1
+            }
+            place.trackNumber = track.trackNumber ?? Int.max
+            places.append(place)
+        }
+
+        let titles = tracks.map(\.displayTitle)
+        guard !Task.isCancelled else { return [] }
+        let known = order.places(of: baseTitles + albumArtists + titles)
+        for index in places.indices {
+            places[index].first = known[baseTitles[index]] ?? 0
+            places[index].second = known[albumArtists[index]] ?? 0
+            places[index].third = known[titles[index]] ?? 0
+        }
+        return places
     }
 }
 
@@ -471,17 +465,17 @@ public struct SongsListView: View {
         return String(localized: "Songs")
     }
 
-    private nonisolated static func computeAlphabetAnchors(
+    nonisolated static func computeAlphabetAnchors(
         tracks: [Track],
         sort: MobileSongSortOption
     ) -> [AlphabetIndexAnchor] {
         guard sort == .title || sort == .artist || sort == .album, !tracks.isEmpty else { return [] }
         var seen = Set<String>()
         var result: [AlphabetIndexAnchor] = []
+        var letters = SongLetters()
         for (idx, track) in tracks.enumerated() {
             if Task.isCancelled { return [] }
-            let value = SongListQuery.alphabetKey(for: track, sort: sort)
-            let letter = LibraryDatabase.alphabetBucket(for: value)
+            let letter = letters.letter(for: track, sort: sort)
             if seen.insert(letter).inserted {
                 result.append(AlphabetIndexAnchor(letter: letter, firstRowIndex: idx))
             }
@@ -728,8 +722,9 @@ public struct SongsListView: View {
                 return
             }
             let library = store.tracks
+            let order = store.songNameOrder
             let worker = Task.detached(priority: .userInitiated) {
-                let rows = request.rows(in: library)
+                let rows = request.rows(in: library, order: order)
                 guard !Task.isCancelled else { return ([Track](), [AlphabetIndexAnchor](), [UUID: Int]()) }
                 let computedAnchors = Self.computeAlphabetAnchors(tracks: rows, sort: request.sort)
                 guard !Task.isCancelled else { return ([Track](), [AlphabetIndexAnchor](), [UUID: Int]()) }

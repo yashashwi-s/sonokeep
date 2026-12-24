@@ -551,6 +551,7 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     var cachedSongListResult: CachedSongListResult?
+    let songNameOrder = SongNameOrder()
     var cachedAlbumGridResult: CachedAlbumGridResult?
 
     private struct HomeShelfCacheKey: Equatable {
@@ -1086,6 +1087,7 @@ public final class MobileLibraryStore: ObservableObject {
             self.isLoading = false
             self.reapplyListeningChanges(changedDuringReload)
             self.publishControlPlaylistsToSharedGroup()
+            self.learnSongNames(in: snapshot.tracks)
         } catch is CancellationError {
             guard generation == activeReloadGeneration else { return }
             self.reloadTask = nil
@@ -1099,6 +1101,15 @@ public final class MobileLibraryStore: ObservableObject {
             )
             self.hasCompletedInitialLoad = true
             self.isLoading = false
+        }
+    }
+
+    /// Comparing the names of a large library takes a moment. Doing it now lets Songs open at once later.
+    private func learnSongNames(in library: [Track]) {
+        guard library.count > 2_000 else { return }
+        let order = songNameOrder
+        Task.detached(priority: .userInitiated) {
+            SongListQuery.learnNames(of: library, in: order)
         }
     }
 
