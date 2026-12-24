@@ -235,6 +235,7 @@ func press(_ text: String, loose: Bool, button: CGMouseButton = .left, times: In
 guard AXIsProcessTrusted() else { say("FAIL this machine does not allow controlling other apps"); exit(1) }
 try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 Screen.prepare()
+DispatchQueue.global().asyncAfter(deadline: .now() + 420) { say("FAIL seven minutes are over"); kill(pid, SIGKILL); exit(4) } // no clip takes that long
 for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) where !line.isEmpty && !line.hasPrefix("#") {
     let parts = line.split(separator: " ", maxSplits: 1).map(String.init), verb = parts[0], rest = parts.count > 1 ? parts[1] : ""
     var fine = true

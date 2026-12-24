@@ -8,7 +8,11 @@ if [ "$what" != --edit ]; then
   [ -n "${CI:-}" ] || [ "${CLIPS_FRESH_USER:-}" = yes ] || { echo "Make a new user on this Mac, sign in there, and run: CLIPS_FRESH_USER=yes Clips/make.sh $clip"; exit 1; }
   [ -d clips-app/SonoKeep.app ] || { ARCHS=arm64 scripts/package-app.sh release; mkdir -p clips-app; ditto dist/SonoKeep.app clips-app/SonoKeep.app; }
   swiftc -O -swift-version 5 Clips/recorder/main.swift Clips/recorder/screen.swift -o clips-app/person
-  Clips/collection.sh "$music"
+  pkill -x person || true; pkill -x SonoKeep || true     # left over from a clip that took too long
+  Clips/collection.sh "$PWD/clips-app/collection"          # made once, then copied: cp -c takes no space and no time on a Mac
+  rm -rf "$music"; cp -Rc clips-app/collection "$music" 2>/dev/null || { rm -rf "$music"; cp -R clips-app/collection "$music"; }
+  ln -sfn "$PWD/clips-app/collection-covers" "$music-covers"; ln -sf "$PWD/clips-app/collection-library.sqlite" "$music-library.sqlite"
+  echo "$(date +%T) the music is ready"
   [ ! -x "Clips/prepare/$clip.sh" ] || "Clips/prepare/$clip.sh" "$music"
   defaults write com.apple.finder CreateDesktop -bool false; killall Finder || true
   defaults write com.apple.dock autohide -bool true; killall Dock || true
