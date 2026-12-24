@@ -241,7 +241,7 @@
    "es": "Sello / Editorial",
    "fr": "Label / Éditeur",
    "ja": "レーベル／発行元",
-   "ko": "음반사/퍼블리셔",
+   "ko": "음반사/발행사",
    "zh-Hans": "厂牌/发行方"
   }
  },
@@ -281,7 +281,7 @@
    "es": "Texto personalizado",
    "fr": "Texte personnalisé",
    "ja": "ユーザ定義テキスト",
-   "ko": "사용자 정의 텍스트",
+   "ko": "사용자 지정 텍스트",
    "zh-Hans": "自定义文本"
   }
  },
@@ -417,11 +417,11 @@
    }
   ],
   "translations": {
-   "de": "Popularimeter (Wertung/Wiedergaben)",
+   "de": "Popularimeter (Bewertung/Wiedergaben)",
    "es": "Popularímetro (valoración/reproducciones)",
    "fr": "Popularimètre (note/écoutes)",
    "ja": "ポピュラリメーター（評価／再生回数）",
-   "ko": "인기도(평점/재생 횟수)",
+   "ko": "인기도(별점/재생 횟수)",
    "zh-Hans": "流行度（评分/播放次数）"
   }
  },
@@ -437,7 +437,7 @@
    }
   ],
   "translations": {
-   "de": "Codiert von",
+   "de": "Kodiert von",
    "es": "Codificado por",
    "fr": "Encodé par",
    "ja": "エンコード担当",
@@ -457,7 +457,7 @@
    }
   ],
   "translations": {
-   "de": "Codiersoftware / Einstellungen",
+   "de": "Kodierungssoftware / Einstellungen",
    "es": "Software de codificación / Ajustes",
    "fr": "Logiciel d’encodage / Réglages",
    "ja": "エンコードソフト／設定",
@@ -577,7 +577,7 @@
    }
   ],
   "translations": {
-   "de": "Strichcode / UPC",
+   "de": "Barcode / UPC",
    "es": "Código de barras / UPC",
    "fr": "Code-barres / UPC",
    "ja": "バーコード／UPC",
@@ -724,7 +724,7 @@
    "es": "ID de edición de MusicBrainz",
    "fr": "ID de parution MusicBrainz",
    "ja": "MusicBrainz リリースID",
-   "ko": "MusicBrainz 발매 ID",
+   "ko": "MusicBrainz 발매반 ID",
    "zh-Hans": "MusicBrainz 发行 ID"
   }
  },
@@ -764,7 +764,7 @@
    "es": "ID de edición de Discogs",
    "fr": "ID de parution Discogs",
    "ja": "Discogs リリースID",
-   "ko": "Discogs 발매 ID",
+   "ko": "Discogs 발매반 ID",
    "zh-Hans": "Discogs 发行 ID"
   }
  },
@@ -804,7 +804,7 @@
    "es": "Comentario Vorbis personalizado",
    "fr": "Commentaire Vorbis personnalisé",
    "ja": "カスタムVorbisコメント",
-   "ko": "사용자 정의 Vorbis 주석",
+   "ko": "사용자 지정 Vorbis 주석",
    "zh-Hans": "自定义 Vorbis 注释"
   }
  },
@@ -844,7 +844,7 @@
    "es": "Átomo personalizado libre",
    "fr": "Atome personnalisé libre",
    "ja": "自由形式のカスタムアトム",
-   "ko": "자유 형식 사용자 정의 아톰",
+   "ko": "자유 형식 사용자 지정 아톰",
    "zh-Hans": "自由格式自定义原子"
   }
  },
@@ -1200,11 +1200,11 @@
    }
   ],
   "translations": {
-   "de": "Alle Titel eines CUE-Sheets liegen in einer einzigen Audiodatei. Damit das Album-Image unversehrt bleibt, lassen sich die Rohtags nicht bearbeiten.",
+   "de": "Alle Titel eines CUE-Sheets liegen in einer einzigen Audiodatei. Damit das Album-Abbild unversehrt bleibt, lassen sich die Rohtags nicht bearbeiten.",
    "es": "Las pistas de una hoja CUE comparten un único archivo de audio. Para proteger la imagen del álbum, las etiquetas sin procesar no se pueden editar.",
    "fr": "Les pistes d’une feuille CUE partagent un seul fichier audio. Pour protéger l’image de l’album, les tags bruts ne sont pas modifiables.",
    "ja": "CUEシートのトラックは1つのオーディオファイルを共有しています。アルバムイメージを保護するため、生タグは編集できません。",
-   "ko": "CUE 시트의 트랙은 하나의 오디오 파일을 함께 사용합니다. 앨범 이미지를 보호하기 위해 원본 태그를 편집할 수 없습니다.",
+   "ko": "CUE 시트의 트랙은 하나의 오디오 파일을 함께 사용합니다. 공유 파일을 보호하기 위해 원본 태그를 편집할 수 없습니다.",
    "zh-Hans": "CUE 表单中的音轨共用一个音频文件。为保护专辑映像，无法编辑原始标签。"
   }
  },
@@ -1280,11 +1280,11 @@
    }
   ],
   "translations": {
-   "de": "Die Mediathek ist schreibgeschützt. Aktiviere „Sicheres Tag-Schreiben“ in den Einstellungen, um Rohtags zu bearbeiten.",
-   "es": "El modo de biblioteca de solo lectura está activo. Activa la escritura segura de etiquetas en Ajustes para editar las etiquetas sin procesar.",
+   "de": "Der Modus „Nur Mediathek“ ist aktiviert. Aktiviere „Sicheres Tag-Schreiben“ in den Einstellungen, um Rohtags zu bearbeiten.",
+   "es": "El modo Solo biblioteca está activado. Activa la escritura segura de etiquetas en Ajustes para editar las etiquetas sin procesar.",
    "fr": "Le mode bibliothèque en lecture seule est actif. Activez l’écriture sécurisée des tags dans les Réglages pour modifier les tags bruts.",
    "ja": "ライブラリの読み取り専用モードがオンです。生タグを編集するには、設定で「安全なタグ書き込み」をオンにしてください。",
-   "ko": "읽기 전용 라이브러리 모드가 켜져 있습니다. 원본 태그를 편집하려면 설정에서 안전한 태그 쓰기를 켜십시오.",
+   "ko": "라이브러리 전용 모드가 켜져 있습니다. 원본 태그를 편집하려면 설정에서 안전한 태그 쓰기를 켜세요.",
    "zh-Hans": "资料库处于只读模式。要编辑原始标签，请在设置中开启安全标签写入。"
   }
  },
@@ -1441,7 +1441,7 @@
   ],
   "translations": {
    "de": "Prüfsummen (CRC32) in der Ogg-Datei stimmen nicht. Die Rohtags lassen sich deshalb nicht bearbeiten.",
-   "es": "Hay sumas de verificación (CRC32) incorrectas en el archivo Ogg. Por eso las etiquetas sin procesar no se pueden editar.",
+   "es": "Hay sumas de comprobación (CRC32) incorrectas en el archivo Ogg. Por eso las etiquetas sin procesar no se pueden editar.",
    "fr": "Des sommes de contrôle (CRC32) du fichier Ogg sont incorrectes. Les tags bruts ne sont donc pas modifiables.",
    "ja": "Oggファイルのチェックサム（CRC32）が一致しません。そのため、生タグは編集できません。",
    "ko": "Ogg 파일의 체크섬(CRC32)이 올바르지 않습니다. 따라서 원본 태그를 편집할 수 없습니다.",
@@ -1560,11 +1560,11 @@
    }
   ],
   "translations": {
-   "de": "Cover-Daten bleiben unverändert. Bearbeite das Cover unter „Cover“.",
+   "de": "Cover-Daten bleiben unverändert. Bearbeite das Cover im Tab „Cover“.",
    "es": "Los datos de la carátula se conservan tal cual. Edita la carátula en la pestaña Carátula.",
    "fr": "Les données de la pochette sont conservées telles quelles. Modifiez la pochette dans l’onglet Pochette.",
    "ja": "アートワークのデータはそのまま保持されます。アートワークは「アートワーク」タブで編集してください。",
-   "ko": "아트워크 데이터는 그대로 보존됩니다. 아트워크 탭에서 편집하십시오.",
+   "ko": "아트워크 데이터는 그대로 보존됩니다. 아트워크 탭에서 편집하세요.",
    "zh-Hans": "封面数据会原样保留。请在“封面”标签页中编辑封面。"
   }
  },
@@ -1580,11 +1580,11 @@
    }
   ],
   "translations": {
-   "de": "Eingebettete Bilder in Ogg-Dateien bleiben unverändert. Bearbeite das Cover unter „Cover“.",
+   "de": "Eingebettete Bilder in Ogg-Dateien bleiben unverändert. Bearbeite das Cover im Tab „Cover“.",
    "es": "Las imágenes incrustadas en archivos Ogg se conservan tal cual. Edita la carátula en la pestaña Carátula.",
    "fr": "Les images intégrées aux fichiers Ogg sont conservées telles quelles. Modifiez la pochette dans l’onglet Pochette.",
    "ja": "Oggファイルの埋め込み画像はそのまま保持されます。アートワークは「アートワーク」タブで編集してください。",
-   "ko": "Ogg 파일의 내장 이미지는 그대로 보존됩니다. 아트워크 탭에서 편집하십시오.",
+   "ko": "Ogg 파일의 내장 이미지는 그대로 보존됩니다. 아트워크 탭에서 편집하세요.",
    "zh-Hans": "Ogg 文件的内嵌图片会原样保留。请在“封面”标签页中编辑封面。"
   }
  },
@@ -1824,7 +1824,7 @@
    "es": "No se puede añadir la trama «%@». Usa tramas de texto (T*, TXXX, COMM, USLT, W*).",
    "fr": "Impossible d’ajouter la trame « %@ ». Utilisez des trames de texte (T*, TXXX, COMM, USLT, W*).",
    "ja": "フレーム「%@」は追加できません。テキストフレーム（T*、TXXX、COMM、USLT、W*）を使用してください。",
-   "ko": "“%@” 프레임은 추가할 수 없습니다. 텍스트 프레임(T*, TXXX, COMM, USLT, W*)을 사용하십시오.",
+   "ko": "“%@” 프레임은 추가할 수 없습니다. 텍스트 프레임(T*, TXXX, COMM, USLT, W*)을 사용하세요.",
    "zh-Hans": "无法添加帧“%@”。请使用文本帧（T*、TXXX、COMM、USLT、W*）。"
   }
  },
@@ -2401,7 +2401,7 @@
   ],
   "translations": {
    "de": "Ogg: Prüfsumme der ersten Seite (CRC32) stimmt nicht",
-   "es": "Ogg: la suma de verificación de la primera página (CRC32) no coincide",
+   "es": "Ogg: la suma de comprobación de la primera página (CRC32) no coincide",
    "fr": "Ogg : somme de contrôle de la première page (CRC32) incorrecte",
    "ja": "Ogg：最初のページのチェックサム（CRC32）が一致しません",
    "ko": "Ogg: 첫 페이지의 체크섬(CRC32)이 일치하지 않음",
@@ -2582,7 +2582,7 @@
   ],
   "translations": {
    "de": "Die Datei konnte nicht zurückgelegt werden.",
-   "es": "No se ha podido recuperar el archivo.",
+   "es": "No se ha podido restaurar el archivo.",
    "fr": "Impossible de remettre le fichier en place.",
    "ja": "ファイルを元の場所に戻せませんでした。",
    "ko": "파일을 원래 위치로 되돌릴 수 없습니다.",
@@ -2621,8 +2621,8 @@
    }
   ],
   "translations": {
-   "de": "Läuft an Port %@",
-   "es": "En ejecución en el puerto %@",
+   "de": "Läuft auf Port %@",
+   "es": "En marcha en el puerto %@",
    "fr": "Actif sur le port %@",
    "ja": "ポート%@で実行中",
    "ko": "포트 %@에서 실행 중",
@@ -3219,7 +3219,7 @@
   ],
   "translations": {
    "de": "SonoKeep-Layout",
-   "es": "Disposición de SonoKeep",
+   "es": "Diseño de SonoKeep",
    "fr": "Disposition SonoKeep",
    "ja": "SonoKeepレイアウト",
    "ko": "SonoKeep 레이아웃",
@@ -3284,11 +3284,11 @@
    }
   ],
   "translations": {
-   "de": "Diese Mediathek wurde mit einer neueren Version von SonoKeep angelegt. Aktualisiere SonoKeep, um sie zu öffnen. Es wurde nichts darin geändert.",
+   "de": "Diese Mediathek wurde mit einer neueren Version von SonoKeep angelegt. Aktualisiere SonoKeep, um sie zu öffnen. An der Mediathek wurde nichts geändert.",
    "es": "Esta biblioteca se ha creado con una versión más reciente de SonoKeep. Actualiza SonoKeep para abrirla. No se ha cambiado nada en ella.",
    "fr": "Cette bibliothèque a été créée avec une version plus récente de SonoKeep. Mettez à jour SonoKeep pour l’ouvrir. Rien n’y a été modifié.",
    "ja": "このライブラリは新しいバージョンのSonoKeepで作成されています。開くにはSonoKeepをアップデートしてください。ライブラリの内容は変更されていません。",
-   "ko": "이 보관함은 더 새로운 버전의 SonoKeep에서 만든 것입니다. 열려면 SonoKeep을 업데이트하십시오. 보관함의 내용은 변경되지 않았습니다.",
+   "ko": "이 라이브러리는 더 새로운 버전의 SonoKeep에서 만든 것입니다. 열려면 SonoKeep을 업데이트하세요. 라이브러리의 내용은 변경되지 않았습니다.",
    "zh-Hans": "此资料库由更新版本的 SonoKeep 创建。请更新 SonoKeep 后再打开。资料库内容未作任何改动。"
   }
  },
@@ -3308,7 +3308,7 @@
    "es": "SonoKeep reproduce este archivo M4A fragmentado, pero no escribe etiquetas en él. Tus cambios se conservan en la biblioteca.",
    "fr": "SonoKeep lit ce fichier M4A fragmenté, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque.",
    "ja": "SonoKeepはこのフラグメント化されたM4Aファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。",
-   "ko": "SonoKeep은 이 조각화된 M4A 파일을 재생하지만 태그를 기록하지는 않습니다. 편집한 내용은 라이브러리에 유지됩니다.",
+   "ko": "SonoKeep은 이 조각화된 M4A 파일을 재생할 수 있지만 태그는 쓰지 않습니다. 편집한 내용은 라이브러리에 유지됩니다.",
    "zh-Hans": "SonoKeep 可以播放此分段 M4A 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
   }
  },
@@ -3328,7 +3328,7 @@
    "es": "SonoKeep reproduce archivos WAV RF64, pero no escribe etiquetas en ellos. Tus cambios se conservan en la biblioteca.",
    "fr": "SonoKeep lit les fichiers WAV RF64, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque.",
    "ja": "SonoKeepはRF64形式のWAVファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。",
-   "ko": "SonoKeep은 RF64 WAV 파일을 재생하지만 태그를 기록하지는 않습니다. 편집한 내용은 라이브러리에 유지됩니다.",
+   "ko": "SonoKeep은 RF64 WAV 파일을 재생할 수 있지만 태그는 쓰지 않습니다. 편집한 내용은 라이브러리에 유지됩니다.",
    "zh-Hans": "SonoKeep 可以播放 RF64 WAV 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
   }
  },
@@ -3344,11 +3344,11 @@
    }
   ],
   "translations": {
-   "de": "Verkettete oder gemultiplexte Ogg-Streams lassen sich nicht sicher neu schreiben.",
-   "es": "Los flujos Ogg encadenados o multiplexados no se pueden reescribir de forma segura.",
+   "de": "Ogg-Dateien mit mehreren Streams lassen sich nicht sicher ändern.",
+   "es": "En los archivos Ogg con varios flujos no se pueden escribir etiquetas de forma segura.",
    "fr": "Les flux Ogg chaînés ou multiplexés ne peuvent pas être réécrits en toute sécurité.",
    "ja": "連結または多重化されたOggストリームは安全に書き換えることができません。",
-   "ko": "연결되거나 다중화된 Ogg 스트림은 안전하게 다시 쓸 수 없습니다.",
+   "ko": "스트림이 여러 개인 Ogg 파일에는 태그를 안전하게 쓸 수 없습니다.",
    "zh-Hans": "串联或复用的 Ogg 流无法安全地重写。"
   }
  },
@@ -3404,8 +3404,8 @@
    }
   ],
   "translations": {
-   "de": "Der AAC-Audiostream in %@ enthält nichts, das sich dekodieren lässt.",
-   "es": "El flujo de audio AAC de %@ no contiene datos que se puedan descodificar.",
+   "de": "Der AAC-Audiostream in %@ enthält nichts, was sich dekodieren lässt.",
+   "es": "El audio AAC de %@ no contiene datos que se puedan decodificar.",
    "fr": "Le flux audio AAC de %@ ne contient aucune donnée décodable.",
    "ja": "%@のAACオーディオストリームにはデコードできるデータがありません。",
    "ko": "%@의 AAC 오디오 스트림에 디코딩할 수 있는 데이터가 없습니다.",
@@ -3448,7 +3448,7 @@
    "es": "No se puede configurar el formato de audio PCM para %@.",
    "fr": "Impossible de configurer le format audio PCM pour %@.",
    "ja": "%@のPCMオーディオフォーマットを設定できません。",
-   "ko": "%@의 PCM 오디오 포맷을 설정할 수 없습니다.",
+   "ko": "%@의 PCM 오디오 형식을 설정할 수 없습니다.",
    "zh-Hans": "无法为 %@ 配置 PCM 音频格式。"
   }
  },
@@ -3468,7 +3468,7 @@
    "es": "Los archivos DSD (.dsf, .dff) no son compatibles con iPhone y iPad. Déjalos en el Mac o conviértelos a FLAC/ALAC.",
    "fr": "Les fichiers DSD (.dsf, .dff) ne sont pas pris en charge sur iPhone et iPad. Gardez-les sur le Mac ou convertissez-les en FLAC/ALAC.",
    "ja": "DSDファイル（.dsf、.dff）はiPhoneとiPadでは対応していません。Macに置いておくか、FLAC/ALACに変換してください。",
-   "ko": "DSD 파일(.dsf, .dff)은 iPhone과 iPad에서 지원되지 않습니다. Mac에 두거나 FLAC/ALAC으로 변환하십시오.",
+   "ko": "DSD 파일(.dsf, .dff)은 iPhone과 iPad에서 지원되지 않습니다. Mac에 두거나 FLAC/ALAC으로 변환하세요.",
    "zh-Hans": "iPhone 和 iPad 不支持 DSD 文件（.dsf、.dff）。请将其保留在 Mac 上，或转换为 FLAC/ALAC。"
   }
  },
@@ -3488,7 +3488,7 @@
    "es": "Respuesta no válida de Studio Link.",
    "fr": "Réponse Studio Link non valide.",
    "ja": "Studio Linkからの応答が無効です。",
-   "ko": "Studio Link의 응답이 유효하지 않습니다.",
+   "ko": "Studio Link의 응답이 올바르지 않습니다.",
    "zh-Hans": "Studio Link 响应无效。"
   }
  },

@@ -1,0 +1,134 @@
+{"id": "c0cd9c06", "form": "", "translations": {"es": "No se ha podido guardar el texto de playlist.m3u8"}, "why": "capital letter like the English and its neighbours"}
+{"id": "3a9d74c7", "form": "", "translations": {"es": "No se ha podido guardar el texto de LINER_NOTES.txt"}, "why": "capital letter like the English and its neighbours"}
+{"id": "aa323afc", "form": "", "translations": {"es": "Activa la escritura segura de etiquetas en Ajustes ▸ General para pasar archivos a tu biblioteca."}, "why": "word list: from the inbox pasar a la biblioteca"}
+{"id": "c5242d79", "form": "", "translations": {"es": "El modo Solo biblioteca está activado. Activa la escritura segura de etiquetas en Ajustes ▸ General para pasar archivos a tu biblioteca."}, "why": "word list: from the inbox pasar a la biblioteca"}
+{"id": "bf790433", "form": "", "translations": {"es": "Se quitarán la fuente y todas sus pistas de la biblioteca de SonoKeep. Los archivos de audio del disco no se eliminarán."}, "why": "verb must agree with two subjects"}
+{"id": "c7501cf6", "form": "", "translations": {"es": "Comprobar si falta audio o hay daños en los archivos sin pérdida, sin modificarlos"}, "why": "sentence did not hold together"}
+{"id": "8dd6198a", "form": "", "translations": {"es": "La Radio Sonic en el dispositivo se activa sola a partir de 10.000 pistas analizadas."}, "why": "number written as elsewhere in the app"}
+{"id": "ae912038", "form": "", "translations": {"es": "Se ha cancelado la parada tras la pista"}, "why": "read as: stop after the cancelled track"}
+{"id": "43068fe2", "form": "", "translations": {"es": "Leyendo las etiquetas sin procesar…"}, "why": "one name: sin procesar"}
+{"id": "be779bb9", "form": "", "translations": {"es": "Leyendo las etiquetas sin procesar del archivo…"}, "why": "one name: sin procesar"}
+{"id": "361df033", "form": "", "translations": {"es": "En el modo Solo biblioteca no se pueden editar las etiquetas sin procesar. Activa la escritura segura de etiquetas en Ajustes ▸ General."}, "why": "article missing, same wording as elsewhere"}
+{"id": "65356313", "form": "", "translations": {"es": "Cerrar la funda"}, "why": "word list: sleeve is funda"}
+{"id": "9eedb606", "form": "", "translations": {"es": "No se ha podido enviar. Comprueba la conexión y los datos de acceso. Tus scrobbles se conservan y se enviarán más tarde."}, "why": "error form of the word list"}
+{"id": "6ebc8e50", "form": "", "translations": {"es": "Pantalla completa con carátula grande, letra en directo y medidores de audio."}, "why": "meters are medidores"}
+{"id": "9b6db2ec", "form": "", "translations": {"es": "No se puede deshacer el traslado desde Entrada con el modo Solo biblioteca activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "778c3c26", "form": "", "translations": {"es": "No se puede deshacer el traslado desde Entrada con el modo Solo biblioteca activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "a48860b6", "form": "", "translations": {"es": "No se puede deshacer «%@» con el modo Solo biblioteca activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "51b62abb", "form": "", "translations": {"es": "No se puede cambiar el tamaño de las carátulas con el modo Solo biblioteca activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "ee0e1ef0", "form": "", "translations": {"es": "No se puede guardar la carátula junto a «%@» con el modo Solo biblioteca activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "eaf19373", "form": "", "translations": {"es": "No se puede aplicar la ganancia permanente a «%@» con el modo Solo biblioteca activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "f0268092", "form": "", "translations": {"es": "No se puede guardar el archivo de letra de «%@» con el modo Solo biblioteca activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "6df77fa0", "form": "plural.one", "translations": {"es": "No se ha pasado a la biblioteca %lld álbum de Entrada porque el modo Solo biblioteca está activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "6df77fa0", "form": "plural.other", "translations": {"es": "No se han pasado a la biblioteca %lld álbumes de Entrada porque el modo Solo biblioteca está activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "0108c2ac", "form": "plural.one", "translations": {"es": "No se ha movido ni organizado %lld archivo porque el modo Solo biblioteca está activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "0108c2ac", "form": "plural.other", "translations": {"es": "No se han movido ni organizado %lld archivos porque el modo Solo biblioteca está activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "4fd06e26", "form": "plural.one", "translations": {"es": "No se ha trasladado %lld archivo duplicado a la papelera porque el modo Solo biblioteca está activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "4fd06e26", "form": "plural.other", "translations": {"es": "No se han trasladado %lld archivos duplicados a la papelera porque el modo Solo biblioteca está activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "12119f61", "form": "plural.one", "translations": {"es": "No se ha deshecho %lld movimiento de archivo porque el modo Solo biblioteca está activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "12119f61", "form": "plural.other", "translations": {"es": "No se han deshecho %lld movimientos de archivos porque el modo Solo biblioteca está activado"}, "why": "mode is called Solo biblioteca"}
+{"id": "30045ce3", "form": "", "translations": {"es": "El dispositivo %@ no admite el modo exclusivo"}, "why": "Hog is jargon the English dropped"}
+{"id": "1c4a6b9e", "form": "", "translations": {"es": "Otra app está usando el modo exclusivo (PID %@)"}, "why": "Hog is jargon the English dropped"}
+{"id": "a24e78f3", "form": "", "translations": {"es": "El modo exclusivo no se puede configurar en el dispositivo %@"}, "why": "Hog is jargon the English dropped"}
+{"id": "bdce5828", "form": "", "translations": {"es": "No se ha podido activar el modo exclusivo (OSStatus %@)"}, "why": "Hog is jargon the English dropped"}
+{"id": "c33a1fbf", "form": "", "translations": {"es": "Error al guardar la nota"}, "why": "one name: notas, as on the same page"}
+{"id": "e9e1e23a", "form": "", "translations": {"es": "Error al eliminar la nota"}, "why": "one name: notas, as on the same page"}
+{"id": "b3cc4dea", "form": "", "translations": {"es": "Eliminar nota"}, "why": "one name: notas, as on the same page"}
+{"id": "c8fdea95", "form": "", "translations": {"es": "Nota guardada."}, "why": "one name: notas, as on the same page"}
+{"id": "b1ae4846", "form": "", "translations": {"es": "Exportar notas de la pista (Markdown)"}, "why": "one name: notas, as on the same page"}
+{"id": "b06be19a", "form": "", "translations": {"es": "Exportar notas de la pista (JSON)"}, "why": "one name: notas, as on the same page"}
+{"id": "ad333985", "form": "", "translations": {"es": "Notas de la pista exportadas"}, "why": "one name: notas, as on the same page"}
+{"id": "84e028aa", "form": "", "translations": {"es": "Notas de la pista exportadas (JSON)"}, "why": "one name: notas, as on the same page"}
+{"id": "de271826", "form": "", "translations": {"es": "Editar nota"}, "why": "one name: notas, as on the same page"}
+{"id": "8c49b65e", "form": "", "translations": {"es": "Nueva nota"}, "why": "one name: notas, as on the same page"}
+{"id": "070c9388", "form": "", "translations": {"es": "%@ Notas.md"}, "why": "one name: notas, as on the same page"}
+{"id": "8fa9c4ed", "form": "", "translations": {"es": "%@ Notas.json"}, "why": "one name: notas, as on the same page"}
+{"id": "c6964b9b", "form": "", "translations": {"es": "Aún no hay notas en esta canción. Apunta lo que oyes, indicaciones de la partitura o páginas del libreto."}, "why": "one name: notas, as on the same page"}
+{"id": "a6593fe2", "form": "", "translations": {"es": "Notas copiadas en Markdown"}, "why": "one name: notas, as on the same page"}
+{"id": "62afa098", "form": "", "translations": {"es": "Fija notas en momentos de la pista de arriba. Las que llevan página de libreto también pasan las páginas del libreto digital si está abierto."}, "why": "fija arriba was hard to follow"}
+{"id": "81c213f1", "form": "", "translations": {"es": "Aún no hay bandas paramétricas."}, "why": "EQ band is banda, filtro was the old English"}
+{"id": "9589adf1", "form": "", "translations": {"es": "Seleccionar banda %lld"}, "why": "EQ band is banda, filtro was the old English"}
+{"id": "47ae68f7", "form": "", "translations": {"es": "Quitar banda"}, "why": "EQ band is banda, filtro was the old English"}
+{"id": "422d5564", "form": "", "translations": {"es": "Haz doble clic para añadir una banda de campana"}, "why": "EQ band is banda, filtro was the old English"}
+{"id": "563dc170", "form": "", "translations": {"es": "Haz doble clic para añadir una banda o restablecer la ganancia. Arrastra con Mayúsculas para mayor precisión. Desplázate con Opción para ajustar Q. Haz clic derecho para ver las opciones de la banda."}, "why": "EQ band is banda, filtro was the old English"}
+{"id": "063421a5", "form": "", "translations": {"es": "Añade una banda para empezar."}, "why": "EQ band is banda, filtro was the old English"}
+{"id": "86a59fc5", "form": "", "translations": {"es": "Activa el ecualizador para ajustar las bandas."}, "why": "EQ band is banda, filtro was the old English"}
+{"id": "b643fd5f", "form": "", "translations": {"es": "Toca dos veces para añadir una banda o poner su ganancia a cero. Arrastra un nodo para ajustar frecuencia y ganancia, pellizca para ajustar Q o mantén pulsado para elegir el tipo de filtro."}, "why": "EQ band is banda, filtro was the old English"}
+{"id": "97f1f6e4", "form": "", "translations": {"es": "Nombre del nuevo campo personalizado"}, "why": "name, not key; clave reads as password"}
+{"id": "799d41bb", "form": "", "translations": {"es": "Introduce el nombre del campo para las reglas de campo personalizado."}, "why": "name, not key; clave reads as password"}
+{"id": "b7e56762", "form": "", "translations": {"es": "Nombre del campo personalizado"}, "why": "name, not key; clave reads as password"}
+{"id": "ed5bf02b", "form": "", "translations": {"es": "Elegir un campo personalizado existente"}, "why": "name, not key; clave reads as password"}
+{"id": "64615551", "form": "", "translations": {"es": "Nombre del campo personalizado…"}, "why": "name, not key; clave reads as password"}
+{"id": "302d0618", "form": "", "translations": {"es": "Los nombres tienen de 1 a 48 caracteres, sin $ { } < > ; `"}, "why": "name, not key; clave reads as password"}
+{"id": "ca0583c2", "form": "", "translations": {"es": "El nombre de campo personalizado «%@» no es válido."}, "why": "name, not key; clave reads as password"}
+{"id": "8f9dfb77", "form": "", "translations": {"es": "Consola densa con datos técnicos y formato en directo"}, "why": "details, not measurements"}
+{"id": "38864450", "form": "", "translations": {"es": "Consola de pizarra donde la carátula y los datos técnicos comparten escenario"}, "why": "details, not measurements"}
+{"id": "01ea1350", "form": "", "translations": {"es": "Datos técnicos"}, "why": "details, not measurements"}
+{"id": "0c7490a1", "form": "", "translations": {"es": "Medidores de sonoridad"}, "why": "meters are medidores"}
+{"id": "7dc57a0a", "form": "", "translations": {"es": "Medidores de audio"}, "why": "meters are medidores"}
+{"id": "b947c8d1", "form": "", "translations": {"es": "Reproduce música para ver aquí la carátula, la letra en directo y los medidores de audio."}, "why": "meters are medidores"}
+{"id": "f097f926", "form": "", "translations": {"es": "Tipo de medidor"}, "why": "instrumento de análisis was stiff"}
+{"id": "9513b962", "form": "", "translations": {"es": "Une las pistas según cómo suenan (%lld analizadas), con transiciones suaves. Calculado 100 %% en este dispositivo."}, "why": "said twice that it runs on the device"}
+{"id": "a3d9c8fa", "form": "plural.one", "translations": {"es": "Se elige por género, época, artista, compositor y valoración porque tu biblioteca tiene %lld pista. La selección por sonido empieza a partir de 10.000 pistas analizadas."}, "why": "afinidad de metadatos is jargon"}
+{"id": "a3d9c8fa", "form": "plural.other", "translations": {"es": "Se elige por género, época, artista, compositor y valoración porque tu biblioteca tiene %lld pistas. La selección por sonido empieza a partir de 10.000 pistas analizadas."}, "why": "afinidad de metadatos is jargon"}
+{"id": "59deae55", "form": "", "translations": {"es": "Usa género, época, artista, compositor y valoración para encontrar pistas afines en tu biblioteca (pistas: %@)."}, "why": "afinidad de metadatos is jargon"}
+{"id": "2e2a0d77", "form": "", "translations": {"es": "Usa tus etiquetas mientras se ejecuta el análisis Sonic en el dispositivo (pistas analizadas: %@ de %@)."}, "why": "afinidad de metadatos is jargon"}
+{"id": "ab987787", "form": "", "translations": {"es": "Analiza tu biblioteca en segundo plano para activar la Radio Sonic, que se guía por el sonido."}, "why": "por timbre is jargon"}
+{"id": "abba71bd", "form": "", "translations": {"es": "Quita espacios sobrantes, unifica caracteres, corrige mayúsculas, elimina comentarios de webs y del programa de extracción y crea etiquetas para ordenar"}, "why": "jargon the English dropped"}
+{"id": "5dd7e7e1", "form": "", "translations": {"es": "Cambios en espera"}, "why": "edición also means an album edition"}
+{"id": "c9c8f229", "form": "plural.one", "translations": {"es": "Espectrograma de %@, frecuencia de muestreo %@, %lld línea de referencia"}, "why": "lienzo is a programmer word"}
+{"id": "c9c8f229", "form": "plural.other", "translations": {"es": "Espectrograma de %@, frecuencia de muestreo %@, %lld líneas de referencia"}, "why": "lienzo is a programmer word"}
+{"id": "1dce5562", "form": "", "translations": {"es": "Añade efectos estéreo (Audio Units, AUv2 o AUv3) instalados en este Mac. Nada cambia hasta que añadas uno."}, "why": "jargon the English dropped"}
+{"id": "bcf76211", "form": "", "translations": {"es": "Este módulo no tiene ajustes que se puedan cambiar aquí."}, "why": "jargon the English dropped"}
+{"id": "ac9df103", "form": "", "translations": {"es": "Buscando coincidencias…"}, "why": "evaluando did not say what happens"}
+{"id": "a96ced3b", "form": "", "translations": {"es": "Introduce un puerto entre 1024 y 65535."}, "why": "jargon the English dropped"}
+{"id": "2439a368", "form": "", "translations": {"es": "Puerto de control remoto"}, "why": "jargon the English dropped"}
+{"id": "f5f8a687", "form": "", "translations": {"es": "Puerto y credenciales"}, "why": "jargon the English dropped"}
+{"id": "a6d26fb2", "form": "", "translations": {"es": "Las mezclas largas, las sesiones y las obras clásicas siguen donde las dejaste."}, "why": "punto de reanudación was stiff"}
+{"id": "7e20d06c", "form": "", "translations": {"es": "Opcional. Los 12 formatos integrados (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE) se reproducen sin FFmpeg. Elige un FFmpeg que hayas instalado tú (como /opt/homebrew/bin/ffmpeg) solo si necesitas formatos antiguos como WMA o convertir a otros formatos."}, "why": "jargon the English dropped"}
+{"id": "c95a9b98", "form": "", "translations": {"es": "SonoKeep ya no usa el FFmpeg que elegiste."}, "why": "se ha olvidado la ubicación was literal"}
+{"id": "fbd9afad", "form": "", "translations": {"es": "Así, los enlaces de otras apps pueden valorar pistas y controlar la reproducción."}, "why": "jargon the English dropped"}
+{"id": "70638032", "form": "", "translations": {"es": "Se ha optimizado el archivo de la biblioteca."}, "why": "optimizar as in the help"}
+{"id": "d240339c", "form": "", "translations": {"es": "Filtra la pestaña actual por el valor en el que haces clic. Los demás filtros se mantienen."}, "why": "jargon the English dropped"}
+{"id": "faa8a599", "form": "", "translations": {"es": "Abre un elemento de la barra lateral o una lista en una pestaña nueva."}, "why": "jargon the English dropped"}
+{"id": "b59a8228", "form": "", "translations": {"es": "Guarda tu skin como archivo .sktheme para que puedas compartirlo."}, "why": "community promise is gone"}
+{"id": "97ba2927", "form": "", "translations": {"es": "No se ha podido guardar la carátula en SonoKeep: %@"}, "why": "jargon the English dropped"}
+{"id": "e247f8bf", "form": "", "translations": {"es": "«%@» ya no está en esta biblioteca."}, "why": "jargon the English dropped"}
+{"id": "1c393fce", "form": "", "translations": {"es": "No se ha encontrado en %@ la biblioteca que se iba a copiar."}, "why": "jargon the English dropped"}
+{"id": "76e8a754", "form": "", "translations": {"es": "Este texto no contiene líneas de filtro de EqualizerAPO."}, "why": "jargon the English dropped"}
+{"id": "a778fbbc", "form": "", "translations": {"es": "El Mac ha cambiado de biblioteca. Inténtalo de nuevo."}, "why": "short, says what to do"}
+{"id": "dc5606a8", "form": "", "translations": {"es": "El Mac ha cambiado de biblioteca. Inténtalo de nuevo."}, "why": "short, says what to do"}
+{"id": "299d7b88", "form": "", "translations": {"es": "El Mac ha cambiado de biblioteca. Inténtalo de nuevo."}, "why": "short, says what to do"}
+{"id": "78fe940a", "form": "", "translations": {"es": "El Mac ha cambiado de biblioteca. Inténtalo de nuevo."}, "why": "short, says what to do"}
+{"id": "c4e00593", "form": "", "translations": {"es": "El Mac ha cambiado de biblioteca. Vuelve a sincronizar."}, "why": "short, says what to do"}
+{"id": "cba7a170", "form": "", "translations": {"es": "El Mac ha cambiado de biblioteca. Vuelve a sincronizar."}, "why": "short, says what to do"}
+{"id": "b329a9be", "form": "", "translations": {"es": "El Mac ha cambiado de biblioteca. Vuelve a abrir los medidores."}, "why": "short, says what to do"}
+{"id": "d21fa06a", "form": "", "translations": {"es": "El Mac ha cambiado de biblioteca durante la sincronización. Vuelve a sincronizar."}, "why": "short, says what to do"}
+{"id": "a02b6a4a", "form": "", "translations": {"es": "Ninguna de estas pistas está en la biblioteca de este Mac."}, "why": "jargon the English dropped"}
+{"id": "874effb6", "form": "", "translations": {"es": "Creando la biblioteca de ejemplo…"}, "why": "reproducible is wrong here"}
+{"id": "ad43ff13", "form": "", "translations": {"es": "Busca en bibliotecas grandes con campos, intervalos numéricos, expresiones regulares y AND, OR y NOT."}, "why": "other promise in the new English"}
+{"id": "f2506369", "form": "", "translations": {"es": "Todas las funciones rápidas de los menús de SonoKeep."}, "why": "jargon the English dropped"}
+{"id": "801c712b", "form": "", "translations": {"es": "Editar la pista seleccionada en la propia lista"}, "why": "en línea means online"}
+{"id": "cbb7579f", "form": "", "translations": {"es": "Añadir a la cola"}, "why": "one name for Add to Queue"}
+{"id": "77cddbbe", "form": "", "translations": {"es": "Aún no hay álbumes en tu biblioteca."}, "why": "indexado, proveedores… is jargon"}
+{"id": "1e9de556", "form": "", "translations": {"es": "Lee tus archivos de principio a fin para encontrar pistas cortadas, dañadas o con la cabecera defectuosa."}, "why": "indexado, proveedores… is jargon"}
+{"id": "da96a865", "form": "", "translations": {"es": "Aún no se ha comprobado ningún archivo."}, "why": "indexado, proveedores… is jargon"}
+{"id": "d8a85c12", "form": "", "translations": {"es": "La comprobación solo lee tus archivos. Nunca los modifica."}, "why": "indexado, proveedores… is jargon"}
+{"id": "107b19e2", "form": "", "translations": {"es": "Buscando en las fuentes elegidas…"}, "why": "indexado, proveedores… is jargon"}
+{"id": "9fc725c8", "form": "", "translations": {"es": "Ruta antigua:"}, "why": "prefijo is jargon"}
+{"id": "4a09afc6", "form": "", "translations": {"es": "Ruta nueva:"}, "why": "prefijo is jargon"}
+{"id": "94f300bf", "form": "", "translations": {"es": "Library.xml con listas. Las siguientes importaciones solo muestran los cambios"}, "why": "old text was not a sentence"}
+{"id": "dc778753", "form": "", "translations": {"es": "Comparando %@ con tu biblioteca…"}, "why": "jargon the English dropped"}
+{"id": "6da8c5d5", "form": "", "translations": {"es": "Compara A, B, la X oculta y su opuesta Y. La frecuencia de muestreo de salida no cambia durante la prueba, y qué canción era cada una no se revela hasta el final."}, "why": "jargon the English dropped"}
+{"id": "10c1d0ff", "form": "", "translations": {"es": "Ninguna de las canciones de la cola de tu Mac está sincronizada con este dispositivo."}, "why": "jargon the English dropped"}
+{"id": "c96cc483", "form": "", "translations": {"es": "Usa los colores y tipos de letra de %@"}, "why": "valores said nothing"}
+{"id": "a669e9f8", "form": "", "translations": {"es": "Desactivado por omisión: no se envía nada hasta que activas un servicio. El servicio que actives recibe títulos, artistas, álbumes y horas de escucha, incluidos los scrobbles pendientes."}, "why": "jargon the English dropped"}
+{"id": "5a60bcc1", "form": "", "translations": {"es": "Los cambios se aplican al guardar. Si desactivas un servicio, se eliminan sus datos de acceso y los scrobbles pendientes se conservan en este dispositivo."}, "why": "reproducciones are plays, not scrobbles"}
+{"id": "f9592ac9", "form": "", "translations": {"es": "Ya existe un archivo de letra llamado «%1$@» junto a «%2$@»."}, "why": "archivo auxiliar is jargon"}
+{"id": "18545a3b", "form": "", "translations": {"es": "SonoKeep nunca envía datos de uso ni sube informes de fallos automáticamente."}, "why": "telemetría is jargon"}
+{"id": "13b06518", "form": "", "translations": {"es": "Copia física: %@ de %@"}, "why": "ficha is gone, one name"}
+{"id": "5c08f430", "form": "", "translations": {"es": "Marcar el final del bucle A–B en la posición actual"}, "why": "A–B written as elsewhere"}
+{"id": "dbb58fc0", "form": "", "translations": {"es": "Marcar el inicio del bucle A–B en la posición actual"}, "why": "A–B written as elsewhere"}
+{"id": "6221ceca", "form": "", "translations": {"es": "Tono de prueba de EarMatch no disponible"}, "why": "one name: tono de prueba"}
+{"id": "3fab43c8", "form": "", "translations": {"es": "Copiados: %lld"}, "why": "staged is a programmer word"}
+{"id": "3bf10596", "form": "", "translations": {"es": "0 copiados · fallidos: %lld\nNo se han podido copiar los archivos. Abre SonoKeep e impórtalos desde Archivos."}, "why": "staged is a programmer word"}

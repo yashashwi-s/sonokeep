@@ -6,3 +6,7 @@
 {"id": "2f0f6d2b", "form": "", "new": "안전한 태그 쓰기를 켜시겠습니까?", "why": "switch is 켜다 everywhere else"}
 {"id": "f441e629", "form": "", "new": "안전한 태그 쓰기 켜기", "why": "switch is 켜다 everywhere else"}
 {"id": "25426576", "form": "", "new": "기기에 이 녹음이 없습니다.", "why": "iPhone text is about a recording", "app": "iPhone"}
+{"id": "f06b3299", "form": "", "new": "야간 충전 중 자동 동기화", "why": "보충 is a refill, this is syncing"}
+{"id": "4455b242", "form": "", "new": "야간 충전 중 자동 동기화", "why": "보충 is a refill, this is syncing"}
+{"id": "7e12b0fe", "form": "", "new": "야간 충전 중 자동 동기화를 예약할 수 없습니다.", "why": "보충 is a refill, this is syncing"}
+{"id": "81a1c6b3", "form": "", "new": "야간 자동 동기화는 전원과 Wi-Fi에 연결되어 있을 때만 실행됩니다. 동기화가 끝나거나 일시 정지되면 ‘화면 켜 두기’는 자동으로 꺼집니다.", "why": "보충 is a refill, this is syncing"}

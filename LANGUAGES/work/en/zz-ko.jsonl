@@ -1,0 +1,128 @@
+{"id": "bd0affa6", "form": "", "translations": {"ko": "ID가 없어 리스닝 룸 앨범을 추가할 수 없습니다."}, "why": "plain word for identifier"}
+{"id": "d7894542", "form": "", "translations": {"ko": "리스닝 룸의 “%@” 트랙을 확인할 수 없습니다. 다시 시도하세요."}, "why": "track and item said twice"}
+{"id": "9513b962", "form": "", "translations": {"ko": "소리가 비슷한 트랙을 찾고(트랙 %lld개 분석됨) 부드럽게 이어지도록 합니다. 계산은 100%% 이 기기에서 이루어집니다."}, "why": "all and 100% said twice"}
+{"id": "43a09d37", "form": "", "translations": {"ko": "이동한 파일은 ‘이동한 파일 다시 연결’에서 내용, 소리 또는 태그로 찾을 수 있습니다."}, "why": "read as: moved by means of tags"}
+{"id": "62ff90f7", "form": "", "translations": {"ko": "‘안전한 태그 쓰기’가 켜져 있고 여기를 클릭할 때만 태그를 씁니다."}, "why": "clumsy order of the two conditions"}
+{"id": "d95534dd", "form": "", "translations": {"ko": "트랙 목록의 값을 가운데 클릭"}, "why": "read as: click the middle of the value"}
+{"id": "75d81dd0", "form": "", "translations": {"ko": "“%@”이(가) 오프라인입니다. 드라이브를 다시 연결하세요."}, "why": "double quotation marks for names"}
+{"id": "2db3a459", "form": "", "translations": {"ko": "일치하는 트랙이 없는 경유지가 있습니다. 재생하거나 저장하기 전에 범위를 넓히거나 제거하세요."}, "why": "stop is 경유지 in the word list"}
+{"id": "969e6868", "form": "", "translations": {"ko": "장르, 시대, 아티스트를 기준으로 선곡합니다. 음향 라디오를 사용하려면 분석된 노래 %@곡이 필요하며, 시작 노래도 분석되어 있어야 합니다."}, "why": "literal: is using genre"}
+{"id": "9b6db2ec", "form": "", "translations": {"ko": "라이브러리 전용 모드에서는 수신함 정리를 실행 취소할 수 없습니다"}, "why": "the mode is called 라이브러리 전용"}
+{"id": "a3d9c8fa", "form": "plural.other", "translations": {"ko": "라이브러리에 트랙이 %lld개 있어 장르, 시대, 아티스트, 작곡가, 별점을 기준으로 선곡합니다. 분석된 트랙이 10,000개가 되면 소리를 기준으로 선곡합니다."}, "why": "jargon metadata affinity"}
+{"id": "db42ce02", "form": "", "translations": {"ko": "소리 분석이 끝날 때까지 태그를 기준으로 선곡합니다(%2$lld개 중 %1$lld개 분석됨)."}, "why": "jargon metadata affinity"}
+{"id": "2e2a0d77", "form": "", "translations": {"ko": "이 Mac에서 소닉 분석이 진행되는 동안 태그를 기준으로 선곡합니다(%2$@개 중 %1$@개 분석됨)."}, "why": "jargon metadata affinity"}
+{"id": "59deae55", "form": "", "translations": {"ko": "트랙 %@개가 있는 라이브러리에서 장르, 시대, 아티스트, 작곡가, 별점을 기준으로 비슷한 트랙을 찾습니다."}, "why": "stiff: utilises similarity"}
+{"id": "a735a208", "form": "", "translations": {"ko": "장르, 시대, 아티스트를 기준으로 선곡합니다. 음향 라디오를 사용하려면 조건에 맞는 노래가 %@곡 필요합니다."}, "why": "literal: is using genre"}
+{"id": "cd2e87e9", "form": "", "translations": {"ko": "트랙이 오프라인이어서 파일을 변경할 수 없습니다."}, "why": "plainer: file instead of disk"}
+{"id": "03a9e286", "form": "", "translations": {"ko": "폴더는 연결되어 있지만 SonoKeep이 기억하는 위치에 파일이 없습니다."}, "why": "jargon source and stored path"}
+{"id": "dcd00754", "form": "", "translations": {"ko": "다른 태그로 계산하여 열과 검색에 쓰는 태그"}, "why": "jargon expression"}
+{"id": "445f56a4", "form": "", "translations": {"ko": "EqualizerAPO 또는 AutoEQ 텍스트 파일을 SonoKeep EQ로 불러오기"}, "why": "jargon parametric text filters"}
+{"id": "034b569e", "form": "", "translations": {"ko": "폴더 추가, 파일 보호 방식 선택, 라이브러리 가져오기"}, "why": "a library, not XML"}
+{"id": "97f1f6e4", "form": "", "translations": {"ko": "새 사용자 지정 필드 이름"}, "why": "name instead of key"}
+{"id": "799d41bb", "form": "", "translations": {"ko": "사용자 지정 필드 규칙에 사용할 필드 이름을 입력하세요."}, "why": "name instead of key"}
+{"id": "b7e56762", "form": "", "translations": {"ko": "사용자 지정 필드 이름"}, "why": "name instead of key"}
+{"id": "ed5bf02b", "form": "", "translations": {"ko": "기존 사용자 지정 필드 선택"}, "why": "name instead of key"}
+{"id": "64615551", "form": "", "translations": {"ko": "사용자 지정 필드 이름…"}, "why": "name instead of key, field not tag"}
+{"id": "302d0618", "form": "", "translations": {"ko": "이름은 1~48자여야 하며 $ { } < > ; ` 기호는 사용할 수 없습니다"}, "why": "name instead of key"}
+{"id": "ca0583c2", "form": "", "translations": {"ko": "사용자 지정 필드 이름 “%@”은(는) 올바르지 않습니다."}, "why": "name instead of key"}
+{"id": "62ca0ea0", "form": "", "translations": {"ko": "%1$@ 크기를 %2$@ px로 조절"}, "why": "space before the unit"}
+{"id": "22b31b8c", "form": "", "translations": {"ko": "DSD 출력(DoP) 중에는 미터를 사용할 수 없습니다"}, "why": "jargon DoP DSD passthrough"}
+{"id": "c1079255", "form": "", "translations": {"ko": "현재 출력에서는 미터를 사용할 수 없습니다."}, "why": "jargon output route"}
+{"id": "f097f926", "form": "", "translations": {"ko": "미터 유형"}, "why": "other meaning: type, not mode"}
+{"id": "7238ab26", "form": "", "translations": {"ko": "이 기기에 사용"}, "why": "button now means use for this device"}
+{"id": "81c213f1", "form": "", "translations": {"ko": "아직 파라메트릭 밴드가 없습니다."}, "why": "band is 밴드 in the word list"}
+{"id": "9589adf1", "form": "", "translations": {"ko": "밴드 %lld 선택"}, "why": "band is 밴드 in the word list"}
+{"id": "47ae68f7", "form": "", "translations": {"ko": "밴드 제거"}, "why": "band is 밴드, remove is 제거"}
+{"id": "422d5564", "form": "", "translations": {"ko": "이중 클릭하면 피킹 밴드가 추가됩니다"}, "why": "band is 밴드 in the word list"}
+{"id": "563dc170", "form": "", "translations": {"ko": "이중 클릭하면 밴드를 추가하거나 게인을 재설정합니다. Shift를 누르고 드래그하면 정밀하게 조절되고, Option을 누르고 스크롤하면 Q가 바뀝니다. 오른쪽 클릭하면 밴드 옵션이 열립니다."}, "why": "band is 밴드 in the word list"}
+{"id": "063421a5", "form": "", "translations": {"ko": "밴드를 추가해 시작하세요."}, "why": "band is 밴드 in the word list"}
+{"id": "86a59fc5", "form": "", "translations": {"ko": "이퀄라이저를 켜면 밴드를 조절할 수 있습니다."}, "why": "band is 밴드 in the word list"}
+{"id": "b643fd5f", "form": "", "translations": {"ko": "이중 탭하면 밴드를 추가하거나 게인을 0으로 되돌립니다. 점을 드래그하면 주파수와 게인을 조절하고, 두 손가락을 모으거나 벌리면 Q를 바꿉니다. 길게 누르면 필터 유형을 고를 수 있습니다."}, "why": "band is 밴드 in the word list"}
+{"id": "bcf76211", "form": "", "translations": {"ko": "이 플러그인에는 여기에서 바꿀 수 있는 설정이 없습니다."}, "why": "jargon Audio Unit parameters"}
+{"id": "ac9df103", "form": "", "translations": {"ko": "일치하는 트랙 찾는 중…"}, "why": "evaluating says nothing to a listener"}
+{"id": "ca0c6b8d", "form": "", "translations": {"ko": "이 트랙을 건너뛰고 %@에서 덜 나오게 하기(⌘⌫)"}, "why": "key signs instead of Cmd+Delete"}
+{"id": "e2e0cab5", "form": "", "translations": {"ko": "%@ 트랙을 건너뛰었습니다. 앞으로 덜 재생합니다."}, "why": "full stop was missing"}
+{"id": "3c3ffe96", "form": "", "translations": {"ko": "내 네트워크의 OpenSubsonic 서버"}, "why": "jargon local LAN"}
+{"id": "a96ced3b", "form": "", "translations": {"ko": "1024에서 65535 사이의 포트를 입력하세요."}, "why": "jargon valid TCP port"}
+{"id": "eb40b2cb", "form": "", "translations": {"ko": "사용자 이름"}, "why": "the field asks for the name"}
+{"id": "7e20d06c", "form": "", "translations": {"ko": "선택 사항입니다. 기본으로 지원하는 12가지 형식(FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE)은 FFmpeg 없이 재생됩니다. WMA 같은 구형 형식을 재생하거나 다른 형식으로 변환해야 할 때만 직접 설치한 FFmpeg(예: /opt/homebrew/bin/ffmpeg)를 선택하세요."}, "why": "jargon decoding and binary"}
+{"id": "fbd9afad", "form": "", "translations": {"ko": "다른 앱의 링크로 트랙에 별점을 매기고 재생을 제어할 수 있습니다."}, "why": "jargon automation links"}
+{"id": "fcf9334c", "form": "", "translations": {"ko": "테마, 레이아웃, 스마트 플레이리스트, 가상 태그, 단축키를 파일 하나로 백업하거나 옮깁니다. 암호와 키는 포함되지 않습니다."}, "why": "passwords and keys instead of credentials"}
+{"id": "eb20a11f", "form": "", "translations": {"ko": "레이아웃, 스튜디오 테마, 스마트 플레이리스트, 가상 태그, 단축키를 저장합니다. 암호와 키는 포함되지 않습니다."}, "why": "passwords and keys instead of credentials"}
+{"id": "ed4f1640", "form": "", "translations": {"ko": "로그인 정보를 키체인에 저장할 수 없음"}, "why": "sign-in details instead of credentials"}
+{"id": "a8ac4328", "form": "", "translations": {"ko": "키체인에 로그인 정보를 저장할 수 없습니다. 기기 잠금을 해제하고 다시 시도하세요."}, "why": "sign-in details instead of credentials"}
+{"id": "5a60bcc1", "form": "", "translations": {"ko": "변경 사항은 저장할 때 적용됩니다. 서비스를 끄면 로그인 정보가 제거되지만 대기 중인 스크로블은 이 기기에 남습니다."}, "why": "sign-in details, scrobbles"}
+{"id": "f5f8a687", "form": "", "translations": {"ko": "포트 및 로그인"}, "why": "jargon LAN port and credentials"}
+{"id": "82b65bfc", "form": "", "translations": {"ko": "Last.fm 로그인 정보가 없음: %@"}, "why": "sign-in details instead of credentials"}
+{"id": "59a98813", "form": "", "translations": {"ko": "저장하지 않은 Last.fm 로그인 정보 변경 사항"}, "why": "sign-in details instead of credentials"}
+{"id": "2439a368", "form": "", "translations": {"ko": "원격 제어 포트"}, "why": "jargon TCP"}
+{"id": "d240339c", "form": "", "translations": {"ko": "클릭한 값으로 현재 탭을 필터링합니다. 다른 필터는 그대로 유지됩니다."}, "why": "long and technical"}
+{"id": "faa8a599", "form": "", "translations": {"ko": "사이드바 항목이나 플레이리스트를 새로운 탭에서 엽니다."}, "why": "tab is 새로운 탭 in the word list"}
+{"id": "fb135602", "form": "", "translations": {"ko": "포트 %@에서 실행 중(OpenSubsonic 1.16.1)"}, "why": "jargon listening on LAN port"}
+{"id": "97ba2927", "form": "", "translations": {"ko": "SonoKeep에 커버를 저장하지 못함: %@"}, "why": "jargon cache"}
+{"id": "e247f8bf", "form": "", "translations": {"ko": "“%@” 트랙이 이 라이브러리에 더 이상 없습니다."}, "why": "jargon active library database"}
+{"id": "1c393fce", "form": "", "translations": {"ko": "%@에서 복제할 라이브러리를 찾을 수 없습니다."}, "why": "jargon source library database"}
+{"id": "c9899b64", "form": "", "translations": {"ko": "macOS나 다른 앱에서 이미 %@ 단축키를 사용하고 있습니다. 이전 단축키를 유지합니다."}, "why": "jargon global registration, too long"}
+{"id": "76e8a754", "form": "", "translations": {"ko": "이 텍스트에는 EqualizerAPO 필터 줄이 없습니다."}, "why": "English word Filter in the sentence"}
+{"id": "a778fbbc", "form": "", "translations": {"ko": "Mac에서 라이브러리를 전환했습니다. 다시 시도하세요."}, "why": "says now what one can do"}
+{"id": "dc5606a8", "form": "", "translations": {"ko": "Mac에서 라이브러리를 전환했습니다. 다시 시도하세요."}, "why": "says now what one can do"}
+{"id": "c4e00593", "form": "", "translations": {"ko": "Mac에서 라이브러리를 전환했습니다. 다시 동기화하세요."}, "why": "jargon active library"}
+{"id": "299d7b88", "form": "", "translations": {"ko": "Mac에서 라이브러리를 전환했습니다. 다시 시도하세요."}, "why": "jargon active library, too long"}
+{"id": "b329a9be", "form": "", "translations": {"ko": "Mac에서 라이브러리를 전환했습니다. 미터를 다시 여세요."}, "why": "jargon reconnect to active library"}
+{"id": "78fe940a", "form": "", "translations": {"ko": "Mac에서 라이브러리를 전환했습니다. 다시 시도하세요."}, "why": "jargon active library, too long"}
+{"id": "cba7a170", "form": "", "translations": {"ko": "Mac에서 라이브러리를 전환했습니다. 다시 동기화하세요."}, "why": "jargon active library, too long"}
+{"id": "d21fa06a", "form": "", "translations": {"ko": "동기화하는 중에 Mac에서 라이브러리를 전환했습니다. 다시 동기화하세요."}, "why": "jargon active library, too long"}
+{"id": "38a1e606", "form": "", "translations": {"ko": "같은 앨범의 다른 트랙"}, "why": "other meaning: a track, not an image"}
+{"id": "3094f043", "form": "", "translations": {"ko": "열 브라우저에 알 수 없는 필드가 있거나 인스펙터가 두 개 이상입니다."}, "why": "says now what is wrong"}
+{"id": "f90e3e24", "form": "", "translations": {"ko": "내장, 외장, 네트워크 드라이브를 추가하고, 필요하면 새 음악을 위한 수신함 폴더를 두는 방법."}, "why": "jargon indexing"}
+{"id": "ad43ff13", "form": "", "translations": {"ko": "필드, 숫자 범위, 정규식, AND, OR, NOT으로 큰 라이브러리를 검색하는 방법."}, "why": "English no longer promises 200,000 tracks"}
+{"id": "a2127b1e", "form": "", "translations": {"ko": "새 음악을 위한 수신함"}, "why": "jargon workflow"}
+{"id": "47338af0", "form": "", "translations": {"ko": "바꾼 태그를 FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF 또는 DSF 파일에도 쓰려면 설정 ▸ 일반에서 ‘안전한 태그 쓰기’를 켜세요. 변경하기 전마다 스냅샷을 저장하므로 언제든지 되돌릴 수 있습니다."}, "why": "English dropped the promise about interrupted writes"}
+{"id": "874101f4", "form": "", "translations": {"ko": "SonoKeep은 단일 파일 앨범 이미지와 다중 파일 CUE 시트의 모든 트랙을 정확한 시작과 끝으로 구분해 각각 표시합니다."}, "why": "jargon indexing"}
+{"id": "36cdeadd", "form": "", "translations": {"ko": "트랙을 사운드 맵으로 보내기"}, "why": "evidence tracks is not understandable"}
+{"id": "cbb7579f", "form": "", "translations": {"ko": "대기열에 추가"}, "why": "button puts the tracks in the queue"}
+{"id": "a6593fe2", "form": "", "translations": {"ko": "주석을 Markdown으로 복사함"}, "why": "stiff, notes not folio"}
+{"id": "e3fbfe04", "form": "", "translations": {"ko": "아직 주석 없음"}, "why": "no notes yet, not pins"}
+{"id": "77cddbbe", "form": "", "translations": {"ko": "아직 라이브러리에 앨범이 없습니다."}, "why": "jargon indexed local albums"}
+{"id": "1e9de556", "form": "", "translations": {"ko": "파일을 처음부터 끝까지 읽어 잘리거나 손상되었거나 헤더가 깨진 트랙을 찾습니다."}, "why": "jargon decode read-only"}
+{"id": "107b19e2", "form": "", "translations": {"ko": "선택한 소스에서 검색 중…"}, "why": "jargon metadata services"}
+{"id": "0143a2b3", "form": "", "translations": {"ko": "변경 사항(%2$lld개 중 %1$lld개 선택됨)"}, "why": "jargon field differences"}
+{"id": "02ecf570", "form": "", "translations": {"ko": "선택한 장르를 “%@” 장르로 병합"}, "why": "jargon merge target"}
+{"id": "6d3d2f33", "form": "", "translations": {"ko": "선택한 장르를 %@ 장르로 병합"}, "why": "jargon merge target"}
+{"id": "17d141b8", "form": "", "translations": {"ko": "유지할 장르"}, "why": "genre to keep, not standard genre"}
+{"id": "8818a1ce", "form": "", "translations": {"ko": "유지할 장르 선택"}, "why": "genre to keep, not standard genre"}
+{"id": "9fc725c8", "form": "", "translations": {"ko": "이전 경로:"}, "why": "jargon prefix"}
+{"id": "4a09afc6", "form": "", "translations": {"ko": "새 경로:"}, "why": "jargon prefix"}
+{"id": "e8bc9552", "form": "", "translations": {"ko": "Last.fm 값으로 대치"}, "why": "remote value says nothing"}
+{"id": "94f300bf", "form": "", "translations": {"ko": "플레이리스트가 포함된 Library.xml. 다음에 가져올 때는 변경된 내용만 표시"}, "why": "jargon delta comparison"}
+{"id": "dc778753", "form": "", "translations": {"ko": "%@ 파일을 라이브러리와 비교하는 중…"}, "why": "long and technical"}
+{"id": "798c6226", "form": "", "translations": {"ko": "여기에 트랙이 없습니다(%@)."}, "why": "jargon scope"}
+{"id": "47d32738", "form": "", "translations": {"ko": "파일 이동 미리보기"}, "why": "preview of the moves, not results"}
+{"id": "3803cf39", "form": "", "translations": {"ko": "파일을 정리할 수 없음"}, "why": "says now what failed"}
+{"id": "65356313", "form": "", "translations": {"ko": "슬리브 닫기"}, "why": "the thing is the sleeve"}
+{"id": "a669e9f8", "form": "", "translations": {"ko": "기본적으로 꺼져 있으며, 서비스를 켜기 전에는 아무것도 전송되지 않습니다. 켠 서비스로는 대기 중인 스크로블을 포함해 노래 제목, 아티스트, 앨범, 감상 시각이 전송됩니다."}, "why": "jargon network traffic"}
+{"id": "54f764ee", "form": "", "translations": {"ko": "계정, 광고, 사용자 분석이 없습니다. Mac을 페어링하거나 OpenSubsonic 서버, 인터넷 라디오, 스크로블링을 켜기 전에는 어떤 데이터도 이 기기 밖으로 나가지 않습니다."}, "why": "jargon network traffic, said twice"}
+{"id": "c8fdea95", "form": "", "translations": {"ko": "메모를 저장했습니다."}, "why": "same thing is 메모 on this screen"}
+{"id": "04670e09", "form": "", "translations": {"ko": "블라인드 테스트 또는 비공개 청음 중에는 Ear-Match 테스트 톤과 출력 EQ 변경이 일시 정지됩니다."}, "why": "jargon output route EQ"}
+{"id": "57a3693b", "form": "", "translations": {"ko": "출력 EQ에 적용"}, "why": "the page itself says 출력 EQ"}
+{"id": "a51495b9", "form": "", "translations": {"ko": "블라인드 테스트 또는 비공개 청음 중에는 출력 EQ를 변경할 수 없습니다."}, "why": "the page itself says 출력 EQ"}
+{"id": "c00da502", "form": "", "translations": {"ko": "블라인드 테스트 또는 비공개 청음 중에는 DSP를 조정할 수 없습니다."}, "why": "same name for the test"}
+{"id": "41eca6cc", "form": "", "translations": {"ko": "블라인드 테스트 또는 비공개 청음을 끝낸 다음 Ear-Match 테스트 톤을 실행하세요."}, "why": "same name for the test"}
+{"id": "fa6ddcea", "form": "", "translations": {"ko": "청력과 헤드폰을 보호하기 위해 모든 테스트 톤은 25 ms에 걸쳐 부드럽게 시작하고 끝나며, −24.0 dBFS를 넘지 않습니다."}, "why": "headphones instead of drivers"}
+{"id": "a48860b6", "form": "", "translations": {"ko": "라이브러리 전용 모드에서는 “%@” 변경을 복원할 수 없습니다"}, "why": "the mode is called 라이브러리 전용"}
+{"id": "51b62abb", "form": "", "translations": {"ko": "라이브러리 전용 모드에서는 아트워크의 크기를 조절할 수 없습니다"}, "why": "the mode is called 라이브러리 전용"}
+{"id": "ee0e1ef0", "form": "", "translations": {"ko": "라이브러리 전용 모드에서는 “%@” 옆에 아트워크 파일을 저장할 수 없습니다"}, "why": "the mode is called 라이브러리 전용"}
+{"id": "eaf19373", "form": "", "translations": {"ko": "라이브러리 전용 모드에서는 “%@”에 영구 게인을 적용할 수 없습니다"}, "why": "the mode is called 라이브러리 전용"}
+{"id": "6df77fa0", "form": "plural.other", "translations": {"ko": "라이브러리 전용 모드에서는 수신함 앨범 %lld개를 정리할 수 없습니다"}, "why": "the mode is called 라이브러리 전용"}
+{"id": "0108c2ac", "form": "plural.other", "translations": {"ko": "라이브러리 전용 모드에서는 파일 %lld개를 이동하거나 정리할 수 없습니다"}, "why": "the mode is called 라이브러리 전용"}
+{"id": "4fd06e26", "form": "plural.other", "translations": {"ko": "라이브러리 전용 모드에서는 중복 파일 %lld개를 휴지통으로 이동할 수 없습니다"}, "why": "the mode is called 라이브러리 전용"}
+{"id": "12119f61", "form": "plural.other", "translations": {"ko": "라이브러리 전용 모드에서는 파일 이동 %lld개를 실행 취소할 수 없습니다"}, "why": "the mode is called 라이브러리 전용"}
+{"id": "778c3c26", "form": "", "translations": {"ko": "라이브러리 전용 모드에서는 수신함 정리를 실행 취소할 수 없습니다"}, "why": "the mode is called 라이브러리 전용"}
+{"id": "f0268092", "form": "", "translations": {"ko": "라이브러리 전용 모드에서는 “%@”의 가사 파일을 저장할 수 없습니다"}, "why": "the mode is called 라이브러리 전용"}
+{"id": "30045ce3", "form": "", "translations": {"ko": "기기 %@에서 독점 모드를 지원하지 않습니다"}, "why": "Hog is gone in the English"}
+{"id": "1c4a6b9e", "form": "", "translations": {"ko": "다른 앱이 독점 모드를 사용 중입니다(PID %@)"}, "why": "Hog and process are jargon"}
+{"id": "a24e78f3", "form": "", "translations": {"ko": "기기 %@에서는 독점 모드를 설정할 수 없습니다"}, "why": "Hog is gone in the English"}
+{"id": "bdce5828", "form": "", "translations": {"ko": "독점 모드를 켜지 못했습니다(OSStatus %@)"}, "why": "Hog is gone in the English"}
+{"id": "a81c829d", "form": "", "translations": {"ko": "“%@”에서 ZIP 파일이 손상됨"}, "why": "jargon data bounds"}
+{"id": "18545a3b", "form": "", "translations": {"ko": "SonoKeep은 사용 데이터를 보내지 않으며 충돌 보고도 자동으로 보내지 않습니다."}, "why": "jargon telemetry"}
+{"id": "13b06518", "form": "", "translations": {"ko": "실물 음반: %2$@의 %1$@"}, "why": "copy, no longer card"}

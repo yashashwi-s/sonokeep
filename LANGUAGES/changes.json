@@ -11266,6 +11266,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Reading…",
+  "language": "de",
+  "form": "",
+  "old": "Wird gelesen …",
+  "new": "Wird gelesen …",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Add to all %lld tracks…",
   "language": "de",
   "form": "",
@@ -12184,6 +12193,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Importing…",
+  "language": "de",
+  "form": "",
+  "old": "Wird importiert …",
+  "new": "Wird importiert …",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Undoing “%@”…",
   "language": "de",
   "form": "",
@@ -12472,15 +12490,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Importing…",
-  "language": "de",
-  "form": "",
-  "old": "Wird importiert …",
-  "new": "Wird importiert …",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Export Shelf CSV…",
   "language": "de",
   "form": "",
@@ -12540,15 +12549,6 @@
   "form": "",
   "old": "Importassistent …",
   "new": "Importassistent …",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Reading…",
-  "language": "de",
-  "form": "",
-  "old": "Wird gelesen …",
-  "new": "Wird gelesen …",
   "why": "typography only"
  },
  {
@@ -35571,6 +35571,15 @@
   "why": "perfect tense for errors"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Its songs leave your library and your playlists, with their hearts, ratings and plays. The files stay in the folder. If the folder only has another place now, choose it again with “Link a Folder in Place” instead: then everything is kept.",
+  "language": "es",
+  "form": "",
+  "old": "Sus canciones desaparecen de tu biblioteca y de tus listas, con sus corazones, valoraciones y reproducciones. Los archivos se quedan en la carpeta. Si la carpeta solo ha cambiado de lugar, vuelve a elegirla con «Vincular carpeta en su ubicación»: así se conserva todo.",
+  "new": "Sus canciones desaparecen de tu biblioteca y de tus listas, con sus corazones, valoraciones y reproducciones. Los archivos se quedan en la carpeta. Si la carpeta solo ha cambiado de lugar, vuelve a elegirla con «Vincular una carpeta sin copiarla»: así se conserva todo.",
+  "why": "the button is called so; favorite is favorita"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Top Albums",
   "language": "es",
@@ -44726,6 +44735,15 @@
   "why": "awkward vos réponses jusqu’ici"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Its songs leave your library and your playlists, with their hearts, ratings and plays. The files stay in the folder. If the folder only has another place now, choose it again with “Link a Folder in Place” instead: then everything is kept.",
+  "language": "fr",
+  "form": "",
+  "old": "Ses morceaux disparaissent de votre bibliothèque et de vos playlists, avec leurs cœurs, leurs notes et leurs écoutes. Les fichiers restent dans le dossier. Si le dossier a seulement changé d’emplacement, choisissez-le à nouveau avec « Lier un dossier sur place » : tout est alors conservé.",
+  "new": "Ses morceaux disparaissent de votre bibliothèque et de vos listes de lecture, avec leurs cœurs, leurs notes et leurs écoutes. Les fichiers restent dans le dossier. Si le dossier a seulement changé d’emplacement, choisissez-le à nouveau avec « Lier un dossier sur place » : tout est alors conservé.",
+  "why": "word list: listes de lecture, aimé"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "all",
   "language": "fr",
@@ -50883,6 +50901,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Added %@. %@",
+  "language": "fr",
+  "form": "",
+  "old": "Ajouté : %@. %@",
+  "new": "Ajouté : %@. %@",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Could not be read: %@.",
   "language": "fr",
   "form": "",
@@ -50897,15 +50924,6 @@
   "form": "",
   "old": "Aucun des morceaux de « %@ » n’est dans votre bibliothèque. Ajoutez-les d’abord, puis réimportez la liste de lecture.",
   "new": "Aucun des morceaux de « %@ » n’est dans votre bibliothèque. Ajoutez-les d’abord, puis réimportez la liste de lecture.",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Added %@. %@",
-  "language": "fr",
-  "form": "",
-  "old": "Ajouté : %@. %@",
-  "new": "Ajouté : %@. %@",
   "why": "typography only"
  },
  {
@@ -52854,6 +52872,15 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Skipped because they are still in iCloud: %@",
+  "language": "fr",
+  "form": "",
+  "old": "Ignorés, car encore dans iCloud : %@",
+  "new": "Ignorés, car encore dans iCloud : %@",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Could not save server password to Keychain: %@",
   "language": "fr",
   "form": "",
@@ -53777,6 +53804,15 @@
   "form": "",
   "old": "Reçu : %@",
   "new": "Reçu : %@",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.",
+  "language": "fr",
+  "form": "",
+  "old": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
+  "new": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages.",
   "why": "typography only"
  },
  {
@@ -64044,6 +64080,15 @@
   "old": "タイミングを付けた行を破棄しますか？",
   "new": "タイミングを設定した行を破棄しますか？",
   "why": "same verb as on the rest of the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld selected (%@) · %@",
+  "language": "ja",
+  "form": "",
+  "old": "%1$lldを選択（%2$@） · %3$@",
+  "new": "%1$lld件を選択中（%2$@）· %3$@",
+  "why": "same as the sister text"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -102732,15 +102777,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Overnight top-up runs only while connected to power and Wi-Fi. Screen keep-awake turns off automatically when sync finishes or pauses.",
-  "language": "ko",
-  "form": "",
-  "old": "야간 자동 보충은 전원과 Wi-Fi에 연결되어 있을 때만 실행됩니다. 동기화가 완료되거나 일시 중지되면 화면 켜짐 유지가 자동으로 꺼집니다.",
-  "new": "야간 자동 보충은 전원과 Wi-Fi에 연결되어 있을 때만 실행됩니다. 동기화가 끝나거나 일시 정지되면 ‘화면 켜 두기’는 자동으로 꺼집니다.",
-  "why": "natural"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Top %lld most played",
   "language": "ko",
   "form": "",
@@ -102864,15 +102900,6 @@
   "old": "로컬 네트워크에서 사용 가능",
   "new": "로컬 네트워크에서 찾음",
   "why": "natural"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Could not schedule overnight charging top-up.",
-  "language": "ko",
-  "form": "",
-  "old": "야간 충전 중 추가 동기화를 예약할 수 없습니다.",
-  "new": "야간 충전 중 자동 보충을 예약할 수 없습니다.",
-  "why": "one name"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -105786,6 +105813,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld selected (%@) · %@",
+  "language": "ko",
+  "form": "",
+  "old": "%1$lld 선택됨(%2$@) · %3$@",
+  "new": "%1$lld개 선택됨(%2$@) · %3$@",
+  "why": "same as the sister text"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Its songs leave your library and your playlists, with their hearts, ratings and plays. The files stay in the folder. If the folder only has another place now, choose it again with “Link a Folder in Place” instead: then everything is kept.",
+  "language": "ko",
+  "form": "",
+  "old": "이 폴더의 노래가 하트, 평점, 재생 횟수와 함께 라이브러리와 플레이리스트에서 제거됩니다. 파일은 폴더에 그대로 남습니다. 폴더 위치만 바뀌었다면 대신 ‘폴더를 원래 위치에 연결’에서 다시 선택하십시오. 그러면 모두 유지됩니다.",
+  "new": "이 폴더의 노래가 하트, 별점, 재생 횟수와 함께 라이브러리와 플레이리스트에서 제거됩니다. 파일은 폴더에 그대로 남습니다. 폴더 위치만 바뀌었다면 대신 ‘폴더를 원래 위치에 연결’에서 다시 선택하세요. 그러면 모두 유지됩니다.",
+  "why": "word list: 별점, 좋아요; 하세요"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "SONOKEEP · HEARD IN FULL INDEX · %@ · COMPUTED ON DEVICE",
   "language": "ko",
   "form": "",
@@ -106143,6 +106188,42 @@
   "old": "안전한 태그 쓰기 활성화",
   "new": "안전한 태그 쓰기 켜기",
   "why": "switch is 켜다 everywhere else"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Overnight Charging Top-Up",
+  "language": "ko",
+  "form": "",
+  "old": "야간 충전 중 자동 보충",
+  "new": "야간 충전 중 자동 동기화",
+  "why": "보충 is a refill, this is syncing"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Overnight charging top-up",
+  "language": "ko",
+  "form": "",
+  "old": "야간 충전 중 자동 보충",
+  "new": "야간 충전 중 자동 동기화",
+  "why": "보충 is a refill, this is syncing"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Could not schedule overnight charging top-up.",
+  "language": "ko",
+  "form": "",
+  "old": "야간 충전 중 추가 동기화를 예약할 수 없습니다.",
+  "new": "야간 충전 중 자동 동기화를 예약할 수 없습니다.",
+  "why": "보충 is a refill, this is syncing"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Overnight top-up runs only while connected to power and Wi-Fi. Screen keep-awake turns off automatically when sync finishes or pauses.",
+  "language": "ko",
+  "form": "",
+  "old": "야간 자동 보충은 전원과 Wi-Fi에 연결되어 있을 때만 실행됩니다. 동기화가 완료되거나 일시 중지되면 화면 켜짐 유지가 자동으로 꺼집니다.",
+  "new": "야간 자동 동기화는 전원과 Wi-Fi에 연결되어 있을 때만 실행됩니다. 동기화가 끝나거나 일시 정지되면 ‘화면 켜 두기’는 자동으로 꺼집니다.",
+  "why": "보충 is a refill, this is syncing"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -128748,6 +128829,24 @@
   "old": "要放弃你已标记时间的歌词行吗？",
   "new": "要放弃已标记时间的歌词吗？",
   "why": "歌词行 is stiff"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld selected (%@) · %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已选 %1$lld（%2$@） · %3$@",
+  "new": "已选 %1$lld 项（%2$@）· %3$@",
+  "why": "count and space"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Its songs leave your library and your playlists, with their hearts, ratings and plays. The files stay in the folder. If the folder only has another place now, choose it again with “Link a Folder in Place” instead: then everything is kept.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "此文件夹中的歌曲会从你的资料库和播放列表中移除，连同红心、评分和播放次数。文件会保留在文件夹中。如果文件夹只是换了位置，请改用“原位关联文件夹”重新选择它，这样一切都会保留。",
+  "new": "此文件夹中的歌曲会从你的资料库和播放列表中移除，连同红心、评分和播放次数。文件会保留在文件夹中。如果文件夹只是换了位置，请改用“关联文件夹（文件留在原位）”重新选择它，这样一切都会保留。",
+  "why": "the button is called so; word list: 喜爱"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

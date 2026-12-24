@@ -1,0 +1,8 @@
+{"text": "Read-Only Library Mode is active. Enable Safe Tag Writing in Settings to edit raw frames.", "new": "El modo Solo biblioteca está activado. Activa la escritura segura de etiquetas en Ajustes para editar las etiquetas sin procesar.", "why": "mode is called Solo biblioteca"}
+{"text": "Ogg container has invalid page CRC32 checksums; raw editing is disabled for safety.", "new": "Hay sumas de comprobación (CRC32) incorrectas en el archivo Ogg. Por eso las etiquetas sin procesar no se pueden editar.", "why": "one name: sumas de comprobación"}
+{"text": "Ogg BOS page CRC32 mismatch", "new": "Ogg: la suma de comprobación de la primera página (CRC32) no coincide", "why": "one name: sumas de comprobación"}
+{"text": "Running on port %@", "new": "En marcha en el puerto %@", "why": "same status text as its visible twin"}
+{"text": "SonoKeep Layout", "new": "Diseño de SonoKeep", "why": "word list: layout is diseño"}
+{"text": "File restore failed.", "new": "No se ha podido restaurar el archivo.", "why": "restore is restaurar in the app"}
+{"text": "Chained or multiplexed Ogg streams cannot be safely rewritten.", "new": "En los archivos Ogg con varios flujos no se pueden escribir etiquetas de forma segura.", "why": "jargon, same words as the other Ogg text"}
+{"text": "AAC audio stream in %@ contains no decodable frames.", "new": "El audio AAC de %@ no contiene datos que se puedan decodificar.", "why": "decodificar everywhere else in the app"}

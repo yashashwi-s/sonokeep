@@ -1,0 +1,195 @@
+{"id": "24db2bc8", "form": "", "translations": {"de": "Aktiviere „Links aus anderen Apps dürfen Änderungen vornehmen“ unter Einstellungen ▸ Integrationen."}, "why": "follows the better switch label"}
+{"id": "afeca807", "form": "", "translations": {"de": "Links aus anderen Apps dürfen Änderungen vornehmen"}, "why": "says other apps, less colloquial"}
+{"id": "fbd9afad", "form": "", "translations": {"de": "Links aus anderen Apps können dann Titel bewerten und die Wiedergabe steuern."}, "why": "no jargon, fits the switch"}
+{"id": "e926dd72", "form": "", "translations": {"de": "Eine Route kann nicht %lld Stationen haben. Wähle %lld bis %lld."}, "why": "word list: Station"}
+{"id": "5c7d96c6", "form": "", "translations": {"de": "Die angeheftete Station %lld liegt nicht auf dieser Route."}, "why": "word list: Station"}
+{"id": "27bdb0f4", "form": "", "translations": {"de": "Der Titel %@ kann nur an einer Station angeheftet werden."}, "why": "word list: Station"}
+{"id": "dba6fc00", "form": "", "translations": {"de": "Die Audiodaten der CD konnten nicht gelesen werden: %@"}, "why": "Das Audio der CD is stiff"}
+{"id": "c7501cf6", "form": "", "translations": {"de": "Verlustfreie Dateien auf fehlende oder beschädigte Audiodaten prüfen, ohne sie zu verändern"}, "why": "beschädigtes Audio is stiff"}
+{"id": "755c6753", "form": "", "translations": {"de": "Die dekodierten Audiodaten beider Dateien sind bei 24 Bit Genauigkeit identisch."}, "why": "Das dekodierte Audio is stiff"}
+{"id": "3bdfb3ed", "form": "", "translations": {"de": "Gleicher Künstler und Titel, Dauer weicht höchstens %lld s ab"}, "why": "auf x s genau means precision"}
+{"id": "3b3cc55a", "form": "", "translations": {"de": "Immer aktiv"}, "why": "Immer ein reads cut off"}
+{"id": "cfe482ff", "form": "", "translations": {"de": "Dateien an ihrem Ort belassen"}, "why": "am Ort belassen is not idiomatic"}
+{"id": "43068fe2", "form": "", "translations": {"de": "Rohtags werden gelesen …"}, "why": "one spelling: Rohtags"}
+{"id": "be779bb9", "form": "", "translations": {"de": "Rohtags werden aus der Datei gelesen …"}, "why": "one spelling: Rohtags"}
+{"id": "e1a8e238", "form": "", "translations": {"de": "Gib die Serveradresse ohne Benutzernamen und Passwort ein. Lass alles ab einem ? oder # weg."}, "why": "ohne alles nach is clumsy"}
+{"id": "7788819e", "form": "", "translations": {"de": "Gib eine ListenBrainz-Serveradresse ein, die mit https beginnt, ohne Benutzernamen und Passwort. Lass alles ab einem ? oder # weg."}, "why": "ohne alles nach is clumsy"}
+{"id": "08793677", "form": "", "translations": {"de": "Nicht importierte Dateien (%lld)"}, "why": "literal, nobody says it so"}
+{"id": "4cdf5e93", "form": "", "translations": {"de": "RANDNOTIZEN EXPORTIEREN"}, "why": "word list: Randnotiz"}
+{"id": "ed3968aa", "form": "", "translations": {"de": "Randnotizen exportieren"}, "why": "word list: Randnotiz"}
+{"id": "9b6db2ec", "form": "", "translations": {"de": "Im Modus „Nur Mediathek“ kann das Einsortieren nicht widerrufen werden"}, "why": "one name for the mode"}
+{"id": "e04b88e1", "form": "", "translations": {"de": "Der Titel ist zu kurz für eine Spektralanalyse."}, "why": "says the real reason"}
+{"id": "a3d9c8fa", "form": "plural.one", "translations": {"de": "Wählt nach Genre, Ära, Künstler, Komponist und Bewertung, weil deine Mediathek %lld Titel hat. Die Auswahl nach Klang beginnt bei 10.000 analysierten Titeln."}, "why": "form was missing"}
+{"id": "a3d9c8fa", "form": "plural.other", "translations": {"de": "Wählt nach Genre, Ära, Künstler, Komponist und Bewertung, weil deine Mediathek %lld Titel hat. Die Auswahl nach Klang beginnt bei 10.000 analysierten Titeln."}, "why": "form was missing"}
+{"id": "db42ce02", "form": "", "translations": {"de": "Wählt nach Tags, bis die Klanganalyse fertig ist (%1$lld von %#@total@ analysiert)."}, "why": "Metadaten-Ähnlichkeit is jargon"}
+{"id": "2e2a0d77", "form": "", "translations": {"de": "Nutzt deine Tags, während die Klanganalyse auf dem Gerät läuft (analysierte Titel: %@ von %@)."}, "why": "one name: Klanganalyse"}
+{"id": "01ea1350", "form": "", "translations": {"de": "Technische Details"}, "why": "not measured values"}
+{"id": "38864450", "form": "", "translations": {"de": "Schiefergraue Konsole, auf der sich Cover und technische Details die Bühne teilen"}, "why": "sich was missing, not only values"}
+{"id": "bc89c130", "form": "", "translations": {"de": "Der Server hat keine Daten zum Album %@ gesendet"}, "why": "says what happened"}
+{"id": "47d7f2fc", "form": "", "translations": {"de": "Der Server hat keine Daten zur Playlist %@ gesendet"}, "why": "says what happened"}
+{"id": "cd2e87e9", "form": "", "translations": {"de": "Der Titel ist offline, daher lässt sich seine Datei nicht ändern."}, "why": "a track is not written"}
+{"id": "9c62a37c", "form": "plural.one", "translations": {"de": "%lld Titel aus der Datei aktualisiert"}, "why": "form was missing"}
+{"id": "9c62a37c", "form": "plural.other", "translations": {"de": "%lld Titel aus den Dateien aktualisiert"}, "why": "form was missing"}
+{"id": "048dccba", "form": "", "translations": {"de": "Noch keine Lesezeichen. Drücke während der Wiedergabe %@, um die aktuelle Stelle zu sichern."}, "why": "Zeitmarke was a second name"}
+{"id": "e5c6745c", "form": "", "translations": {"de": "Noch keine Lesezeichen. Wähle während der Wiedergabe „Lesezeichen hinzufügen“, um die aktuelle Stelle zu sichern."}, "why": "Zeitmarke was a second name"}
+{"id": "46a3c04c", "form": "", "translations": {"de": "Neue Alben prüfen und in die Mediathek einsortieren"}, "why": "vorgemerkt was the old meaning"}
+{"id": "445f56a4", "form": "", "translations": {"de": "Textdateien von EqualizerAPO oder AutoEQ in den SonoKeep-EQ laden"}, "why": "no jargon"}
+{"id": "7903007f", "form": "", "translations": {"de": "Wähle ein Ziellaufwerk oder einen Ordner, um zu sehen, was kopiert wird."}, "why": "shorter, no jargon"}
+{"id": "4a745d3a", "form": "", "translations": {"de": "A/B-Schalter für Ausgaben"}, "why": "Kippschalter zum Vorhören is odd"}
+{"id": "8979b85c", "form": "", "translations": {"de": "%@ · %@ · jeder Titel zu mindestens 90 %% gespielt, der Reihe nach, keiner übersprungen"}, "why": "reads as a sentence, no sign"}
+{"id": "9d21073c", "form": "", "translations": {"de": "PNG mit %@×%@ px, auf diesem Mac erstellt, mit eingebetteter Textzusammenfassung."}, "why": "lokal als PNG is stiff"}
+{"id": "5dd7e7e1", "form": "", "translations": {"de": "Ungesicherte Änderungen"}, "why": "editing is not halted"}
+{"id": "699ba8f6", "form": "", "translations": {"de": "Änderungen an CUE-Titeln werden nur in der Mediathek gesichert"}, "why": "the edits are saved, not the tracks"}
+{"id": "97f1f6e4", "form": "", "translations": {"de": "Name des neuen eigenen Felds"}, "why": "Schlüssel is jargon, now name"}
+{"id": "563fbfef", "form": "", "translations": {"de": "Werte, durch Semikolon getrennt"}, "why": "plural, as in English"}
+{"id": "95660dc8", "form": "", "translations": {"de": "Allen Titeln hinzufügen; eigene Werte einzelner Titel (%@) bleiben erhalten"}, "why": "eindeutige Werte was wrong"}
+{"id": "62ca0ea0", "form": "", "translations": {"de": "%1$@ auf %2$@ px verkleinern"}, "why": "space before px"}
+{"id": "75992995", "form": "", "translations": {"de": "Drücke während der Wiedergabe T, um der markierten Zeile die aktuelle Zeit zu geben. Die .lrc-Datei wird neben dem Titel gesichert, der Titel selbst bleibt unverändert."}, "why": "Zeile stempeln is not German"}
+{"id": "c9c8f229", "form": "plural.one", "translations": {"de": "Spektrogramm von %@, Abtastrate %@, %lld Referenzlinie"}, "why": "no word like Fläche"}
+{"id": "c9c8f229", "form": "plural.other", "translations": {"de": "Spektrogramm von %@, Abtastrate %@, %lld Referenzlinien"}, "why": "no word like Fläche"}
+{"id": "22b31b8c", "form": "", "translations": {"de": "Anzeigen sind bei DSD-Ausgabe (DoP) nicht verfügbar"}, "why": "DoP-DSD-Durchleitung is jargon"}
+{"id": "f097f926", "form": "", "translations": {"de": "Art der Anzeige"}, "why": "a kind of meter, not analysis"}
+{"id": "7238ab26", "form": "", "translations": {"de": "Für dieses Gerät nutzen"}, "why": "nothing is linked"}
+{"id": "43d621bb", "form": "", "translations": {"de": "Springt zu dieser Zeile im Titel"}, "why": "Liedzeile is off the word list"}
+{"id": "0b8d6e06", "form": "", "translations": {"de": "Die Wiedergabe stoppt nach dem aktuellen Titel. Zum Abbrechen klicken."}, "why": "Aktiv: Stopp is telegram style"}
+{"id": "32209103", "form": "", "translations": {"de": "Die Wiedergabe stoppt nach dem aktuellen Album. Zum Abbrechen klicken."}, "why": "Aktiv: Stopp is telegram style"}
+{"id": "9eada56b", "form": "", "translations": {"de": "Die Wiedergabe stoppt nach einem Titel, den du in der Warteschlange gewählt hast. Zum Abbrechen klicken."}, "why": "it is not this track"}
+{"id": "1dce5562", "form": "", "translations": {"de": "Füge auf diesem Mac installierte Stereoeffekte hinzu (Audio Units, AUv2 oder AUv3). Es ändert sich nichts, bis du einen hinzufügst."}, "why": "same words as its twin text"}
+{"id": "bcf76211", "form": "", "translations": {"de": "Dieses Plug-in hat keine Einstellungen, die sich hier ändern lassen."}, "why": "no jargon"}
+{"id": "ac9df103", "form": "", "translations": {"de": "Treffer werden gesucht …"}, "why": "says what is done"}
+{"id": "799d41bb", "form": "", "translations": {"de": "Gib für Regeln mit eigenem Feld einen Feldnamen ein."}, "why": "Schlüssel is jargon, now name"}
+{"id": "b7e56762", "form": "", "translations": {"de": "Name des eigenen Felds"}, "why": "Schlüssel is jargon, now name"}
+{"id": "ed5bf02b", "form": "", "translations": {"de": "Vorhandenes eigenes Feld wählen"}, "why": "Schlüssel is jargon, now field"}
+{"id": "64615551", "form": "", "translations": {"de": "Name des eigenen Felds …"}, "why": "Schlüssel is jargon, now name"}
+{"id": "302d0618", "form": "", "translations": {"de": "Namen haben 1 bis 48 Zeichen, ohne $ { } < > ; `"}, "why": "Schlüssel is jargon, now name"}
+{"id": "ca0583c2", "form": "", "translations": {"de": "Der Name „%@“ ist für ein eigenes Feld nicht gültig."}, "why": "Schlüssel is jargon, now name"}
+{"id": "ab987787", "form": "", "translations": {"de": "Analysiere deine Mediathek im Hintergrund, um das Klangradio freizuschalten, das nach dem Klang auswählt."}, "why": "Klangradio nach Klangfarbe is unclear"}
+{"id": "ca0c6b8d", "form": "", "translations": {"de": "Diesen Titel überspringen und in %@ seltener spielen (⌘⌫)"}, "why": "gewichten is jargon"}
+{"id": "121c71ea", "form": "", "translations": {"de": "Nicht dieser: %@ überspringen und seltener spielen"}, "why": "the name is the track itself"}
+{"id": "e2e0cab5", "form": "", "translations": {"de": "%@ übersprungen. Der Titel wird seltener gespielt."}, "why": "gewichten is jargon"}
+{"id": "3c3ffe96", "form": "", "translations": {"de": "OpenSubsonic-Server in deinem Netzwerk"}, "why": "LAN is jargon"}
+{"id": "a96ced3b", "form": "", "translations": {"de": "Gib einen Port zwischen 1024 und 65535 ein."}, "why": "TCP is jargon"}
+{"id": "eb40b2cb", "form": "", "translations": {"de": "Benutzername"}, "why": "a name is entered"}
+{"id": "a6d26fb2", "form": "", "translations": {"de": "Lange Mixe, Sets und klassische Werke laufen dort weiter, wo du aufgehört hast."}, "why": "Fortsetzungsposition is jargon"}
+{"id": "a965d68a", "form": "", "translations": {"de": "Zeigt eine kleine Karte „Jetzt läuft“ in der Nähe des Zeigers (⌥⌘P). Die App, die du gerade nutzt, bleibt im Vordergrund."}, "why": "Fokus übernehmen is jargon"}
+{"id": "9ade2502", "form": "", "translations": {"de": "Alben mit kleineren Covern werden unter „Mediathek-Zustand“ aufgeführt."}, "why": "the cover is small, not the album"}
+{"id": "c95a9b98", "form": "", "translations": {"de": "SonoKeep nutzt das von dir gewählte FFmpeg nicht mehr."}, "why": "says what it means for the user"}
+{"id": "ac19ecf7", "form": "", "translations": {"de": "Offline-Warteschlange gesendet"}, "why": "same name as its button"}
+{"id": "70638032", "form": "", "translations": {"de": "Mediathek-Datei aufgeräumt."}, "why": "same word as in the help"}
+{"id": "d240339c", "form": "", "translations": {"de": "Filtert den aktuellen Tab nach dem angeklickten Wert. Andere Filter bleiben."}, "why": "long and full of jargon"}
+{"id": "faa8a599", "form": "", "translations": {"de": "Öffnet einen Eintrag der Seitenleiste oder eine Playlist in einem neuen Tab."}, "why": "Ziel, Arbeitsbereich-Tab are jargon"}
+{"id": "fb135602", "form": "", "translations": {"de": "Läuft auf Port %@ (OpenSubsonic 1.16.1)"}, "why": "wartet an LAN-Port is jargon"}
+{"id": "b59a8228", "form": "", "translations": {"de": "Sichert deinen Skin als .sktheme-Datei, die du teilen kannst."}, "why": "no community any more"}
+{"id": "97ba2927", "form": "", "translations": {"de": "Cover konnte nicht in SonoKeep gesichert werden: %@"}, "why": "Cache is jargon"}
+{"id": "6ced8a8e", "form": "", "translations": {"de": "Es gibt keine Titel, die geändert werden können."}, "why": "Zieltitel is jargon"}
+{"id": "e247f8bf", "form": "", "translations": {"de": "„%@“ ist nicht mehr in dieser Mediathek."}, "why": "aktive Datenbank is jargon"}
+{"id": "1de0b4f9", "form": "", "translations": {"de": "Die Datei wurde bewegt, nachdem du die Rohtags geöffnet hast. Lade die Rohtags neu und versuche es dann erneut."}, "why": "Rohtag-Prüfung is unclear"}
+{"id": "1c393fce", "form": "", "translations": {"de": "Die zu kopierende Mediathek wurde unter %@ nicht gefunden."}, "why": "Quelldatenbank is jargon"}
+{"id": "c9899b64", "form": "", "translations": {"de": "%@ wird schon von macOS oder einer anderen App verwendet. Der bisherige Kurzbefehl bleibt erhalten."}, "why": "globale Registrierung is jargon"}
+{"id": "a778fbbc", "form": "", "translations": {"de": "Der Mac hat die Mediathek gewechselt. Versuche es erneut."}, "why": "says what to do"}
+{"id": "dc5606a8", "form": "", "translations": {"de": "Der Mac hat die Mediathek gewechselt. Versuche es erneut."}, "why": "says what to do"}
+{"id": "299d7b88", "form": "", "translations": {"de": "Der Mac hat die Mediathek gewechselt. Versuche es erneut."}, "why": "Studio-Link-Steuerung wiederholen is stiff"}
+{"id": "78fe940a", "form": "", "translations": {"de": "Der Mac hat die Mediathek gewechselt. Versuche es erneut."}, "why": "Übergabe wiederholen is stiff"}
+{"id": "c4e00593", "form": "", "translations": {"de": "Der Mac hat die Mediathek gewechselt. Synchronisiere erneut."}, "why": "aktive Mediathek is needless"}
+{"id": "cba7a170", "form": "", "translations": {"de": "Der Mac hat die Mediathek gewechselt. Synchronisiere erneut."}, "why": "Begleitdateien is jargon"}
+{"id": "b329a9be", "form": "", "translations": {"de": "Der Mac hat die Mediathek gewechselt. Öffne die Anzeigen erneut."}, "why": "Anzeigen neu verbinden is jargon"}
+{"id": "d21fa06a", "form": "", "translations": {"de": "Der Mac hat während der Synchronisierung die Mediathek gewechselt. Synchronisiere erneut."}, "why": "Begleitdateien is jargon"}
+{"id": "3d4f41a2", "form": "", "translations": {"de": "Audioausgabe getrennt – kein anderes Ausgabegerät verfügbar"}, "why": "Audioausgabe verloren is not German"}
+{"id": "da0f5d11", "form": "", "translations": {"de": "Mediathek konnte nicht geladen werden"}, "why": "Mediathekdaten is stiff, same as twins"}
+{"id": "874effb6", "form": "", "translations": {"de": "Beispielmediathek wird erstellt …"}, "why": "abspielbar is needless"}
+{"id": "f90e3e24", "form": "", "translations": {"de": "Füge interne, externe und Netzwerklaufwerke hinzu, auf Wunsch auch einen Eingangsordner für neue Musik."}, "why": "indiziert, Zugriffserlaubnis are jargon"}
+{"id": "ad43ff13", "form": "", "translations": {"de": "Durchsuche große Mediatheken mit Feldern, Zahlenbereichen, regulären Ausdrücken sowie AND, OR und NOT."}, "why": "the claim is gone, logic named"}
+{"id": "f2506369", "form": "", "translations": {"de": "Alle Tastaturkurzbefehle aus den Menüs von SonoKeep."}, "why": "abgestimmt auf die Menüleiste is stiff"}
+{"id": "a2127b1e", "form": "", "translations": {"de": "Eingang für neue Musik"}, "why": "Ablauf mit dem Eingangsordner is stiff"}
+{"id": "d81fd0a0", "form": "", "translations": {"de": "Intelligente Playlists aktualisieren sich von selbst. Kombiniere Regeln und Regelgruppen (Alle erfüllen / Beliebige erfüllen) für Standard-Tags, Dynamikumfang, Abtastrate, ReplayGain und virtuelle Tags. Mit ⌥⌘N erstellst du eine."}, "why": "live verschachtelte Regeln auswerten is jargon"}
+{"id": "36cdeadd", "form": "", "translations": {"de": "Titel an Klangkarte senden"}, "why": "Belege is wrong, these are tracks"}
+{"id": "a6593fe2", "form": "", "translations": {"de": "Randnotizen als Markdown kopiert"}, "why": "Folio-Markdown says nothing"}
+{"id": "62afa098", "form": "", "translations": {"de": "Halte oben Randnotizen zu Stellen im Titel fest. Notizen mit einer Booklet-Seite blättern auch in einem geöffneten Fenster des digitalen Booklets um."}, "why": "Beobachtungen, Booklet-Anker are jargon"}
+{"id": "2317331c", "form": "", "translations": {"de": "Ear-Match-Testfrequenz"}, "why": "one spelling: Ear-Match"}
+{"id": "e0ec4acc", "form": "", "translations": {"de": "Ear-Match-Kerbfilter angewendet"}, "why": "one spelling: Ear-Match"}
+{"id": "6221ceca", "form": "", "translations": {"de": "Ear-Match-Testton nicht verfügbar"}, "why": "one spelling: Ear-Match"}
+{"id": "77cddbbe", "form": "", "translations": {"de": "In deiner Mediathek sind noch keine Alben."}, "why": "lokal indiziert is jargon"}
+{"id": "1e9de556", "form": "", "translations": {"de": "Liest deine Dateien von Anfang bis Ende und findet Titel, die abgeschnitten oder beschädigt sind oder einen defekten Header haben."}, "why": "am Header defekt is not German"}
+{"id": "da96a865", "form": "", "translations": {"de": "Noch keine Dateien geprüft."}, "why": "durchgeführt is stiff"}
+{"id": "d8a85c12", "form": "", "translations": {"de": "Die Prüfung liest deine Dateien nur. Sie verändert sie nie."}, "why": "Zu 100 % nur lesend is stiff"}
+{"id": "107b19e2", "form": "", "translations": {"de": "Deine gewählten Quellen werden durchsucht …"}, "why": "Metadatendienste is jargon"}
+{"id": "0143a2b3", "form": "", "translations": {"de": "Änderungen (%lld/%lld ausgewählt)"}, "why": "Feldvergleich is jargon"}
+{"id": "9264b739", "form": "", "translations": {"de": "Wähle links einen Vorschlag, um seine Änderungen zu prüfen."}, "why": "Feldänderungen is jargon"}
+{"id": "b9db8aa0", "form": "", "translations": {"de": "Funktioniert offline. Exportiere deine Sammlung aus Discogs als CSV und ziehe sie hierher. SonoKeep gleicht sie nach Barcode, Katalognummer und Titel ab."}, "why": "100 % offline is an advert"}
+{"id": "4e67d9d1", "form": "", "translations": {"de": "Keine Duplikate gefunden."}, "why": "Duplikatgruppen is needless here"}
+{"id": "0a966993", "form": "plural.one", "translations": {"de": "Keine Duplikate in %lld Titel gefunden."}, "why": "Duplikatgruppen is needless here"}
+{"id": "0a966993", "form": "plural.other", "translations": {"de": "Keine Duplikate in %lld Titeln gefunden."}, "why": "Duplikatgruppen is needless here"}
+{"id": "02ecf570", "form": "", "translations": {"de": "Ausgewählte Genres zu „%@“ zusammenführen"}, "why": "Ziel der Zusammenführung is stiff"}
+{"id": "6d3d2f33", "form": "", "translations": {"de": "Ausgewählte Genres zu %@ zusammenführen"}, "why": "Ziel der Zusammenführung is stiff"}
+{"id": "9fc725c8", "form": "", "translations": {"de": "Alter Pfad:"}, "why": "Präfix is jargon"}
+{"id": "4a09afc6", "form": "", "translations": {"de": "Neuer Pfad:"}, "why": "Präfix is jargon"}
+{"id": "12724dd5", "form": "", "translations": {"de": "%@ abgerufen. Nichts davon ist in deiner Mediathek."}, "why": "zur lokalen Mediathek passen is stiff"}
+{"id": "e56935e4", "form": "plural.one", "translations": {"de": "%lld neuer Titel kann hinzugefügt werden. Keine Konflikte mit deinen Änderungen."}, "why": "Feldkonflikte is jargon"}
+{"id": "e56935e4", "form": "plural.other", "translations": {"de": "%lld neue Titel können hinzugefügt werden. Keine Konflikte mit deinen Änderungen."}, "why": "Feldkonflikte is jargon"}
+{"id": "7c99b27c", "form": "", "translations": {"de": "Albumcover übernehmen (%lld)"}, "why": "same command, same name"}
+{"id": "1d189906", "form": "", "translations": {"de": "Unter „%@“ sind keine Alben in deiner Mediathek."}, "why": "albums, not releases"}
+{"id": "b59f85ff", "form": "", "translations": {"de": "Mehrere Künstler trennen"}, "why": "Mehrfach-Künstler is not German"}
+{"id": "bb3f56a1", "form": "", "translations": {"de": "Kein passendes lokales Album gefunden. Das Exemplar wird ohne Verknüpfung gesichert."}, "why": "einzeln gesichert says something else"}
+{"id": "8140fd98", "form": "", "translations": {"de": "Sechs einfache Klangregler zusätzlich zu deinem aktuellen EQ. Deine EQ-Einstellungen bleiben, wie sie sind, und der Headroom wird automatisch geschützt."}, "why": "Mastering, rücknehmbar are jargon"}
+{"id": "10c1d0ff", "form": "", "translations": {"de": "Kein Titel aus der Warteschlange deines Mac ist mit diesem Gerät synchronisiert."}, "why": "stiff and hard to follow"}
+{"id": "b471df4a", "form": "", "translations": {"de": "Skin-Anpassungen · Studio Pass"}, "why": "word list: Skin"}
+{"id": "c96cc483", "form": "", "translations": {"de": "Verwendet die Farben und Schriften von %@"}, "why": "Standards übernehmen is unclear"}
+{"id": "97855386", "form": "", "translations": {"de": "Verwendet die Farben von %@. Einzelne Farben lassen sich für Hell oder Dunkel ändern."}, "why": "Übernimmt X is unclear"}
+{"id": "0c4e3cce", "form": "", "translations": {"de": "Bittet iOS, die Abtastrate deines USB-C-DACs an jeden Titel anzupassen, bis 192 kHz, sofern der DAC das unterstützt."}, "why": "long, native Hardware-Abtastrate is jargon"}
+{"id": "3fb6ceea", "form": "", "translations": {"de": "Das Überspringen auf dem Sperrbildschirm ersetzt Vor/Zurück durch ±10/15/30-s-Sprungtasten. Automatisches Fortsetzen über Bluetooth ist aus, bis du es für ein Gerät aktivierst."}, "why": "strikt optional is stiff"}
+{"id": "a669e9f8", "form": "", "translations": {"de": "Standardmäßig aus: Es wird nichts gesendet, bis du einen Dienst aktivierst. Ein aktivierter Dienst erhält Titel, Künstler, Alben und Hörzeiten, auch von Scrobbles, die noch warten."}, "why": "Netzwerkverkehr, vorgemerkt are jargon"}
+{"id": "5a60bcc1", "form": "", "translations": {"de": "Änderungen werden beim Sichern wirksam. Wenn du einen Dienst deaktivierst, werden seine Anmeldedaten entfernt. Ausstehende Scrobbles bleiben auf diesem Gerät."}, "why": "Scrobbles, not Wiedergaben"}
+{"id": "b8d4913f", "form": "", "translations": {"de": "Teilt deine Randnotizen als Markdown oder JSON, damit du sie in anderen Apps lesen kannst."}, "why": "strukturiert, nutzbar bleiben are stiff"}
+{"id": "04670e09", "form": "", "translations": {"de": "Ear-Match-Testtöne und Änderungen am Ausgangs-EQ pausieren während eines Blindtests oder privaten Probehörens."}, "why": "Ausgangs-EQ-Übernahme is not German"}
+{"id": "02a493d3", "form": "", "translations": {"de": "LETZTE 7 TAGE"}, "why": "it is no log"}
+{"id": "dcc3351d", "form": "", "translations": {"de": "Für „%@“ wurde kein Schnappschuss vorbereitet (%@)"}, "why": "one name: Schnappschuss"}
+{"id": "bac92cbf", "form": "", "translations": {"de": "Der Schnappschuss „%@“ ist beschädigt oder stammt aus einer neueren Version. „%@“ wurde nicht verändert."}, "why": "one name: Schnappschuss"}
+{"id": "c512e90e", "form": "", "translations": {"de": "Der Schnappschuss von „%@“ konnte nicht überprüft werden. Die Datei wurde nicht verändert."}, "why": "telegram style, one name"}
+{"id": "b97f6be7", "form": "plural.one", "translations": {"de": "Die Dateien konnten nicht geordnet werden (%@). Beim Zurückbewegen trat %lld Fehler auf: %@"}, "why": "Zurücksetzen is wrong for files"}
+{"id": "b97f6be7", "form": "plural.other", "translations": {"de": "Die Dateien konnten nicht geordnet werden (%@). Beim Zurückbewegen traten %lld Fehler auf: %@"}, "why": "Zurücksetzen is wrong for files"}
+{"id": "a48860b6", "form": "", "translations": {"de": "„%@“ kann im Modus „Nur Mediathek“ nicht wiederhergestellt werden"}, "why": "one mode name, no Transaktion"}
+{"id": "c5a7a696", "form": "", "translations": {"de": "Dieses Einsortieren (%@) wurde nicht gefunden oder ist bereits widerrufen"}, "why": "Einsortiervorgang is stiff"}
+{"id": "51b62abb", "form": "", "translations": {"de": "Im Modus „Nur Mediathek“ kann die Größe der Cover nicht geändert werden"}, "why": "one mode name, Stapelskalierung is jargon"}
+{"id": "ee0e1ef0", "form": "", "translations": {"de": "Im Modus „Nur Mediathek“ kann das Cover nicht neben „%@“ gesichert werden"}, "why": "one mode name, no jargon"}
+{"id": "eaf19373", "form": "", "translations": {"de": "Im Modus „Nur Mediathek“ kann der dauerhafte Gain nicht auf „%@“ angewendet werden"}, "why": "one mode name, abgelehnt is harsh"}
+{"id": "6df77fa0", "form": "plural.one", "translations": {"de": "Im Modus „Nur Mediathek“ wurde %lld Album aus dem Eingang nicht einsortiert"}, "why": "one name for the mode"}
+{"id": "6df77fa0", "form": "plural.other", "translations": {"de": "Im Modus „Nur Mediathek“ wurden %lld Alben aus dem Eingang nicht einsortiert"}, "why": "one name for the mode"}
+{"id": "0108c2ac", "form": "plural.one", "translations": {"de": "Im Modus „Nur Mediathek“ wurde %lld Datei nicht bewegt oder geordnet"}, "why": "one name for the mode"}
+{"id": "0108c2ac", "form": "plural.other", "translations": {"de": "Im Modus „Nur Mediathek“ wurden %lld Dateien nicht bewegt oder geordnet"}, "why": "one name for the mode"}
+{"id": "4fd06e26", "form": "plural.one", "translations": {"de": "Im Modus „Nur Mediathek“ wurde %lld doppelte Datei nicht in den Papierkorb gelegt"}, "why": "one name for the mode"}
+{"id": "4fd06e26", "form": "plural.other", "translations": {"de": "Im Modus „Nur Mediathek“ wurden %lld doppelte Dateien nicht in den Papierkorb gelegt"}, "why": "one name for the mode"}
+{"id": "12119f61", "form": "plural.one", "translations": {"de": "Im Modus „Nur Mediathek“ wurde das Bewegen von %lld Datei nicht widerrufen"}, "why": "one name for the mode"}
+{"id": "12119f61", "form": "plural.other", "translations": {"de": "Im Modus „Nur Mediathek“ wurde das Bewegen von %lld Dateien nicht widerrufen"}, "why": "one name for the mode"}
+{"id": "778c3c26", "form": "", "translations": {"de": "Im Modus „Nur Mediathek“ kann das Einsortieren nicht widerrufen werden"}, "why": "one name for the mode"}
+{"id": "f0268092", "form": "", "translations": {"de": "Im Modus „Nur Mediathek“ kann die Songtextdatei für „%@“ nicht gesichert werden"}, "why": "one mode name, Songtextdatei"}
+{"id": "30045ce3", "form": "", "translations": {"de": "Das Gerät %@ unterstützt den Exklusivmodus nicht"}, "why": "one name: Exklusivmodus"}
+{"id": "1c4a6b9e", "form": "", "translations": {"de": "Eine andere App nutzt den Exklusivmodus (PID %@)"}, "why": "one name, no Prozess belegt"}
+{"id": "a24e78f3", "form": "", "translations": {"de": "Der Exklusivmodus lässt sich auf dem Gerät %@ nicht einstellen"}, "why": "one name: Exklusivmodus"}
+{"id": "bdce5828", "form": "", "translations": {"de": "Exklusivmodus konnte nicht aktiviert werden (OSStatus %@)"}, "why": "one name: Exklusivmodus"}
+{"id": "f9592ac9", "form": "", "translations": {"de": "Neben „%2$@“ gibt es bereits eine Songtextdatei namens „%1$@“."}, "why": "Begleitdatei hides that it is lyrics"}
+{"id": "285f10c4", "form": "", "translations": {"de": "Eine leere Songtextdatei kann nicht geschrieben werden"}, "why": "one name: Songtextdatei"}
+{"id": "f3eec431", "form": "", "translations": {"de": "Die Songtextdatei konnte nicht gesichert werden."}, "why": "one name: Songtextdatei"}
+{"id": "e8deea4e", "form": "", "translations": {"de": "Songtextdatei gesichert"}, "why": "one name: Songtextdatei"}
+{"id": "dec22b22", "form": "", "translations": {"de": ".lrc-Datei sichern"}, "why": "Begleitdatei is needless"}
+{"id": "f154602d", "form": "", "translations": {"de": "Songtextdatei neben der Audiodatei sichern"}, "why": "one name: Songtextdatei"}
+{"id": "d817edd1", "form": "", "translations": {"de": "Synchronisierte .lrc-Datei gesichert"}, "why": "Begleitdatei is needless"}
+{"id": "1613e142", "form": "", "translations": {"de": "Zeitmarken per Tippen setzen und eine .lrc-Datei für den laufenden Titel sichern"}, "why": "Begleitdatei is needless"}
+{"id": "0a4b9b54", "form": "", "translations": {"de": "%@ konnte nicht geschrieben werden: %@"}, "why": "atomares Schreiben is jargon"}
+{"id": "f5f8a687", "form": "", "translations": {"de": "Port & Anmeldedaten"}, "why": "LAN is jargon, Anmeldedaten"}
+{"id": "59a98813", "form": "", "translations": {"de": "Ungesicherte Änderungen an den Last.fm-Anmeldedaten"}, "why": "one name: Anmeldedaten"}
+{"id": "a8ac4328", "form": "", "translations": {"de": "Die Anmeldedaten konnten nicht im Schlüsselbund gesichert werden. Entsperre dein Gerät und versuche es erneut."}, "why": "one name: Anmeldedaten"}
+{"id": "d2687f84", "form": "", "translations": {"de": "Die Geräte-ID „%@“ passt nicht zum gekoppelten Gerät „%@“."}, "why": "Peer, TLS-PSK are jargon"}
+{"id": "a81c829d", "form": "", "translations": {"de": "Die ZIP-Datei ist bei „%@“ beschädigt"}, "why": "Datengrenzen is jargon"}
+{"id": "18545a3b", "form": "", "translations": {"de": "SonoKeep sendet nie Nutzungsdaten und lädt Absturzberichte nie automatisch hoch."}, "why": "Telemetrie is jargon, bad grammar"}
+{"id": "13b06518", "form": "", "translations": {"de": "Physisches Exemplar: %@ von %@"}, "why": "word list: Exemplar"}
+{"id": "0f615346", "form": "", "translations": {"de": "Audioausgabe für das private Probehören kann nicht gestartet werden."}, "why": "one name: Probehören"}
+{"id": "2186db23", "form": "", "translations": {"de": "Aktive A–B-Schleife aufheben"}, "why": "word list: Schleife aufheben"}
+{"id": "438c6790", "form": "", "translations": {"de": "Zu Eingang, Radio, Einblicken oder Geräten wechseln"}, "why": "the case was wrong"}
+{"id": "81c213f1", "form": "", "translations": {"de": "Noch keine parametrischen Bänder."}, "why": "band is Band everywhere else"}
+{"id": "9589adf1", "form": "", "translations": {"de": "Band %lld auswählen"}, "why": "band is Band everywhere else"}
+{"id": "47ae68f7", "form": "", "translations": {"de": "Band entfernen"}, "why": "band is Band everywhere else"}
+{"id": "422d5564", "form": "", "translations": {"de": "Doppelklicken, um ein Glockenband hinzuzufügen"}, "why": "band is Band everywhere else"}
+{"id": "563dc170", "form": "", "translations": {"de": "Doppelklicken, um ein Band hinzuzufügen oder den Pegel zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen."}, "why": "band is Band everywhere else"}
+{"id": "063421a5", "form": "", "translations": {"de": "Füge zum Starten ein Band hinzu."}, "why": "band is Band everywhere else"}
+{"id": "86a59fc5", "form": "", "translations": {"de": "Aktiviere den Equalizer, um Bänder einzustellen."}, "why": "band is Band everywhere else"}
+{"id": "b643fd5f", "form": "", "translations": {"de": "Tippe doppelt, um ein Band hinzuzufügen oder seinen Pegel auf null zu setzen. Ziehe einen Punkt für Frequenz und Pegel, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt."}, "why": "band is Band everywhere else"}

@@ -1,0 +1,12 @@
+{"text": "Popularimeter (Rating/Plays)", "new": "Popularimeter (Bewertung/Wiedergaben)", "why": "word list: Bewertung"}
+{"text": "Encoded By", "new": "Kodiert von", "why": "word list: kodieren"}
+{"text": "Encoding Software / Settings", "new": "Kodierungssoftware / Einstellungen", "why": "word list: kodieren"}
+{"text": "Barcode / UPC", "new": "Barcode / UPC", "why": "same words as the manual entry field"}
+{"text": "CUE sub-tracks share a single backing audio file on disk; raw tag editing is disabled to protect the album image.", "new": "Alle Titel eines CUE-Sheets liegen in einer einzigen Audiodatei. Damit das Album-Abbild unversehrt bleibt, lassen sich die Rohtags nicht bearbeiten.", "why": "app says Album-Abbild"}
+{"text": "Read-Only Library Mode is active. Enable Safe Tag Writing in Settings to edit raw frames.", "new": "Der Modus „Nur Mediathek“ ist aktiviert. Aktiviere „Sicheres Tag-Schreiben“ in den Einstellungen, um Rohtags zu bearbeiten.", "why": "one name for the mode"}
+{"text": "Binary artwork blocks are preserved verbatim; edit artwork from the Artwork tab.", "new": "Cover-Daten bleiben unverändert. Bearbeite das Cover im Tab „Cover“.", "why": "unter Cover is unclear"}
+{"text": "Embedded Ogg picture comments are preserved verbatim; edit artwork from the Artwork tab.", "new": "Eingebettete Bilder in Ogg-Dateien bleiben unverändert. Bearbeite das Cover im Tab „Cover“.", "why": "unter Cover is unclear"}
+{"text": "Running on port %@", "new": "Läuft auf Port %@", "why": "idiomatic preposition"}
+{"text": "This library was made by a newer version of SonoKeep. Update SonoKeep to open it. Nothing in it was changed.", "new": "Diese Mediathek wurde mit einer neueren Version von SonoKeep angelegt. Aktualisiere SonoKeep, um sie zu öffnen. An der Mediathek wurde nichts geändert.", "why": "es wurde nichts darin geändert is stiff"}
+{"text": "Chained or multiplexed Ogg streams cannot be safely rewritten.", "new": "Ogg-Dateien mit mehreren Streams lassen sich nicht sicher ändern.", "why": "gemultiplext is jargon, same as twin"}
+{"text": "AAC audio stream in %@ contains no decodable frames.", "new": "Der AAC-Audiostream in %@ enthält nichts, was sich dekodieren lässt.", "why": "grammar: nichts, was"}

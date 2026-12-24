@@ -1,0 +1,19 @@
+{"text": "Popularimeter (Rating/Plays)", "new": "인기도(별점/재생 횟수)", "why": "rating is 별점 in the word list"}
+{"text": "User-Defined Text", "new": "사용자 지정 텍스트", "why": "custom is 사용자 지정 in the word list"}
+{"text": "Custom Vorbis Comment", "new": "사용자 지정 Vorbis 주석", "why": "custom is 사용자 지정 in the word list"}
+{"text": "Freeform Custom Atom", "new": "자유 형식 사용자 지정 아톰", "why": "custom is 사용자 지정 in the word list"}
+{"text": "MusicBrainz Release ID", "new": "MusicBrainz 발매반 ID", "why": "release is 발매반 in the word list"}
+{"text": "Discogs Release ID", "new": "Discogs 발매반 ID", "why": "release is 발매반 in the word list"}
+{"text": "Record Label / Publisher", "new": "음반사/발행사", "why": "no transcribed English for publisher"}
+{"text": "CUE sub-tracks share a single backing audio file on disk; raw tag editing is disabled to protect the album image.", "new": "CUE 시트의 트랙은 하나의 오디오 파일을 함께 사용합니다. 공유 파일을 보호하기 위해 원본 태그를 편집할 수 없습니다.", "why": "album image read as a picture"}
+{"text": "Read-Only Library Mode is active. Enable Safe Tag Writing in Settings to edit raw frames.", "new": "라이브러리 전용 모드가 켜져 있습니다. 원본 태그를 편집하려면 설정에서 안전한 태그 쓰기를 켜세요.", "why": "name of the mode, 하세요 style"}
+{"text": "Binary artwork blocks are preserved verbatim; edit artwork from the Artwork tab.", "new": "아트워크 데이터는 그대로 보존됩니다. 아트워크 탭에서 편집하세요.", "why": "하세요 style"}
+{"text": "Embedded Ogg picture comments are preserved verbatim; edit artwork from the Artwork tab.", "new": "Ogg 파일의 내장 이미지는 그대로 보존됩니다. 아트워크 탭에서 편집하세요.", "why": "하세요 style"}
+{"text": "Adding raw binary frame '%@' is not supported; use text frames (T*, TXXX, COMM, USLT, W*).", "new": "“%@” 프레임은 추가할 수 없습니다. 텍스트 프레임(T*, TXXX, COMM, USLT, W*)을 사용하세요.", "why": "하세요 style"}
+{"text": "This library was made by a newer version of SonoKeep. Update SonoKeep to open it. Nothing in it was changed.", "new": "이 라이브러리는 더 새로운 버전의 SonoKeep에서 만든 것입니다. 열려면 SonoKeep을 업데이트하세요. 라이브러리의 내용은 변경되지 않았습니다.", "why": "own library is 라이브러리, 하세요 style"}
+{"text": "SonoKeep plays this fragmented M4A file but doesn't write tags into it. Your edits stay in the library.", "new": "SonoKeep은 이 조각화된 M4A 파일을 재생할 수 있지만 태그는 쓰지 않습니다. 편집한 내용은 라이브러리에 유지됩니다.", "why": "stiff, write is 쓰다"}
+{"text": "SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library.", "new": "SonoKeep은 RF64 WAV 파일을 재생할 수 있지만 태그는 쓰지 않습니다. 편집한 내용은 라이브러리에 유지됩니다.", "why": "stiff, write is 쓰다"}
+{"text": "Chained or multiplexed Ogg streams cannot be safely rewritten.", "new": "스트림이 여러 개인 Ogg 파일에는 태그를 안전하게 쓸 수 없습니다.", "why": "jargon nobody understands"}
+{"text": "Unable to configure PCM audio format for %@.", "new": "%@의 PCM 오디오 형식을 설정할 수 없습니다.", "why": "format is 형식 in the word list"}
+{"text": "DSD files (.dsf, .dff) are not supported on iPhone and iPad. Keep them on Mac or convert to FLAC/ALAC.", "new": "DSD 파일(.dsf, .dff)은 iPhone과 iPad에서 지원되지 않습니다. Mac에 두거나 FLAC/ALAC으로 변환하세요.", "why": "하세요 style"}
+{"text": "Invalid Studio Link response.", "new": "Studio Link의 응답이 올바르지 않습니다.", "why": "plainer, as elsewhere in the app"}
