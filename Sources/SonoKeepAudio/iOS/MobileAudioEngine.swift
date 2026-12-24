@@ -1574,7 +1574,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private var wasPlayingBeforeInterruption: Bool = false
     /// Headphones that went away during a call must not bring the music back on the speaker.
     private var outputLeftDuringInterruption = false
-    private var isInterrupted = false
+    /// A call, Siri or an alarm has the sound.
+    public private(set) var isInterrupted = false
     private var resumeRetry: Task<Void, Never>?
     private var isTryingToResumeAfterInterruption = false
     private var sessionActivationError: Error?

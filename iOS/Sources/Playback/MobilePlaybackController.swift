@@ -3263,6 +3263,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             && !engine.isPrivateAuditionActive
             && routeChanged && isBluetoothOrCar
             && isBluetoothAutoResumeEnabled(forDeviceName: name)
+            && !engine.isInterrupted
             && !isPlaying
             && currentTrack != nil
             && playbackStatus == .paused {
@@ -3307,11 +3308,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     fallback: String(localized: "Couldn't update loved status. Try again.")
                 )
                 MobileHaptics.error()
-                updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+                updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
                 return
             }
         }
-        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
     }
 
     public func setRatingForCurrentTrack(_ rating: Int) async {
