@@ -39961,15 +39961,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Queue two or more tracks to view harmonic transitions and arrange by flow.",
-  "language": "fr",
-  "form": "",
-  "old": "Placez au moins deux pistes dans la file pour voir les transitions harmoniques et ordonner par flux.",
-  "new": "Placez au moins deux morceaux dans la file pour voir les transitions harmoniques et ordonner par enchaînement.",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Match",
   "language": "fr",
   "form": "",
@@ -40480,15 +40471,6 @@
   "old": "Marge et balance neutres rétablies",
   "new": "Marge de crête et balance neutres rétablies",
   "why": "Same name as the control"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Queue Arranged by Flow",
-  "language": "fr",
-  "form": "",
-  "old": "File d’attente organisée selon le flux",
-  "new": "File d’attente ordonnée par enchaînement",
-  "why": "flux is the radio stream, songs follow each other"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -41938,24 +41920,6 @@
   "old": "Supprimer le morceau",
   "new": "Retirer le morceau",
   "why": "Only leaves the queue, nothing is deleted"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Arrange by Flow",
-  "language": "fr",
-  "form": "",
-  "old": "Organiser par flux",
-  "new": "Ordonner par enchaînement",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Arrange by Flow (%@)",
-  "language": "fr",
-  "form": "",
-  "old": "Organiser selon le flux (%@)",
-  "new": "Ordonner par enchaînement (%@)",
-  "why": "flux is the radio stream, songs follow each other"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -43467,6 +43431,42 @@
   "form": "",
   "old": "Ordonner la file par flux",
   "new": "Ordonner la file par enchaînement",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Queue two or more tracks to view harmonic transitions and arrange by flow.",
+  "language": "fr",
+  "form": "",
+  "old": "Placez au moins deux pistes dans la file pour voir les transitions harmoniques et ordonner par flux.",
+  "new": "Placez au moins deux morceaux dans la file pour voir les transitions harmoniques et ordonner par enchaînement.",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Queue Arranged by Flow",
+  "language": "fr",
+  "form": "",
+  "old": "File d’attente organisée selon le flux",
+  "new": "File d’attente ordonnée par enchaînement",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Arrange by Flow",
+  "language": "fr",
+  "form": "",
+  "old": "Organiser par flux",
+  "new": "Ordonner par enchaînement",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Arrange by Flow (%@)",
+  "language": "fr",
+  "form": "",
+  "old": "Organiser selon le flux (%@)",
+  "new": "Ordonner par enchaînement (%@)",
   "why": "flux is the radio stream, songs follow each other"
  },
  {
@@ -52853,7 +52853,7 @@
   "language": "ja",
   "form": "",
   "old": "%@秒で整列 · ドリフト %@ ppm",
-  "new": "%@秒で位置合わせ · ドリフト %@ ppm",
+  "new": "位置合わせ %@秒 · ドリフト %@ ppm",
   "why": "整列 means lining up in a row"
  },
  {
@@ -52862,7 +52862,7 @@
   "language": "ja",
   "form": "",
   "old": "%@秒で整列 · ドリフト %@ ppm",
-  "new": "%@秒で位置合わせ · ドリフト %@ ppm",
+  "new": "位置合わせ %@秒 · ドリフト %@ ppm",
   "why": "整列 means lining up in a row"
  },
  {
@@ -53152,78 +53152,6 @@
   "old": "カバーズームは96〜320 ptにしてください。",
   "new": "アートワークのサイズは96〜320 ptにしてください。",
   "why": "カバーズーム was not understood"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Soft Squircle Covers (14 pt)",
-  "language": "ja",
-  "form": "",
-  "old": "ソフトスクワークルのカバー（14 pt）",
-  "new": "ソフトスクワークルのアートワーク（14 pt）",
-  "why": "one name: アートワーク"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Soft Squircle Covers (14 pt)",
-  "language": "ja",
-  "form": "",
-  "old": "ソフトスクワークルのカバー（14 pt）",
-  "new": "ソフトスクワークルのアートワーク（14 pt）",
-  "why": "one name: アートワーク"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Vinyl Dark · Amber · artwork chrome wash · 224 pt covers · Turntable stage · thin seek line",
-  "language": "ja",
-  "form": "",
-  "old": "ビニールダーク · アンバー · アートワークの色ウォッシュ · 224 ptのカバー · ターンテーブルステージ · 細いシークライン",
-  "new": "ヴァイナルダーク · アンバー · アートワークの色ウォッシュ · 224 ptのアートワーク · ターンテーブルステージ · 細いシークライン",
-  "why": "ビニール means plastic foil"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Vinyl Dark · Amber · artwork chrome wash · 224 pt covers · Turntable stage · thin seek line",
-  "language": "ja",
-  "form": "",
-  "old": "ビニールダーク · アンバー · アートワークの色ウォッシュ · 224 ptのカバー · ターンテーブルステージ · 細いシークライン",
-  "new": "ヴァイナルダーク · アンバー · アートワークの色ウォッシュ · 224 ptのアートワーク · ターンテーブルステージ · 細いシークライン",
-  "why": "ビニール means plastic foil"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Vinyl Dark · Amber · Turntable stage · Player split view · artwork wash",
-  "language": "ja",
-  "form": "",
-  "old": "ビニールダーク · アンバー · ターンテーブルステージ · プレーヤー分割表示 · アートワークの色ウォッシュ",
-  "new": "ヴァイナルダーク · アンバー · ターンテーブルステージ · プレーヤー分割表示 · アートワークの色ウォッシュ",
-  "why": "ビニール means plastic foil"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Vinyl Dark · Amber · Turntable stage · Player split view · artwork wash",
-  "language": "ja",
-  "form": "",
-  "old": "ビニールダーク · アンバー · ターンテーブルステージ · プレーヤー分割表示 · アートワークの色ウォッシュ",
-  "new": "ヴァイナルダーク · アンバー · ターンテーブルステージ · プレーヤー分割表示 · アートワークの色ウォッシュ",
-  "why": "ビニール means plastic foil"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Vinyl Dark · Amber · Turntable stage · warm vinyl look · artwork wash",
-  "language": "ja",
-  "form": "",
-  "old": "ビニールダーク · アンバー · ターンテーブルステージ · 温かみのあるレコード調 · アートワークの色ウォッシュ",
-  "new": "ヴァイナルダーク · アンバー · ターンテーブルステージ · 温かみのあるレコード調 · アートワークの色ウォッシュ",
-  "why": "ビニール means plastic foil"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Vinyl Dark · Amber · Turntable stage · warm vinyl look · artwork wash",
-  "language": "ja",
-  "form": "",
-  "old": "ビニールダーク · アンバー · ターンテーブルステージ · 温かみのあるレコード調 · アートワークの色ウォッシュ",
-  "new": "ヴァイナルダーク · アンバー · ターンテーブルステージ · 温かみのあるレコード調 · アートワークの色ウォッシュ",
-  "why": "ビニール means plastic foil"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -54847,24 +54775,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "On This Day",
-  "language": "ja",
-  "form": "",
-  "old": "過去の今日",
-  "new": "今日の思い出",
-  "why": "one name; 過去の今日 is unclear"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "On This Day",
-  "language": "ja",
-  "form": "",
-  "old": "過去の今日",
-  "new": "今日の思い出",
-  "why": "one name; 過去の今日 is unclear"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Choose Cover Art Image",
   "language": "ja",
   "form": "",
@@ -54925,15 +54835,6 @@
   "old": "アルバムタグのない曲は「すべてのトラック」にあります。インスペクタでアルバム名を追加すると、ここに表示されます。",
   "new": "アルバムタグのない曲は「すべての曲」にあります。インスペクタでアルバム名を追加すると、ここに表示されます。",
   "why": "songs are 曲"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Sleeve Width",
-  "language": "ja",
-  "form": "",
-  "old": "ジャケットの幅",
-  "new": "アートワークの幅",
-  "why": "the picture width in the grid"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -56152,24 +56053,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Travel Vault Budget Planner",
-  "language": "ja",
-  "form": "",
-  "old": "旅行用容量プランナー",
-  "new": "トラベル保管庫の容量プランナー",
-  "why": "one name: トラベル保管庫"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Enable Travel Vault Planner",
-  "language": "ja",
-  "form": "",
-  "old": "トラベル保管庫プランナーを有効にする",
-  "new": "トラベル保管庫のプランナーを有効にする",
-  "why": "reads better"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Showing %lld of %lld albums — filter to search all.",
   "language": "ja",
   "form": "",
@@ -57146,7 +57029,7 @@
   "language": "ja",
   "form": "",
   "old": "一致結果を適用",
-  "new": "この一致を適用",
+  "new": "このプロファイルを適用",
   "why": "shorter and clearer button"
  },
  {
@@ -57812,7 +57695,7 @@
   "language": "ja",
   "form": "",
   "old": "ライブ配信で見つけた曲をブックマークして、ローカルコレクション用に覚えておけます。",
-  "new": "ライブ配信で見つけた曲をブックマークして、コレクションに加えるときのために覚えておけます。",
+  "new": "ライブ配信で見つけた曲をブックマークしておくと、あとでコレクションに加えるときに役立ちます。",
   "why": "smoother"
  },
  {
@@ -57965,7 +57848,7 @@
   "language": "ja",
   "form": "",
   "old": "Last.fmのscrobbleと再生中表示を有効にする",
-  "new": "Last.fmのスクロブルと再生中の通知を有効にする",
+  "new": "Last.fmへのスクロブルと再生中の曲の送信を有効にする",
   "why": "same words as the visible label"
  },
  {
@@ -58046,7 +57929,7 @@
   "language": "ja",
   "form": "",
   "old": "Wi-Fi内のテレビ、iPad、ノートパソコンのブラウザで読み取るか開くと、全画面のアートワーク、同期歌詞、信号経路、ライブLUFSを表示できます。",
-  "new": "同じWi-Fi上のテレビ、iPad、ノートパソコンのブラウザでスキャンまたは開くと、アートワークのフルスクリーン表示、同期歌詞、信号経路、ライブLUFSを利用できます。",
+  "new": "同じWi-Fi上のテレビ、iPad、ノートパソコンでスキャンするか、ブラウザでURLを開くと、アートワークのフルスクリーン表示、同期歌詞、信号経路、ライブLUFSを利用できます。",
   "why": "old sentence was hard to parse"
  },
  {
@@ -58136,7 +58019,7 @@
   "language": "ja",
   "form": "",
   "old": "DACハードウェア、排他モード、ReplayGain、一時停止時のフェードは「オーディオ」設定で構成します。",
-  "new": "DACハードウェア、排他モード、ReplayGain、一時停止時のフェードは「オーディオ」設定で行います。",
+  "new": "DACハードウェア、排他モード、ReplayGain、一時停止時のフェードは、「オーディオ」設定で変更できます。",
   "why": "構成します is stiff"
  },
  {
@@ -58172,7 +58055,7 @@
   "language": "ja",
   "form": "",
   "old": "ワークベンチ、ブラウズの絞り込み項目、スタジオコントロールをすべて元に戻しました。",
-  "new": "すべてのワークベンチ、分類ブラウズ、Studioの操作を元に戻しました。",
+  "new": "ワークベンチ全体、分類ブラウズ、スタジオの操作を元に戻しました。",
   "why": "same terms as in Settings"
  },
  {
@@ -58415,7 +58298,7 @@
   "language": "ja",
   "form": "",
   "old": "EarMatchプローブは使用できません",
-  "new": "EarMatchのテスト音は使用できません",
+  "new": "Ear-Matchのテスト音は使用できません",
   "why": "プローブ is not understood"
  },
  {
@@ -58856,7 +58739,7 @@
   "language": "ja",
   "form": "",
   "old": "セキュリティスコープ付きブックマークで内蔵・外付け・ネットワークドライブを索引化します。受信用フォルダも任意で使えます。",
-  "new": "セキュリティスコープ付きブックマークで内蔵・外付け・ネットワークドライブを索引化します。受信ボックス用のフォルダも任意で使えます。",
+  "new": "セキュリティスコープ付きブックマークで内蔵・外付け・ネットワークドライブを登録します。受信ボックス用のフォルダも任意で使えます。",
   "why": "one name: 受信ボックス"
  },
  {
@@ -59108,7 +58991,7 @@
   "language": "ja",
   "form": "",
   "old": "ビット比較は、2つのファイルの音声がまったく同じかを調べます。整合性の記録は、破損または変更されたファイルを探します。プレス調書は、所有しているアルバムの各エディションを並べて表示します。",
-  "new": "ビット比較は、2つのファイルの音声がまったく同じかを調べます。整合性の記録は、破損または変更されたファイルを探します。プレス資料は、所有しているアルバムの各エディションを並べて表示します。",
+  "new": "「ビット比較」は、2つのファイルの音声がまったく同じかを調べます。「整合性の記録」は、破損または変更されたファイルを探します。「プレス資料」は、所有しているアルバムの各エディションを並べて表示します。",
   "why": "調書 is a police record"
  },
  {
@@ -59279,7 +59162,7 @@
   "language": "ja",
   "form": "",
   "old": "ミュージックApp／iTunesのLibrary.xmlを選択",
-  "new": "ミュージック／iTunesのLibrary.xmlを選択",
+  "new": "「ミュージック」アプリ／iTunesのLibrary.xmlを選択",
   "why": "Apple's app is called ミュージック"
  },
  {
@@ -59549,7 +59432,7 @@
   "language": "ja",
   "form": "",
   "old": "ロールバック用スナップショットの事前確認に合格しました。バイトを変更する前にスナップショットを書き込んで検証し、完全に取り消せます。",
-  "new": "復元用スナップショットの事前確認が完了しました。データを変更する前にスナップショットを書き込んで検証するため、いつでも元に戻せます。",
+  "new": "復元用スナップショットの事前確認が完了しました。データを変更する前にスナップショットを書き込んで検証するため、いつでも取り消せます。",
   "why": "合格 and バイト were literal"
  },
  {
@@ -59864,7 +59747,7 @@
   "language": "ja",
   "form": "",
   "old": "再生頻度の低いアルバムからの注目トラックはまだありません。",
-  "new": "あまり再生していないアルバムから目立った曲はまだありません。",
+  "new": "あまり再生していないアルバムの中に、際立った曲はまだありません。",
   "why": "トラック, 頻度 were stiff"
  },
  {
@@ -60224,7 +60107,7 @@
   "language": "ja",
   "form": "",
   "old": "このアルバムのフィジカル盤を読み込めませんでした。",
-  "new": "このアルバムのフィジカル盤を読み取れませんでした。",
+  "new": "このアルバムのフィジカル盤の情報を読み取れませんでした。",
   "why": "読み込む is import"
  },
  {
@@ -60611,7 +60494,7 @@
   "language": "ja",
   "form": "",
   "old": "Bに計測済みのマスターフィンガープリント調整を使用：%@ dB",
-  "new": "Bに測定済みのマスターフィンガープリントによる調整を使用：%@ dB",
+  "new": "測定済みのマスターフィンガープリントに基づいてBの音量を調整：%@ dB",
   "why": "one word: 測定; clearer"
  },
  {
@@ -60764,7 +60647,7 @@
   "language": "ja",
   "form": "",
   "old": "前回のリセット以降、クリップサンプル 0",
-  "new": "前回のリセット以降、クリップしたサンプルは0です",
+  "new": "前回のリセット以降、クリップしたサンプルはありません",
   "why": "old text broke off"
  },
  {
@@ -61090,15 +60973,6 @@
   "old": "利用可能なアートワークがないため、選択したインクを使用します。",
   "new": "使用できるアートワークがないため、選択したインクを使用します。",
   "why": "smoother"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Background Loudness Scan",
-  "language": "ja",
-  "form": "",
-  "old": "バックグラウンド・ラウドネス解析",
-  "new": "バックグラウンドでのラウドネス解析",
-  "why": "no dot inside a phrase"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -61786,15 +61660,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Travel Vault",
-  "language": "ja",
-  "form": "",
-  "old": "トラベルボールト",
-  "new": "トラベル保管庫",
-  "why": "same name as on the Mac"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Works out what would fit if your pinned albums and tracks stay lossless and everything else is made smaller at the chosen bitrate.",
   "language": "ja",
   "form": "",
@@ -62051,7 +61916,7 @@
   "language": "ja",
   "form": "",
   "old": "テールビットレート",
-  "new": "残りのビットレート",
+  "new": "残りの曲のビットレート",
   "why": "テール is not understood"
  },
  {
@@ -62060,7 +61925,7 @@
   "language": "ja",
   "form": "",
   "old": "テールビットレート",
-  "new": "残りのビットレート",
+  "new": "残りの曲のビットレート",
   "why": "テール is not understood"
  },
  {
@@ -62528,7 +62393,7 @@
   "language": "ja",
   "form": "",
   "old": "聴き取れる差は計測されません。おそらく同じマスターです",
-  "new": "聴き取れる差は測定されません。おそらく同じマスターです",
+  "new": "聴き取れるほどの差は測定されませんでした。おそらく同じマスターです",
   "why": "one name: 測定"
  },
  {
@@ -62537,7 +62402,7 @@
   "language": "ja",
   "form": "",
   "old": "聴き取れる差は計測されません。おそらく同じマスターです",
-  "new": "聴き取れる差は測定されません。おそらく同じマスターです",
+  "new": "聴き取れるほどの差は測定されませんでした。おそらく同じマスターです",
   "why": "one name: 測定"
  },
  {
@@ -62636,7 +62501,7 @@
   "language": "ja",
   "form": "",
   "old": "サウンドチェック (-16 LUFS)",
-  "new": "サウンドチェック（-16 LUFS）",
+  "new": "音量を自動調整（-16 LUFS）",
   "why": "full-width signs as everywhere"
  },
  {
@@ -62645,7 +62510,7 @@
   "language": "ja",
   "form": "",
   "old": "サウンドチェック (-16 LUFS)",
-  "new": "サウンドチェック（-16 LUFS）",
+  "new": "音量を自動調整（-16 LUFS）",
   "why": "full-width signs as everywhere"
  },
  {
@@ -62961,24 +62826,6 @@
   "form": "",
   "old": "デバイス上のSonic解析が終わるまで、メタデータの近さを使います（%2$lld曲中%1$lld曲を解析済み）。",
   "new": "デバイス上のサウンド解析が終わるまで、メタデータの近さを使います（%2$lld曲中%1$lld曲を解析済み）。",
-  "why": "Sonic was left in English"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Sonic Mix",
-  "language": "ja",
-  "form": "",
-  "old": "Sonicミックス",
-  "new": "サウンドミックス",
-  "why": "Sonic was left in English"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Sonic Mix",
-  "language": "ja",
-  "form": "",
-  "old": "Sonicミックス",
-  "new": "サウンドミックス",
   "why": "Sonic was left in English"
  },
  {
@@ -63797,7 +63644,7 @@
   "language": "ja",
   "form": "",
   "old": "Apple Musicで「ファイル」▸「ライブラリ」▸「ライブラリを書き出す…」を選択して、Library.xmlを保存します。",
-  "new": "Apple Musicで、ファイル ▸ ライブラリ ▸ ライブラリを書き出す…を選択して、Library.xmlを保存します。",
+  "new": "「ミュージック」アプリで、ファイル ▸ ライブラリ ▸ ライブラリを書き出す…を選択して、Library.xmlを保存します。",
   "why": "one way to write a menu path"
  },
  {
@@ -63914,7 +63761,7 @@
   "language": "ja",
   "form": "",
   "old": "ニードルドロップ / テープ転送",
-  "new": "ニードルドロップ／テープ転送",
+  "new": "ニードルドロップ／テープのデジタル化",
   "why": "full-width signs as everywhere"
  },
  {
@@ -64499,7 +64346,7 @@
   "language": "ja",
   "form": "",
   "old": "“%@”の曲は現在オフラインか見つかりません。",
-  "new": "「%@」の曲は現在オフラインか見つかりません。",
+  "new": "「%@」の曲は現在オフラインになっているか、見つかりません。",
   "why": "one kind of quotation marks"
  },
  {
@@ -65885,7 +65732,7 @@
   "language": "ja",
   "form": "",
   "old": "「ファイル」からローカルのオーディオファイルを読み込むかフォルダをリンクするほか、ローカルWi-Fi転送やミュージックアプリからDRMフリーの曲を取り込めます。",
-  "new": "「ファイル」からローカルのオーディオファイルを読み込むかフォルダをリンクするほか、ローカルWi-Fi転送や「ミュージック」アプリからDRMフリーの曲を取り込めます。",
+  "new": "「ファイル」からローカルのオーディオファイルを読み込むか、フォルダをリンクできます。ローカルWi-Fiでの転送や、「ミュージック」アプリからのDRMフリーの曲の読み込みもできます。",
   "why": "the app name in quotation marks"
  },
  {
@@ -65975,7 +65822,7 @@
   "language": "ja",
   "form": "",
   "old": "スイープ中に耳に刺さる音（イヤホンでは6～8 kHz付近が多い）が聞こえたらピンを追加します。その周波数を下げるフィルタが作られ、ゲインとQを微調整できます。",
-  "new": "スイープ中に耳に刺さる音（イヤフォンでは6～8 kHz付近が多い）が聞こえたらピンを追加します。その周波数を下げるフィルタが作られ、ゲインとQを微調整できます。",
+  "new": "スイープ中に耳に刺さる音（イヤフォンでは6〜8 kHz付近に多い）が聞こえたら、「ピンを追加」をタップします。その周波数を下げるフィルタが作られ、ゲインとQを微調整できます。",
   "why": "as Apple writes it"
  },
  {
@@ -66119,7 +65966,7 @@
   "language": "ja",
   "form": "",
   "old": "ラウドネス一致を利用できません：ReplayGain タグも計測済みマスターフィンガープリントもありません。試聴結果に音量差が影響する可能性があります。",
-  "new": "ラウドネス一致を利用できません：ReplayGainタグも測定済みのマスターフィンガープリントもありません。試聴結果に音量差が影響する可能性があります。",
+  "new": "音量をそろえられません。ReplayGainタグも測定済みのマスターフィンガープリントもないため、音量の差が判定に影響する可能性があります。",
   "why": "no space; one name: 測定"
  },
  {
@@ -66247,6 +66094,249 @@
   "old": "お気に入りのアルバムはビット単位で同一のロスレスのまま携帯機器に保存し、残りのライブラリは指定したGB上限内に収めます。",
   "new": "お気に入りのアルバムはビット単位で同一のロスレスのままポータブル機器に保存し、残りのライブラリは指定したGB上限内に収めます。",
   "why": "one name: ポータブル機器"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Soft Squircle (14 pt)",
+  "language": "ja",
+  "form": "",
+  "old": "ソフトスクワークル（14 pt）",
+  "new": "ソフトな角丸（14 pt）",
+  "why": "スクワークル is not understood"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Soft Squircle (14 pt)",
+  "language": "ja",
+  "form": "",
+  "old": "ソフトスクワークル（14 pt）",
+  "new": "ソフトな角丸（14 pt）",
+  "why": "スクワークル is not understood"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Editorial Artwork Wash",
+  "language": "ja",
+  "form": "",
+  "old": "アートワークの色ウォッシュ",
+  "new": "アートワークの色味",
+  "why": "色ウォッシュ is not understood"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Editorial Artwork Wash",
+  "language": "ja",
+  "form": "",
+  "old": "アートワークの色ウォッシュ",
+  "new": "アートワークの色味",
+  "why": "色ウォッシュ is not understood"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Soft Squircle Covers (14 pt)",
+  "language": "ja",
+  "form": "",
+  "old": "ソフトスクワークルのカバー（14 pt）",
+  "new": "ソフトな角丸のアートワーク（14 pt）",
+  "why": "スクワークル is not understood"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Soft Squircle Covers (14 pt)",
+  "language": "ja",
+  "form": "",
+  "old": "ソフトスクワークルのカバー（14 pt）",
+  "new": "ソフトな角丸のアートワーク（14 pt）",
+  "why": "スクワークル is not understood"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Vinyl Dark · Amber · artwork chrome wash · 224 pt covers · Turntable stage · thin seek line",
+  "language": "ja",
+  "form": "",
+  "old": "ビニールダーク · アンバー · アートワークの色ウォッシュ · 224 ptのカバー · ターンテーブルステージ · 細いシークライン",
+  "new": "ヴァイナルダーク · アンバー · アートワークの色味 · 224 ptのアートワーク · ターンテーブルステージ · 細いシークライン",
+  "why": "色ウォッシュ is not understood"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Vinyl Dark · Amber · artwork chrome wash · 224 pt covers · Turntable stage · thin seek line",
+  "language": "ja",
+  "form": "",
+  "old": "ビニールダーク · アンバー · アートワークの色ウォッシュ · 224 ptのカバー · ターンテーブルステージ · 細いシークライン",
+  "new": "ヴァイナルダーク · アンバー · アートワークの色味 · 224 ptのアートワーク · ターンテーブルステージ · 細いシークライン",
+  "why": "色ウォッシュ is not understood"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Vinyl Dark · Amber · Turntable stage · Player split view · artwork wash",
+  "language": "ja",
+  "form": "",
+  "old": "ビニールダーク · アンバー · ターンテーブルステージ · プレーヤー分割表示 · アートワークの色ウォッシュ",
+  "new": "ヴァイナルダーク · アンバー · ターンテーブルステージ · プレーヤー分割表示 · アートワークの色味",
+  "why": "色ウォッシュ is not understood"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Vinyl Dark · Amber · Turntable stage · Player split view · artwork wash",
+  "language": "ja",
+  "form": "",
+  "old": "ビニールダーク · アンバー · ターンテーブルステージ · プレーヤー分割表示 · アートワークの色ウォッシュ",
+  "new": "ヴァイナルダーク · アンバー · ターンテーブルステージ · プレーヤー分割表示 · アートワークの色味",
+  "why": "色ウォッシュ is not understood"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Vinyl Dark · Amber · Turntable stage · warm vinyl look · artwork wash",
+  "language": "ja",
+  "form": "",
+  "old": "ビニールダーク · アンバー · ターンテーブルステージ · 温かみのあるレコード調 · アートワークの色ウォッシュ",
+  "new": "ヴァイナルダーク · アンバー · ターンテーブルステージ · 温かみのあるレコード調 · アートワークの色味",
+  "why": "色ウォッシュ is not understood"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Vinyl Dark · Amber · Turntable stage · warm vinyl look · artwork wash",
+  "language": "ja",
+  "form": "",
+  "old": "ビニールダーク · アンバー · ターンテーブルステージ · 温かみのあるレコード調 · アートワークの色ウォッシュ",
+  "new": "ヴァイナルダーク · アンバー · ターンテーブルステージ · 温かみのあるレコード調 · アートワークの色味",
+  "why": "色ウォッシュ is not understood"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Cached ambient artwork wash with verified text contrast",
+  "language": "ja",
+  "form": "",
+  "old": "文字のコントラストを確認済みの、キャッシュされたアートワークの色ウォッシュ",
+  "new": "文字のコントラストを確認済みの、キャッシュされたアートワークの色味",
+  "why": "色ウォッシュ is not understood"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Cached ambient artwork wash with verified text contrast",
+  "language": "ja",
+  "form": "",
+  "old": "文字のコントラストを確認済みの、キャッシュされたアートワークの色ウォッシュ",
+  "new": "文字のコントラストを確認済みの、キャッシュされたアートワークの色味",
+  "why": "色ウォッシュ is not understood"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sonic Mix",
+  "language": "ja",
+  "form": "",
+  "old": "Sonicミックス",
+  "new": "類似サウンドミックス",
+  "why": "サウンドミックス means mixing"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Sonic Mix",
+  "language": "ja",
+  "form": "",
+  "old": "Sonicミックス",
+  "new": "類似サウンドミックス",
+  "why": "サウンドミックス means mixing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "On This Day: %@ by %@, %@",
+  "language": "ja",
+  "form": "",
+  "old": "今日の思い出：%@、%@、%@",
+  "new": "過去の今日：%@、%@、%@",
+  "why": "a release date is no memory"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Hide On This Day for today",
+  "language": "ja",
+  "form": "",
+  "old": "「今日の思い出」を今日は非表示",
+  "new": "「過去の今日」を今日は非表示",
+  "why": "a release date is no memory"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Travel Vault Budget Planner",
+  "language": "ja",
+  "form": "",
+  "old": "旅行用容量プランナー",
+  "new": "持ち出しライブラリの容量プランナー",
+  "why": "what listeners say"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Travel Vault Planner",
+  "language": "ja",
+  "form": "",
+  "old": "トラベル保管庫プランナーを有効にする",
+  "new": "持ち出しライブラリのプランナーを有効にする",
+  "why": "what listeners say"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Travel Vault Budget Planner",
+  "language": "ja",
+  "form": "",
+  "old": "トラベル保管庫の容量プランナーを有効にする",
+  "new": "持ち出しライブラリの容量プランナーを有効にする",
+  "why": "what listeners say"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Travel Vault storage budget in gigabytes",
+  "language": "ja",
+  "form": "",
+  "old": "トラベル保管庫の容量上限（ギガバイト）",
+  "new": "持ち出しライブラリの容量上限（ギガバイト）",
+  "why": "what listeners say"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "EarMatch Notches Applied",
+  "language": "ja",
+  "form": "",
+  "old": "EarMatchのノッチを適用しました",
+  "new": "Ear-Matchのノッチを適用しました",
+  "why": "one spelling"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "EarMatch probe frequency",
+  "language": "ja",
+  "form": "",
+  "old": "EarMatchのテスト周波数",
+  "new": "Ear-Matchのテスト周波数",
+  "why": "one spelling"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Background Loudness Scan",
+  "language": "ja",
+  "form": "",
+  "old": "バックグラウンド・ラウドネス解析",
+  "new": "バックグラウンドでのラウドネススキャン",
+  "why": "one name for the loudness scan"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Stop background loudness scan",
+  "language": "ja",
+  "form": "",
+  "old": "バックグラウンドのラウドネス解析を停止",
+  "new": "バックグラウンドのラウドネススキャンを停止",
+  "why": "one name for the loudness scan"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Travel Vault",
+  "language": "ja",
+  "form": "",
+  "old": "トラベルボールト",
+  "new": "持ち出しライブラリ",
+  "why": "what listeners say"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

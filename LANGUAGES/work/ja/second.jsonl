@@ -1,0 +1,26 @@
+{"id": "680d4986", "form": "", "verdict": "better", "new": "位置合わせ %@秒 · ドリフト %@ ppm", "why": "value is a signed offset; reads as 'aligned within x seconds'"}
+{"id": "02a14db0", "form": "", "verdict": "better", "new": "聴き取れるほどの差は測定されませんでした。おそらく同じマスターです", "why": "result of a finished measurement needs the past"}
+{"id": "cf50439f", "form": "", "verdict": "better", "new": "音量を自動調整（-16 LUFS）", "why": "Apple's Japanese name of Sound Check"}
+{"id": "b9030aad", "form": "", "verdict": "better", "new": "ジャケットの幅", "why": "word list: sleeve is ジャケット, as beside 裏ジャケット"}
+{"id": "bf43de33", "form": "", "verdict": "better", "new": "「ミュージック」アプリで、ファイル ▸ ライブラリ ▸ ライブラリを書き出す…を選択して、Library.xmlを保存します。", "why": "word list: the Mac app is 「ミュージック」アプリ, Apple Music is the service"}
+{"id": "f216fcb9", "form": "", "verdict": "better", "new": "ニードルドロップ／テープのデジタル化", "why": "テープ転送 is not used for digitizing tapes"}
+{"id": "13c44408", "form": "", "verdict": "better", "new": "このプロファイルを適用", "why": "この一致を適用 is literal; button applies the suggested profile"}
+{"id": "f12e36a9", "form": "", "verdict": "better", "new": "ライブ配信で見つけた曲をブックマークしておくと、あとでコレクションに加えるときに役立ちます。", "why": "clumsy sentence, hard to follow"}
+{"id": "14b45792", "form": "", "verdict": "better", "new": "Last.fmへのスクロブルと再生中の曲の送信を有効にする", "why": "再生中の通知 reads as notifications on the Mac"}
+{"id": "b82de7cd", "form": "", "verdict": "better", "new": "同じWi-Fi上のテレビ、iPad、ノートパソコンでスキャンするか、ブラウザでURLを開くと、アートワークのフルスクリーン表示、同期歌詞、信号経路、ライブLUFSを利用できます。", "why": "a browser does not scan; broken スキャンまたは開くと"}
+{"id": "d1dba08d", "form": "", "verdict": "better", "new": "DACハードウェア、排他モード、ReplayGain、一時停止時のフェードは、「オーディオ」設定で変更できます。", "why": "フェードは…設定で行います does not fit as a verb"}
+{"id": "b9632b66", "form": "", "verdict": "better", "new": "ワークベンチ全体、分類ブラウズ、スタジオの操作を元に戻しました。", "why": "reads as several workbenches; Studio is スタジオ elsewhere"}
+{"id": "6221ceca", "form": "", "verdict": "better", "new": "Ear-Matchのテスト音は使用できません", "why": "word list: Ear-Match with hyphen"}
+{"id": "15e7655f", "form": "", "verdict": "better", "new": "「%@」の曲は現在オフラインになっているか、見つかりません。", "why": "オフラインか見つかりません is not grammatical"}
+{"id": "f90e3e24", "form": "", "verdict": "better", "new": "セキュリティスコープ付きブックマークで内蔵・外付け・ネットワークドライブを登録します。受信ボックス用のフォルダも任意で使えます。", "why": "word list: index is 登録する"}
+{"id": "dbd6ff28", "form": "", "verdict": "better", "new": "「ビット比較」は、2つのファイルの音声がまったく同じかを調べます。「整合性の記録」は、破損または変更されたファイルを探します。「プレス資料」は、所有しているアルバムの各エディションを並べて表示します。", "why": "names need 「」; without them 記録は…探します sounds odd"}
+{"id": "a1de9acc", "form": "", "verdict": "better", "new": "「ミュージック」アプリ／iTunesのLibrary.xmlを選択", "why": "word list: 「ミュージック」アプリ"}
+{"id": "02a676c2", "form": "", "verdict": "better", "new": "復元用スナップショットの事前確認が完了しました。データを変更する前にスナップショットを書き込んで検証するため、いつでも取り消せます。", "why": "word list: undo is 取り消す"}
+{"id": "e57dfab0", "form": "", "verdict": "better", "new": "あまり再生していないアルバムの中に、際立った曲はまだありません。", "why": "アルバムから…はまだありません is not grammatical"}
+{"id": "ebcb9529", "form": "", "verdict": "better", "new": "このアルバムのフィジカル盤の情報を読み取れませんでした。", "why": "sounds as if the disc itself could not be read"}
+{"id": "8565205e", "form": "", "verdict": "better", "new": "測定済みのマスターフィンガープリントに基づいてBの音量を調整：%@ dB", "why": "stiff, word order hard to follow"}
+{"id": "44747ed7", "form": "", "verdict": "better", "new": "前回のリセット以降、クリップしたサンプルはありません", "why": "サンプルは0です is not natural"}
+{"id": "32576cf4", "form": "", "verdict": "better", "new": "「ファイル」からローカルのオーディオファイルを読み込むか、フォルダをリンクできます。ローカルWi-Fiでの転送や、「ミュージック」アプリからのDRMフリーの曲の読み込みもできます。", "why": "broken structure; 取り込む is for CDs"}
+{"id": "ea68c55e", "form": "", "verdict": "better", "new": "スイープ中に耳に刺さる音（イヤフォンでは6〜8 kHz付近に多い）が聞こえたら、「ピンを追加」をタップします。その周波数を下げるフィルタが作られ、ゲインとQを微調整できます。", "why": "grammar in the brackets; names the button; 〜 as elsewhere"}
+{"id": "d2ffc408", "form": "", "verdict": "better", "new": "音量をそろえられません。ReplayGainタグも測定済みのマスターフィンガープリントもないため、音量の差が判定に影響する可能性があります。", "why": "ラウドネス一致を利用できません is literal"}
+{"id": "b3f5304d", "form": "", "verdict": "better", "new": "残りの曲のビットレート", "why": "残りのビットレート means the bitrate that is left"}

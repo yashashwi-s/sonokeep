@@ -97,7 +97,7 @@ How sure: **Apple** = seen in Japanese text or titles of Apple's support pages (
 | Harmonic Dial | ハーモニックダイヤル | own | 調性ダイヤル |
 | Night Contour | ナイトコンター | own; it is the feature's name | ナイト補正 |
 | Annotated Folio | 注釈付きフォリオ | own | 注釈フォリオ |
-| Travel Vault | トラベル保管庫 | own | 旅行用… |
+| Travel Vault | 持ち出しライブラリ | own, second reader | 旅行用… |
 | low / high shelf | ローシェルフ / ハイシェルフ | own; usual in audio software | – |
 | look / skin / theme | 外観 / スキン / テーマ | own | ルック |
 | profile (look) | プロファイル, スタジオプロファイル | own | – |
@@ -119,7 +119,7 @@ How sure: **Apple** = seen in Japanese text or titles of Apple's support pages (
 | merge | 統合 | own | 結合 |
 | release year / original year | リリース年 / 原盤年 | own | 発売年 |
 | vinyl (look) | ヴァイナル | own | ビニール |
-| Sonic Radio / Mix / Journey / Discover | サウンドラジオ / サウンドミックス / サウンドジャーニー / サウンドディスカバー | own | ソニック, Sonic |
+| Sonic Radio / Mix / Journey / Discover | サウンドラジオ / 類似サウンドミックス / サウンドジャーニー / サウンドディスカバー | own | ソニック, Sonic |
 | front cover / reverse sleeve / gatefold | 表ジャケット / 裏ジャケット / 見開きジャケット | own | – |
 | sidecar .lrc | 歌詞ファイル, .lrcファイル | own | サイドカー |
 | portable player / device | ポータブルプレーヤー / ポータブル機器 | own | 携帯… |
@@ -129,7 +129,7 @@ How sure: **Apple** = seen in Japanese text or titles of Apple's support pages (
 | index (a source, a folder) | 登録する, 登録済み | own | 索引付け in sentences |
 
 ## Writing
-- **Counters:** songs 曲 (12曲), albums, discs and records 枚 (アルバム12枚), files, results, errors and mixed things 件, artists 人 or 組 (組 is right for bands), bands of the equalizer, tokens and other small parts 個. Plays 回, times 時間・分・秒.
+- **Counters:** songs 曲 (12曲), albums, discs and records 枚 (アルバム12枚), files 個 or 件 (個 where files are only counted), results, errors and mixed things 件, artists 人 or 組 (組 is right for bands), bands of the equalizer, tokens and other small parts 個. Plays 回, times 時間・分・秒.
 - **Quotation marks:** 「」 for everything: names of buttons, menus, settings, and names of albums, playlists, files and devices (「%@」). Not “” (Apple uses them for file names, but the app has 「」 two and a half times more often, and one kind is calmer). 『』 only inside 「」.
 - **Spaces:** none between Japanese and Latin letters, digits, %@ or %lld (DoP DSD出力では; 12曲; iPhoneとiPad). Kept: between two Latin words, between number and Latin unit (44.1 kHz, 3 dB), around · and between two terms set side by side (トラック番号 02, プリアンプ %@).
 - **Signs:** full-width 、。：；？（）; brackets around pure Latin or numbers in a Latin term may stay half-width ((.lrc) after Latin). No exclamation marks. … is one sign. Alternatives with ／ between Japanese words. The separator is " · " where the English has it, not ・. Paths are written 設定 ▸ 一般 without quotation marks; the setting itself stands in 「」.

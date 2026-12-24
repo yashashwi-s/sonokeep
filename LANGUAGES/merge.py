@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """merge.py ALL.JSON  - puts the writers' lines (work/<language>/NNN.jsonl) together to changes.json.
-A line: {"id": "1a2b3c4d", "form": "", "new": "...", "why": "..."}. A second reader's file work/<language>/second.jsonl has lines
+"last*.jsonl" are decisions after the second reader and win over everything. A line: {"id": "1a2b3c4d", "form": "", "new": "...", "why": "..."}. A second reader's file work/<language>/second.jsonl has lines
 {"id", "form", "verdict": "ok"|"no"|"better", "new"}; "no" keeps the old text, "better" puts another one in its place."""
 import collections, glob, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -28,6 +28,11 @@ def main(src, only=None):
                 if k not in work: print(lang, 'second reader: no new text', *k); bad += 1; continue
                 if r['verdict'] == 'no': work[k] = {**work[k], 'keep': True}
                 elif r['verdict'] == 'better' and r.get('new'): work[k] = {**work[k], 'new': tidy(lang, r['new'])}
+        for p in sorted(glob.glob(f'{HERE}/work/{lang}/last*.jsonl')):      # decisions after the second reader
+            for r in lines(p):
+                k = (r['id'], r.get('form') or '') + ((r['app'],) if r.get('app') else ())
+                for o in [o for o in work if o[:2] == k[:2] and len(k) == 2]: del work[o]
+                work[k] = {**r, 'new': tidy(lang, r['new'])}
         n = 0
         for (i, form, *app), r in sorted(work.items(), key=lambda w: len(w[0])):      # a line with "app": "Mac" or "iPhone" counts for that file only
             x = d.get(i)
