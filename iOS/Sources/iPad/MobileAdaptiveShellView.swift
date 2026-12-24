@@ -39,6 +39,11 @@ final class MobileDeepLinkSceneRegistry {
     init() {}
 
     func setSession(_ session: UISceneSession, for id: UUID) {
+        // A window that iPadOS closed in the background comes back with the same session and new pages.
+        for (old, known) in sessions where old != id && known === session {
+            entries.removeAll { $0.id == old }
+            sessions[old] = nil
+        }
         sessions[id] = session
     }
 
