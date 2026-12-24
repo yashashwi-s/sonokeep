@@ -1,0 +1,133 @@
+import Darwin
+import Foundation
+import XCTest
+@testable import SonoKeepAudio
+@testable import SonoKeepCore
+
+/// What hours of listening bring: hundreds of songs, headphones pulled out, files that stop in the middle.
+@MainActor
+final class PlayerEnduranceTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepEndurance-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func songs(_ lengths: [Int]) throws -> [CountedSong] {
+        try lengths.enumerated().map { try CountedSong(number: $0.offset + 1, frames: $0.element, album: "Album \($0.offset / 2)", in: folder) }
+    }
+
+    private func inUse() -> (files: Int, threads: Int, megabytes: Double) {
+        let files = (0..<Int32(getdtablesize())).filter { fcntl($0, F_GETFD) != -1 }.count
+        var list: thread_act_array_t?
+        var threads: mach_msg_type_number_t = 0
+        if task_threads(mach_task_self_, &list, &threads) == KERN_SUCCESS, let list {
+            for index in 0..<Int(threads) { mach_port_deallocate(mach_task_self_, list[index]) }
+            vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: list)), vm_size_t(Int(threads) * MemoryLayout<thread_t>.size))
+        }
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        _ = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return (files, Int(threads), Double(info.phys_footprint) / 1_048_576)
+    }
+
+    /// `SONOKEEP_ENDURANCE_SONGS` plays more songs.
+    func testManySongsLeaveNothingBehind() async throws {
+        let count = ProcessInfo.processInfo.environment["SONOKEEP_ENDURANCE_SONGS"].flatMap(Int.init) ?? 60
+        let songs = try songs([20_000, 16_000, 24_000, 12_000])
+        func listen(to count: Int) async {
+            let player = OfflinePlayer(songs: songs, speed: 40)
+            player.queue.repeatMode = .all
+            await player.play(songs)
+            for number in 0..<count {
+                switch number % 4 {
+                case 0: await player.next()
+                case 1: try? await player.engine.seek(to: 0.2)
+                case 2: player.engine.togglePlayPause(); player.engine.togglePlayPause()
+                default: break
+                }
+                await player.listen(9_000)
+            }
+            XCTAssertEqual(player.problems, [])
+            player.close()
+        }
+        await listen(to: 20)
+        try await Task.sleep(for: .milliseconds(300))
+        let before = inUse()
+        for _ in 0..<4 { await listen(to: count / 4) }
+        try await Task.sleep(for: .milliseconds(300))
+        let after = inUse()
+        XCTAssertLessThanOrEqual(after.files, before.files + 2, "open files")
+        XCTAssertLessThanOrEqual(after.threads, before.threads + 12, "threads")
+        XCTAssertLessThan(after.megabytes, before.megabytes + 40, "memory")
+    }
+
+    /// The song and the place in it stay, whatever is pressed while there is nothing to play on.
+    func testUnpluggingTheOutputKeepsSongAndPlace() async throws {
+        let songs = try songs([90_000, 80_000, 100_000])
+        for round in 0..<6 {
+            var random = SeededRandom(UInt64(500 + round))
+            let player = OfflinePlayer(songs: songs)
+            defer { player.close() }
+            player.queue.repeatMode = .all
+            player.engine.pauseOnOutputDeviceDisconnect = true
+            player.command("play")
+            await player.play(songs)
+            for _ in 0..<5 {
+                await player.listen(3_000 + random.below(30_000))
+                await player.settle()
+                guard let heard = player.left.isEmpty ? nil : player.place(of: player.left.count - 1) else { continue }
+                player.command("unplugged")
+                player.engine.handleActiveDeviceLost()
+                // A Mac without any other output stops; the app then starts the song again.
+                guard player.engine.status == .paused else { break }
+                XCTAssertEqual(player.shownSong, "song \(heard.song)", "round \(round)")
+                let place = player.engine.currentTimeSeconds * 44_100
+                XCTAssertEqual(place, Double(heard.frame), accuracy: 15_000, "round \(round)")
+                switch random.below(4) {
+                case 0:
+                    player.command("next")
+                    await player.next()
+                case 1:
+                    player.command("seek")
+                    try await player.engine.seek(to: 0.5)
+                    XCTAssertEqual(player.engine.currentTimeSeconds, 0.5, accuracy: 0.001, "round \(round)")
+                    player.engine.resume()
+                default:
+                    player.command("resume")
+                    player.engine.resume()
+                }
+                await player.checkWhatIsShown()
+                XCTAssertEqual(player.engine.status, .playing, "round \(round)")
+            }
+            XCTAssertEqual(player.problems, [], "round \(round)")
+        }
+    }
+
+    /// A download that broke off: the header promises more than there is.
+    func testASongThatBreaksOffEndsOnceAndTheNextFollows() async throws {
+        let songs = try songs([40_000, 60_000, 30_000])
+        let file = try Data(contentsOf: URL(fileURLWithPath: songs[1].track.filePath))
+        for kept in [44 + 8 * 25_000, 44 + 8 * 25_000 + 3] {
+            try file.prefix(kept).write(to: URL(fileURLWithPath: songs[1].track.filePath))
+            let player = OfflinePlayer(songs: songs)
+            defer { player.close() }
+            await player.play(songs)
+            await player.listen(140_000)
+            XCTAssertEqual(player.problems, [])
+            XCTAssertEqual(player.engine.status, .stopped)
+            XCTAssertEqual(player.finished.map(\.song), [1, 2, 3])
+            let runs = player.runs()
+            XCTAssertEqual(runs.map(\.song), [1, 2, 3])
+            XCTAssertEqual(runs.map(\.count).last, 30_000)
+            XCTAssertEqual(runs.count > 1 ? runs[1].count : 0, 25_000)
+        }
+    }
+}
