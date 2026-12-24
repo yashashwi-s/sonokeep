@@ -1558,7 +1558,7 @@ public struct TagWorkbenchView: View {
                             .buttonStyle(.borderedProminent)
                             .tint(palette.buttonTint)
                             .controlSize(.small)
-                            .disabled(movingCount == 0 || isExecutingMoves || appState.preferences.tagWritePolicy == .neverModifyFiles)
+                            .disabled(movingCount == 0 || isExecutingMoves || isPreviewing || appState.preferences.tagWritePolicy == .neverModifyFiles)
                             .help(appState.preferences.tagWritePolicy == .neverModifyFiles ? "Turn on Safe Tag Writing in Settings ▸ General." : "Move and rename files on disk")
                         }
 
@@ -1638,7 +1638,8 @@ public struct TagWorkbenchView: View {
             return
         }
         let moves = organizePlan.filter(\.willChange).map(\.moveRecord)
-        guard !moves.isEmpty else { return }
+        // While a new plan is being worked out, the one on the screen is out of date.
+        guard !moves.isEmpty, !isPreviewing else { return }
         isExecutingMoves = true
         errorMessage = nil
         defer { isExecutingMoves = false }

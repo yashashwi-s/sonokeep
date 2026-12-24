@@ -1424,9 +1424,9 @@ extension AppState {
                 target.undoTransactionStackByManager[managerKey]?.removeLast()
             }
             Task { @MainActor in
-                if await !target.restoreTagTransaction(transaction) {
-                    undoManager.removeAllActions(withTarget: target)
-                    target.undoTransactionStackByManager.removeValue(forKey: managerKey)
+                // The drive may be away: the undo is offered again, and all older steps stay.
+                if await !target.restoreTagTransaction(transaction), target.activeLibraryGeneration == expectedLibraryGen {
+                    target.registerFileMoveUndo(transaction, on: undoManager)
                 }
             }
         }

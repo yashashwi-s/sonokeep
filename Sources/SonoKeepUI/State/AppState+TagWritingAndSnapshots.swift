@@ -698,6 +698,7 @@ extension AppState {
         }
     }
 
+    @discardableResult
     func registerTagCommitUndo(
         transaction: TagEditTransaction,
         redoTracks: [Track],
@@ -705,13 +706,25 @@ extension AppState {
         artworkEdits: [UUID: EmbeddedArtworkEdit],
         forceLibraryOnly: Bool = false,
         on undoManager: UndoManager
-    ) {
+    ) -> UndoMark {
         trackRegisteredUndoManager(undoManager)
         let expectedLibraryGen = self.activeLibraryGeneration
         let managerKey = ObjectIdentifier(undoManager)
         undoTransactionStackByManager[managerKey, default: []].append(transaction.id)
 
-        undoManager.registerUndo(withTarget: self) { target in
+        // Each step has its own target, so that taking one out leaves all others. The closure keeps it alive.
+        let mark = UndoMark()
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
+            guard let target = self else { return }
+            _ = mark
+            // An undo that could not be done, because the drive is away or files may not change, is offered again.
+            let offerAgain: @MainActor () -> Void = {
+                guard target.activeLibraryGeneration == expectedLibraryGen else { return }
+                target.registerTagCommitUndo(
+                    transaction: transaction, redoTracks: redoTracks, operationName: operationName,
+                    artworkEdits: artworkEdits, forceLibraryOnly: forceLibraryOnly, on: undoManager
+                )
+            }
             guard target.activeLibraryGeneration == expectedLibraryGen else { return }
             if var stack = target.undoTransactionStackByManager[managerKey], stack.last == transaction.id {
                 stack.removeLast()
@@ -727,10 +740,12 @@ extension AppState {
                     detail: String(localized: "Turn on Safe Tag Writing in Settings ▸ General."),
                     isError: true
                 )
+                // Not in this moment: the undo manager would take it for the Redo.
+                Task { @MainActor in offerAgain() }
                 return
             }
 
-            target.registerTagCommitRedo(
+            let redo = target.registerTagCommitRedo(
                 transaction: transaction,
                 redoTracks: redoTracks,
                 operationName: operationName,
@@ -744,14 +759,16 @@ extension AppState {
                 if ok {
                     afterRestore?()
                 } else {
-                    undoManager.removeAllActions(withTarget: target)
-                    target.undoTransactionStackByManager.removeValue(forKey: managerKey)
+                    undoManager.removeAllActions(withTarget: redo)
+                    offerAgain()
                 }
             }
         }
         undoManager.setActionName(operationName)
+        return mark
     }
 
+    @discardableResult
     func registerTagCommitRedo(
         transaction: TagEditTransaction,
         redoTracks: [Track],
@@ -759,10 +776,13 @@ extension AppState {
         artworkEdits: [UUID: EmbeddedArtworkEdit],
         forceLibraryOnly: Bool = false,
         on undoManager: UndoManager
-    ) {
+    ) -> UndoMark {
         trackRegisteredUndoManager(undoManager)
         let expectedLibraryGen = self.activeLibraryGeneration
-        undoManager.registerUndo(withTarget: self) { target in
+        let mark = UndoMark()
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
+            guard let target = self else { return }
+            _ = mark
             guard target.activeLibraryGeneration == expectedLibraryGen else { return }
             let managerKey = ObjectIdentifier(undoManager)
             let requiresDiskWrite = !forceLibraryOnly && transaction.modifiedFilesOnDisk
@@ -775,7 +795,7 @@ extension AppState {
                 return
             }
 
-            target.registerTagCommitUndo(
+            let undo = target.registerTagCommitUndo(
                 transaction: transaction,
                 redoTracks: redoTracks,
                 operationName: operationName,
@@ -807,13 +827,19 @@ extension AppState {
                     undoManager: nil
                 )
                 if !result.success {
-                    undoManager.removeAllActions(withTarget: target)
-                    target.undoTransactionStackByManager.removeValue(forKey: managerKey)
+                    undoManager.removeAllActions(withTarget: undo)
+                    if let place = target.undoTransactionStackByManager[managerKey]?.lastIndex(of: transaction.id) {
+                        target.undoTransactionStackByManager[managerKey]?.remove(at: place)
+                    }
                 }
             }
         }
         undoManager.setActionName(operationName)
+        return mark
     }
+
+    /// The target of a single undo step.
+    final class UndoMark: NSObject, Sendable {}
 
     nonisolated static func copyArtworkFields(from source: Track, to target: inout Track) {
         target.artworkHash = source.artworkHash
