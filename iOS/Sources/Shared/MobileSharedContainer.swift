@@ -75,12 +75,15 @@ public enum MobileTrackPathResolver {
     /// relocated path different from `track.filePath`.
     public static func resolveFileURL(
         for track: Track,
-        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL
+        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
+        linkedFolders: LinkedFoldersStore = .shared
     ) -> (url: URL, didRelocate: Bool)? {
         let fm = FileManager.default
         if !track.filePath.isEmpty && fm.fileExists(atPath: track.filePath) {
             return (URL(fileURLWithPath: track.filePath), false)
         }
+        // The drive of a linked folder can be unplugged. A file of the same name in the Music folder is another song.
+        if let folder = track.sourceID, linkedFolders.record(id: folder) != nil { return nil }
 
         if let relative = sanitizedRelativePath(track.relativePath) {
             let candidate = musicDirectoryURL.appendingPathComponent(relative)
@@ -104,7 +107,8 @@ public enum MobileTrackPathResolver {
     @discardableResult
     public static func repairRelocatedContainerPaths(
         in database: LibraryDatabase,
-        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL
+        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
+        linkedFolders: LinkedFoldersStore = .shared
     ) async -> Int {
         let fm = FileManager.default
         let currentMusicRoot = trimmedDirectoryPath(musicDirectoryURL.path)
@@ -112,7 +116,7 @@ public enum MobileTrackPathResolver {
         var repairedCount = 0
 
         if let sources = try? await database.fetchSources() {
-            for var source in sources {
+            for var source in sources where linkedFolders.record(id: source.id) == nil {
                 let oldRoot = trimmedDirectoryPath(source.rootPath)
                 guard !oldRoot.isEmpty, oldRoot != currentMusicRoot else { continue }
                 let looksLikeRelocatedManagedRoot = oldRoot.hasSuffix("/Library/Application Support/SonoKeepMobile/Music")
@@ -148,7 +152,9 @@ public enum MobileTrackPathResolver {
             guard looksLikeOldContainerPath || track.relativePath != nil else { continue }
             guard !fm.fileExists(atPath: track.filePath) else { continue }
 
-            if let resolved = resolveFileURL(for: track, musicDirectoryURL: musicDirectoryURL),
+            if let resolved = resolveFileURL(
+                for: track, musicDirectoryURL: musicDirectoryURL, linkedFolders: linkedFolders
+            ),
                resolved.didRelocate {
                 newPlaces[track.id] = (track.filePath, resolved.url.path)
             }

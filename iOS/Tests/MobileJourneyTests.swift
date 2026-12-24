@@ -82,4 +82,38 @@ final class MobileJourneyTests: XCTestCase {
         let other = try await database.fetchTrack(id: second.id)
         XCTAssertEqual(other?.isOffline, false)
     }
+
+    // MARK: - A linked drive that goes away and comes back
+
+    /// Links `Drive/Music` with one rated song, "Song.wav".
+    @MainActor
+    private func linkOneRatedSong(with importer: MobileImportManager) async throws -> (drive: URL, song: Track) {
+        let drive = folder.appendingPathComponent("Drive/Music", isDirectory: true)
+        try writeTone("Song.wav", pitch: 440, in: drive)
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let songs = try await database.fetchAllTracks()
+        let id = try XCTUnwrap(songs.first).id
+        try await database.setRating(trackID: id, rating: 80)
+        let rated = try await database.fetchTrack(id: id)
+        return (drive, try XCTUnwrap(rated))
+    }
+
+    @MainActor
+    func testASongOnAnUnpluggedDriveDoesNotBecomeAnotherSongOfTheSameName() async throws {
+        let importer = makeImporter()
+        let (drive, song) = try await linkOneRatedSong(with: importer)
+        // Another song with the same file name was copied into SonoKeep.
+        try writeTone("Song.wav", pitch: 700, in: music)
+        try FileManager.default.removeItem(at: drive)
+
+        XCTAssertNil(MobileTrackPathResolver.resolveFileURL(for: song, musicDirectoryURL: music, linkedFolders: links))
+        _ = await MobileTrackPathResolver.repairRelocatedContainerPaths(
+            in: database, musicDirectoryURL: music, linkedFolders: links
+        )
+        let row = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(row?.filePath, song.filePath)
+        XCTAssertEqual(row?.rating, 80)
+        let sources = try await database.fetchSources()
+        XCTAssertEqual(sources.map(\.rootPath), links.allRecords().map(\.rootPath), "The linked folder is called Music too")
+    }
 }
