@@ -1113,6 +1113,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 let outcome = SyncMergeEngine.mergeTagEdit(
                     local: currentTrack,
                     localOriginDeviceID: serverPeerID,
+                    history: (try? await database.fetchTagEditTimes(trackID: currentTrack.id)) ?? [:],
                     incoming: tagEdit,
                     writePolicy: writePolicy
                 )

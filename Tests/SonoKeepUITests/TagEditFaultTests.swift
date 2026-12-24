@@ -28,6 +28,38 @@ final class TagEditFaultTests: XCTestCase {
         return draft
     }
 
+    // MARK: - Previews
+
+    /// A preview can stand there for minutes. What is rated or edited meanwhile stays when it is applied.
+    func testAPreviewAppliedLaterKeepsWhatHappenedSince() async throws {
+        let (state, _) = try await library()
+        let songs = (0..<2).map { Track(filePath: "/Music/\($0).flac", format: .flac, isLossless: true, title: "Song \($0)", genres: ["jazz"]) }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        let before = state.allTracks
+        let edited = before.map { song in
+            var song = song
+            song.genres = ["Jazz"]
+            return song
+        }
+        try await state.database.setRating(trackID: songs[0].id, rating: 80)
+        var renamed = before.first { $0.id == songs[0].id }!
+        renamed.rating = 80
+        renamed.title = "New Title"
+        let isRenamed = await state.commitTagEdits(updatedTracks: [renamed], operationName: "Title")
+        XCTAssertTrue(isRenamed)
+
+        let toSave = await state.ontoRowsNow(edited, madeFrom: before)
+        let isApplied = await state.commitTagEdits(updatedTracks: toSave, operationName: "Genre")
+        XCTAssertTrue(isApplied)
+        let stored = try await state.database.fetchTracks(ids: songs.map(\.id))
+        XCTAssertEqual(stored.count, 2)
+        XCTAssertTrue(stored.allSatisfy { $0.genres == ["Jazz"] })
+        let first = try XCTUnwrap(stored.first { $0.id == songs[0].id })
+        XCTAssertEqual(first.rating, 80)
+        XCTAssertEqual(first.title, "New Title")
+    }
+
     // MARK: - R-50
 
     func testTwoLongEditsInALargeLibraryAreBothKept() async throws {
@@ -211,6 +243,92 @@ final class TagEditFaultTests: XCTestCase {
                 local: try XCTUnwrap(stored), localOriginDeviceID: "mac", incoming: incoming, writePolicy: policy
             )
             XCTAssertEqual(merged.mergedTrack.title, "Corrected", "\(policy)")
+        }
+    }
+
+    // MARK: - R-78, R-79, R-81, R-82
+
+    private func fromPhone(_ state: AppState, _ song: Track, _ edit: SyncTrackTagEdit) async throws -> Track {
+        let stored = try await row(state, song)
+        let history = try await state.database.fetchTagEditTimes(trackID: song.id)
+        return SyncMergeEngine.mergeTagEdit(
+            local: try XCTUnwrap(stored), localOriginDeviceID: "mac", history: history, incoming: edit, writePolicy: state.preferences.tagWritePolicy
+        ).mergedTrack
+    }
+
+    /// The phone's edit waits since an hour ago. On the Mac, another field, the same field or both were edited since.
+    func testEachFieldIsDecidedByItsOwnDate() async throws {
+        for policy in [TagWritePolicy.canWriteTags, .neverModifyFiles] {
+            let (state, songs, _) = try await written(2)
+            state.preferences.tagWritePolicy = policy
+            func waiting(_ song: Track, _ title: String) -> SyncTrackTagEdit {
+                SyncTrackTagEdit(
+                    trackID: song.id, userEditedFields: ["title"], updatedAt: Date().addingTimeInterval(-3_600), originDeviceID: "phone", title: title
+                )
+            }
+            var genre = songs[0]
+            genre.genres = ["Jazz"]
+            _ = await state.commitTagEdits(updatedTracks: [genre], operationName: "Genre")
+            let both = try await fromPhone(state, songs[0], waiting(songs[0], "From the Phone"))
+            XCTAssertEqual(both.title, "From the Phone", "\(policy): a genre says nothing about a title")
+            XCTAssertEqual(both.genres, ["Jazz"], "\(policy)")
+
+            // A genre that is only in the library, then a title corrected after the phone's edit.
+            state.preferences.tagWritePolicy = .neverModifyFiles
+            var libraryOnly = songs[1]
+            libraryOnly.genres = ["Soul"]
+            _ = await state.commitTagEdits(updatedTracks: [libraryOnly], operationName: "Genre")
+            state.preferences.tagWritePolicy = policy
+            let now = try await row(state, songs[1])
+            var corrected = try XCTUnwrap(now)
+            corrected.title = "Corrected"
+            _ = await state.commitTagEdits(updatedTracks: [corrected], operationName: "Title")
+            let kept = try await fromPhone(state, songs[1], waiting(songs[1], "Typo"))
+            XCTAssertEqual(kept.title, "Corrected", "\(policy): the newer title stays")
+            XCTAssertEqual(kept.genres, ["Soul"], "\(policy)")
+        }
+    }
+
+    func testASecondEditDuringTheFirstOneIsKept() async throws {
+        let (state, songs, _) = try await written()
+        var album = songs[0]
+        album.album = "New Album"
+        meanwhile(state) {
+            guard var row = (try? await state.database.fetchTracks(ids: [songs[0].id]))?.first else { return }
+            row.genres = ["Jazz"]
+            row.userEditedFields.formUnion(["genre", "genres"])
+            _ = try? await state.database.upsertTracks([row])
+        }
+        let isSaved = await state.commitTagEdits(updatedTracks: [album], operationName: "Album")
+        XCTAssertTrue(isSaved)
+        var stored = try await row(state, songs[0])
+        XCTAssertEqual(stored?.album, "New Album")
+        XCTAssertEqual(stored?.genres, ["Jazz"])
+
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        _ = await state.restoreTagTransaction(transaction)
+        stored = try await row(state, songs[0])
+        XCTAssertEqual(stored?.album, songs[0].album)
+        XCTAssertEqual(stored?.genres, ["Jazz"], "Undo takes back its own edit only")
+    }
+
+    func testUndoDoesNotBringBackARemovedSong() async throws {
+        for policy in [TagWritePolicy.canWriteTags, .neverModifyFiles] {
+            let (state, songs, _) = try await written(2)
+            state.preferences.tagWritePolicy = policy
+            let edited = songs.map { song in
+                var song = song
+                song.album = "New Album"
+                return song
+            }
+            _ = await state.commitTagEdits(updatedTracks: edited, operationName: "Album")
+            await state.removeTracksFromLibrary([songs[0].id], undoable: false)
+            let transaction = try XCTUnwrap(state.tagTransactions.first)
+            _ = await state.restoreTagTransaction(transaction)
+            let removed = try await row(state, songs[0])
+            XCTAssertNil(removed, "\(policy)")
+            let other = try await row(state, songs[1])
+            XCTAssertEqual(other?.album, songs[1].album, "\(policy)")
         }
     }
 

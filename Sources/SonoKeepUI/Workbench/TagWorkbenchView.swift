@@ -52,6 +52,8 @@ public struct TagWorkbenchView: View {
     @State private var scope: TargetScope = .selected
     @State private var activePreview: TagDiffPreview?
     @State private var pendingUpdatedTracks: [Track] = []
+    /// The same songs as they were when the preview was made.
+    @State private var previewedTracks: [Track] = []
     @State private var previewTask: Task<Void, Never>?
     @State private var isPreviewing: Bool = false
     @State private var previewLibraryGeneration: UInt64 = 0
@@ -2295,11 +2297,13 @@ public struct TagWorkbenchView: View {
             return
         }
         let changedIDs = Set(preview.entries.map(\.trackID))
-        let toSave = pendingUpdatedTracks.filter { changedIDs.contains($0.id) }
-        guard !toSave.isEmpty else { return }
+        let edited = pendingUpdatedTracks.filter { changedIDs.contains($0.id) }
+        guard !edited.isEmpty else { return }
 
         isApplying = true
         defer { isApplying = false }
+        let toSave = await appState.ontoRowsNow(edited, madeFrom: previewedTracks)
+        guard previewLibraryGeneration == appState.activeLibraryGeneration else { return clearPreview() }
 
         _ = await appState.requestTagEditCommit(
             updatedTracks: toSave,
@@ -2322,9 +2326,14 @@ public struct TagWorkbenchView: View {
         let tracks = targetTracks
         previewTask = Task {
             do {
-                let result = try await Task.detached(priority: .userInitiated) { try work(tracks) }.value
+                let (result, before) = try await Task.detached(priority: .userInitiated) {
+                    let result = try work(tracks)
+                    let changedIDs = Set(result.preview.entries.map(\.trackID))
+                    return (result, tracks.filter { changedIDs.contains($0.id) })
+                }.value
                 guard !Task.isCancelled else { return }
                 isPreviewing = false
+                previewedTracks = before
                 pendingUpdatedTracks = result.updatedTracks
                 activePreview = result.preview
             } catch {
@@ -2341,6 +2350,7 @@ public struct TagWorkbenchView: View {
         isPreviewing = false
         activePreview = nil
         pendingUpdatedTracks = []
+        previewedTracks = []
     }
 }
 

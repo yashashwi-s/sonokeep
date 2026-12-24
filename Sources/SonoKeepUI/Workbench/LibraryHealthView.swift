@@ -25,6 +25,8 @@ public struct LibraryHealthView: View {
     @State private var activeFixIssue: LibraryHealthIssue?
     @State private var fixDiffPreview: TagDiffPreview?
     @State private var fixUpdatedTracks: [Track] = []
+    /// The same songs as they were when the preview was made.
+    @State private var fixPreviewedTracks: [Track] = []
     @State private var isApplyingFix: Bool = false
     @State private var busyIssueID: UUID?
     @State private var expandedIssueIDs: Set<UUID> = []
@@ -817,12 +819,15 @@ public struct LibraryHealthView: View {
         busyIssueID = issue.id
         let library = appState.allTracks
         Task {
-            let result = await Task.detached(priority: .userInitiated) {
-                LibraryHealthScanner.previewAutoFix(issue: issue, tracks: library)
+            let (result, before) = await Task.detached(priority: .userInitiated) {
+                let result = LibraryHealthScanner.previewAutoFix(issue: issue, tracks: library)
+                let changedIDs = Set(result.preview.entries.map(\.trackID))
+                return (result, library.filter { changedIDs.contains($0.id) })
             }.value
             guard busyIssueID == issue.id else { return }
             busyIssueID = nil
             activeFixIssue = issue
+            fixPreviewedTracks = before
             fixUpdatedTracks = result.updatedTracks
             fixDiffPreview = result.preview
         }
@@ -831,11 +836,14 @@ public struct LibraryHealthView: View {
     private func commitActiveAutoFix() async {
         guard let preview = fixDiffPreview else { return }
         let changedIDs = Set(preview.entries.map(\.trackID))
-        let toSave = fixUpdatedTracks.filter { changedIDs.contains($0.id) }
-        guard !toSave.isEmpty else { return }
+        let edited = fixUpdatedTracks.filter { changedIDs.contains($0.id) }
+        guard !edited.isEmpty else { return }
 
         isApplyingFix = true
         defer { isApplyingFix = false }
+        let generation = appState.activeLibraryGeneration
+        let toSave = await appState.ontoRowsNow(edited, madeFrom: fixPreviewedTracks)
+        guard appState.activeLibraryGeneration == generation else { return }
 
         let operationName = preview.operationName
         let count = toSave.count
@@ -846,6 +854,7 @@ public struct LibraryHealthView: View {
             if ok {
                 fixDiffPreview = nil
                 fixUpdatedTracks = []
+                fixPreviewedTracks = []
                 activeFixIssue = nil
                 appState.runHealthScan()
                 statusBanner = String(localized: "Applied \"\(operationName)\" to \(countText(count, "track")).")

@@ -84,6 +84,17 @@ final class RadioAnswersFirstTests: XCTestCase {
         XCTAssertEqual(list.count, shownInBoth.count + 1)
     }
 
+    /// A bookmark tells the open pages to read the lists again. With nothing stored, the built-in stations disappeared.
+    func testTheBuiltInStationsStayWhileNothingIsStored() throws {
+        let name = "SonoKeepStationTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let builtIn = InternetRadioStation.curatedDefaults
+        XCTAssertFalse(builtIn.isEmpty)
+        XCTAssertEqual(InternetRadioTunerView.stationsToShow(insteadOf: builtIn, in: defaults).map(\.id), builtIn.map(\.id))
+        XCTAssertEqual(InternetRadioTunerView.putBack(station, at: 0, in: defaults).count, builtIn.count + 1)
+    }
+
     /// The remote on the phone: Play used to switch a running station off.
     func testTheRemote() {
         turnOn()

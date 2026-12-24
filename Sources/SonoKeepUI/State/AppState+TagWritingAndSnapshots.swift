@@ -605,7 +605,16 @@ extension AppState {
                 track.userEditedFields = edited
                 track.tagsUpdatedAt = SyncMergeEngine.tagEditTime(track.tagsUpdatedAt, previous: prev?.tagsUpdatedAt)
             }
-            if let prev, let now = rowsNowByID[track.id] { track.keepWhatHappenedMeanwhile(since: prev, now: now) }
+            if let prev, let now = rowsNowByID[track.id] {
+                track.keepWhatHappenedMeanwhile(since: prev, now: now)
+                // Another tag edit was finished while this one was still writing. It is the later one and stays.
+                let others = Track.diffEditableFields(from: prev, to: now)
+                if !others.isEmpty {
+                    let marks = track.userEditedFields
+                    track = Self.applyingTagChange(from: prev, to: now, onto: track)
+                    track.userEditedFields = marks.union(now.userEditedFields.intersection(others))
+                }
+            }
             if let prev, !Track.diffEditableFields(from: prev, to: track).isEmpty {
                 track.tagsUpdatedAt = Self.timeOfTagEdit(track.tagsUpdatedAt, previous: prev.tagsUpdatedAt)
             }
@@ -616,6 +625,11 @@ extension AppState {
         for index in snapshots.indices {
             let id = snapshots[index].trackID
             if let prev = previousTracksByID[id], let now = rowsNowByID[id] {
+                if !Track.diffEditableFields(from: prev, to: now).isEmpty {
+                    let marks = snapshots[index].previousTrack.userEditedFields
+                    snapshots[index].previousTrack = Self.applyingTagChange(from: prev, to: now, onto: snapshots[index].previousTrack)
+                    snapshots[index].previousTrack.userEditedFields = marks
+                }
                 snapshots[index].previousTrack.takeOverWhatHappened(since: prev, now: now)
             }
         }
@@ -884,6 +898,21 @@ extension AppState {
         return mark
     }
 
+    /// Edits that were worked out some time ago, for a preview, put onto the songs as the library holds them now. Only what the
+    /// preview changed is taken over, so a rating or another edit made since stays. Songs that were removed are left out.
+    func ontoRowsNow(_ edited: [Track], madeFrom base: [Track]) async -> [Track] {
+        guard let rows = try? await database.fetchTracks(ids: edited.map(\.id), includeBlobs: true) else { return edited }
+        return await Task.detached(priority: .userInitiated) {
+            let now = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let old = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            return edited.compactMap { edit in
+                guard let current = now[edit.id] else { return nil }
+                guard let before = old[edit.id] else { return edit }
+                return Self.applyingTagChange(from: before, to: edit, onto: current)
+            }
+        }.value
+    }
+
     /// The time to store with a tag edit, whether it is in the file or only in the library. An edit that came from a phone
     /// brings its own. Without a time, an older edit still waiting on the phone would replace this one at the next sync.
     nonisolated static func timeOfTagEdit(_ edited: Date?, previous: Date?) -> Date {
@@ -977,8 +1006,9 @@ extension AppState {
             defer { runningWork.end(work) }
             var restored: [Track]
             var restoreErrors: [String] = []
-            func restoredInLibrary(_ snap: TagSnapshot) -> Track {
-                guard let current = currentTracksByID[snap.trackID] else { return snap.previousTrack }
+            // A song that was removed from the library since has no row. Its file is restored, but it does not come back.
+            func restoredInLibrary(_ snap: TagSnapshot) -> Track? {
+                guard let current = currentTracksByID[snap.trackID] else { return nil }
                 let updated = snapshotUpdatedByID[snap.trackID] ?? current
                 var target = Self.revertingTagEdit(from: snap.previousTrack, to: updated, in: current)
                 // "Relink Moved Files" changes only where the song is.
@@ -991,7 +1021,7 @@ extension AppState {
 
             if !requiresDiskRestore {
                 // Transaction never touched audio files on disk -> safe DB-only restore under any policy.
-                restored = transaction.snapshots.map { restoredInLibrary($0) }
+                restored = await withWhatHappenedMeanwhile(transaction.snapshots.compactMap { restoredInLibrary($0) }, since: currentTracksByID)
             } else if preferences.tagWritePolicy == .neverModifyFiles {
                 showToast(
                     String(localized: "Library Only Mode"),
@@ -1035,17 +1065,10 @@ extension AppState {
                     ? []
                     : Set(transaction.snapshots.filter { $0.rawTagBackupPath == nil }.map(\.trackID))
                 // H4: Preserve ALL DB-only metadata AND unrelated library-only overrides, while invalidating whole-file sync hash
-                restored = restoreResult.restoredTracks.map { diskTrack in
+                restored = restoreResult.restoredTracks.compactMap { diskTrack -> Track? in
                     guard let previous = previousByID[diskTrack.id] else { return diskTrack }
                     var merged = diskTrack
-                    guard let current = currentTracksByID[diskTrack.id] else {
-                        merged.preserveUnrelatedLibraryOverrides(
-                            from: previous,
-                            clearedOnDiskFields: [],
-                            preserveContentSHA256: false
-                        )
-                        return merged
-                    }
+                    guard let current = currentTracksByID[diskTrack.id] else { return nil }
                     if movedOnlyIDs.contains(diskTrack.id) {
                         merged = current
                         merged.filePath = diskTrack.filePath
@@ -1071,7 +1094,7 @@ extension AppState {
                     merged.replayGainAlbumPeak = merged.replayGainAlbumPeak ?? row.replayGainAlbumPeak
                     return merged
                 }
-                restored += transaction.snapshots.filter(isLibraryOnly).map { restoredInLibrary($0) }
+                restored += transaction.snapshots.filter(isLibraryOnly).compactMap { restoredInLibrary($0) }
                 await onBeforeSavingTagsForTesting?()
                 restored = await withWhatHappenedMeanwhile(restored, since: currentTracksByID)
             }

@@ -29,6 +29,8 @@ public struct GenreCleanupView: View {
     // Live diff preview state
     @State private var activePreview: TagDiffPreview?
     @State private var pendingUpdatedTracks: [Track] = []
+    /// The same songs as they were when the preview was made.
+    @State private var previewedTracks: [Track] = []
     @State private var isApplying: Bool = false
     @State private var hasAnalyzed = false
     @State private var previewTask: Task<Void, Never>?
@@ -104,8 +106,13 @@ public struct GenreCleanupView: View {
         let library = appState.allTracks
         previewTask?.cancel()
         previewTask = Task {
-            let result = await Task.detached(priority: .userInitiated) { build(library) }.value
+            let (result, before) = await Task.detached(priority: .userInitiated) {
+                let result = build(library)
+                let changedIDs = Set(result.preview.entries.map(\.trackID))
+                return (result, library.filter { changedIDs.contains($0.id) })
+            }.value
             guard !Task.isCancelled else { return }
+            previewedTracks = before
             pendingUpdatedTracks = result.updatedTracks
             activePreview = result.preview
         }
@@ -467,11 +474,14 @@ public struct GenreCleanupView: View {
     private func commitPreview() async {
         guard let preview = activePreview else { return }
         let changedIDs = Set(preview.entries.map(\.trackID))
-        let toSave = pendingUpdatedTracks.filter { changedIDs.contains($0.id) }
-        guard !toSave.isEmpty else { return }
+        let edited = pendingUpdatedTracks.filter { changedIDs.contains($0.id) }
+        guard !edited.isEmpty else { return }
 
         isApplying = true
         defer { isApplying = false }
+        let generation = appState.activeLibraryGeneration
+        let toSave = await appState.ontoRowsNow(edited, madeFrom: previewedTracks)
+        guard appState.activeLibraryGeneration == generation else { return }
 
         _ = await appState.requestTagEditCommit(
             updatedTracks: toSave,
@@ -480,6 +490,7 @@ public struct GenreCleanupView: View {
             if ok {
                 activePreview = nil
                 pendingUpdatedTracks = []
+                previewedTracks = []
                 selectedGenreNames.removeAll()
             }
         }

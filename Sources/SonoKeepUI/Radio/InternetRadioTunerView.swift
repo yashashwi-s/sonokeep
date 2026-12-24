@@ -203,7 +203,7 @@ public struct InternetRadioTunerView: View {
             loadPersistedState()
         }
         .onReceive(NotificationCenter.default.publisher(for: Self.listsChanged)) { _ in
-            stations = Self.storedStations(in: .standard) ?? []
+            stations = Self.stationsToShow(insteadOf: stations)
             bookmarks = Self.storedBookmarks(in: .standard)
         }
         .sheet(isPresented: $showAddSheet) {
@@ -474,13 +474,18 @@ public struct InternetRadioTunerView: View {
 
     /// Works on what is stored, because the page may be closed or changed by the time of an undo.
     static func putBack(_ station: InternetRadioStation, at place: Int, in defaults: UserDefaults = .standard) -> [InternetRadioStation] {
-        changeStations(shown: [], in: defaults) { list in
+        changeStations(shown: InternetRadioStation.curatedDefaults, in: defaults) { list in
             if !list.contains(where: { $0.id == station.id }) { list.insert(station, at: min(place, list.count)) }
         }
     }
 
+    /// Nothing is stored as long as nobody starred, added or deleted a station. The built-in ones stay on the page then.
+    static func stationsToShow(insteadOf shown: [InternetRadioStation], in defaults: UserDefaults = .standard) -> [InternetRadioStation] {
+        storedStations(in: defaults) ?? shown
+    }
+
     private func loadPersistedState() {
-        if let stored = Self.storedStations(in: .standard) { stations = stored }
+        stations = Self.stationsToShow(insteadOf: stations)
         bookmarks = Self.storedBookmarks(in: .standard)
     }
 
