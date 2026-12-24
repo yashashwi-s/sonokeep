@@ -627,6 +627,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     @Published public private(set) var loadedImpulseInfo: LoadedImpulseInfo?
     /// The room response saved last time, while it is being read after the start of the app.
     private(set) var storedImpulseTask: Task<Void, Never>?
+    /// The first song waits no longer than this for it. A file that is slow to read is heard as soon as it is ready.
+    var storedImpulseWaitLimit: Duration = .seconds(1)
 
     @Published public var transitionSettings: TransitionIntelligenceSettings {
         didSet {
@@ -2907,6 +2909,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    private func waitForStoredImpulse() async {
+        let deadline = ContinuousClock.now.advanced(by: storedImpulseWaitLimit)
+        while storedImpulseTask != nil, ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(10)) } catch { return }
+        }
+    }
+
     public func loadImpulseResponse(from url: URL) async throws {
         // Two files at once would leave it to chance which of them is heard.
         await storedImpulseTask?.value
@@ -4048,8 +4057,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let generation = playbackGeneration
         // Only right after the start of the app: without the saved room response the first seconds would sound different.
         // Whatever is started last goes on.
-        if let storedImpulseTask, convolutionSettings.isEffectivelyActive {
-            await storedImpulseTask.value
+        if storedImpulseTask != nil, convolutionSettings.isEffectivelyActive {
+            await waitForStoredImpulse()
             guard generation == playbackGeneration, queue.indices.contains(currentQueueIndex) else { return }
         }
         let resolution = resolvePlayableTrack(queue[currentQueueIndex], queueIndex: currentQueueIndex)

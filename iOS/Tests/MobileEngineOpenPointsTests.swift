@@ -365,11 +365,44 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         defer { player.stopPlayback() }
         XCTAssertNil(player.loadedImpulseInfo, "The start of the app does not wait for it")
         XCTAssertNotNil(player.storedImpulseTask)
+        player.storedImpulseWaitLimit = .seconds(60)
         await player.play(tracks: [song], startingAt: 0)
         XCTAssertTrue(player.isPlaying)
         XCTAssertEqual(player.loadedImpulseInfo?.frameCount, 48_000)
         XCTAssertNotNil(player.engine.convolutionEngine.currentLoadedInfo)
         XCTAssertNil(player.storedImpulseTask)
+    }
+
+    /// A room response that takes long to read must not keep the music silent.
+    @MainActor
+    func testTheFirstSongDoesNotWaitForeverForTheRoomResponse() async throws {
+        let saved = try await defaultsWithRoomResponse()
+        defer { try? FileManager.default.removeItem(at: saved.copy) }
+        let song = try writeSong("One")
+        let player = try makePlayer(saved.defaults)
+        defer { player.stopPlayback() }
+        let reading = try XCTUnwrap(player.storedImpulseTask)
+        player.storedImpulseWaitLimit = .zero
+        await player.play(tracks: [song], startingAt: 0)
+        XCTAssertTrue(player.isPlaying)
+        await reading.value
+        XCTAssertEqual(player.loadedImpulseInfo?.frameCount, 48_000)
+        XCTAssertTrue(player.engine.convolutionEngine.isAudioThreadActive)
+        XCTAssertTrue(player.isPlaying)
+    }
+
+    @MainActor
+    func testADamagedRoomResponseDoesNotStopTheMusic() async throws {
+        let saved = try await defaultsWithRoomResponse()
+        defer { try? FileManager.default.removeItem(at: saved.copy) }
+        try Data("not music".utf8).write(to: saved.copy)
+        let song = try writeSong("One")
+        let player = try makePlayer(saved.defaults)
+        defer { player.stopPlayback() }
+        await player.play(tracks: [song], startingAt: 0)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertNil(player.loadedImpulseInfo)
+        XCTAssertFalse(player.engine.convolutionEngine.isAudioThreadActive)
     }
 
     @MainActor
