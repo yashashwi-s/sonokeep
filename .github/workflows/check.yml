@@ -14,7 +14,6 @@ jobs:
       matrix:
         include:
           - { job: pictures, kind: iphone, film: "iPhone 17 Pro" }
-          - { job: pictures, kind: ipad, film: "iPad Pro 13-inch" }
           - { job: pictures, kind: small }
     name: ${{ matrix.job }} ${{ matrix.kind }}
     runs-on: macos-26
