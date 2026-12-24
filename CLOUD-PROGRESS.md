@@ -39,6 +39,7 @@
 | (no change) | jumps in Vorbis and WavPack files | lab: 3,000 random jumps, every sample the same as playing through |
 | aea36ed | drive sync: when the list of songs on the drive was damaged (drive pulled out too early), the next sync copied every song again as "Song (2)" | RandomDriveSyncTests now damages the list; lab 250 rounds |
 | 32eda7e | Opus: some jumps were off by up to 0.05 for a moment | SeekAccuracyTests (every kind of file against playing straight through; all others were exact: FLAC, ALAC, MP3, AAC, AIFF, WAV, WavPack, also as CUE sheet) |
+| (no change) | full disk | lab, on a real tiny disk: 900 tag edits and their undo (file complete or untouched to the byte), 60 drive syncs, a library with 556 refused writes; nothing lost, half-written or doubled |
 | (no change) | 700 damaged library files opened, read and written | lab: no crash, none lost; 285 refused with a message |
 | (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
 | (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
@@ -60,7 +61,7 @@
 ## Not started
 - Player: device lost and back, broken file in the middle, play counts at app level.
 - Library: files changing during a scan, two scans at once (`AppState.performScan`).
-- Syncing with a phone: cuts at every step, full disk (merge rules and the retry of a cut push read and found right).
+- Syncing with a phone: cuts at every step (merge rules and the retry of a cut push read and found right).
 - Memory and threads of the player over minutes.
 
 ## The owner's newest wish (24 December, 14:47; newer than the task text, and it wins where the two differ)
