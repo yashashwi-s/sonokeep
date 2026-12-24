@@ -1,0 +1,82 @@
+mac: build success, tests failure
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.606 (1.607) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.736 (1.737) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 2.655 (2.656) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.023 (0.027) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.033 (0.034) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.058 (0.060) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.083 (0.084) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.640 (0.641) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 1.124 (1.125) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 10.159 (10.160) seconds
+	 Executed 5 tests, with 1 test skipped and 0 failures (0 unexpected) in 4.056 (4.057) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.006 (0.007) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.011 (0.012) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.017 (0.019) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.022 (0.023) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.031 (0.033) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.077 (0.078) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.104 (0.105) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.265 (0.266) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.275 (0.277) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.287 (0.288) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.475 (0.477) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.596 (0.598) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.868 (1.870) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 11.245 (11.247) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 12.598 (12.599) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 14.461 (14.463) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.520 (2.522) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.109 (0.110) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.140 (0.141) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.155 (0.157) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.168 (0.170) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.240 (0.242) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.243 (0.245) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.488 (0.490) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.546 (0.549) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.774 (0.776) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1.062 (1.064) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1.088 (1.089) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 6.093 (6.095) seconds
+	 Executed 7 tests, with 2 failures (0 unexpected) in 41.689 (41.692) seconds
+	 Executed 7 tests, with 7 tests skipped and 0 failures (0 unexpected) in 0.012 (0.013) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.011 (0.012) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.030 (0.032) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.031 (0.032) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.108 (0.111) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.453 (0.455) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 14.285 (14.288) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 2.710 (2.712) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 3.006 (3.007) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 3.031 (3.033) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 68.954 (68.957) seconds
+	 Executed 8 tests, with 1 test skipped and 0 failures (0 unexpected) in 6.943 (6.945) seconds
+	 Executed 8 tests, with 8 failures (1 unexpected) in 6.705 (6.708) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.006 (0.008) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.094 (0.096) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.176 (0.179) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.428 (0.430) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.450 (1.452) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 17.958 (17.961) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 2.108 (2.110) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 2.774 (2.777) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 24.605 (24.608) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 3.624 (3.626) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 3.656 (3.658) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 33.957 (33.960) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 5.246 (5.248) seconds
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepMetadata/Media/FormatConverter.swift:899: error: -[SonoKeepMetadataTests.ConversionSoundTests testCopiesHoldTheSameSamples] : failed: caught error: "audioEngineError("Format conversion to FLAC failed: [flac @ 0xca2c20a80] invalid block size: 1\n[aost#0:0/flac @ 0xca2c2c000] [enc:flac @ 0xca3048000] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.\n[af#0:0 @ 0xca2c30000] Error sending frames to consumers: Invalid argument\n[af#0:0 @ 0xca2c30000] Task finished with error: Invalid argument\n[af#0:0 @ 0xca2c30000] Terminating thread with error: Invalid argument\n[aost#0:0/flac @ 0xca2c2c000] [enc:flac @ 0xca3048000] Could not open encoder before EOF\n[aost#0:0/flac @ 0xca2c2c000] Task finished with error: Invalid argument\n[aost#0:0/flac @ 0xca2c2c000] Terminating thread with error: Invalid argument\n[out#0/flac @ 0xca3044180] Nothing was written into output file, because at least one of its streams received no packets.\n")"
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerEnduranceTests.swift:103: error: -[SonoKeepAudioTests.PlayerEnduranceTests testAClearedLoopStopsRepeatingAtOnce] : XCTAssertLessThan failed: ("0.89051473") is not less than ("0.05")
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerEnduranceTests.swift:116: error: -[SonoKeepAudioTests.PlayerEnduranceTests testAtHalfSpeedTheNextSongIsShownWhenItIsHeard] : XCTAssertEqualWithAccuracy failed: ("60416.0") is not equal to ("57914.0") +/- ("2500.0")
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepMetadataTests/ConversionSoundTests.swift:309: error: -[SonoKeepMetadataTests.ConversionSoundTests testCopiesHoldTheSameSamples] : XCTAssertFalse failed - copy-6-4500-24-0-new.m4a is empty
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepMetadataTests/ConversionSoundTests.swift:72: error: -[SonoKeepMetadataTests.ConversionSoundTests testNewSampleRateAt16BitsIsDithered] : XCTAssertLessThan failed: ("-79.43540214615197") is not less than ("-110.0") - flac: (level: -6.020599045367575, rest: -95.09376347646365), third harmonic -79.43540214615197
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepMetadataTests/ConversionSoundTests.swift:72: error: -[SonoKeepMetadataTests.ConversionSoundTests testNewSampleRateAt16BitsIsDithered] : XCTAssertLessThan failed: ("-79.44138168827594") is not less than ("-110.0") - alac: (level: -6.020595951488917, rest: -95.05648671922403), third harmonic -79.44138168827594
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepMetadataTests/ConversionSoundTests.swift:72: error: -[SonoKeepMetadataTests.ConversionSoundTests testNewSampleRateAt16BitsIsDithered] : XCTAssertLessThan failed: ("-79.44138168827594") is not less than ("-110.0") - wav: (level: -6.020595951488917, rest: -95.05648671922403), third harmonic -79.44138168827594
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepMetadataTests/ConversionSoundTests.swift:95: error: -[SonoKeepMetadataTests.ConversionSoundTests testCopiesHoldTheSameSamples] : XCTAssertEqual failed: ("0.0") is not equal to ("48000.0") - alac, 6 channels, 4500 frames, 24 bits
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepMetadataTests/ConversionSoundTests.swift:96: error: -[SonoKeepMetadataTests.ConversionSoundTests testCopiesHoldTheSameSamples] : XCTAssertEqual failed: ("[0]") is not equal to ("[4500, 4500, 4500, 4500, 4500, 4500]") - alac, 6 channels, 4500 frames, 24 bits
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepMetadataTests/ConversionSoundTests.swift:97: error: -[SonoKeepMetadataTests.ConversionSoundTests testCopiesHoldTheSameSamples] : XCTAssertTrue failed - alac, 6 channels, 4500 frames, 24 bits: samples changed
+No crash report was written: the tests failed without a crash.
