@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T12:24:26Z",
+ "updated": "2026-12-24T12:26:00Z",
  "now": "Everything is prepared for reading all texts in six languages. The readers start when the next usage window opens at 19:20.",
  "limits": {
-  "at": "2026-12-24T12:24:06Z",
-  "window": 88,
+  "at": "2026-12-24T12:25:19Z",
+  "window": 89,
   "reset": "2026-12-24T13:50:00Z",
   "week": 12
  },
@@ -90,9 +90,9 @@
    "id": "LANG-8",
    "title": "Clearer English texts, words never translated, and the website",
    "type": "polish",
-   "status": "todo",
-   "note": "Comes after the six languages. Only lists with suggestions: the website is not changed without you.",
-   "updated": "2026-12-24T12:24:26Z",
+   "status": "doing",
+   "note": "Words shown but never translated: the apps are well covered, about ten places are left and listed. Better English texts and the website come after the six languages. Only lists with suggestions: the website is not changed without you.",
+   "updated": "2026-12-24T12:26:00Z",
    "commits": [],
    "media": [],
    "comments": []
