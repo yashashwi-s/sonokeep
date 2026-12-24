@@ -846,13 +846,15 @@ extension LibraryDatabase {
                     THEN title || char(10) || album ELSE NULL END,
                artists_json
         FROM tracks
-        WHERE source_id = ?
-        ORDER BY file_path ASC, COALESCE(cue_track_number, 0) ASC;
+        WHERE source_id = ?;
         """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, sourceID.uuidString)
 
         var manifest: [String: [TrackScanFingerprint]] = [:]
+        manifest.reserveCapacity(try fetchTrackCount())
+        // Only songs cut from one file share a path. Sorting those few is much cheaper than sorting the library.
+        var sharedPaths = Set<String>()
         while sqlite3_step(stmt) == SQLITE_ROW {
             guard let id = UUID(uuidString: Self.columnString(stmt, 0)) else { continue }
             let filePath = Self.columnString(stmt, 1)
@@ -869,12 +871,16 @@ extension LibraryDatabase {
                 cueSheetPath: Self.columnOptionalString(stmt, 4),
                 cueTrackNumber: Self.columnOptionalInt(stmt, 5),
                 isOffline: Self.columnBool(stmt, 6),
-                sourceID: Self.columnOptionalString(stmt, 7).flatMap(UUID.init(uuidString:)),
+                sourceID: sourceID,
                 hasLegacyMetadataGuard: Self.columnBool(stmt, 8),
                 hasNoLength: Self.columnBool(stmt, 9),
                 unusualText: unusualText
             )
             manifest[filePath, default: []].append(fp)
+            if fp.cueTrackNumber != nil || fp.cueSheetPath != nil { sharedPaths.insert(filePath) }
+        }
+        for path in sharedPaths {
+            manifest[path]?.sort { ($0.cueTrackNumber ?? 0) < ($1.cueTrackNumber ?? 0) }
         }
         return manifest
     }
