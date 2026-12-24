@@ -14,8 +14,14 @@ Working notes for two launch films. The films, their source, music and pictures 
 - Film 3: always inwards, never back out. The single sample in the waveform is a dot, and the dot is a record.
 
 ## State
-- 24 Dec 2026, run 1: film 2 is finished in both formats and was handed over in the session (37.8 seconds, minus 15 LUFS, true peak minus 4.5 dB, no jump and no repeated picture). Film 3 is drawn in both formats (40 seconds); seconds 11 to 21 are drawn once more, because the wide stripes of the waveform flickered.
+- 24 Dec 2026, run 1: BOTH FILMS ARE FINISHED in both formats and were handed over in the session with films-b-source.tar.gz. A later run has nothing to draw unless the owner asks for a change.
+- Film 2: 37.8 seconds, minus 15 LUFS, true peak minus 4.5 dB. Film 3: 40 seconds, minus 15 LUFS, true peak minus 2.7 dB. Every picture there, none repeated, no jump. The last and the first picture of film 3 fit together.
 - The board script (scripts/board/send.sh) was not used: it puts films, encrypted, into this public repository, and the task of this run forbids that. The owner decides.
+
+## Open
+- The four films and the source archive are not in the draft release yet.
+- The music was chosen and cut by measurement only. Somebody has to listen once, above all to the cut at second 24 in film 2 and to the end and beginning of film 3.
+- Film 2: the song names of the albums Préludes and Nocturnes were not in the material. They are the well-known titles by Debussy and Chopin, set by hand, seen for some seconds. All other names are from the material.
 
 ## Where the files go
 This machine can read the draft release but not write to it (the upload is refused: only JSON bodies pass), and films or their source may not go into this public repository. Finished films and films-b-source.tar.gz are handed over in the session. The owner can put them into the draft: `gh release upload film-cloud <files> --clobber`.
