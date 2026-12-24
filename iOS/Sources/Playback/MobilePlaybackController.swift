@@ -701,6 +701,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             userDefaults.set(hideTrackTitleOnLockScreen, forKey: key)
             UserDefaults(suiteName: MobileAppGroup.identifier)?.set(hideTrackTitleOnLockScreen, forKey: key)
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
+            // The Lock Screen gave the cover away while it was hidden.
+            if oldValue, !hideTrackTitleOnLockScreen, let currentTrack { loadArtworkAndLyricsAsync(for: currentTrack) }
         }
     }
 
@@ -862,6 +864,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var assetLoadTask: Task<Void, Never>?
     private var lyricsLoadTask: Task<Void, Never>?
     private var loadedArtworkHash: String?
+    /// The cover that the colours of the player and the picture of the widgets belong to.
+    private var colouredArtworkHash: String?
     private var lastLoadedLyricsTrackID: UUID?
     private var persistSavedQueueTask: Task<Void, Never>?
     private var savedQueueSwitchGeneration: Int = 0
@@ -5259,13 +5263,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         let sameArtworkHash = (track.artworkHash != nil && track.artworkHash == loadedArtworkHash && currentArtworkImage != nil)
         if !sameArtworkHash {
-            artworkSeed = nil
             // A cover that a list or the mini player already drew stands in until the full-size one is ready.
             currentArtworkImage = [600, 300, 160, 96].lazy.compactMap {
                 MobileArtworkCache.shared.cachedImage(forHash: track.artworkHash, trackFilePath: track.filePath, maxPixelSize: $0)
             }.first
-            currentArtworkTintColor = nil
-            currentWidgetArtworkPath = nil
+            // Coming back to the app only brings back the picture. Its colours are still right and must not flicker.
+            if track.artworkHash == nil || track.artworkHash != colouredArtworkHash {
+                artworkSeed = nil
+                currentArtworkTintColor = nil
+                currentWidgetArtworkPath = nil
+                colouredArtworkHash = nil
+            }
             loadedArtworkHash = nil
         }
         engine.telemetryTap.requestFlush()
@@ -5359,6 +5367,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 self.currentArtworkTintColor = processedArt.tint
                 self.currentWidgetArtworkPath = processedArt.widgetPath
                 self.loadedArtworkHash = artworkHash
+                self.colouredArtworkHash = artworkHash
                 self.updateSystemNowPlaying(
                     includeArtwork: true,
                     artworkData: processedArt.downscaledData,
