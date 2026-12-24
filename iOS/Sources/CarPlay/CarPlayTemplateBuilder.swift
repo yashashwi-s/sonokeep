@@ -1206,7 +1206,7 @@ public final class CarPlayTemplateBuilder {
             Task { @MainActor in
                 defer { completion() }
                 guard let self else { return }
-                if await self.router.play(tracks: tracks, startingAt: 0, sourceLabel: album.title) {
+                if await self.router.play(tracks: tracks, startingAt: 0, sourceLabel: album.title.shownName) {
                     onPresentNowPlaying()
                 }
             }
@@ -1221,7 +1221,7 @@ public final class CarPlayTemplateBuilder {
             Task { @MainActor in
                 defer { completion() }
                 guard let self else { return }
-                if await self.router.play(tracks: tracks.shuffled(), startingAt: 0, sourceLabel: album.title) {
+                if await self.router.play(tracks: tracks.shuffled(), startingAt: 0, sourceLabel: album.title.shownName) {
                     onPresentNowPlaying()
                 }
             }
@@ -1527,7 +1527,7 @@ public final class CarPlayTemplateBuilder {
                 Task { @MainActor in
                     defer { completion() }
                     guard let self else { return }
-                    if await self.router.play(tracks: allArtistTracks, startingAt: 0, sourceLabel: artistName) {
+                    if await self.router.play(tracks: allArtistTracks, startingAt: 0, sourceLabel: artistName.shownName) {
                         onPresentNowPlaying()
                     }
                 }
@@ -1568,7 +1568,7 @@ public final class CarPlayTemplateBuilder {
         }
 
         let sections = cappedSections(sectionInputs)
-        let template = CPListTemplate(title: artistName, sections: sections)
+        let template = CPListTemplate(title: artistName.shownName, sections: sections)
         template.emptyViewTitleVariants = [String(localized: "No Albums")]
         return template
     }
