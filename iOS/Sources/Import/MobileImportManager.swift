@@ -858,9 +858,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 importProgressText = nil
             }
             let root = musicDirectoryURL.appendingPathComponent("ListeningRoom-v1", isDirectory: true)
-            let cache = artworkCacheDirectoryURL
             let task = Task.detached(priority: .userInitiated) {
-                try await Self.stageFlight(flight, root: root, database: database, cache: cache) { [weak self] step, total in
+                try await Self.stageFlight(flight, root: root, database: database) { [weak self] step, total in
                     await self?.showProgress(String(localized: "Importing \(step) of \(total)"), step - 1, of: total)
                     await onStep(step, total)
                 }
@@ -879,7 +878,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     }
 
     private nonisolated static func stageFlight(_ requested: ListeningFlight?, root: URL,
-                                                database: LibraryDatabase, cache: URL,
+                                                database: LibraryDatabase,
                                                 onStep: @Sendable (Int, Int) async -> Void) async throws -> (FlightReceipt, [Track]) {
         let fm = FileManager.default
         let prior = try await database.fetchFlightReceipt(packID: flightPackID)
@@ -990,7 +989,6 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             mapMeasurements: measurements, sonicFeatures: features)
         let receipt = try await database.commitFlight(payload)
         committed = true
-        for artwork in art.values { writeArtworkToDiskCache(artwork, cacheDirectory: cache) }
         return (receipt, added)
     }
 
@@ -1788,7 +1786,6 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
         // 4. Read metadata, copy into app music container if not linked in place, load sidecar lyrics & artwork
         let musicDir = self.musicDirectoryURL
-        let artCacheDir = self.artworkCacheDirectoryURL
         let copies = unsavedCopies
 
         let preparedResult: Result<(track: Track, artworkToCache: CachedArtwork?, note: URL?), Error> = await Task.detached(priority: .userInitiated) {
@@ -1874,7 +1871,6 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                             height: dims.height,
                             data: artData
                         )
-                        Self.writeArtworkToDiskCache(cachedArt!, cacheDirectory: artCacheDir)
                     }
 
                     return .success((track, cachedArt, note))
@@ -2340,14 +2336,6 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
         return nil
-    }
-
-    private nonisolated static func writeArtworkToDiskCache(_ artwork: CachedArtwork, cacheDirectory: URL) {
-        let ext = artwork.mimeType.lowercased().contains("png") ? "png" : "jpg"
-        let dest = cacheDirectory.appendingPathComponent("\(artwork.hash).\(ext)")
-        guard !FileManager.default.fileExists(atPath: dest.path) else { return }
-        try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-        try? artwork.data.write(to: dest, options: .atomic)
     }
 
     private nonisolated static func stripInboxTimestampPrefix(from filename: String) -> String {
