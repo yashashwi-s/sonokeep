@@ -1,0 +1,42 @@
+iphone: build success, tests failure
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+	 Executed 10 tests, with 0 failures (0 unexpected) in 19.981 (19.988) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 1.127 (2.698) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 2.091 (2.212) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 6.742 (6.750) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 7.577 (7.584) seconds
+	 Executed 12 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.843 (0.848) seconds
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.242 (0.247) seconds
+	 Executed 13 tests, with 0 failures (0 unexpected) in 18.948 (18.955) seconds
+	 Executed 14 tests, with 0 failures (0 unexpected) in 1.205 (1.213) seconds
+	 Executed 15 tests, with 0 failures (0 unexpected) in 3.771 (3.777) seconds
+	 Executed 18 tests, with 0 failures (0 unexpected) in 1.886 (1.893) seconds
+	 Executed 18 tests, with 0 failures (0 unexpected) in 7.537 (7.545) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 20.890 (20.905) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 5.689 (5.697) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.019 (0.021) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.047 (0.049) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.071 (0.072) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 2.924 (2.926) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 45.514 (45.519) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 6.031 (6.044) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.019 (0.022) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.019 (0.030) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.033 (0.037) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 2.111 (2.117) seconds
+	 Executed 46 tests, with 0 failures (0 unexpected) in 58.143 (58.176) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.140 (0.144) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.166 (0.169) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 91.787 (91.798) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.530 (0.534) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.727 (0.760) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 23.009 (23.015) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.153 (0.157) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.477 (0.482) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.901 (0.971) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 17.498 (17.506) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 31.763 (31.768) seconds
+	 Executed 99 tests, with 0 failures (0 unexpected) in 216.472 (216.586) seconds
+	 Executed 99 tests, with 0 failures (0 unexpected) in 216.472 (216.589) seconds
+<unknown>:0: error: -[SonoKeepMobileTests.MobileReviewedSyncTests testTheNightTaskRunsAfterASyncThatWasCutShort] : No launch handler registered for task with identifier audio.sonokeep.mac.sync.overnight (NSInternalInconsistencyException)
+Restarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.
