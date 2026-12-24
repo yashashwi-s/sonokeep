@@ -31,12 +31,15 @@ column Rating
 sleep 0.5
 key cmd+f
 sleep 0.8
-type low water
+type tidewater
 sleep 2
 key cmd+i
 sleep 1
 finder low_water_rip 0 40 340 697
 sleep 1.5
+window 340 40 899 697
+window 340 40 900 697
+sleep 1
 shot both windows
 tree both windows
 point 800 560

@@ -36,6 +36,9 @@ sleep 2.5
 shot compact
 key ctrl+cmd+1
 sleep 3
+window 0 40 1059 640
+window 0 40 1060 640
+sleep 1
 shot layout 1
 key ctrl+cmd+2
 sleep 3

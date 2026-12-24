@@ -192,6 +192,7 @@ func menuItem(_ path: [String]) -> AXUIElement? {
 var pointer = CGEvent(source: nil)?.location ?? CGPoint(x: 400, y: 400)
 func post(_ type: CGEventType, _ point: CGPoint, _ button: CGMouseButton = .left, state: Int64 = 0) {
     let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button)
+    event?.flags = [] // otherwise the click still carries the keys of the last shortcut
     if state > 0 { event?.setIntegerValueField(.mouseEventClickState, value: state) }
     event?.post(tap: .cghidEventTap)
 }
@@ -223,7 +224,7 @@ func scroll(_ amount: Double, seconds: Double) {
         let step = (amount * s - sent).rounded(.towardZero); sent += step
         if step != 0 {
             let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: Int32(-step), wheel2: 0, wheel3: 0)
-            event?.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1); event?.post(tap: .cghidEventTap)
+            event?.flags = []; event?.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1); event?.post(tap: .cghidEventTap)
         }
         if t >= 1 { break }
         usleep(8000)

@@ -1,3 +1,29 @@
-{"number": 1, "points": 1060, "crop": [0, 22, 1060, 596], "square": [232, 22, 596, 596],
- "parts": [["first-1.5", "first verdict+5"], ["second-1.2", "second verdict+6"]], "sound": false,
- "caption": []}
+{
+ "number": 1,
+ "points": 1060,
+ "crop": [
+  74,
+  24,
+  912,
+  513
+ ],
+ "square": [
+  215,
+  24,
+  513,
+  513
+ ],
+ "parts": [
+  [
+   "first-1.4",
+   "second-1.4"
+  ],
+  [
+   "second-1.4",
+   "end"
+  ]
+ ],
+ "sound": false,
+ "size": 38,
+ "caption": []
+}

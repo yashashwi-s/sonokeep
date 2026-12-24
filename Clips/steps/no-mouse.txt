@@ -14,7 +14,10 @@ key cmd+=
 sleep 1
 click All Tracks
 sleep 2
+press 560 420
+sleep 1
 point 1050 670
+sleep 1
 record no-mouse 0 40 1060 640
 sleep 1.5
 key cmd+k

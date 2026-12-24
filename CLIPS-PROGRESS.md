@@ -9,3 +9,5 @@
 - Decided: no headphone correction in clip 4 (names of other companies in the list), no word about equal loudness (the switch does not do it).
 - 20:00: the repaired recording (Actions run 51601986178, six clips) still waits for a free Mac. After it: record clip 5 (`record-ipad-now.txt`) and clip 7.
 - 20:45: second recording: clip 1 was recorded sharp (2120 by 1280) with about 57 new pictures a second. The others lost the sharp screen or met leftovers of the clip before; changed. A third recording with seven clips is queued. The transfer to the private store was slow.
+- 21:05: seen: clip 1 is sharp and right for the first file; the second click added to the selection (the Command key stuck to the click), so the first file opened twice. Corrected. Clip 3: search by artist finds exactly the eight songs.
+- For the Mac app, to be checked in the next recording: with the cursor in the search field, Command-K opened the palette but the typing went on into the search field; at a window 1060 points wide the right panel is cut off at the window's edge; with larger text the "22.0k" of the spectrogram breaks into two lines.

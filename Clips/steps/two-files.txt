@@ -11,7 +11,6 @@ sleep 1
 shot after the first scan
 window 0 40 1060 640
 key cmd+=
-key cmd+=
 sleep 1
 tree start
 click All Tracks
@@ -22,30 +21,39 @@ type slow lantern
 sleep 2
 shot two rows
 tree two rows
-point 560 420
+point 900 520
+sleep 1
 record two-files 0 40 1060 640
 sleep 1.5
 click~ (first file)
-sleep 0.8
+sleep 0.9
 key cmd+shift+y
 mark first
 wait 15 No sign of lossy
 mark first verdict
-sleep 1
+sleep 1.2
+# the pointer goes up to the highest tones: the number beside it says that something is there
+point 640 330
+sleep 0.4
+point 660 178
+sleep 2.2
 shot first spectrogram
-tree first spectrogram
-sleep 4
 click Done
 sleep 1
 click~ (second file)
-sleep 0.8
+sleep 0.9
 key cmd+shift+y
 mark second
-wait 15 Suspected
+wait 15 kHz, which is typical
 mark second verdict
-sleep 1
+sleep 1.2
+point 640 330
+sleep 0.4
+point 660 190
+sleep 3.5
 shot second spectrogram
-sleep 6
+mark end
+tree second spectrogram
 cut
 key escape
 sleep 1
