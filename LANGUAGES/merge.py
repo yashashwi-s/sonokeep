@@ -25,6 +25,7 @@ def main(src, only=None):
             for r in lines(p):
                 k = (r['id'], r.get('form') or '') + ((r['app'],) if r.get('app') else ())
                 if k not in work and k[:2] in work: work[k] = {**work[k[:2]], 'app': r['app']} if r.get('app') else work[k[:2]]
+                if k not in work and r.get('new'): work[k] = {**r, 'new': tidy(lang, r['new'])}; continue
                 if k not in work: print(lang, 'second reader: no new text', *k); bad += 1; continue
                 if r['verdict'] == 'no': work[k] = {**work[k], 'keep': True}
                 elif r['verdict'] == 'better' and r.get('new'): work[k] = {**work[k], 'new': tidy(lang, r['new'])}

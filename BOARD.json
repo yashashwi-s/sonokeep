@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T15:00:00Z",
- "now": "German, Spanish, French and Japanese are read twice. Korean is with its second reader, Chinese is next.",
+ "updated": "2026-12-24T15:02:06Z",
+ "now": "Five languages are read twice. Chinese waits for its second reader; then come clearer English texts and the website.",
  "limits": {
-  "at": "2026-12-24T15:00:00Z",
-  "window": 88,
+  "at": "2026-12-24T15:02:06Z",
+  "window": 89,
   "reset": "2026-12-24T18:50:00Z",
   "week": 25
  },
@@ -57,9 +57,9 @@
    "id": "LANG-5",
    "title": "Korean reads as if written in Korean",
    "type": "polish",
-   "status": "testing",
-   "note": "100 % of the about 9,870 texts are read, 3430 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts.",
-   "updated": "2026-12-24T15:00:00Z",
+   "status": "done",
+   "note": "100 % of the about 9,870 texts are read, 3427 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts.",
+   "updated": "2026-12-24T15:02:06Z",
    "commits": [],
    "media": [],
    "comments": []

@@ -30,3 +30,26 @@
 {"id": "c09738a1", "form": "", "verdict": "better", "new": "이퀄라이저 켜기/끄기", "why": "켬/끔 전환 is stiff for a command"}
 {"id": "51a6b1ea", "form": "", "verdict": "better", "new": "재생 정지(오른쪽 클릭: 트랙 후 정지, 앨범 후 정지, 페이드아웃)", "why": "hard to parse; 페이드아웃 is one word elsewhere"}
 {"id": "f3b7afea", "form": "", "verdict": "better", "new": "다음 재생 목록에서 %@를 제거하시겠습니까?", "why": "%@ already is 트랙 5개, so it read 트랙 5개개"}
+{"id": "2e14f0a0", "form": "", "verdict": "better", "new": "메모", "why": "the notes on a physical copy are 메모 in the word list"}
+{"id": "f194ddad", "form": "", "verdict": "better", "new": "다른 앱이 이미 사용 중인 포트입니다(%@). 다른 포트를 선택하고 원격 제어를 다시 켜세요.", "why": "particle after a number placeholder"}
+{"id": "eb20a11f", "form": "", "verdict": "better", "new": "레이아웃, 스튜디오 테마, 스마트 플레이리스트, 가상 태그, 단축키를 저장합니다. 자격 증명은 포함하지 않습니다.", "why": "Studio is 스튜디오 in the other texts"}
+{"id": "ad46bfe8", "form": "", "verdict": "better", "new": "%1$@를 %2$@ 폴더로 옮기기", "why": "%1$@ already is 트랙 3개, so it read 트랙 3개 트랙을"}
+{"id": "0485af0f", "form": "", "verdict": "better", "new": "%1$@를 %2$@ 폴더로 옮김", "why": "%1$@ already is 트랙 3개, so it read 트랙 3개 트랙을"}
+{"id": "59d78341", "form": "", "verdict": "better", "new": "평면", "why": "wrong: the switch flattens the 3D view of the spectrum, it is no base line"}
+{"id": "fbbd35e6", "form": "", "verdict": "better", "new": "%@ dB 조정 적용", "why": "the value is negative (-2.5), lowering by -2.5 is wrong"}
+{"id": "f1721bfe", "form": "", "verdict": "better", "new": "헤드룸 %@ 조정 적용", "why": "the value is negative (-2.5 dB), lowering by -2.5 is wrong"}
+{"id": "13898062", "form": "", "verdict": "better", "new": " 다른 트랙도 들어 있는 파일이라 %@는 그대로 두었습니다.", "why": "%@ already is 트랙 3개, 항목 after it is wrong"}
+{"id": "451bbae8", "form": "", "verdict": "better", "new": "%@를 휴지통으로 이동했습니다. %@%@", "why": "%@ already is 파일 3개, 항목 after it is wrong"}
+{"id": "cf92d331", "form": "", "verdict": "better", "new": "%1$@를 %2$@에 저장함", "why": "%1$@ already is 항목 5개, 항목 after it is doubled"}
+{"id": "ad98e673", "form": "", "verdict": "better", "new": "라우드니스를 맞춘 1/3 옥타브 스펙트럼 차이, 20 Hz~20 kHz, %@", "why": "space before Latin units"}
+{"id": "64b4f4c3", "form": "", "verdict": "better", "new": "음악 앱에서는 이 기기에 다운로드된 DRM 없는 로컬 노래만 가져올 수 있습니다. Apple Music 스트리밍 노래와 DRM으로 보호된 구매 항목은 건너뜁니다.", "why": "purchase is 구매 in the word list"}
+{"id": "114999e4", "form": "", "verdict": "better", "new": "이 기기의 저장 공간이 부족합니다(SonoKeep은 최소 1 GB를 비워 둡니다).", "why": "space before a Latin unit"}
+{"id": "0a0110a5", "form": "", "verdict": "better", "new": "이 기기의 저장 공간이 부족하여 %@ 파일을 저장할 수 없습니다(1 GB는 비워 둠).", "why": "space before a Latin unit"}
+{"id": "1ef06e52", "form": "", "verdict": "better", "new": "이 기기의 저장 공간이 부족합니다(1 GB는 비워 둡니다).", "why": "space before a Latin unit"}
+{"id": "93e8ae45", "form": "", "verdict": "better", "new": "가사를 가져올 수 없습니다. 줄마다 시간이 표시된 2 MB 이하의 UTF-8 .lrc 파일을 선택하세요.", "why": "space before a Latin unit"}
+{"id": "dca08d45", "form": "", "verdict": "better", "new": "저장된 “%@” 대기열을 찾지 못했습니다.", "why": "대기열 … 항목 is clumsy"}
+{"id": "c3288ae0", "form": "", "verdict": "better", "new": "Mac에서 보낼 수 없음(%@): %@%@. 다음에 동기화할 때 다시 시도합니다. ", "why": "two colons in a row"}
+{"id": "46675892", "form": "", "verdict": "better", "new": "동기화 공간 제한 때문에 제외됨(%@): %@%@. 나머지를 받으려면 제한을 늘리세요.", "why": "two colons in a row"}
+{"id": "a268063b", "form": "", "verdict": "better", "new": "%2$@ %1$lld개 · 막대를 클릭하거나 ‘필터’를 선택하면 필터링된 탭이 열립니다", "why": "noun stands before the number, 12 트랙 is wrong"}
+{"id": "c5f78edd", "form": "", "verdict": "better", "new": "OLED 퓨어 블랙 배경", "why": "OLED 완전한 검은색 is no name; same name as in the list of looks"}
+{"id": "39ba3960", "form": "", "verdict": "better", "new": "에디토리얼 및 OLED 퓨어 블랙(OLED 위젯 포함)", "why": "OLED 완전한 검은색 is no name; same name as in the list of looks"}

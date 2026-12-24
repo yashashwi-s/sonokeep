@@ -6,6 +6,10 @@ How sure: **Apple** = seen in Korean text or titles of Apple's support pages (24
 
 | English | Korean | How sure, why | Not |
 |---|---|---|---|
+| replace (files, covers, values) | 대치 | as in the Finder; the queue is 교체 | 바꾸기 (only in 찾기 및 바꾸기) |
+| separator, delimiter | 구분 기호 | own | 구분자 |
+| albums (counter) | 개 | own; discs are 장 | 앨범 …장 |
+| OLED Pure Black | OLED 퓨어 블랙 | own | – |
 | library | 라이브러리 | own; 376 texts. Apple's Music writes 보관함, but 라이브러리 is good Korean and SonoKeep's library is a set of folders | 보관함 for SonoKeep's own |
 | library of Apple's Music, Swinsian, photo library | 보관함 | Apple (공유 보관함) | – |
 | song | 노래 (counter 곡: 노래 12곡) | Apple (구입한 노래) | 음악 for one song |
