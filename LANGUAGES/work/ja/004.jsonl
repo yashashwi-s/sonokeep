@@ -1,0 +1,11 @@
+{"id": "6ed98e10", "form": "", "new": "通し聴きインデックス", "why": "通聴 is not a word"}
+{"id": "94872145", "form": "", "new": "通し聴き記録 · %@", "why": "one name: 通し聴き記録"}
+{"id": "b874e5dd", "form": "", "new": "通し聴き記録 · %lld", "why": "one name: 通し聴き記録"}
+{"id": "6645c7b0", "form": "", "new": "%@年に通し聴きしたアルバムはありません。", "why": "年 was missing; one name"}
+{"id": "3be8630d", "form": "", "new": "SONOKEEP · 通し聴きインデックス · %@ · デバイス上で計算", "why": "one name: 通し聴きインデックス"}
+{"id": "5c7c172d", "form": "", "new": "2つの位置を合わせられませんでした。別の録音の可能性があります", "why": "整列 means lining up in a row"}
+{"id": "603a0398", "form": "", "new": "SonoKeep %@年の年間まとめ（デバイス上で計算）。", "why": "one name: 年間まとめ"}
+{"id": "816b0759", "form": "", "new": "SonoKeep %lld年の年間まとめ（デバイス上で計算）。", "why": "one name: 年間まとめ"}
+{"id": "f401e7d7", "form": "", "new": "%@年の年間まとめ", "why": "one name: 年間まとめ"}
+{"id": "3b2c5180", "form": "", "new": "エディション1件", "why": "same counter as elsewhere"}
+{"id": "b7069212", "form": "", "new": "最後まで聴いたアルバム：%lld枚。", "why": "counter was missing"}

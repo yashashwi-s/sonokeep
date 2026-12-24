@@ -1,0 +1,24 @@
+{"id": "57608ef9", "form": "", "new": "曲のブックマーク", "why": "songs are 曲"}
+{"id": "d2df9372", "form": "", "new": "%@の名前を変更", "why": "same verb as the menu"}
+{"id": "ea1be9b8", "form": "", "new": "年別の曲 · %@年代", "why": "songs are 曲"}
+{"id": "0cef85d9", "form": "", "new": "年別の曲", "why": "songs are 曲"}
+{"id": "a90bafe2", "form": "", "new": "列をデフォルトに戻す", "why": "one name for table columns: 列"}
+{"id": "fd2b66b4", "form": "", "new": "保存したレイアウトの名前の変更、複製、リセット、削除", "why": "same verb as the menu"}
+{"id": "27fc86fb", "form": "", "new": "サウンドラジオとメタデータステーション", "why": "one name: サウンドラジオ"}
+{"id": "71c5295f", "form": "", "new": "コレクションのインサイトと年間まとめ", "why": "one name: 年間まとめ"}
+{"id": "01afb974", "form": "", "new": "ローカルのリスニングレポートと書き出し用カード", "why": "clearer"}
+{"id": "01d4f05b", "form": "", "new": "音質を比較して重複を確認", "why": "品質マトリクス is jargon"}
+{"id": "eb129783", "form": "", "new": "アートワーク、不足タグ、リッピングの検証結果を点検", "why": "one name: アートワーク"}
+{"id": "c52b8fe8", "form": "", "new": "オーディオマニア向けDSPラボ", "why": "オーディオファイル reads: audio file"}
+{"id": "61edcad5", "form": "", "new": "ナイトコンターとクリッピングメーター", "why": "one name: ナイトコンター"}
+{"id": "cb2e3679", "form": "", "new": "ISO 226:2023の等ラウドネス曲線、NIOSH/WHOの聴取量、クリップLED、DAC音量の微調整", "why": "等ラウドネス; one name: 聴取量"}
+{"id": "1abac4d9", "form": "", "new": "トーンコンソールとEar-Matchベンチ", "why": "the page itself says Ear-Match"}
+{"id": "26aea975", "form": "", "new": "色付けの少ない6バンドのトーンコンソール、EqualizerAPO .txt対応、聴感によるスイープベンチ", "why": "透明な is a literal translation"}
+{"id": "7263e241", "form": "", "new": "注釈付きフォリオ（曲への注釈）", "why": "one name: 注釈付きフォリオ"}
+{"id": "ff0d395d", "form": "", "new": "時間位置付きのリスニングメモ、PDFブックレットのページ位置、Markdown/JSONの書き出し", "why": "clearer"}
+{"id": "cc4faa7d", "form": "", "new": "ディスカバリーラボ（サウンドジャーニーとクレジット）", "why": "one name: サウンドジャーニー"}
+{"id": "c7501cf6", "form": "", "new": "ロスレスファイルを読み取り専用でデコードし、途切れや破損のある曲を検出", "why": "one name: 読み取り専用"}
+{"id": "9394df14", "form": "", "new": "列、カラムブラウザ、右パネル、並び順を保存", "why": "ブラウザペイン is not understood"}
+{"id": "53e01ac7", "form": "", "new": "選択中の重複コピーを、残すコピーに指定", "why": "保持推奨 is stiff"}
+{"id": "1613e142", "form": "", "new": "タップでタイミングを合わせ、再生中の曲の.lrcファイルを保存", "why": "clearer than タイムスタンプ"}
+{"id": "b0f92bb9", "form": "", "new": "現在の位置にブックマークを追加", "why": "same text as the menu"}

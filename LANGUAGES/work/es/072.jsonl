@@ -1,0 +1,39 @@
+{"id": "72eedc4f", "form": "", "new": "Selector de vista En reproducción", "why": "name of the view, no \"de\""}
+{"id": "181ad090", "form": "", "new": "Panel En reproducción", "why": "name of the view, no \"de\""}
+{"id": "d38432f4", "form": "", "new": "Panel lateral En reproducción", "why": "name of the view, no \"de\""}
+{"id": "b8e1d6ff", "form": "", "new": "Nueva ventana En reproducción", "why": "name of the view, no \"de\""}
+{"id": "340b7483", "form": "", "new": "Abre la vista completa En reproducción", "why": "hint, third person"}
+{"id": "6ebc8e50", "form": "", "new": "Pantalla completa en reposo con carátula grande, letra en directo y mediciones de audio.", "why": "\"telemetría\" is jargon"}
+{"id": "9ced6501", "form": "", "new": "Define un bucle, cambia la velocidad sin alterar el tono o gestiona los marcadores.", "why": "\"conservación de tono\" is literal"}
+{"id": "0fba73a6", "form": "", "new": "Arrastra con el dedo o con el Apple Pencil. Aléjate de la barra para afinar más.", "why": "seekbar, one name"}
+{"id": "09975f9e", "form": "", "new": "Se detendrá la reproducción y se vaciará la cola A continuación. Tus canciones siguen en tu biblioteca.", "why": "\"esto detiene\" is literal"}
+{"id": "0378c595", "form": "", "new": "Solo se eliminará la cola guardada. Tus canciones siguen en tu biblioteca.", "why": "\"esto elimina\" is literal"}
+{"id": "5c3f12ca", "form": "", "new": "Guarda el orden de las canciones y la posición de reproducción para volver a ellos más tarde.", "why": "object was missing"}
+{"id": "35c3bf7c", "form": "", "new": "Vuelve a mostrar el reproductor minimizado con tu cola en pausa", "why": "\"restaura\" is literal"}
+{"id": "c64a379c", "form": "", "new": "Vuelve a mostrar el minirreproductor con tu cola en pausa", "why": "\"restaura\" is literal"}
+{"id": "883cd90c", "form": "", "new": "Mostrar minirreproductor", "why": "matches \"Ocultar minirreproductor\""}
+{"id": "172bb30d", "form": "", "new": "Categorías con miniaturas en Canciones", "why": "\"facetas de miniatura\" is literal"}
+{"id": "b02b4115", "form": "", "new": "Escuchar edición A", "why": "switches what you hear"}
+{"id": "c909cf3e", "form": "", "new": "Escuchar edición B", "why": "switches what you hear"}
+{"id": "1cc22f5f", "form": "", "new": "Iniciar o quitar bucle A–B", "why": "same verb as the command"}
+{"id": "01528b2e", "form": "", "new": "Fijar punto A del bucle", "why": "same words as elsewhere"}
+{"id": "f72c9c39", "form": "", "new": "Fijar punto B del bucle", "why": "same words as elsewhere"}
+{"id": "b87d8969", "form": "", "new": "Bypass del EQ", "why": "control name; state is En bypass"}
+{"id": "ff1ee1d0", "form": "", "new": "Bypass del EQ", "why": "natural name for the control"}
+{"id": "4294535a", "form": "", "new": "Desactiva o vuelve a activar el ecualizador de SonoKeep desde el Centro de control.", "why": "\"omite\" is not said"}
+{"id": "6db2a6ee", "form": "", "new": "Desactiva o vuelve a activar el ecualizador de SonoKeep.", "why": "\"omite\" is not said"}
+{"id": "b4e60b33", "form": "", "new": "Reproduce una lista o una cola guardada de SonoKeep desde el Centro de control.", "why": "it plays, not only opens"}
+{"id": "a0fe2c8b", "form": "", "new": "Reproduce en SonoKeep la lista o cola guardada que elijas.", "why": "literal"}
+{"id": "5318213e", "form": "", "new": "Marca o desmarca la canción actual como favorita.", "why": "\"añade o quita de\" is broken grammar"}
+{"id": "6adc465a", "form": "", "new": "Guarda un marcador en el momento actual de la canción que suena en SonoKeep.", "why": "double \"marca\""}
+{"id": "37359234", "form": "", "new": "Grupos: %1$lld · copias sobrantes: %3$lld (%4$@)", "why": "same words as the live text"}
+{"id": "6b95ff98", "form": "", "new": "(%1$lld pistas)", "why": "track is pista"}
+{"id": "2e087814", "form": "", "new": "Las carátulas pueden seguir mostrando nombres de artistas aunque se oculten los subtítulos.", "why": "artwork is carátula"}
+{"id": "624b9be1", "form": "", "new": "%1$lld álbumes · %3$@ · cada pista ≥90 %% y en orden, sin omisiones", "why": "track is pista; skips"}
+{"id": "951146e3", "form": "", "new": "%lld añadidas · %lld actualizadas · %lld eliminadas · %lld en total en el iPod", "why": "pistas are feminine"}
+{"id": "8e344f8d", "form": "", "new": "%lld exportadas · %lld sin cambios · %lld carátulas verificadas", "why": "pistas are feminine"}
+{"id": "5ea92ddd", "form": "", "new": "Exportación con carátulas compatibles (JPEG incrustado de 600 px)", "why": "word order changed the sense"}
+{"id": "55bb586f", "form": "", "new": "%1$lld por sonar · %2$lld %3$@ en total · %4$@", "why": "same words as the live text"}
+{"id": "b0a68447", "form": "", "new": "%@ REGISTROS", "why": "entries of the ledger, not vinyls"}
+{"id": "fd8b02d1", "form": "", "new": "%1$lld variantes de mayúsculas · Limpiar…", "why": "same verb as the page"}
+{"id": "bfddeec8", "form": "", "new": "Conflictos de ruta detectados: %1$lld. A los nombres de archivo duplicados se les añadirá un número.", "why": "simpler"}

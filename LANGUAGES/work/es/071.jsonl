@@ -1,0 +1,28 @@
+{"id": "20bae00f", "form": "", "new": "0,0 dB (sin cambio)", "why": "\"unidad\" is literal"}
+{"id": "dc88282c", "form": "", "new": "Saturación detectada", "why": "clipping is saturación"}
+{"id": "3c9955bb", "form": "", "new": "Sin saturación", "why": "clipping is saturación, shorter"}
+{"id": "0e3d0c5e", "form": "", "new": "0 muestras saturadas", "why": "same words as the other form"}
+{"id": "0284a527", "form": "", "new": "Restablecer contador", "why": "reset is restablecer"}
+{"id": "124b3e30", "form": "", "new": "Restablecer hoy", "why": "reset is restablecer, as in the question"}
+{"id": "db2203d7", "form": "", "new": "Se eliminará el tiempo de escucha contado hoy. Esta acción no se puede deshacer.", "why": "natural Spanish"}
+{"id": "22d6026d", "form": "", "new": "Coincidencia bit a bit (solo una parte)", "why": "\"ventana truncada\" is jargon"}
+{"id": "64187879", "form": "", "new": "Dentro de la tolerancia de 24 bits (solo una parte)", "why": "\"ventana truncada\" is jargon"}
+{"id": "cb57c26b", "form": "", "new": "Solo se han comparado en detalle los primeros 10 minutos. Aun así, se ha comprobado si la canción completa es idéntica.", "why": "same tense as other messages"}
+{"id": "d4cb17d9", "form": "", "new": "Frames comparados", "why": "fotograma is a film frame"}
+{"id": "8e5bca67", "form": "", "new": "%1$@ frames (%2$@ ms)", "why": "one name for frame"}
+{"id": "a31d2869", "form": "", "new": "1 REGISTRO", "why": "an entry of the ledger, not a vinyl"}
+{"id": "bb0f25cb", "form": "", "new": "Guarda una huella del archivo y de su audio, para que una comprobación posterior detecte daños ocultos o un prensado cambiado.", "why": "\"silenciosos\" is literal"}
+{"id": "345392ad", "form": "", "new": "Si has reemplazado tú este archivo", "why": "same tense"}
+{"id": "dc17464c", "form": "", "new": "No se ha podido guardar el resultado de esta comprobación: %@", "why": "same tense as other errors"}
+{"id": "1d9b1e9d", "form": "", "new": "Se decodifica bien. Guardado para próximas comprobaciones.", "why": "decodificar everywhere else"}
+{"id": "afe92a62", "form": "", "new": "No se ha podido leer la canción, así que no se ha comprobado su audio.", "why": "same tense as other errors"}
+{"id": "14c77da0", "form": "", "new": "No se ha encontrado el archivo en el dispositivo", "why": "same pattern as other errors"}
+{"id": "de5f932b", "form": "", "new": "Lo fijado sin pérdida supera tu límite en %@. Amplía el límite o deja de fijar álbumes.", "why": "the control is called límite"}
+{"id": "f88bd9c6", "form": "", "new": "El azul es tu música fijada sin pérdida, el verde es el resto a la tasa de bits elegida y el rojo es lo que supera el límite.", "why": "the control is called límite"}
+{"id": "c71ce9f5", "form": "", "new": "LÍMITE DE ESPACIO", "why": "budget; \"espacio disponible\" is free space"}
+{"id": "d3f211eb", "form": "", "new": "Límite de espacio sin conexión", "why": "budget; same name as the slider"}
+{"id": "bd635678", "form": "", "new": "SE PASA EN %@", "why": "natural Spanish"}
+{"id": "66595c9a", "form": "", "new": "Activar/desactivar aleatorio", "why": "\"alternar aleatorio\" is literal"}
+{"id": "4566e851", "form": "", "new": "Abrir ventana En reproducción", "why": "name of the view, no \"de\""}
+{"id": "a7e2bf1a", "form": "", "new": "Vista En reproducción", "why": "name of the view, no \"de\""}
+{"id": "2cae6927", "form": "", "new": "Barrido a bajo volumen (≤ −24 dBFS) para encontrar resonancias del oído, con exportación a EqualizerAPO", "why": "\"hallar\" is stiff"}

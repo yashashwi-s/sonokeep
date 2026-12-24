@@ -1,0 +1,35 @@
+{"id": "6da8c5d5", "form": "", "new": "Escucha A, B, la X oculta y la Y opuesta en reproducción privada. La frecuencia de muestreo de salida y las mediciones están bloqueadas, y la identidad de cada prueba no se revela hasta terminar la sesión.", "why": "literal, stiff"}
+{"id": "59b72849", "form": "", "new": "En el iPhone y el iPad, las pistas DSD se decodifican a PCM de alta resolución para poder compararlas a ciegas con la misma sonoridad.", "why": "\"limpiamente\" is literal"}
+{"id": "8565205e", "form": "", "new": "Ajuste de B según la huella medida: %@ dB", "why": "literal, long"}
+{"id": "a89a6e9d", "form": "", "new": "Punto de inicio de la escucha", "why": "\"audición\" is literal"}
+{"id": "0fe088c8", "form": "", "new": "Sin igualación de sonoridad", "why": "\"NO\" at the end is odd"}
+{"id": "4521e869", "form": "", "new": "ESCUCHA", "why": "\"audición\" is literal"}
+{"id": "2d92ab0f", "form": "", "new": "Pico real por encima del límite: %@ dBTP", "why": "one name for true peak"}
+{"id": "0c7490a1", "form": "", "new": "Mediciones de sonoridad", "why": "\"telemetría\" is jargon"}
+{"id": "65268a2b", "form": "", "new": "Momentánea %@, a corto plazo %@, integrada %@ LUFS, rango %@ LU, pico real izquierdo %@, derecho %@ dBTP", "why": "one name for true peak"}
+{"id": "e1cc9437", "form": "", "new": "Restablecer sonoridad integrada", "why": "reset is restablecer"}
+{"id": "0d53a652", "form": "", "new": "Borra el historial de LUFS integrado, rango de sonoridad y pico real", "why": "one name for true peak"}
+{"id": "99c3da1b", "form": "", "new": "Activo, corte en %@ hercios, nivel de crossfeed %@ decibelios", "why": "feed level, not a mix"}
+{"id": "385ed6d1", "form": "", "new": "Crossfeed D→I", "why": "same as on the Mac"}
+{"id": "9faeb985", "form": "", "new": "De la etiqueta", "why": "shorter status, natural"}
+{"id": "78a2ef18", "form": "", "new": "COMBINA BIEN DESPUÉS", "why": "\"suena bien a continuación\" is literal"}
+{"id": "9760ee6a", "form": "", "new": "Carátula de %@", "why": "artwork is carátula"}
+{"id": "0ce2b004", "form": "", "new": "Pantalla de salón en reposo", "why": "\"en reposo para salón\" is unclear"}
+{"id": "b947c8d1", "form": "", "new": "Reproduce música para ver aquí la carátula, la letra en directo y las mediciones de audio.", "why": "articles missing, stiff"}
+{"id": "05661718", "form": "", "new": "Modo galería, cambiar a la letra en directo", "why": "live is en directo"}
+{"id": "4d2cf2cb", "form": "", "new": "Modo letra, cambiar a la galería", "why": "\"ficha de galería\" is unclear"}
+{"id": "d2a0a838", "form": "", "new": "Siempre encendida", "why": "screen stays on; \"activo\" is unclear"}
+{"id": "7dc57a0a", "form": "", "new": "Mediciones de audio", "why": "\"telemetría\" is jargon"}
+{"id": "44ce3cf9", "form": "", "new": "FICHA TÉCNICA", "why": "\"colofón técnico\" is literal"}
+{"id": "bc2a1c66", "form": "", "new": "Comparar en bypass · Salida sin EQ", "why": "\"salida plana\" is literal"}
+{"id": "3479a083", "form": "", "new": "Editando la curva de EQ sin espectro en directo", "why": "article missing"}
+{"id": "eeefd417", "form": "", "new": "Quitar %lld canciones", "why": "from the queue, file stays"}
+{"id": "4ec947c0", "form": "", "new": "Quitar canción", "why": "from the queue, file stays"}
+{"id": "74a00454", "form": "", "new": "Ordenar por armonía", "why": "\"por flujo\" says nothing"}
+{"id": "b4b7a56c", "form": "", "new": "Ordenar por armonía (%@)", "why": "\"por flujo\" says nothing"}
+{"id": "8cec9a65", "form": "", "new": "La cola de destino ha cambiado. Sus canciones no se han tocado.", "why": "\"dejado intactas\" is stiff"}
+{"id": "39393f9e", "form": "", "new": "archivo .lrc", "why": "\"adjunto\" is for mail"}
+{"id": "88f32abf", "form": "", "new": "Para el scrobbling, la base de datos de la biblioteca debe estar disponible.", "why": "natural Spanish"}
+{"id": "9eedb606", "form": "", "new": "Error al enviar. Comprueba la conexión y las credenciales. Las reproducciones siguen en cola.", "why": "a listen is a play here"}
+{"id": "78100f10", "form": "", "new": "Introduce la clave de la API, el secreto de la API y la clave de sesión de Last.fm.", "why": "articles"}
+{"id": "33c1d830", "form": "", "new": "Barra de progreso", "why": "seekbar page, one name"}

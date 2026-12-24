@@ -1,0 +1,39 @@
+{"id": "1f739383", "form": "", "new": "La verificación con AccurateRip admite pistas FLAC/ALAC/WAV/AIFF sin pérdida (este archivo es .%@)", "why": "\"se ha recibido\" is literal"}
+{"id": "c05a35b3", "form": "", "new": "Códec no compatible: %@", "why": "\"nativo en sandbox\" is jargon"}
+{"id": "2becbbc3", "form": "", "new": "Copyright", "why": "name of the field in Apple's apps"}
+{"id": "c46b9bc6", "form": "", "new": "Ambiente", "why": "mood is ambiente elsewhere"}
+{"id": "19b4b0d5", "form": "", "new": "El archivo no contiene audio", "why": "natural Spanish"}
+{"id": "49dfcb4d", "form": "", "new": "No se ha encontrado el archivo en el disco", "why": "same pattern as other errors"}
+{"id": "5d9c143c", "form": "", "new": "Fecha de lanzamiento", "why": "release is lanzamiento elsewhere"}
+{"id": "e86de17f", "form": "", "new": "El modo de biblioteca de solo lectura está activado. Activa la escritura segura de etiquetas en Ajustes.", "why": "same word as elsewhere"}
+{"id": "cd2e87e9", "form": "", "new": "La pista no está disponible y no se puede escribir en ella.", "why": "\"marcada como sin conexión\" is literal"}
+{"id": "19a6b9dd", "form": "", "new": "Las pistas CUE comparten un único archivo de audio y no se pueden editar directamente.", "why": "\"subpistas\" is literal"}
+{"id": "52c1a838", "form": "", "new": "Las pistas CUE comparten un único archivo de audio; los cambios de «%@» deben quedarse solo en la biblioteca.", "why": "\"subpistas\" is literal; quotes"}
+{"id": "ea79b322", "form": "", "new": "No se ha podido preparar la instantánea para revertir los cambios de %@.", "why": "jargon"}
+{"id": "3e28affe", "form": "", "new": "No se ha podido preparar la instantánea para revertir los cambios: %@", "why": "jargon"}
+{"id": "dcc3351d", "form": "", "new": "No se ha preparado la instantánea para revertir «%@» (%@)", "why": "\"de reversión\" is stiff; quotes"}
+{"id": "3a727a74", "form": "", "new": "La pista «%@» no está disponible: %@", "why": "\"sin conexión\" is wrong for a file; quotes"}
+{"id": "c512e90e", "form": "", "new": "No se ha podido comprobar la instantánea para revertir «%@»; el archivo no se ha modificado.", "why": "\"de reversión\" is stiff; quotes"}
+{"id": "64c72c2a", "form": "plural.one", "new": "No se han escrito las etiquetas «%@» en %lld pista", "why": "\"rechazada\" is literal; quotes"}
+{"id": "64c72c2a", "form": "plural.other", "new": "No se han escrito las etiquetas «%@» en %lld pistas", "why": "\"rechazada\" is literal; quotes"}
+{"id": "83863f04", "form": "", "new": "Al deshacer «%1$@» se han restaurado %#@tracks@ con %#@errors@: %4$@", "why": "\"transacción\" is jargon; quotes"}
+{"id": "a48860b6", "form": "", "new": "No se puede deshacer «%@» en modo de solo lectura", "why": "\"transacción\" is jargon; quotes"}
+{"id": "e63c4ac9", "form": "", "new": "No se ha podido devolver %@ a su sitio: %@", "why": "\"deshacer el traslado\" is stiff"}
+{"id": "bac92cbf", "form": "", "new": "La instantánea «%@» está dañada o es de una versión más reciente; «%@» no se ha modificado.", "why": "\"de reversión\" is stiff; quotes"}
+{"id": "0a4b9b54", "form": "", "new": "No se ha podido escribir %@: %@", "why": "\"escritura atómica\" is jargon"}
+{"id": "4fd06e26", "form": "plural.one", "new": "No se ha trasladado %lld archivo duplicado a la papelera en modo de solo lectura", "why": "one verb for the trash"}
+{"id": "4fd06e26", "form": "plural.other", "new": "No se han trasladado %lld archivos duplicados a la papelera en modo de solo lectura", "why": "one verb for the trash"}
+{"id": "6e6adb50", "form": "", "new": "Archivos idénticos (%lld copias exactas)", "why": "SHA-256 is jargon here"}
+{"id": "13129fa9", "form": "", "new": "Coincidencia de huella acústica (", "why": "%lld %% de parecido en %lld archivos)", "app": "\"similitud perceptiva\" is jargon"}
+{"id": "3bdfb3ed", "form": "", "new": "Mismo artista y título, con una diferencia de duración de hasta %lld s", "why": "jargon, hard to read"}
+{"id": "3be8e6b2", "form": "", "new": "Contenedor sin pérdida (%@, espectro sin resultado claro)", "why": "\"no concluyente\" is stiff"}
+{"id": "908be3f2", "form": "", "new": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta en %@)", "why": "upsampled, not resampled"}
+{"id": "0de40e38", "form": "", "new": "Probable sobremuestreo desde 44,1 kHz (el sonido se corta por debajo de 22,05 kHz)", "why": "upsampled, not resampled"}
+{"id": "f44569bc", "form": "", "new": "Probable sobremuestreo: el sonido se corta en el límite de un CD", "why": "upsampled, not resampled"}
+{"id": "0752c881", "form": "", "new": "Etiquetas completas", "why": "shorter"}
+{"id": "4a722d6e", "form": "", "new": "Carátula de alta resolución (%@ px)", "why": "preposition; space before unit"}
+{"id": "4d5d7236", "form": "", "new": "Archivo no disponible ahora", "why": "\"sin conexión\" is wrong for a file"}
+{"id": "37020245", "form": "", "new": " Se prefiere la copia sin pérdida frente a %@ con pérdida.", "why": "leading space was lost"}
+{"id": "03a9e286", "form": "", "new": "No se han encontrado los archivos en la ruta guardada, aunque la fuente de la biblioteca está disponible.", "why": "source is fuente; \"indexadas\" is jargon"}
+{"id": "2952104a", "form": "", "new": "%@ archivos movidos o ausentes", "why": "same as the category name"}
+{"id": "4a2b3c1a", "form": "", "new": "1 archivo movido o ausente", "why": "same as the category name"}

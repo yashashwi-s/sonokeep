@@ -1,0 +1,9 @@
+{"id": "19273d52", "form": "", "new": "このロスレスアルバムを再発見（%@ · %@）", "why": "record is an album here"}
+{"id": "9b4dd117", "form": "", "new": "このオーディオファイルは破損しているようです。読み取れませんでした。", "why": "読み込む is import; appears was missing"}
+{"id": "1986da6a", "form": "", "new": "ライブラリのデータベースを読み取れませんでした。", "why": "読み込む is import"}
+{"id": "d92c8ec3", "form": "", "new": "データが破損しているようです。ファイルを読み取れませんでした。", "why": "読み込む is import; smoother"}
+{"id": "e926dd72", "form": "", "new": "地点の数%lldは対応範囲（%lld〜%lld）の外です。", "why": "停車数 is about buses; the map says 地点"}
+{"id": "5c7d96c6", "form": "", "new": "固定した地点の番号%lldは範囲外です。", "why": "a point of the map, not a radio station"}
+{"id": "27bdb0f4", "form": "", "new": "曲%@は複数の地点に固定できません。", "why": "a point of the map, not a radio station"}
+{"id": "e53a1bda", "form": "", "new": "セッション路線図", "why": "same name as on the page itself"}
+{"id": "1bcf91ab", "form": "", "new": "速度練習のプランが無効です", "why": "error as a sentence"}

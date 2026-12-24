@@ -1,0 +1,10 @@
+{"id": "db54d822", "form": "", "new": "楽譜の箇所", "why": "a place in the score, not a signal"}
+{"id": "dba6fc00", "form": "", "new": "CDDAのPCMフレームを読み取れませんでした：%@", "why": "読み込む is import"}
+{"id": "82ff6d0e", "form": "", "new": "CDDAオーディオを読み取り、AccurateRipチェックサムを計算中", "why": "読み込む is import"}
+{"id": "188d2474", "form": "", "new": "SonoKeepで次の曲へ", "why": "same title as on the iPhone"}
+{"id": "be50f93e", "form": "", "new": "SonoKeepで前の曲へ", "why": "same title as on the iPhone"}
+{"id": "8e7e9832", "form": "", "new": "新着アルバムを確認して整理するための受信ボックスを開きます。", "why": "one name; 新着 twice"}
+{"id": "624e2893", "form": "", "new": "SonoKeepで年間まとめを表示", "why": "one name: 年間まとめ"}
+{"id": "58fa0148", "form": "", "new": "SonoKeepのインサイトで、ローカルの年間まとめレポートを開きます。", "why": "one name: 年間まとめ"}
+{"id": "bb73819b", "form": "", "new": "再生／一時停止", "why": "same writing as the command"}
+{"id": "e2433c7e", "form": "", "new": "${applicationName}で再生中の曲は", "why": "same phrase as in the Siri set"}

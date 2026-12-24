@@ -1,0 +1,9 @@
+{"id": "43a09d37", "form": "", "new": "「移動ファイルの再リンク」を実行すると、SHA-256ハッシュ、音響フィンガープリント、メタデータで移動したファイルを探せます。", "why": "the tool has a Japanese name"}
+{"id": "142006ed", "form": "", "new": "同じアルバムの他の曲から、埋め込みのアートワークをコピーします。", "why": "one name: アートワーク"}
+{"id": "4001022e", "form": "", "new": "Apple Musicでしか再生できないコピー保護された曲は除外しました（%lld曲）。", "why": "counter; full-width brackets"}
+{"id": "ea850ed4", "form": "", "new": "このMacに保存された曲がないプレイリストは除外しました（%lld件）。", "why": "counter; full-width brackets"}
+{"id": "edfc01ff", "form": "", "new": "ライブラリにないCUEシートの曲：%lld曲。そのフォルダをSonoKeepに追加してから、もう一度プレイリストを読み込んでください。", "why": "counter was missing"}
+{"id": "35911803", "form": "", "new": "スマートプレイリスト「%@」のルールを読み取れませんでした。", "why": "読み込む is import"}
+{"id": "162f6540", "form": "", "new": "%@を読み取れませんでした。破損している可能性があります", "why": "読み込む is import"}
+{"id": "37088457", "form": "", "new": "原盤年", "why": "same name as in the inspector"}
+{"id": "09d636e4", "form": "", "new": "別のルールのスマートプレイリスト「%@」がすでにあるため、元のものを残しました。", "why": "お使いのもの is odd here"}

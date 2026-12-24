@@ -1,0 +1,39 @@
+{"id": "d22290f0", "form": "", "new": "Valor DR", "why": "\"puntuación\" is for games"}
+{"id": "1b20ee04", "form": "", "new": "Letra a pantalla completa", "why": "\"cine de letras\" is literal"}
+{"id": "0b4ee8fb", "form": "", "new": "Notas del disco", "why": "\"notas del libreto editoriales\" is ungrammatical"}
+{"id": "073d5404", "form": "", "new": "Notas del disco", "why": "one name for liner notes"}
+{"id": "0684c7f0", "form": "", "new": "Cuadrícula de carátulas", "why": "sleeve is the cover here"}
+{"id": "46e1f10f", "form": "", "new": "Baño de color de la carátula", "why": "shorter"}
+{"id": "0edc66f1", "form": "", "new": "Ajustes propios del aspecto", "why": "\"anulaciones\" is literal"}
+{"id": "2a7aeb0b", "form": "", "new": "Carátulas de esquinas suaves (14 pt)", "why": "\"superelipse\" is mathematics"}
+{"id": "b9ce947a", "form": "", "new": "Explorador con miniaturas", "why": "\"facetas\" is literal"}
+{"id": "9778b347", "form": "", "new": "5 paneles y categorías personalizadas o virtuales", "why": "\"facetas\" is literal"}
+{"id": "1cd04e6e", "form": "", "new": "Rótulos personalizados en tarjetas de álbum", "why": "caption is rótulo elsewhere"}
+{"id": "d3a17777", "form": "", "new": "Carátula de lo que suena en la barra lateral", "why": "clumsy"}
+{"id": "041fcae1", "form": "", "new": "Controles de reproducción Studio", "why": "\"deck de reproducción\" is jargon"}
+{"id": "87371b5a", "form": "", "new": "Barra de progreso de línea mínima", "why": "\"barra de desplazamiento\" is a scroll bar"}
+{"id": "a6379f81", "form": "", "new": "Escenarios Studio para En reproducción", "why": "reads as \"studio scenes playing\""}
+{"id": "baf3026f", "form": "", "new": "Estilos personalizados de los estantes de Inicio", "why": "Inicio is the page"}
+{"id": "54987283", "form": "", "new": "Espacio de trabajo y barra del reproductor en el iPad", "why": "\"disposiciones de Dock\" is unclear"}
+{"id": "de58d037", "form": "", "new": "Aspectos Studio para widgets", "why": "word order changed the sense"}
+{"id": "a6770b4b", "form": "", "new": "Escenario del modo teatro y de En reproducción", "why": "one name for theater mode"}
+{"id": "0a3a0242", "form": "", "new": "Estilo de la contraportada", "why": "\"tratamiento\" is literal"}
+{"id": "3cbfaf9a", "form": "", "new": "Estilo de la letra", "why": "\"tratamiento\" is literal"}
+{"id": "d406ca2c", "form": "", "new": "Esfera del medidor", "why": "shorter, as on iPhone", "app": "Mac"}
+{"id": "528c6602", "form": "", "new": "Papel claro · Bermellón · mural de álbumes de 192 pt · solo A continuación · barra compacta", "why": "dock is the player bar"}
+{"id": "028a5d3d", "form": "", "new": "Grafito oscuro · Bosque · Álbum y pistas · carátula en la barra lateral · información de la pista sobre A continuación · forma de onda Studio", "why": "sleeve is the cover here"}
+{"id": "c580e533", "form": "", "new": "Studio automático · Grafito · lista de pistas limpia · sin barras laterales · Barra clásica con botón de salida", "why": "name of the theme"}
+{"id": "9aa0961b", "form": "", "new": "Studio automático · Grafito · reproductor estándar · vista de biblioteca", "why": "name of the theme"}
+{"id": "495d2866", "form": "", "new": "Studio automático · Grafito · reproductor estándar · interfaz neutra y limpia", "why": "name of the theme"}
+{"id": "06110b31", "form": "", "new": "Vinilo oscuro · Ámbar · baño de color de la carátula · carátulas de 224 pt · escenario de tocadiscos · barra de progreso fina", "why": "one name for seekbar"}
+{"id": "989e5a86", "form": "", "new": "Papel claro · Azul pizarra · letra a pantalla completa · vista dividida de lectura · serifa", "why": "\"cine de letras\" is literal"}
+{"id": "b6ed1f0d", "form": "", "new": "Papel claro · Azul pizarra · letra a pantalla completa · títulos editoriales con serifa", "why": "\"cine de letras\" is literal"}
+{"id": "b9949d95", "form": "", "new": "Papel claro · Bermellón · escenario de carátula · carátulas de esquinas rectas", "why": "sleeve is the cover here"}
+{"id": "69ce8589", "form": "", "new": "Grafito oscuro · Bosque · escenario Studio Deck · vista dividida del reproductor · monoespaciada", "why": "name of the stage"}
+{"id": "1820e6f4", "form": "", "new": "Grafito oscuro · Bosque · escenario Studio Deck · monoespaciada técnica", "why": "name of the stage"}
+{"id": "7cd3e881", "form": "", "new": "Debe contener entre 2 y 5 categorías distintas.", "why": "\"facetas\" is literal"}
+{"id": "d87505a2", "form": "", "new": "Las categorías deben ser distintas.", "why": "\"facetas\" is literal"}
+{"id": "2205d2d8", "form": "", "new": "Se permite como máximo un módulo Inspector en todo el diseño.", "why": "layout is diseño"}
+{"id": "b3b1e697", "form": "", "new": "Carátula sin marco, con las esquinas del aspecto", "why": "\"esquinas ajustadas\" is unclear"}
+{"id": "4c9524d0", "form": "", "new": "Fondo negro puro con controles de alto contraste (gratis)", "why": "canvas is not a lienzo"}
+{"id": "b7fba15c", "form": "", "new": "Negro puro OLED", "why": "same order as elsewhere"}

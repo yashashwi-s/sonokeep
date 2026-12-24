@@ -1,0 +1,18 @@
+{"id": "599572fd", "form": "", "new": "マスタリングアトラス", "why": "one writing"}
+{"id": "34b8f8cd", "form": "", "new": "マスタリングアトラス", "why": "one name on Mac and iPhone", "app": "Mac"}
+{"id": "aafea6d8", "form": "", "new": "ハーモニックダイヤル", "why": "one name on Mac and iPhone", "app": "Mac"}
+{"id": "22e4f4e3", "form": "", "new": "現在のキーに戻る", "why": "was the text of another button", "app": "iPhone"}
+{"id": "22e4f4e3", "form": "", "new": "現在のキーに戻る", "why": "one name for the key: キー", "app": "Mac"}
+{"id": "a75b9661", "form": "", "new": "3枚をライブラリに追加", "why": "clearer: not a file save", "app": "Mac"}
+{"id": "5b1f79ef", "form": "", "new": "音楽を追加", "why": "shorter, as on the Mac", "app": "iPhone"}
+{"id": "a1f65fef", "form": "", "new": "ドラッグしてスタジオのサイズを変更", "why": "Studio was left in English"}
+{"id": "dc8fcf6e", "form": "", "new": "カラムブラウザを表示／非表示（⇧⌘B）", "why": "full-width slash between Japanese words"}
+{"id": "a5a8c776", "form": "", "new": "右パネルを表示／非表示（⌥⌘I）", "why": "full-width slash between Japanese words"}
+{"id": "0fe3a54e", "form": "", "new": "%1$lld件を選択中 · %2$@", "why": "counter was missing"}
+{"id": "34803b24", "form": "", "new": "曲やオーディオファイルをここにドラッグするか、曲を右クリックして追加します。", "why": "songs are 曲"}
+{"id": "a8637b93", "form": "", "new": "接続中のメインライブラリフォルダが設定されていません。", "why": "オンライン reads: internet"}
+{"id": "9cae8036", "form": "", "new": "移動先", "why": "ターゲット is jargon"}
+{"id": "3937ae0a", "form": "", "new": "設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください。", "why": "one way to write a settings path"}
+{"id": "1457601b", "form": "", "new": "前の曲", "why": "songs are 曲"}
+{"id": "3474f660", "form": "", "new": "次の曲", "why": "songs are 曲"}
+{"id": "a14f2ee7", "form": "", "new": "受信ボックスのフォルダに追加したファイルがここに表示され、ライブラリに移す前にタグを付けられます。", "why": "one name: 受信ボックス"}

@@ -1,0 +1,12 @@
+{"id": "ad6897d6", "form": "", "new": "今日の思い出", "why": "one name; 過去の今日 is unclear"}
+{"id": "bd296311", "form": "", "new": "アートワークの画像を選択", "why": "one name: アートワーク"}
+{"id": "d15d78c2", "form": "", "new": "同じアルバムの複数のエディションやリマスターを、エディション切り替え付きの1枚のカードにまとめます", "why": "one name: エディション"}
+{"id": "528122ea", "form": "", "new": "一致するリリース種類はありません", "why": "one name: 種類"}
+{"id": "0e9c53bf", "form": "", "new": "%lld種", "why": "2版 reads: second edition"}
+{"id": "c0e8bbcf", "form": "", "new": "まとめた%lld件のエディションを切り替え", "why": "one name: エディション"}
+{"id": "82d641f6", "form": "", "new": "トップソング%lldを再生：%@", "why": "same name as the heading"}
+{"id": "f441c048", "form": "", "new": "アルバムタグのない曲は「すべての曲」にあります。インスペクタでアルバム名を追加すると、ここに表示されます。", "why": "songs are 曲"}
+{"id": "b9030aad", "form": "", "new": "アートワークの幅", "why": "the picture width in the grid"}
+{"id": "35f3d0b7", "form": "", "new": "裏ジャケット", "why": "one name: 裏ジャケット"}
+{"id": "09aba1e2", "form": "", "new": "アートワークを索引に追加中", "why": "same text as on the iPhone", "app": "Mac"}
+{"id": "389a1e70", "form": "", "new": "合計%lld枚", "why": "counter for albums"}

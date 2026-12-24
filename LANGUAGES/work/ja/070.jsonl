@@ -1,0 +1,19 @@
+{"id": "170e7d91", "form": "", "new": "通常の歌詞…", "why": "same words as in the other texts"}
+{"id": "006169fa", "form": "", "new": "選択した画像ファイルを読み取れませんでした。", "why": "読み込む is import"}
+{"id": "3d224f07", "form": "", "new": "微調整 · 10 ms", "why": "separator as everywhere"}
+{"id": "1a48ea6f", "form": "", "new": "粗調整 · 250 ms", "why": "separator as everywhere"}
+{"id": "07b2e91c", "form": "", "new": "リリース年順", "why": "one name: リリース年"}
+{"id": "e690d7a9", "form": "", "new": "このデバイスの曲を解析すると、ルートを描けます。", "why": "端末 is not Apple's word"}
+{"id": "c6964b9b", "form": "", "new": "この曲にはまだ注釈がありません。マスタリングの気づき、楽譜の箇所、ブックレットのページなどを記録できます。", "why": "スコアのキュー was not understood"}
+{"id": "a5b4f192", "form": "", "new": "タイムコード付きの注釈を記録するには、曲を読み込むか再生してください。", "why": "one name: 注釈"}
+{"id": "c8fdea95", "form": "", "new": "注釈を保存しました。", "why": "ピン adds nothing"}
+{"id": "424a6997", "form": "", "new": "タイムコード付きの注釈を追加", "why": "ピン adds nothing"}
+{"id": "de271826", "form": "", "new": "注釈を編集", "why": "ピン adds nothing"}
+{"id": "8c49b65e", "form": "", "new": "新規注釈", "why": "ピン adds nothing"}
+{"id": "04670e09", "form": "", "new": "ブラインドABXまたはプライベート試聴中は、Ear-Matchのテスト音と出力別EQへの適用が一時停止されます。", "why": "プローブ is not understood"}
+{"id": "a54bef6d", "form": "", "new": "安全上限 −24 dBFS", "why": "the sign is not needed with 上限"}
+{"id": "fa6ddcea", "form": "", "new": "聴覚とドライバを保護するため、すべてのテスト音は−24.0 dBFS以下に制限され、25 msのレイズドコサインでなめらかに始まり、終わります。", "why": "プローブ音, ランプ were not understood"}
+{"id": "35729487", "form": "", "new": "テスト音の周波数", "why": "プローブ is not understood"}
+{"id": "940b0ee4", "form": "", "new": "テスト音のレベル", "why": "プローブ is not understood"}
+{"id": "1bc51994", "form": "", "new": "テスト音の安全なレベル", "why": "プローブ is not understood"}
+{"id": "cb19b9f6", "form": "", "new": "聴取量と合うように、デバイスの音量ボタンから自動的に追跡されます。", "why": "one name: 聴取量"}

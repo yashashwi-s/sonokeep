@@ -1,0 +1,14 @@
+{"id": "913ec5ff", "form": "", "new": "デジタル音量の微調整", "why": "three words for one thing"}
+{"id": "20bae00f", "form": "", "new": "0.0 dB 変化なし", "why": "same words as the card title"}
+{"id": "0e3d0c5e", "form": "", "new": "クリップしたサンプル 0", "why": "same words as its sibling"}
+{"id": "a31d2869", "form": "", "new": "記録1件", "why": "entries of a ledger, not vinyl records"}
+{"id": "bb0f25cb", "form": "", "new": "ファイルと音声のフィンガープリントを記録し、後の確認で気付きにくい破損や別のプレスへの入れ替わりを検出します。", "why": "one name: フィンガープリント"}
+{"id": "561bdaff", "form": "", "new": "以前の確認では曲を読み取れましたが、今回は読み取れませんでした。ファイルが破損している可能性があります。", "why": "読み込む is import"}
+{"id": "afe92a62", "form": "", "new": "曲を読み取れなかったため、音声は確認されていません。", "why": "読み込む is import"}
+{"id": "5a783455", "form": "", "new": "トラベル保管庫", "why": "same name as on the Mac"}
+{"id": "f7075dbb", "form": "", "new": "固定したアルバムと曲をロスレスのままにし、残りを選択したビットレートで小さくした場合に、どれだけ収まるかを計算します。", "why": "one word: 固定"}
+{"id": "f88bd9c6", "form": "", "new": "青は固定したロスレスの音楽、緑は選択したビットレートの残りの曲、赤は容量を超える分です。", "why": "one word: 固定"}
+{"id": "e574d5a6", "form": "", "new": "固定したアルバムと曲を元の音質のまま先に計算し、残りの曲で空いた容量を埋めます。", "why": "one word: 固定"}
+{"id": "69309029", "form": "", "new": "このツールを使うには、ライブラリを開いてください。", "why": "インスツルメント is a transcription"}
+{"id": "f875fe22", "form": "", "new": "スタジオツール", "why": "the menu calls them ツール"}
+{"id": "3695ffcc", "form": "", "new": "再生中画面をフルスクリーンで開く", "why": "one word: フルスクリーン"}

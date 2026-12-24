@@ -1,0 +1,22 @@
+{"id": "21645ee4", "form": "", "new": "No se ha podido iniciar el procesamiento de audio.", "why": "jargon"}
+{"id": "0607e888", "form": "", "new": "Ajuste de escucha %@ dB", "why": "\"audición\" is literal"}
+{"id": "0f615346", "form": "", "new": "No se ha podido iniciar la salida de audio para la escucha privada.", "why": "same tense as other errors"}
+{"id": "2013ed74", "form": "", "new": "No se ha podido iniciar la salida de audio: %@", "why": "same tense as other errors"}
+{"id": "b2f1c3e8", "form": "", "new": "No se ha podido crear un AVAudioFormat estéreo Float32 a %@ Hz.", "why": "same as the Mac text"}
+{"id": "49fc9239", "form": "", "new": "Color de la carátula", "why": "\"tono\" is sound here; artwork is carátula"}
+{"id": "5dcb05b5", "form": "", "new": "Velocidad %@×", "why": "right sign"}
+{"id": "6ed98e10", "form": "", "new": "Índice de álbumes escuchados enteros", "why": "one name for Heard in Full"}
+{"id": "94872145", "form": "", "new": "Escuchados enteros · %@", "why": "one name for Heard in Full"}
+{"id": "b874e5dd", "form": "", "new": "Escuchados enteros · %lld", "why": "one name for Heard in Full"}
+{"id": "6645c7b0", "form": "", "new": "Ningún álbum escuchado entero en %@.", "why": "one name for Heard in Full"}
+{"id": "3be8630d", "form": "", "new": "SONOKEEP · ÁLBUMES ESCUCHADOS ENTEROS · %@ · CALCULADO EN EL DISPOSITIVO", "why": "one name for Heard in Full"}
+{"id": "f48d3edb", "form": "", "new": "Colección filtrada", "why": "\"concentrada\" is literal"}
+{"id": "f114cc15", "form": "", "new": "Estadísticas de escucha de SonoKeep: %@ (calculadas en el dispositivo).", "why": "works before any period"}
+{"id": "02a14db0", "form": "", "new": "No se ha medido ninguna diferencia audible; probablemente sea el mismo máster", "why": "same tense"}
+{"id": "603a0398", "form": "", "new": "Resumen del año %@ de SonoKeep (calculado en el dispositivo).", "why": "shorter"}
+{"id": "816b0759", "form": "", "new": "Resumen del año %lld de SonoKeep (calculado en el dispositivo).", "why": "shorter"}
+{"id": "fe39ff8c", "form": "", "new": "Artista más escuchado: %@.", "why": "same name as elsewhere"}
+{"id": "f4226790", "form": "", "new": "Hora punta: %@", "why": "same name as elsewhere"}
+{"id": "c1adb439", "form": "", "new": "Hora punta: sin reproducciones registradas", "why": "same name as elsewhere"}
+{"id": "af17e5f7", "form": "", "new": "Vertical (1080×1920)", "why": "format name, \"historia\" is unclear"}
+{"id": "a5cc83a2", "form": "", "new": "%@%@%% respecto a %@", "why": "natural Spanish"}

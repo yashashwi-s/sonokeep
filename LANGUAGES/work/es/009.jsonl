@@ -1,0 +1,30 @@
+{"id": "db59cdd3", "form": "", "new": "Clásica y notas del disco", "why": "one name for liner notes"}
+{"id": "c10a908f", "form": "", "new": "Seguir escuchando, Marcadores, Álbumes y Sesiones largas", "why": "names of the shelves"}
+{"id": "662168bd", "form": "", "new": "Muy bueno +", "why": "\"plus\" is literal"}
+{"id": "1a76adff", "form": "", "new": "Bueno +", "why": "\"plus\" is literal"}
+{"id": "03ad749b", "form": "", "new": "Magnetófono", "why": "name of the machine, as elsewhere"}
+{"id": "382ed8bf", "form": "", "new": "Cinta de bobina", "why": "\"bobina abierta\" is literal; a physical format"}
+{"id": "cbfd7dac", "form": "", "new": "Los archivos WMA (.wma) no son compatibles con iPhone ni iPad.", "why": "negation needs ni"}
+{"id": "5c7acf25", "form": "", "new": "Este formato de audio no es compatible con iPhone ni iPad.", "why": "negation needs ni"}
+{"id": "1cf61bef", "form": "", "new": "La profundidad de bits y la frecuencia de muestreo coinciden con la salida activa de iOS y ningún DSP modifica el sonido.", "why": "\"alteración por DSP\" is stiff"}
+{"id": "8359c55e", "form": "", "new": "DSD de 1 bit convertido en el dispositivo a PCM de alta resolución.", "why": "jargon"}
+{"id": "aa3fb791", "form": "", "new": "Frecuencia de muestreo convertida a la de la salida activa.", "why": "shorter, natural"}
+{"id": "bf75e19f", "form": "", "new": "Se reproduce un archivo comprimido con pérdida.", "why": "same style as the other hints"}
+{"id": "9918ff23", "form": "", "new": "No se ha encontrado el archivo: %@", "why": "same pattern as other errors"}
+{"id": "d10c047b", "form": "", "new": "No se han podido leer las etiquetas: %@", "why": "parse is not analizar"}
+{"id": "3d3a2c38", "form": "", "new": "Búsqueda no válida: %@", "why": "\"consulta de búsqueda\" is stiff"}
+{"id": "4bb36ead", "form": "", "new": "⚠ POSIBLE SOBREMUESTREO", "why": "upsampled is sobremuestreo"}
+{"id": "05b30540", "form": "", "new": "⚠ POSIBLE SOBREMUESTREO · %@ kHz", "why": "upsampled is sobremuestreo"}
+{"id": "f4ee1a83", "form": "", "new": "⚠ PROBABLE PÉRDIDA · %@ kHz", "why": "shorter badge, same pattern"}
+{"id": "2f0f1c0b", "form": "", "new": "⚠ PROBABLE PÉRDIDA", "why": "shorter badge, same pattern"}
+{"id": "d92e179c", "form": "", "new": "BS2B predeterminado (700 Hz / 4,5 dB)", "why": "spaces and decimal comma"}
+{"id": "3094fffb", "form": "", "new": "Nombres de álbum distintos", "why": "\"incoherentes\" is literal"}
+{"id": "abba71bd", "form": "", "new": "Quita espacios sobrantes, normaliza Unicode (NFC), corrige mayúsculas, elimina comentarios con URL o del programa de extracción y crea etiquetas para ordenar", "why": "literal, hard to read"}
+{"id": "fd535858", "form": "", "new": "Cambia guiones bajos por espacios, quita espacios sobrantes, separa Artista - Título y numera las pistas de cada disco", "why": "literal, hard to read"}
+{"id": "5825f427", "form": "", "new": "Limpia los campos de música clásica, crea etiquetas para ordenar por compositor y artista (Apellido, Nombre) y da formato Obra - Movimiento", "why": "literal, hard to read"}
+{"id": "7529db59", "form": "", "new": "Rellenar artista del álbum y etiquetas para ordenar", "why": "\"y orden\" is unclear"}
+{"id": "8dce91ea", "form": "", "new": "Copia el artista principal al artista del álbum si está vacío y rellena las etiquetas para ordenar", "why": "sense was unclear"}
+{"id": "2ed50fea", "form": "", "new": "Omitido: %@. La versión del Mac App Store no permite reproducir WMA.", "why": "same words as the other text"}
+{"id": "0d1fb695", "form": "", "new": "Artista mostrado", "why": "\"efectivo\" is a false friend"}
+{"id": "b9ef3a65", "form": "", "new": "Obra clásica", "why": "\"clave\" says nothing"}
+{"id": "e4bc7e10", "form": "", "new": "Indica si se ha escuchado y cuánto", "why": "\"clasifica el estado\" is unclear"}

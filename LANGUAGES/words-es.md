@@ -114,7 +114,7 @@ How sure: **Apple** = seen in Spanish text of Apple's support pages on 24 Decemb
 | tap / click / press (key) | tocar / hacer clic / pulsar | known | cliquear, presionar |
 | read-only | solo lectura | known | sólo lectura |
 | layout (saved arrangement) | diseño | own; 53 to 17 | disposición |
-| look / skin / theme | aspecto / skin / tema | own | apariencia |
+| look, skin (in the studio) / skin (a .sktheme file) / theme | aspecto / skin / tema | own | apariencia (only System Settings and Reset Appearance) |
 | Customisation Studio | Estudio de personalización | own | Live Customisation Studio |
 | Studio Pass, Studio Link, Studio Mono | not translated | names | – |
 | Night Contour | Contorno nocturno | own; most used | Night Contour |
@@ -128,9 +128,19 @@ How sure: **Apple** = seen in Spanish text of Apple's support pages on 24 Decemb
 | Sound Map | Mapa sonoro | own | – |
 | Theater Mode | modo teatro | own; 10 to 2 | modo cine |
 | double-blind ABX | ABX doble ciego | own | a doble ciego |
-| Travel Vault | not two names: see part texts, "Bóveda de viaje" | own | – |
+| Travel Vault | Bóveda de viaje | own; most used | Vault |
 | snapshot | instantánea | known (Time Machine) | captura |
-| physical shelf | estantería; one board: estante | own | balda |
+| physical shelf (records) | estantería física | own | estante físico |
+| shelf (on Home) | estante, estantes de Inicio | own | estantería |
+| offline (no internet) / offline (drive, file) | sin conexión / no disponible; drive: desconectada | own | – |
+| Heard in Full | Escuchados enteros | own | escuchados completos |
+| On This Day | Tal día como hoy | own; usual in Spain | Un día como hoy |
+| clean up (genres) | limpiar | own | depurar |
+| Needle Drop | Escucha rápida | own | – |
+| audition | escuchar, escucha | own | audición, audicionar |
+| telemetry | mediciones | own | telemetría |
+| flow (harmonic) | armonía: Ordenar por armonía | own | ordenar por flujo |
+| relink (one entry) | vincular | own | enlazar |
 | keyboard shortcut | función rápida (de teclado) | known (Apple es-es); 21 to 7 in the app | atajo |
 | accent color | color de énfasis | known (System Settings, Spain) | color de acento |
 | tag frame (ID3) | trama; audio frames: frames | own | – |
@@ -138,5 +148,5 @@ How sure: **Apple** = seen in Spanish text of Apple's support pages on 24 Decemb
 | pair / unpair (Mac Sync) | enlazar / desenlazar; code: código de enlace | known (Bluetooth settings) | emparejar |
 | relink (moved files) | volver a vincular | own | reenlazar |
 | Shortcuts (Apple's app) | Atajos | known | – |
-| file name templates etc. | «…» for quoted names | rule | "…", “…” |
+| quoted names | «…» | rule | "…", “…”, '…' |
 | percent | 50 % in sentences and values (with space) | Spanish norm | 50% |

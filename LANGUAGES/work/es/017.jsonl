@@ -1,0 +1,19 @@
+{"id": "f9a65d43", "form": "", "new": "Estantería de discos", "why": "a whole rack"}
+{"id": "9d34a675", "form": "", "new": "sonando", "why": "state of one album, not the view"}
+{"id": "ad6897d6", "form": "", "new": "Tal día como hoy", "why": "usual wording in Spain"}
+{"id": "f1aa6dec", "form": "", "new": "Tal día como hoy: %@ de %@, %@", "why": "usual wording in Spain"}
+{"id": "db5725eb", "form": "", "new": "Ocultar «Tal día como hoy» por hoy", "why": "usual wording in Spain"}
+{"id": "9a3df71e", "form": "", "new": "No hay álbumes: %@", "why": "grammar works with any filter"}
+{"id": "73a1bfb6", "form": "", "new": "Abrir pistas en Banco de etiquetas", "why": "one name for Tag Workbench"}
+{"id": "fba9730d", "form": "", "new": "Pulsa Retorno o haz clic para desplegar las pistas", "why": "track is pista"}
+{"id": "b753b956", "form": "", "new": "Cargando lista de pistas…", "why": "track is pista"}
+{"id": "5bf0959c", "form": "", "new": "Quitar de la biblioteca", "why": "the file stays on disk"}
+{"id": "f199edd4", "form": "", "new": "Nombre del artista", "why": "\"línea del artista\" is literal"}
+{"id": "c8c07054", "form": "", "new": "CANCIONES MÁS ESCUCHADAS", "why": "same name as elsewhere"}
+{"id": "82d641f6", "form": "", "new": "Reproducir la canción más escuchada n.º %lld: %@", "why": "same name as elsewhere"}
+{"id": "0d7c7c80", "form": "", "new": "Limpiar", "why": "same verb as the page"}
+{"id": "c119371d", "form": "", "new": "Abrir limpieza de géneros", "why": "name of the page"}
+{"id": "b3ede2ff", "form": "", "new": "Hoja de contacto", "why": "photo term"}
+{"id": "b9030aad", "form": "", "new": "Ancho de las carátulas", "why": "sleeve is the cover here"}
+{"id": "aaa96c32", "form": "", "new": "No se han podido guardar los colores de las carátulas", "why": "plural"}
+{"id": "4e7f336e", "form": "", "new": "Artistas de álbumes", "why": "plural of the field"}

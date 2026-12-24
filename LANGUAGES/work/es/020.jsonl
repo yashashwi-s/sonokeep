@@ -1,0 +1,33 @@
+{"id": "ed23e436", "form": "", "new": " La velocidad guardada (%@) vuelve con la salida estándar.", "why": "which setting was missing"}
+{"id": "72e14f29", "form": "", "new": "Cerrar la confirmación del marcador", "why": "\"descartar\" is for changes"}
+{"id": "ca697852", "form": "", "new": "Quitar %lld", "why": "same verb as its pair"}
+{"id": "d906c8e3", "form": "", "new": "Cambiar ancho de %@", "why": "\"selector\" is unclear"}
+{"id": "46a3c04c", "form": "", "new": "Revisar los álbumes pendientes y pasarlos a la biblioteca", "why": "\"archivar\" is unclear"}
+{"id": "27fc86fb", "form": "", "new": "Radio Sonic y emisoras por metadatos", "why": "one name for Sonic Radio"}
+{"id": "8c17689e", "form": "", "new": "Jerarquía de carpetas del disco", "why": "shorter"}
+{"id": "eb129783", "form": "", "new": "Revisar carátulas, etiquetas que faltan y verificación de extracciones", "why": "artwork is carátula"}
+{"id": "01d4f05b", "form": "", "new": "Revisar duplicados comparando la calidad", "why": "\"matriz de calidad\" is literal"}
+{"id": "dcd00754", "form": "", "new": "Etiquetas calculadas con expresiones, para columnas y búsquedas", "why": "preposition"}
+{"id": "41f299d2", "form": "", "new": "Dividir hojas CUE y convertir formatos", "why": "still English"}
+{"id": "4620096f", "form": "", "new": "Asistente de importación, importar solo los cambios, CSV/JSON y M3U8", "why": "\"incremental\" is jargon"}
+{"id": "98c2778b", "form": "", "new": "Reproductores portátiles, tarjetas SD, USB, unidades para el coche y sincronización con Rockbox", "why": "preposition"}
+{"id": "c52b8fe8", "form": "", "new": "Laboratorio DSP para audiófilos", "why": "preposition"}
+{"id": "61edcad5", "form": "", "new": "Contorno nocturno y medidor de saturación", "why": "clipping is saturación"}
+{"id": "cb2e3679", "form": "", "new": "Curvas isofónicas ISO 226:2023, dosis auditiva NIOSH/OMS, LED de saturación y ajuste fino del DAC", "why": "right terms; OMS, not WHO"}
+{"id": "1abac4d9", "form": "", "new": "Consola de tono y Banco EarMatch", "why": "product name as elsewhere"}
+{"id": "26aea975", "form": "", "new": "Consola de tono de 6 bandas, archivos .txt de EqualizerAPO y barridos para encontrar resonancias del oído", "why": "literal, jargon"}
+{"id": "445f56a4", "form": "", "new": "Cargar filtros paramétricos de EqualizerAPO o AutoEQ (texto) en el EQ de SonoKeep", "why": "shorter"}
+{"id": "ff0d395d", "form": "", "new": "Notas en momentos exactos, enlaces a páginas del libreto PDF y exportación a Markdown/JSON", "why": "\"anclas\" is literal"}
+{"id": "73de399c", "form": "", "new": "Medidores de análisis (espectro y dBFS estéreo)", "why": "\"analíticos\" is literal"}
+{"id": "b416c503", "form": "", "new": "Abrir en el panel derecho el espectro en directo de 48 bandas y los medidores estéreo de RMS y pico", "why": "live is en directo"}
+{"id": "2b852a3c", "form": "", "new": "Comparar dos archivos a ciegas, con la sonoridad igualada por ReplayGain y un informe con el valor p", "why": "literal"}
+{"id": "bae50cd7", "form": "", "new": "Puentes musicales A → B, cuadrante de ambiente y energía, álbum del día y créditos conectados", "why": "mood is ambiente; \"grafo\" is jargon"}
+{"id": "5fba0791", "form": "", "new": "Buscar falso Hi-Res, sobremuestreo y conversiones con pérdida en archivos sin pérdida", "why": "\"transcodificaciones\" is jargon"}
+{"id": "1b25726b", "form": "", "new": "Pasar a la biblioteca", "why": "\"archivar\" is unclear"}
+{"id": "ab6fe183", "form": "", "new": "Pasar a la biblioteca los álbumes seleccionados de Entrada", "why": "same verb as the command"}
+{"id": "5ba81d66", "form": "", "new": "Trasladar a la papelera las demás copias", "why": "\"desechar\" is not used for the trash"}
+{"id": "ab3bef32", "form": "", "new": "Trasladar a la papelera los duplicados que no se conservan", "why": "natural Spanish"}
+{"id": "3e4301d9", "form": "", "new": "Saltar la pista de radio seleccionada y ponerla menos", "why": "same words as the button"}
+{"id": "9394df14", "form": "", "new": "Guardar columnas, paneles del explorador, panel derecho y orden", "why": "browser is explorador"}
+{"id": "5b48c49a", "form": "", "new": "Ver el corte de frecuencia y el resultado de integridad", "why": "\"veredicto\" is literal"}
+{"id": "1613e142", "form": "", "new": "Sincronizar la letra con toques y guardar un archivo .lrc para la pista actual", "why": "\"sincronizar tiempos\" is unclear"}

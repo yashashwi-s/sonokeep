@@ -1,0 +1,24 @@
+{"id": "7d1945e9", "form": "", "new": "Reproduce la pista en la que haces clic y reemplaza el resto de la cola con las demás de la lista actual.", "why": "track is pista; \"cola siguiente\" is literal"}
+{"id": "0556a018", "form": "", "new": "Reproduce de inmediato la pista en la que haces clic y conserva detrás toda la cola pendiente.", "why": "track is pista; shorter"}
+{"id": "44a72899", "form": "", "new": "Reemplaza todo el resto de la cola con la pista en la que haces clic y la reproduce de inmediato.", "why": "track is pista; \"cola siguiente\" is literal"}
+{"id": "3ad2a378", "form": "", "new": "La pista actual sigue sonando y la pista en la que haces clic se añade justo después.", "why": "track is pista; smoother"}
+{"id": "bacc9dbc", "form": "", "new": "La pista actual sigue sonando y la pista en la que haces clic se añade al final de la cola.", "why": "track is pista; smoother"}
+{"id": "5decc707", "form": "", "new": "Reemplaza el resto de la cola con el álbum completo de la pista, en orden de disco y pista.", "why": "track is pista; \"cola siguiente\" is literal"}
+{"id": "937288cf", "form": "", "new": "Barra de filtros", "why": "name used in the menu; \"enfocar\" is literal"}
+{"id": "16ba7f44", "form": "", "new": "⌘Tab está reservado por macOS para cambiar de app.", "why": "natural Spanish"}
+{"id": "f159a871", "form": "", "new": "Mezclador por pesos", "why": "\"ponderado\" is stiff"}
+{"id": "50a14f20", "form": "", "new": "Favoritas de cinco estrellas", "why": "tracks are feminine"}
+{"id": "962bc289", "form": "", "new": "Favoritas olvidadas", "why": "tracks are feminine, as elsewhere"}
+{"id": "46db4a23", "form": "", "new": "AUv3 en un proceso aparte", "why": "\"alojamiento\" is literal"}
+{"id": "35110960", "form": "", "new": "AUv2 antiguo dentro de la app; si falla, se pone en bypass automáticamente", "why": "\"alojamiento\" is literal"}
+{"id": "7450a841", "form": "", "new": "El ecualizador y Auto-EQ están en bypass con la salida %@ para mantener la reproducción bit a bit. Tus reglas de dispositivo y de género y el preajuste manual (%@) siguen guardados.", "why": "state, one name"}
+{"id": "42124ba2", "form": "", "new": "Prioridad 1: el perfil del dispositivo de salida «%@» ha seleccionado «%@», con prioridad sobre las reglas de género y la reserva manual (%@).", "why": "Spanish quotation marks"}
+{"id": "0d2e6658", "form": "", "new": "Prioridad 1: el perfil del dispositivo de salida «%@» desactiva expresamente el EQ en este dispositivo. Tu preajuste manual (%@) se conserva.", "why": "Spanish quotation marks"}
+{"id": "6f114019", "form": "", "new": "Prioridad 2: ha coincidido la regla de género «%@» (la primera en el orden visible) y se ha aplicado «%@». Tu preajuste manual (%@) no cambia.", "why": "Spanish quotation marks"}
+{"id": "aa7e8b03", "form": "", "new": "Prioridad 3: no ha coincidido ninguna regla de dispositivo o género. Se usa tu preajuste manual «%@».", "why": "Spanish quotation marks"}
+{"id": "3d1a0721", "form": "", "new": "Prioridad 3: no ha coincidido ninguna regla de dispositivo o género. El EQ manual está desactivado, con el preajuste guardado «%@».", "why": "Spanish quotation marks"}
+{"id": "f937919b", "form": "", "new": "Añade al menos una fuente con un peso superior al 0 %.", "why": "space before percent"}
+{"id": "c16b2c6d", "form": "", "new": "· bit-perfect de principio a fin", "why": "natural Spanish"}
+{"id": "8ad84c42", "form": "", "new": "Ninguna pista cumple las reglas de valoración, tiempo sin sonar y separación de artistas.", "why": "\"reproducción reciente\" is unclear"}
+{"id": "d8c283b4", "form": "", "new": "Estable", "why": "same on Mac and iPhone"}
+{"id": "5106cfc0", "form": "", "new": "Ascendente", "why": "same on Mac and iPhone"}

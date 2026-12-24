@@ -1,0 +1,20 @@
+{"id": "db4e6951", "form": "", "new": "Androidアプリとの同期", "why": "コンパニオン同期 is not understood"}
+{"id": "ee97a252", "form": "", "new": "未接続", "why": "it is a state, not an action"}
+{"id": "6974bdfe", "form": "", "new": "ポータブルプレーヤー、SDカード、USBドライブ、車載用ドライブ、Rockbox搭載iPodを接続するか、任意のフォルダを選択してください。", "why": "one name: ポータブルプレーヤー"}
+{"id": "980dae02", "form": "", "new": "ポータブルプレーヤー、SDカード、USBドライブ、車載用ドライブ、Rockbox搭載iPod、または同期フォルダを選択してください。", "why": "same writing as elsewhere"}
+{"id": "febac012", "form": "", "new": "Rockboxやポータブルプレーヤー用にアルバムのcover.jpgを書き出す", "why": "one name: ポータブルプレーヤー"}
+{"id": "61d92c03", "form": "", "new": "ポータブル機器への同期はまだ実行されていません。", "why": "one name: ポータブル機器"}
+{"id": "3830eeab", "form": "", "new": "ローカルWi-Fi経由でiPhoneやiPadのSonoKeepと直接同期するか、ポータブルドライブまたはフォルダを選択してください。Androidアプリとの同期は近日対応予定です。", "why": "one name: ポータブル"}
+{"id": "c830c424", "form": "", "new": "ポータブルドライブまたはフォルダ", "why": "one name: ポータブル"}
+{"id": "9bdd5a67", "form": "", "new": "予定：コピー %lld · 変換 %lld · 変更なし %lld · 削除 %lld", "why": "separator as everywhere"}
+{"id": "8502d48f", "form": "", "new": "予定：コピー %lld · 変換 %lld · 変更なし %lld", "why": "separator as everywhere"}
+{"id": "e27f80bc", "form": "", "new": "コピー %lld · 変換 %lld · 変更なし %lld · %@", "why": "separator as everywhere"}
+{"id": "3a9fe822", "form": "", "new": "選択から外したファイルを削除（SonoKeepが同期したものだけ。ドライブのほかのファイルには触れません）", "why": "the sentence was hard to read"}
+{"id": "17893ea3", "form": "", "new": "終了しました（%@）", "why": "read: ended with 3 problems, odd"}
+{"id": "03d1adc1", "form": "", "new": "ポータブル同期が終了しました（%@）", "why": "read: ended with 3 problems, odd"}
+{"id": "61473879", "form": "", "new": "Wi-Fi同期", "why": "the name is Wi-Fi"}
+{"id": "bb3d91fa", "form": "", "new": "同期する前にライブラリに曲を追加してください。", "why": "songs are 曲"}
+{"id": "c336967f", "form": "", "new": "「安全なタグ書き込み」が有効です。iPhoneやiPadでのタグ編集は、取り消し用のスナップショットを残して安全に書き込まれます。", "why": "一括 means bulk, not atomic"}
+{"id": "704d53c1", "form": "", "new": "よく再生する曲の数", "why": "項目 is vague"}
+{"id": "a31691c2", "form": "", "new": "前回の同期：%@", "why": "full-width colon as everywhere"}
+{"id": "76a7631a", "form": "", "new": "Macのキーチェーンからペアリングキーが削除されます。デバイスに同期済みの音楽は削除されません。", "why": "ミュージック reads: Apple's app"}

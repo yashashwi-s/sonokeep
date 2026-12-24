@@ -1,0 +1,13 @@
+{"id": "0dfcb986", "form": "", "new": "ステーション %lld", "why": "one name: ステーション"}
+{"id": "6f7e9a66", "form": "", "new": "読み込んだストリーム", "why": "放送局 is wrong for a web stream"}
+{"id": "cabfb3f5", "form": "", "new": "macOSはhttp://を使うステーションをブロックします。https://のアドレスがあれば、そちらを使ってください。", "why": "one name: ステーション"}
+{"id": "832bc3f5", "form": "", "new": "iPhoneとiPadはhttp://を使うステーションをブロックします。https://のアドレスがあれば、そちらを使ってください。", "why": "one name: ステーション"}
+{"id": "d9f2a484", "form": "", "new": "ストリームのURLが無効です。", "why": "same word as the field ストリームURL"}
+{"id": "bc3e8010", "form": "", "new": "ストリームに接続できません。", "why": "放送局 is wrong for a web stream"}
+{"id": "74a3704d", "form": "", "new": "ストリームを読み込めませんでした。", "why": "放送局 is wrong for a web stream"}
+{"id": "2d951c90", "form": "", "new": "ストリームの接続が切れました。", "why": "放送局 is wrong for a web stream"}
+{"id": "1a471192", "form": "", "new": "歌詞表示（L）", "why": "歌詞台本にフォーカス was not understood"}
+{"id": "3ece2747", "form": "", "new": "画面を暗くするナイトモード（N）", "why": "減光 is a technical word"}
+{"id": "01ea1350", "form": "", "new": "技術情報", "why": "テレメトリ is not understood"}
+{"id": "7cb43df9", "form": "", "new": "「再生中」の情報を送るには、曲のアーティストとタイトルが必要です", "why": "Now Playing was left in English"}
+{"id": "ace96dc4", "form": "", "new": "オーディオの読み取りに失敗しました（%@）", "why": "読み込む is import"}

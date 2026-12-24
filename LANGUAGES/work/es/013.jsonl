@@ -1,0 +1,30 @@
+{"id": "2d951c90", "form": "", "new": "Se ha perdido la conexión con la emisora.", "why": "same tense as other errors"}
+{"id": "74a3704d", "form": "", "new": "No se ha podido cargar la emisora.", "why": "same tense as other errors"}
+{"id": "bc3e8010", "form": "", "new": "No se ha podido conectar con la emisora.", "why": "same tense as other errors"}
+{"id": "1a471192", "form": "", "new": "Letra a toda pantalla (L)", "why": "libretto view shows the lyrics; \"enfoque\" is literal"}
+{"id": "01ea1350", "form": "", "new": "Mediciones técnicas", "why": "\"telemetría\" is jargon"}
+{"id": "6a69d96e", "form": "", "new": "OK", "why": "HTTP status, Apple writes OK"}
+{"id": "1c292b71", "form": "", "new": "faltan token, apiKey o apiSecret", "why": "natural Spanish"}
+{"id": "7cb43df9", "form": "", "new": "La pista debe tener artista y título para «Sonando ahora»", "why": "Last.fm's own name, as in Settings"}
+{"id": "798d9675", "form": "", "new": "Falta la clave de la API de Last.fm", "why": "article; shorter"}
+{"id": "7d86b3c7", "form": "", "new": "Falta el secreto de la API de Last.fm", "why": "article; shorter"}
+{"id": "ea52d3ee", "form": "", "new": "Falta la clave de sesión de Last.fm", "why": "same pattern as the others"}
+{"id": "bc89c130", "form": "", "new": "Faltan los datos del álbum con el ID %@", "why": "article missing"}
+{"id": "47d7f2fc", "form": "", "new": "Faltan los datos de la lista con el ID %@", "why": "article missing"}
+{"id": "54bf4a2c", "form": "", "new": "La respuesta del servidor no contiene subsonic-response", "why": "jargon"}
+{"id": "09525b66", "form": "", "new": "El servidor OpenSubsonic ha respondido con HTTP %@.", "why": "natural Spanish"}
+{"id": "0192280c", "form": "", "new": "Cambio de etiquetas desde el iPhone", "why": "edit is cambio elsewhere"}
+{"id": "077a6411", "form": "", "new": "El traspaso de Studio Link no está disponible.", "why": "handoff is traspaso elsewhere"}
+{"id": "71f1b319", "form": "", "new": "No se ha encontrado ninguna pista con la huella %@.", "why": "hash is jargon"}
+{"id": "9ec036e9", "form": "", "new": "El archivo convertido tendría la misma ruta que el original.", "why": "jargon"}
+{"id": "f1068310", "form": "", "new": "Carpetas para DAP con listas y carátulas", "why": "shorter"}
+{"id": "eef52678", "form": "", "new": "Carpeta raíz MUSIC/, carátulas JPEG de 600 px y listas M3U8 relativas compatibles con Walkman", "why": "\"baseline\" is English"}
+{"id": "e64874ae", "form": "", "new": "Carpetas con FLAC/DSD de alta resolución bit a bit, carátulas de 1000 px y Playlists/*.m3u8", "why": "sense was unclear; shorter"}
+{"id": "075d2179", "form": "", "new": "FLAC/DSD de alta resolución, carátulas JPEG de 800 px y listas relativas", "why": "\"baseline\" is English"}
+{"id": "586b547b", "form": "", "new": "Copia solo los cambios a la tarjeta SD; compatible con FAT32", "why": "\"incremental\" is jargon"}
+{"id": "17a2976f", "form": "", "new": "Copia solo los cambios a la unidad USB", "why": "\"incremental\" is jargon"}
+{"id": "78887ddf", "form": "", "new": "Carpetas con /Playlists/*.m3u8 y cover.jpg para Rockbox", "why": "shorter"}
+{"id": "fb898125", "form": "", "new": "Convertir sin pérdida a AAC %lld kbps", "why": "\"transcodificar\" is jargon"}
+{"id": "3a6e74b4", "form": "", "new": "Convertido: %@", "why": "\"transcodificado\" is jargon"}
+{"id": "59fdc330", "form": "", "new": "Sin cambios: %@", "why": "\"actualizado\" reads as just updated"}
+{"id": "3e3c390e", "form": "", "new": "Se ha ignorado una ruta no segura de la lista de archivos: %@", "why": "\"manifiesto\" is jargon"}

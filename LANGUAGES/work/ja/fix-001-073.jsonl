@@ -1,0 +1,383 @@
+{"id": "8ba33cf5", "form": "", "new": "曲情報をコピー", "why": "songs are 曲"}
+{"id": "07206e7c", "form": "", "new": "形式を指定して曲情報をコピー", "why": "songs are 曲"}
+{"id": "3cc4e9ee", "form": "", "new": "現在の曲へ移動", "why": "songs are 曲"}
+{"id": "cc4560e4", "form": "", "new": "すべての曲", "why": "songs are 曲"}
+{"id": "9e4f39e2", "form": "", "new": "次の曲", "why": "songs are 曲"}
+{"id": "ae8d3302", "form": "", "new": "前の曲", "why": "songs are 曲"}
+{"id": "9f607512", "form": "", "new": "曲を最初から再生", "why": "songs are 曲"}
+{"id": "72eaf47a", "form": "", "new": "現在の曲の終わり", "why": "songs are 曲"}
+{"id": "837010dd", "form": "", "new": "ループのA点を設定（[）", "why": "full-width brackets"}
+{"id": "fd6e9dd4", "form": "", "new": "ループのB点を設定（]）", "why": "full-width brackets"}
+{"id": "76a81c4c", "form": "", "new": "ループを解除（\\）", "why": "full-width brackets"}
+{"id": "dad95223", "form": "", "new": "曲", "why": "songs are 曲"}
+{"id": "b50aee6f", "form": "", "new": "イヤフォン", "why": "as Apple writes it"}
+{"id": "e925df82", "form": "", "new": "「%@」はSonoKeepで再生できる形式ではありません。", "why": "one kind of quotation marks"}
+{"id": "980aeff0", "form": "", "new": "DSD再生中はAudio Unitがバイパスされます。", "why": "one name: Audio Unit"}
+{"id": "9b92442f", "form": "", "new": "排他出力中はAudio Unitがバイパスされます。", "why": "one name: Audio Unit"}
+{"id": "76efb81e", "form": "", "new": "DoP DSD出力ではメーターを使用できません", "why": "no space before Japanese"}
+{"id": "748e3831", "form": "", "new": "レイテンシ %@ ms", "why": "one writing"}
+{"id": "7cb6bceb", "form": "", "new": "Audio Unitをバイパス", "why": "one name: Audio Unit"}
+{"id": "41d25da5", "form": "", "new": "%@ · レイテンシ %@ ms", "why": "one writing"}
+{"id": "370951a8", "form": "", "new": "EQ、Audio Unit、ヘッドフォン補正、クロスフィードは適用されていません", "why": "one name: Audio Unit"}
+{"id": "43f9fbf2", "form": "", "new": "正方形（2400 × 2400）", "why": "full-width signs as everywhere"}
+{"id": "e4b46b3d", "form": "", "new": "縦型インデックス（2400 × 3000）", "why": "full-width signs as everywhere"}
+{"id": "2eb53a2f", "form": "", "new": "信号経路", "why": "one name: 信号経路"}
+{"id": "92b4b151", "form": "", "new": "平均ダイナミックレンジはDR %@です。", "why": "a full sentence"}
+{"id": "11920c4b", "form": "", "new": "不明な曲", "why": "songs are 曲"}
+{"id": "02a14db0", "form": "", "new": "聴き取れる差は測定されません。おそらく同じマスターです", "why": "one name: 測定"}
+{"id": "06c953af", "form": "", "new": "測定された差：", "why": "one name: 測定"}
+{"id": "1c4efa3b", "form": "", "new": "トップソング", "why": "one name: トップソング"}
+{"id": "31a088e3", "form": "", "new": "曲", "why": "songs are 曲"}
+{"id": "38864450", "form": "", "new": "アートと測定値が同じ舞台に並ぶスレート色のコンソール", "why": "one name: 測定"}
+{"id": "f88caa2e", "form": "", "new": "ストリーミング（-14 LUFS）", "why": "full-width signs as everywhere"}
+{"id": "cf50439f", "form": "", "new": "サウンドチェック（-16 LUFS）", "why": "full-width signs as everywhere"}
+{"id": "6d219bae", "form": "", "new": "デジタルミックステープを書き出すには、曲を1曲以上選択してください。", "why": "songs are 曲"}
+{"id": "52e94c76", "form": "", "new": "曲", "why": "songs are 曲"}
+{"id": "476bcd07", "form": "", "new": "すべての曲へ移動", "why": "songs are 曲"}
+{"id": "2506f17f", "form": "", "new": "信号経路", "why": "one name: 信号経路"}
+{"id": "abba71bd", "form": "", "new": "空白の除去とNFC正規化、スマートなタイトル表記、URLやリッピングのコメント削除、並べ替え用タグの生成", "why": "one name: 並べ替え"}
+{"id": "fd535858", "form": "", "new": "アンダースコアを空白に置換、空白を除去、「アーティスト - タイトル」を分割、ディスクごとにトラック番号を自動で付ける", "why": "採番 is office language"}
+{"id": "8dce91ea", "form": "", "new": "空のアルバムアーティストに主アーティストをコピーし、並べ替え用タグを入力", "why": "one name: 並べ替え"}
+{"id": "da00ee09", "form": "", "new": "ライブラリのすべての曲", "why": "songs are 曲"}
+{"id": "42124ba2", "form": "", "new": "優先度1：出力デバイス「%@」のプロファイルが「%@」を選択し、ジャンルのルールと手動の代替（%@）より優先されます。", "why": "one kind of quotation marks"}
+{"id": "0d2e6658", "form": "", "new": "優先度1：出力デバイス「%@」のプロファイルは、このデバイスのEQを明示的にオフにしています。手動プリセット（%@）は保持されます。", "why": "one kind of quotation marks"}
+{"id": "6f114019", "form": "", "new": "優先度2：ジャンルのルール「%@」が一致し（表示順で最初に一致）、「%@」を適用しました。手動プリセット（%@）は変更されません。", "why": "one kind of quotation marks"}
+{"id": "aa7e8b03", "form": "", "new": "優先度3：一致するデバイスやジャンルのルールがありません。手動プリセット「%@」を使用します。", "why": "one kind of quotation marks"}
+{"id": "3d1a0721", "form": "", "new": "優先度3：一致するデバイスやジャンルのルールがありません。手動EQは現在オフで、保存されているプリセットは「%@」です。", "why": "one kind of quotation marks"}
+{"id": "a9f8b5e7", "form": "", "new": "一致する曲がありません", "why": "songs are 曲"}
+{"id": "98650d34", "form": "", "new": "「%@」は利用できません。", "why": "one kind of quotation marks"}
+{"id": "d3c3b855", "form": "", "new": "「%@」には現在のルールに合う曲がありません。", "why": "one kind of quotation marks"}
+{"id": "a3d9c8fa", "form": "", "new": "ライブラリが%lld曲のため、メタデータの近さ（ジャンル、年代、アーティスト、作曲家、評価）を使います（サウンド解析モードは解析済みが10,000曲以上で有効になります）。", "why": "Sonic was left in English"}
+{"id": "db42ce02", "form": "", "new": "デバイス上のサウンド解析が終わるまで、メタデータの近さを使います（%2$lld曲中%1$lld曲を解析済み）。", "why": "Sonic was left in English"}
+{"id": "ae70c296", "form": "", "new": "サウンドミックス", "why": "Sonic was left in English"}
+{"id": "6e10ee91", "form": "", "new": "再生キューの次の曲にスキップします。", "why": "songs are 曲"}
+{"id": "3fb55223", "form": "", "new": "前の曲に戻るか、現在の曲を最初から再生します。", "why": "songs are 曲"}
+{"id": "fb546d7d", "form": "", "new": "再生中の曲のタイトル、アーティスト、アルバム、状態を返します。", "why": "songs are 曲"}
+{"id": "488468ee", "form": "", "new": "ローカルのSonoKeepライブラリを検索し、一致する曲を返します。", "why": "songs are 曲"}
+{"id": "cc4d0f06", "form": "", "new": "SonoKeepで再生中の曲を評価", "why": "songs are 曲"}
+{"id": "4a7bf0cc", "form": "", "new": "再生中の曲に0〜5つ星の評価を設定します。", "why": "songs are 曲"}
+{"id": "019b6517", "form": "", "new": "再生中または選択中の曲を起点にSonoKeepラジオを開きます。", "why": "songs are 曲"}
+{"id": "317f37e6", "form": "", "new": "SonoKeepの受信ボックスを開く", "why": "one name: 受信ボックス"}
+{"id": "65378507", "form": "", "new": "曲を評価", "why": "songs are 曲"}
+{"id": "94b07206", "form": "", "new": "受信ボックスを開く", "why": "one name: 受信ボックス"}
+{"id": "8b27508c", "form": "", "new": "URLパラメータ「%@」の値が無効です：%@", "why": "one kind of quotation marks"}
+{"id": "524d99ab", "form": "", "new": "Last.fm APIエラー%lld：%@", "why": "full-width colon as everywhere"}
+{"id": "1069c302", "form": "", "new": "ListenBrainzのユーザトークンがありません", "why": "as Apple writes it"}
+{"id": "131f468b", "form": "", "new": "OpenSubsonicエラー%@：%@", "why": "same writing as Last.fm"}
+{"id": "ce1327c3", "form": "", "new": "アートワーク", "why": "one name: アートワーク"}
+{"id": "6328b04f", "form": "", "new": "並べ替え用タイトル", "why": "one name: 並べ替え"}
+{"id": "c6d8b469", "form": "", "new": "並べ替え用アーティスト", "why": "one name: 並べ替え"}
+{"id": "d707beff", "form": "", "new": "並べ替え用アルバム", "why": "one name: 並べ替え"}
+{"id": "5c1cad26", "form": "", "new": "並べ替え用アルバムアーティスト", "why": "one name: 並べ替え"}
+{"id": "3a727a74", "form": "", "new": "曲「%@」はオフラインです：%@", "why": "songs are 曲"}
+{"id": "a7203b40", "form": "", "new": "これらの曲にはアートワークがありませんが、同じアルバムの別の曲にはあります。", "why": "one name: アートワーク"}
+{"id": "6a1220a6", "form": "", "new": "アートワークなし：%@", "why": "one name: アートワーク"}
+{"id": "6326a78d", "form": "", "new": "低解像度のアートワーク（< %2$lldpx）：%1$@", "why": "full-width colon; reads better"}
+{"id": "9002e48a", "form": "", "new": "埋め込みアートワーク画像が%lld×%lldピクセル未満です。", "why": "one name: アートワーク"}
+{"id": "009cdcfa", "form": "", "new": "スマートプレイリスト「%@」の一部のルールはSonoKeepにないため除外しました。", "why": "one kind of quotation marks"}
+{"id": "08756e65", "form": "", "new": "埋め込みのアートワークも、別ファイルのアートワーク画像も見つかりません", "why": "one name: アートワーク"}
+{"id": "ee0e1ef0", "form": "", "new": "読み取り専用モードのため、「%@」の隣へのアートワークファイルの抽出を中止しました", "why": "one kind of quotation marks; one name: 読み取り専用"}
+{"id": "51b62abb", "form": "", "new": "読み取り専用モードのため、アートワークの一括リサイズは実行できません", "why": "one name: 読み取り専用"}
+{"id": "d29d2896", "form": "", "new": "無効なFLACシグネチャ（「fLaC」が必要ですが「%@」が見つかりました）", "why": "one kind of quotation marks"}
+{"id": "48ed5487", "form": "", "new": "無効なWAVシグネチャ（「RIFF」が必要）", "why": "one kind of quotation marks"}
+{"id": "0bc78e89", "form": "", "new": "無効なAIFFシグネチャ（「FORM」が必要）", "why": "one kind of quotation marks"}
+{"id": "925b83e1", "form": "", "new": "無効なOggコンテナのシグネチャ（「OggS」が必要）", "why": "one kind of quotation marks"}
+{"id": "de941853", "form": "", "new": "無効なWavPackシグネチャ（「wvpk」が必要）", "why": "one kind of quotation marks"}
+{"id": "697a7dd9", "form": "", "new": "無効なMonkey's Audioシグネチャ（「MAC 」が必要）", "why": "one kind of quotation marks"}
+{"id": "2f8b5c9c", "form": "", "new": "無効なDSFシグネチャ（「DSD 」が必要）", "why": "one kind of quotation marks"}
+{"id": "c5962b02", "form": "", "new": "無効なDSDIFFシグネチャ（「FRM8」が必要）", "why": "one kind of quotation marks"}
+{"id": "85cbb7d6", "form": "", "new": "並べ替え用タグを生成", "why": "one name: 並べ替え"}
+{"id": "07d111e0", "form": "", "new": "Macとのペアリングを確認できませんでした。6桁のコードを確かめて、もう一度お試しください。", "why": "the server is the Mac"}
+{"id": "8ab9a632", "form": "", "new": "アルバムを並べ替え", "why": "one name: 並べ替え"}
+{"id": "4597241b", "form": "", "new": "アルバムを並べ替え", "why": "one name: 並べ替え"}
+{"id": "e2e992cd", "form": "", "new": "アートワークのサイズ", "why": "one name: アートワーク"}
+{"id": "fd9ec643", "form": "", "new": "アートワークを検索…", "why": "one name: アートワーク"}
+{"id": "9ce03faf", "form": "", "new": "アートワークを選択…", "why": "one name: アートワーク"}
+{"id": "36f5090c", "form": "", "new": "アートワークを検索", "why": "one name: アートワーク"}
+{"id": "45b99775", "form": "", "new": "%@のアートワークを検索", "why": "one name: アートワーク"}
+{"id": "2013fa56", "form": "", "new": "このアルバムのアートワークを検索または選択", "why": "one name: アートワーク"}
+{"id": "f95cb178", "form": "", "new": "このアルバムのアートワークを置き換える", "why": "one name: アートワーク"}
+{"id": "09d90021", "form": "", "new": "アートワークのサイズ · %lld pt", "why": "one name: アートワーク"}
+{"id": "cfbf9f4e", "form": "", "new": "アートワークのサイズ", "why": "one name: アートワーク"}
+{"id": "4916d59f", "form": "", "new": "「%@」のアーティストページはありません", "why": "one kind of quotation marks"}
+{"id": "2a584422", "form": "", "new": "フォルダ内の曲をタグワークベンチで開く", "why": "songs are 曲"}
+{"id": "9172b498", "form": "", "new": "曲の表", "why": "songs are 曲"}
+{"id": "6f7660f3", "form": "", "new": "曲を選択し直してください。", "why": "songs are 曲"}
+{"id": "2be1063d", "form": "", "new": "選択した曲を読み込めませんでした", "why": "songs are 曲"}
+{"id": "a3a87877", "form": "", "new": "曲をコピーできませんでした", "why": "songs are 曲"}
+{"id": "e29bc3bc", "form": "", "new": "曲の操作", "why": "songs are 曲"}
+{"id": "0e25b8a7", "form": "", "new": "マークした曲をスキップ", "why": "songs are 曲"}
+{"id": "6b3c3272", "form": "", "new": "一致する曲がありません", "why": "songs are 曲"}
+{"id": "608e7cc0", "form": "", "new": "レイアウトごとに保存されます（%@）。行をドラッグして並べ替えます。", "why": "one name: 並べ替え"}
+{"id": "d936b60e", "form": "", "new": "サンプルアルバム3枚 · 7曲 · オフライン", "why": "separator as everywhere"}
+{"id": "88a329d1", "form": "", "new": "二重盲検ABX比較テスト", "why": "no spaces; same text on both"}
+{"id": "7392e6e8", "form": "", "new": "選択中または再生中の曲を基にサウンドラジオまたはメタデータラジオを開始", "why": "one name: サウンドラジオ"}
+{"id": "c1033c6b", "form": "", "new": "アップサンプリング、偽ハイレゾ、非可逆ソースと判定された曲を非表示", "why": "songs are 曲"}
+{"id": "e42655f0", "form": "", "new": "設定 ▸ ライブラリとバックアップで別のバックアップを選んでください。", "why": "one way to write a settings path"}
+{"id": "8103052c", "form": "", "new": "オープンリール", "why": "same text on both"}
+{"id": "49151d4b", "form": "", "new": "レイアウト「%@」を削除しますか？", "why": "one kind of quotation marks"}
+{"id": "bf43de33", "form": "", "new": "Apple Musicで、ファイル ▸ ライブラリ ▸ ライブラリを書き出す…を選択して、Library.xmlを保存します。", "why": "one way to write a menu path"}
+{"id": "5d58df0d", "form": "", "new": "曲を再生", "why": "songs are 曲"}
+{"id": "b2b3b607", "form": "", "new": "並べ替え", "why": "one name: 並べ替え"}
+{"id": "4bc9286c", "form": "", "new": "上位アーティストを並べ替え", "why": "one name: 並べ替え"}
+{"id": "96438987", "form": "", "new": "「ライブラリのみ」モード：編集内容はSonoKeepのライブラリデータベースに保存され、ディスク上のオーディオファイルは変更されません。", "why": "setting name in quotation marks"}
+{"id": "2b1b7275", "form": "", "new": "「安全なタグ書き込み」に切り替える（ファイル編集のたびに小さな復元用バックアップを保存）", "why": "setting name in quotation marks"}
+{"id": "2f0f6d2b", "form": "", "new": "「安全なタグ書き込み」を有効にしますか？", "why": "setting name in quotation marks"}
+{"id": "f441e629", "form": "", "new": "「安全なタグ書き込み」を有効にする", "why": "setting name in quotation marks"}
+{"id": "ae9e7cde", "form": "", "new": "「ライブラリのみ」のままにする", "why": "setting name in quotation marks"}
+{"id": "ca9e79e5", "form": "", "new": "並べ替え用タグ", "why": "one name: 並べ替え"}
+{"id": "b2b66b98", "form": "", "new": "マトリクス／ランアウト（1行につき1面）", "why": "full-width signs as everywhere"}
+{"id": "f216fcb9", "form": "", "new": "ニードルドロップ／テープ転送", "why": "full-width signs as everywhere"}
+{"id": "a0f2a4a9", "form": "", "new": "XはA", "why": "no spaces in Japanese"}
+{"id": "bab316f8", "form": "", "new": "XはB", "why": "no spaces in Japanese"}
+{"id": "736ff805", "form": "", "new": "「%@」はmacOSで消音されています", "why": "one kind of quotation marks"}
+{"id": "50916d44", "form": "", "new": "「%@」はmacOSで音量が最小になっています", "why": "one kind of quotation marks"}
+{"id": "3628fdc2", "form": "", "new": "ヘッドフォンプロファイル", "why": "as Apple writes it"}
+{"id": "35d6ef81", "form": "", "new": "AutoEQヘッドフォンカタログ", "why": "as Apple writes it"}
+{"id": "3c7e8bfd", "form": "", "new": "パラメトリックとヘッドフォン", "why": "as Apple writes it"}
+{"id": "519c798d", "form": "", "new": "カスタムプリセット「%@」を削除", "why": "one kind of quotation marks"}
+{"id": "087295d1", "form": "", "new": "%@には専用の設定があるため、ここでの変更はこのデバイスにのみ適用されます。設定を共通にするには、設定 ▸ オーディオで、このデバイスの「全体設定を使用」を選んでください。", "why": "one way to write a settings path"}
+{"id": "382918d9", "form": "", "new": "AutoEQヘッドフォンプロファイルを読み込む（.txt）", "why": "as Apple writes it"}
+{"id": "47a4d994", "form": "", "new": "ヘッドフォン補正", "why": "as Apple writes it"}
+{"id": "fc5d63ae", "form": "", "new": "曲のアートワークなし", "why": "songs are 曲"}
+{"id": "34ad3b83", "form": "", "new": "「次に再生」のキュー", "why": "one name: 次に再生"}
+{"id": "d67fec9c", "form": "", "new": "出力：%@ · 信号経路：%@", "why": "one name: 信号経路"}
+{"id": "3130fe5e", "form": "", "new": "曲を読み込み中", "why": "songs are 曲"}
+{"id": "9f45faaf", "form": "", "new": "「次に再生」のキューにある%lld曲すべてを削除します。", "why": "one name: 次に再生"}
+{"id": "0a5b7907", "form": "", "new": "再生するすべての音に補正ファイル（インパルス応答）を適用します。REWなどのルーム補正ツールや一部のヘッドフォンプロファイルから.wavファイルとして入手できます。", "why": "as Apple writes it"}
+{"id": "39935417", "form": "", "new": "曲が読み込まれていません", "why": "songs are 曲"}
+{"id": "f3b7afea", "form": "", "new": "「次に再生」から%@を削除しますか？", "why": "one name: 次に再生"}
+{"id": "946bb7c4", "form": "", "new": "リスニングジャーナルを書き出す", "why": "one name: リスニングジャーナル"}
+{"id": "46eb278d", "form": "", "new": "リスニングジャーナルを検索…", "why": "one name: リスニングジャーナル"}
+{"id": "0f9c76e0", "form": "", "new": "リスニングジャーナルを検索", "why": "one name: リスニングジャーナル"}
+{"id": "1cfc880a", "form": "", "new": "オフラインの曲を除外", "why": "songs are 曲"}
+{"id": "70cc3dda", "form": "", "new": "ルールはありません。すべての曲が一致します。", "why": "songs are 曲"}
+{"id": "1f97a1bb", "form": "", "new": "デバイス上のオーディオフィンガープリントで、このMac内の近い曲を選びます（%2$@曲中%1$@曲を解析済み）。", "why": "songs are 曲"}
+{"id": "8dd6198a", "form": "", "new": "解析済みの曲が10,000曲以上になると、デバイス上のサウンド解析モードが自動で有効になります。", "why": "Sonic was left in English"}
+{"id": "2e2a0d77", "form": "", "new": "デバイス上のサウンド解析が進む間はメタデータの近さを使います（%2$@曲中%1$@曲を解析済み）。", "why": "Sonic was left in English"}
+{"id": "ab987787", "form": "", "new": "バックグラウンドでライブラリを解析すると、音色に基づくサウンドラジオを使えます。", "why": "one name: サウンドラジオ"}
+{"id": "65c0927d", "form": "", "new": "ここに曲をドロップするか選択", "why": "songs are 曲"}
+{"id": "17b43052", "form": "", "new": "曲をドロップしてステーションの起点に設定", "why": "songs are 曲"}
+{"id": "e7fc9b99", "form": "", "new": "曲を選択…", "why": "songs are 曲"}
+{"id": "07d6ab16", "form": "", "new": "再生中の曲を起点にラジオを開始", "why": "songs are 曲"}
+{"id": "ba4d83c0", "form": "", "new": "デバイス上のサウンドラジオ", "why": "one name: サウンドラジオ"}
+{"id": "c611100b", "form": "", "new": "曲を選んでステーションを開始します。", "why": "songs are 曲"}
+{"id": "185dc178", "form": "", "new": "曲を選んでステーションを開始します。「未再生」と「忘れていたお気に入り」は起点の曲がなくても使えます。", "why": "songs are 曲"}
+{"id": "5d6aa2fa", "form": "", "new": "このステーションに合う曲はまだありません。", "why": "songs are 曲"}
+{"id": "76b9bb9f", "form": "", "new": "参加作品／共演者", "why": "full-width signs as everywhere"}
+{"id": "5b56213e", "form": "", "new": "ユーザ名", "why": "as Apple writes it"}
+{"id": "32746528", "form": "", "new": "レイアウト「%@」を削除しますか？", "why": "one kind of quotation marks"}
+{"id": "e11a6f06", "form": "", "new": "ソース「%@」を削除しますか？", "why": "one kind of quotation marks"}
+{"id": "2fc40e43", "form": "", "new": "次の曲へスキップ", "why": "songs are 曲"}
+{"id": "d6b0aa1a", "form": "", "new": "ディスプレイのURLをコピー", "why": "no space before Japanese"}
+{"id": "ac7c5cb5", "form": "", "new": "割り当て済みのアプリ内およびグローバルショートカットは、すべて固有のキーの組み合わせです。", "why": "アプリ, not App"}
+{"id": "b526d73a", "form": "", "new": "アプリ内およびグローバルのすべてのキーボードショートカットをSonoKeepのデフォルトに戻します。", "why": "アプリ, not App"}
+{"id": "e3414259", "form": "", "new": "アプリ内のみ", "why": "アプリ, not App"}
+{"id": "7bf217c6", "form": "", "new": "グローバル（アプリ内のみ）", "why": "アプリ, not App"}
+{"id": "9df44a4c", "form": "", "new": "OpenSubsonicサーバは停止しました", "why": "as Apple writes it"}
+{"id": "f01be3e7", "form": "", "new": "OpenSubsonicサーバは稼働中です", "why": "as Apple writes it"}
+{"id": "04fbfaca", "form": "", "new": "OpenSubsonicサーバのエラー", "why": "as Apple writes it"}
+{"id": "dbee549c", "form": "", "new": "「%@」の曲はライブラリにありません。先に曲を追加してから、プレイリストをもう一度読み込んでください。", "why": "one kind of quotation marks"}
+{"id": "047e8b20", "form": "", "new": "「%@」を元に戻しました（%lld曲）", "why": "one kind of quotation marks"}
+{"id": "f7081581", "form": "", "new": "ルールによりオフになっています。イコライザ ▸ ルーティングで変更してください。", "why": "one way to write a settings path"}
+{"id": "75d81dd0", "form": "", "new": "曲「%@」はオフラインです。", "why": "one kind of quotation marks"}
+{"id": "e247f8bf", "form": "", "new": "曲「%@」は現在のライブラリのデータベースにもう存在しません。", "why": "one kind of quotation marks"}
+{"id": "0ba87833", "form": "", "new": "「%1$@」に切り替えましたが、サインイン情報の古いコピーを削除できませんでした：%2$@", "why": "one kind of quotation marks"}
+{"id": "cedd5280", "form": "", "new": "「%1$@」を開けませんでした。%2$@ 「%3$@」は開いたままです。", "why": "one kind of quotation marks"}
+{"id": "c7bf6a5d", "form": "", "new": "%2$lld曲中%1$lld曲を測定しました", "why": "one name: 測定"}
+{"id": "5de90415", "form": "", "new": "%lld曲を測定できませんでした。無音か破損している可能性があります。", "why": "one name: 測定"}
+{"id": "c2441dd8", "form": "", "new": "前回のライブラリ「%@」（%@）は起動時に使用できなかったため、メインライブラリを開き直しました。", "why": "one kind of quotation marks"}
+{"id": "9490841b", "form": "", "new": "「%1$@」を開けませんでした。%2$@ 代わりにメインライブラリを開きました。", "why": "one kind of quotation marks"}
+{"id": "703da8de", "form": "", "new": "「%@」（%@）", "why": "one kind of quotation marks"}
+{"id": "15e7655f", "form": "", "new": "「%@」の曲は現在オフラインか見つかりません。", "why": "one kind of quotation marks"}
+{"id": "6d4e7d65", "form": "", "new": "「%@」 · %@", "why": "one kind of quotation marks"}
+{"id": "2a2a2dcc", "form": "", "new": "プレイリスト「%@」を作成しました", "why": "one kind of quotation marks"}
+{"id": "2535fec6", "form": "", "new": "「次に再生」を表示", "why": "one name: 次に再生"}
+{"id": "628a1c47", "form": "", "new": "「%@」はこのMacから削除され、ペアリングしたiOSデバイスでも次回のWi-Fi同期時に削除されます。", "why": "one kind of quotation marks"}
+{"id": "15dc0890", "form": "", "new": "「次に再生」は常に再生キューに追従します", "why": "one name: 次に再生"}
+{"id": "5c1a16b0", "form": "", "new": "%@をプレビュー中", "why": "no space before Japanese"}
+{"id": "a11b2dc2", "form": "", "new": "曲の列", "why": "songs are 曲"}
+{"id": "4ea27750", "form": "", "new": "選択した曲やプレイリストを削除", "why": "songs are 曲"}
+{"id": "f45baa62", "form": "", "new": "すべての曲、最近、アルバム、アーティスト、ジャンル、クラシック", "why": "songs are 曲"}
+{"id": "0ebe42ab", "form": "", "new": "次／前の曲", "why": "songs are 曲"}
+{"id": "739c32bc", "form": "", "new": "選択した曲を再生", "why": "songs are 曲"}
+{"id": "801c712b", "form": "", "new": "選択した曲をその場で編集", "why": "songs are 曲"}
+{"id": "5fe1d98b", "form": "", "new": "サイドバー下部の＋ボタンをクリックするか、ファイル ▸ ミュージックフォルダを追加…（⇧⌘O）を選びます。SonoKeepはタグを自身のライブラリに読み込みます。デフォルトではファイルを移動したり変更したりしません。", "why": "one word: デフォルト"}
+{"id": "080a4717", "form": "", "new": "デフォルトでは、SonoKeepはオーディオファイルに一切書き込みません。タグの編集、評価、お気に入り、アートワークのプレビューは、このMac上のSonoKeep自身のライブラリにのみ保存されます。", "why": "one word: デフォルト"}
+{"id": "6f349a64", "form": "", "new": "ライブラリのみ（デフォルト）", "why": "one word: デフォルト"}
+{"id": "874101f4", "form": "", "new": "SonoKeepは、単一ファイルのアルバムイメージも複数ファイルのCUEシートも、正確なインデックス位置を持つ個別の仮想トラックとして登録します。", "why": "索引化 is not understood"}
+{"id": "a228c0a7", "form": "", "new": "ビットパーフェクトの信号経路", "why": "one name: 信号経路"}
+{"id": "d372dc1a", "form": "", "new": "SonoKeepはライブラリを自動でバックアップします。設定 ▸ ライブラリとバックアップでは、今すぐバックアップを作成したり、以前のバックアップを別のライブラリとして開いたり、ライブラリのファイルを確認、整理したりできます。", "why": "one way to write a settings path"}
+{"id": "ab2e6cbd", "form": "", "new": "%lld回目", "why": "no space before Japanese", "app": "iPhone"}
+{"id": "070c9388", "form": "", "new": "%@の注釈.md", "why": "reads better"}
+{"id": "8fa9c4ed", "form": "", "new": "%@の注釈.json", "why": "reads better"}
+{"id": "cb014268", "form": "", "new": "曲／ファイル", "why": "full-width signs as everywhere"}
+{"id": "0491928a", "form": "", "new": "Discogsには無料の個人トークンが必要です。設定 ▸ 連携で追加できます。", "why": "one way to write a settings path"}
+{"id": "585d0b1b", "form": "", "new": "アートワーク", "why": "one name: アートワーク"}
+{"id": "d1cc9992", "form": "", "new": "アートワークをファイルに埋め込む", "why": "one name: アートワーク"}
+{"id": "7fed086d", "form": "", "new": "適用時にアートワークをファイルに埋め込む", "why": "one name: アートワーク"}
+{"id": "6a846626", "form": "", "new": "アートワークは取得されていません。", "why": "one name: アートワーク"}
+{"id": "5264843f", "form": "", "new": "アートワークを取得", "why": "one name: アートワーク"}
+{"id": "a853cd18", "form": "", "new": "このリリースのアートワークは見つかりませんでした。", "why": "one name: アートワーク"}
+{"id": "c7b6f6a8", "form": "", "new": "アートワークをダウンロードできませんでした。", "why": "one name: アートワーク"}
+{"id": "e2f420ac", "form": "", "new": "アートワークを検索", "why": "one name: アートワーク"}
+{"id": "7ea6c94b", "form": "", "new": "プレビューできるアートワークの候補はまだありません。", "why": "one name: アートワーク"}
+{"id": "b1ec920e", "form": "", "new": "左でアートワークを選択し、適用前にサイズと入手元を確認してください。", "why": "one name: アートワーク"}
+{"id": "957dc889", "form": "", "new": "オーディオファイルにアートワークを埋め込む", "why": "one name: アートワーク"}
+{"id": "4c15aa6b", "form": "", "new": "アートワークを適用して埋め込む", "why": "one name: アートワーク"}
+{"id": "cf1c5687", "form": "", "new": "アートワークを適用", "why": "one name: アートワーク"}
+{"id": "65b49243", "form": "", "new": "ディスク上の「%@」を現在のCUEシートの変更内容で置き換えますか？", "why": "one kind of quotation marks"}
+{"id": "8405a886", "form": "", "new": "曲を読み込む", "why": "songs are 曲"}
+{"id": "9d37c5fd", "form": "", "new": "アートワークを埋め込む", "why": "one name: アートワーク"}
+{"id": "cba19113", "form": "", "new": "キューに曲がありません。", "why": "songs are 曲"}
+{"id": "0e3a7035", "form": "", "new": "「%@」を読み込みました（%@）。", "why": "one kind of quotation marks"}
+{"id": "64ad4df5", "form": "", "new": "フィジカル棚とDiscogsの読み込み", "why": "no spaces in Japanese"}
+{"id": "96d7aa66", "form": "", "new": "棚データをCSVで書き出す…", "why": "no spaces in Japanese"}
+{"id": "06e836b0", "form": "", "new": "棚データをJSONで書き出す…", "why": "no spaces in Japanese"}
+{"id": "fdeec996", "form": "", "new": "スラッシュ（/）", "why": "full-width signs as everywhere"}
+{"id": "bc55c080", "form": "", "new": "セミコロン（;）", "why": "full-width signs as everywhere"}
+{"id": "32a6fdb3", "form": "", "new": "カンマ（,）", "why": "full-width signs as everywhere"}
+{"id": "02ecf570", "form": "", "new": "「%@」を統合先に使用", "why": "one kind of quotation marks"}
+{"id": "3c713c52", "form": "", "new": "統合：", "why": "one name: 統合"}
+{"id": "b78d3e2c", "form": "", "new": "統合方法", "why": "one name: 統合"}
+{"id": "19aebf2b", "form": "", "new": "再生回数の統合方法", "why": "one name: 統合"}
+{"id": "da6f5349", "form": "", "new": "統合（%lld）", "why": "one name: 統合"}
+{"id": "1512d34f", "form": "", "new": "統合後", "why": "one name: 統合"}
+{"id": "53618d9b", "form": "", "new": "オンにすると、SonoKeepで変更した曲はローカルのテキストタグを保持しつつ、評価と再生回数は統合されます。", "why": "one name: 統合"}
+{"id": "88465dee", "form": "", "new": "再生回数の統合：", "why": "one name: 統合"}
+{"id": "ae4c798d", "form": "", "new": "再生回数の統合", "why": "one name: 統合"}
+{"id": "51164335", "form": "", "new": "同じアルバムのアートワークをコピー", "why": "one name: アートワーク"}
+{"id": "a7083d7f", "form": "", "new": "同じアルバムの曲からアートワークをSonoKeepにのみコピー（ファイルは変更しません）", "why": "one name: アートワーク"}
+{"id": "0f49b200", "form": "", "new": "同じアルバムの曲からアートワークをコピーしてオーディオファイルに埋め込む", "why": "one name: アートワーク"}
+{"id": "b9d08de8", "form": "", "new": "Cover Art Archiveでより高解像度のアートワークを検索（SonoKeepにのみ保存）", "why": "one name: アートワーク"}
+{"id": "3e73c5df", "form": "", "new": "オーディオファイルに埋め込む高解像度のアートワークをCover Art Archiveで検索", "why": "one name: アートワーク"}
+{"id": "2f40df03", "form": "", "new": "低解像度のアートワークをローカル画像に置き換える", "why": "one name: アートワーク"}
+{"id": "1b2747fb", "form": "", "new": "曲／パス", "why": "full-width signs as everywhere"}
+{"id": "f89df08e", "form": "", "new": "同じアルバムの曲のアートワークを%@にコピーしました。%@", "why": "one name: アートワーク"}
+{"id": "d0397d42", "form": "", "new": "同じアルバムの曲のアートワークを%@にコピーしました。", "why": "one name: アートワーク"}
+{"id": "d3b20436", "form": "", "new": "同じアルバムの曲のアートワークを%@にコピーしました", "why": "one name: アートワーク"}
+{"id": "798c6226", "form": "", "new": "対象に曲がありません（%@）。", "why": "songs are 曲"}
+{"id": "4da06519", "form": "", "new": "トラック番号とディスク番号を自動で付ける", "why": "採番 is office language"}
+{"id": "99bd0ed2", "form": "", "new": "並べ替え用タグ生成", "why": "one name: 並べ替え"}
+{"id": "9eae8bb1", "form": "", "new": "曲全体の聞こえる音量です。0に近いほど大きくなります。", "why": "songs are 曲"}
+{"id": "c1900793", "form": "", "new": "「%@」をスキャン中 · %@…", "why": "one kind of quotation marks"}
+{"id": "cc1d3cbb", "form": "", "new": "定義（内蔵、読み取り専用）", "why": "one name: 読み取り専用"}
+{"id": "7bf5301b", "form": "", "new": "曲が読み込まれていません。", "why": "songs are 曲"}
+{"id": "a56bec47", "form": "", "new": "生タグを調べる曲を選択", "why": "songs are 曲"}
+{"id": "a2993ccd", "form": "", "new": "「安全なタグ書き込み」をオンにしますか？", "why": "setting name in quotation marks"}
+{"id": "16a5faac", "form": "", "new": "このデバイスではアプリアイコンを変更できませんでした。", "why": "アプリ, not App"}
+{"id": "f417ec5e", "form": "", "new": "Studio Passをプレビュー中", "why": "no space before Japanese"}
+{"id": "35ff5bb4", "form": "", "new": "%@コレクションを試す", "why": "no space before Japanese"}
+{"id": "16b2f2b3", "form": "", "new": "1/3オクターブの差（B − A）", "why": "full-width signs as everywhere"}
+{"id": "3d9ec0f2", "form": "", "new": "振幅ヒストグラム（−24…0 dBFS）", "why": "full-width signs as everywhere"}
+{"id": "ba9de806", "form": "", "new": "エディションBを選択", "why": "no spaces in Japanese"}
+{"id": "9c786779", "form": "", "new": "トップソング", "why": "one name: トップソング"}
+{"id": "ea8022ba", "form": "", "new": "曲名を非表示", "why": "songs are 曲"}
+{"id": "405e67a1", "form": "", "new": "測定できるローカルのPCM曲は残っていません（オフライン、破損、DSDの曲はスキップされます）。", "why": "one name: 測定"}
+{"id": "b9054695", "form": "", "new": "低電力モードのため一時停止中です。未測定のアルバムを測定するには低電力モードをオフにしてください。", "why": "one name: 測定"}
+{"id": "ed753673", "form": "", "new": "%2$lld枚中%1$lld枚のアルバムを測定済み。", "why": "one name: 測定"}
+{"id": "e543ad86", "form": "", "new": "サーバがユーザ名またはパスワードを受け付けませんでした。「編集」で確認してください。", "why": "as Apple writes it; as Apple writes it"}
+{"id": "4ced9012", "form": "", "new": "サーバからの応答に時間がかかりすぎました。もう一度お試しください。", "why": "as Apple writes it"}
+{"id": "fb12f4a9", "form": "", "new": "このサーバに接続できません。アドレス、サーバの電源、ネットワークを確認してください。", "why": "as Apple writes it"}
+{"id": "d6316f0d", "form": "", "new": "セクションをタップしてルールを編集できます。「編集」でセクションの並べ替えや、固定したプレイリスト・ジャンルの解除ができます。", "why": "one name: 並べ替え"}
+{"id": "ec1a1ca0", "form": "", "new": "曲を検索中…", "why": "songs are 曲"}
+{"id": "2a98ac29", "form": "", "new": "「%@」を保存しました", "why": "one kind of quotation marks"}
+{"id": "64b4f4c3", "form": "", "new": "「ミュージック」アプリから読み込めるのは、このデバイスにダウンロードされたDRMなしのローカルの曲だけです。Apple Musicのストリーミング曲とDRM保護された購入曲はスキップされます。", "why": "one kind of quotation marks"}
+{"id": "89228a0e", "form": "", "new": "「ミュージック」アプリから%@を読み込みました。", "why": "one kind of quotation marks"}
+{"id": "6490f745", "form": "", "new": "メディアライブラリへのアクセスがオフです。ローカルの曲を読み込むには、設定で「メディアとApple Music」へのアクセスを有効にしてください。", "why": "one kind of quotation marks"}
+{"id": "1ac87c92", "form": "", "new": "「ミュージック」アプリのローカルの曲を確認するには、メディアライブラリへのアクセス許可が必要です。", "why": "the app name in quotation marks"}
+{"id": "38428ddd", "form": "", "new": "「ミュージック」アプリのライブラリを確認中", "why": "the app name in quotation marks"}
+{"id": "5130e199", "form": "", "new": "「ミュージック」アプリから読み込み中（%lld/%lld）", "why": "the app name in quotation marks"}
+{"id": "8559a061", "form": "", "new": "「ミュージック」アプリの読み込みメタデータ", "why": "the app name in quotation marks"}
+{"id": "9b5061a0", "form": "", "new": "「ミュージック」アプリ", "why": "the app name in quotation marks"}
+{"id": "bdee8e73", "form": "", "new": "「ミュージック」アプリのライブラリを確認中", "why": "the app name in quotation marks"}
+{"id": "bded3022", "form": "", "new": "「ミュージック」アプリの曲", "why": "the app name in quotation marks"}
+{"id": "3c813dbf", "form": "", "new": "%@読み込みの記録を保存できませんでした。", "why": "no space before Japanese"}
+{"id": "c9932014", "form": "", "new": "表ジャケット", "why": "one name: 表ジャケット"}
+{"id": "abc7ed73", "form": "", "new": "裏ジャケット", "why": "one name: 裏ジャケット"}
+{"id": "d39160c3", "form": "", "new": "%@の再生可能な曲が見つかりません。", "why": "songs are 曲"}
+{"id": "aa5712ba", "form": "", "new": "%@に再生可能な曲が見つかりません。", "why": "songs are 曲"}
+{"id": "cf9dadd2", "form": "", "new": "曲のアーティスト", "why": "songs are 曲"}
+{"id": "c1445b58", "form": "", "new": "フォルダ表示と並べ替え", "why": "one name: 並べ替え"}
+{"id": "4d5bd0a2", "form": "", "new": "フォルダのレイアウトと並べ替え", "why": "one name: 並べ替え"}
+{"id": "de3b5e34", "form": "", "new": "作品タグのない曲", "why": "songs are 曲"}
+{"id": "dfdbbc00", "form": "", "new": "これらの曲は「作品」内でもアルバム名または曲名のもとに表示されます。", "why": "songs are 曲"}
+{"id": "cb85a5a8", "form": "", "new": "このデバイスから「%@」を削除しますか？", "why": "one kind of quotation marks"}
+{"id": "2d6afa3d", "form": "", "new": "棚をJSONで書き出す", "why": "no spaces in Japanese"}
+{"id": "af6827c8", "form": "", "new": "棚をCSVで書き出す", "why": "no spaces in Japanese"}
+{"id": "01645ff0", "form": "", "new": "マトリクス／ランアウト", "why": "full-width signs as everywhere"}
+{"id": "16a44858", "form": "", "new": "ローカルの曲のリンクを解除", "why": "songs are 曲"}
+{"id": "7855f2eb", "form": "", "new": "このデバイス上の曲のバーコード、カタログ番号、アルバムタグと厳密に照合します。", "why": "songs are 曲"}
+{"id": "74b8c53b", "form": "", "new": "「%@」をプレイリストに保存しました。", "why": "one kind of quotation marks"}
+{"id": "28b960a1", "form": "", "new": "利用できない曲", "why": "songs are 曲"}
+{"id": "385509d1", "form": "", "new": "曲を並べ替えられませんでした", "why": "one name: 並べ替え"}
+{"id": "703ac634", "form": "", "new": "一致する曲を確認中…", "why": "full-width signs as everywhere"}
+{"id": "a695db2a", "form": "", "new": "曲を読み込み中…", "why": "full-width signs as everywhere"}
+{"id": "43990516", "form": "", "new": "昇順で並べ替え", "why": "one name: 並べ替え"}
+{"id": "f38d2bf2", "form": "", "new": "降順で並べ替え", "why": "one name: 並べ替え"}
+{"id": "3777d932", "form": "", "new": "並べ替えとフィルタ", "why": "one name: 並べ替え"}
+{"id": "c3a52fd4", "form": "", "new": "曲を並べ替え／絞り込み", "why": "one name: 並べ替え"}
+{"id": "a0df09e1", "form": "", "new": "学習／練習", "why": "full-width signs as everywhere"}
+{"id": "31e97328", "form": "", "new": "この曲のフォルダは読み取り専用のため、歌詞ファイルを保存できません。", "why": "one name: 読み取り専用"}
+{"id": "764631bb", "form": "", "new": "ブラインドABXテスト", "why": "no spaces in Japanese"}
+{"id": "ebb61927", "form": "", "new": "キー未測定", "why": "one name: 測定"}
+{"id": "eb4ab688", "form": "", "new": "曲を解析", "why": "songs are 曲"}
+{"id": "6df44952", "form": "", "new": "信号経路", "why": "one name: 信号経路"}
+{"id": "fb700d1d", "form": "", "new": "ListenBrainzのユーザトークンを入力してください。", "why": "as Apple writes it"}
+{"id": "8339e814", "form": "", "new": "0 VU = −18 dBFS RMS（正弦波基準）。サンプルピークはホールド1秒、減衰20 dB/s、OVER ≥ −0.1 dBFSです。ゴニオメーターは45° M/Sベクトルスコープとピアソン位相相関（−1〜+1）を表示します。ラウドネスはITU-R BS.1770-4 / EBU R128に準拠し、4倍オーバーサンプリングのトゥルーピーク（dBTP）を測定します。", "why": "one writing; one name: 測定"}
+{"id": "578bda64", "form": "", "new": "ステレオゴニオメーター", "why": "one writing"}
+{"id": "9cb78b7c", "form": "", "new": "ステレオゴニオメーターと位相相関", "why": "one writing"}
+{"id": "90b1d9b7", "form": "", "new": "ウォーターフォールスペクトログラム · 48バンド", "why": "one writing"}
+{"id": "92238a70", "form": "", "new": "ウォーターフォールスペクトログラム", "why": "one writing"}
+{"id": "c4de65a5", "form": "", "new": "ヘッドフォンプロファイル：オン", "why": "as Apple writes it"}
+{"id": "c89ae072", "form": "", "new": "信号経路、%@", "why": "one name: 信号経路"}
+{"id": "c53e232f", "form": "", "new": "リスニングモードと信号経路", "why": "one name: 信号経路"}
+{"id": "8bd4d76e", "form": "", "new": "EQ、ヘッドフォン補正、クロスフィードをバイパス", "why": "as Apple writes it"}
+{"id": "fa9b8057", "form": "", "new": "ヘッドフォン補正とクロスフィード", "why": "as Apple writes it"}
+{"id": "4c643108", "form": "", "new": "曲、アーティスト、アルバムを検索…", "why": "songs are 曲"}
+{"id": "8f0c94bb", "form": "", "new": "ウォーターフォールパレット", "why": "one writing"}
+{"id": "0f78a7bc", "form": "", "new": "VU、サンプルピーク、ステレオゴニオメーター、位相相関、モノクロウォーターフォールは常に無料です。", "why": "one writing"}
+{"id": "f0b21efd", "form": "", "new": "プロファイルを保存、複製、削除する前に、プレビューを確定するか元に戻してください。", "why": "commas in a sentence"}
+{"id": "1508b2c0", "form": "", "new": "ReplayGainタグがある場合は適用し、残りの曲はデバイス上のバックグラウンドで測定します。オーディオファイル自体は変更されません。", "why": "one name: 測定"}
+{"id": "e3cea897", "form": "", "new": "USB DAC、AirPods、有線ヘッドフォン、CarPlay、AirPlay、Bluetooth、スピーカーごとに個別のEQ、AutoEQヘッドフォン補正、クロスフィード設定とデバイス別プロファイルを記憶します。", "why": "as Apple writes it"}
+{"id": "f9ae800a", "form": "", "new": "スイートフェードは曲末の減衰を解析してなめらかに重ねます。同一アルバムの連続する曲は常にギャップレスで再生されます。", "why": "songs are 曲"}
+{"id": "a55794c5", "form": "", "new": "無音トリマーは、同一アルバムの連続する曲のギャップレス再生を維持したまま、長い無音区間や隠しトラック前の空白を短縮します。", "why": "songs are 曲"}
+{"id": "32576cf4", "form": "", "new": "「ファイル」からローカルのオーディオファイルを読み込むかフォルダをリンクするほか、ローカルWi-Fi転送や「ミュージック」アプリからDRMフリーの曲を取り込めます。", "why": "the app name in quotation marks"}
+{"id": "50e37d8d", "form": "", "new": "ロック画面で曲名を非表示", "why": "songs are 曲"}
+{"id": "655ad0c0", "form": "", "new": "3〜5個のタブを選び、ドラッグで並べ替えられます。いつでも音楽を探せるよう、ライブラリと検索は常に利用できます。", "why": "one name: 並べ替え"}
+{"id": "75c1c77e", "form": "", "new": "Last.fmとListenBrainz", "why": "no spaces in Japanese"}
+{"id": "019dc668", "form": "", "new": "ユーザトークン", "why": "as Apple writes it"}
+{"id": "e3ec1bc2", "form": "", "new": "サムネールは必要に応じてオーディオファイルから再生成されます。音楽ファイルやプレイリストは削除されません。", "why": "as Apple writes it"}
+{"id": "65733d73", "form": "", "new": "キャッシュ済みのアルバムのサムネールのみを削除します。オーディオファイルはすべてそのまま残ります。", "why": "as Apple writes it"}
+{"id": "dc0af64b", "form": "", "new": "アートワークキャッシュを消去すると、オーディオファイル・タグ・プレイリストに影響を与えずにサムネール領域を解放できます。", "why": "as Apple writes it"}
+{"id": "eba87c7b", "form": "", "new": "空き容量が不足しています。続行するには%lld MBの空き容量を確保してください", "why": "no spaces in Japanese"}
+{"id": "320d76f1", "form": "", "new": "曲が選択されていません", "why": "songs are 曲"}
+{"id": "ea68c55e", "form": "", "new": "スイープ中に耳に刺さる音（イヤフォンでは6～8 kHz付近が多い）が聞こえたらピンを追加します。その周波数を下げるフィルタが作られ、ゲインとQを微調整できます。", "why": "as Apple writes it"}
+{"id": "dc38a2a4", "form": "", "new": "中央（0）", "why": "full-width signs as everywhere"}
+{"id": "fffc4892", "form": "", "new": "信号経路を開く", "why": "one name: 信号経路"}
+{"id": "1e60ae39", "form": "", "new": "並べ替え", "why": "one name: 並べ替え"}
+{"id": "172bb30d", "form": "", "new": "曲一覧のサムネール表示", "why": "as Apple writes it"}
+{"id": "b02b4115", "form": "", "new": "エディションAを比較", "why": "no spaces in Japanese"}
+{"id": "c909cf3e", "form": "", "new": "エディションBを比較", "why": "no spaces in Japanese"}
+{"id": "9ffcf2ba", "form": "", "new": "再生中の曲へ移動", "why": "songs are 曲"}
+{"id": "ee1d9de5", "form": "", "new": "OpenSubsonicとNavidrome", "why": "no spaces in Japanese"}
+{"id": "102c4f12", "form": "", "new": "曲の再生位置", "why": "進行状況 is for tasks"}
+{"id": "73c536ee", "form": "", "new": "アートワーク%@枚", "why": "one name: アートワーク"}
+{"id": "1a7f0c88", "form": "", "new": "アートワーク1枚", "why": "one name: アートワーク"}
+{"id": "9b18ee4f", "form": "", "new": "すべての曲をAAC 256に", "why": "songs are 曲"}
+{"id": "7272aafe", "form": "", "new": "コンボリューションIRエンジン", "why": "no spaces in Japanese"}
+{"id": "fc2b8e3b", "form": "", "new": "「%@」を開けませんでした：%@。「%@」のままです。", "why": "one kind of quotation marks"}
+{"id": "7c1ba0f0", "form": "", "new": "iOSではDSDの比較を利用できません", "why": "no spaces in Japanese"}
+{"id": "d2ffc408", "form": "", "new": "ラウドネス一致を利用できません：ReplayGainタグも測定済みのマスターフィンガープリントもありません。試聴結果に音量差が影響する可能性があります。", "why": "no space; one name: 測定"}
+{"id": "2ae35def", "form": "", "new": "SonoKeepの受信ボックスを開きました。", "why": "one name: 受信ボックス"}
+{"id": "bec80648", "form": "", "new": "SonoKeepで年間まとめを開きました。", "why": "one name: 年間まとめ"}
+{"id": "2bd695a5", "form": "", "new": "サンプルピーク · 1秒保持 · 毎秒20 dB減衰 · −0.1 dBFS以上でオーバー", "why": "no spaces in Japanese"}
+{"id": "19181e39", "form": "", "new": "同じWi-Fi上のスマートフォン、タブレット、テレビでスキャン", "why": "no spaces in Japanese"}
+{"id": "762871c7", "form": "", "new": "曲を選択", "why": "songs are 曲"}
+{"id": "2e025acd", "form": "", "new": "この同期では、選択されなくなった同期済みファイル%1$lld個が「%3$@」から削除されます。SonoKeepが同期していないファイルには触れません。", "why": "one kind of quotation marks"}
+{"id": "b45767eb", "form": "", "new": "埋め込みアートワークがない曲がありますが、同じアルバム／フォルダの別の曲にはあります。", "why": "one name: アートワーク"}
+{"id": "c49e85d5", "form": "", "new": "%@で再生中", "why": "no space before Japanese"}
+{"id": "47e4e5f7", "form": "", "new": "%2$lld地点中%1$lld番目", "why": "no spaces in Japanese"}
+{"id": "44b40377", "form": "", "new": "%@で乗り換え", "why": "no space before Japanese"}
+{"id": "2748b137", "form": "", "new": "%@で開始", "why": "トリガー is jargon"}
+{"id": "befec985", "form": "", "new": "お気に入りのアルバムはビット単位で同一のロスレスのままポータブル機器に保存し、残りのライブラリは指定したGB上限内に収めます。", "why": "one name: ポータブル機器"}

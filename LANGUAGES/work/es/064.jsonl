@@ -1,0 +1,30 @@
+{"id": "4ec03575", "form": "", "new": "Al buscar un punto, aleja el dedo de la barra para afinar más.", "why": "literal, long"}
+{"id": "8339e814", "form": "", "new": "0 VU = −18 dBFS RMS (referencia de onda senoidal). El pico de muestra se retiene 1 s, cae 20 dB/s y avisa a partir de −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128, con pico real (dBTP) y sobremuestreo 4×.", "why": "one name for true peak; smoother"}
+{"id": "6664671c", "form": "sub.frames.plural.one", "new": "%arg frame", "why": "fotograma is a film frame"}
+{"id": "6664671c", "form": "sub.frames.plural.other", "new": "%arg frames", "why": "fotograma is a film frame"}
+{"id": "40385544", "form": "", "new": "Ecualizador en bypass", "why": "state, one name"}
+{"id": "de6bc82d", "form": "", "new": "EQ en bypass", "why": "state, one name"}
+{"id": "8bd4d76e", "form": "", "new": "Pone en bypass el EQ, la corrección de auriculares y el crossfeed", "why": "matches the state"}
+{"id": "7c5e2dd3", "form": "", "new": "Vuelve a activar la ecualización", "why": "natural Spanish"}
+{"id": "efeb2121", "form": "", "new": "No detener tras la actual", "why": "\"cancelar detención\" is odd"}
+{"id": "4722ea47", "form": "", "new": "Se detendrá tras la canción actual", "why": "reads as a sentence"}
+{"id": "f98d192f", "form": "", "new": "Temporizador, quedan %@", "why": "natural Spanish"}
+{"id": "5e053789", "form": "", "new": "Restablecer %@ a 0 dB", "why": "same as \"Restablecer a 0 dB\""}
+{"id": "018407d7", "form": "", "new": "Guarda la preamplificación y las bandas gráficas y paramétricas actuales como un preajuste que puedes volver a usar.", "why": "a value, one name"}
+{"id": "5419568c", "form": "", "new": "Activa el EQ para ajustar la preamplificación.", "why": "a value, one name"}
+{"id": "d8fcee97", "form": "", "new": "Baja la ganancia de las bandas para tener más margen.", "why": "headroom is margen"}
+{"id": "9e34b322", "form": "", "new": "Al desactivar este perfil se eliminan sus ajustes y se vuelve al perfil común de la salida.", "why": "\"ruta compartido\" was wrong"}
+{"id": "55820310", "form": "", "new": "Perfil de AutoEQ", "why": "preposition as elsewhere"}
+{"id": "59238964", "form": "", "new": "Perfiles de AutoEQ", "why": "preposition as elsewhere"}
+{"id": "3b05176e", "form": "", "new": "Buscando perfiles de AutoEQ sin conexión…", "why": "preposition as elsewhere"}
+{"id": "9745b1b8", "form": "", "new": "%@ perfiles de AutoEQ sin conexión", "why": "preposition as elsewhere"}
+{"id": "5b144794", "form": "", "new": "Perfiles de AutoEQ sin conexión", "why": "preposition as elsewhere"}
+{"id": "7b036f27", "form": "", "new": "Ninguno (sin cambios)", "why": "\"plano\" is literal"}
+{"id": "f593a04e", "form": "", "new": "Tipo de auricular", "why": "over-ear, in-ear; \"formato físico\" is unclear"}
+{"id": "9ca25a91", "form": "", "new": "Brillo en agudos (9,5 kHz)", "why": "same name as on the Mac"}
+{"id": "0307cd71", "form": "", "new": "Ajuste automático de margen", "why": "headroom is margen"}
+{"id": "8140fd98", "form": "", "new": "Seis controles de tono que se suman a tu EQ activo sin cambiarlo. El margen se ajusta solo para que no distorsione.", "why": "\"macros apiladas\" is literal"}
+{"id": "19c06870", "form": "", "new": "Igualar sonoridad", "why": "\"nivelación\" is stiff"}
+{"id": "39888934", "form": "", "new": "Saturación detectada", "why": "clipping is saturación"}
+{"id": "0b57cf9d", "form": "", "new": "Salida sin saturación", "why": "headroom, clean are literal"}
+{"id": "44747ed7", "form": "", "new": "0 muestras saturadas desde el último restablecimiento", "why": "same words as the other form"}

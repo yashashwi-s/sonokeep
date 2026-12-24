@@ -1,0 +1,18 @@
+{"id": "00e78a50", "form": "", "new": "放送ラウドネス", "why": "one name on Mac and iPhone"}
+{"id": "32db894e", "form": "", "new": "フローの形", "why": "フロー形状 is stiff"}
+{"id": "0dd1e3fc", "form": "", "new": "ヘッドフォンクロスフィード", "why": "one name: ヘッドフォン; no dot"}
+{"id": "b88803f6", "form": "", "new": "ヘッドフォンクロスフィード · BAUER BS2B（700 Hz / −4.5 dB）", "why": "one name: ヘッドフォン; no dot"}
+{"id": "c3581c52", "form": "", "new": "受信ボックス · %1$lld曲", "why": "separator as everywhere"}
+{"id": "a517decf", "form": "", "new": "受信ボックス、アルバム%1$lld枚", "why": "one name: 受信ボックス"}
+{"id": "f76d17bc", "form": "", "new": "リファレンスラボ", "why": "no dot inside a name"}
+{"id": "b3f5304d", "form": "", "new": "残りのビットレート", "why": "テール is not understood"}
+{"id": "0689dc14", "form": "", "new": "固定していない曲の変換ビットレート", "why": "未固定テール is not understood"}
+{"id": "980d068e", "form": "", "new": "スクロブル", "why": "one name: スクロブル"}
+{"id": "c7566bab", "form": "", "new": "SonoKeepは、「ミュージック」アプリにあるDRMフリーのローカルオーディオファイルを読み込めます。", "why": "no spaces; shorter verb", "app": "iPhone-Info"}
+{"id": "c7566bab", "form": "", "new": "SonoKeepは「ミュージック」のライブラリを読み取り、曲、プレイリスト、評価、再生回数を読み込みます。処理はこのMacの中だけで行われます。", "why": "no spaces; one name: 評価", "app": "Mac-Info"}
+{"id": "b33c68b6", "form": "", "new": "SonoKeepは、Macとの同期、Mac版SonoKeepのリモート操作、Wi-Fi経由のファイル転送、ローカルのミュージックサーバへの接続のためにローカルネットワークを使用します。", "why": "no spaces; one name: ミュージックサーバ", "app": "iPhone-Info"}
+{"id": "b33c68b6", "form": "", "new": "SonoKeepがローカルネットワークを使うのは、AirPlay、UPnP/DLNA、Cast対応スピーカーを探すとき、iPhoneやiPadのSonoKeepとペアリングして同期するとき、リモートコントロールをオンにしたときだけです。", "why": "no spaces as in Apple's texts", "app": "Mac-Info"}
+{"id": "25426576", "form": "", "new": "この録音はデバイスにありません。", "why": "端末 is not Apple's word", "app": "iPhone"}
+{"id": "7b16fb32", "form": "", "new": "許容差 ±0.5 dB", "why": "許容帯 is not a usual word"}
+{"id": "87545fd5", "form": "", "new": "予定：追加 +%lld · 更新 ~%lld · 削除 -%lld", "why": "separator as everywhere"}
+{"id": "b296034b", "form": "", "new": "プラッターをドラッグして再生位置を移動", "why": "スクラブ is jargon"}

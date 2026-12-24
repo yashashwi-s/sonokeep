@@ -1,0 +1,30 @@
+{"id": "71112b31", "form": "", "new": "RADIO POR METADATOS · análisis %lld %%", "why": "space before percent"}
+{"id": "9513b962", "form": "", "new": "Une las pistas según cómo suenan, con el análisis hecho en este dispositivo (%lld analizadas) y transiciones suaves de timbre. Calculado 100 %% en el dispositivo.", "why": "jargon, hard to read"}
+{"id": "86d6da91", "form": "", "new": "Transición suave de timbre y tempo (%lld %% de coincidencia)", "why": "space before percent"}
+{"id": "e2a1b284", "form": "", "new": "Sonido muy parecido (%lld %%)", "why": "space before percent"}
+{"id": "95be434a", "form": "", "new": "Sonido parecido, según el análisis en el dispositivo (%lld %%)", "why": "literal; space before percent"}
+{"id": "d0302a56", "form": "", "new": "Álbum completo sin escuchar (%@) que te espera en tu colección", "why": "\"esperando en tu archivo\" is literal"}
+{"id": "a46d56f9", "form": "", "new": "Timbre parecido", "why": "\"flujo tímbrico\" is literal"}
+{"id": "549924d8", "form": "", "new": "Artistas afines", "why": "\"catálogo afín\" is literal"}
+{"id": "c341ffd0", "form": "", "new": "No se han podido leer las notas de álbum guardadas.", "why": "agreement"}
+{"id": "da52cdeb", "form": "", "new": "Esta versión no permite seleccionar un FFmpeg externo.", "why": "\"compilación\" is jargon"}
+{"id": "43ef5480", "form": "", "new": "El archivo seleccionado no es un programa ejecutable.", "why": "\"binario\" is jargon"}
+{"id": "03242108", "form": "", "new": "El servicio no ha aceptado la clave o el inicio de sesión. Revísalo en Ajustes.", "why": "same tense as other errors"}
+{"id": "5ee84c38", "form": "", "new": "El servicio no ha podido responder a esta solicitud. Inténtalo más tarde.", "why": "same tense as other errors"}
+{"id": "a61cdabd", "form": "", "new": "No se ha podido acceder al servicio. Comprueba tu conexión a Internet e inténtalo de nuevo.", "why": "Internet as elsewhere"}
+{"id": "135ea24e", "form": "", "new": "Tu biblioteca está ocupada. Inténtalo de nuevo dentro de un momento.", "why": "double \"momento\""}
+{"id": "99e95d8c", "form": "", "new": "Este recurso está ocupado. Inténtalo de nuevo dentro de un momento.", "why": "double \"momento\""}
+{"id": "05328e59", "form": "", "new": "No se ha podido verificar que la conexión sea segura.", "why": "sense was unclear"}
+{"id": "3e394e66", "form": "", "new": "No se ha podido evaluar la expresión de esa regla.", "why": "natural Spanish"}
+{"id": "3a462263", "form": "", "new": "Algo ha salido mal. Inténtalo de nuevo.", "why": "same tense as other errors"}
+{"id": "2d56fca7", "form": "", "new": "No suena nada", "why": "same as on the Mac"}
+{"id": "e926dd72", "form": "", "new": "El número de paradas (%lld) está fuera del intervalo %lld–%lld.", "why": "sign for a range"}
+{"id": "5c7d96c6", "form": "", "new": "La parada fijada %lld está fuera del intervalo.", "why": "a stop of the route is parada"}
+{"id": "27bdb0f4", "form": "", "new": "La pista %@ no se puede fijar en más de una parada.", "why": "a stop of the route is parada"}
+{"id": "2c0859e0", "form": "", "new": "Cambio de duración no compatible: %@", "why": "\"estiramiento temporal\" is jargon"}
+{"id": "43c0eca4", "form": "", "new": "Cambio de duración no compatible: %lf", "why": "\"estiramiento temporal\" is jargon"}
+{"id": "1bcf91ab", "form": "", "new": "Plan de velocidad no válido", "why": "\"entrenamiento\" is literal"}
+{"id": "e3a00b9f", "form": "", "new": "No hay pistas analizadas que mostrar en el Mapa sonoro.", "why": "\"proyectar\" is literal"}
+{"id": "8fc0576b", "form": "", "new": "Los datos del Mapa sonoro no son compatibles con esta versión.", "why": "pure jargon"}
+{"id": "089f441b", "form": "", "new": "Se decodifica bien. El archivo es el mismo que el %@.", "why": "decodificar everywhere else"}
+{"id": "69f6e86f", "form": "", "new": "Ha cambiado desde el %@. No se ha podido comparar el audio.", "why": "same tense as other errors"}

@@ -1,0 +1,15 @@
+{"id": "cd2e87e9", "form": "", "new": "この曲はオフラインのため、ディスク上のファイルに書き込めません。", "why": "songs are 曲; shorter"}
+{"id": "e86de17f", "form": "", "new": "読み取り専用ライブラリモードが有効です。設定で「安全なタグ書き込み」を有効にしてください。", "why": "setting name in quotation marks"}
+{"id": "dcc3351d", "form": "", "new": "「%@」の復元用スナップショットは作成しませんでした（%@）", "why": "拒否 sounds hostile for own caution"}
+{"id": "f4d6982d", "form": "", "new": "「%@」の再生統計は書き込みませんでした", "why": "拒否 sounds hostile for own caution"}
+{"id": "61f1d25c", "form": "", "new": "「%@」のタグは書き込みませんでした（%@）", "why": "拒否 sounds hostile for own caution"}
+{"id": "64c72c2a", "form": "", "new": "%2$lld曲へのタグの一括書き込み「%1$@」は実行しませんでした", "why": "拒否 sounds hostile for own caution"}
+{"id": "83863f04", "form": "", "new": "「%@」で%lld曲を復元しました（エラー%lld件）：%@", "why": "トランザクション is jargon"}
+{"id": "a48860b6", "form": "", "new": "読み取り専用モードでは「%@」を復元できません", "why": "トランザクション is jargon"}
+{"id": "0a4b9b54", "form": "", "new": "%@に書き込めませんでした：%@", "why": "アトミック is jargon"}
+{"id": "5c405e73", "form": "", "new": "並べ替え用作曲家", "why": "one name each: 並べ替え用, 作曲家"}
+{"id": "357de42f", "form": "", "new": "キー", "why": "one name for the musical key"}
+{"id": "2952104a", "form": "", "new": "移動した、または見つからないファイル%@個", "why": "消失 sounds like data loss"}
+{"id": "4a2b3c1a", "form": "", "new": "移動した、または見つからないファイル1個", "why": "消失 sounds like data loss"}
+{"id": "0752c881", "form": "", "new": "メタデータタグがすべてあり", "why": "完全 is unclear here"}
+{"id": "41cba921", "form": "", "new": "%@が未設定", "why": "reads: 基本タグ2件なし otherwise"}

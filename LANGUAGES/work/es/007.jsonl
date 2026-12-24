@@ -1,0 +1,19 @@
+{"id": "528e922d", "form": "", "new": "Tarjeta de archivo enmarcada con un filete en el color de Studio", "why": "\"énfasis de estudio\" is unclear"}
+{"id": "96f449ce", "form": "", "new": "Funda del álbum con un sutil borde de vinilo", "why": "cover and sleeve doubled"}
+{"id": "98311b42", "form": "", "new": "Fondo negro puro (#000000): ahorra batería y da contraste en pantallas OLED (gratis)", "why": "canvas is not a lienzo; literal"}
+{"id": "8f9dfb77", "form": "", "new": "Consola densa con mediciones técnicas y formato en directo", "why": "\"telemetría\" is jargon"}
+{"id": "451ed8b3", "form": "", "new": "Baño de color de la carátula, con texto siempre legible", "why": "literal"}
+{"id": "38864450", "form": "", "new": "Consola de pizarra donde la carátula y las mediciones comparten escenario", "why": "\"telemetría\" is jargon"}
+{"id": "43f3d9d0", "form": "", "new": "Papel de trapo cálido, tinta de palo seco y una marca bermellón", "why": "\"tinta grotesca\" is a grotesque ink"}
+{"id": "4bc315b6", "form": "", "new": "Carátula a sangre sobre una fina franja de datos", "why": "print is the cover here"}
+{"id": "95054678", "form": "", "new": "Composición dividida", "why": "same as on iPhone, shorter", "app": "Mac"}
+{"id": "21047dfa", "form": "", "new": "Magnetófono", "why": "shorter; same on both apps"}
+{"id": "dac7c620", "form": "", "new": "Tocadiscos", "why": "same on both apps"}
+{"id": "d281ee1f", "form": "", "new": "Vinilo de madrugada", "why": "same on both apps"}
+{"id": "ee880ebe", "form": "", "new": "Plato de aluminio mecanizado que se gira con el dedo", "why": "literal"}
+{"id": "d88c808a", "form": "", "new": "%@ (copia)", "why": "Finder adds \"copia\" after the name"}
+{"id": "6d219bae", "form": "", "new": "Selecciona al menos una pista para exportar un mixtape digital.", "why": "el mixtape elsewhere"}
+{"id": "97f4cff5", "form": "", "new": "No se ha podido crear la carpeta del mixtape: %@", "why": "el mixtape elsewhere"}
+{"id": "9a9daed2", "form": "", "new": "No se ha podido escribir el archivo del mixtape: %@", "why": "el mixtape elsewhere"}
+{"id": "ee2700ac", "form": "", "new": "Tema no válido: %@", "why": "\"especificación de tema\" is stiff"}
+{"id": "73103d3b", "form": "", "new": "diseños del espacio de trabajo", "why": "layout is diseño"}

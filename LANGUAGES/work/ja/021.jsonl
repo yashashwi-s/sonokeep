@@ -1,0 +1,16 @@
+{"id": "9f043cda", "form": "", "new": "カラムブラウザの表示を切り替え", "why": "階層カラムブラウザペイン is not understood"}
+{"id": "b8fcab8e", "form": "", "new": "フィルタバーの表示を切り替え", "why": "切り替え alone reads: switch to another"}
+{"id": "02095938", "form": "", "new": "右側のインスペクタの表示を切り替え", "why": "切り替え alone reads: switch to another"}
+{"id": "1313fdf2", "form": "", "new": "ライブラリの状態をスキャン", "why": "one name: ライブラリの状態"}
+{"id": "87fad100", "form": "", "new": "「現在の曲の後で停止」をオフにする", "why": "a command name inside a sentence"}
+{"id": "575edf46", "form": "", "new": "「現在のアルバムの後で停止」をオフにする", "why": "a command name inside a sentence"}
+{"id": "3525b3d6", "form": "", "new": "フィルタ「%@」を削除", "why": "a value in the sentence"}
+{"id": "0f0067f8", "form": "", "new": "フィルタ「%@」を削除", "why": "a value in the sentence"}
+{"id": "8275ad01", "form": "", "new": "有効な絞り込みも含みます。", "why": "フォーカスフィルタ appears nowhere else"}
+{"id": "6c40eba4", "form": "", "new": "有効な絞り込みを、自動更新されるスマートプレイリストにします。", "why": "フォーカスフィルタ appears nowhere else"}
+{"id": "f1cf71c8", "form": "", "new": "「安全なタグ書き込み」は、書き込みが途中で止まってもファイルが壊れないようにし、変更の前に復元用のバックアップを自動で保存します。設定でいつでも元に戻せます。", "why": "アトミック is jargon"}
+{"id": "175212c0", "form": "", "new": "「安全なタグ書き込み」をオンにする", "why": "setting name in quotation marks"}
+{"id": "74d053d8", "form": "", "new": "音楽を追加", "why": "ミュージック reads: Apple's app"}
+{"id": "1ccc69fe", "form": "", "new": "SonoKeepはファイルを元の場所のまま読み取ります。フォルダやオーディオファイルをここにドロップするか、監視フォルダを追加してください。", "why": "読み込む is import"}
+{"id": "e1bbb04d", "form": "", "new": "エディション比較", "why": "one name: エディション", "app": "iPhone"}
+{"id": "2e8b012a", "form": "", "new": "ストーリー、正方形、ワイドの年間まとめ画像をローカルで作成", "why": "PNGまとめ is not understood"}

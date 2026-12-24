@@ -1,0 +1,18 @@
+{"id": "4a4fb742", "form": "", "new": "Se decodifica bien. Las etiquetas o la carátula han cambiado desde el %@; el audio, no.", "why": "decodificar everywhere else; punctuation"}
+{"id": "db54d822", "form": "", "new": "Indicación de partitura", "why": "a cue in the score, not an entry"}
+{"id": "7f323f04", "form": "", "new": "Página del libreto", "why": "\"ancla\" is literal"}
+{"id": "dba6fc00", "form": "", "new": "Error al leer el audio del CD: %@", "why": "frames PCM de CDDA is jargon"}
+{"id": "82ff6d0e", "form": "", "new": "Leyendo el CD y calculando las sumas de comprobación de AccurateRip", "why": "\"audio CDDA\" is jargon"}
+{"id": "1ff56d37", "form": "", "new": "La versión del App Store no puede extraer CD de audio porque macOS no le da acceso directo a la unidad de CD.", "why": "el App Store as elsewhere"}
+{"id": "c61e279b", "form": "", "new": "Coincidencia poco fiable (%lld %%). Revisa bien los campos.", "why": "space before percent"}
+{"id": "0aae057e", "form": "", "new": "La descarga de la carátula no ha devuelto ninguna imagen", "why": "shorter"}
+{"id": "0f577bf2", "form": "", "new": "Para consultar AcoustID hacen falta una huella, una duración y una clave de la API", "why": "literal"}
+{"id": "4d7f2bd4", "form": "", "new": "Reproducir o pausar en SonoKeep", "why": "preposition"}
+{"id": "7d275cf6", "form": "", "new": "Reproduce o pausa la música en SonoKeep.", "why": "\"alterna entre\" is literal"}
+{"id": "3fb55223", "form": "", "new": "Vuelve a la pista anterior o al principio de la actual.", "why": "\"reinicia\" is for devices"}
+{"id": "e7c6e60c", "form": "", "new": "Búsqueda", "why": "\"consulta\" is jargon"}
+{"id": "317f37e6", "form": "", "new": "Abrir Entrada en SonoKeep", "why": "page is called Entrada"}
+{"id": "8e7e9832", "form": "", "new": "Abre Entrada para revisar los álbumes recién llegados y pasarlos a la biblioteca.", "why": "page is called Entrada"}
+{"id": "94b07206", "form": "", "new": "Abrir Entrada", "why": "page is called Entrada"}
+{"id": "5df59800", "form": "set.0", "new": "Reproduce o pausa ${applicationName}", "why": "a spoken phrase in the imperative"}
+{"id": "5b43814a", "form": "set.1", "new": "Reproduce o pausa ${applicationName}", "why": "a spoken phrase in the imperative"}

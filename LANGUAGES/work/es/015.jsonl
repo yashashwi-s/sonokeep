@@ -1,0 +1,37 @@
+{"id": "43a09d37", "form": "", "new": "Usa «Vincular archivos movidos» para encontrarlos por SHA-256, huella acústica o metadatos.", "why": "page name was in English"}
+{"id": "56b61a5c", "form": "", "new": "%@ sin carátula (la tiene otra pista del álbum)", "why": "\"pista vecina\" is literal"}
+{"id": "a7203b40", "form": "", "new": "Estas pistas no tienen carátula, pero otra pista del mismo álbum sí.", "why": "artwork is carátula"}
+{"id": "6326a78d", "form": "", "new": "%@ con carátula de baja resolución (< %lld px)", "why": "space before the unit"}
+{"id": "24e307f1", "form": "", "new": "Obtén una carátula de alta resolución (≥ 1000 px) y vuelve a incrustarla.", "why": "right sign and space"}
+{"id": "5236e506", "form": "", "new": "Deduce el artista de cada álbum o asigna «Various Artists» a los álbumes con varios artistas.", "why": "\"común\" is unclear; quotes"}
+{"id": "40099edb", "form": "", "new": "Nombres de álbum distintos en «%@»", "why": "\"incoherentes\" is literal"}
+{"id": "70e59254", "form": "", "new": "El álbum «%@» está escrito de varias formas", "why": "\"grafía incoherente\" is stiff"}
+{"id": "4347a6b5", "form": "", "new": "Resoluciones de audio mezcladas en «%@»", "why": "\"resolución mixta\" is stiff"}
+{"id": "09d636e4", "form": "", "new": "Ya tienes una lista inteligente «%@» con otras reglas. Se ha conservado la tuya.", "why": "playlist is lista"}
+{"id": "ea850ed4", "form": "", "new": "Se han omitido las listas sin canciones guardadas en este Mac (%lld).", "why": "playlist is lista"}
+{"id": "35911803", "form": "", "new": "No se han podido leer las reglas de la lista inteligente «%@».", "why": "playlist is lista"}
+{"id": "009cdcfa", "form": "", "new": "Algunas reglas de la lista inteligente «%@» no existen en SonoKeep y se han omitido.", "why": "playlist is lista"}
+{"id": "ce04bab1", "form": "", "new": "Al archivo ZIP «%@» le falta la parte final", "why": "jargon; quotes"}
+{"id": "df92208d", "form": "", "new": "El índice del archivo ZIP no es válido", "why": "jargon"}
+{"id": "dab76f0f", "form": "", "new": "El índice del archivo ZIP está incompleto", "why": "jargon"}
+{"id": "a98185a4", "form": "", "new": "El índice del archivo ZIP está dañado", "why": "jargon"}
+{"id": "a81c829d", "form": "", "new": "El archivo ZIP contiene datos no válidos en «%@»", "why": "jargon; quotes"}
+{"id": "fbbf0627", "form": "", "new": "«%@» supera el límite de seguridad de 4 GB por archivo del ZIP", "why": "\"entrada ZIP\" is jargon; quotes"}
+{"id": "62dbf07e", "form": "", "new": "«%@» está comprimido de forma sospechosa dentro del ZIP (posible bomba ZIP)", "why": "jargon; quotes"}
+{"id": "1ab42d7a", "form": "", "new": "El archivo ZIP «%@» supera el límite de seguridad de 8 GB una vez descomprimido", "why": "natural Spanish; quotes"}
+{"id": "f2869f9e", "form": "", "new": "El archivo ZIP está dañado en «%1$@» (CRC-32 esperado %2$@, obtenido %3$@)", "why": "natural Spanish; quotes"}
+{"id": "cc932e11", "form": "", "new": "El contenido del ZIP ocupa mucho más de lo previsto (posible bomba ZIP)", "why": "jargon"}
+{"id": "25c2e1ee", "form": "", "new": "Los datos comprimidos del ZIP están incompletos", "why": "jargon"}
+{"id": "1d476ed9", "form": "", "new": "Los datos comprimidos del ZIP están dañados", "why": "jargon"}
+{"id": "cdfabec7", "form": "", "new": "Error al comprimir", "why": "jargon"}
+{"id": "81a97e47", "form": "", "new": "El archivo ZIP usa una ruta no segura: «%@»", "why": "jargon; quotes"}
+{"id": "e0949cd8", "form": "", "new": "El archivo ZIP intenta salir de la carpeta (Zip-Slip): «%@»", "why": "jargon; quotes"}
+{"id": "05e21450", "form": "", "new": "El archivo ZIP escribiría fuera de la carpeta de destino: «%@»", "why": "jargon; quotes"}
+{"id": "569afe19", "form": "", "new": "No se ha encontrado la carpeta vigilada: %@", "why": "same tense as other errors"}
+{"id": "a88add6c", "form": "", "new": "Nombres de Bandcamp corregidos en %@", "why": "\"limpiado\" is literal"}
+{"id": "08756e65", "form": "", "new": "No se ha encontrado carátula incrustada ni una imagen junto a los archivos", "why": "\"portada adjunta\" is wrong"}
+{"id": "5f25945c", "form": "", "new": "La resolución de la carátula es baja (%lld px; se recomiendan ≥ 500 px)", "why": "right sign and space"}
+{"id": "f488a11c", "form": "", "new": "Revisa «%@» antes de pasarlo a la biblioteca. Tiene problemas graves.", "why": "\"archivar\" is unclear"}
+{"id": "6df77fa0", "form": "plural.one", "new": "No se ha pasado a la biblioteca %lld álbum de Entrada en modo de solo lectura", "why": "\"archivar\" is unclear"}
+{"id": "6df77fa0", "form": "plural.other", "new": "No se han pasado a la biblioteca %lld álbumes de Entrada en modo de solo lectura", "why": "\"archivar\" is unclear"}
+{"id": "778c3c26", "form": "", "new": "No se puede deshacer el traslado desde Entrada en modo de solo lectura", "why": "\"archivado\" is unclear"}

@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:23:12Z",
- "now": "Spanish and Japanese are being read. German and French are read once and wait for their second reader.",
+ "updated": "2026-12-24T14:30:29Z",
+ "now": "Spanish is being read. German, French and Japanese are read once and wait for their second reader.",
  "limits": {
-  "at": "2026-12-24T14:23:12Z",
-  "window": 69,
+  "at": "2026-12-24T14:30:28Z",
+  "window": 74,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 22
+  "week": 23
  },
  "cards": [
   {
@@ -25,8 +25,8 @@
    "title": "Spanish reads as if written in Spanish",
    "type": "polish",
    "status": "doing",
-   "note": "47 % of the about 9,870 texts are read, 966 corrected.",
-   "updated": "2026-12-24T14:23:12Z",
+   "note": "90 % of the about 9,870 texts are read, 1932 corrected.",
+   "updated": "2026-12-24T14:30:29Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -47,8 +47,8 @@
    "title": "Japanese reads as if written in Japanese",
    "type": "polish",
    "status": "doing",
-   "note": "58 % of the about 9,870 texts are read, 514 corrected.",
-   "updated": "2026-12-24T14:23:12Z",
+   "note": "100 % of the about 9,870 texts are read, 1323 corrected.",
+   "updated": "2026-12-24T14:30:29Z",
    "commits": [],
    "media": [],
    "comments": []

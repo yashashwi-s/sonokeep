@@ -1,0 +1,18 @@
+{"id": "4cba8659", "form": "", "new": "パネルを削除", "why": "one name: パネル"}
+{"id": "6e670670", "form": "", "new": "%@のパネルの項目メニュー", "why": "カラムペイン is not understood"}
+{"id": "a65a8ad3", "form": "", "new": "%@のパネルのメニュー", "why": "カラムペイン is not understood"}
+{"id": "ba3341fb", "form": "", "new": "項目を変更", "why": "フィールド is a technical word"}
+{"id": "6371f8f1", "form": "", "new": "サウンドラジオ", "why": "same first word as サウンドジャーニー"}
+{"id": "9897caec", "form": "", "new": "ミュージックフォルダを追加するか、サンプルライブラリを読み込むと、専用の棚が表示されます。", "why": "読み込む twice; no あなた"}
+{"id": "590a530b", "form": "", "new": "オン、アルバム%lld枚", "why": "counter after the noun"}
+{"id": "78cfe254", "form": "", "new": "フィジカル盤あり", "why": "one name: フィジカル盤"}
+{"id": "354ba375", "form": "", "new": "レコードラックをフィジカル盤のあるアルバムに絞り込む", "why": "one name: フィジカル盤"}
+{"id": "5e01aa6d", "form": "", "new": "アルバムセッションとして再生", "why": "same text as on the iPhone", "app": "Mac"}
+{"id": "64a63dd1", "form": "", "new": "裏ジャケットの印刷スタイル", "why": "same text as on the iPhone", "app": "Mac"}
+{"id": "f7a8fea2", "form": "", "new": "表ジャケット", "why": "same text as on the iPhone", "app": "Mac"}
+{"id": "2f5fff07", "form": "", "new": "%@に追加", "why": "stands after a time: 3日前に追加"}
+{"id": "338dbf3a", "form": "", "new": "ライブラリでよく再生するお気に入り", "why": "ローカルのお気に入り is odd"}
+{"id": "35387966", "form": "", "new": "今の時間帯に合うムードとテンポ", "why": "ローカルのムード is odd"}
+{"id": "66bdb6a7", "form": "", "new": "隠れた名曲%lld曲", "why": "ローカルの名曲 is odd"}
+{"id": "03f3255e", "form": "", "new": "所有 · %@", "why": "separator as everywhere"}
+{"id": "66ac83cf", "form": "", "new": "%@ · %@ — %@%@", "why": "separator as everywhere"}

@@ -1,0 +1,27 @@
+{"id": "e84da696", "form": "", "new": "最近追加した曲の数", "why": "項目 is vague"}
+{"id": "5945d02b", "form": "", "new": "トラベル保管庫の容量プランナー", "why": "one name: トラベル保管庫"}
+{"id": "4ab28cb5", "form": "", "new": "トラベル保管庫のプランナーを有効にする", "why": "reads better"}
+{"id": "f8a7ab57", "form": "", "new": "%2$lld枚中%1$lld枚のアルバムを表示中。絞り込むとすべてを検索できます。", "why": "counter for albums; no dash"}
+{"id": "abebba2e", "form": "", "new": "ロスレスのまま残すアルバムを固定（%lld枚を固定中）", "why": "counter; clearer"}
+{"id": "214c97df", "form": "", "new": "トラック番号 02", "why": "clearer than トラック 02"}
+{"id": "f521f80a", "form": "", "new": "1件のパスに、", "why": "first half of a sentence"}
+{"id": "ca672449", "form": "", "new": "%@件のパスに、", "why": "first half of a sentence"}
+{"id": "c2e7d587", "form": "", "new": "%@置き換えられる文字が含まれています。", "why": "the two halves did not fit"}
+{"id": "a1c456fa", "form": "", "new": "1件のパスが", "why": "first half of a sentence"}
+{"id": "14f924f7", "form": "", "new": "%@件のパスが", "why": "first half of a sentence"}
+{"id": "66562a55", "form": "", "new": "%@255文字を超えています。", "why": "the two halves did not fit"}
+{"id": "4baa60b5", "form": "", "new": "· %@を監視中", "why": "separator as everywhere"}
+{"id": "2bb85ddf", "form": "", "new": "%@ · 展開待ちのZIPアーカイブ", "why": "separator as everywhere"}
+{"id": "fbe1e3d0", "form": "", "new": "%@ · 展開して受信ボックスに入れる", "why": "待機 did not say where"}
+{"id": "f40a639d", "form": "", "new": "ライブラリに整理するには、設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください", "why": "one way to write a settings path"}
+{"id": "b5746ce1", "form": "", "new": "一部のタグなし", "why": "不完全 is unclear"}
+{"id": "bc059b5a", "form": "", "new": "タグはすべてあり", "why": "完全 is unclear"}
+{"id": "0e7b00e0", "form": "", "new": "アートワーク", "why": "one name: アートワーク"}
+{"id": "2bb90efe", "form": "", "new": "%@のタグを提案どおりに修正しました。", "why": "the sentence was hard to read"}
+{"id": "25a19706", "form": "", "new": "Studio Passを購入", "why": "解除 reads: cancel the pass"}
+{"id": "a14ecbd3", "form": "", "new": "PNGを書き出す…", "why": "no space before Japanese"}
+{"id": "67dc7376", "form": "", "new": "アルバム%lld / %lld枚", "why": "reads more naturally"}
+{"id": "be7ca134", "form": "", "new": "%@年のトップアルバムから始まります。ライブラリから追加できます。", "why": "the value is a year"}
+{"id": "d7ceddae", "form": "", "new": "インサイトのセクション", "why": "one name: インサイト"}
+{"id": "ac3529dd", "form": "", "new": "コレクションのインサイト", "why": "one name: インサイト"}
+{"id": "1579ffc6", "form": "", "new": "%@ · バーをクリックするか「フィルタ」を選ぶと、絞り込んだタブが開きます", "why": "one kind of quotation marks"}

@@ -1,0 +1,45 @@
+{"id": "10b21593", "form": "", "new": "Clave de la API", "why": "article"}
+{"id": "27763903", "form": "", "new": "Secreto de la API", "why": "article"}
+{"id": "4a2cc80b", "form": "", "new": "Last.fm necesita las tres claves para firmar los envíos. Las credenciales se quedan en el llavero de este dispositivo.", "why": "llavero in lower case; natural"}
+{"id": "5a60bcc1", "form": "", "new": "Los cambios se aplican al guardar. Si desactivas un servicio, se eliminan sus credenciales y las reproducciones pendientes se conservan en este dispositivo.", "why": "a listen is a play here; smoother"}
+{"id": "bac7a52d", "form": "", "new": "Pendientes", "why": "counts plays"}
+{"id": "0c4b5828", "form": "", "new": "Enviar scrobbles pendientes", "why": "they are sent, not synced"}
+{"id": "e3ec1bc2", "form": "", "new": "Las miniaturas se volverán a crear a partir de tus archivos de audio cuando haga falta. No se elimina música ni listas.", "why": "natural Spanish"}
+{"id": "d0777477", "form": "", "new": "Caché de carátulas", "why": "artwork is carátula"}
+{"id": "9b377137", "form": "", "new": "Caché de carátulas borrada.", "why": "artwork is carátula"}
+{"id": "92bf7336", "form": "", "new": "No se ha podido borrar la caché de carátulas.", "why": "same tense as other errors"}
+{"id": "65733d73", "form": "", "new": "Elimina solo las miniaturas de álbumes en caché. Los archivos de audio no se tocan.", "why": "stiff"}
+{"id": "dc0af64b", "form": "", "new": "Al borrar la caché de carátulas se libera espacio sin tocar tus archivos de audio, etiquetas ni listas.", "why": "natural Spanish"}
+{"id": "d1c2c892", "form": "", "new": "Exportar notas de álbumes (Markdown)", "why": "notes of all albums"}
+{"id": "424c123c", "form": "", "new": "Las notas de álbumes se guardan en este dispositivo como JSON y se convierten a Markdown al compartirlas.", "why": "literal"}
+{"id": "54f764ee", "form": "", "new": "Sin cuentas, sin anuncios y sin analítica. Por omisión no hay tráfico de red: los datos solo salen de este dispositivo si enlazas un Mac o activas servidores OpenSubsonic, radio por Internet o scrobbling.", "why": "\"cero tráfico\" is literal"}
+{"id": "e1c26524", "form": "", "new": "Las reproducciones, valoraciones y estadísticas se quedan en este dispositivo y solo se sincronizan con tu Mac enlazado, salvo que actives Last.fm o ListenBrainz.", "why": "one name for play counts"}
+{"id": "25e52e82", "form": "", "new": "En bypass (sin cambios, bit a bit)", "why": "state, one name; literal"}
+{"id": "e67193d3", "form": "", "new": "Se iguala la frecuencia de muestreo del DAC USB", "why": "long, literal"}
+{"id": "e8b524ae", "form": "", "new": "No se iguala la frecuencia de muestreo del DAC USB", "why": "long, literal"}
+{"id": "b77dbba2", "form": "", "new": "Ningún procesador modifica el sonido", "why": "\"en plano\" is literal"}
+{"id": "703afeb7", "form": "", "new": "Frecuencia original conservada (1:1)", "why": "natural Spanish"}
+{"id": "eb635624", "form": "", "new": "Carátula cuadrada con datos del formato", "why": "artwork is carátula"}
+{"id": "db1e0e3d", "form": "", "new": "Carátula circular centrada", "why": "artwork is carátula"}
+{"id": "49f1d9db", "form": "", "new": "Carátula compacta y datos del formato en orden", "why": "artwork is carátula"}
+{"id": "73bf2d86", "form": "", "new": "Carátula de borde a borde", "why": "artwork is carátula"}
+{"id": "0b7991c7", "form": "", "new": "No se han podido cargar los datos del producto en el App Store.", "why": "same tense as other errors"}
+{"id": "578d185d", "form": "", "new": "La información de Studio Pass no está disponible en este momento. Comprueba tu conexión con el App Store e inténtalo de nuevo.", "why": "article as elsewhere"}
+{"id": "3950689f", "form": "", "new": "Studio Pass no se puede comprar en este momento. Comprueba tu conexión con el App Store e inténtalo de nuevo.", "why": "article; natural"}
+{"id": "ba029f4d", "form": "", "new": "No se ha podido verificar la compra con el App Store.", "why": "article as elsewhere"}
+{"id": "aaad23e7", "form": "", "new": "No se ha podido completar la compra. Inténtalo de nuevo.", "why": "same tense as other errors"}
+{"id": "938babc9", "form": "", "new": "No se han podido restaurar las compras. Inténtalo de nuevo.", "why": "same tense as other errors"}
+{"id": "16811712", "form": "", "new": "Reintentar conexión con el App Store", "why": "article as elsewhere"}
+{"id": "cf15fb3b", "form": "", "new": "%@, pago único · Solo aspecto · Mac, iPhone y iPad", "why": "\"solo estética\" is literal"}
+{"id": "9e96c95d", "form": "", "new": "Compra única · Solo aspecto · Mac, iPhone y iPad", "why": "\"solo estética\" is literal"}
+{"id": "6e27f0a2", "form": "", "new": "Comprar una vez · %@", "why": "button, as on the Mac"}
+{"id": "ad5188cf", "form": "", "new": "EQ paramétrico, 8850 perfiles de AutoEQ y bucles de práctica con nombre", "why": "preposition as elsewhere"}
+{"id": "5bd9296b", "form": "", "new": "OpenSubsonic, radio y sincronización de la biblioteca", "why": "article"}
+{"id": "ba803e3f", "form": "", "new": "Secciones de Inicio a tu gusto, Tinte sutil y espacio de trabajo de 3 columnas en el iPad", "why": "\"constructor\", \"estación\" are literal"}
+{"id": "e86bb691", "form": "", "new": "Guarda, duplica, cambia y sincroniza perfiles de Studio por la Wi-Fi local", "why": "one name for Studio Profile"}
+{"id": "fbb1893a", "form": "", "new": "Cuatro colecciones Studio y seis aspectos de archivo más", "why": "literal"}
+{"id": "3c8da3e2", "form": "", "new": "Marcos físicos de carátula, escenarios para el modo teatro y En reproducción, aspectos de widgets e iconos alternativos", "why": "preposition missing"}
+{"id": "bac89d01", "form": "", "new": "Usa estos aspectos en tus perfiles de Studio sincronizados. Sincronizar y duplicar perfiles sigue siendo gratis.", "why": "one name for Studio Profile"}
+{"id": "8d261067", "form": "", "new": "Al desenlazar se elimina la clave de sincronización de este dispositivo. Las canciones descargadas se quedan aquí.", "why": "natural Spanish"}
+{"id": "fde04204", "form": "", "new": "Estas canciones ya no están en tu selección de sincronización. SonoKeep eliminará sus copias de este dispositivo. La biblioteca de tu Mac no cambiará.", "why": "\"alcance de sincronización\" is literal"}
+{"id": "e4a97139", "form": "", "new": "Tamaño estimado", "why": "\"alcance\" is literal"}

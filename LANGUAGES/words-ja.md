@@ -31,7 +31,7 @@ How sure: **Apple** = seen in Japanese text or titles of Apple's support pages (
 | sort title, sort artist, sort album | 並べ替え用タイトル, …アーティスト, …アルバム | own | よみがな (not only readings) |
 | tag | タグ | known | – |
 | metadata | メタデータ | known | – |
-| artwork, cover | アートワーク | Apple's Music, known; カバー tolerated for an image file | カバーアート |
+| artwork, cover | アートワーク | Apple's Music, known; also for „cover“ | カバー, カバーアート |
 | sleeve (drawn object) | ジャケット | own | – |
 | compilation | コンピレーション | known | – |
 | liner notes / booklet | ライナーノーツ / ブックレット | own; usual in Japan | – |
@@ -99,11 +99,38 @@ How sure: **Apple** = seen in Japanese text or titles of Apple's support pages (
 | Annotated Folio | 注釈付きフォリオ | own | 注釈フォリオ |
 | Travel Vault | トラベル保管庫 | own | 旅行用… |
 | low / high shelf | ローシェルフ / ハイシェルフ | own; usual in audio software | – |
-| look / skin / theme | ルック / スキン / テーマ | own | – |
+| look / skin / theme | 外観 / スキン / テーマ | own | ルック |
+| profile (look) | プロファイル, スタジオプロファイル | own | – |
+| pane | パネル | own | ペイン |
+| column browser / table columns | カラムブラウザ / 列 | own | カラム for a table column |
+| transition | トランジション | Apple (title) | – |
+| thumbnail | サムネール | known | サムネイル |
+| Routing | ルーティング | own | 振り分け |
+| Heard in Full | 通し聴き記録 / 通し聴きインデックス | own | 通し聴き一覧 |
+| Needle Drop (audition) | 試し聴き; ニードルドロップ only for a physical transfer | own | – |
+| hearing dose | 聴取量 | own | 聴覚曝露量 |
+| fine trim | 音量の微調整 | own | – |
+| Clip Guard | クリップ防止 | own | – |
+| Ear-Match | Ear-Match; its probe: テスト音 | own; a name | – |
+| marginalia | 注釈 | own | 余白メモ |
+| Vault Ledger / Pressing Dossier | 整合性の記録 / プレス資料 | own | – |
+| Mastering Atlas / Dynamics Ruler | マスタリングアトラス / ダイナミクススケール | own | マスタリング図鑑, 定規 |
+| measure, measured | 測定, 測定済み | own | 計測 |
+| merge | 統合 | own | 結合 |
+| release year / original year | リリース年 / 原盤年 | own | 発売年 |
+| vinyl (look) | ヴァイナル | own | ビニール |
+| Sonic Radio / Mix / Journey / Discover | サウンドラジオ / サウンドミックス / サウンドジャーニー / サウンドディスカバー | own | ソニック, Sonic |
+| front cover / reverse sleeve / gatefold | 表ジャケット / 裏ジャケット / 見開きジャケット | own | – |
+| sidecar .lrc | 歌詞ファイル, .lrcファイル | own | サイドカー |
+| portable player / device | ポータブルプレーヤー / ポータブル機器 | own | 携帯… |
+| Audiophile | オーディオマニア | own; オーディオファイル reads: audio file | – |
+| Apple's Music app | 「ミュージック」アプリ | known | ミュージックApp |
+| default | デフォルト | known | 初期設定 |
+| index (a source, a folder) | 登録する, 登録済み | own | 索引付け in sentences |
 
 ## Writing
 - **Counters:** songs 曲 (12曲), albums, discs and records 枚 (アルバム12枚), files, results, errors and mixed things 件, artists 人 or 組 (組 is right for bands), bands of the equalizer, tokens and other small parts 個. Plays 回, times 時間・分・秒.
 - **Quotation marks:** 「」 for everything: names of buttons, menus, settings, and names of albums, playlists, files and devices (「%@」). Not “” (Apple uses them for file names, but the app has 「」 two and a half times more often, and one kind is calmer). 『』 only inside 「」.
-- **Spaces:** none between Japanese and Latin letters, digits, %@ or %lld (DoP DSD出力では; 12曲; iPhoneとiPad). Kept: between two Latin words, between number and Latin unit (44.1 kHz, 3 dB), around · and between two terms set side by side (ReplayGain トラック is written ReplayGain（トラック） where possible).
-- **Signs:** full-width 、。：；？（）; brackets around pure Latin or numbers in a Latin term may stay half-width ((.lrc) after Latin). No exclamation marks. … is one sign. Alternatives with ／ between Japanese words.
+- **Spaces:** none between Japanese and Latin letters, digits, %@ or %lld (DoP DSD出力では; 12曲; iPhoneとiPad). Kept: between two Latin words, between number and Latin unit (44.1 kHz, 3 dB), around · and between two terms set side by side (トラック番号 02, プリアンプ %@).
+- **Signs:** full-width 、。：；？（）; brackets around pure Latin or numbers in a Latin term may stay half-width ((.lrc) after Latin). No exclamation marks. … is one sign. Alternatives with ／ between Japanese words. The separator is " · " where the English has it, not ・. Paths are written 設定 ▸ 一般 without quotation marks; the setting itself stands in 「」.
 - **Verbs:** no 「〜することができます」 (→ 「〜できます」), no 「あなたの」, no 「拒否しました」 for the app's own caution (→ 「〜しませんでした」).

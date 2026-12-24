@@ -1,0 +1,11 @@
+{"id": "6ebc8e50", "form": "", "new": "大きなアートワーク、ライブ歌詞、測定値を表示するフルスクリーンのスタンバイ画面です。", "why": "テレメトリ is not understood"}
+{"id": "7a5b4f98", "form": "", "new": "再生中画面を別のウインドウで開く", "why": "the view is 再生中画面"}
+{"id": "a26bdd2b", "form": "", "new": "エディションA / Bを切り替え", "why": "usual writing, no spaces"}
+{"id": "5318213e", "form": "", "new": "再生中の曲をお気に入りに追加、またはお気に入りから削除します。", "why": "に…削除 has the wrong particle"}
+{"id": "f9120607", "form": "", "new": "%@ · 空き容量不足", "why": "separator as everywhere"}
+{"id": "951146e3", "form": "", "new": "追加 %lld · 更新 %lld · 削除 %lld · iPod内の合計 %lld", "why": "separator as everywhere"}
+{"id": "8e344f8d", "form": "", "new": "書き出し %lld · 変更なし %lld · 確認済みアートワーク %lld", "why": "separator as everywhere"}
+{"id": "52739fff", "form": "", "new": "%lld曲 · %@", "why": "separator as everywhere"}
+{"id": "25d62f86", "form": "", "new": "エディション%@件", "why": "counter was missing"}
+{"id": "b0a68447", "form": "", "new": "記録%@件", "why": "entries of a ledger, not vinyl records"}
+{"id": "0af10f1f", "form": "", "new": "星%1$lldつ", "why": "same counter as in the rule menu"}

@@ -1,0 +1,26 @@
+{"id": "d83837f0", "form": "", "new": "Completa las reglas para ver las coincidencias.", "why": "double \"completa incompletas\""}
+{"id": "c530b4e9", "form": "", "new": "Incluye %@ de tu biblioteca.", "why": "natural Spanish"}
+{"id": "c09fdf1f", "form": "", "new": "Sospechoso (sobremuestreado o falso)", "why": "upsampled, not resampled"}
+{"id": "3cf5c4ca", "form": "", "new": "Sobremuestreado (44,1 a 48 / falso Hi-Res)", "why": "upsampled; decimal comma"}
+{"id": "e5ee9239", "form": "", "new": "Archivos y campos personalizados", "why": "\"personalizado\" stood alone"}
+{"id": "450aca4e", "form": "", "new": "Introduce los dos valores del intervalo.", "why": "\"extremos\" is mathematical"}
+{"id": "1cd59825", "form": "", "new": "Reglas del grupo (nivel %lld)", "why": "it is a title, not a command"}
+{"id": "c982a54a", "form": "", "new": "Sin reglas, se incluyen todas las canciones disponibles.", "why": "\"elegibles\" is a false friend"}
+{"id": "1c209eff", "form": "", "new": "Añade al menos una regla o quita este grupo antes de guardar.", "why": "remove from a list"}
+{"id": "58a60b7f", "form": "", "new": "No se pueden anidar más grupos. Desliza a la izquierda para quitar una regla.", "why": "literal, long"}
+{"id": "664db832", "form": "", "new": "Agrupa reglas para combinar condiciones «todas» y «cualquiera». Desliza a la izquierda para quitar una regla o un grupo.", "why": "remove from a list"}
+{"id": "3165d3a3", "form": "", "new": "¿Quitar este grupo de reglas?", "why": "remove from a list"}
+{"id": "66681ee9", "form": "", "new": "Quitar grupo", "why": "remove from a list"}
+{"id": "3bb346df", "form": "", "new": "Se quitarán también todas las reglas del grupo.", "why": "natural Spanish"}
+{"id": "3fa3b8b2", "form": "", "new": "Condición", "why": "picker for the rule operator, not a state"}
+{"id": "9f2f3722", "form": "", "new": "Quitar regla", "why": "remove from a list"}
+{"id": "b291154b", "form": "", "new": "Ancho de la carátula", "why": "artwork is carátula"}
+{"id": "e0788b50", "form": "", "new": "Configurar columnas de la tabla", "why": "article missing"}
+{"id": "238b309f", "form": "", "new": "Quitar bucle", "why": "same verb as elsewhere"}
+{"id": "2bdcb3a9", "form": "", "new": "Toca A o B para marcar el momento actual, desplázalos en pasos de un cuarto de segundo o guarda pasajes con nombre para esta canción.", "why": "\"ajusta\" had no object"}
+{"id": "75e16a65", "form": "", "new": "Nombre (opcional)", "why": "etiqueta means tag here"}
+{"id": "046d9f6b", "form": "", "new": "Nombre opcional del marcador", "why": "etiqueta means tag here"}
+{"id": "d3a6db50", "form": "", "new": "Restablecer desfase", "why": "shorter"}
+{"id": "984dfada", "form": "", "new": "Ahora suena otra cosa. Vuelve a esta canción para seguir sincronizando.", "why": "natural Spanish"}
+{"id": "3289e282", "form": "", "new": "Volver al principio", "why": "\"reiniciar\" is for devices"}
+{"id": "6ab7c92d", "form": "", "new": "Espera a que pase la línea anterior o deshaz su marca de tiempo.", "why": "natural Spanish"}

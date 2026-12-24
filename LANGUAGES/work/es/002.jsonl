@@ -1,0 +1,36 @@
+{"id": "1a806f9d", "form": "", "new": "Contorno nocturno y protección contra saturación…", "why": "clipping is saturación"}
+{"id": "7a6bb9fd", "form": "", "new": "Consola de tono y EarMatch…", "why": "product name as elsewhere"}
+{"id": "4449e478", "form": "", "new": "Análisis de prensados y registro de integridad…", "why": "\"prensaje\", \"bóveda\" are other names"}
+{"id": "ed3ad0da", "form": "", "new": "Siempre encima", "why": "\"visible\" is not the same"}
+{"id": "d6042c7b", "form": "", "new": "No se puede igualar la sonoridad: alguna de las pistas no tiene huella de máster medida ni etiquetas ReplayGain. Las diferencias de nivel pueden influir en el resultado.", "why": "sense was wrong: not both tracks"}
+{"id": "e04b88e1", "form": "", "new": "No hay suficiente audio para el análisis espectral.", "why": "fotograma is a film frame"}
+{"id": "58970a7e", "form": "", "new": "Los fragmentos analizados son casi silenciosos; no se puede determinar el límite de frecuencia.", "why": "\"techo espectral\" is jargon"}
+{"id": "71e27936", "form": "", "new": "No se han encontrado indicios de codificación con pérdida. El sonido llega a %@, cerca del límite de %@ del audio de %@. Una fuente MP3 o AAC con una tasa de bits alta puede tener el mismo aspecto.", "why": "\"verse igual\" is literal"}
+{"id": "921fb55c", "form": "", "new": "Posible sobremuestreo de 44,1 kHz a 48 kHz (%@). El sonido se corta bruscamente en %@. El audio de CD termina en 22,05 kHz, pero un archivo de 48 kHz puede llegar a 24 kHz.", "why": "upsample, not resample"}
+{"id": "8ce810ac", "form": "", "new": "Posible sobremuestreo de 44,1 kHz a 48 kHz (%@). El sonido se corta bruscamente en 22,05 kHz, donde termina el audio de CD, pero un archivo de 48 kHz puede llegar a 24 kHz.", "why": "upsample, not resample"}
+{"id": "4b80765d", "form": "", "new": "Posible falso sin pérdida (%@). Partes de los agudos aparecen y desaparecen, algo típico de una fuente MP3 o AAC.", "why": "\"audio sin pérdida falso\" is clumsy"}
+{"id": "e5595de1", "form": "", "new": "Posible falso sin pérdida (%@). El sonido se corta bruscamente en %@, algo típico de una fuente MP3 o AAC. Algunas grabaciones antiguas tienen la misma limitación.", "why": "\"audio sin pérdida falso\" is clumsy"}
+{"id": "2dfd617e", "form": "", "new": "Posible falso Hi-Res %@ (%@). No se detecta contenido ultrasónico sostenido por encima de 22,5 kHz.", "why": "same words as the badge"}
+{"id": "7783ba35", "form": "", "new": "Posible falso Hi-Res %@ (%@). El sonido se corta bruscamente en %@, como ocurre al convertir un archivo con calidad de CD a una frecuencia superior.", "why": "same words as the badge"}
+{"id": "81214777", "form": "", "new": "En la cadena de reproducción solo se pueden insertar Audio Units de efectos estéreo (aufx/aumf).", "why": "natural word order"}
+{"id": "cab2615c", "form": "", "new": "El Audio Unit no admite procesamiento estéreo de 2 entradas y 2 salidas.", "why": "masculine as elsewhere"}
+{"id": "d41de04d", "form": "", "new": "El Audio Unit no ha indicado un nombre válido.", "why": "shorter"}
+{"id": "cfbde2df", "form": "", "new": "El Audio Unit ha devuelto el código de error %@ durante la reproducción.", "why": "masculine as elsewhere"}
+{"id": "2708a58d", "form": "", "new": "El Audio Unit ha producido una señal no válida y se ha puesto en bypass por seguridad.", "why": "\"salida no finita\" is jargon"}
+{"id": "bd6e3a64", "form": "", "new": "%@ necesita más tiempo de procesamiento del disponible. Pon efectos en bypass o aligera la cadena para evitar cortes.", "why": "\"margen\" is headroom; clearer"}
+{"id": "83ae03c0", "form": "", "new": "El procesador estaba sobrecargado: el efecto se ha puesto en bypass para proteger la reproducción.", "why": "stiff"}
+{"id": "ee60382f", "form": "", "new": "Los módulos Audio Unit antiguos a menudo no funcionan en la versión de SonoKeep del App Store. Usa la versión AUv3 si existe.", "why": "plug-in is módulo"}
+{"id": "b9c61ccc", "form": "", "new": "La latencia indicada (%lld muestras) es demasiado alta para mezclar la señal original; el efecto queda fijado al 100 %%.", "why": "literal, hard to read"}
+{"id": "35eca5de", "form": "", "new": "El módulo ha indicado una latencia no válida; el efecto queda fijado al 100 %.", "why": "literal, hard to read"}
+{"id": "b50aee6f", "form": "", "new": "De botón", "why": "short like the others in the list"}
+{"id": "b79e39de", "form": "", "new": "Sin pausa: pistas de un mismo archivo", "why": "\"enlace dentro del archivo compartido\" is unclear"}
+{"id": "20a25bcd", "form": "", "new": "Sin pausa: pistas de una hoja CUE", "why": "\"enlace de la hoja CUE\" is unclear"}
+{"id": "a3be6802", "form": "", "new": "Sin pausa: pistas seguidas del álbum", "why": "\"enlace sin pausas\" is unclear"}
+{"id": "e6fb95e2", "form": "", "new": "Interludio corto respetado", "why": "shorter"}
+{"id": "aa440ae6", "form": "", "new": "Transición suave de %@ s (final de %@ s)", "why": "one name for Sweet Fades"}
+{"id": "27cecb9e", "form": "", "new": "El archivo de respuesta al impulso no contiene audio.", "why": "\"frames de audio\" says nothing more"}
+{"id": "30045ce3", "form": "", "new": "El dispositivo %@ no admite el modo exclusivo (Hog)", "why": "natural with brackets"}
+{"id": "a24e78f3", "form": "", "new": "El modo exclusivo (Hog) no se puede configurar en el dispositivo %@", "why": "natural with brackets"}
+{"id": "bdce5828", "form": "", "new": "No se ha podido activar el modo exclusivo (Hog) (OSStatus %@)", "why": "natural with brackets"}
+{"id": "1c4a6b9e", "form": "", "new": "Otro proceso está usando el modo exclusivo (Hog) (PID %@)", "why": "natural with brackets"}
+{"id": "8a88a408", "form": "", "new": "El modo exclusivo (Hog) solo está disponible en macOS.", "why": "natural with brackets"}

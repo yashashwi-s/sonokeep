@@ -1,0 +1,22 @@
+{"id": "f07a9b15", "form": "", "new": "「すべての曲」か「アルバム」の少なくとも一方は表示しておく必要があります。", "why": "songs are 曲"}
+{"id": "fab0bf84", "form": "", "new": "「すべての曲」か「アルバム」の少なくとも一方は常に表示されます。", "why": "songs are 曲"}
+{"id": "749f5217", "form": "", "new": "「%@」を削除し、その曲もライブラリから削除しますか？", "why": "songs are 曲"}
+{"id": "74a0efa7", "form": "", "new": "プレイリストを削除します。オーディオファイルとライブラリの曲は削除されません。", "why": "songs are 曲"}
+{"id": "e45cccda", "form": "", "new": "スマートプレイリストのルールを削除します。オーディオファイルとライブラリの曲は削除されません。", "why": "songs are 曲"}
+{"id": "bf790433", "form": "", "new": "ソースと、そこから登録されたすべての曲をSonoKeepのライブラリから削除します。ディスク上のオーディオファイルは削除されません。", "why": "songs are 曲; 索引付け not understood"}
+{"id": "5339404e", "form": "", "new": "ソースと曲を削除", "why": "songs are 曲"}
+{"id": "d70956d0", "form": "", "new": "ソースを削除（曲は残す）", "why": "songs are 曲"}
+{"id": "a7c4842a", "form": "", "new": "スマートプレイリスト「%@」", "why": "a name in the sentence"}
+{"id": "76234fe1", "form": "", "new": "ソース「%@」", "why": "a name in the sentence"}
+{"id": "f3e8fb0c", "form": "", "new": "プレイリストフォルダ「%@」", "why": "a name in the sentence"}
+{"id": "d58bba0c", "form": "", "new": "プレイリスト「%@」、%@", "why": "a name in the sentence"}
+{"id": "1549e58d", "form": "", "new": "ここに曲をドロップしてプレイリストに追加", "why": "songs are 曲"}
+{"id": "9a47d062", "form": "", "new": "すべての曲を表で確認、並べ替え、絞り込み。", "why": "songs are 曲"}
+{"id": "2fbf2795", "form": "", "new": "お使いのライブラリでプレビューしています。表示方法を選んでください。", "why": "no あなた"}
+{"id": "87018a1e", "form": "", "new": "有効なフィルタを解除", "why": "アクティブな is a translation"}
+{"id": "90174a9e", "form": "", "new": "有効なフィルタを解除", "why": "アクティブな is a translation"}
+{"id": "2dba3179", "form": "", "new": "1件を選択中", "why": "same writing as the plural"}
+{"id": "7824815f", "form": "", "new": "Wi-Fi同期", "why": "no space before Japanese", "app": "iPhone"}
+{"id": "993199e2", "form": "", "new": "音楽 %@ · その他 %@ · 空き %@", "why": "separator; ミュージック reads: Apple's app"}
+{"id": "16700ec3", "form": "", "new": "Androidへのアルバムの直接転送と、Androidアプリとの同期は近日対応予定です。それまでは「ポータブル機器とフォルダの同期」で、AndroidのSDカードやフォルダを同期できます。", "why": "コンパニオン同期 is not understood"}
+{"id": "cc101efa", "form": "", "new": "iPhoneやiPadをWi-Fiでペアリングするか、ポータブルプレーヤー、SDカード、USBドライブ、車載用ドライブ、Rockbox搭載iPodを接続してください。", "why": "one name: ポータブルプレーヤー"}

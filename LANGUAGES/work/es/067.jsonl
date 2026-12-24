@@ -1,0 +1,44 @@
+{"id": "0ad7d2c6", "form": "", "new": "Igualar sonoridad (ReplayGain)", "why": "\"nivelación\" is stiff"}
+{"id": "78d6bfb4", "form": "", "new": "Iguala el volumen de las canciones con las etiquetas ReplayGain o con la sonoridad medida en el dispositivo.", "why": "literal"}
+{"id": "1508b2c0", "form": "", "new": "Usa las etiquetas ReplayGain si existen y mide las demás canciones en segundo plano en este dispositivo. Los archivos de audio nunca se modifican.", "why": "natural Spanish"}
+{"id": "950ec34a", "form": "", "new": "Detener el análisis de sonoridad en segundo plano", "why": "article"}
+{"id": "0c4e3cce", "form": "", "new": "Pide a iOS que use en tu DAC USB-C la misma frecuencia de muestreo que cada canción, hasta 192 kHz si el DAC lo admite.", "why": "literal, hard to read"}
+{"id": "f9ae800a", "form": "", "new": "Transiciones suaves analiza los finales de las canciones para solaparlas con suavidad. Las pistas consecutivas de un mismo álbum siempre suenan sin pausas.", "why": "\"permanecen sin pausas\" is stiff"}
+{"id": "459da094", "form": "", "new": "Gestos en la carátula", "why": "\"gestos de En reproducción\" is clumsy"}
+{"id": "db1fe91f", "form": "", "new": "Personaliza los gestos sobre la carátula de la canción que suena. Puedes activar el deslizamiento para cambiar de álbum, como en Poweramp. Siempre gratis.", "why": "\"en En reproducción\""}
+{"id": "cdb08ced", "form": "", "new": "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 y DSD64/128/256 (.dsf y .dff, convertidos a PCM) se reproducen sin pausas en el dispositivo. WMA (.wma) no es compatible con iPhone ni iPad.", "why": "jargon; preposition"}
+{"id": "61f786a8", "form": "", "new": "Preamplificación (canciones con etiqueta)", "why": "a value; \"etiquetadas\" is unclear"}
+{"id": "f0f98911", "form": "", "new": "Preamplificación (canciones sin etiqueta)", "why": "a value, one name"}
+{"id": "7a525e6d", "form": "", "new": "Preamplificación sin ReplayGain", "why": "a value, one name"}
+{"id": "f7ff95a5", "form": "", "new": "Recorte de silencios", "why": "\"espacios vacíos\" is literal"}
+{"id": "a55794c5", "form": "", "new": "Recorte de silencios quita los silencios largos y los huecos antes de pistas ocultas. Las pistas consecutivas de un álbum siguen sonando sin pausas.", "why": "literal, hard to read"}
+{"id": "53aafd52", "form": "", "new": "Rápido (12 ms)", "why": "\"nítido\" is for pictures"}
+{"id": "1e44bb3a", "form": "", "new": "Muy suave (450 ms)", "why": "\"terciopelo\" is literal"}
+{"id": "24fef7f0", "form": "", "new": "Saltar ±N s en la pantalla de bloqueo", "why": "natural Spanish"}
+{"id": "28124429", "form": "", "new": "«Anterior» vuelve al principio tras", "why": "picker value 2 s, 3 s follows"}
+{"id": "3fb6ceea", "form": "", "new": "En la pantalla de bloqueo, los botones Siguiente y Anterior se sustituyen por saltos de ±10/15/30 s. La reanudación automática por Bluetooth se activa para cada dispositivo.", "why": "literal, hard to read"}
+{"id": "275d682d", "form": "", "new": "Deslizar la carátula para cambiar de álbum", "why": "a switch needs an infinitive"}
+{"id": "5a412ab9", "form": "", "new": "Se estima a partir del nivel de referencia de Contorno nocturno, el volumen del dispositivo y el ajuste fino digital, con los modelos NIOSH (85 dB / 8 h) y OMS-UIT (80 dB / 40 h semanales) e intercambio de 3 dB. Solo se guarda en este dispositivo.", "why": "literal, hard to read"}
+{"id": "b3912ab2", "form": "", "new": "Hoy aún no se ha registrado ninguna dosis de escucha.", "why": "natural word order"}
+{"id": "1af0d445", "form": "", "new": "Tema %@, color de énfasis %@", "why": "one name for accent"}
+{"id": "55da1a18", "form": "", "new": "Transferencia por Wi-Fi desde el navegador", "why": "preposition"}
+{"id": "dafa39ef", "form": "", "new": "Vuelve a analizar las carpetas vinculadas de Archivos o de unidades externas. Usa Añadir música en la barra lateral para importar carpetas nuevas o iniciar una transferencia por Wi-Fi.", "why": "prepositions"}
+{"id": "32576cf4", "form": "", "new": "Importa archivos de audio, vincula carpetas desde Archivos, transfiere música por la Wi-Fi local o importa canciones sin DRM desde la app Música.", "why": "object missing"}
+{"id": "8a482a7f", "form": "", "new": "Qué se sincroniza", "why": "\"alcance\" is literal"}
+{"id": "3a9f88cc", "form": "", "new": "Qué se sincroniza y límite de espacio", "why": "\"alcance\" is literal"}
+{"id": "f06b3299", "form": "", "new": "Sincronizar de noche al cargar", "why": "a switch needs an infinitive"}
+{"id": "6298396e", "form": "", "new": "Mantener la pantalla encendida al sincronizar", "why": "same words as \"Mantener la pantalla encendida\""}
+{"id": "a9a68652", "form": "", "new": "La música llega directamente de tu Mac por la Wi-Fi local. Las reproducciones, valoraciones y cambios se combinan en ambos sentidos.", "why": "subject was missing"}
+{"id": "90ba66f1", "form": "", "new": "Extras visuales opcionales", "why": "\"estética opcional\" is literal"}
+{"id": "566655e2", "form": "", "new": "Tu música se queda en tus dispositivos: sin cuentas, sin anuncios y sin depender de la nube.", "why": "natural Spanish"}
+{"id": "48b1e8d8", "form": "", "new": "La reproducción sin pérdida, el EQ por salida, la edición de etiquetas, las listas inteligentes, las notas de álbum y la sincronización directa por Wi-Fi con tu Mac están incluidas gratis.", "why": "agreement"}
+{"id": "577a93de", "form": "", "new": "Oculta los títulos, los artistas y las carátulas en Actividades en directo, la Dynamic Island y los widgets de la pantalla de bloqueo.", "why": "articles missing"}
+{"id": "fa319d4a", "form": "", "new": "Deslizar desde la izquierda", "why": "\"inicial\" is unclear"}
+{"id": "b39d5781", "form": "", "new": "Deslizar desde la derecha", "why": "\"final\" is unclear"}
+{"id": "fc6c3db5", "form": "", "new": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, al deslizar desde la derecha la canción se quita de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver.", "why": "matches the new names"}
+{"id": "0d3a46fb", "form": "", "new": "No ocurre nada al deslizar desde el borde izquierdo.", "why": "literal"}
+{"id": "5163f986", "form": "", "new": "No ocurre nada al deslizar desde el borde derecho.", "why": "literal"}
+{"id": "5f237491", "form": "", "new": "Desactivado por omisión. No se envía nada si no lo activas.", "why": "one name for default"}
+{"id": "a669e9f8", "form": "", "new": "Desactivado por omisión: no hay tráfico de red si no lo activas. Al guardar un servicio activado se comparten con él los títulos, artistas, álbumes y horas de escucha, incluidas las reproducciones en cola.", "why": "literal, hard to read"}
+{"id": "35f969e9", "form": "", "new": "Privacidad del scrobbling", "why": "article"}
+{"id": "51275b5d", "form": "", "new": "Si usas otro servidor ListenBrainz, introduce su URL base HTTPS antes de añadir tu token.", "why": "natural Spanish"}

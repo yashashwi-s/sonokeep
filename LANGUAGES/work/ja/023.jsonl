@@ -1,0 +1,13 @@
+{"id": "e8f22ffe", "form": "", "new": "選択中の%@曲", "why": "stands before を含める"}
+{"id": "01d3aef2", "form": "", "new": "選択中の1曲", "why": "stands before を含める"}
+{"id": "6da9a5ef", "form": "", "new": "受信ボックスのフォルダ", "why": "one name: 受信ボックス"}
+{"id": "a8824726", "form": "", "new": "内蔵プリセットはいつでもリセットできます。カスタムレイアウトは名前の変更、複製、削除ができます。", "why": "same verb as the menu"}
+{"id": "75109035", "form": "", "new": "SonoKeepがローカルのオーディオファイルを読み取って再生できるように、ミュージックフォルダを1つ以上選択してください。", "why": "読み込む is import; one name: ミュージックフォルダ"}
+{"id": "d61074e0", "form": "", "new": "ミュージックフォルダへのアクセスを許可", "why": "one name: ミュージックフォルダ"}
+{"id": "35820269", "form": "", "new": "ミュージックフォルダを選択", "why": "one name: ミュージックフォルダ"}
+{"id": "a1394762", "form": "", "new": "%@曲", "why": "the sentence read: より後の次の曲3曲"}
+{"id": "4df012ae", "form": "", "new": "1曲", "why": "the sentence read: より後の次の曲1曲"}
+{"id": "2c2b7928", "form": "", "new": "再生中の曲より後の%@を削除します。", "why": "songs are 曲"}
+{"id": "f245e4ac", "form": "", "new": "整合性：非可逆圧縮ソースの可能性大、カットオフは%lldキロヘルツ", "why": "遮断 is not the audio term"}
+{"id": "2feda86e", "form": "", "new": "セクションや項目を表示／非表示にしたり、ドラッグして並べ替えたりできます。ショートカットとコマンドパレットは常に使えます。", "why": "the sentence was broken"}
+{"id": "e08876f7", "form": "", "new": "Macまたは外付けドライブのフォルダを選択します。ファイルは移動せず、元の場所のまま登録されます。", "why": "索引付け is not understood"}

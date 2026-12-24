@@ -1,0 +1,40 @@
+{"id": "9a045a1a", "form": "", "new": "Los cambios compatibles se sincronizan con tu Mac según su ajuste: Solo biblioteca o Escritura segura de etiquetas.", "why": "edits are cambios elsewhere"}
+{"id": "aba6d504", "form": "", "new": "Conservar valores existentes", "why": "same verb as \"Conservar lo existente\""}
+{"id": "93e8ae45", "form": "", "new": "No se ha podido importar la letra. Elige un archivo .lrc en UTF-8, de hasta 2 MB y con marcas de tiempo en las líneas.", "why": "double \"con\""}
+{"id": "a1cf73e9", "form": "", "new": "Fijado", "why": "trigger lock, as on the Mac"}
+{"id": "ff45f204", "form": "", "new": "Activación", "why": "\"disparo\" is a gunshot; trigger of a scope"}
+{"id": "b55b3ad7", "form": "", "new": "Con crossfeed", "why": "crossfeed keeps its name"}
+{"id": "c80048c5", "form": "", "new": "Posición actual", "why": "\"cabezal\" is a tape head"}
+{"id": "0c0958c1", "form": "", "new": "Paso", "why": "picker for fine and coarse steps"}
+{"id": "750f9c32", "form": "", "new": "No se ha encontrado ninguna conexión", "why": "same tense as other messages"}
+{"id": "07b2e91c", "form": "", "new": "Ordenar por año de lanzamiento", "why": "one name for release year"}
+{"id": "a5b4f192", "form": "", "new": "Importa o reproduce una canción para añadir notas en momentos concretos.", "why": "literal, stiff"}
+{"id": "e3b82ae2", "form": "", "new": "NOTAS EN LA CANCIÓN", "why": "\"cronología de anotaciones\" is literal"}
+{"id": "89b03034", "form": "", "new": "Notas en la canción", "why": "\"cronología de anotaciones\" is literal"}
+{"id": "0817114f", "form": "", "new": "Va a este momento de la canción", "why": "literal"}
+{"id": "c6964b9b", "form": "", "new": "Aún no hay anotaciones en esta pista. Apunta observaciones de masterización, indicaciones de partitura o referencias a páginas del libreto.", "why": "natural Spanish"}
+{"id": "424a6997", "form": "", "new": "Añadir nota en un momento concreto", "why": "\"marca de anotación temporal\" is wrong: temporary"}
+{"id": "de271826", "form": "", "new": "Editar anotación", "why": "\"marca de anotación\" is literal"}
+{"id": "8c49b65e", "form": "", "new": "Nueva anotación", "why": "\"marca de anotación\" is literal"}
+{"id": "e28855f3", "form": "", "new": "Momento", "why": "plain word"}
+{"id": "04670e09", "form": "", "new": "Los tonos de prueba de EarMatch y su aplicación al EQ de salida se pausan mientras hay una prueba ABX a ciegas o una escucha privada.", "why": "one spelling; \"audición privada\""}
+{"id": "fa6ddcea", "form": "", "new": "Todos los tonos de prueba están limitados a −24,0 dBFS y empiezan y terminan con suavidad (rampas de 25 ms) para proteger tus oídos y tus auriculares.", "why": "jargon"}
+{"id": "19e3cea2", "form": "", "new": "MARCAS DE MUESCA", "why": "\"recortes\" is trimming; same as on the Mac"}
+{"id": "216b8b2d", "form": "", "new": "Marcas de muesca", "why": "\"recortes\" is trimming; same as on the Mac"}
+{"id": "ea68c55e", "form": "", "new": "Durante el barrido, toca Colocar marca cuando un tono suene punzante (a menudo entre 6 y 8 kHz con auriculares internos). SonoKeep crea ahí un filtro de muesca cuya ganancia y Q puedes ajustar.", "why": "names the button right"}
+{"id": "28fe59d7", "form": "", "new": "Aún no hay marcas. Toca Colocar marca mientras escuchas.", "why": "\"audición\" is literal"}
+{"id": "8fb2e4b7", "form": "", "new": "Aplica las marcas de muesca al ecualizador paramétrico de la salida activa o exporta un perfil .txt de EqualizerAPO.", "why": "\"recortes\" is trimming"}
+{"id": "f6e9570b", "form": "", "new": "Perfil EqualizerAPO de EarMatch, de SonoKeep", "why": "one spelling"}
+{"id": "41eca6cc", "form": "", "new": "Termina la prueba ABX a ciegas o la escucha privada antes de usar los tonos de EarMatch.", "why": "one spelling; \"audición privada\""}
+{"id": "fdcaa603", "form": "", "new": "No se ha podido medir esta canción: %@", "why": "same tense as other errors"}
+{"id": "43910a78", "form": "", "new": "Marca en %@ a −3,0 dB (Q 5,0).", "why": "natural Spanish"}
+{"id": "a51495b9", "form": "", "new": "No se puede cambiar el EQ de salida durante una prueba ABX a ciegas o una escucha privada.", "why": "\"audición privada\" is literal"}
+{"id": "f9ba006d", "form": "", "new": "%@ bandas de EarMatch", "why": "one spelling"}
+{"id": "39f1b484", "form": "", "new": "1 banda de EarMatch", "why": "one spelling"}
+{"id": "c00da502", "form": "", "new": "Los ajustes DSP se pausan mientras hay una prueba ABX a ciegas o una escucha privada.", "why": "\"audición privada\" is literal"}
+{"id": "0348c8b4", "form": "", "new": "Centro fantasma", "why": "same name as on the Mac"}
+{"id": "6f9c74f9", "form": "", "new": "0,00 dB, SIN CAMBIOS", "why": "shows no compensation, same as on the Mac"}
+{"id": "b411176b", "form": "", "new": "BAJO LA REF.", "why": "article"}
+{"id": "886313b1", "form": "", "new": "Volumen del dispositivo", "why": "\"volumen de salida del hardware\" is literal"}
+{"id": "2fd12ca5", "form": "", "new": "Volumen del dispositivo", "why": "\"volumen de salida del hardware\" is literal"}
+{"id": "cb19b9f6", "form": "", "new": "Sigue los botones de volumen del dispositivo para que la dosis auditiva sea correcta.", "why": "literal"}

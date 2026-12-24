@@ -1,0 +1,29 @@
+{"id": "501132b0", "form": "", "new": "Modo exclusivo (Hog)", "why": "natural with brackets"}
+{"id": "f28e4120", "form": "", "new": "No se ha podido vincular el AudioUnit HALOutput al dispositivo %@ (OSStatus %@)", "why": "masculine as elsewhere"}
+{"id": "b22e815c", "form": "", "new": "El fundido cruzado se omite mientras DSD sobre PCM (DoP) está activo.", "why": "DSD sobre PCM as elsewhere"}
+{"id": "2f7fe18c", "form": "", "new": "La velocidad está fijada en 1× mientras DSD sobre PCM (DoP) está activo.", "why": "DSD sobre PCM as elsewhere"}
+{"id": "081c9217", "form": "", "new": "La velocidad está fijada en 1× mientras el modo exclusivo bit-perfect está activo.", "why": "right sign"}
+{"id": "980aeff0", "form": "", "new": "Los Audio Units se omiten durante la reproducción DSD.", "why": "masculine as elsewhere"}
+{"id": "9b92442f", "form": "", "new": "Los Audio Units se omiten durante la salida exclusiva.", "why": "masculine as elsewhere"}
+{"id": "7cb6bceb", "form": "", "new": "Audio Units en bypass", "why": "state, one name"}
+{"id": "41596689", "form": "", "new": "DSP en bypass", "why": "state, one name"}
+{"id": "9e7acc7e", "form": "", "new": "ReplayGain en bypass", "why": "state, one name"}
+{"id": "75fe9fa3", "form": "", "new": "Velocidad y tono en bypass", "why": "state, one name"}
+{"id": "74448501", "form": "", "new": "En bypass para que DoP pase bit a bit", "why": "literal"}
+{"id": "95afebb9", "form": "", "new": "Preamplificación de seguridad %@", "why": "a value, one name"}
+{"id": "ee14ff76", "form": "", "new": "Velocidad y tono de práctica", "why": "word order changed the sense"}
+{"id": "a58277e4", "form": "", "new": "Velocidad y tono de cinta", "why": "word order changed the sense"}
+{"id": "26cc91f1", "form": "", "new": "Decodificado a %@ / PCM de 32 bits en coma flotante", "why": "right term"}
+{"id": "08fca9f1", "form": "", "new": "DSD a PCM, diezmado FIR a %@ / 32 bits en coma flotante", "why": "right term"}
+{"id": "f8648f32", "form": "", "new": "Coma flotante", "why": "wrong word: \"to float\""}
+{"id": "169bdf5e", "form": "", "new": "Matriz estéreo y margen", "why": "headroom is margen"}
+{"id": "76d53cf6", "form": "", "new": "Saturación detectada (%@ a 0,0 dBFS)", "why": "decimal comma"}
+{"id": "f9b981a1", "form": "", "new": "Ganancia unitaria (0,0 dB)", "why": "decimal comma"}
+{"id": "05b9ebea", "form": "", "new": "Dos pistas se solapan con potencia constante", "why": "literal"}
+{"id": "35eacf55", "form": "", "new": "Frecuencia de muestreo original", "why": "native is original here"}
+{"id": "3dec8c3e", "form": "", "new": "%@ (igual que el archivo, 1:1)", "why": "natural Spanish"}
+{"id": "463e42b0", "form": "", "new": "El banco de análisis y la escucha privada no están disponibles en la salida actual.", "why": "names of the pages"}
+{"id": "fb02e932", "form": "", "new": "El audio capturado ya no es el actual.", "why": "\"época de audio\" is wrong"}
+{"id": "71200c86", "form": "", "new": "No es seguro que la captura esté completa o sea de esta pista.", "why": "literal, unclear"}
+{"id": "88be82cf", "form": "", "new": "La escucha privada está ocupada. Inténtalo de nuevo.", "why": "jargon"}
+{"id": "36f37bba", "form": "", "new": "El flujo de audio contiene una muestra PCM no válida en el frame %@", "why": "fotograma is a film frame"}

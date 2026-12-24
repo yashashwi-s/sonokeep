@@ -1,0 +1,44 @@
+{"id": "93a93f21", "form": "", "new": "Elige una carpeta o una unidad USB para el paquete de sincronización del iPhone.", "why": "\"complementaria\" says nothing"}
+{"id": "07774ae2", "form": "", "new": "Limpiar %1$lld variantes de mayúsculas de género", "why": "same verb as the page"}
+{"id": "cd1f197b", "form": "", "new": "Error al exportar el paquete de sincronización", "why": "\"complementaria\" says nothing"}
+{"id": "7662fd66", "form": "", "new": "Paquete de sincronización exportado", "why": "\"complementaria\" says nothing"}
+{"id": "9765daf9", "form": "", "new": "No se ha podido exportar el paquete de sincronización.", "why": "\"complementaria\" says nothing"}
+{"id": "fc2b8e3b", "form": "", "new": "No se ha podido abrir «%@»: %@. «%@» sigue abierta.", "why": "same words as the live text"}
+{"id": "b296034b", "form": "", "new": "Arrastra el plato para moverte", "why": "same words as on the platter"}
+{"id": "4d76327d", "form": "", "new": "Vista actual (%1$lld pistas)", "why": "track is pista"}
+{"id": "8c9e223f", "form": "", "new": "Obtenidas: %1$lld · pistas locales coincidentes: %2$lld", "why": "track is pista"}
+{"id": "32db894e", "form": "", "new": "Curva de energía", "why": "\"perfil de flujo\" says nothing"}
+{"id": "48ef64c6", "form": "", "new": "En el centro: %@ — %@", "why": "same words as the live text"}
+{"id": "a894adc2", "form": "", "new": "Se han guardado las huellas del PCM y del archivo", "why": "\"resumen\" is literal for digest"}
+{"id": "c70e3d59", "form": "", "new": "La huella SHA-256 del PCM ha cambiado desde la última comprobación", "why": "\"auditoría\" is literal"}
+{"id": "46cc47de", "form": "", "new": "El PCM decodificado coincide con la huella guardada", "why": "\"resumen de archivo\" is literal"}
+{"id": "9fc954c3", "form": "", "new": "Huella del archivo guardada; no se puede decodificar el PCM", "why": "\"hash\" is jargon"}
+{"id": "8b9c39b7", "form": "", "new": "La huella SHA-256 del archivo ha cambiado desde la última comprobación (no se puede decodificar el PCM)", "why": "\"auditoría\" is literal"}
+{"id": "c3581c52", "form": "", "new": "Entrada · Pistas: %1$lld", "why": "page is called Entrada"}
+{"id": "a517decf", "form": "", "new": "Entrada, %1$lld álbumes", "why": "page is called Entrada"}
+{"id": "2ae35def", "form": "", "new": "Se ha abierto Entrada en SonoKeep.", "why": "page is called Entrada"}
+{"id": "befec985", "form": "", "new": "Conserva tus álbumes favoritos sin pérdida en tu dispositivo portátil y ajusta el resto de la biblioteca a un límite de GB.", "why": "shorter, natural"}
+{"id": "9a2d1cc8", "form": "", "new": "Lo fijado sin pérdida, el resto convertido", "why": "literal"}
+{"id": "d2ffc408", "form": "", "new": "No se puede igualar la sonoridad: no hay etiquetas ReplayGain ni una huella de masterización medida. Puede que notes diferencias de nivel en las pruebas.", "why": "literal"}
+{"id": "d8b0488d", "form": "", "new": "Trasladar %1$lld archivos (%3$@) a la papelera", "why": "one verb for the trash"}
+{"id": "ea377ba1", "form": "", "new": "Trasladar %1$lld archivos a la papelera", "why": "one verb for the trash"}
+{"id": "0f6927f7", "form": "", "new": "La búsqueda de metadatos en MusicBrainz funciona sin clave de la API. Añade un token de acceso personal de Discogs para hacer más búsquedas y encontrar carátulas.", "why": "literal"}
+{"id": "b33c68b6", "form": "", "new": "SonoKeep usa tu red local para sincronizar con tu Mac, controlar SonoKeep en el Mac, transferir archivos por Wi-Fi y conectarse a servidores de música locales.", "why": "shorter, natural", "app": "iPhone-Info"}
+{"id": "7c5db040", "form": "", "new": "No es un iPod classic", "why": "\"volumen\" is unclear"}
+{"id": "9ba54ef1", "form": "", "new": "Seleccionar el iPod", "why": "\"volumen\" is unclear"}
+{"id": "d501a8f5", "form": "", "new": "Abre Ajustes ▸ Biblioteca y copias de seguridad para comprobar la integridad de la biblioteca, optimizar la base de datos o crear una copia de seguridad al momento.", "why": "\"en caliente\" is jargon"}
+{"id": "6f1d827b", "form": "", "new": "Plan: %1$lld por copiar · %3$lld por convertir · %4$lld sin cambios%5$@", "why": "convert is the word used beside it"}
+{"id": "126ff285", "form": "", "new": "Pantalla local de solo lectura · Sin conexión a Internet", "why": "shorter; Internet"}
+{"id": "921e0e80", "form": "", "new": "Listo para buscar %1$lld pistas ausentes.", "why": "track is pista"}
+{"id": "d145740d", "form": "", "new": "Archivos vinculados de nuevo", "why": "\"reenlace\" is no word"}
+{"id": "05eede6a", "form": "", "new": "¿Quitar %1$lld canciones?", "why": "same as the live text"}
+{"id": "035b95bd", "form": "", "new": "¿Reemplazar las reproducciones locales de %1$lld pistas por los valores de Last.fm? Las cifras locales más altas se sobrescribirán.", "why": "track is pista"}
+{"id": "97a5cc78", "form": "", "new": "Igual en %1$lld pistas", "why": "track is pista; \"compartido por\" is literal"}
+{"id": "19181e39", "form": "", "new": "Escanéalo con un teléfono, una tablet o un televisor en la misma Wi-Fi", "why": "grammar; Wi-Fi is feminine here"}
+{"id": "2f85f1d3", "form": "", "new": "Unificar el nombre del álbum como «%1$@» en las %2$lld pistas.", "why": "Spanish quotation marks"}
+{"id": "2e025acd", "form": "", "new": "Esta sincronización eliminará de «%3$@» los archivos sincronizados antes que ya no están seleccionados (%1$lld). No se tocarán los archivos que SonoKeep no haya sincronizado.", "why": "Spanish quotation marks"}
+{"id": "680e41f8", "form": "", "new": "Tasa de bits del resto convertido", "why": "\"transcodificado\" is jargon"}
+{"id": "0689dc14", "form": "", "new": "Tasa de bits del resto convertido", "why": "\"transcodificación\" is jargon"}
+{"id": "909fa5d5", "form": "", "new": "Quitar", "why": "remove from a list"}
+{"id": "7af273bc", "form": "", "new": "Lado a lado", "why": "\"en paralelo\" is literal"}
+{"id": "2748b137", "form": "", "new": "Activación en %@", "why": "\"disparo\" is a gunshot"}

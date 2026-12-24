@@ -1,0 +1,33 @@
+{"id": "a44f1897", "form": "", "new": "未測定", "why": "one name: 測定"}
+{"id": "cb47a2cf", "form": "", "new": "%@を測定済み", "why": "one name: 測定"}
+{"id": "3e8e9fef", "form": "", "new": "測定済みの%lld曲のダイナミックレンジ分布。", "why": "one name: 測定"}
+{"id": "4f3d23b5", "form": "", "new": "%@を測定", "why": "one name: 測定"}
+{"id": "822ce334", "form": "", "new": "ライブラリをスペクトルの整合性で絞り込む", "why": "one name: 整合性"}
+{"id": "c0667f5d", "form": "", "new": "フォーマット別の使用容量", "why": "clearer than ストレージ"}
+{"id": "4a745d3a", "form": "", "new": "試聴するエディションの切り替え", "why": "ロッカースイッチ is not understood"}
+{"id": "56483901", "form": "", "new": "ダイナミクススケール（BS.1770-4 / TT DR14）", "why": "same name as on the iPhone; 定規 is stationery"}
+{"id": "81218e95", "form": "", "new": "ダイナミクススケール", "why": "same name as on the iPhone"}
+{"id": "f1df31d4", "form": "", "new": "目盛りのスタイル", "why": "フェイス is not understood"}
+{"id": "3f5f8bc1", "form": "", "new": "ダイナミクススケールの目盛りのスタイル", "why": "same name as on the iPhone"}
+{"id": "c05baf8c", "form": "", "new": "目盛り：%@", "why": "usual spelling"}
+{"id": "896464db", "form": "", "new": "ライナーノーツの用紙の仕上げ", "why": "ライナー用紙 is not understood"}
+{"id": "cc3dbd46", "form": "", "new": "時間位置を揃えたスペクトル波形", "why": "the term was not understood"}
+{"id": "9998abe1", "form": "", "new": "エディションB…", "why": "no space after Japanese"}
+{"id": "10dd6055", "form": "", "new": "A/Bを入れ替え", "why": "no space before Japanese"}
+{"id": "1c16552d", "form": "", "new": "ライブラリの曲", "why": "songs are 曲"}
+{"id": "767f1c7c", "form": "", "new": "位置合わせを−10ミリ秒調整", "why": "整列 is not the word for time"}
+{"id": "092b1d7a", "form": "", "new": "位置合わせを+10ミリ秒調整", "why": "整列 is not the word for time"}
+{"id": "260e8481", "form": "", "new": "この2つのエディションをブラインドテスト", "why": "same text on both"}
+{"id": "d6c0949c", "form": "", "new": "BS.1770-4ラウドネス、1/3オクターブLTAS、100 Hzの位置合わせ用エンベロープを測定中…", "why": "no spaces; one name: 測定"}
+{"id": "7c76b871", "form": "", "new": "PNGを書き出す", "why": "no space before Japanese"}
+{"id": "5ac8c469", "form": "", "new": "%@年に最後まで聴いたアルバムはありません。どのアルバムからでもアルバムセッションを開始すると、静かに記録が残ります。", "why": "ひそかに reads: in secret"}
+{"id": "0c407237", "form": "", "new": "通し聴きインデックスを書き出す", "why": "one name: 通し聴きインデックス"}
+{"id": "ccec0432", "form": "", "new": "通し聴きインデックスを書き出しました", "why": "one name: 通し聴きインデックス"}
+{"id": "d9af1f7d", "form": "", "new": "マスタリングアトラス · リリース年別ダイナミックレンジ", "why": "one name; one word: リリース年"}
+{"id": "36788751", "form": "", "new": "マスタリングアトラス：年別ダイナミックレンジ", "why": "one name"}
+{"id": "0d7f4cf4", "form": "", "new": "%2$lld枚中%1$lld枚のアルバムを測定済み（%3$lld%%） · 線：標準的なアルバム、帯：中央の半数", "why": "one name: 測定; separator"}
+{"id": "19df7b21", "form": "", "new": "未測定の曲を測定（1曲）", "why": "one name: 測定"}
+{"id": "f6b0b5d8", "form": "", "new": "未測定の曲を測定（%lld曲）", "why": "one name: 測定"}
+{"id": "1b5585eb", "form": "", "new": "リリース年と測定済みDRの両方を持つアルバムはまだありません。", "why": "one word: リリース年; no spaces"}
+{"id": "70bb8e08", "form": "", "new": "%2$lld年から%3$lld年までの測定済みアルバム%1$lld枚。", "why": "one name: 測定"}
+{"id": "fadd7f7d", "form": "", "new": "最も多いフォーマット：%@（%@）", "why": "full-width colon as everywhere"}

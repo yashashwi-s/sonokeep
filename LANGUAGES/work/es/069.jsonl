@@ -1,0 +1,34 @@
+{"id": "22c9d6bd", "form": "", "new": "Mantener la pantalla encendida al sincronizar", "why": "same words as \"Mantener la pantalla encendida\""}
+{"id": "4455b242", "form": "", "new": "Sincronizar de noche al cargar", "why": "a switch needs an infinitive"}
+{"id": "81a1c6b3", "form": "", "new": "La sincronización nocturna solo funciona con el dispositivo conectado a la corriente y a una Wi-Fi. La pantalla deja de mantenerse encendida al terminar o pausar.", "why": "literal"}
+{"id": "350a7d50", "form": "", "new": "%lld recién añadidas", "why": "same as \"Recién añadido\""}
+{"id": "6180c3a9", "form": "", "new": "Comprueba que SonoKeep esté abierto en tu Mac, que los dos dispositivos estén en la misma red Wi-Fi y que SonoKeep tenga acceso a la red local.", "why": "natural Spanish"}
+{"id": "23396bf2", "form": "", "new": "Cómo se enlaza", "why": "\"el enlace\" reads as a link"}
+{"id": "0b77c701", "form": "", "new": "Los dos dispositivos se quedan en tu red local, sin ninguna cuenta en la nube.", "why": "stiff"}
+{"id": "8dcd1b11", "form": "", "new": "Los dispositivos se encuentran en la misma red Wi-Fi o directamente entre ellos, sin ninguna cuenta en la nube.", "why": "\"punto a punto\" is jargon"}
+{"id": "8edb00fb", "form": "", "new": "Error al enlazar: %@", "why": "\"error de enlace\" reads as a link"}
+{"id": "0cab51af", "form": "", "new": "Este código es de un solo uso y nunca se guarda. SonoKeep crea una clave privada de 256 bits que se guarda en el llavero de los dos dispositivos.", "why": "llavero in lower case; natural"}
+{"id": "2d4152f8", "form": "", "new": "No se ha podido continuar la sincronización en segundo plano.", "why": "same tense as other errors"}
+{"id": "7e12b0fe", "form": "", "new": "No se ha podido programar la sincronización nocturna.", "why": "same tense; one name"}
+{"id": "e8869699", "form": "", "new": "Código de enlace visible en el Mac", "why": "a code is not open"}
+{"id": "47a51f77", "form": "", "new": "Fuera de la selección de sincronización del Mac", "why": "\"alcance\" is literal"}
+{"id": "d4ea6da9", "form": "", "new": "Enlaza este dispositivo con tu Mac antes de sincronizar.", "why": "natural Spanish"}
+{"id": "18cd8f70", "form": "", "new": "No se ha podido enlazar con este Mac. Inténtalo de nuevo.", "why": "same tense as other errors"}
+{"id": "7ea6e400", "form": "", "new": "No se han podido cargar los Mac enlazados.", "why": "same tense as other errors"}
+{"id": "3de704e7", "form": "", "new": "No se ha podido terminar la sincronización con tu Mac. Inténtalo de nuevo.", "why": "same tense as other errors"}
+{"id": "201ede10", "form": "", "new": "Tu música se ha sincronizado, pero las notas y el historial de escucha no se han sincronizado del todo.", "why": "same tense"}
+{"id": "e3e34336", "form": "", "new": "aspecto de Studio", "why": "part of a list; look is aspecto"}
+{"id": "f354fd27", "form": "", "new": "Puedes cambiar lo que contiene este dispositivo desde tu Mac o desde aquí. Se aplica siempre el cambio más reciente.", "why": "literal"}
+{"id": "8e03ce03", "form": "", "new": "Si queda poco espacio al sincronizar, SonoKeep se pausa y te dice cuánto hay que liberar.", "why": "\"de forma segura\" is literal"}
+{"id": "b515b8f9", "form": "", "new": "Tu Mac envía los archivos sin pérdida convertidos a AAC 256 kbps y no toca los originales. Los archivos con pérdida se envían tal cual.", "why": "\"sirve conversiones en caché\" is literal"}
+{"id": "28139fe9", "form": "", "new": "Sin sincronizar", "why": "same as \"Letra sin sincronizar\""}
+{"id": "c55e7629", "form": "", "new": "Borrar la letra sin sincronizar y la sincronizada (LRC)", "why": "one name for plain lyrics"}
+{"id": "3b20ee6e", "form": "", "new": "Borrar la letra sin sincronizar", "why": "one name for plain lyrics"}
+{"id": "c5f7ff08", "form": "", "new": "Cada opción se aplica a las %lld pistas. La letra sin sincronizar y la sincronizada se editan por separado.", "why": "one name for plain lyrics"}
+{"id": "3b3042ca", "form": "", "new": "Los cambios sin guardar se perderán.", "why": "natural Spanish"}
+{"id": "866ea74b", "form": "", "new": "Deshacer último cambio de etiquetas", "why": "\"último\" was missing"}
+{"id": "22198b4f", "form": "", "new": "Quitar carátula seleccionada", "why": "remove, not delete"}
+{"id": "f1d1d3c5", "form": "", "new": "Parte de un recopilatorio", "why": "compilation is recopilatorio"}
+{"id": "23c0c63b", "form": "", "new": "Introduce la letra nueva o elige Conservar lo existente. Solo Borrar elimina la letra.", "why": "names the button right"}
+{"id": "c9501a5d", "form": "", "new": "Al importar se reemplaza la letra sincronizada de este borrador. En la pantalla En reproducción se muestra primero la letra sincronizada.", "why": "was hard to read"}
+{"id": "7638e528", "form": "", "new": "Borrar toda la letra", "why": "lyrics of one song"}

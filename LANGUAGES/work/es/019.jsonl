@@ -1,0 +1,19 @@
+{"id": "82265c49", "form": "", "new": "Portada doble", "why": "same name as elsewhere"}
+{"id": "073615ad", "form": "", "new": "Marcar o desmarcar como favorita", "why": "\"alternar\" is literal"}
+{"id": "d2026d31", "form": "", "new": "Permitir en automático", "why": "same words as \"Omitida en automático\""}
+{"id": "e0837ab3", "form": "", "new": "Omitir en automático", "why": "same words as \"Omitida en automático\""}
+{"id": "5c7220d7", "form": "", "new": "Quitar de la lista%@", "why": "the file stays"}
+{"id": "2275bbb4", "form": "", "new": "Quitar de la biblioteca%@…", "why": "the file stays on disk"}
+{"id": "fc551055", "form": "", "new": "Unidad desconectada", "why": "\"sin conexión\" means no internet"}
+{"id": "e5cd411c", "form": "", "new": "Unidad desconectada · la pista sigue en la biblioteca (%@)", "why": "\"archivo conservado\" is misleading"}
+{"id": "1c4f6061", "form": "", "new": "Usa las flechas izquierda y derecha para cambiar media estrella, de 0 a 5 para estrellas enteras o Suprimir para borrar.", "why": "literal"}
+{"id": "75416554", "form": "", "new": "Rellenar cuando en la cola queden", "why": "\"cuando A continuación baje a\" is broken"}
+{"id": "b42b53d3", "form": "", "new": "Pistas que se añaden cada vez", "why": "\"recarga\" is literal"}
+{"id": "22e58788", "form": "", "new": "Próximas 5 pistas", "why": "\"aptas\" says nothing"}
+{"id": "0c3a545c", "form": "", "new": "Ninguna pista de la biblioteca cumple las reglas activas de valoración, tiempo sin sonar y separación de artistas.", "why": "same words as the other text"}
+{"id": "83b09473", "form": "", "new": "Sin duplicados aunque las fuentes compartan pistas, según las reglas activas de Auto-DJ.", "why": "literal"}
+{"id": "71be536b", "form": "", "new": "Abrir mezclador por pesos…", "why": "same name as the page"}
+{"id": "b174e6dd", "form": "", "new": "Total: %lld %%", "why": "space before percent"}
+{"id": "dba4672f", "form": "", "new": "Añadir a la cola", "why": "a command: queue the previewed tracks"}
+{"id": "c1c03b39", "form": "", "new": "Quitar %@", "why": "remove from a list"}
+{"id": "11404fea", "form": "", "new": "Cambia las fuentes o las reglas de Auto-DJ para ver pistas.", "why": "\"previsualizar pistas\" is stiff"}

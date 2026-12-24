@@ -1,0 +1,37 @@
+{"id": "9b6db2ec", "form": "", "new": "No se puede deshacer este traslado desde Entrada en modo de solo lectura", "why": "\"operación de archivado\" is stiff"}
+{"id": "c5a7a696", "form": "", "new": "El traslado desde Entrada %@ no existe o ya se ha deshecho", "why": "\"operación de archivado\" is stiff"}
+{"id": "880903ac", "form": "", "new": "La imagen mide 0 píxeles", "why": "literal"}
+{"id": "ee0e1ef0", "form": "", "new": "En modo de solo lectura no se puede extraer la carátula junto a «%@»", "why": "\"se ha rechazado\" is stiff"}
+{"id": "51b62abb", "form": "", "new": "En modo de solo lectura no se puede cambiar el tamaño de las carátulas", "why": "\"se ha rechazado\" is stiff"}
+{"id": "a35d2b47", "form": "", "new": "El archivo indica que no contiene audio", "why": "jargon"}
+{"id": "0091c07f", "form": "", "new": "No se ha podido decodificar nada de este archivo", "why": "jargon"}
+{"id": "128df5fb", "form": "", "new": "No se ha podido decodificar nada de este archivo", "why": "jargon"}
+{"id": "c4c9e077", "form": "", "new": "Decodificado sin errores (%@ frames)", "why": "shorter, natural"}
+{"id": "a60eaad4", "form": "", "new": "Decodificado sin errores (%@ frames)", "why": "shorter, natural"}
+{"id": "c76adc3a", "form": "", "new": "No se ha podido comprobar el archivo: %@", "why": "\"códec nativo\" is jargon"}
+{"id": "68221b88", "form": "", "new": "VISTA PREVIA DE HOJA CUE DE SONOKEEP", "why": "still English"}
+{"id": "38e0250b", "form": "", "new": "Carátula del álbum", "why": "artwork is carátula"}
+{"id": "bd622f5e", "form": "", "new": "Escaneado", "why": "a scanned page, not the command"}
+{"id": "40480231", "form": "", "new": "No se puede convertir sobre el mismo archivo de origen: %@", "why": "\"se ha impedido sobrescribir\" is stiff"}
+{"id": "8221d269", "form": "", "new": "No se puede convertir sobre el mismo archivo de origen: %@", "why": "\"se ha impedido sobrescribir\" is stiff"}
+{"id": "8a15c948", "form": "", "new": "CoreAudio no admite este formato", "why": "shorter, natural"}
+{"id": "f0268092", "form": "", "new": "En modo de solo lectura no se puede escribir el archivo de letra de «%@»", "why": "same pattern as sister texts; quotes"}
+{"id": "285f10c4", "form": "", "new": "No se puede guardar un archivo de letra vacío", "why": "natural Spanish"}
+{"id": "eaf19373", "form": "", "new": "En modo de solo lectura no se puede cambiar la ganancia de «%@»", "why": "\"rechazado\" is literal; quotes"}
+{"id": "b97f6be7", "form": "plural.one", "new": "Error al organizar los archivos (%@); al revertir se ha producido %lld error: %@", "why": "same tense"}
+{"id": "b97f6be7", "form": "plural.other", "new": "Error al organizar los archivos (%@); al revertir se han producido %lld errores: %@", "why": "same tense"}
+{"id": "06adea41", "form": "", "new": "Nombre habitual o formato corregido", "why": "jargon"}
+{"id": "478be0d8", "form": "", "new": "Varios géneros separados por «%@»", "why": "\"género compuesto\" is unclear"}
+{"id": "f85cf7f8", "form": "", "new": "Separar géneros unidos", "why": "\"compuestos\" is unclear"}
+{"id": "21983a22", "form": "", "new": "Reemplazar con expresión regular «%@»", "why": "same words as on the page"}
+{"id": "8cfcec4e", "form": "", "new": "Quitar espacios y normalizar Unicode", "why": "trim removes spaces"}
+{"id": "85cbb7d6", "form": "", "new": "Crear etiquetas para ordenar", "why": "matches \"Título para ordenar\""}
+{"id": "3ba952a4", "form": "", "new": "«%@» no sigue el patrón", "why": "sense was wrong: the name does not match"}
+{"id": "47fbde6d", "form": "", "new": "Clave de enlace no válida: %@", "why": "\"material de clave\" is jargon"}
+{"id": "07d111e0", "form": "", "new": "No se ha podido confirmar el enlace. Comprueba el código de 6 dígitos e inténtalo de nuevo.", "why": "stiff"}
+{"id": "6796f452", "form": "", "new": "La operación del llavero ha fallado con OSStatus %@.", "why": "same tense as other errors"}
+{"id": "cf0288af", "form": "", "new": "Se esperaba una clave de 32 bytes (256 bits), pero tiene %lld bytes.", "why": "jargon"}
+{"id": "d2687f84", "form": "", "new": "El dispositivo «%@» no es el que se ha enlazado («%@»).", "why": "jargon"}
+{"id": "365d0422", "form": "", "new": "Páginas", "why": "picker for single page or spread"}
+{"id": "67dd561f", "form": "", "new": "Ajustar a la ventana (⌘0)", "why": "shorter, natural"}
+{"id": "2402edd6", "form": "", "new": "Ajustar a la ventana", "why": "shorter, natural"}

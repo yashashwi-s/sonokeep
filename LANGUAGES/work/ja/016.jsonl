@@ -1,0 +1,9 @@
+{"id": "40480231", "form": "", "new": "元ファイルを上書きすることになるため、フォーマットを変換しませんでした：%@", "why": "拒否 sounds hostile; clearer reason"}
+{"id": "8221d269", "form": "", "new": "元ファイルを上書きすることになるため、CoreAudioで変換しませんでした：%@", "why": "拒否 sounds hostile; clearer reason"}
+{"id": "eaf19373", "form": "", "new": "読み取り専用モードのため、「%@」のゲインを恒久的に調整しませんでした", "why": "拒否 sounds hostile for own caution"}
+{"id": "6856d397", "form": "", "new": "ファイルを開いて読み取ることができません", "why": "読み込む is import"}
+{"id": "22b3c7d5", "form": "", "new": "トラック番号を自動で付ける", "why": "採番 is office language"}
+{"id": "3ba952a4", "form": "", "new": "「%@」はパターンに一致しません", "why": "the name is the file, not the pattern"}
+{"id": "ff2b6e83", "form": "", "new": "macOS標準のCoreAudioでの変換に失敗し（%@）、ffmpegもインストールされていません", "why": "ネイティブ is jargon"}
+{"id": "b97f6be7", "form": "", "new": "ファイルの整理に失敗しました（%@）。元に戻す処理で%lld件のエラーが発生しました：%@", "why": "full-width colon as everywhere"}
+{"id": "38e0250b", "form": "", "new": "アルバムのアートワーク", "why": "one name: アートワーク"}

@@ -1,0 +1,25 @@
+{"id": "dc77ce39", "form": "", "new": "Protección contra saturación y ajuste fino", "why": "clipping is saturación"}
+{"id": "20a800c8", "form": "", "new": "Detecta la saturación digital tras el DSP y te deja bajar el margen con un toque. Además, un ajuste fino del volumen digital en pasos de 0,5 dB (−24 a 0 dB), guardado para cada dispositivo de salida, ideal para IEM sensibles y DAC USB.", "why": "hard to read, English words"}
+{"id": "d4358105", "form": "", "new": "Contorno isofónico", "why": "right term, as on the Mac"}
+{"id": "21c56596", "form": "", "new": "Compensa los graves y agudos que se pierden al escuchar bajo de noche, según las curvas isofónicas ISO 226:2023. A partir de tu nivel de referencia no cambia nada.", "why": "literal, hard to read"}
+{"id": "502386be", "form": "", "new": "Mezcla a mono", "why": "same name as on the Mac"}
+{"id": "650005ec", "form": "", "new": "No se ha podido cargar la respuesta al impulso", "why": "same tense as other errors"}
+{"id": "b426a8c1", "form": "", "new": "Normalizar automáticamente", "why": "\"autonormalizar\" is odd"}
+{"id": "65f5e77e", "form": "", "new": "Quitar respuesta al impulso", "why": "the file is not deleted"}
+{"id": "d3bb61ac", "form": "", "new": "Pasa la reproducción por una respuesta al impulso local (WAV, AIFF o CAF) para corregir la sala, añadir crossfeed o simular la acústica de un estudio.", "why": "literal, stiff"}
+{"id": "b2719654", "form": "", "new": "Buscar en las próximas canciones", "why": "natural Spanish"}
+{"id": "237a01f5", "form": "", "new": "Tus colas guardadas y tu biblioteca no cambian.", "why": "stiff"}
+{"id": "8348e444", "form": "", "new": "No se ha podido guardar la lista. Inténtalo de nuevo.", "why": "playlist is lista"}
+{"id": "190199ba", "form": "", "new": "No hay próximas canciones que coincidan.", "why": "natural Spanish"}
+{"id": "55010177", "form": "", "new": "Cambiar a esta cola", "why": "article missing"}
+{"id": "05abc719", "form": "", "new": "Detener tras varias canciones", "why": "\"tras canciones\" is ungrammatical"}
+{"id": "f2d6b65d", "form": "", "new": "Detener tras %@", "why": "one verb for stop"}
+{"id": "7251eb23", "form": "", "new": "Detener tras %@", "why": "one verb for stop"}
+{"id": "a38ff8e9", "form": "", "new": "No se ha podido eliminar el token guardado. Desbloquea el dispositivo y vuelve a tocar Olvidar Mac.", "why": "natural Spanish"}
+{"id": "8db79b24", "form": "", "new": "No se ha podido encontrar la dirección de este Mac. Introdúcela manualmente.", "why": "\"resolver un Mac\" is jargon"}
+{"id": "acc193e7", "form": "", "new": "No se ha podido conectar con tu Mac. Inténtalo de nuevo.", "why": "same tense as other errors"}
+{"id": "6c0bdc89", "form": "", "new": "Conectado · Medidores en directo, salida y traspaso", "why": "live is en directo"}
+{"id": "47e7de5a", "form": "", "new": "Mira los medidores en directo, elige la salida del Mac y pasa la música entre dispositivos", "why": "live is en directo"}
+{"id": "31f86417", "form": "", "new": "Con un DAC USB-C, SonoKeep pide a iOS la misma frecuencia que el archivo, hasta 192 kHz. La frecuencia real de salida, que se muestra arriba, la deciden el DAC e iOS.", "why": "literal; \"y iOS\" is wrong"}
+{"id": "8130eecc", "form": "", "new": "Usa la dirección encontrada y se conecta si el Mac ya está enlazado.", "why": "\"anunciada\" is literal"}
+{"id": "e4f4d00b", "form": "", "new": "Guarda tu cola actual desde la barra de herramientas para alternar entre varias sesiones de escucha sin perder el punto en el que estabas.", "why": "natural Spanish"}

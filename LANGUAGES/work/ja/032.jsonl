@@ -10,3 +10,4 @@
 {"id": "c87b1606", "form": "", "new": "フラットにリセット", "why": "usual word for this button"}
 {"id": "cd14ed9a", "form": "", "new": "%@を読み取れませんでした。", "why": "a file is read, not imported"}
 {"id": "a95c0529", "form": "", "new": "プラッターをドラッグして再生位置を移動", "why": "スクラブ is jargon"}
+{"id": "d10fb763", "form": "", "new": "再生位置を移動中", "why": "スクラブ is jargon"}

@@ -1,0 +1,29 @@
+{"id": "7a906290", "form": "", "new": "No se ha encontrado ninguna salida en el Mac", "why": "same tense, natural"}
+{"id": "b92678f9", "form": "", "new": "EQ del Mac en bypass", "why": "switch: state, one name"}
+{"id": "e8df9e34", "form": "", "new": "Una pista", "why": "track is pista"}
+{"id": "412437be", "form": "", "new": "El Mac ha rechazado la orden.", "why": "\"comando de control\" is jargon"}
+{"id": "af401218", "form": "", "new": "No se ha podido ejecutar la orden.", "why": "\"comando de control\" is jargon"}
+{"id": "d4b4ed6e", "form": "", "new": "No se ha podido conectar con %@.", "why": "same tense as other errors"}
+{"id": "5a6b9478", "form": "", "new": "%@ no está al alcance por la Wi-Fi local.", "why": "natural Spanish"}
+{"id": "9216cbf2", "form": "", "new": "Enlaza este dispositivo con SonoKeep en tu Mac desde Sincronización con Mac. Después podrás controlar la reproducción, ver los medidores en directo, elegir la salida y pasar la música entre dispositivos. La conexión está cifrada.", "why": "who pairs with whom; live"}
+{"id": "7a53136c", "form": "", "new": "La sincronización con el Mac no está disponible aquí.", "why": "\"contexto\" is jargon"}
+{"id": "51b2e9f3", "form": "", "new": "MEDIDORES EN DIRECTO", "why": "live is en directo"}
+{"id": "bb641a1c", "form": "", "new": "SAT. %lld", "why": "clipping is saturación"}
+{"id": "a83c2deb", "form": "", "new": "Pasar a este dispositivo", "why": "same verb as the title"}
+{"id": "c4edc9fc", "form": "", "new": "EQ del Mac en bypass", "why": "state, one name"}
+{"id": "c401ffeb", "form": "", "new": "Bypass del EQ del Mac", "why": "natural button"}
+{"id": "54b475e9", "form": "", "new": "EN BYPASS", "why": "state, one name"}
+{"id": "59c95b35", "form": "", "new": "Busca canciones, álbumes, artistas, compositores, listas y letras. No importan las pequeñas erratas ni las tildes que falten.", "why": "meaning of missing accents"}
+{"id": "0f78a7bc", "form": "", "new": "El VU, el pico de muestra, el goniómetro estéreo, la correlación de fase y la cascada monocroma son siempre gratis.", "why": "articles missing"}
+{"id": "2103bb1f", "form": "", "new": "Incluido gratis en el iPad", "why": "article missing"}
+{"id": "10a3e7d1", "form": "", "new": "Los perfiles sincronizan el aspecto, los colores de énfasis, la tipografía y los marcos con tu Mac enlazado por la Wi-Fi local. Las vistas previas y los ajustes de accesibilidad se quedan en este dispositivo.", "why": "literal, articles missing"}
+{"id": "4c5041ae", "form": "", "new": "Colecciones Studio", "why": "same as \"Colección Studio\" on the Mac"}
+{"id": "f7dec5c4", "form": "", "new": "Toca una colección para probar su papel, su tinta, su marco y su escenario con tus carátulas. El diseño, las pestañas y la accesibilidad no cambian.", "why": "clearer"}
+{"id": "393acbca", "form": "", "new": "Crear secciones de Inicio", "why": "\"constructor de secciones\" is literal"}
+{"id": "c5f78edd", "form": "", "new": "Fondo negro puro para OLED", "why": "canvas is not a lienzo"}
+{"id": "f916b1f1", "form": "", "new": "El fondo del reproductor es siempre negro en este dispositivo, sea cual sea el aspecto.", "why": "canvas is not a lienzo"}
+{"id": "99cf749d", "form": "", "new": "Valores del sistema", "why": "shorter"}
+{"id": "b471df4a", "form": "", "new": "Ajustes propios del aspecto · Studio Pass", "why": "\"anulaciones\" is literal"}
+{"id": "8ad32010", "form": "", "new": "Colores · Studio Pass", "why": "tokens are jargon"}
+{"id": "bb3f6fb9", "form": "", "new": "Grosor", "why": "weight of a font"}
+{"id": "129451f4", "form": "", "new": "Selecciona la barra de progreso interactiva con forma de onda.", "why": "seekbar, one name"}

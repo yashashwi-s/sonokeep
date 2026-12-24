@@ -1,0 +1,8 @@
+{"id": "3eb7341b", "form": "", "new": "列を設定", "why": "one name for table columns: 列"}
+{"id": "d2026d31", "form": "", "new": "自動再生のスキップを解除", "why": "オートメーション is another thing"}
+{"id": "8cd89b03", "form": "", "new": "曲の評価", "why": "songs are 曲"}
+{"id": "dba4672f", "form": "", "new": "プレビューの曲をキューに追加", "why": "it is an action, not a title"}
+{"id": "89ec1aa3", "form": "", "new": "フォルダ表示で開く", "why": "表示で表示"}
+{"id": "75416554", "form": "", "new": "「次に再生」の残りが次の曲数になったら補充", "why": "このまで減ったら did not lead to the number"}
+{"id": "11404fea", "form": "", "new": "曲をプレビューするには、ソースまたはAuto-DJの条件を調整してください。", "why": "songs are 曲"}
+{"id": "0c3a545c", "form": "", "new": "現在の評価、最近の再生、アーティスト間隔のルールを満たす曲がライブラリにありません。", "why": "songs are 曲"}
