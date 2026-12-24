@@ -58,7 +58,11 @@ public struct TrackTableView: View {
             let visibleIndices = cols.indices.filter { cols[$0].isVisible }
             let spacingBudget = CGFloat(visibleIndices.count) * 6 + 12
             let totalVisible = visibleIndices.reduce(CGFloat(0)) { $0 + CGFloat(cols[$1].width) } + spacingBudget
-            if totalVisible > availableWidth {
+            // With a mouse, macOS shows scroll bars that take room from the columns.
+            let scrollBar = NSScroller.preferredScrollerStyle == .legacy
+                ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+            let roomForColumns = availableWidth - scrollBar
+            if totalVisible > roomForColumns {
                 let isCompact = availableWidth < 720
                 let minWidths: [String: CGFloat] = isCompact
                     ? [
@@ -97,7 +101,7 @@ public struct TrackTableView: View {
                     }
                 }
                 if reducible > 0 {
-                    let excess = totalVisible - availableWidth
+                    let excess = totalVisible - roomForColumns
                     let ratio = min(1.0, excess / reducible)
                     for idx in visibleIndices {
                         if let floorW = minWidths[cols[idx].id] {
