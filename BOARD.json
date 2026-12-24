@@ -1,7 +1,7 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:03:44Z",
- "now": "Three sound faults found. Checking the repairs the Mac run has just made.",
+ "updated": "2026-12-24T14:03:56Z",
+ "now": "Four faults are repaired by the Mac run and the repairs are checked. Playing a user's day through the app.",
  "limits": {
   "at": "2026-12-24T14:03:30Z",
   "window": 30,
@@ -35,9 +35,9 @@
    "id": "ALL-3",
    "title": "Undo in Customize can delete a saved layout",
    "type": "bug",
-   "status": "todo",
-   "note": "Happens after keeping a setup, switching layouts and pressing Undo in Customize. Only the small change should go back, but the saved layout is deleted. Found by reading, new since today, not in any published version. The Mac run repairs it; if it does not within four hours, it is done here.",
-   "updated": "2026-12-24T12:22:00Z",
+   "status": "testing",
+   "note": "Undo now takes out only the layout its own step had added, in every window, and Redo brings it back. Repaired by the Mac run with two tests; the repair was read here and is right. The check on GitHub's Macs is still to come.",
+   "updated": "2026-12-24T14:10:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -46,9 +46,9 @@
    "id": "ALL-4",
    "title": "Undo takes back bits of an equalizer slider",
    "type": "bug",
-   "status": "todo",
-   "note": "After moving a slider with short pauses, Undo steps through the movement before it reaches what you did earlier. New since today, not in any published version. The Mac run repairs it.",
-   "updated": "2026-12-24T12:22:00Z",
+   "status": "testing",
+   "note": "One Undo takes back a whole movement of a slider again. Two existing tests had turned red because of it; the check with the repair is still to come.",
+   "updated": "2026-12-24T14:10:00Z",
    "commits": [],
    "media": [],
    "comments": []
