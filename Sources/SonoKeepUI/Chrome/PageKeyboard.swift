@@ -53,6 +53,7 @@ enum PageKeyboard {
                 guard let table = songTable(in: window) else {
                     // The grid may still be on its way into the window, so ask again until it has the keyboard.
                     NotificationCenter.default.post(name: albumGridTakesIt, object: nil, userInfo: ["stateID": ObjectIdentifier(state)])
+                    try? await Task.sleep(for: .milliseconds(80))
                     continue
                 }
                 window.makeFirstResponder(table)

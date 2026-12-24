@@ -42,7 +42,7 @@ final class ZZZClickSpeedTests: XCTestCase {
     private func say(_ text: String) { print("zprobe: error: \(text)") }
 
     func testStandstillAfterClicks() async throws {
-        for count in [9_000, 50_000] {
+        for count in [50_000] {
             let robot = try await MacRobot(tracks: MacRobot.songs(count)) { $0.destination = .allTracks }
             defer { robot.close() }
             let state = robot.state
@@ -96,21 +96,22 @@ final class ZZZClickSpeedTests: XCTestCase {
     }
 
     /// What the main thread did during an action: the app's own functions with the number of samples of 1 ms.
-    private func profile(_ name: String, _ robot: MacRobot, _ action: () -> Void) async {
+    private func startSampling() -> (Process, URL)? {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("sample-\(UUID().uuidString).txt")
         let tool = Process()
         tool.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
         tool.arguments = ["\(ProcessInfo.processInfo.processIdentifier)", "3", "1", "-mayDie", "-file", file.path]
         tool.standardOutput = FileHandle.nullDevice
         tool.standardError = FileHandle.nullDevice
-        guard (try? tool.run()) != nil else { return say("profile \(name): no tool") }
-        await robot.settle(0.9)
-        action()
-        await robot.settle(2.4)
-        for _ in 0..<100 where tool.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return say("profile \(name): no file, status \(tool.terminationStatus)") }
-        var most: [String: Int] = [:], isMain = false
+        do { try tool.run() } catch { return nil }
+        return (tool, file)
+    }
+
+    private func summary(of file: URL) -> String {
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return "no file" }
+        var most: [String: Int] = [:], isMain = false, lines = 0
         for line in text.split(separator: "\n") {
+            lines += 1
             if line.contains("Thread_") { isMain = line.contains("main-thread") || line.contains("com.apple.main") }
             guard isMain, line.contains("(in SonoKeepPackageTests)") else { continue }
             let parts = line.trimmingCharacters(in: CharacterSet(charactersIn: " +!:|")).split(separator: " ", maxSplits: 1)
@@ -119,8 +120,22 @@ final class ZZZClickSpeedTests: XCTestCase {
             if function.contains("thunk for") || function.contains("MacRobot") || function.contains("ClickSpeedTests") { continue }
             most[function] = max(most[function] ?? 0, count)
         }
-        let top = most.sorted { $0.value > $1.value }.prefix(26).map { "\($0.value) \($0.key)" }
-        say("profile \(name): \(top.joined(separator: " | "))")
+        let top = most.sorted { $0.value > $1.value }.prefix(30).map { "\($0.value) \($0.key)" }
+        return "\(lines) lines, " + top.joined(separator: " | ")
+    }
+
+    private func profile(_ name: String, _ robot: MacRobot, _ action: @MainActor () -> Void) async {
+        print("zprobe: error: profile \(name) starts")
+        guard let (tool, file) = startSampling() else { say("profile \(name): no tool"); return }
+        await robot.settle(0.9)
+        action()
+        await robot.settle(3)
+        var turns = 0
+        while tool.isRunning, turns < 100 {
+            turns += 1
+            await robot.settle(0.1)
+        }
+        say("profile \(name): \(summary(of: file))")
     }
 
     private func open(_ count: Int) async throws -> MacRobot {

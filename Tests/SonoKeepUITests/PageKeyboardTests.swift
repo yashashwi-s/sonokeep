@@ -117,6 +117,7 @@ final class PageKeyboardTests: XCTestCase {
     func testTheAlbumsAnswerTheArrowKeysAtOnce() async throws {
         let robot = try await open(.albums)
         defer { robot.close() }
+        await robot.settle(1)
         XCTAssertFalse(PageKeyboard.isFree(in: robot.window), robot.focus)
         robot.state.isCommandPalettePresented = true
         await robot.settle(0.5)

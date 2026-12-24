@@ -84,6 +84,11 @@ final class AASongListPictureTests: XCTestCase {
         @objc(_hasActiveControls) func shotControls() -> Bool { true }
     }
 
+    private func songList(in view: NSView) -> NSScrollView? {
+        if let table = view as? SonoKeepNSTableView { return table.enclosingScrollView }
+        return view.subviews.lazy.compactMap { self.songList(in: $0) }.first
+    }
+
     func testStorePictures() async throws {
         _ = NSApplication.shared
         let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
@@ -92,9 +97,9 @@ final class AASongListPictureTests: XCTestCase {
         try await state.database.upsertTracks(MacRobot.songs(60))
         await state.reloadTracksFromDatabase()
         state.currentTrack = state.allTracks.first
-        for system in [false, true] {
-            for (scale, page) in [(1, SidebarDestination.allTracks), (3, .allTracks), (3, .albums)] {
-                SongTableHeader.isSystemHeaderForSearch = system
+        for kind in 0...3 {
+            for (scale, page) in [(1, SidebarDestination.allTracks)] {
+                SongTableHeaderLook.kindForSearch = kind
                 ShotWindow.scale = CGFloat(scale)
                 state.destination = page
                 let size = NSSize(width: 1_240, height: 800)
@@ -127,7 +132,7 @@ final class AASongListPictureTests: XCTestCase {
                                                             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
                 bitmap.size = host.bounds.size
                 host.cacheDisplay(in: host.bounds, to: bitmap)
-                let name = "store \(system ? "system" : "ours") \(scale)x \(page.persistenceKey)"
+                let name = "store kind\(kind)"
                 say("\(name): \(grid(bitmap))")
                 // Smaller, on red where the picture is see-through.
                 let small = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 930, pixelsHigh: 600, bitsPerSample: 8, samplesPerPixel: 4,
@@ -138,12 +143,13 @@ final class AASongListPictureTests: XCTestCase {
                 NSRect(x: 0, y: 0, width: 930, height: 600).fill()
                 bitmap.draw(in: NSRect(x: 0, y: 0, width: 930, height: 600), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
                 NSGraphicsContext.restoreGraphicsState()
-                send(small, name.replacingOccurrences(of: " ", with: "-"), quality: 0.3)
+                if let scroll = songList(in: host) { say("\(name) pocket: \(scroll.subviews.map { outline($0, 1) }.filter { $0.hasPrefix("NSScrollPocket") }.joined())") }
+                if kind < 2 { send(small, name.replacingOccurrences(of: " ", with: "-"), quality: 0.3) }
                 window.contentView = nil
                 window.close()
             }
         }
-        SongTableHeader.isSystemHeaderForSearch = false
+        SongTableHeaderLook.kindForSearch = 0
     }
 }
 

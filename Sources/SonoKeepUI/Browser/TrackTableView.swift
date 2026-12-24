@@ -873,34 +873,43 @@ private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
 
 // MARK: - Custom AppKit NSTableView (⌘Y Quick Look, Return Play, ⌥Return Inline Edit)
 
-/// Column titles in the look's own colours and lettering. The system's header stays white or grey in every look.
-internal final class SongTableHeader: NSTableHeaderView {
-    nonisolated(unsafe) static var isSystemHeaderForSearch = false
-    fileprivate(set) var fill = NSColor.controlBackgroundColor
-    fileprivate(set) var line = NSColor.separatorColor
-    fileprivate(set) var ink = NSColor.labelColor
-    fileprivate(set) var lettering = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+/// The colours and lettering of the column titles in the chosen look. The system's header stays white or grey in every look.
+internal struct SongTableHeaderLook {
+    let fill: NSColor
+    let line: NSColor
+    let ink: NSColor
+    let lettering: NSFont
 
-    func adopt(_ palette: SKTokens.Palette) {
+    fileprivate init(_ palette: SKTokens.Palette) {
         fill = palette.surfaceNSColor
         line = palette.hairlineNSColor
         ink = palette.inkNSColor
         lettering = palette.tableFont(size: NSFont.smallSystemFontSize, weight: .regular)
-        needsDisplay = true
     }
-}
 
+    /// For the search: 0 as it ships, 1 all system, 2 own view, 3 a new system view.
+    nonisolated(unsafe) static var kindForSearch = 0
+}
+private final class OwnHeaderForSearch: NSTableHeaderView {}
+
+/// Draws a column title in the look of its table. The header view stays the system's own: with a view of our own, macOS 26
+/// lays its soft scroll edge over the first row, and pictures of the window lose that row.
 /// Holds nothing of its own: AppKit copies header cells bit by bit while a column is dragged.
 internal final class SongTableHeaderCell: NSTableHeaderCell {
+    private func place(in view: NSView) -> (header: NSTableHeaderView, look: SongTableHeaderLook)? {
+        guard let header = view as? NSTableHeaderView, let look = (header.tableView as? SonoKeepNSTableView)?.headerLook else { return nil }
+        return (header, look)
+    }
+
     override func draw(withFrame frame: NSRect, in view: NSView) {
-        guard let header = view as? SongTableHeader else { return super.draw(withFrame: frame, in: view) }
-        header.fill.setFill()
+        guard let (header, look) = place(in: view) else { return super.draw(withFrame: frame, in: view) }
+        look.fill.setFill()
         frame.fill()
         if isHighlighted {
-            header.ink.withAlphaComponent(0.08).setFill()
+            look.ink.withAlphaComponent(0.08).setFill()
             frame.fill(using: .sourceOver)
         }
-        header.line.setFill()
+        look.line.setFill()
         NSRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1).fill(using: .sourceOver)
         // Right of the last column there is only the empty rest of the header.
         guard header.column(at: NSPoint(x: frame.midX, y: frame.midY)) >= 0 else { return }
@@ -909,16 +918,16 @@ internal final class SongTableHeaderCell: NSTableHeaderCell {
     }
 
     override func drawInterior(withFrame frame: NSRect, in view: NSView) {
-        guard let header = view as? SongTableHeader else { return super.drawInterior(withFrame: frame, in: view) }
+        guard let (header, look) = place(in: view) else { return super.drawInterior(withFrame: frame, in: view) }
         let style = NSMutableParagraphStyle()
         style.alignment = alignment
         style.lineBreakMode = .byTruncatingTail
-        let text = NSAttributedString(string: stringValue, attributes: [.font: header.lettering, .foregroundColor: header.ink, .paragraphStyle: style])
+        let text = NSAttributedString(string: stringValue, attributes: [.font: look.lettering, .foregroundColor: look.ink, .paragraphStyle: style])
         var space = frame.insetBy(dx: 7, dy: 0)
         let column = header.column(at: NSPoint(x: frame.midX, y: frame.midY))
         if column >= 0, let table = header.tableView, let arrow = table.indicatorImage(in: table.tableColumns[column]) {
             let size = arrow.size
-            let tinted = arrow.withSymbolConfiguration(.init(paletteColors: [header.ink])) ?? arrow
+            let tinted = arrow.withSymbolConfiguration(.init(paletteColors: [look.ink])) ?? arrow
             tinted.draw(in: NSRect(x: space.maxX - size.width, y: frame.midY - size.height / 2, width: size.width, height: size.height),
                         from: .zero, operation: .sourceOver, fraction: 0.7, respectFlipped: true, hints: nil)
             space.size.width = max(0, space.width - size.width - 3)
@@ -937,6 +946,7 @@ internal final class SongTableHeaderCell: NSTableHeaderCell {
 }
 
 internal final class SonoKeepNSTableView: NSTableView {
+    var headerLook: SongTableHeaderLook? { didSet { headerView?.needsDisplay = true } }
     var onNameTyped: ((String) -> Void)?
     private var typedName = ""
     private var lastTypedAt = Date.distantPast
@@ -2344,11 +2354,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
         tableView.registerForDraggedTypes([.sonoKeepTrackID, .fileURL])
 
-        if !SongTableHeader.isSystemHeaderForSearch {
-        let header = SongTableHeader(frame: tableView.headerView?.frame ?? .zero)
-        header.adopt(palette)
-        tableView.headerView = header
-        }
+        if SongTableHeaderLook.kindForSearch == 2 { tableView.headerView = OwnHeaderForSearch(frame: tableView.headerView?.frame ?? .zero) }
+        if SongTableHeaderLook.kindForSearch == 3 { tableView.headerView = NSTableHeaderView(frame: tableView.headerView?.frame ?? .zero) }
+        tableView.headerLook = SongTableHeaderLook(palette)
         let headerMenu = NSMenu(title: String(localized: "Columns"))
         headerMenu.delegate = context.coordinator
         tableView.headerView?.menu = headerMenu
@@ -2460,7 +2468,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if let tv = nsView.documentView as? NSTableView, tv.backgroundColor != tableBg {
                 tv.backgroundColor = tableBg
             }
-            ((nsView.documentView as? NSTableView)?.headerView as? SongTableHeader)?.adopt(palette)
+            (nsView.documentView as? SonoKeepNSTableView)?.headerLook = SongTableHeaderLook(palette)
             context.coordinator.lastAppliedBackgroundPalette = palette
         }
         context.coordinator.appState = appState
@@ -3420,7 +3428,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 var existingSet = Set(tableView.tableColumns.map(\.identifier.rawValue))
                 for cfg in visibleConfigs where !existingSet.contains(cfg.id) {
                     let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(cfg.id))
-                    if !SongTableHeader.isSystemHeaderForSearch { col.headerCell = SongTableHeaderCell(textCell: cfg.displayTitle) }
+                    if SongTableHeaderLook.kindForSearch != 1 { col.headerCell = SongTableHeaderCell(textCell: cfg.displayTitle) }
                     col.title = cfg.displayTitle
                     col.width = CGFloat(max(34.0, min(650.0, cfg.width)))
                     col.minWidth = 34
