@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "Clip 1 is recorded sharp and smooth for the first time; its file is on the way. The other clips are recorded again.",
- "updated": "2026-12-24T15:09:38Z",
+ "now": "First sharp picture of clip 1. The other clips are being recorded again with corrected steps.",
+ "updated": "2026-12-24T15:35:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -19,11 +19,16 @@
    "title": "The same song twice: which file is really lossless?",
    "type": "film",
    "status": "doing",
-   "note": "The first recording is on its way. The music is our own small piece, calculated by a program, so it is truly lossless and free of rights. A real recording would be better: the free music archives are blocked in this cloud environment. If you want one, allow archive.org in its network settings; without that the clip keeps our own piece.",
+   "note": "The recording is sharp and the first file is right. By mistake the first file was opened twice, so the second one is recorded again. The music is our own small piece, calculated by a program: truly lossless and free of rights. A real recording would be better; for that archive.org has to be allowed in the network settings of this cloud environment.",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "clip-1-first-still.png",
+     "caption": "A still from the first sharp recording, not the finished clip"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-24T14:11:49Z"
+   "updated": "2026-12-24T15:35:00Z"
   },
   {
    "id": "CLIP-2",
@@ -138,8 +143,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T15:09:38Z",
-  "window": 90,
+  "at": "2026-12-24T15:28:30Z",
+  "window": 92,
   "reset": "2026-12-24T18:50:00Z",
   "week": 25
  }
