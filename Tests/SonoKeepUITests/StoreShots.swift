@@ -94,7 +94,7 @@ final class StoreShots: XCTestCase {
                 state.playbackProgress.currentWaveform = (0..<600).map { i in let x = Float(i); return min(1, 0.42 + 0.22 * abs(sin(x * 0.071)) + 0.2 * abs(sin(x * 0.53 + 1)) * abs(cos(x * 0.013)) + 0.12 * abs(sin(x * 1.7))) }
                 state.signalPath = SignalPathInfo(
                     badge: .bitPerfect, sourceSummary: "FLAC 24-bit / 96 kHz", outputSummary: "USB DAC · 24-bit / 96 kHz", isResampling: false, isExclusiveMode: true, isDoPActive: false,
-                    nodes: [SignalPathNode(stage: String(localized: "Source"), title: "FLAC", detail: "24-bit / 96 kHz · Stereo"), SignalPathNode(stage: String(localized: "Decoder"), title: "FLAC → PCM", detail: "24-bit / 96 kHz"), SignalPathNode(stage: String(localized: "Output"), title: "USB DAC", detail: "24-bit / 96 kHz")])
+                    nodes: [SignalPathNode(stage: String(localized: "Source"), title: "FLAC", detail: "24-bit / 96 kHz · \(String(localized: "Stereo"))"), SignalPathNode(stage: String(localized: "Decoder"), title: "FLAC → PCM", detail: "24-bit / 96 kHz"), SignalPathNode(stage: String(localized: "Output"), title: "USB DAC", detail: "24-bit / 96 kHz")])
             }
             if let names = shot["select"] as? [String] { state.selectedTrackIDs = Set(state.allTracks.filter { names.contains($0.album) }.map(\.id)) } else if let t = shot["selectTitle"] as? String { state.selectedTrackIDs = Set(state.allTracks.filter { $0.title == t }.prefix(1).map(\.id)) } else { state.selectedTrackIDs = [] }
             if let g = shot["eq"] as? [Double] {
