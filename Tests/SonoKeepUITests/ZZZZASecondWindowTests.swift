@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
@@ -52,6 +53,30 @@ final class ZZZZASecondWindowTests: XCTestCase {
         await first.state.playTrack(gone)
         XCTAssertEqual(first.state.toast?.isError, true)
         XCTAssertNil(second.state.toast)
+        second.close()
+        first.close()
+    }
+
+    func testCommandZUndoesAQueueEditOfTheSecondWindow() async throws {
+        let first = try await MacRobot(tracks: MacRobot.songs(6))
+        let second = await MacRobot(besides: first)
+        let undo = UndoManager(), firstUndo = UndoManager()
+        for manager in [undo, firstUndo] { manager.groupsByEvent = false }
+        second.state.undoManager = undo
+        first.state.undoManager = firstUndo
+        let state = first.state
+        state.queueManager.replaceQueue(state.allTracks.map(\.id), startAt: 0, tracksByID: state.tracksByID)
+        state.syncQueueSnapshot()
+        let before = state.queueTrackIDs
+        undo.beginUndoGrouping()
+        second.state.playNext([state.allTracks[5]])
+        undo.endUndoGrouping()
+        XCTAssertNotEqual(state.queueTrackIDs, before)
+        XCTAssertTrue(undo.canUndo)
+        XCTAssertFalse(firstUndo.canUndo)
+        undo.undo()
+        let back = await eventually { state.queueTrackIDs == before }
+        XCTAssertTrue(back)
         second.close()
         first.close()
     }

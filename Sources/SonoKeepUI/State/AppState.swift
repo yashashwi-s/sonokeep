@@ -585,6 +585,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// The window this state belongs to.
     public weak var hostWindow: NSWindow?
 
+    /// Where the user presses Command-Z next. The first window does the work for all windows.
+    var undoManagerInFront: UndoManager? {
+        isSecondaryWindow ? undoManager : (secondaryWindowInFront?.undoManager ?? undoManager)
+    }
+
     private var secondaryWindowInFront: AppState? {
         guard let key = NSApp?.keyWindow else { return nil }
         return secondaryWindowStates.allObjects.first { state in
@@ -4584,6 +4589,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             wasPlaying: wasPlaying
         )
         lastReplacedQueueSnapshot = snapshot
+        let undoManager = undoManagerInFront
+        trackRegisteredUndoManager(undoManager)
         undoManager?.registerUndo(withTarget: self) { target in
             Task { @MainActor in
                 _ = await target.undoLastQueueReplacement()
@@ -4651,7 +4658,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         queueRedoStack.removeAll()
         syncQueueUndoFlags()
-        if let undoManager { registerQueueUndo(actionName, entry.mark, isUndo: true, on: undoManager) }
+        if let undoManager = undoManagerInFront { registerQueueUndo(actionName, entry.mark, isUndo: true, on: undoManager) }
     }
 
     /// Gives Edit > Undo and Edit > Redo the queue edit.
@@ -4740,7 +4747,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard let entry = queueRedoStack.last else { return false }
         for manager in registeredUndoManagers.allObjects { manager.removeAllActions(withTarget: entry.mark) }
         redoLastQueueEdit()
-        if let undoManager { registerQueueUndo(entry.actionName, entry.mark, isUndo: true, on: undoManager) }
+        if let undoManager = undoManagerInFront { registerQueueUndo(entry.actionName, entry.mark, isUndo: true, on: undoManager) }
         return true
     }
 
@@ -8619,7 +8626,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         recomputeAutoEQRouting()
         savePreferences()
 
-        if (didChangePreset || didChangeRoute), let manager = undoManager {
+        if (didChangePreset || didChangeRoute), let manager = undoManagerInFront {
             let delta = EQScopedEditDelta(
                 targetPresetID: targetID,
                 previousPreset: previousPreset,

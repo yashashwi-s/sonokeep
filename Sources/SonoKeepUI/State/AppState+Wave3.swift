@@ -668,6 +668,7 @@ extension AppState {
 
         // Register Undo directly into SonoKeep's rollback transaction stack (tagged to current library generation)
         let txToUndo = result.transaction
+        let undoManager = undoManagerInFront
         trackRegisteredUndoManager(undoManager)
         undoManager?.registerUndo(withTarget: self) { target in
             Task { @MainActor in
@@ -1492,7 +1493,7 @@ extension AppState {
             if self.activeLibraryGeneration == startLibraryGen {
                 self.tagTransactions = (try? await targetDB.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
                 await self.reloadTracksFromDatabase()
-                if let undoManager = self.undoManager, !completed.isEmpty {
+                if let undoManager = self.undoManagerInFront, !completed.isEmpty {
                     registerFileMoveUndo(finalTx, on: undoManager)
                 }
             }
