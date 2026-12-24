@@ -1,0 +1,8 @@
+mac: build failure, tests skipped
+    |                                                                                                                 `- error: argument 'durationSeconds' must precede argument 'title'
+    |                                                                              `- error: cannot infer key path type from context; consider explicitly specifying a root type
+    |                                                                          |- error: value of type 'Any' has no member 'map'
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/PlaylistEditTests.swift:59:113: error: argument 'durationSeconds' must precede argument 'title'
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/PlaylistEditTests.swift:74:74: error: value of type 'Any' has no member 'map'
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/PlaylistEditTests.swift:74:78: error: cannot infer key path type from context; consider explicitly specifying a root type
+No crash report was written: the tests failed without a crash.
