@@ -1054,6 +1054,7 @@ private struct MobileSheetThemeModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+            .modifier(HoldsWindowLayout())
     }
 }
 

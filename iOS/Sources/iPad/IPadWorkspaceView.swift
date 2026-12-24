@@ -110,6 +110,30 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
     }
     var paletteVisible = false
 
+    /// Sheets that are open over this window's pages. Read only where it matters, so opening one redraws nothing.
+    private(set) var openSheets: Set<UUID> = []
+    /// The width class the window shows right now.
+    @ObservationIgnored var shownTier: MobileLayoutTier?
+    /// What is typed in Search, for the next time its page is built.
+    @ObservationIgnored var searchText = ""
+    /// The album page on screen. Most pages open it with links that no navigation path records.
+    @ObservationIgnored var openAlbum: OpenAlbum?
+
+    struct OpenAlbum: Equatable {
+        let id: String
+        let page: UUID
+    }
+
+    func sheetOpened(_ id: UUID) { openSheets.insert(id) }
+    func sheetClosed(_ id: UUID) { openSheets.remove(id) }
+
+    /// The narrow and the wide layout are two different sets of pages, and a sheet closes with the page it belongs to.
+    /// So a window that is resized with a sheet open, such as the tag editor, changes over when the sheet is closed.
+    func tier(measured: MobileLayoutTier) -> MobileLayoutTier {
+        guard let shownTier, (shownTier == .compact) != (measured == .compact), !openSheets.isEmpty else { return measured }
+        return shownTier == .compact ? .compact : .split
+    }
+
     init(preferences: MobileInspectorPreferences = .init()) {
         self.preferences = preferences
         storedWidth = preferences.width
@@ -125,6 +149,52 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
 
 struct IPadAlbumRoute: Hashable {
     let id: String
+}
+
+/// Tells the window that a sheet is open, for as long as the sheet is on screen.
+struct HoldsWindowLayout: ViewModifier {
+    @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
+    @State private var sheetID = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { workspace?.sheetOpened(sheetID) }
+            .onDisappear { workspace?.sheetClosed(sheetID) }
+    }
+}
+
+/// Brings typed search words back when the page is built again: after a change of the window's width, or a look at
+/// another page of the sidebar.
+struct KeepsTypedSearch: ViewModifier {
+    @Binding var text: String
+    @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard text.isEmpty, let typed = workspace?.searchText, !typed.isEmpty else { return }
+                text = typed
+            }
+            .onChange(of: text) { _, typed in workspace?.searchText = typed }
+    }
+}
+
+/// Lets the window find the open album again when its width class changes.
+struct KeepsOpenAlbum: ViewModifier {
+    let albumID: String
+    @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
+    @State private var page = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { workspace?.openAlbum = IPadWorkspacePresentation.OpenAlbum(id: albumID, page: page) }
+            .onDisappear {
+                // The page goes in the same moment as the old layout, and the new one still has to read this.
+                Task { @MainActor in
+                    if workspace?.openAlbum?.page == page { workspace?.openAlbum = nil }
+                }
+            }
+    }
 }
 
 /// The detail stack stays mounted while either side column collapses or moves over the library.

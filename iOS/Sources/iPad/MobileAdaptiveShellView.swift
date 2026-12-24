@@ -185,7 +185,7 @@ public struct MobileAdaptiveShellView<
     private enum PostNowPlayingAction {
         case palette
         case command(IPadPaletteCommand)
-        case openCompactSettings
+        case openCompactSheet(CompactUtilitySheet)
         case importFromFiles
     }
 
@@ -264,7 +264,8 @@ public struct MobileAdaptiveShellView<
     public var body: some View {
         GeometryReader { proxy in
             let metrics = MobileLayoutMetrics(size: proxy.size)
-            let tier: MobileLayoutTier = UIDevice.current.userInterfaceIdiom == .phone ? .compact : metrics.layoutTier
+            let measured: MobileLayoutTier = UIDevice.current.userInterfaceIdiom == .phone ? .compact : metrics.layoutTier
+            let tier = workspace.tier(measured: measured)
             shell(tier: tier)
                 .environment(workspace)
                 .environment(\.nowPlayingLibrary, library)
@@ -288,6 +289,7 @@ public struct MobileAdaptiveShellView<
 
     private func shell(tier: MobileLayoutTier) -> some View {
         shellWithSheets(tier: tier)
+            .onChange(of: tier, initial: true) { _, shown in workspace.shownTier = shown }
             .onChange(of: sidebarDestination) { _, destination in
                 if case .library(let category) = destination {
                     lastLibraryCategory = category
@@ -408,6 +410,7 @@ public struct MobileAdaptiveShellView<
         }
         .onChange(of: activeCompactSheet) { _, newSheet in
             onCompactSheetVisibilityChanged?(newSheet != nil)
+            if newSheet == nil && tier == .compact { leaveSheetDestination() }
         }
         .fullScreenCover(
             isPresented: $isPresentingNowPlaying,
@@ -475,8 +478,8 @@ public struct MobileAdaptiveShellView<
                 workspace.paletteVisible = true
             case .command(let command):
                 execute(command, tier: tier)
-            case .openCompactSettings:
-                activeCompactSheet = .settings
+            case .openCompactSheet(let sheet):
+                if tier == .compact { activeCompactSheet = sheet }
             case .importFromFiles:
                 onImportFromFiles()
             }
@@ -492,21 +495,32 @@ public struct MobileAdaptiveShellView<
             if workspace.floatingInspector {
                 presentShellModal(.compactInspector)
             }
+            let openAlbum = workspace.openAlbum.map { IPadAlbumRoute(id: $0.id) }
             selectCompactRoot(for: sidebarDestination)
             switch sidebarDestination {
-            case .settings: activeCompactSheet = .settings
-            case .macSync: activeCompactSheet = .macSync
-            case .importMusic: activeCompactSheet = .importMusic
-            case .home, .search: break
+            case .settings: openSheetAfterPlayer(.settings)
+            case .macSync: openSheetAfterPlayer(.macSync)
+            case .importMusic: openSheetAfterPlayer(.importMusic)
+            case .home, .search:
+                // Home and Search have no path of their own there, so an open album moves to Library.
+                if let openAlbum {
+                    selectedTab = .library
+                    compactSource = nil
+                    compactLibraryPath = NavigationPath([openAlbum])
+                }
             default:
                 if iPadDetailPath.isEmpty {
                     pushCompactSource(sidebarDestination)
+                    if let openAlbum { compactLibraryPath.append(openAlbum) }
                 } else {
                     compactSource = nil
                     compactLibraryPath = iPadDetailPath
                 }
             }
         } else if old == .compact {
+            if case .openCompactSheet(_)? = pendingActionAfterNowPlayingDismiss {
+                pendingActionAfterNowPlayingDismiss = nil // the sidebar still shows that page
+            }
             if isPresentingNowPlaying, let openCompactPanel = compactPanel {
                 nowPlayingPanel = openCompactPanel
             }
@@ -523,11 +537,42 @@ public struct MobileAdaptiveShellView<
                 }
             } else {
                 onCompactSheetVisibilityChanged?(false)
+                if iPadDetailPath.isEmpty, let album = workspace.openAlbum {
+                    iPadDetailPath.append(IPadAlbumRoute(id: album.id))
+                }
             }
             if next == .workstation && workspace.floatingInspector {
                 workspace.inspectorVisible = true
                 workspace.floatingInspector = false
             }
+        }
+    }
+
+    /// No sheet can open above the full-screen player, so it waits until the player is closed.
+    private func openSheetAfterPlayer(_ sheet: CompactUtilitySheet) {
+        if isPresentingNowPlaying {
+            pendingActionAfterNowPlayingDismiss = .openCompactSheet(sheet)
+        } else {
+            activeCompactSheet = sheet
+        }
+    }
+
+    /// A closed Settings, Mac Sync or Add Music sheet must not come back as a page when the window gets wider.
+    private func leaveSheetDestination() {
+        switch sidebarDestination {
+        case .settings, .macSync, .importMusic:
+            sidebarDestination = page(of: compactSelection.wrappedValue)
+        default:
+            break
+        }
+    }
+
+    private func page(of tab: MobileRootTab) -> IPadSidebarDestination {
+        switch tab {
+        case .home: return .home
+        case .search: return .search
+        case .library: return compactSource ?? .library(lastLibraryCategory)
+        default: return .library(tab.category ?? lastLibraryCategory)
         }
     }
 
@@ -540,13 +585,7 @@ public struct MobileAdaptiveShellView<
                 guard tabConfiguration.tabs.contains(tab), tab != selectedTab else { return }
                 selectedTab = tab
                 iPadDetailPath = NavigationPath()
-                switch tab {
-                case .home: sidebarDestination = .home
-                case .library: sidebarDestination = compactSource ?? .library(lastLibraryCategory)
-                case .search: sidebarDestination = .search
-                default:
-                    if let category = tab.category { sidebarDestination = .library(category) }
-                }
+                sidebarDestination = page(of: tab)
             }
         )
     }
@@ -1050,7 +1089,7 @@ public struct MobileAdaptiveShellView<
                     iPadDetailPath = NavigationPath()
                     sidebarDestination = .settings
                 } else if isPresentingNowPlaying {
-                    pendingActionAfterNowPlayingDismiss = .openCompactSettings
+                    pendingActionAfterNowPlayingDismiss = .openCompactSheet(.settings)
                     isPresentingNowPlaying = false
                 } else {
                     activeCompactSheet = .settings
