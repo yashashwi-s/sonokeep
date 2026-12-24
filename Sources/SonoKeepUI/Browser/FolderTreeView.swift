@@ -6,6 +6,7 @@ public struct FolderTreeView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
+    @State private var pageWidth: CGFloat = 0
 
     private struct FolderOutlineItem: Identifiable, Hashable, Sendable {
         let id: String
@@ -206,7 +207,7 @@ public struct FolderTreeView: View {
                     .background(palette.surface)
                 }
             }
-            .frame(minWidth: 160, idealWidth: 280, maxWidth: 400)
+            .modifier(ListPaneWidth(page: pageWidth, ideal: 280, most: 400))
 
             // Right Pane: Folder Track List
             if let activePath {
@@ -257,6 +258,7 @@ public struct FolderTreeView: View {
                 .background(palette.background)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .onAppear {
             rebuildFolderTree()
             if let pending = appState.pendingFolderPath {

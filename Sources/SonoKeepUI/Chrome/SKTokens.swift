@@ -827,6 +827,24 @@ extension View {
     func prominentButton(_ color: StudioSRGB? = nil) -> some View { buttonStyle(.borderedProminent).modifier(WhiteTextTint(color: color)) }
 }
 
+/// The list at the left of a page with two or three panes. A split view gives it all the width it may have, which leaves too
+/// little for the songs in a small window. So it may only take its share of the page.
+struct ListPaneWidth: ViewModifier {
+    let page: CGFloat
+    let ideal: CGFloat
+    let most: CGFloat
+    var share: CGFloat = 0.36
+
+    static func limit(page: CGFloat, most: CGFloat, share: CGFloat) -> CGFloat {
+        page > 0 ? min(most, max(180, (page * share).rounded())) : most
+    }
+
+    func body(content: Content) -> some View {
+        let limit = Self.limit(page: page, most: most, share: share)
+        content.frame(minWidth: 160, idealWidth: min(ideal, limit), maxWidth: limit)
+    }
+}
+
 /// Two parts in one row, the second at its end. Without room for both, the second goes below the first. Unlike `ViewThatFits`
 /// with a row and a stack, every control is built only once, so the page opens faster.
 struct RowOrStack: Layout {

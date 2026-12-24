@@ -46,6 +46,28 @@ final class NarrowWindowTests: XCTestCase {
         XCTAssertTrue(wide, "song list \(robot.table?.enclosingScrollView?.frame.width ?? 0) points wide")
     }
 
+    /// The list of artists took half of the page, and the songs beside it were cut off.
+    func testTheListLeavesRoomForTheSongsInASmallWindow() async throws {
+        let robot = try await MacRobot(size: NSSize(width: 900, height: 600), tracks: MacRobot.songs(120)) { $0.destination = .artists }
+        defer { robot.close() }
+        await robot.show()
+        for page in [SidebarDestination.artists, .genres, .folders] {
+            robot.state.destination = page
+            func panes() -> [CGFloat] {
+                robot.views(NSSplitView.self).filter { $0.arrangedSubviews.count == 2 && robot.table?.isDescendant(of: $0) == true }
+                    .min { $0.frame.width < $1.frame.width }?.arrangedSubviews.map(\.frame.width) ?? []
+            }
+            let fits = await eventually {
+                let widths = panes()
+                return widths.count == 2 && widths[0] <= 262 && (robot.table?.enclosingScrollView?.frame.width ?? 0) >= 400
+            }
+            XCTAssertTrue(fits, "\(page): panes \(panes()), songs \(robot.table?.enclosingScrollView?.frame.width ?? 0)")
+        }
+        XCTAssertEqual(ListPaneWidth.limit(page: 1_600, most: 330, share: 0.36), 330, "a large window keeps the full width")
+        XCTAssertEqual(ListPaneWidth.limit(page: 0, most: 330, share: 0.36), 330)
+        XCTAssertEqual(ListPaneWidth.limit(page: 420, most: 330, share: 0.36), 180)
+    }
+
     /// The scroll bar for a mouse took 17 points that the columns had been given.
     func testAllColumnsFitInASmallWindow() async throws {
         let robot = try await MacRobot(size: NSSize(width: 900, height: 600), tracks: MacRobot.songs(120)) { $0.destination = .allTracks }

@@ -7,6 +7,7 @@ public struct ClassicalBrowserView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
+    @State private var pageWidth: CGFloat = 0
 
     private struct ComposerEntry: Identifiable, Hashable, Sendable {
         let name: String
@@ -72,7 +73,7 @@ public struct ClassicalBrowserView: View {
                 HSplitView {
                     // Pane 1: Composers
                     composerListPane
-                        .frame(minWidth: 160, idealWidth: 220, maxWidth: 295)
+                        .modifier(ListPaneWidth(page: pageWidth, ideal: 220, most: 295, share: 0.28))
 
                     // Pane 2: Works & Recordings
                     worksAndRecordingsPane
@@ -108,6 +109,7 @@ public struct ClassicalBrowserView: View {
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .onAppear {
             rebuildClassicalIndex()
         }
