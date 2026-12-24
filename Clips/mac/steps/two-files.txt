@@ -1,0 +1,63 @@
+# Two lossless files of one song, one of them made from an MP3. Each spectrogram has a recording of its own; the clip shows them together.
+launch
+sleep 4
+click~ Choose Folder
+sleep 3
+folder music
+wait 90 Slow Lantern
+sleep 8
+window 0 40 1060 640
+key cmd+=
+key cmd+=
+sleep 1
+click All Tracks
+sleep 2
+shot rows
+tree rows
+point 700 600
+record rows 0 40 1060 640
+sleep 0.8
+mark rows
+sleep 5
+cut
+# the first file
+click~ (first file)
+sleep 0.8
+key cmd+shift+y
+wait 20 No sign of lossy
+sleep 1.5
+point 1040 660
+sleep 1
+shot first
+tree first
+record first 0 40 1060 640
+sleep 0.8
+mark first
+sleep 18
+cut
+key escape
+sleep 1.5
+# the second file: the pointer goes along the edge where the sound stops, and the app reads out the frequency
+click~ (second file)
+sleep 0.8
+key cmd+shift+y
+wait 20 Suspected
+sleep 1.5
+point 1040 660
+sleep 1
+shot second
+tree second
+record second 0 40 1060 640
+sleep 0.8
+mark second
+sleep 7
+mark edge
+over 5 0.12 0.255 0.62 0.255 Suspected
+mark edge end
+sleep 1.2
+shot pointer at the edge
+point 1040 660
+sleep 5
+cut
+key escape
+quit

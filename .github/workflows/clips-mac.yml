@@ -1,0 +1,72 @@
+name: Clips of the Mac app
+# Records the Mac app for the tall clips. Starts only when record-mac.txt changes: names from Clips/mac/steps, one in each line.
+# The file is not there yet, so nothing starts by itself. It waits in the same line as "Clips", so there is one Mac at a time. That line has one place: start it when nothing else waits there.
+on:
+  workflow_dispatch:
+    inputs: { commit: { type: string } }
+  push:
+    branches: [claude/shorts]
+    paths: [record-mac.txt]
+permissions:
+  actions: write
+  contents: write
+concurrency:
+  group: ${{ github.event_name == 'push' && github.run_id || 'clips-tall' }}
+  cancel-in-progress: false
+env:
+  COMMIT: ${{ inputs.commit }}
+
+jobs:
+  # A push only makes GitHub's bot start the real run. Nobody gets mail when that one fails or a newer one replaces it.
+  start:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: for i in 1 2 3; do gh workflow run clips-mac.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f commit="$GITHUB_SHA" && break; sleep 10; done
+
+  record:
+    if: github.event_name != 'push'
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
+      - id: key
+        run: echo "key=mac-app-$(git ls-files -s Sources Package.swift Packaging scripts/package-app.sh | shasum | cut -c1-24)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@v4
+        with: { path: mac-app/app.zip, key: "${{ steps.key.outputs.key }}" }
+      - name: Tools
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg flac > /dev/null 2>&1; which ffmpeg metaflac
+          python3 -m pip install --quiet --break-system-packages numpy scipy
+          system_profiler SPAudioDataType | grep -q "Output" || { brew install --cask blackhole-2ch && sudo killall coreaudiod; sleep 5; }
+          system_profiler SPDisplaysDataType | head -40
+      - name: The app
+        run: |
+          if [ -f mac-app/app.zip ]; then ditto -x -k mac-app/app.zip mac-app; exit 0; fi
+          ARCHS=arm64 scripts/package-app.sh release > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
+          mkdir -p mac-app; ditto dist/SonoKeep.app mac-app/SonoKeep.app; ditto -c -k --keepParent mac-app/SonoKeep.app mac-app/app.zip
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: mac-app/app.zip, key: "${{ steps.key.outputs.key }}" }
+      - name: Record
+        run: |
+          status=0
+          for clip in $(grep -v '^#' record-mac.txt); do perl -e 'alarm 900; exec @ARGV' Clips/mac/record.sh "$clip" "recordings/mac-$clip" || status=1; done
+          ls -la recordings/*; exit $status
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: recordings, path: recordings, retention-days: 5 }
+  send:
+    needs: record
+    if: github.event_name != 'push' && (always())
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}", PREFIX: short-rec }
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
+      - run: iOS/StoreVideo/send-recordings.sh "$GITHUB_RUN_ID"

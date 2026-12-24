@@ -221,6 +221,50 @@ class Shot:
             img.paste("#FFFFFF", tuple(box), ring.resize((140, 140), Image.LANCZOS))
 
 
+class Stack:
+    """Parts of recordings of the Mac app, one above the other, the same height each. "crop": left, top, width in points of the window."""
+    GAP = 10
+
+    def __init__(self, s):
+        self.s = s
+        self.high = (H - TOP - self.GAP * (len(s["stack"]) - 1)) // len(s["stack"])
+
+    def pipe(self, p, seconds):
+        base = f"{rec}/{p['page']}/{p['clip']}"
+        facts = json.load(open(base + ".json"))
+        file = next(base + e for e in (".mkv", ".mov") if os.path.exists(base + e))
+        mark, _, more = p["from"].partition("+")
+        begin = next(n["t"] for n in facts["notes"] if n["kind"] == "mark" and n["text"] == mark) + float(more or 0)
+        if begin + seconds > facts["seconds"] + 0.05:
+            sys.exit(f"{p['clip']} is too short")
+        wide = int(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width", "-of", "csv=p=0", file],
+                                  capture_output=True, text=True).stdout.strip().strip(","))
+        k = wide / self.s.get("points", 1060)
+        x, y, w = [v * k for v in p["crop"]]
+        # The recorder writes a picture only when something changes, so the last one stays until the next.
+        way = (f"tpad=stop_mode=clone:stop_duration=60,fps={FPS},trim=start={begin},setpts=PTS-STARTPTS,"
+               f"crop={round(w)}:{round(w * self.high / W)}:{round(x)}:{round(y)},scale={W}:{self.high}:flags=lanczos")
+        return subprocess.Popen(["ffmpeg", "-v", "error", "-i", file, "-an", "-vf", way, "-frames:v", str(round(seconds * FPS)), "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+                                stdout=subprocess.PIPE, bufsize=2 ** 24)
+
+    def pictures(self, seconds):
+        pipes = [self.pipe(p, seconds) for p in self.s["stack"]]
+        n = W * self.high * 3
+        for _ in range(round(seconds * FPS)):
+            got = [p.stdout.read(n) for p in pipes]
+            if min(map(len, got)) < n:
+                break
+            yield got, 0
+        for p in pipes:
+            p.kill()
+
+    def draw(self, picture, t, moment):
+        img = Image.new("RGB", (W, H - TOP), COLOURS[self.s.get("colour", plan["colour"])][0])
+        for i, data in enumerate(picture):
+            img.paste(Image.frombytes("RGB", (W, self.high), data), (0, i * (self.high + self.GAP)))
+        return img
+
+
 # ---- the clip
 
 def whole(shot, picture, k, moment, f, total):
@@ -250,7 +294,7 @@ def change(old, new, e, how):
 
 
 def render():
-    shots = [Shot(s) for s in plan["shots"]]
+    shots = [Stack(s) if "stack" in s else Shot(s) for s in plan["shots"]]
     seconds = lambda s: s.get("wipe", s.get("fade", plan.get("fade", 0.35)))
     total = round(sum(s["len"] for s in plan["shots"]) * FPS)
     loop = round(plan.get("loop", 0) * FPS)
@@ -287,7 +331,7 @@ def render():
                 enc.stdin.write(img.tobytes())
             f += 1
         if k + 1 < n + more:
-            sys.exit(f"{shot.s['clip']} is too short")
+            sys.exit(f"{shot.s.get('clip', 'a stack')} is too short")
     if stills:
         return
     enc.stdin.close()
