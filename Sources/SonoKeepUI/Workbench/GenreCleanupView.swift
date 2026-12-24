@@ -63,11 +63,11 @@ public struct GenreCleanupView: View {
                     }
                     .padding(12)
                 }
-                .frame(minWidth: 320, idealWidth: 400)
+                .frame(minWidth: 300, idealWidth: 400)
 
                 // Right Pane: All Library Genres Table + Merge Controls
                 allGenresPane
-                    .frame(minWidth: 360, idealWidth: 460)
+                    .frame(minWidth: 340, idealWidth: 460)
             }
 
             if let preview = activePreview {

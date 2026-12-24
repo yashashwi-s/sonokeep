@@ -107,6 +107,13 @@ public struct MainWindowView: View {
         )
     }
 
+    /// How narrow the page between the two sides may get. Since macOS 26 the page runs on below the right panel, and the system counts
+    /// the panel twice when it adds up what the window needs. With more than nothing here, the panel is pushed out of small windows.
+    private static var narrowestPage: CGFloat {
+        if #available(macOS 26.0, *) { return 0 }
+        return 240
+    }
+
     private var navigationWorkspace: some View {
         let palette = resolvedPalette
         return NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -155,7 +162,7 @@ public struct MainWindowView: View {
                 }
             }
             .background(palette.background)
-            .frame(minWidth: 420)
+            .frame(minWidth: Self.narrowestPage)
             .navigationTitle(resolvedDestinationTitle)
             .navigationSubtitle(navigationSubtitleText)
             .task(id: [appState.displayedTracksRevision, appState.virtualizedQueryRevision, appState.libraryDataRevision, showsPartOfLibrary ? 1 : 0]) {
@@ -817,10 +824,18 @@ public struct MainWindowView: View {
         }
 
         let selectedCount = appState.selectedTrackIDs.count
-        if selectedCount > 0 && appState.destination != .albums {
+        if selectedCount > 0 && destinationListsSongs {
             return String(localized: "\(selectedCount) selected · \(baseSummary)")
         }
         return baseSummary
+    }
+
+    /// Songs can only be selected where there are some. Elsewhere "3 selected" speaks of a page that is not there.
+    private var destinationListsSongs: Bool {
+        switch appState.destination {
+        case .home, .albums, .insights, .devices, .device, .eqAndDSP, .radio, .playQueue, .importExport, .theater: return false
+        default: return true
+        }
     }
 
     private var showsPartOfLibrary: Bool {
@@ -1002,6 +1017,7 @@ public struct MainWindowView: View {
                         appState.showInspector = true
                     }
                 )
+                .scrollsSideways(below: 620)
             case .albums:
                 libraryCenter
             case .artists:
@@ -1010,6 +1026,7 @@ public struct MainWindowView: View {
                 GenresView()
             case .classical:
                 ClassicalBrowserView()
+                    .scrollsSideways(below: 612)
             case .folders:
                 FolderTreeView()
             case .yearsAndDecades:
@@ -1023,6 +1040,7 @@ public struct MainWindowView: View {
                         appState.destination = .libraryHealth
                     }
                 )
+                .scrollsSideways(below: 620)
             case .insights(let tab):
                 InsightsContainerView(
                     initialTab: tab,
@@ -1046,6 +1064,7 @@ public struct MainWindowView: View {
                         appState.updatePairedDevices(updated)
                     }
                 )
+                .scrollsSideways(below: 540)
             case .device(let deviceID):
                 DevicesSyncHubView(
                     selectedDeviceID: deviceID,
@@ -1054,24 +1073,32 @@ public struct MainWindowView: View {
                         appState.updatePairedDevices(updated)
                     }
                 )
+                .scrollsSideways(below: 540)
             case .tagWorkbench:
                 TagWorkbenchView()
+                    .scrollsSideways(below: 640)
             case .libraryHealth:
                 LibraryHealthView()
+                    .scrollsSideways(below: 672)
             case .duplicateFinder:
                 DuplicateQualityMatrixView(
                     onOpenSpectrogram: { track in
                         appState.openSpectrogram(for: track)
                     }
                 )
+                .scrollsSideways(below: 640)
             case .genreCleanup:
                 GenreCleanupView()
+                    .scrollsSideways(below: 644)
             case .virtualTags:
                 VirtualTagsEditorView()
+                    .scrollsSideways(below: 652)
             case .cueAndConverter:
                 CueAndConverterView()
+                    .scrollsSideways(below: 620)
             case .importExport:
                 ImportExportView()
+                    .scrollsSideways(below: 642)
             case .eqAndDSP:
                 EQAndDSPView()
             case .playQueue:
