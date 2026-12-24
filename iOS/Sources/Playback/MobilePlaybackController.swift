@@ -5694,6 +5694,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     private func persistActiveSavedQueueSnapshotIfNeeded() async {
+        // An older place that still waits to be written must not come after this one.
+        await savedQueueWriteTask?.value
         guard !Task.isCancelled, let saved = activeSavedQueueSnapshot() else { return }
         await storeSavedQueueSnapshot(saved)
     }
