@@ -587,6 +587,9 @@ extension AppState {
                 track.userEditedFields = edited
             }
             if let prev, let now = rowsNowByID[track.id] { track.keepWhatHappenedMeanwhile(since: prev, now: now) }
+            if let prev, !Track.diffEditableFields(from: prev, to: track).isEmpty {
+                track.tagsUpdatedAt = Self.timeOfTagEdit(track.tagsUpdatedAt, previous: prev.tagsUpdatedAt)
+            }
             return track
         }
         let finalTracksByID = Dictionary(finalTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -847,6 +850,13 @@ extension AppState {
         }
         undoManager.setActionName(operationName)
         return mark
+    }
+
+    /// The time to store with a tag edit, whether it is in the file or only in the library. An edit that came from a phone
+    /// brings its own. Without a time, an older edit still waiting on the phone would replace this one at the next sync.
+    nonisolated static func timeOfTagEdit(_ edited: Date?, previous: Date?) -> Date {
+        if let edited, edited > previous ?? .distantPast { return edited }
+        return SyncMergeEngine.nextMonotonicTimestamp(after: previous)
     }
 
     /// The target of a single undo step.

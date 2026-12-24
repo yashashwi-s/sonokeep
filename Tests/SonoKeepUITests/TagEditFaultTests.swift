@@ -193,4 +193,24 @@ final class TagEditFaultTests: XCTestCase {
         XCTAssertNil(removed)
         XCTAssertEqual(kept?.album, "New Album")
     }
+
+    func testAnOlderTitleFromThePhoneLosesAgainstANewerOneInTheFile() async throws {
+        for policy in [TagWritePolicy.canWriteTags, .neverModifyFiles] {
+            let (state, songs, _) = try await written()
+            state.preferences.tagWritePolicy = policy
+            let typedOnThePhone = Date().addingTimeInterval(-3_600)
+            var edited = songs[0]
+            edited.title = "Corrected"
+            let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+            XCTAssertTrue(isSaved)
+            let stored = try await row(state, songs[0])
+            let incoming = SyncTrackTagEdit(
+                trackID: songs[0].id, userEditedFields: ["title"], updatedAt: typedOnThePhone, originDeviceID: "phone", title: "Typo"
+            )
+            let merged = SyncMergeEngine.mergeTagEdit(
+                local: try XCTUnwrap(stored), localOriginDeviceID: "mac", incoming: incoming, writePolicy: policy
+            )
+            XCTAssertEqual(merged.mergedTrack.title, "Corrected", "\(policy)")
+        }
+    }
 }
