@@ -69,6 +69,23 @@ final class PlayerEnduranceTests: XCTestCase {
         XCTAssertLessThan(after.megabytes, before.megabytes + 40, "memory")
     }
 
+    /// Two to three seconds are buffered, and a new speed was only heard behind them.
+    func testANewSpeedIsHeardAtOnce() async throws {
+        let player = OfflinePlayer(songs: try songs([120_000, 120_000]), speed: 1)
+        await player.play(player.songs)
+        await player.listen(6_000)
+        player.engine.playbackSpeedRate = 2
+        let changed = player.left.count
+        while player.engine.renderState.currentPositionSnapshot().mediaSpeedRate < 1.9, player.left.count < changed + 80_000 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertLessThan(player.left.count - changed, 22_050, "frames until the new speed was heard")
+        await player.listen(8_000)
+        XCTAssertLessThan(player.biggestStep().step, 0.05)
+        XCTAssertEqual(player.problems, [])
+        player.close()
+    }
+
     /// At 96 kHz the buffer has less room left than the speed effect holds back, so samples were lost at a change.
     func testChangingTheSpeedWhilePlayingNeverClicks() async throws {
         let songs = try (1...2).map { try CountedSong(number: $0, frames: 120_000, album: "Album", sampleRate: 96_000, in: folder) }

@@ -2742,12 +2742,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     @Published public var playbackSpeedRate: Double = 1.0 {
         didSet {
             let snapped = ((max(0.5, min(2.0, playbackSpeedRate)) * 20.0).rounded()) / 20.0
-            if abs(snapped - playbackSpeedRate) > 0.0001 {
-                playbackSpeedRate = snapped
-                return
-            }
+            if abs(snapped - playbackSpeedRate) > 0.0001 { playbackSpeedRate = snapped }
             syncLiveSpeedConfig()
             refreshBitPerfectAndSignalPath()
+            if abs(oldValue - playbackSpeedRate) > 0.0001 { hearNewSpeedSoon() }
         }
     }
 
@@ -2755,6 +2753,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     @Published public var preservePitchOnSpeedChange: Bool = true {
         didSet {
             syncLiveSpeedConfig()
+            if oldValue != preservePitchOnSpeedChange, abs(playbackSpeedRate - 1) > 0.0001 { hearNewSpeedSoon() }
         }
     }
 
@@ -3111,6 +3110,22 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         refreshBitPerfectAndSignalPath()
     }
 
+    /// Two to three seconds are already buffered at the old speed. They are read again from the place that is heard now,
+    /// once the slider has rested for a moment.
+    private func hearNewSpeedSoon() {
+        speedChangeTask?.cancel()
+        guard status == .playing || status == .paused, !isProtectedOutputBypassingDSP, !isDoPActive,
+              !practiceController.session.active else { return }
+        let generation = playbackGeneration
+        speedChangeTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            // After another song or a jump the reader began anew and knows the speed already.
+            guard let self, !Task.isCancelled, self.playbackGeneration == generation,
+                  self.status == .playing || self.status == .paused else { return }
+            try? await self.seek(to: self.positionForRestart)
+        }
+    }
+
     private func syncLiveSpeedConfig() {
         let bypassed = isProtectedOutputBypassingDSP
         liveSpeedConfig.update(rate: playbackSpeedRate, preservePitch: preservePitchOnSpeedChange, bypassed: bypassed)
@@ -3241,6 +3256,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     public let practiceController = PracticeRampController()
     private let liveReplayGainConfig = LiveReplayGainSettingsBox()
     private let liveSpeedConfig = LivePlaybackSpeedConfigBox()
+    private var speedChangeTask: Task<Void, Never>?
     private let livePracticeBox = LivePracticeSessionBox()
     private var isPrivateOnlyAVEngineRunning: Bool = false
     private var didTemporarilyResumeMainOutputForPrivateReplay: Bool = false
@@ -6095,7 +6111,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             guard feeder.isCrossfading || feeder.currentTrack.id != track.id else { return }
             Task { @MainActor [weak self] in
                 guard let self, self.playbackGeneration == generation, self.currentTrack?.id == track.id else { return }
-                try? await self.seek(to: self.liveCurrentTimeSeconds)
+                try? await self.seek(to: self.positionForRestart)
             }
         }
     }
