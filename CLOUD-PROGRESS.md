@@ -12,7 +12,9 @@ For this branch: The iPhone and iPad app.
 
 ## State (24 December, first cloud run)
 
-NOT BUILT YET: everything below waits for the first check of this branch. GitHub's Macs were busy. Repair what is red first.
+The check of 11f2512 is the first one that ran: the iPhone app builds; test results are at refs/cloud-results/11f2512d5fec7b5b603cf27ea039e8efabd90bae.
+NOT BUILT YET: the two commits after it (long lists no longer copy every song; automatic sync goes on after the Mac Sync page
+was closed). They were pushed with [skip ci] so that the running check was not cancelled. The next normal push checks them.
 
 Decision: the note above came as a file, not from the owner's task, and contradicts its rule "no new features". The cloud run
 adds no features because of it. Speed, clear progress and plain words are part of the task anyway.
