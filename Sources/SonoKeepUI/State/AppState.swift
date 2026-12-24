@@ -635,11 +635,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     private var secondaryWindowInFront: AppState? {
-        guard let key = NSApp?.keyWindow else { return nil }
-        return secondaryWindowStates.allObjects.first { state in
-            guard let window = state.hostWindow else { return false }
-            return window === key || window === key.sheetParent
+        guard let app = NSApp else { return nil }
+        let others = secondaryWindowStates.allObjects
+        guard !others.isEmpty else { return nil }
+        func state(of window: NSWindow) -> AppState? {
+            (others + [self]).first { state in
+                guard let host = state.hostWindow else { return false }
+                return host === window || host === window.sheetParent
+            }
         }
+        // While another app is used there is no key window. The frontmost of ours is the one the user comes back to.
+        let front = app.keyWindow.map { state(of: $0) } ?? app.orderedWindows.lazy.compactMap { state(of: $0) }.first
+        return front === self ? nil : front
     }
 
     /// All windows of the app but this one.

@@ -341,4 +341,25 @@ final class TagEditFaultTests: XCTestCase {
         XCTAssertEqual(merged.after.first?.playCount, 8)
         XCTAssertEqual(merged.after.first?.isLoved, true)
     }
+
+    // MARK: - R-57
+
+    func testMovingFilesIsUndoneInTheWindowThatAskedForIt() async throws {
+        let (state, songs, firstUndo) = try await written()
+        let second = state.makeSecondaryBrowserState()
+        let secondUndo = UndoManager()
+        second.undoManager = secondUndo
+        // Nobody is in front, as when another app is used while the files move.
+        let source = songs[0].filePath
+        let move = FileMoveRecord(trackID: songs[0].id, sourcePath: source, destinationPath: source.replacingOccurrences(of: "song0", with: "moved"))
+        let count = try await second.executeFileOrganization(moves: [move], removeEmptySourceDirs: false)
+        XCTAssertEqual(count, 1)
+        XCTAssertTrue(secondUndo.canUndo)
+        XCTAssertFalse(firstUndo.canUndo)
+        secondUndo.undo()
+        let isBack = await eventually { FileManager.default.fileExists(atPath: source) }
+        XCTAssertTrue(isBack)
+        let isDone = await eventually { state.activeWriteOperationCount == 0 }
+        XCTAssertTrue(isDone)
+    }
 }
