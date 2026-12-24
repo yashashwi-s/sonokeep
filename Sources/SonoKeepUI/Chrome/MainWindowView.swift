@@ -162,7 +162,7 @@ public struct MainWindowView: View {
                 if showsPartOfLibrary { shownTotals = await appState.shownTotals() }
             }
             .hiddenWindowToolbarBackground()
-            .toolbar(id: appState.toolbarID) {
+            .toolbar(id: "sonokeep-main") {
                 MainToolbarContent(appState: appState)
             }
         }

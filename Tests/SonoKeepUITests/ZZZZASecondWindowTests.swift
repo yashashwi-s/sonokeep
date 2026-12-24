@@ -13,7 +13,6 @@ final class ZZZZASecondWindowTests: XCTestCase {
             state.destination = .allTracks
         }
         let second = await MacRobot(besides: first)
-        XCTAssertNotEqual(first.state.toolbarID, second.state.toolbarID)
         await first.show()
         await second.show()
         let before = first.window.toolbar?.items.count ?? 0
@@ -23,7 +22,9 @@ final class ZZZZASecondWindowTests: XCTestCase {
             await first.settle(0.4)
             await second.settle(0.2)
         }
-        XCTAssertEqual(first.window.toolbar?.items.count, before + 2)
+        // The buttons live inside an item. Items that come and go ended the app.
+        XCTAssertEqual(first.window.toolbar?.items.count, before)
+        XCTAssertEqual(second.window.toolbar?.items.count, before)
         for state in [first.state, second.state] {
             state.editWorkspace { $0.pinnedToolbarCommands = [] }
             await first.settle(0.4)
@@ -79,14 +80,5 @@ final class ZZZZASecondWindowTests: XCTestCase {
         XCTAssertTrue(back)
         second.close()
         first.close()
-    }
-
-    func testANewWindowTakesOverTheArrangementOfTheToolbar() throws {
-        let name = "SonoKeepToolbarTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        defaults.set(["TB Display Mode": 2], forKey: "NSToolbar Configuration sonokeep-main")
-        AppState.copyToolbarArrangement(to: "sonokeep-main-2", in: defaults)
-        XCTAssertEqual(defaults.dictionary(forKey: "NSToolbar Configuration sonokeep-main-2")?["TB Display Mode"] as? Int, 2)
     }
 }

@@ -1776,9 +1776,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public let launchOverrides: LaunchOverrides
     public private(set) var suppressOnboarding: Bool = false
     public let isSecondaryWindow: Bool
-    /// Every window needs a name of its own. AppKit repeats each change of a toolbar in all toolbars of the same name, and
-    /// SwiftUI makes the change there too: taking a button away with two windows open ended the app.
-    private(set) var toolbarID = AppState.mainToolbarID
     public internal(set) var isUsingInMemoryDatabase: Bool
     @Published public internal(set) var databaseOpenError: String? = nil
     /// Set when the library file can't be read, so the window can offer a backup.
@@ -2219,20 +2216,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public func makeSecondaryBrowserState() -> AppState {
         let root = primaryState ?? self
         let secondary = AppState(sharingPrimary: root)
-        let taken = Set(root.secondaryWindowStates.allObjects.map { $0.toolbarID })
-        secondary.toolbarID = (2...).lazy.map { "\(Self.mainToolbarID)-\($0)" }.first { !taken.contains($0) } ?? secondary.toolbarID
-        Self.copyToolbarArrangement(to: secondary.toolbarID)
         root.secondaryWindowStates.add(secondary)
         return secondary
-    }
-
-    static let mainToolbarID = "sonokeep-main"
-
-    /// A new window starts with the buttons as they are arranged in the first one.
-    static func copyToolbarArrangement(to id: String, in defaults: UserDefaults = .standard) {
-        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix("NSToolbar Configuration") && key.hasSuffix(mainToolbarID) {
-            defaults.set(value, forKey: String(key.dropLast(mainToolbarID.count)) + id)
-        }
     }
 
     /// Shows what the first window holds, now and after every change.
