@@ -509,6 +509,7 @@ struct StudioTimeline: View {
     @State private var initialValue: Double?
     @State private var position = 0.0
     @State private var sensitivity = 1.0
+    @State private var scrubbedSong: UUID?
 
     init(value: Binding<Double>, in bounds: ClosedRange<Double>,
          abLoopStart: Double? = nil, abLoopEnd: Double? = nil, bookmarkPositions: [Double] = [],
@@ -524,6 +525,12 @@ struct StudioTimeline: View {
     }
 
     private var duration: Double { max(0.001, bounds.upperBound - bounds.lowerBound) }
+
+    /// Where a finished drag leads, or nil when another song began under the finger:
+    /// the old song's position means nothing in the new one.
+    static func seekTarget(position: Double, startedOn song: UUID?, nowPlaying: UUID?) -> Double? {
+        song == nowPlaying ? position : nil
+    }
 
     private func fraction(_ time: Double) -> Double {
         min(1, max(0, (time - bounds.lowerBound) / duration))
@@ -633,14 +640,17 @@ struct StudioTimeline: View {
             .onChanged { drag in
                 let distance = abs(drag.translation.height)
                 let scale = distance < 36 ? 1.0 : distance < 80 ? 0.5 : distance < 136 ? 0.25 : 0.1
+                let playing = studio.playback?.currentTrack?.id
                 if lastX == nil {
                     initialValue = value
+                    scrubbedSong = playing
                     let start = drag.startLocation.x - 9
                     // Grabbing the thumb preserves its exact time even on a long recording.
                     position = abs(start - width * fraction(value)) <= 12
                         ? value : bounds.lowerBound + duration * Double(start / width)
                     onEditingChanged(true)
                 }
+                guard Self.seekTarget(position: position, startedOn: scrubbedSong, nowPlaying: playing) != nil else { return }
                 // Integrate horizontal deltas so changing sensitivity never jumps the playhead.
                 let delta = drag.location.x - (lastX ?? drag.startLocation.x)
                 position = min(bounds.upperBound, max(bounds.lowerBound, position + Double(delta / width) * duration * scale))
@@ -653,12 +663,13 @@ struct StudioTimeline: View {
 
     private func commitEditing() {
         guard lastX != nil else { return }
-        let committed = position
+        let committed = Self.seekTarget(position: position, startedOn: scrubbedSong,
+                                        nowPlaying: studio.playback?.currentTrack?.id)
         lastX = nil
         initialValue = nil
         sensitivity = 1
         onEditingChanged(false)
-        onCommit?(committed)
+        if let committed { onCommit?(committed) }
     }
 
     private func cancelEditing() {

@@ -1509,9 +1509,10 @@ public struct IPadNowPlayingSplitView<
                     isScrubbing = editing
                     if editing {
                         scrubbingTime = state.currentTime
-                    } else {
-                        actions.onSeek(min(effectiveDuration, max(0, scrubbingTime)))
                     }
+                },
+                onCommit: { target in
+                    actions.onSeek(min(effectiveDuration, max(0, target)))
                 }
             )
             .disabled(state.currentTrack == nil || effectiveDuration <= 0)
@@ -2750,9 +2751,10 @@ private struct IPadClockScrubberView: View {
                     isScrubbing = editing
                     if editing {
                         scrubbingTime = clock.currentTime
-                    } else {
-                        onSeek(min(effectiveDuration, max(0, scrubbingTime)))
                     }
+                },
+                onCommit: { target in
+                    onSeek(min(effectiveDuration, max(0, target)))
                 }
             )
             .disabled(isDisabled || effectiveDuration <= 0)
