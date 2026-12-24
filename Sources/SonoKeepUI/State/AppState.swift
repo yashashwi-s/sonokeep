@@ -747,6 +747,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var scanningSourceIDs: Set<UUID> = []
     /// Sources asked for again while their scan was running.
     private var sourceIDsToRescan: Set<UUID> = []
+    /// Sources scanned since SonoKeep was started, whether to the end or not.
+    private var sourceIDsScannedSinceStart: Set<UUID> = []
     /// Sources whose last scan somebody stopped.
     private var stoppedSourceIDs: Set<UUID> = []
     #if os(macOS)
@@ -6444,7 +6446,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             relativeTo: nil
         )
         let vol = FolderWatcher.inspectVolume(at: stdURL)
-        let source = LibrarySource(
+        let known = (try? await database.fetchSources()) ?? sources
+        var source = LibrarySource(
             name: name ?? stdURL.lastPathComponent,
             rootPath: stdURL.path,
             volumeUUID: vol?.volumeUUID,
@@ -6458,10 +6461,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             isInbox: isInbox,
             bookmarkData: bookmarkData
         )
+        // Chosen again, a folder stays the one it was, with its settings, and is only scanned again.
+        if var same = known.first(where: { $0.rootPath == stdURL.path }) {
+            same.volumeUUID = source.volumeUUID
+            same.volumeName = source.volumeName
+            same.isExternal = source.isExternal
+            same.isNetwork = source.isNetwork
+            same.isOnline = true
+            same.isInbox = same.isInbox || isInbox
+            same.bookmarkData = bookmarkData ?? same.bookmarkData
+            source = same
+        }
+        activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
         if stdURL.startAccessingSecurityScopedResource() {
             activeSecurityScopedURLs[source.id] = stdURL
         }
-        try? await database.upsertSource(source)
+        do {
+            try await database.upsertSource(source)
+        } catch {
+            showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
+            return
+        }
         self.sources = (try? await database.fetchSources()) ?? self.sources
         await scanSource(source)
         startFolderWatchers()
@@ -7294,6 +7314,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     ) async {
         isScanning = true
         stoppedSourceIDs.remove(source.id)
+        sourceIDsScannedSinceStart.insert(source.id)
         scanStatusText = String(localized: "Scanning \(source.name)…")
         let work = runningWork.begin(String(localized: "Scanning \(source.name)…"))
         defer {
@@ -8427,6 +8448,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if !changed.isEmpty {
                 await self.showDrivesAsFound(changed, generation: watchGeneration, database: watchDB)
+            }
+            // A first scan that Quit or a crash ended goes on where it was. The watcher only tells about new changes.
+            let isScannedAlready = Set(changed.filter(\.online).map(\.id))
+            let unfinished = self.sources.filter {
+                $0.lastScanDate == nil && online.contains($0.id) && !isScannedAlready.contains($0.id)
+                    && !self.sourceIDsScannedSinceStart.contains($0.id)
+            }
+            for source in unfinished {
+                guard !self.isSwitchingLibrary, self.activeLibraryGeneration == watchGeneration, self.database === watchDB else { return }
+                guard let current = self.sources.first(where: { $0.id == source.id }) else { continue }
+                await self.scanSource(current)
             }
         }
         watcherTask?.cancel()
