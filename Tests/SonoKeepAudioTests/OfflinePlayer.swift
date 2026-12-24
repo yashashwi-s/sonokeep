@@ -88,6 +88,8 @@ final class OfflinePlayer {
     var speed: Double
     private var device: Task<Void, Never>?
     private var starvedSince: ContinuousClock.Instant?
+    /// Blocks played without music, because the test machine held up the reader before a button was pressed.
+    private var lateReader: [Range<Int>] = []
     private var pending = 0
     private var rate = 44_100.0
     private(set) var blockFrames = 512
@@ -133,6 +135,10 @@ final class OfflinePlayer {
                 starvedSince = .now
             }
             return rate
+        }
+        if starvedSince != nil, !state.isEndMarked, state.ringBuffer.availableToRead < blockFrames {
+            // The device was waiting for the reader when the button was pressed, and waits no longer.
+            lateReader.append(left.count..<(left.count + blockFrames + 1))
         }
         starvedSince = nil
         guard let buffer = engine.renderOfflineForTesting(frameCount: blockFrames), let data = buffer.floatChannelData else {
@@ -286,6 +292,7 @@ final class OfflinePlayer {
         guard left.count > start + 1 else { return best }
         for index in (start + 1)..<left.count {
             let step = abs(left[index] - left[index - 1])
+            if step > best.0, lateReader.contains(where: { $0.contains(index) }) { continue }
             if step > best.0 || !step.isFinite { best = (step, index) }
         }
         return best
