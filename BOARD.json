@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T22:16:49Z",
- "now": "Waiting for the new usage window at 05:22. Then the newest repairs of the Mac are read, and the fifth version goes to the Macs as soon as the Mac branch is green.",
+ "updated": "2026-12-24T23:53:29Z",
+ "now": "At work again. iPhone, iPad and sound are green. The Mac branch has five red test groups left; two of them are explained here. The fifth version goes to the Macs when they are settled.",
  "limits": {
-  "at": "2026-12-24T22:16:36Z",
-  "window": 95,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 39
+  "at": "2026-12-24T23:53:29Z",
+  "window": 6,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 41
  },
  "cards": [
   {
