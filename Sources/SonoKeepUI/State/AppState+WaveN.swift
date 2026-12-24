@@ -1315,7 +1315,10 @@ public extension AppState {
             if registerUndo, let removed {
                 registerLibraryUndo(String(localized: "Delete Note")) { state in
                     try? await state.database.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.marginalia, entityID: id.uuidString)
-                    try? await state.database.upsertTrackMarginalia(removed)
+                    // Newer than its deletion, otherwise the next sync with an iPhone deletes it again.
+                    var back = removed
+                    back.updatedAt = Date()
+                    try? await state.database.upsertTrackMarginalia(back)
                     await state.refreshTrackMarginalia(for: trackID)
                 } redo: { state in
                     await state.deleteTrackMarginalia(id: id, trackID: trackID, registerUndo: false)

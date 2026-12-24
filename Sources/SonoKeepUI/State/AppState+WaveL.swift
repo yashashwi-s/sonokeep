@@ -1839,7 +1839,10 @@ public extension AppState {
         if registerUndo, let removed {
             registerLibraryUndo(String(localized: "Delete Physical Edition")) { state in
                 try? await state.database.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEdition, entityID: id.uuidString)
-                try? await state.database.savePhysicalEdition(removed, replaceLinks: true, links: links)
+                // Newer than its deletion, otherwise the next sync with an iPhone deletes it again.
+                var back = removed
+                back.updatedAt = Date()
+                try? await state.database.savePhysicalEdition(back, replaceLinks: true, links: links)
                 await state.refreshPhysicalEditions()
             } redo: { state in
                 await state.deletePhysicalEdition(id: id, registerUndo: false)

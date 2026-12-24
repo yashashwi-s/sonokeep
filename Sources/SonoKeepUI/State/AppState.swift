@@ -2947,6 +2947,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             startFolderWatchers()
             if !isUsingInMemoryDatabase {
                 startAutoBackupLoop()
+                // A paired iPhone finds this Mac without a visit to the Devices page. Without one, nothing goes on the network.
+                Task { [weak self] in await self?.startIPhoneSyncServerIfPaired() }
             }
             nowPlayingController.activate()
             if let databaseOpenError {
@@ -4946,7 +4948,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard !target.isSwitchingLibrary, target.activeLibraryGeneration == expectedGen,
                       ObjectIdentifier(target.database) == expectedDBID else { return }
                 try? await targetDB.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.savedQueue, entityID: id.uuidString)
-                try? await targetDB.upsertSavedQueue(removed)
+                // Newer than its deletion, otherwise the next sync with an iPhone deletes it again.
+                var back = removed
+                back.updatedAt = Date()
+                try? await targetDB.upsertSavedQueue(back)
                 if wasActive { target.activeListeningSessionID = id }
                 await target.refreshSavedListeningSessions()
             }
@@ -6162,6 +6167,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             ) else {
                 continue
             }
+            if let open = activeSecurityScopedURLs[source.id], open.standardizedFileURL.path != resolvedURL.standardizedFileURL.path {
+                open.stopAccessingSecurityScopedResource()
+                activeSecurityScopedURLs[source.id] = nil
+            }
             if activeSecurityScopedURLs[source.id] == nil {
                 if resolvedURL.startAccessingSecurityScopedResource() {
                     activeSecurityScopedURLs[source.id] = resolvedURL
@@ -6403,10 +6412,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         let txID = UUID()
         var executedMoves: [FileMoveRecord] = []
+        var snapshots: [TagSnapshot] = []
+        var moves: [FileMoveRecord] = []
 
         do {
             let affectedRows = try await rowsSharingFiles(with: online)
-            let snapshots = affectedRows.map { prev in
+            snapshots = affectedRows.map { prev in
                 TagSnapshot(
                     transactionID: txID,
                     trackID: prev.id,
@@ -6423,7 +6434,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     fat32Safe: true
                 )
             }.value
-            let moves = plan.filter(\.willChange).map(\.moveRecord)
+            let planned = plan.filter(\.willChange).map(\.moveRecord)
+            moves = planned
             for move in moves {
                 folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
                 folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
@@ -6432,10 +6444,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let work = runningWork.begin(String(localized: "Moving files…"), total: moves.count)
             defer { runningWork.end(work) }
             executedMoves = try await Task.detached(priority: .userInitiated) {
-                moves.isEmpty
+                planned.isEmpty
                     ? []
                     : try FileOrganizer.executeMoves(
-                        moves,
+                        planned,
                         createDirectories: true,
                         removeEmptySourceDirs: false,
                         policy: policy,
@@ -6479,6 +6491,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     try FileOrganizer.undoMoves(toUndo, policy: policy)
                 }.value) != nil
                 if movedBack { try? await database.markTagTransactionRestored(id: txID) }
+            } else if error is FileOrganizerRollbackError {
+                // Some files are at the new place and could not go back. The record makes it possible to move them back later.
+                try? await database.saveTagTransaction(TagEditTransaction(
+                    id: txID,
+                    operationName: String(localized: "Rename / Move Files (incomplete)"),
+                    snapshots: snapshots,
+                    fileMoves: moves,
+                    writePolicyAtCommit: policy,
+                    modifiedFilesOnDisk: true
+                ))
+                tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? tagTransactions
             }
             if error is CancellationError {
                 showToast(String(localized: "Stopped"), detail: String(localized: "Everything is as it was before."))
@@ -6924,7 +6947,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if registerUndo, let removed {
             registerLibraryUndo(String(localized: "Delete Loop")) { state in
                 try? await state.database.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.practiceLoop, entityID: id.uuidString)
-                try? await state.database.upsertPracticeLoop(removed)
+                // Newer than its deletion, otherwise the next sync with an iPhone deletes it again.
+                var back = removed
+                back.updatedAt = Date()
+                try? await state.database.upsertPracticeLoop(back)
                 await state.reloadPracticeLoopsOfCurrentTrack()
             } redo: { state in
                 await state.deletePracticeLoop(id: id, registerUndo: false)
@@ -8198,11 +8224,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         await reloadTracksFromDatabase()
         // Songs may have been added, changed or deleted while the drive was used elsewhere.
         let back = Set(changed.filter(\.online).map(\.id))
-        let toScan = found.filter { back.contains($0.id) && $0.watchEnabled }
+        let toScan = found.filter { back.contains($0.id) && $0.watchEnabled }.map(\.id)
         guard !toScan.isEmpty else { return }
         Task { [weak self] in
-            for source in toScan {
+            for id in toScan {
                 guard let self, self.activeLibraryGeneration == generation, self.database === db else { return }
+                // As the folder is set up now: it may have been changed while the one before it was read.
+                guard let source = self.sources.first(where: { $0.id == id }), source.watchEnabled else { continue }
                 await self.scanSource(source)
             }
         }
@@ -8605,7 +8633,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                 }
             }
-            for s in affected {
+            // The drive can come back under another name, "Music 1". The folders are then at another place.
+            _ = await resolveSecurityScopedBookmarksForSources()
+            guard isStillBoundLibrary() else { return }
+            let affectedIDs = Set(affected.map(\.id))
+            for s in sources.filter({ affectedIDs.contains($0.id) }) {
                 guard isStillBoundLibrary() else { return }
                 try? await db.markSourceOffline(sourceID: s.id, isOffline: false)
                 guard isStillBoundLibrary() else { return }
@@ -8903,13 +8935,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         guard let target = eqPresets.first(where: { $0.id == id }), !target.isBuiltIn else { return }
         let place = eqPresets.firstIndex(of: target) ?? eqPresets.count
-        let selected = preferences.selectedEQPresetID, routing = preferences.autoEQRouting
+        let wasSelected = preferences.selectedEQPresetID == id
+        let wasFallback = preferences.autoEQRouting.manualFallbackPresetID == id
+        let genreRules = preferences.autoEQRouting.genreRules.enumerated().filter { $0.element.presetID == id }
+        let deviceRules = Set(preferences.autoEQRouting.deviceRules.filter { $0.action == .usePreset(id) }.map(\.id))
         registerCustomisationUndo(actionName: String(localized: "Delete Preset")) { state in
             guard !state.eqPresets.contains(where: { $0.id == id }) else { return }
             state.registerCustomisationUndo(actionName: String(localized: "Delete Preset")) { $0.deleteEQPreset(id: id) }
             state.eqPresets.insert(target, at: min(place, state.eqPresets.count))
-            state.preferences.selectedEQPresetID = selected
-            state.preferences.autoEQRouting = routing
+            // Only what the deletion changed. Rules made or changed since then stay.
+            if wasSelected { state.preferences.selectedEQPresetID = id }
+            if wasFallback { state.preferences.autoEQRouting.manualFallbackPresetID = id }
+            for (place, rule) in genreRules where !state.preferences.autoEQRouting.genreRules.contains(where: { $0.id == rule.id }) {
+                state.preferences.autoEQRouting.genreRules.insert(rule, at: min(place, state.preferences.autoEQRouting.genreRules.count))
+            }
+            for index in state.preferences.autoEQRouting.deviceRules.indices
+            where deviceRules.contains(state.preferences.autoEQRouting.deviceRules[index].id)
+                && state.preferences.autoEQRouting.deviceRules[index].action == .deferToGenre {
+                state.preferences.autoEQRouting.deviceRules[index].action = .usePreset(id)
+            }
             state.persistCustomAudioProfiles()
             state.recomputeAutoEQRouting()
             state.savePreferences()

@@ -476,6 +476,80 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(InternetRadioTunerView.putBack(station, at: 0, in: defaults).map(\.id), [station.id], "Only once")
     }
 
+    func testWhatComesBackWithUndoIsNewerThanItsDeletion() async throws {
+        let (state, songs) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        state.currentTrack = songs[0]
+        let long = Date(timeIntervalSince1970: 1_700_000_000)
+
+        let loop = TrackPracticeLoop(trackID: songs[0].id, trackPath: songs[0].filePath, name: "Solo", startSeconds: 1, endSeconds: 5)
+        try await state.database.upsertPracticeLoop(loop)
+        let added = await state.addTrackMarginalia(trackID: songs[0].id, timestampSeconds: 12, note: "Listen to the bass")
+        let note = try XCTUnwrap(added)
+        let bookmark = TrackBookmark(trackID: songs[0].id, trackPath: songs[0].filePath, positionSeconds: 3, name: "Here", createdAt: long)
+        try await state.database.upsertBookmark(bookmark)
+        await state.reloadBookmarksCaches()
+
+        let deleted = Date()
+        await state.deletePracticeLoop(id: loop.id)
+        undo.undo()
+        let loopIsBack = await eventually { state.currentTrackPracticeLoops.contains { $0.id == loop.id && $0.updatedAt >= deleted } }
+        XCTAssertTrue(loopIsBack)
+        await state.deleteTrackMarginalia(id: note.id, trackID: songs[0].id)
+        undo.undo()
+        let noteIsBack = await eventually { state.trackMarginalia.contains { $0.id == note.id && $0.updatedAt >= deleted } }
+        XCTAssertTrue(noteIsBack)
+        undo.beginUndoGrouping()
+        await state.deleteBookmark(id: bookmark.id)
+        undo.endUndoGrouping()
+        undo.undo()
+        let bookmarkIsBack = await eventually { state.allBookmarks.contains { $0.id == bookmark.id && $0.createdAt >= deleted } }
+        XCTAssertTrue(bookmarkIsBack)
+    }
+
+    func testUndoOfADeletedPresetKeepsRulesMadeSince() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        var preset = try XCTUnwrap(state.eqPresets.first)
+        preset.id = "own-preset"
+        preset.name = "Living Room"
+        preset.isBuiltIn = false
+        state.eqPresets.append(preset)
+        state.addGenreEQRule(genreName: "Jazz", presetID: preset.id)
+        state.deleteEQPreset(id: preset.id)
+        XCTAssertFalse(state.preferences.autoEQRouting.genreRules.contains { $0.genreName == "Jazz" })
+        state.undoManager = nil
+        state.addGenreEQRule(genreName: "Rock", presetID: "flat")
+        undo.undo()
+        let genres = Set(state.preferences.autoEQRouting.genreRules.map(\.genreName))
+        XCTAssertTrue(genres.isSuperset(of: ["Jazz", "Rock"]), "\(genres)")
+    }
+
+    func testATagEditKeepsWhatWasRatedOrPlayedMeanwhile() {
+        let old = Track(filePath: "/Music/a.flac", title: "A")
+        var now = old
+        now.rating = 80
+        now.isLoved = true
+        now.playCount = 3
+        now.lastPlayed = Date(timeIntervalSince1970: 1_700_000_000)
+        var edited = old
+        edited.title = "B"
+        edited.keepWhatHappenedMeanwhile(since: old, now: now)
+        XCTAssertEqual(edited.title, "B")
+        XCTAssertEqual(edited.rating, 80)
+        XCTAssertTrue(edited.isLoved)
+        XCTAssertEqual(edited.playCount, 3)
+        XCTAssertEqual(edited.lastPlayed, now.lastPlayed)
+        var rated = old
+        rated.rating = 40
+        rated.keepWhatHappenedMeanwhile(since: old, now: now)
+        XCTAssertEqual(rated.rating, 40, "The edit itself is about the rating")
+    }
+
     func testARemovedEqualizerRuleComesBackWithUndo() async throws {
         let (state, _) = try await makeState(songs: 1)
         let undo = UndoManager()

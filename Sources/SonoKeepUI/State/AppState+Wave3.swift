@@ -82,9 +82,13 @@ extension AppState {
             await primary.removeAudioUnit(id: id)
             return
         }
+        // The closing window saves its settings only after the plug-in is gone, so they are read here.
+        let settings = playbackEngine.audioUnitHost.refreshSavedFullState(forSlotID: id)
         closeAudioUnitEditorWindow(slotID: id)
         if let place = preferences.audioUnitChain.slots.firstIndex(where: { $0.id == id }) {
-            let slot = preferences.audioUnitChain.slots[place]
+            var kept = preferences.audioUnitChain.slots[place]
+            if let settings { kept.savedFullStateData = settings }
+            let slot = kept
             registerCustomisationUndo(actionName: String(localized: "Remove")) { state in
                 guard !state.isABXBlindSessionActive, !state.preferences.audioUnitChain.slots.contains(where: { $0.id == id }) else { return }
                 state.preferences.audioUnitChain.slots.insert(slot, at: min(place, state.preferences.audioUnitChain.slots.count))
@@ -1340,6 +1344,12 @@ extension AppState {
             startFolderWatchers()
             startAutoBackupLoop()
             recomputeAutoEQRouting()
+            if !isUsingInMemoryDatabase {
+                Task { [weak self] in
+                    guard let self, !self.isSwitchingLibrary else { return }
+                    await self.startIPhoneSyncServerIfPaired()
+                }
+            }
             if let scrubWarning = credentialScrubWarning {
                 showToast(String(localized: "Switched Library (Credential Scrub Warning)"), detail: scrubWarning, isError: true)
             } else {
