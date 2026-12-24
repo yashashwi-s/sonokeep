@@ -13,7 +13,7 @@
     },
     {
      "file": "film-old-landscape-preview.mp4",
-     "caption": "The whole film in landscape, first full version"
+     "caption": "The whole film in landscape, second version"
     },
     {
      "file": "film-old-landscape-short-preview.mp4",
@@ -24,8 +24,8 @@
     "cmy1i9l364zpl"
    ],
    "status": "doing",
-   "note": "The same film, song, words and rhythm, 62.5 seconds. The preview here is the first full version. A critic marked every shot, and everything below 8 of 10 was done again: light on the boombox and the old laptop, the record and the disc closer and clearer, no more clutter on the tables, sharper light screens, whole pictures on the shelf, every word on calm ground. That version is being drawn now and replaces this one, together with the short cut of 26.5 seconds.",
-   "updated": "2026-12-24T14:03:18Z"
+   "note": "The same film, song and rhythm, 62.5 seconds. The preview here is the second full version, and the short cut of 26.5 seconds is made from it. A fresh critic gave it 8 of 10 and found one real fault: in many shots words of the next line came in before the line above was finished, so for a moment it read \"Fix names.\" instead of \"Fix messy names.\" Now the words come in the order you read them. Also fixed: the search words no longer touch the Mac, the cover beside the disc is no longer pale, the tape has more room below, the iPhone is whole from the start of the Wi-Fi shot, and two odd objects are gone. That third version is being drawn and will replace this one.",
+   "updated": "2026-12-24T19:12:51Z"
   }
  ],
  "replies": [
@@ -46,14 +46,20 @@
    "text": "The landscape version is complete for the first time: please look at the preview on this ticket. The weaker shots are being improved now and replace it. A short cut of 26.5 seconds is there too.",
    "status": "doing",
    "at": "2026-12-24T14:01:55Z"
+  },
+  {
+   "to": "cmy1i9l364zpl",
+   "text": "A better second version and the short cut are on this ticket. I found that some words appeared in the wrong order for a moment; that is fixed, and a third version is being drawn now.",
+   "status": "doing",
+   "at": "2026-12-24T19:12:51Z"
   }
  ],
- "now": "9 of 12 parts of the improved film are drawn. The shared limit is used up until 00:20; then the film is checked and sent.",
- "updated": "2026-12-24T16:18:00Z",
+ "now": "The third version, with all words in reading order, is being drawn. It takes about two and a half hours.",
+ "updated": "2026-12-24T19:12:51Z",
  "limits": {
-  "at": "2026-12-24T16:18:01Z",
-  "window": 96,
-  "reset": "2026-12-24T18:50:00Z",
-  "week": 26
+  "at": "2026-12-24T19:05:20Z",
+  "window": 2,
+  "reset": "2026-12-24T23:50:00Z",
+  "week": 27
  }
 }

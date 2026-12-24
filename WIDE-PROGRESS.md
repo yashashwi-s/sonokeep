@@ -5,8 +5,8 @@ The film's source, pictures and music are only in the private draft, never here.
 1. Trial pictures of every second: done, on the board.
 2. New frames for every shot: done; looked at as stills and as a rough moving version.
 3. Moving preview: a rough one (640 by 360, 15 pictures a second) is on the board as film-old-landscape-preview.mp4. A 1280 by 720 one is made from the full film.
-4. Full film: version 1 drawn, checked and on the board (all 3750 pictures, none black or repeated, sound to the end). A critic marked every shot; all below 8 were done again. Version 2 is being drawn (film-wide-now.txt, 24 exposures).
-5. Then: check version 2, make film-old-landscape-preview.mp4 (1280 by 720), film-old-landscape-short.mp4 and its preview, send them, answer the comment as done.
+4. Full film: version 2 drawn and checked (3750 pictures, none black or repeated, peak -2.3 dB); it is in the draft, its preview and the short cut made from it are on the board. Version 3 is being drawn (film-wide-now.txt, source 26b6c2fc).
+5. Then: check version 3, make film-old-landscape-preview.mp4 (1280 by 720), film-old-landscape-short.mp4 and its preview from it, send them, answer the comment as done.
 
 The short cut: pictures 720-1560, 1920-2040, 2880-3120 and 3360-3750 of the full film; sound from sound/mix-short.py in the source (the song joined where its bars are alike), 26.5 seconds.
 
@@ -21,4 +21,6 @@ The short cut: pictures 720-1560, 1920-2040, 2880-3120 and 3360-3750 of the full
 - Differences between neighbouring pictures (rough version): jumps only at cuts and colour changes.
 - After the critic: tea set and sunglasses removed (they looked false), a sleeve lies on the table instead; the room goes dark when the app shows record, tape and disc, so the Mac's edge no longer cuts the words; the lens is now sharp on the screen, not on the table; CD-size covers on the shelf.
 - Not followed: the equalizer much closer (the curve would be cut off); it is a little closer and brighter.
+- Version 3, after a second critic (8 of 10 for version 2): words appear in reading order across the lines (0.1 seconds apart); before, each line had its own start and overtook the one above. "Undo any time." comes 0.2 seconds earlier. Search words lower and the Mac further right; cover beside the disc no longer pale; tape shot higher, disc shot lower; iPhone whole at 48 s; the lamp's clamp stands behind the radio; the vase that looked like a white slab beside the box is gone.
+- A rough version drawn with one exposure looks green on the wood; with four or more it is right. At most three drawings at a time on the cloud machine, a fourth runs out of memory.
 - Unfinished work branches: none.
