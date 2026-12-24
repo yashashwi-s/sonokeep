@@ -1,0 +1,4 @@
+{"id": "75256482", "form": "", "new": "검색: %@", "why": "value is a button phrase: Choose Reference A"}
+{"id": "d29c3a44", "form": "", "new": "이퀄라이저가 바이패스됩니다(%@).", "why": "value already says Exclusive Output, noun doubled"}
+{"id": "f10a26fe", "form": "", "new": "%2$@ 중 %1$lld개 분석 중…", "why": "value is a finished phrase, counter was doubled"}
+{"id": "e3d1c157", "form": "", "new": "%@을 제거하시겠습니까?", "why": "value is 노래 3곡, not an item name", "app": "iPhone"}

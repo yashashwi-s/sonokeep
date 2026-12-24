@@ -1,0 +1,3 @@
+{"id": "75256482", "form": "", "new": "検索：%@", "why": "value is a button phrase: Choose Reference A"}
+{"id": "d29c3a44", "form": "", "new": "イコライザはバイパスされています（%@）。", "why": "value already says Exclusive Output, noun doubled"}
+{"id": "f10a26fe", "form": "", "new": "%2$@中%1$lld曲を解析中…", "why": "value is a finished phrase, counter was doubled"}

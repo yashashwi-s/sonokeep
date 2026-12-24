@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T19:29:05Z",
- "now": "The six languages are read twice, also the newest texts and the website. Now: clearer English texts and words that were never translated.",
+ "updated": "2026-12-24T19:35:21Z",
+ "now": "A second reader goes through the clearer English texts; every text with a name or number put into it is checked in six languages.",
  "limits": {
-  "at": "2026-12-24T19:27:33Z",
-  "window": 38,
+  "at": "2026-12-24T19:32:43Z",
+  "window": 49,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 32
+  "week": 33
  },
  "cards": [
   {
@@ -93,6 +93,17 @@
    "status": "doing",
    "note": "The website's page in the six languages is read: 50 suggestions lie ready, for example Spanish “El iPhone y el iPad llegan el …” → “La versión para iPhone y iPad llega el …” (the app arrives, not the devices). Now in work: clearer English texts and words that are shown but were never translated. Only lists with suggestions: the website is not changed without you.",
    "updated": "2026-12-24T19:29:05Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "LANG-9",
+   "title": "The iPhone app promises to play DSD files, but refuses them",
+   "type": "bug",
+   "status": "you",
+   "note": "Found while reading the texts. The settings, the import page and the Wi-Fi transfer page of the iPhone and iPad app say that DSD files are played, up to DSD256. The app itself refuses every DSD file with the message that they are not supported on iPhone and iPad. This is read in the source, not tried on a device. Before the app goes to Apple on 4 January one of the two has to change: either DSD is really played there, or the promise comes out of about ten texts. Without an answer nothing changes from here: this task only collects texts. The iPhone work would have to do it.",
+   "updated": "2026-12-24T19:35:21Z",
    "commits": [],
    "media": [],
    "comments": []

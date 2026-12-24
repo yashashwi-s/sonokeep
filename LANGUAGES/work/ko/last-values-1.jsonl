@@ -1,0 +1,11 @@
+{"id": "30045ce3", "form": "", "new": "기기 %@에서 독점/Hog 모드를 지원하지 않습니다", "why": "value is a device number, not a name"}
+{"id": "a24e78f3", "form": "", "new": "기기 %@에서는 독점/Hog 모드를 설정할 수 없습니다", "why": "value is a device number, not a name"}
+{"id": "6645c7b0", "form": "", "new": "%@년에 끝까지 들은 앨범이 없습니다.", "why": "value is a year, needs 년"}
+{"id": "74dcabd2", "form": "", "new": "완료된 재생 %@회", "why": "completed was lost; matches 1 completed play"}
+{"id": "02b97c0a", "form": "", "new": "오디오 파일을 찾을 수 없습니다: %@.", "why": "value is the file name, not a place"}
+{"id": "37020245", "form": "", "new": " 손실 압축 %@보다 무손실 사본을 우선함.", "why": "leading space lost, sentence sticks to previous"}
+{"id": "d1e9b110", "form": "", "new": "파일 이름으로 태그 지정(패턴 “%@”)", "why": "value is the pattern, not a file name"}
+{"id": "77064996", "form": "", "new": "다음으로 이동: %@", "why": "value can also be a playback time"}
+{"id": "8c626f5c", "form": "", "new": "%@ 주기", "why": "value is 3 stars, the rating itself"}
+{"id": "909506cd", "form": "", "new": "별점 %@점 주기", "why": "value can be 1, ½ or 1½"}
+{"id": "980e5ecb", "form": "", "new": "%@ 대기 중", "why": "value is 3 albums, counter was doubled"}

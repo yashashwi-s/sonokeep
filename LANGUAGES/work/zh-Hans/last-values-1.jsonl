@@ -1,0 +1,7 @@
+{"id": "02b97c0a", "form": "", "new": "未找到音频文件 %@。", "why": "value is the file name, not a place"}
+{"id": "64c72c2a", "form": "", "new": "未为 %2$lld 首曲目批量写入标签（%1$@）", "why": "value is the operation name, not a tag"}
+{"id": "162f6540", "form": "", "new": "无法读取 %@，可能已损坏", "why": "value is 1 or many files"}
+{"id": "d1e9b110", "form": "", "new": "根据文件名添加标签（规则“%@”）", "why": "value is the pattern, not a file name"}
+{"id": "2f5fff07", "form": "", "new": "已添加：%@", "why": "value is a time or a finished count"}
+{"id": "8c626f5c", "form": "", "new": "评为 %@", "why": "value is 3 stars, the rating itself"}
+{"id": "980e5ecb", "form": "", "new": "%@待处理", "why": "value is 3 albums, counter was doubled"}

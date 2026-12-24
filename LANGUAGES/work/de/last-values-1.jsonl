@@ -1,0 +1,14 @@
+{"id": "02b97c0a", "form": "", "new": "Audiodatei %@ nicht gefunden.", "why": "value is the file name, not a place"}
+{"id": "64c72c2a", "form": "", "new": "Tags für %2$lld Titel wurden nicht geschrieben („%1$@“)", "why": "value is the operation name, not a tag"}
+{"id": "98a01bb0", "form": "", "new": "Verlustbehaftetes %@ mit %lld kbps", "why": "adjective needs its ending before the format"}
+{"id": "69789acb", "form": "", "new": "Verlustbehaftetes %@", "why": "adjective needs its ending before the format"}
+{"id": "b926542c", "form": "plural.one", "new": "Bei %2$lld Titel erkannt: %1$@.", "why": "value is a list; sentence began in lower case"}
+{"id": "b926542c", "form": "plural.other", "new": "Bei %2$lld Titeln erkannt: %1$@.", "why": "value is a list; sentence began in lower case"}
+{"id": "3ba952a4", "form": "", "new": "Passt nicht zum Muster: „%@“", "why": "value is the file name, not the pattern"}
+{"id": "d1e9b110", "form": "", "new": "Tags aus Dateiname (Muster „%@“)", "why": "value is the pattern, not a file name"}
+{"id": "2bdeda78", "form": "", "new": "%@ her", "why": "value is 5 Jahre; vor needs dative Jahren"}
+{"id": "9a3df71e", "form": "", "new": "Keine Alben: %@", "why": "value is Lossless, capitalised adjective"}
+{"id": "8c626f5c", "form": "", "new": "Bewertung: %@", "why": "value is 3 stars, the rating itself"}
+{"id": "909506cd", "form": "", "new": "Mit %@ von 5 Sternen bewerten", "why": "value can be 1, ½ or 1½"}
+{"id": "91fd2ea4", "form": "", "new": "%@: alle (%@)", "why": "value is the singular field name: Genre, Jahr"}
+{"id": "e9e7f5a2", "form": "", "new": "%@: alle", "why": "value is the singular field name: Genre, Jahr", "app": "Mac"}

@@ -1,0 +1,4 @@
+{"id": "75256482", "form": "", "new": "Recherche : %@", "why": "value is a button phrase: Choose Reference A"}
+{"id": "d29c3a44", "form": "", "new": "L’égaliseur est contourné (%@).", "why": "value already says Exclusive Output, noun doubled"}
+{"id": "f9b33403", "form": "", "new": "Aucune image : %@", "why": "empty cover slot, not an element", "app": "Mac"}
+{"id": "85f63efa", "form": "", "new": "Vérifiés : %@ sur %@. Relancez l’analyse pour ajouter le reste.", "why": "agreement broke: 1 sur 1 fichier vérifiés"}

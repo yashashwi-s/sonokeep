@@ -1,0 +1,11 @@
+{"id": "44fdcb8b", "form": "", "new": "%@ y medio de cinco.", "why": "value is Uno, Dos: masculine number"}
+{"id": "02b97c0a", "form": "", "new": "No se ha encontrado el archivo de audio %@.", "why": "value is the file name, not a place"}
+{"id": "41cba921", "form": "", "new": "Sin completar: %@", "why": "Falta breaks with a plural phrase"}
+{"id": "b926542c", "form": "plural.one", "new": "Problema detectado en %2$lld pista: %1$@.", "why": "value is a plural phrase or clause"}
+{"id": "b926542c", "form": "plural.other", "new": "Problema detectado en %2$lld pistas: %1$@.", "why": "value is a plural phrase or clause"}
+{"id": "162f6540", "form": "", "new": "Error de lectura y posibles daños: %@", "why": "value is 1 or many files"}
+{"id": "c5a7a696", "form": "", "new": "El traslado %@ desde Entrada no existe o ya se ha deshecho", "why": "value names the transfer, not the inbox"}
+{"id": "d1e9b110", "form": "", "new": "Etiquetar desde el nombre de archivo (patrón «%@»)", "why": "value is the pattern, not a file name"}
+{"id": "6ea3df99", "form": "", "new": "No hay nada en «%@» de este artista.", "why": "value is a capitalised filter name"}
+{"id": "8c626f5c", "form": "", "new": "Valorar con %@", "why": "value is 3 stars, the rating itself"}
+{"id": "909506cd", "form": "", "new": "Valorar con %@ de 5 estrellas", "why": "value can be 1, ½ or 1½"}

@@ -1,0 +1,12 @@
+{"id": "75256482", "form": "", "new": "搜索：%@", "why": "value is a button phrase: Choose Reference A"}
+{"id": "d29c3a44", "form": "", "new": "均衡器已旁通（%@）。", "why": "value already says Exclusive Output, noun doubled"}
+{"id": "f10a26fe", "form": "", "new": "正在分析第 %1$lld 首，共 %2$@…", "why": "value is a finished phrase, counter was doubled"}
+{"id": "ca672449", "form": "", "new": "%@ 个路径", "why": "sentence goes on with 含有, verb doubled"}
+{"id": "14f924f7", "form": "", "new": "%@ 个路径", "why": "sentence goes on with 超过, verb doubled"}
+{"id": "dc8ab4ab", "form": "", "new": "1 处帧更改", "why": "used after 已在磁盘上验证, must be a noun"}
+{"id": "bcd415b8", "form": "", "new": "%@ 处帧更改", "why": "used after 已在磁盘上验证, must be a noun"}
+{"id": "4f70ff18", "form": "", "new": "添加%@", "why": "value is a field name, no quotes", "app": "Mac"}
+{"id": "4f70ff18", "form": "", "new": "添加 %@", "why": "value is 3 首歌曲, no quotes", "app": "iPhone"}
+{"id": "e3d1c157", "form": "", "new": "要移除 %@吗？", "why": "value starts with a number, space", "app": "iPhone"}
+{"id": "6902630d", "form": "", "new": "检测到 %@。重复的文件名将添加数字后缀。", "why": "value starts with a number, space missing"}
+{"id": "5176acb4", "form": "", "new": "效果链已暂停 · 已存储 %@", "why": "value starts with a number, space missing"}

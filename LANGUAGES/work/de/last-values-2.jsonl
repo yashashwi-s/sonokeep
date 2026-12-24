@@ -1,0 +1,11 @@
+{"id": "75256482", "form": "", "new": "Suche: %@", "why": "value is a button phrase: Choose Reference A"}
+{"id": "d29c3a44", "form": "", "new": "Der Equalizer wird umgangen (%@).", "why": "value already says Exclusive Output, noun doubled"}
+{"id": "fadd7f7d", "form": "", "new": "Häufigstes Format: %@ (%@).", "why": "dative after mit: 3 Titeln, not 3 Titel"}
+{"id": "d809165f", "form": "", "new": "Häufigste Auflösung: %@ (%@).", "why": "dative after mit: 3 Titeln, not 3 Titel"}
+{"id": "17893ea3", "form": "", "new": "Abgeschlossen (%@)", "why": "dative after mit: 3 Problemen"}
+{"id": "03d1adc1", "form": "", "new": "Player-Sync abgeschlossen (%@)", "why": "dative after mit: 3 Problemen"}
+{"id": "28d2e848", "form": "", "new": "%2$@, davon %1$lld aktiv", "why": "dative after von: 3 Effekten"}
+{"id": "d612c686", "form": "", "new": "In Bearbeitung: %@", "why": "value can be 3 Titel, verb was singular"}
+{"id": "63751b08", "form": "", "new": "Dadurch wird das Bild „%1$@“ aus „%2$@“ entfernt.", "why": "value is a cover kind, article missing"}
+{"id": "b55e1fdb", "form": "", "new": "Dadurch wird das Bild „%@“ aus %lld ausgewählten Titeln entfernt.", "why": "value is a cover kind, article missing"}
+{"id": "f9b33403", "form": "", "new": "Kein Bild: %@", "why": "empty cover slot, not a search", "app": "Mac"}

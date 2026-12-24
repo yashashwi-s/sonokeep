@@ -1,0 +1,3515 @@
+[
+ {
+  "text": "Track Title",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2507,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Titel",
+   "es": "Título de la pista",
+   "fr": "Titre de la piste",
+   "ja": "曲のタイトル",
+   "ko": "트랙 제목",
+   "zh-Hans": "曲目标题"
+  }
+ },
+ {
+  "text": "Lead Artist",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2508,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Hauptkünstler",
+   "es": "Artista principal",
+   "fr": "Artiste principal",
+   "ja": "メインアーティスト",
+   "ko": "대표 아티스트",
+   "zh-Hans": "主要艺人"
+  }
+ },
+ {
+  "text": "Track Number",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2514,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Titelnummer",
+   "es": "Número de pista",
+   "fr": "Numéro de piste",
+   "ja": "トラック番号",
+   "ko": "트랙 번호",
+   "zh-Hans": "曲目编号"
+  },
+  "key_exists": [
+   "iOS"
+  ]
+ },
+ {
+  "text": "Disc Number",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2515,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "CD-Nummer",
+   "es": "Número de disco",
+   "fr": "Numéro de disque",
+   "ja": "ディスク番号",
+   "ko": "디스크 번호",
+   "zh-Hans": "碟片编号"
+  },
+  "key_exists": [
+   "iOS"
+  ]
+ },
+ {
+  "text": "Recording Date",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2516,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Aufnahmedatum",
+   "es": "Fecha de grabación",
+   "fr": "Date d’enregistrement",
+   "ja": "録音日",
+   "ko": "녹음 날짜",
+   "zh-Hans": "录音日期"
+  }
+ },
+ {
+  "text": "Year (ID3v2.3)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2517,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Jahr (ID3v2.3)",
+   "es": "Año (ID3v2.3)",
+   "fr": "Année (ID3v2.3)",
+   "ja": "年（ID3v2.3）",
+   "ko": "연도(ID3v2.3)",
+   "zh-Hans": "年份（ID3v2.3）"
+  }
+ },
+ {
+  "text": "Original Release Year",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2518,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Jahr der Erstveröffentlichung",
+   "es": "Año de publicación original",
+   "fr": "Année de parution d’origine",
+   "ja": "オリジナルのリリース年",
+   "ko": "최초 발매 연도",
+   "zh-Hans": "首次发行年份"
+  }
+ },
+ {
+  "text": "Tempo (BPM)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2519,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Tempo (BPM)",
+   "es": "Tempo (BPM)",
+   "fr": "Tempo (BPM)",
+   "ja": "テンポ（BPM）",
+   "ko": "템포(BPM)",
+   "zh-Hans": "速度（BPM）"
+  }
+ },
+ {
+  "text": "Grouping / Work",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2521,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Gruppierung / Werk",
+   "es": "Agrupación / Obra",
+   "fr": "Regroupement / Œuvre",
+   "ja": "グループ分け／作品",
+   "ko": "그룹화/작품",
+   "zh-Hans": "分组/作品"
+  }
+ },
+ {
+  "text": "Movement Name",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2522,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Satzname",
+   "es": "Nombre del movimiento",
+   "fr": "Nom du mouvement",
+   "ja": "楽章名",
+   "ko": "악장 이름",
+   "zh-Hans": "乐章名称"
+  }
+ },
+ {
+  "text": "Movement Number",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2523,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Satznummer",
+   "es": "Número de movimiento",
+   "fr": "Nº de mouvement",
+   "ja": "楽章番号",
+   "ko": "악장 번호",
+   "zh-Hans": "乐章编号"
+  }
+ },
+ {
+  "text": "Record Label / Publisher",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2524,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Plattenlabel / Verlag",
+   "es": "Sello / Editorial",
+   "fr": "Label / Éditeur",
+   "ja": "レーベル／発行元",
+   "ko": "음반사/퍼블리셔",
+   "zh-Hans": "厂牌/发行方"
+  }
+ },
+ {
+  "text": "Compilation Flag",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2527,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Compilation-Markierung",
+   "es": "Marca de recopilatorio",
+   "fr": "Indicateur de compilation",
+   "ja": "コンピレーションの印",
+   "ko": "컴필레이션 표시",
+   "zh-Hans": "合辑标记"
+  }
+ },
+ {
+  "text": "User-Defined Text",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2534,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Benutzerdefinierter Text",
+   "es": "Texto personalizado",
+   "fr": "Texte personnalisé",
+   "ja": "ユーザ定義テキスト",
+   "ko": "사용자 정의 텍스트",
+   "zh-Hans": "自定义文本"
+  }
+ },
+ {
+  "text": "Unsynchronised Lyrics",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2536,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Nicht synchronisierter Songtext",
+   "es": "Letra sin sincronizar",
+   "fr": "Paroles non synchronisées",
+   "ja": "同期なしの歌詞",
+   "ko": "싱크 없는 가사",
+   "zh-Hans": "非同步歌词"
+  }
+ },
+ {
+  "text": "Synchronised Lyrics",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2537,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Synchronisierter Songtext",
+   "es": "Letra sincronizada",
+   "fr": "Paroles synchronisées",
+   "ja": "同期歌詞",
+   "ko": "싱크 가사",
+   "zh-Hans": "同步歌词"
+  }
+ },
+ {
+  "text": "Embedded Picture",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2538,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Eingebettetes Bild",
+   "es": "Imagen incrustada",
+   "fr": "Image intégrée",
+   "ja": "埋め込み画像",
+   "ko": "내장 이미지",
+   "zh-Hans": "内嵌图片"
+  }
+ },
+ {
+  "text": "Private Binary Frame",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2539,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Privater Binär-Frame",
+   "es": "Trama binaria privada",
+   "fr": "Trame binaire privée",
+   "ja": "非公開バイナリフレーム",
+   "ko": "비공개 바이너리 프레임",
+   "zh-Hans": "私有二进制帧"
+  }
+ },
+ {
+  "text": "General Encapsulated Object",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2540,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Allgemeines eingebettetes Objekt",
+   "es": "Objeto encapsulado general",
+   "fr": "Objet encapsulé générique",
+   "ja": "汎用カプセル化オブジェクト",
+   "ko": "일반 캡슐화 객체",
+   "zh-Hans": "通用封装对象"
+  }
+ },
+ {
+  "text": "Unique File Identifier",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2541,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Eindeutige Dateikennung",
+   "es": "Identificador único del archivo",
+   "fr": "Identifiant unique du fichier",
+   "ja": "ファイルの固有ID",
+   "ko": "고유 파일 식별자",
+   "zh-Hans": "文件唯一标识符"
+  }
+ },
+ {
+  "text": "Popularimeter (Rating/Plays)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2542,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Popularimeter (Wertung/Wiedergaben)",
+   "es": "Popularímetro (valoración/reproducciones)",
+   "fr": "Popularimètre (note/écoutes)",
+   "ja": "ポピュラリメーター（評価／再生回数）",
+   "ko": "인기도(평점/재생 횟수)",
+   "zh-Hans": "流行度（评分/播放次数）"
+  }
+ },
+ {
+  "text": "Encoded By",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2543,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Codiert von",
+   "es": "Codificado por",
+   "fr": "Encodé par",
+   "ja": "エンコード担当",
+   "ko": "인코딩한 사람",
+   "zh-Hans": "编码者"
+  }
+ },
+ {
+  "text": "Encoding Software / Settings",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2544,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Codiersoftware / Einstellungen",
+   "es": "Software de codificación / Ajustes",
+   "fr": "Logiciel d’encodage / Réglages",
+   "ja": "エンコードソフト／設定",
+   "ko": "인코딩 소프트웨어/설정",
+   "zh-Hans": "编码软件/设置"
+  }
+ },
+ {
+  "text": "Raw ID3 Frame",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2545,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Unbekannter ID3-Frame",
+   "es": "Trama ID3 sin procesar",
+   "fr": "Trame ID3 brute",
+   "ja": "生のID3フレーム",
+   "ko": "원본 ID3 프레임",
+   "zh-Hans": "原始 ID3 帧"
+  }
+ },
+ {
+  "text": "Total Tracks",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2560,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Titel gesamt",
+   "es": "Total de pistas",
+   "fr": "Nombre de pistes",
+   "ja": "トラック総数",
+   "ko": "총 트랙 수",
+   "zh-Hans": "曲目总数"
+  }
+ },
+ {
+  "text": "Total Discs",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2562,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "CDs gesamt",
+   "es": "Total de discos",
+   "fr": "Nombre de disques",
+   "ja": "ディスク総数",
+   "ko": "총 디스크 수",
+   "zh-Hans": "碟片总数"
+  }
+ },
+ {
+  "text": "Classical Work",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2566,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Klassisches Werk",
+   "es": "Obra clásica",
+   "fr": "Œuvre classique",
+   "ja": "クラシック作品",
+   "ko": "클래식 작품",
+   "zh-Hans": "古典作品"
+  }
+ },
+ {
+  "text": "Catalog Number",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2571,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Katalognummer",
+   "es": "Número de catálogo",
+   "fr": "Nº de catalogue",
+   "ja": "カタログ番号",
+   "ko": "카탈로그 번호",
+   "zh-Hans": "目录编号"
+  }
+ },
+ {
+  "text": "Barcode / UPC",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2573,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Strichcode / UPC",
+   "es": "Código de barras / UPC",
+   "fr": "Code-barres / UPC",
+   "ja": "バーコード／UPC",
+   "ko": "바코드/UPC",
+   "zh-Hans": "条形码/UPC"
+  }
+ },
+ {
+  "text": "Synced Lyrics (LRC)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2579,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Synchronisierter Songtext (LRC)",
+   "es": "Letra sincronizada (LRC)",
+   "fr": "Paroles synchronisées (LRC)",
+   "ja": "同期歌詞（LRC）",
+   "ko": "싱크 가사(LRC)",
+   "zh-Hans": "同步歌词（LRC）"
+  },
+  "key_exists": [
+   "iOS"
+  ]
+ },
+ {
+  "text": "ReplayGain Track Gain",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2580,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "ReplayGain: Titel-Gain",
+   "es": "ReplayGain: ganancia de pista",
+   "fr": "ReplayGain : gain de piste",
+   "ja": "ReplayGain トラックゲイン",
+   "ko": "ReplayGain 트랙 게인",
+   "zh-Hans": "ReplayGain 曲目增益"
+  }
+ },
+ {
+  "text": "ReplayGain Track Peak",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2581,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "ReplayGain: Titel-Spitzenpegel",
+   "es": "ReplayGain: pico de pista",
+   "fr": "ReplayGain : crête de piste",
+   "ja": "ReplayGain トラックピーク",
+   "ko": "ReplayGain 트랙 피크",
+   "zh-Hans": "ReplayGain 曲目峰值"
+  }
+ },
+ {
+  "text": "ReplayGain Album Gain",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2582,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "ReplayGain: Album-Gain",
+   "es": "ReplayGain: ganancia de álbum",
+   "fr": "ReplayGain : gain d’album",
+   "ja": "ReplayGain アルバムゲイン",
+   "ko": "ReplayGain 앨범 게인",
+   "zh-Hans": "ReplayGain 专辑增益"
+  }
+ },
+ {
+  "text": "ReplayGain Album Peak",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2583,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "ReplayGain: Album-Spitzenpegel",
+   "es": "ReplayGain: pico de álbum",
+   "fr": "ReplayGain : crête d’album",
+   "ja": "ReplayGain アルバムピーク",
+   "ko": "ReplayGain 앨범 피크",
+   "zh-Hans": "ReplayGain 专辑峰值"
+  }
+ },
+ {
+  "text": "MusicBrainz Recording ID",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2584,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "MusicBrainz-Aufnahme-ID",
+   "es": "ID de grabación de MusicBrainz",
+   "fr": "ID d’enregistrement MusicBrainz",
+   "ja": "MusicBrainz 録音ID",
+   "ko": "MusicBrainz 녹음 ID",
+   "zh-Hans": "MusicBrainz 录音 ID"
+  }
+ },
+ {
+  "text": "MusicBrainz Release ID",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2585,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "MusicBrainz-Veröffentlichungs-ID",
+   "es": "ID de edición de MusicBrainz",
+   "fr": "ID de parution MusicBrainz",
+   "ja": "MusicBrainz リリースID",
+   "ko": "MusicBrainz 발매 ID",
+   "zh-Hans": "MusicBrainz 发行 ID"
+  }
+ },
+ {
+  "text": "MusicBrainz Artist ID",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2586,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "MusicBrainz-Künstler-ID",
+   "es": "ID de artista de MusicBrainz",
+   "fr": "ID d’artiste MusicBrainz",
+   "ja": "MusicBrainz アーティストID",
+   "ko": "MusicBrainz 아티스트 ID",
+   "zh-Hans": "MusicBrainz 艺人 ID"
+  }
+ },
+ {
+  "text": "Discogs Release ID",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2587,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Discogs-Veröffentlichungs-ID",
+   "es": "ID de edición de Discogs",
+   "fr": "ID de parution Discogs",
+   "ja": "Discogs リリースID",
+   "ko": "Discogs 발매 ID",
+   "zh-Hans": "Discogs 发行 ID"
+  }
+ },
+ {
+  "text": "Embedded Cover Artwork",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2588,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Eingebettetes Cover",
+   "es": "Carátula incrustada",
+   "fr": "Pochette intégrée",
+   "ja": "埋め込みアートワーク",
+   "ko": "내장 커버 아트",
+   "zh-Hans": "内嵌封面"
+  }
+ },
+ {
+  "text": "Custom Vorbis Comment",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2589,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Eigener Vorbis-Kommentar",
+   "es": "Comentario Vorbis personalizado",
+   "fr": "Commentaire Vorbis personnalisé",
+   "ja": "カスタムVorbisコメント",
+   "ko": "사용자 정의 Vorbis 주석",
+   "zh-Hans": "自定义 Vorbis 注释"
+  }
+ },
+ {
+  "text": "Gapless Playback Flag",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2610,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Markierung für lückenlose Wiedergabe",
+   "es": "Marca de reproducción sin pausas",
+   "fr": "Indicateur de lecture sans blanc",
+   "ja": "ギャップレス再生の印",
+   "ko": "갭리스 재생 표시",
+   "zh-Hans": "无缝播放标记"
+  }
+ },
+ {
+  "text": "Freeform Custom Atom",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2611,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "Freies eigenes Atom",
+   "es": "Átomo personalizado libre",
+   "fr": "Atome personnalisé libre",
+   "ja": "自由形式のカスタムアトム",
+   "ko": "자유 형식 사용자 정의 아톰",
+   "zh-Hans": "自由格式自定义原子"
+  }
+ },
+ {
+  "text": "MP4 Metadata Atom",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2612,
+    "where": "column Meaning in the raw tag table (Tag Workbench) and list Raw Tags in the inspector",
+    "remark": "Text(frame.meaning) shows the plain String; translate with String(localized:) at the source"
+   }
+  ],
+  "translations": {
+   "de": "MP4-Metadaten-Atom",
+   "es": "Átomo de metadatos MP4",
+   "fr": "Atome de métadonnées MP4",
+   "ja": "MP4メタデータアトム",
+   "ko": "MP4 메타데이터 아톰",
+   "zh-Hans": "MP4 元数据原子"
+  }
+ },
+ {
+  "text": "Binary (%@ B)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2011,
+    "where": "column Raw Value in the raw tag table",
+    "remark": "Text(frame.rawValue) shows the plain String. The key \"Binary\" exists with another sense (program file), do not reuse it"
+   }
+  ],
+  "translations": {
+   "de": "Binärdaten (%@ B)",
+   "es": "Datos binarios (%@ B)",
+   "fr": "Données binaires (%@ o)",
+   "ja": "バイナリデータ（%@ B）",
+   "ko": "바이너리 데이터(%@ B)",
+   "zh-Hans": "二进制数据（%@ B）"
+  }
+ },
+ {
+  "text": "Embedded Artwork (%@ B)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2486,
+    "where": "column Raw Value in the raw tag table",
+    "remark": "Text(frame.rawValue) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Eingebettetes Cover (%@ B)",
+   "es": "Carátula incrustada (%@ B)",
+   "fr": "Pochette intégrée (%@ o)",
+   "ja": "埋め込みアートワーク（%@ B）",
+   "ko": "내장 아트워크(%@ B)",
+   "zh-Hans": "内嵌封面（%@ B）"
+  }
+ },
+ {
+  "text": "JPEG Artwork (%@ B)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1474,
+    "where": "column Raw Value in the raw tag table",
+    "remark": "Text(frame.rawValue) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "JPEG-Cover (%@ B)",
+   "es": "Carátula JPEG (%@ B)",
+   "fr": "Pochette JPEG (%@ o)",
+   "ja": "JPEGアートワーク（%@ B）",
+   "ko": "JPEG 아트워크(%@ B)",
+   "zh-Hans": "JPEG 封面（%@ B）"
+  }
+ },
+ {
+  "text": "PNG Artwork (%@ B)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1474,
+    "where": "column Raw Value in the raw tag table",
+    "remark": "Text(frame.rawValue) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "PNG-Cover (%@ B)",
+   "es": "Carátula PNG (%@ B)",
+   "fr": "Pochette PNG (%@ o)",
+   "ja": "PNGアートワーク（%@ B）",
+   "ko": "PNG 아트워크(%@ B)",
+   "zh-Hans": "PNG 封面（%@ B）"
+  }
+ },
+ {
+  "text": "UTF-8 (Multi-Value)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2035,
+    "where": "column Encoding in the raw tag table",
+    "remark": "Text(frame.encodingLabel) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "UTF-8 (mehrere Werte)",
+   "es": "UTF-8 (varios valores)",
+   "fr": "UTF-8 (plusieurs valeurs)",
+   "ja": "UTF-8（複数の値）",
+   "ko": "UTF-8(여러 값)",
+   "zh-Hans": "UTF-8（多个值）"
+  }
+ },
+ {
+  "text": "CUE Sheet Sub-Track",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 59,
+    "where": "line above the list Raw Tags in the inspector",
+    "remark": "Text(report.containerSummary) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Titel eines CUE-Sheets",
+   "es": "Pista de una hoja CUE",
+   "fr": "Piste d’une feuille CUE",
+   "ja": "CUEシート内のトラック",
+   "ko": "CUE 시트의 트랙",
+   "zh-Hans": "CUE 表单中的音轨"
+  }
+ },
+ {
+  "text": "Offline File",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 71,
+    "where": "line above the list Raw Tags in the inspector",
+    "remark": "Text(report.containerSummary) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Datei nicht verfügbar",
+   "es": "Archivo no disponible",
+   "fr": "Fichier non disponible",
+   "ja": "ファイルにアクセスできません",
+   "ko": "사용할 수 없는 파일",
+   "zh-Hans": "文件不可用"
+  }
+ },
+ {
+  "text": "Unreadable File",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 82,
+    "where": "line above the list Raw Tags in the inspector",
+    "remark": "Text(report.containerSummary) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Datei nicht lesbar",
+   "es": "Archivo ilegible",
+   "fr": "Fichier illisible",
+   "ja": "読み込めないファイル",
+   "ko": "읽을 수 없는 파일",
+   "zh-Hans": "无法读取的文件"
+  }
+ },
+ {
+  "text": "%@ (No Raw Frame Parser)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 108,
+    "where": "line above the list Raw Tags in the inspector",
+    "remark": "Text(report.containerSummary) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "%@ (Rohtags nicht lesbar)",
+   "es": "%@ (etiquetas sin procesar no disponibles)",
+   "fr": "%@ (tags bruts non pris en charge)",
+   "ja": "%@（生タグは表示できません）",
+   "ko": "%@(원본 태그 미지원)",
+   "zh-Hans": "%@（不支持原始标签）"
+  }
+ },
+ {
+  "text": "FLAC (Unreadable Header)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 622,
+    "where": "line above the list Raw Tags in the inspector",
+    "remark": "Text(report.containerSummary) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "FLAC (Header nicht lesbar)",
+   "es": "FLAC (cabecera ilegible)",
+   "fr": "FLAC (en-tête illisible)",
+   "ja": "FLAC（ヘッダを読み込めません）",
+   "ko": "FLAC(읽을 수 없는 헤더)",
+   "zh-Hans": "FLAC（文件头无法读取）"
+  }
+ },
+ {
+  "text": "ID3v2.4 (No Existing Tag Header)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1018,
+    "where": "line above the list Raw Tags in the inspector",
+    "remark": "Text(report.containerSummary) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "ID3v2.4 (noch kein Tag vorhanden)",
+   "es": "ID3v2.4 (aún sin etiqueta)",
+   "fr": "ID3v2.4 (aucun tag existant)",
+   "ja": "ID3v2.4（タグはまだありません）",
+   "ko": "ID3v2.4(기존 태그 없음)",
+   "zh-Hans": "ID3v2.4（尚无标签）"
+  }
+ },
+ {
+  "text": "APEv2 (No Existing Tag)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1977,
+    "where": "line above the list Raw Tags in the inspector",
+    "remark": "Text(report.containerSummary) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "APEv2 (noch kein Tag vorhanden)",
+   "es": "APEv2 (aún sin etiqueta)",
+   "fr": "APEv2 (aucun tag existant)",
+   "ja": "APEv2（タグはまだありません）",
+   "ko": "APEv2(기존 태그 없음)",
+   "zh-Hans": "APEv2（尚无标签）"
+  }
+ },
+ {
+  "text": "APEv2 (Unreadable Tag)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1989,
+    "where": "line above the list Raw Tags in the inspector",
+    "remark": "Text(report.containerSummary) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "APEv2 (Tag nicht lesbar)",
+   "es": "APEv2 (etiqueta ilegible)",
+   "fr": "APEv2 (tag illisible)",
+   "ja": "APEv2（タグを読み込めません）",
+   "ko": "APEv2(읽을 수 없는 태그)",
+   "zh-Hans": "APEv2（标签无法读取）"
+  }
+ },
+ {
+  "text": "Ogg (Unreadable or Missing Comment Header)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1731,
+    "where": "line above the list Raw Tags in the inspector",
+    "remark": "Text(report.containerSummary) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Ogg (Kommentar-Header fehlt oder ist nicht lesbar)",
+   "es": "Ogg (cabecera de comentarios ausente o ilegible)",
+   "fr": "Ogg (en-tête de commentaires absent ou illisible)",
+   "ja": "Ogg（コメントヘッダがないか、読み込めません）",
+   "ko": "Ogg(주석 헤더가 없거나 읽을 수 없음)",
+   "zh-Hans": "Ogg（注释头缺失或无法读取）"
+  }
+ },
+ {
+  "text": "APEv2 (%@ items)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2047,
+    "where": "line above the list Raw Tags in the inspector",
+    "remark": "Text(report.containerSummary) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "APEv2 (Einträge: %@)",
+   "es": "APEv2 (elementos: %@)",
+   "fr": "APEv2 (éléments : %@)",
+   "ja": "APEv2（%@項目）",
+   "ko": "APEv2(항목 %@개)",
+   "zh-Hans": "APEv2（%@ 项）"
+  }
+ },
+ {
+  "text": "MP4 / M4A ilst (%@ atoms)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1524,
+    "where": "line above the list Raw Tags in the inspector",
+    "remark": "Text(report.containerSummary) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "MP4 / M4A ilst (Atome: %@)",
+   "es": "MP4 / M4A ilst (átomos: %@)",
+   "fr": "MP4 / M4A ilst (atomes : %@)",
+   "ja": "MP4 / M4A ilst（%@アトム）",
+   "ko": "MP4 / M4A ilst(아톰 %@개)",
+   "zh-Hans": "MP4 / M4A ilst（%@ 个原子）"
+  }
+ },
+ {
+  "text": "CUE sub-tracks share a single backing audio file on disk; raw tag editing is disabled to protect the album image.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 62,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Alle Titel eines CUE-Sheets liegen in einer einzigen Audiodatei. Damit das Album-Image unversehrt bleibt, lassen sich die Rohtags nicht bearbeiten.",
+   "es": "Las pistas de una hoja CUE comparten un único archivo de audio. Para proteger la imagen del álbum, las etiquetas sin procesar no se pueden editar.",
+   "fr": "Les pistes d’une feuille CUE partagent un seul fichier audio. Pour protéger l’image de l’album, les tags bruts ne sont pas modifiables.",
+   "ja": "CUEシートのトラックは1つのオーディオファイルを共有しています。アルバムイメージを保護するため、生タグは編集できません。",
+   "ko": "CUE 시트의 트랙은 하나의 오디오 파일을 함께 사용합니다. 앨범 이미지를 보호하기 위해 원본 태그를 편집할 수 없습니다.",
+   "zh-Hans": "CUE 表单中的音轨共用一个音频文件。为保护专辑映像，无法编辑原始标签。"
+  }
+ },
+ {
+  "text": "File is offline or unavailable at this path. Connect the volume or relocate the file to inspect raw frames.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 74,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Die Datei ist an diesem Ort nicht verfügbar. Schließe das Laufwerk an oder suche die Datei neu, um die Rohtags zu sehen.",
+   "es": "El archivo no está disponible en esta ubicación. Conecta la unidad o vuelve a localizar el archivo para ver sus etiquetas sin procesar.",
+   "fr": "Le fichier n’est pas disponible à cet emplacement. Connectez le disque ou localisez à nouveau le fichier pour voir ses tags bruts.",
+   "ja": "ファイルがこの場所にありません。ドライブを接続するか、ファイルの場所を指定し直すと、生タグを確認できます。",
+   "ko": "이 위치에서 파일을 사용할 수 없습니다. 드라이브를 연결하거나 파일 위치를 다시 지정하면 원본 태그를 볼 수 있습니다.",
+   "zh-Hans": "此位置的文件不可用。请连接驱动器或重新定位文件，以查看原始标签。"
+  }
+ },
+ {
+  "text": "Could not read raw bytes from disk.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 85,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Die Datei konnte nicht gelesen werden.",
+   "es": "No se ha podido leer el archivo.",
+   "fr": "Impossible de lire le fichier.",
+   "ja": "ファイルを読み込めませんでした。",
+   "ko": "파일을 읽을 수 없습니다.",
+   "zh-Hans": "无法读取文件。"
+  }
+ },
+ {
+  "text": "%@ has no verified raw frame writer.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 110,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Rohtags in %@-Dateien lassen sich nicht bearbeiten.",
+   "es": "Las etiquetas sin procesar de los archivos %@ no se pueden editar.",
+   "fr": "Les tags bruts des fichiers %@ ne sont pas modifiables.",
+   "ja": "%@ファイルの生タグは編集できません。",
+   "ko": "%@ 파일의 원본 태그는 편집할 수 없습니다.",
+   "zh-Hans": "无法编辑 %@ 文件的原始标签。"
+  }
+ },
+ {
+  "text": "Read-Only Library Mode is active. Enable Safe Tag Writing in Settings to edit raw frames.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 118,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Die Mediathek ist schreibgeschützt. Aktiviere „Sicheres Tag-Schreiben“ in den Einstellungen, um Rohtags zu bearbeiten.",
+   "es": "El modo de biblioteca de solo lectura está activo. Activa la escritura segura de etiquetas en Ajustes para editar las etiquetas sin procesar.",
+   "fr": "Le mode bibliothèque en lecture seule est actif. Activez l’écriture sécurisée des tags dans les Réglages pour modifier les tags bruts.",
+   "ja": "ライブラリの読み取り専用モードがオンです。生タグを編集するには、設定で「安全なタグ書き込み」をオンにしてください。",
+   "ko": "읽기 전용 라이브러리 모드가 켜져 있습니다. 원본 태그를 편집하려면 설정에서 안전한 태그 쓰기를 켜십시오.",
+   "zh-Hans": "资料库处于只读模式。要编辑原始标签，请在设置中开启安全标签写入。"
+  }
+ },
+ {
+  "text": "%@ containers are inspectable read-only in this build. Byte-preserving raw editing is verified for FLAC, Ogg/Opus, MP3 ID3v2.3/v2.4, MP4/M4A, and APEv2.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 122,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Rohtags vom Typ %@ lassen sich hier nur ansehen. Bearbeiten geht bei FLAC, Ogg/Opus, MP3 mit ID3v2.3/v2.4, MP4/M4A und APEv2.",
+   "es": "Las etiquetas sin procesar de tipo %@ solo se pueden consultar. Se pueden editar en FLAC, Ogg/Opus, MP3 con ID3v2.3/v2.4, MP4/M4A y APEv2.",
+   "fr": "Les tags bruts de type %@ sont en lecture seule. La modification est possible pour FLAC, Ogg/Opus, MP3 avec ID3v2.3/v2.4, MP4/M4A et APEv2.",
+   "ja": "%@の生タグは表示のみできます。編集できるのは、FLAC、Ogg/Opus、MP3（ID3v2.3/v2.4）、MP4/M4A、APEv2です。",
+   "ko": "%@ 원본 태그는 보기만 할 수 있습니다. FLAC, Ogg/Opus, MP3(ID3v2.3/v2.4), MP4/M4A, APEv2는 편집할 수 있습니다.",
+   "zh-Hans": "%@ 原始标签只能查看。可编辑的有 FLAC、Ogg/Opus、MP3（ID3v2.3/v2.4）、MP4/M4A 和 APEv2。"
+  }
+ },
+ {
+  "text": "FLAC metadata block table is unreadable or truncated; raw editing is disabled.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 624,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Die Metadaten der FLAC-Datei sind nicht lesbar oder unvollständig. Die Rohtags lassen sich deshalb nicht bearbeiten.",
+   "es": "Los metadatos del archivo FLAC son ilegibles o están incompletos. Por eso las etiquetas sin procesar no se pueden editar.",
+   "fr": "Les métadonnées du fichier FLAC sont illisibles ou incomplètes. Les tags bruts ne sont donc pas modifiables.",
+   "ja": "FLACファイルのメタデータが読み込めないか、不完全です。そのため、生タグは編集できません。",
+   "ko": "FLAC 파일의 메타데이터를 읽을 수 없거나 불완전합니다. 따라서 원본 태그를 편집할 수 없습니다.",
+   "zh-Hans": "FLAC 文件的元数据无法读取或不完整。因此无法编辑原始标签。"
+  }
+ },
+ {
+  "text": "File contains multiple FLAC VORBIS_COMMENT blocks; raw editing is disabled to preserve block structure.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 637,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Die Datei enthält mehrere VORBIS_COMMENT-Blöcke. Die Rohtags lassen sich deshalb nicht bearbeiten.",
+   "es": "El archivo contiene varios bloques VORBIS_COMMENT. Por eso las etiquetas sin procesar no se pueden editar.",
+   "fr": "Le fichier contient plusieurs blocs VORBIS_COMMENT. Les tags bruts ne sont donc pas modifiables.",
+   "ja": "ファイルに複数のVORBIS_COMMENTブロックがあります。そのため、生タグは編集できません。",
+   "ko": "파일에 VORBIS_COMMENT 블록이 여러 개 있습니다. 따라서 원본 태그를 편집할 수 없습니다.",
+   "zh-Hans": "文件包含多个 VORBIS_COMMENT 块。因此无法编辑原始标签。"
+  }
+ },
+ {
+  "text": "FLAC VORBIS_COMMENT block contains malformed or truncated comment entries; raw editing is disabled for safety.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 641,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Der VORBIS_COMMENT-Block enthält fehlerhafte oder unvollständige Einträge. Die Rohtags lassen sich deshalb nicht bearbeiten.",
+   "es": "El bloque VORBIS_COMMENT contiene entradas incorrectas o incompletas. Por eso las etiquetas sin procesar no se pueden editar.",
+   "fr": "Le bloc VORBIS_COMMENT contient des entrées incorrectes ou incomplètes. Les tags bruts ne sont donc pas modifiables.",
+   "ja": "VORBIS_COMMENTブロックに、不正または不完全な項目があります。そのため、生タグは編集できません。",
+   "ko": "VORBIS_COMMENT 블록에 잘못되었거나 불완전한 항목이 있습니다. 따라서 원본 태그를 편집할 수 없습니다.",
+   "zh-Hans": "VORBIS_COMMENT 块包含格式错误或不完整的条目。因此无法编辑原始标签。"
+  }
+ },
+ {
+  "text": "File contains stacked ID3v2 headers; raw editing is disabled to preserve secondary headers.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 863,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Die Datei enthält mehrere ID3v2-Header hintereinander. Die Rohtags lassen sich deshalb nicht bearbeiten.",
+   "es": "El archivo contiene varias cabeceras ID3v2 seguidas. Por eso las etiquetas sin procesar no se pueden editar.",
+   "fr": "Le fichier contient plusieurs en-têtes ID3v2 à la suite. Les tags bruts ne sont donc pas modifiables.",
+   "ja": "ファイルに複数のID3v2ヘッダが連続しています。そのため、生タグは編集できません。",
+   "ko": "파일에 ID3v2 헤더가 여러 개 이어져 있습니다. 따라서 원본 태그를 편집할 수 없습니다.",
+   "zh-Hans": "文件包含多个连续的 ID3v2 标头。因此无法编辑原始标签。"
+  }
+ },
+ {
+  "text": "ID3v2.4 tag uses non-syncsafe frame sizes; raw editing is disabled for safety.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 935,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Das ID3v2.4-Tag gibt die Größe seiner Frames nicht normgerecht an. Die Rohtags lassen sich deshalb nicht bearbeiten.",
+   "es": "La etiqueta ID3v2.4 indica el tamaño de sus tramas de forma no estándar. Por eso las etiquetas sin procesar no se pueden editar.",
+   "fr": "Le tag ID3v2.4 indique la taille de ses trames de façon non conforme. Les tags bruts ne sont donc pas modifiables.",
+   "ja": "ID3v2.4タグのフレームサイズが規格どおりに記録されていません。そのため、生タグは編集できません。",
+   "ko": "ID3v2.4 태그의 프레임 크기가 표준에 맞지 않습니다. 따라서 원본 태그를 편집할 수 없습니다.",
+   "zh-Hans": "ID3v2.4 标签的帧大小不符合规范。因此无法编辑原始标签。"
+  }
+ },
+ {
+  "text": "MP4 file is missing a moov atom; raw editing is disabled.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1357,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "In der MP4-Datei fehlt das moov-Atom. Die Rohtags lassen sich deshalb nicht bearbeiten.",
+   "es": "Al archivo MP4 le falta el átomo moov. Por eso las etiquetas sin procesar no se pueden editar.",
+   "fr": "L’atome moov est absent du fichier MP4. Les tags bruts ne sont donc pas modifiables.",
+   "ja": "MP4ファイルにmoovアトムがありません。そのため、生タグは編集できません。",
+   "ko": "MP4 파일에 moov 아톰이 없습니다. 따라서 원본 태그를 편집할 수 없습니다.",
+   "zh-Hans": "MP4 文件缺少 moov 原子。因此无法编辑原始标签。"
+  }
+ },
+ {
+  "text": "Ogg container has invalid page CRC32 checksums; raw editing is disabled for safety.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1744,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Prüfsummen (CRC32) in der Ogg-Datei stimmen nicht. Die Rohtags lassen sich deshalb nicht bearbeiten.",
+   "es": "Hay sumas de verificación (CRC32) incorrectas en el archivo Ogg. Por eso las etiquetas sin procesar no se pueden editar.",
+   "fr": "Des sommes de contrôle (CRC32) du fichier Ogg sont incorrectes. Les tags bruts ne sont donc pas modifiables.",
+   "ja": "Oggファイルのチェックサム（CRC32）が一致しません。そのため、生タグは編集できません。",
+   "ko": "Ogg 파일의 체크섬(CRC32)이 올바르지 않습니다. 따라서 원본 태그를 편집할 수 없습니다.",
+   "zh-Hans": "Ogg 文件的校验和（CRC32）不正确。因此无法编辑原始标签。"
+  }
+ },
+ {
+  "text": "Ogg Vorbis Comment block contains malformed or non-UTF-8 entries; raw editing is disabled for safety.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1756,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Der Ogg-Vorbis-Kommentar enthält fehlerhafte Einträge oder solche ohne UTF-8. Die Rohtags lassen sich deshalb nicht bearbeiten.",
+   "es": "El comentario Ogg Vorbis contiene entradas incorrectas o que no son UTF-8. Por eso las etiquetas sin procesar no se pueden editar.",
+   "fr": "Le commentaire Ogg Vorbis contient des entrées incorrectes ou non UTF-8. Les tags bruts ne sont donc pas modifiables.",
+   "ja": "Ogg Vorbisコメントに、不正な項目またはUTF-8でない項目があります。そのため、生タグは編集できません。",
+   "ko": "Ogg Vorbis 주석에 잘못되었거나 UTF-8이 아닌 항목이 있습니다. 따라서 원본 태그를 편집할 수 없습니다.",
+   "zh-Hans": "Ogg Vorbis 注释包含格式错误或非 UTF-8 的条目。因此无法编辑原始标签。"
+  }
+ },
+ {
+  "text": "APEv2 tag block is malformed or truncated; raw editing is disabled.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1991,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Das APEv2-Tag ist fehlerhaft oder unvollständig. Die Rohtags lassen sich deshalb nicht bearbeiten.",
+   "es": "La etiqueta APEv2 es incorrecta o está incompleta. Por eso las etiquetas sin procesar no se pueden editar.",
+   "fr": "Le tag APEv2 est incorrect ou incomplet. Les tags bruts ne sont donc pas modifiables.",
+   "ja": "APEv2タグが不正か、不完全です。そのため、生タグは編集できません。",
+   "ko": "APEv2 태그가 잘못되었거나 불완전합니다. 따라서 원본 태그를 편집할 수 없습니다.",
+   "zh-Hans": "APEv2 标签格式错误或不完整。因此无法编辑原始标签。"
+  }
+ },
+ {
+  "text": "APEv2 tag contains malformed or non-UTF-8 entries; raw editing is disabled for safety.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1999,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Das APEv2-Tag enthält fehlerhafte Einträge oder solche ohne UTF-8. Die Rohtags lassen sich deshalb nicht bearbeiten.",
+   "es": "La etiqueta APEv2 contiene entradas incorrectas o que no son UTF-8. Por eso las etiquetas sin procesar no se pueden editar.",
+   "fr": "Le tag APEv2 contient des entrées incorrectes ou non UTF-8. Les tags bruts ne sont donc pas modifiables.",
+   "ja": "APEv2タグに、不正な項目またはUTF-8でない項目があります。そのため、生タグは編集できません。",
+   "ko": "APEv2 태그에 잘못되었거나 UTF-8이 아닌 항목이 있습니다. 따라서 원본 태그를 편집할 수 없습니다.",
+   "zh-Hans": "APEv2 标签包含格式错误或非 UTF-8 的条目。因此无法编辑原始标签。"
+  }
+ },
+ {
+  "text": "Chained or multiplexed Ogg streams are read-only in Raw Tag Inspector.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1740,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Ogg-Dateien mit mehreren Streams lassen sich im Rohtag-Inspektor nur lesen.",
+   "es": "Los archivos Ogg con varios flujos son de solo lectura en el inspector de etiquetas sin procesar.",
+   "fr": "Les fichiers Ogg à plusieurs flux sont en lecture seule dans l’inspecteur de tags bruts.",
+   "ja": "複数のストリームを含むOggファイルは、生タグインスペクタでは読み取り専用です。",
+   "ko": "스트림이 여러 개인 Ogg 파일은 원본 태그 인스펙터에서 읽기 전용입니다.",
+   "zh-Hans": "包含多个流的 Ogg 文件在原始标签检查器中为只读。"
+  }
+ },
+ {
+  "text": "Legacy APEv1 tags are read-only in Raw Tag Inspector.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1998,
+    "where": "banner above the raw tag table, and text of an empty list Raw Tags in the inspector",
+    "remark": "readOnlyReason is shown as a plain String"
+   }
+  ],
+  "translations": {
+   "de": "Ältere APEv1-Tags lassen sich im Rohtag-Inspektor nur lesen.",
+   "es": "Las etiquetas APEv1 antiguas son de solo lectura en el inspector de etiquetas sin procesar.",
+   "fr": "Les anciens tags APEv1 sont en lecture seule dans l’inspecteur de tags bruts.",
+   "ja": "旧式のAPEv1タグは、生タグインスペクタでは読み取り専用です。",
+   "ko": "구형 APEv1 태그는 원본 태그 인스펙터에서 읽기 전용입니다.",
+   "zh-Hans": "旧版 APEv1 标签在原始标签检查器中为只读。"
+  }
+ },
+ {
+  "text": "Binary artwork blocks are preserved verbatim; edit artwork from the Artwork tab.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 691,
+    "where": "help tag of the lock beside a frame in the raw tag table",
+    "remark": ".help(frame.editRestrictionReason ?? …) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Cover-Daten bleiben unverändert. Bearbeite das Cover unter „Cover“.",
+   "es": "Los datos de la carátula se conservan tal cual. Edita la carátula en la pestaña Carátula.",
+   "fr": "Les données de la pochette sont conservées telles quelles. Modifiez la pochette dans l’onglet Pochette.",
+   "ja": "アートワークのデータはそのまま保持されます。アートワークは「アートワーク」タブで編集してください。",
+   "ko": "아트워크 데이터는 그대로 보존됩니다. 아트워크 탭에서 편집하십시오.",
+   "zh-Hans": "封面数据会原样保留。请在“封面”标签页中编辑封面。"
+  }
+ },
+ {
+  "text": "Embedded Ogg picture comments are preserved verbatim; edit artwork from the Artwork tab.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1787,
+    "where": "help tag of the lock beside a frame in the raw tag table",
+    "remark": ".help(frame.editRestrictionReason ?? …) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Eingebettete Bilder in Ogg-Dateien bleiben unverändert. Bearbeite das Cover unter „Cover“.",
+   "es": "Las imágenes incrustadas en archivos Ogg se conservan tal cual. Edita la carátula en la pestaña Carátula.",
+   "fr": "Les images intégrées aux fichiers Ogg sont conservées telles quelles. Modifiez la pochette dans l’onglet Pochette.",
+   "ja": "Oggファイルの埋め込み画像はそのまま保持されます。アートワークは「アートワーク」タブで編集してください。",
+   "ko": "Ogg 파일의 내장 이미지는 그대로 보존됩니다. 아트워크 탭에서 편집하십시오.",
+   "zh-Hans": "Ogg 文件的内嵌图片会原样保留。请在“封面”标签页中编辑封面。"
+  }
+ },
+ {
+  "text": "Binary or structured ID3 frame preserved verbatim on write.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1059,
+    "where": "help tag of the lock beside a frame in the raw tag table",
+    "remark": ".help(frame.editRestrictionReason ?? …) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Dieser ID3-Frame enthält keinen einfachen Text und bleibt beim Schreiben unverändert.",
+   "es": "Esta trama ID3 no es texto simple y se conserva tal cual al escribir.",
+   "fr": "Cette trame ID3 n’est pas du texte simple ; elle est conservée telle quelle à l’écriture.",
+   "ja": "このID3フレームは単純なテキストではないため、書き込み時もそのまま保持されます。",
+   "ko": "이 ID3 프레임은 단순 텍스트가 아니므로 쓸 때 그대로 보존됩니다.",
+   "zh-Hans": "此 ID3 帧不是纯文本，写入时会原样保留。"
+  }
+ },
+ {
+  "text": "Binary or structured MP4 atom preserved verbatim on write.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1518,
+    "where": "help tag of the lock beside a frame in the raw tag table",
+    "remark": ".help(frame.editRestrictionReason ?? …) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Dieses MP4-Atom enthält keinen einfachen Text und bleibt beim Schreiben unverändert.",
+   "es": "Este átomo MP4 no es texto simple y se conserva tal cual al escribir.",
+   "fr": "Cet atome MP4 n’est pas du texte simple ; il est conservé tel quel à l’écriture.",
+   "ja": "このMP4アトムは単純なテキストではないため、書き込み時もそのまま保持されます。",
+   "ko": "이 MP4 아톰은 단순 텍스트가 아니므로 쓸 때 그대로 보존됩니다.",
+   "zh-Hans": "此 MP4 原子不是纯文本，写入时会原样保留。"
+  }
+ },
+ {
+  "text": "Binary or multi-value APEv2 item preserved verbatim on write.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2041,
+    "where": "help tag of the lock beside a frame in the raw tag table",
+    "remark": ".help(frame.editRestrictionReason ?? …) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Dieser APEv2-Eintrag enthält Binärdaten oder mehrere Werte und bleibt beim Schreiben unverändert.",
+   "es": "Este elemento APEv2 contiene datos binarios o varios valores y se conserva tal cual al escribir.",
+   "fr": "Cet élément APEv2 contient des données binaires ou plusieurs valeurs ; il est conservé tel quel à l’écriture.",
+   "ja": "このAPEv2項目はバイナリデータまたは複数の値を含むため、書き込み時もそのまま保持されます。",
+   "ko": "이 APEv2 항목은 바이너리 데이터이거나 값이 여러 개이므로 쓸 때 그대로 보존됩니다.",
+   "zh-Hans": "此 APEv2 项包含二进制数据或多个值，写入时会原样保留。"
+  }
+ },
+ {
+  "text": "DSF trailing ID3 containers are read-only in Raw Tag Inspector.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2183,
+    "where": "help tag of the lock beside a frame in the raw tag table",
+    "remark": ".help(frame.editRestrictionReason ?? …) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "ID3-Tags am Ende von DSF-Dateien lassen sich im Rohtag-Inspektor nur lesen.",
+   "es": "Las etiquetas ID3 al final de los archivos DSF son de solo lectura en el inspector de etiquetas sin procesar.",
+   "fr": "Les tags ID3 à la fin des fichiers DSF sont en lecture seule dans l’inspecteur de tags bruts.",
+   "ja": "DSFファイル末尾のID3タグは、生タグインスペクタでは読み取り専用です。",
+   "ko": "DSF 파일 끝의 ID3 태그는 원본 태그 인스펙터에서 읽기 전용입니다.",
+   "zh-Hans": "DSF 文件末尾的 ID3 标签在原始标签检查器中为只读。"
+  }
+ },
+ {
+  "text": "%@ containers are read-only in Raw Tag Inspector.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2195,
+    "where": "help tag of the lock beside a frame in the raw tag table",
+    "remark": ".help(frame.editRestrictionReason ?? …) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Tags in %@-Dateien lassen sich im Rohtag-Inspektor nur lesen.",
+   "es": "Las etiquetas de los archivos %@ son de solo lectura en el inspector de etiquetas sin procesar.",
+   "fr": "Les tags des fichiers %@ sont en lecture seule dans l’inspecteur de tags bruts.",
+   "ja": "%@ファイルのタグは、生タグインスペクタでは読み取り専用です。",
+   "ko": "%@ 파일의 태그는 원본 태그 인스펙터에서 읽기 전용입니다.",
+   "zh-Hans": "%@ 文件的标签在原始标签检查器中为只读。"
+  }
+ },
+ {
+  "text": "Legacy ID3v1 tags are read-only in Raw Tag Inspector.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 2228,
+    "where": "help tag of the lock beside a frame in the raw tag table",
+    "remark": ".help(frame.editRestrictionReason ?? …) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Ältere ID3v1-Tags lassen sich im Rohtag-Inspektor nur lesen.",
+   "es": "Las etiquetas ID3v1 antiguas son de solo lectura en el inspector de etiquetas sin procesar.",
+   "fr": "Les anciens tags ID3v1 sont en lecture seule dans l’inspecteur de tags bruts.",
+   "ja": "旧式のID3v1タグは、生タグインスペクタでは読み取り専用です。",
+   "ko": "구형 ID3v1 태그는 원본 태그 인스펙터에서 읽기 전용입니다.",
+   "zh-Hans": "旧版 ID3v1 标签在原始标签检查器中为只读。"
+  }
+ },
+ {
+  "text": "File changed on disk since inspection: %@ (#%@) no longer exists.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 369,
+    "where": "red error line above the raw tag table after Write Changes",
+    "remark": "thrown as tagWriteFailure; plainText passes full sentences on unchanged"
+   }
+  ],
+  "translations": {
+   "de": "Die Datei hat sich seit dem Einlesen geändert: %@ (#%@) gibt es nicht mehr.",
+   "es": "El archivo ha cambiado desde que se leyó: %@ (#%@) ya no existe.",
+   "fr": "Le fichier a changé depuis sa lecture : %@ (#%@) n’existe plus.",
+   "ja": "読み込み後にファイルが変更されました：%@（#%@）はもうありません。",
+   "ko": "파일을 읽은 후 내용이 변경되었습니다. %@(#%@) 항목이 더 이상 없습니다.",
+   "zh-Hans": "文件在读取后发生了更改：%@（#%@）已不存在。"
+  }
+ },
+ {
+  "text": "File changed on disk since inspection: %@ (#%@) value no longer matches the reviewed before-value.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 374,
+    "where": "red error line above the raw tag table after Write Changes",
+    "remark": "thrown as tagWriteFailure; plainText passes full sentences on unchanged"
+   }
+  ],
+  "translations": {
+   "de": "Die Datei hat sich seit dem Einlesen geändert: %@ (#%@) hat jetzt einen anderen Wert.",
+   "es": "El archivo ha cambiado desde que se leyó: %@ (#%@) tiene ahora otro valor.",
+   "fr": "Le fichier a changé depuis sa lecture : %@ (#%@) a maintenant une autre valeur.",
+   "ja": "読み込み後にファイルが変更されました：%@（#%@）の値が変わっています。",
+   "ko": "파일을 읽은 후 내용이 변경되었습니다. %@(#%@)의 값이 달라졌습니다.",
+   "zh-Hans": "文件在读取后发生了更改：%@（#%@）的值已不同。"
+  }
+ },
+ {
+  "text": "File changed on disk since inspection: %@ (#%@) description no longer matches.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 388,
+    "where": "red error line above the raw tag table after Write Changes",
+    "remark": "thrown as tagWriteFailure; plainText passes full sentences on unchanged"
+   }
+  ],
+  "translations": {
+   "de": "Die Datei hat sich seit dem Einlesen geändert: %@ (#%@) hat jetzt eine andere Beschreibung.",
+   "es": "El archivo ha cambiado desde que se leyó: %@ (#%@) tiene ahora otra descripción.",
+   "fr": "Le fichier a changé depuis sa lecture : %@ (#%@) a maintenant une autre description.",
+   "ja": "読み込み後にファイルが変更されました：%@（#%@）の説明が変わっています。",
+   "ko": "파일을 읽은 후 내용이 변경되었습니다. %@(#%@)의 설명이 달라졌습니다.",
+   "zh-Hans": "文件在读取后发生了更改：%@（#%@）的描述已不同。"
+  }
+ },
+ {
+  "text": "Invalid Vorbis Comment field name '%@'.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 753,
+    "where": "red error line above the raw tag table after Write Changes",
+    "remark": "thrown as tagWriteFailure; plainText passes full sentences on unchanged"
+   }
+  ],
+  "translations": {
+   "de": "„%@“ ist kein gültiger Feldname für einen Vorbis-Kommentar.",
+   "es": "«%@» no es un nombre de campo válido para un comentario Vorbis.",
+   "fr": "« %@ » n’est pas un nom de champ valide pour un commentaire Vorbis.",
+   "ja": "「%@」はVorbisコメントのフィールド名として使用できません。",
+   "ko": "“%@”은(는) Vorbis 주석의 필드 이름으로 사용할 수 없습니다.",
+   "zh-Hans": "“%@”不是有效的 Vorbis 注释字段名。"
+  }
+ },
+ {
+  "text": "ID3v2 frame ID must be 4 uppercase ASCII characters (got '%@').",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1212,
+    "where": "red error line above the raw tag table after Write Changes",
+    "remark": "thrown as tagWriteFailure; plainText passes full sentences on unchanged"
+   }
+  ],
+  "translations": {
+   "de": "Eine ID3v2-Frame-ID besteht aus 4 Zeichen (A–Z, 0–9). „%@“ ist nicht gültig.",
+   "es": "El ID de una trama ID3v2 tiene 4 caracteres (A–Z, 0–9). «%@» no es válido.",
+   "fr": "L’ID d’une trame ID3v2 comporte 4 caractères (A–Z, 0–9). « %@ » n’est pas valide.",
+   "ja": "ID3v2フレームIDは4文字（A–Z、0–9）です。「%@」は使用できません。",
+   "ko": "ID3v2 프레임 ID는 4자(A–Z, 0–9)여야 합니다. “%@”은(는) 사용할 수 없습니다.",
+   "zh-Hans": "ID3v2 帧 ID 必须为 4 个字符（A–Z、0–9）。“%@”无效。"
+  }
+ },
+ {
+  "text": "Adding raw binary frame '%@' is not supported; use text frames (T*, TXXX, COMM, USLT, W*).",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RawTagInspectorCodec.swift",
+    "line": 1247,
+    "where": "red error line above the raw tag table after Write Changes",
+    "remark": "thrown as tagWriteFailure; plainText passes full sentences on unchanged"
+   }
+  ],
+  "translations": {
+   "de": "Der Frame „%@“ lässt sich nicht hinzufügen. Möglich sind Text-Frames (T*, TXXX, COMM, USLT, W*).",
+   "es": "No se puede añadir la trama «%@». Usa tramas de texto (T*, TXXX, COMM, USLT, W*).",
+   "fr": "Impossible d’ajouter la trame « %@ ». Utilisez des trames de texte (T*, TXXX, COMM, USLT, W*).",
+   "ja": "フレーム「%@」は追加できません。テキストフレーム（T*、TXXX、COMM、USLT、W*）を使用してください。",
+   "ko": "“%@” 프레임은 추가할 수 없습니다. 텍스트 프레임(T*, TXXX, COMM, USLT, W*)을 사용하십시오.",
+   "zh-Hans": "无法添加帧“%@”。请使用文本帧（T*、TXXX、COMM、USLT、W*）。"
+  }
+ },
+ {
+  "text": "Flagged corrupt",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Health/LibraryHealthScanner.swift",
+    "line": 68,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "Als beschädigt markiert",
+   "es": "Marcado como dañado",
+   "fr": "Signalé comme endommagé",
+   "ja": "破損ファイルとして記録済み",
+   "ko": "손상된 것으로 표시됨",
+   "zh-Hans": "已标记为损坏"
+  }
+ },
+ {
+  "text": "Corrupt container",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Health/LibraryHealthScanner.swift",
+    "line": 73,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "Beschädigter Container",
+   "es": "Contenedor dañado",
+   "fr": "Conteneur endommagé",
+   "ja": "コンテナが破損しています",
+   "ko": "손상된 컨테이너",
+   "zh-Hans": "容器已损坏"
+  }
+ },
+ {
+  "text": "WAV RIFF header declares %@ bytes but file has %@ bytes",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 32,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "WAV: Der Header nennt %@ Byte, die Datei hat nur %@ Byte",
+   "es": "WAV: la cabecera indica %@ bytes, pero el archivo tiene %@ bytes",
+   "fr": "WAV : l’en-tête annonce %@ octets, le fichier en compte %@",
+   "ja": "WAV：ヘッダでは%@バイト、実際のファイルは%@バイトです",
+   "ko": "WAV: 헤더에는 %@바이트, 실제 파일은 %@바이트",
+   "zh-Hans": "WAV：文件头标明 %@ 字节，实际文件为 %@ 字节"
+  }
+ },
+ {
+  "text": "AIFF FORM header declares %@ bytes but file has %@ bytes",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 580,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "AIFF: Der Header nennt %@ Byte, die Datei hat nur %@ Byte",
+   "es": "AIFF: la cabecera indica %@ bytes, pero el archivo tiene %@ bytes",
+   "fr": "AIFF : l’en-tête annonce %@ octets, le fichier en compte %@",
+   "ja": "AIFF：ヘッダでは%@バイト、実際のファイルは%@バイトです",
+   "ko": "AIFF: 헤더에는 %@바이트, 실제 파일은 %@바이트",
+   "zh-Hans": "AIFF：文件头标明 %@ 字节，实际文件为 %@ 字节"
+  }
+ },
+ {
+  "text": "DSF declares %@ bytes but file has %@ bytes",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 925,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "DSF: Der Header nennt %@ Byte, die Datei hat nur %@ Byte",
+   "es": "DSF: la cabecera indica %@ bytes, pero el archivo tiene %@ bytes",
+   "fr": "DSF : l’en-tête annonce %@ octets, le fichier en compte %@",
+   "ja": "DSF：ヘッダでは%@バイト、実際のファイルは%@バイトです",
+   "ko": "DSF: 헤더에는 %@바이트, 실제 파일은 %@바이트",
+   "zh-Hans": "DSF：文件头标明 %@ 字节，实际文件为 %@ 字节"
+  }
+ },
+ {
+  "text": "ID3v2 tag declares %@ bytes but file is only %@ bytes",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/ID3TagCodec.swift",
+    "line": 99,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "ID3v2: Der Header nennt %@ Byte, die Datei hat nur %@ Byte",
+   "es": "ID3v2: la cabecera indica %@ bytes, pero el archivo tiene %@ bytes",
+   "fr": "ID3v2 : l’en-tête annonce %@ octets, le fichier en compte %@",
+   "ja": "ID3v2：ヘッダでは%@バイト、実際のファイルは%@バイトです",
+   "ko": "ID3v2: 헤더에는 %@바이트, 실제 파일은 %@바이트",
+   "zh-Hans": "ID3v2：文件头标明 %@ 字节，实际文件为 %@ 字节"
+  }
+ },
+ {
+  "text": "WAV data chunk truncated: declares %@ bytes but only %@ bytes available",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 55,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "WAV: Audiodaten unvollständig (%@ Byte erwartet, %@ vorhanden)",
+   "es": "WAV: datos de audio incompletos (se esperaban %@ bytes, hay %@)",
+   "fr": "WAV : données audio incomplètes (%@ octets attendus, %@ présents)",
+   "ja": "WAV：オーディオデータが不完全です（本来%@バイト、実際は%@バイト）",
+   "ko": "WAV: 오디오 데이터가 불완전함(예상 %@바이트, 실제 %@바이트)",
+   "zh-Hans": "WAV：音频数据不完整（应有 %@ 字节，实有 %@ 字节）"
+  }
+ },
+ {
+  "text": "MP3 Xing header declares %@ audio bytes but only %@ bytes present",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/ID3TagCodec.swift",
+    "line": 2171,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "MP3 (Xing): Audiodaten unvollständig (%@ Byte erwartet, %@ vorhanden)",
+   "es": "MP3 (Xing): datos de audio incompletos (se esperaban %@ bytes, hay %@)",
+   "fr": "MP3 (Xing) : données audio incomplètes (%@ octets attendus, %@ présents)",
+   "ja": "MP3 (Xing)：オーディオデータが不完全です（本来%@バイト、実際は%@バイト）",
+   "ko": "MP3 (Xing): 오디오 데이터가 불완전함(예상 %@바이트, 실제 %@바이트)",
+   "zh-Hans": "MP3 (Xing)：音频数据不完整（应有 %@ 字节，实有 %@ 字节）"
+  }
+ },
+ {
+  "text": "MP3 VBRI header declares %@ bytes but only %@ present",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/ID3TagCodec.swift",
+    "line": 2192,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "MP3 (VBRI): Audiodaten unvollständig (%@ Byte erwartet, %@ vorhanden)",
+   "es": "MP3 (VBRI): datos de audio incompletos (se esperaban %@ bytes, hay %@)",
+   "fr": "MP3 (VBRI) : données audio incomplètes (%@ octets attendus, %@ présents)",
+   "ja": "MP3 (VBRI)：オーディオデータが不完全です（本来%@バイト、実際は%@バイト）",
+   "ko": "MP3 (VBRI): 오디오 데이터가 불완전함(예상 %@바이트, 실제 %@바이트)",
+   "zh-Hans": "MP3 (VBRI)：音频数据不完整（应有 %@ 字节，实有 %@ 字节）"
+  }
+ },
+ {
+  "text": "DSF audio data chunk truncated (declares %@ samples/ch, only %@ samples/ch available on disk)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 993,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "DSF: Audiodaten unvollständig (%@ Samples pro Kanal erwartet, %@ vorhanden)",
+   "es": "DSF: datos de audio incompletos (se esperaban %@ muestras por canal, hay %@)",
+   "fr": "DSF : données audio incomplètes (%@ échantillons par canal attendus, %@ présents)",
+   "ja": "DSF：オーディオデータが不完全です（チャンネルあたり本来%@サンプル、実際は%@サンプル）",
+   "ko": "DSF: 오디오 데이터가 불완전함(채널당 예상 %@샘플, 실제 %@샘플)",
+   "zh-Hans": "DSF：音频数据不完整（每声道应有 %@ 个采样，实有 %@ 个）"
+  }
+ },
+ {
+  "text": "WAV chunk '%@' truncated",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 58,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "WAV: Abschnitt „%@“ unvollständig",
+   "es": "WAV: bloque «%@» incompleto",
+   "fr": "WAV : bloc « %@ » incomplet",
+   "ja": "WAV：チャンク「%@」が不完全です",
+   "ko": "WAV: “%@” 청크가 불완전함",
+   "zh-Hans": "WAV：数据块“%@”不完整"
+  }
+ },
+ {
+  "text": "AIFF chunk '%@' truncated (declares %@ bytes, %@ available)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 596,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "AIFF: Abschnitt „%@“ unvollständig (%@ Byte erwartet, %@ vorhanden)",
+   "es": "AIFF: bloque «%@» incompleto (se esperaban %@ bytes, hay %@)",
+   "fr": "AIFF : bloc « %@ » incomplet (%@ octets attendus, %@ présents)",
+   "ja": "AIFF：チャンク「%@」が不完全です（本来%@バイト、実際は%@バイト）",
+   "ko": "AIFF: “%@” 청크가 불완전함(예상 %@바이트, 실제 %@바이트)",
+   "zh-Hans": "AIFF：数据块“%@”不完整（应有 %@ 字节，实有 %@ 字节）"
+  }
+ },
+ {
+  "text": "WAV missing fmt chunk",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 119,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "WAV: Abschnitt „fmt“ fehlt",
+   "es": "WAV: falta el bloque «fmt»",
+   "fr": "WAV : bloc « fmt » absent",
+   "ja": "WAV：「fmt」チャンクがありません",
+   "ko": "WAV: “fmt” 청크가 없음",
+   "zh-Hans": "WAV：缺少“fmt”数据块"
+  }
+ },
+ {
+  "text": "WAV missing data chunk",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 119,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "WAV: Abschnitt „data“ fehlt",
+   "es": "WAV: falta el bloque «data»",
+   "fr": "WAV : bloc « data » absent",
+   "ja": "WAV：「data」チャンクがありません",
+   "ko": "WAV: “data” 청크가 없음",
+   "zh-Hans": "WAV：缺少“data”数据块"
+  }
+ },
+ {
+  "text": "AIFF missing COMM chunk",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 652,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "AIFF: Abschnitt „COMM“ fehlt",
+   "es": "AIFF: falta el bloque «COMM»",
+   "fr": "AIFF : bloc « COMM » absent",
+   "ja": "AIFF：「COMM」チャンクがありません",
+   "ko": "AIFF: “COMM” 청크가 없음",
+   "zh-Hans": "AIFF：缺少“COMM”数据块"
+  }
+ },
+ {
+  "text": "AIFF missing SSND chunk",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 652,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "AIFF: Abschnitt „SSND“ fehlt",
+   "es": "AIFF: falta el bloque «SSND»",
+   "fr": "AIFF : bloc « SSND » absent",
+   "ja": "AIFF：「SSND」チャンクがありません",
+   "ko": "AIFF: “SSND” 청크가 없음",
+   "zh-Hans": "AIFF：缺少“SSND”数据块"
+  }
+ },
+ {
+  "text": "DSF missing data chunk",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 963,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "DSF: Abschnitt „data“ fehlt",
+   "es": "DSF: falta el bloque «data»",
+   "fr": "DSF : bloc « data » absent",
+   "ja": "DSF：「data」チャンクがありません",
+   "ko": "DSF: “data” 청크가 없음",
+   "zh-Hans": "DSF：缺少“data”数据块"
+  }
+ },
+ {
+  "text": "DSF missing or truncated data chunk header",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 999,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "DSF: Header der Audiodaten fehlt oder ist unvollständig",
+   "es": "DSF: la cabecera de los datos de audio falta o está incompleta",
+   "fr": "DSF : en-tête des données audio absent ou incomplet",
+   "ja": "DSF：オーディオデータのヘッダがないか、不完全です",
+   "ko": "DSF: 오디오 데이터 헤더가 없거나 불완전함",
+   "zh-Hans": "DSF：音频数据头缺失或不完整"
+  }
+ },
+ {
+  "text": "No valid MPEG audio frame sync found",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/ID3TagCodec.swift",
+    "line": 135,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "Keine gültigen MPEG-Audiodaten gefunden",
+   "es": "No se han encontrado datos de audio MPEG válidos",
+   "fr": "Aucune donnée audio MPEG valide trouvée",
+   "ja": "有効なMPEGオーディオデータが見つかりません",
+   "ko": "유효한 MPEG 오디오 데이터를 찾을 수 없음",
+   "zh-Hans": "未找到有效的 MPEG 音频数据"
+  }
+ },
+ {
+  "text": "MP3 contains no audio frame data",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/ID3TagCodec.swift",
+    "line": 139,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "Die MP3-Datei enthält keine Audiodaten",
+   "es": "El archivo MP3 no contiene datos de audio",
+   "fr": "Le fichier MP3 ne contient aucune donnée audio",
+   "ja": "MP3ファイルにオーディオデータがありません",
+   "ko": "MP3 파일에 오디오 데이터가 없음",
+   "zh-Hans": "MP3 文件不含音频数据"
+  }
+ },
+ {
+  "text": "First MPEG frame extends past end of file",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/ID3TagCodec.swift",
+    "line": 2205,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "Die Datei endet mitten im ersten MPEG-Frame",
+   "es": "El archivo termina en mitad del primer frame MPEG",
+   "fr": "Le fichier s’arrête au milieu de la première trame MPEG",
+   "ja": "最初のMPEGフレームの途中でファイルが終わっています",
+   "ko": "첫 번째 MPEG 프레임 중간에서 파일이 끝남",
+   "zh-Hans": "文件在第一个 MPEG 帧中途结束"
+  }
+ },
+ {
+  "text": "MP4 missing moov atom",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/MP4TagCodec.swift",
+    "line": 357,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "MP4: moov-Atom fehlt",
+   "es": "MP4: falta el átomo moov",
+   "fr": "MP4 : atome moov absent",
+   "ja": "MP4：moovアトムがありません",
+   "ko": "MP4: moov 아톰이 없음",
+   "zh-Hans": "MP4：缺少 moov 原子"
+  }
+ },
+ {
+  "text": "MP4 missing mdat audio data atom",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/MP4TagCodec.swift",
+    "line": 363,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "MP4: Audiodaten (mdat-Atom) fehlen",
+   "es": "MP4: faltan los datos de audio (átomo mdat)",
+   "fr": "MP4 : données audio (atome mdat) absentes",
+   "ja": "MP4：オーディオデータ（mdatアトム）がありません",
+   "ko": "MP4: 오디오 데이터(mdat 아톰)가 없음",
+   "zh-Hans": "MP4：缺少音频数据（mdat 原子）"
+  }
+ },
+ {
+  "text": "FLAC metadata block type %@ truncated (declared %@ bytes, remaining %@)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/FLACVorbisCodec.swift",
+    "line": 719,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "FLAC: Metadatenblock vom Typ %@ unvollständig (%@ Byte erwartet, %@ vorhanden)",
+   "es": "FLAC: bloque de metadatos de tipo %@ incompleto (se esperaban %@ bytes, hay %@)",
+   "fr": "FLAC : bloc de métadonnées de type %@ incomplet (%@ octets attendus, %@ présents)",
+   "ja": "FLAC：タイプ%@のメタデータブロックが不完全です（本来%@バイト、実際は%@バイト）",
+   "ko": "FLAC: 유형 %@ 메타데이터 블록이 불완전함(예상 %@바이트, 실제 %@바이트)",
+   "zh-Hans": "FLAC：类型 %@ 的元数据块不完整（应有 %@ 字节，实有 %@ 字节）"
+  }
+ },
+ {
+  "text": "Invalid FLAC STREAMINFO length (%@)",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/FLACVorbisCodec.swift",
+    "line": 745,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "FLAC: ungültige Länge des STREAMINFO-Blocks (%@)",
+   "es": "FLAC: longitud no válida del bloque STREAMINFO (%@)",
+   "fr": "FLAC : longueur du bloc STREAMINFO non valide (%@)",
+   "ja": "FLAC：STREAMINFOブロックの長さが無効です（%@）",
+   "ko": "FLAC: STREAMINFO 블록의 길이가 잘못됨(%@)",
+   "zh-Hans": "FLAC：STREAMINFO 块长度无效（%@）"
+  }
+ },
+ {
+  "text": "FLAC missing STREAMINFO block",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/FLACVorbisCodec.swift",
+    "line": 760,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "FLAC: STREAMINFO-Block fehlt",
+   "es": "FLAC: falta el bloque STREAMINFO",
+   "fr": "FLAC : bloc STREAMINFO absent",
+   "ja": "FLAC：STREAMINFOブロックがありません",
+   "ko": "FLAC: STREAMINFO 블록이 없음",
+   "zh-Hans": "FLAC：缺少 STREAMINFO 块"
+  }
+ },
+ {
+  "text": "Invalid FLAC audio frame sync at offset %@",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/FLACVorbisCodec.swift",
+    "line": 774,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "FLAC: ungültige Audiodaten ab Byte %@",
+   "es": "FLAC: datos de audio no válidos a partir del byte %@",
+   "fr": "FLAC : données audio non valides à partir de l’octet %@",
+   "ja": "FLAC：%@バイト目以降のオーディオデータが無効です",
+   "ko": "FLAC: %@바이트 위치부터 오디오 데이터가 잘못됨",
+   "zh-Hans": "FLAC：自第 %@ 字节起音频数据无效"
+  }
+ },
+ {
+  "text": "FLAC missing audio frames after metadata blocks",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/FLACVorbisCodec.swift",
+    "line": 778,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "FLAC: Nach den Metadaten folgen keine Audiodaten",
+   "es": "FLAC: no hay datos de audio después de los metadatos",
+   "fr": "FLAC : aucune donnée audio après les métadonnées",
+   "ja": "FLAC：メタデータの後にオーディオデータがありません",
+   "ko": "FLAC: 메타데이터 뒤에 오디오 데이터가 없음",
+   "zh-Hans": "FLAC：元数据之后没有音频数据"
+  }
+ },
+ {
+  "text": "Ogg BOS page CRC32 mismatch",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepMetadata/Formats/OggOpusCodec.swift",
+    "line": 199,
+    "where": "detail line of the finding Corrupt or Truncated Files in Library Health",
+    "remark": "track.corruptionReason goes into issue.detail, shown with Text(issue.detail)"
+   }
+  ],
+  "translations": {
+   "de": "Ogg: Prüfsumme der ersten Seite (CRC32) stimmt nicht",
+   "es": "Ogg: la suma de verificación de la primera página (CRC32) no coincide",
+   "fr": "Ogg : somme de contrôle de la première page (CRC32) incorrecte",
+   "ja": "Ogg：最初のページのチェックサム（CRC32）が一致しません",
+   "ko": "Ogg: 첫 페이지의 체크섬(CRC32)이 일치하지 않음",
+   "zh-Hans": "Ogg：首页校验和（CRC32）不匹配"
+  }
+ },
+ {
+  "text": "Various Artists",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepCore/Models/AlbumGrouper.swift",
+    "line": 264,
+    "where": "album artist of compilations: albums, artists, inspector, Gatefold (Mac and iPhone)",
+    "remark": "stored in the database and compared as English text (AppState+Albums.swift:160, LibraryDatabase+Tracks.swift:2954): translate only where it is shown, never the stored value; also Track.swift:1251 and LibraryDatabase.swift:1150"
+   },
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/Models/AlbumGrouper.swift",
+    "line": 359,
+    "where": "Artist line of every compilation: album grid, album page, artist list, search, queue; also from lines 264, 269 and Track.swift:1251",
+    "remark": "Plain string, never translated, key is in no text file. Also a grouping key: translate only where it is shown, never in the model or in tags"
+   }
+  ],
+  "translations": {
+   "de": "Verschiedene Künstler",
+   "es": "Varios artistas",
+   "fr": "Artistes divers",
+   "ja": "ヴァリアス・アーティスト",
+   "ko": "여러 아티스트",
+   "zh-Hans": "群星"
+  }
+ },
+ {
+  "text": "Unknown Artist",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepCore/Models/AlbumGrouper.swift",
+    "line": 277,
+    "where": "artist of albums without artist tags; also NewMusicInboxService.swift:1192",
+    "remark": "the key exists and is translated, but here the plain English String is returned, so the view's own translated fallback is never reached. It is also part of keys: translate only where it is shown"
+   },
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/Models/AlbumGrouper.swift",
+    "line": 277,
+    "where": "Artist name of songs without an artist tag in the album grid, artist list and search; also line 570 and MobileLibraryStore.swift:1969, 1978, 3470, 3495",
+    "remark": "Key IS in the iPhone text file, but these places use the plain string, so the lists show English while the player shows the translation. Translate where it is shown"
+   }
+  ],
+  "translations": {
+   "de": "Unbekannter Künstler",
+   "es": "Artista desconocido",
+   "fr": "Artiste inconnu",
+   "ja": "不明なアーティスト",
+   "ko": "알 수 없는 아티스트",
+   "zh-Hans": "未知艺人"
+  },
+  "key_exists": [
+   "Sources",
+   "iOS"
+  ]
+ },
+ {
+  "text": "Unknown Composer",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepCore/Database/LibraryDatabase+Tracks.swift",
+    "line": 3014,
+    "where": "line above the work in the Classical browser",
+    "remark": "Text(summary.composer) shows the plain String; also CollectionIntelligence.swift:119"
+   }
+  ],
+  "translations": {
+   "de": "Unbekannter Komponist",
+   "es": "Compositor desconocido",
+   "fr": "Compositeur inconnu",
+   "ja": "不明な作曲家",
+   "ko": "알 수 없는 작곡가",
+   "zh-Hans": "未知作曲家"
+  }
+ },
+ {
+  "text": "Selected",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift",
+    "line": 370,
+    "where": "Tag Workbench, line when there are no tracks to work on",
+    "remark": "the sentence \"No tracks in scope (%@).\" is translated, the word put into it is not"
+   }
+  ],
+  "translations": {
+   "de": "Ausgewählt",
+   "es": "Selección",
+   "fr": "Sélectionné",
+   "ja": "選択中",
+   "ko": "선택됨",
+   "zh-Hans": "已选择"
+  },
+  "key_exists": [
+   "iOS"
+  ]
+ },
+ {
+  "text": "Current View",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift",
+    "line": 370,
+    "where": "Tag Workbench, line when there are no tracks to work on",
+    "remark": "the sentence \"No tracks in scope (%@).\" is translated, the word put into it is not"
+   }
+  ],
+  "translations": {
+   "de": "Aktuelle Ansicht",
+   "es": "Vista actual",
+   "fr": "Vue actuelle",
+   "ja": "現在の表示",
+   "ko": "현재 보기",
+   "zh-Hans": "当前视图"
+  }
+ },
+ {
+  "text": "Loudness analysis failed.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift",
+    "line": 1921,
+    "where": "Tag Workbench, error after \"Could not scan …:\"",
+    "remark": "plain String as fallback inside a translated sentence; needs String(localized:); also line 1952"
+   }
+  ],
+  "translations": {
+   "de": "Die Lautheit konnte nicht gemessen werden.",
+   "es": "No se ha podido medir la sonoridad.",
+   "fr": "Impossible de mesurer la sonie.",
+   "ja": "ラウドネスを測定できませんでした。",
+   "ko": "라우드니스를 측정할 수 없습니다.",
+   "zh-Hans": "无法测量响度。"
+  }
+ },
+ {
+  "text": "Could not rewrite audio gain.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepUI/Workbench/TagWorkbenchView.swift",
+    "line": 2108,
+    "where": "Tag Workbench, error after \"Permanent gain failed on …:\"",
+    "remark": "plain String as fallback inside a translated sentence; needs String(localized:)"
+   }
+  ],
+  "translations": {
+   "de": "Die Lautstärke konnte nicht in die Datei geschrieben werden.",
+   "es": "No se ha podido escribir la ganancia en el archivo.",
+   "fr": "Impossible d’écrire le gain dans le fichier.",
+   "ja": "ゲインをファイルに書き込めませんでした。",
+   "ko": "게인을 파일에 쓸 수 없습니다.",
+   "zh-Hans": "无法将增益写入文件。"
+  }
+ },
+ {
+  "text": "File restore failed.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift",
+    "line": 277,
+    "where": "Duplicates, error after \"Could not restore …:\"",
+    "remark": "plain String as fallback inside a translated sentence; needs String(localized:)"
+   }
+  ],
+  "translations": {
+   "de": "Die Datei konnte nicht zurückgelegt werden.",
+   "es": "No se ha podido recuperar el archivo.",
+   "fr": "Impossible de remettre le fichier en place.",
+   "ja": "ファイルを元の場所に戻せませんでした。",
+   "ko": "파일을 원래 위치로 되돌릴 수 없습니다.",
+   "zh-Hans": "无法将文件放回原处。"
+  }
+ },
+ {
+  "text": "Database error.",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepUI/Workbench/DuplicateQualityMatrixView.swift",
+    "line": 299,
+    "where": "Duplicates, error after \"Could not restore the library entries:\"",
+    "remark": "plain String as fallback inside a translated sentence; needs String(localized:)"
+   }
+  ],
+  "translations": {
+   "de": "Fehler in der Mediathek-Datenbank.",
+   "es": "Error en la base de datos de la biblioteca.",
+   "fr": "Erreur dans la base de données de la bibliothèque.",
+   "ja": "ライブラリのデータベースでエラーが発生しました。",
+   "ko": "라이브러리 데이터베이스에 오류가 발생했습니다.",
+   "zh-Hans": "资料库数据库出错。"
+  }
+ },
+ {
+  "text": "Running on port %@",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepUI/Settings/RemoteControlSettingsCard.swift",
+    "line": 39,
+    "where": "VoiceOver label of the server status in Settings, Remote Control",
+    "remark": "the frame \"SonoKeep Remote Server status: %@\" is translated, the word put into it is not. The second word \"Off\" exists as a key but is English here too"
+   }
+  ],
+  "translations": {
+   "de": "Läuft an Port %@",
+   "es": "En ejecución en el puerto %@",
+   "fr": "Actif sur le port %@",
+   "ja": "ポート%@で実行中",
+   "ko": "포트 %@에서 실행 중",
+   "zh-Hans": "正在端口 %@ 上运行"
+  }
+ },
+ {
+  "text": "Archival Study",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepUI/Studio/StudioCollectionGallery.swift",
+    "line": 78,
+    "where": "sample song title on the Studio collection cards while the library is empty",
+    "remark": "Text(trackTitle) shows the plain String"
+   }
+  ],
+  "translations": {
+   "de": "Archivstudie",
+   "es": "Muestra de archivo",
+   "fr": "Étude d’archive",
+   "ja": "アーカイブの習作",
+   "ko": "아카이브 연구",
+   "zh-Hans": "档案习作"
+  },
+  "key_exists": [
+   "iOS"
+  ]
+ },
+ {
+  "text": "Audio Device %@",
+  "places": [
+   {
+    "app": "mac",
+    "file": "Sources/SonoKeepAudio/Devices/CoreAudioDeviceManager.swift",
+    "line": 847,
+    "where": "name in the list of output devices where the system gives none",
+    "remark": "plain String as device name; rare"
+   }
+  ],
+  "translations": {
+   "de": "Audiogerät %@",
+   "es": "Dispositivo de audio %@",
+   "fr": "Périphérique audio %@",
+   "ja": "オーディオデバイス%@",
+   "ko": "오디오 기기 %@",
+   "zh-Hans": "音频设备 %@"
+  }
+ },
+ {
+  "text": "Destination song",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Home/MobileDiscoverView.swift",
+    "line": 433,
+    "where": "Sonic Discover, Journey: title of the song chooser for the last song",
+    "remark": "NEW KEY. rawValue goes through LocalizedStringKey (line 478), key is in no text file"
+   }
+  ],
+  "translations": {
+   "de": "Zieltitel",
+   "es": "Canción de destino",
+   "fr": "Morceau d’arrivée",
+   "ja": "到着曲",
+   "ko": "도착 노래",
+   "zh-Hans": "终点歌曲"
+  }
+ },
+ {
+  "text": "Seed song",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Home/MobileDiscoverView.swift",
+    "line": 433,
+    "where": "Sonic Discover, Song Radio: button caption (line 254) and title of the song chooser",
+    "remark": "NEW KEY. rawValue goes through LocalizedStringKey, key is in no text file"
+   }
+  ],
+  "translations": {
+   "de": "Ausgangstitel",
+   "es": "Canción de partida",
+   "fr": "Morceau de départ",
+   "ja": "起点の曲",
+   "ko": "시작 노래",
+   "zh-Hans": "种子歌曲"
+  }
+ },
+ {
+  "text": "Seed artist",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Home/MobileDiscoverView.swift",
+    "line": 433,
+    "where": "Sonic Discover, Artist Radio: button caption (line 254) and title of the chooser",
+    "remark": "NEW KEY. rawValue goes through LocalizedStringKey, key is in no text file"
+   }
+  ],
+  "translations": {
+   "de": "Ausgangskünstler",
+   "es": "Artista de partida",
+   "fr": "Artiste de départ",
+   "ja": "起点のアーティスト",
+   "ko": "시작 아티스트",
+   "zh-Hans": "种子艺人"
+  }
+ },
+ {
+  "text": "Song Radio",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Home/MobileDiscoverView.swift",
+    "line": 537,
+    "where": "Sonic Discover: middle choice of the mix switch (Deep Cuts, Song Radio, Artist Radio)",
+    "remark": "NEW KEY. Text(LocalizedStringKey(rawValue)) in line 240, key is in no text file"
+   }
+  ],
+  "translations": {
+   "de": "Titelradio",
+   "es": "Radio de la canción",
+   "fr": "Radio du morceau",
+   "ja": "曲ラジオ",
+   "ko": "노래 라디오",
+   "zh-Hans": "歌曲电台"
+  }
+ },
+ {
+  "text": "Artist Radio",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Home/MobileDiscoverView.swift",
+    "line": 537,
+    "where": "Sonic Discover: right choice of the mix switch",
+    "remark": "NEW KEY on the iPhone; the Mac file has it, translations taken from there"
+   }
+  ],
+  "translations": {
+   "de": "Künstlerradio",
+   "es": "Radio del artista",
+   "fr": "Radio de l’artiste",
+   "ja": "アーティストラジオ",
+   "ko": "아티스트 라디오",
+   "zh-Hans": "艺人电台"
+  },
+  "key_exists": [
+   "Sources"
+  ]
+ },
+ {
+  "text": "iPad Workspace",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Settings/MobileAppearanceSettingsView.swift",
+    "line": 31,
+    "where": "Appearance on the iPad: tab beside Look, Home, Player, Library",
+    "remark": "NEW KEY. Text(LocalizedStringKey(rawValue)) in line 68, key is in no text file"
+   }
+  ],
+  "translations": {
+   "de": "iPad-Arbeitsbereich",
+   "es": "Espacio de trabajo del iPad",
+   "fr": "Espace de travail iPad",
+   "ja": "iPadワークスペース",
+   "ko": "iPad 작업 공간",
+   "zh-Hans": "iPad 工作区"
+  }
+ },
+ {
+  "text": "Show",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Design/MobileAppearanceCoordinator.swift",
+    "line": 5,
+    "where": "Choice between Automatic, Show and Hide for the Home shelves (HomeSectionEditorSheet.swift:64, MobileAppearanceSettingsView.swift:419)",
+    "remark": "NEW KEY “Show”, built with rawValue.capitalized; Automatic and Hide are translated"
+   }
+  ],
+  "translations": {
+   "de": "Einblenden",
+   "es": "Mostrar",
+   "fr": "Afficher",
+   "ja": "表示",
+   "ko": "보기",
+   "zh-Hans": "显示"
+  }
+ },
+ {
+  "text": "Verified",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/WaveN/WaveNCollectorModels.swift",
+    "line": 173,
+    "where": "Pressing Forensics, Vault Integrity Ledger: filter button (MobilePressingForensicsView.swift:255) and state of each check (753)",
+    "remark": "NEW KEY “Verified”, built with rawValue.capitalized; only the Mac file has it. Missing beside it is translated"
+   }
+  ],
+  "translations": {
+   "de": "Geprüft",
+   "es": "Verificado",
+   "fr": "Vérifié",
+   "ja": "検証済み",
+   "ko": "검증됨",
+   "zh-Hans": "已通过校验"
+  },
+  "key_exists": [
+   "Sources"
+  ]
+ },
+ {
+  "text": "Mismatch",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/WaveN/WaveNCollectorModels.swift",
+    "line": 175,
+    "where": "Pressing Forensics, Vault Integrity Ledger: filter button (MobilePressingForensicsView.swift:255) and state of each check (753)",
+    "remark": "NEW KEY “Mismatch”, built with rawValue.capitalized; only the Mac file has it"
+   }
+  ],
+  "translations": {
+   "de": "Abweichung",
+   "es": "No coincide",
+   "fr": "Non concordant",
+   "ja": "不一致",
+   "ko": "불일치",
+   "zh-Hans": "不匹配"
+  },
+  "key_exists": [
+   "Sources"
+  ]
+ },
+ {
+  "text": "Unverified",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/WaveN/WaveNCollectorModels.swift",
+    "line": 177,
+    "where": "Pressing Forensics, Vault Integrity Ledger: filter button (MobilePressingForensicsView.swift:255) and state of each check (753)",
+    "remark": "NEW KEY “Unverified”, built with rawValue.capitalized; in no text file"
+   }
+  ],
+  "translations": {
+   "de": "Ungeprüft",
+   "es": "Sin verificar",
+   "fr": "Non vérifié",
+   "ja": "未検証",
+   "ko": "검증 안 됨",
+   "zh-Hans": "未校验"
+  }
+ },
+ {
+  "text": "Unknown Album",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/Models/AlbumGrouper.swift",
+    "line": 541,
+    "where": "Title of the album that holds songs without an album tag: album grid, album page, search",
+    "remark": "Plain string, never translated; key only in the Mac file. Also part of a grouping key: translate only where it is shown"
+   }
+  ],
+  "translations": {
+   "de": "Unbekanntes Album",
+   "es": "Álbum desconocido",
+   "fr": "Album inconnu",
+   "ja": "不明なアルバム",
+   "ko": "알 수 없는 앨범",
+   "zh-Hans": "未知专辑"
+  },
+  "key_exists": [
+   "Sources"
+  ]
+ },
+ {
+  "text": "brighter →",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/WaveM/SoundMapBuilder.swift",
+    "line": 882,
+    "where": "Sound Map: caption below the map (MobileSoundMap.swift:86), name of the horizontal axis",
+    "remark": "Plain string joined into Text(String), key is in no text file"
+   }
+  ],
+  "translations": {
+   "de": "heller →",
+   "es": "más brillante →",
+   "fr": "plus brillant →",
+   "ja": "明るい →",
+   "ko": "더 밝음 →",
+   "zh-Hans": "更明亮 →"
+  }
+ },
+ {
+  "text": "brighter ↑",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/WaveM/SoundMapBuilder.swift",
+    "line": 883,
+    "where": "Sound Map: caption below the map (MobileSoundMap.swift:86), name of the vertical axis",
+    "remark": "Plain string joined into Text(String), key is in no text file"
+   }
+  ],
+  "translations": {
+   "de": "heller ↑",
+   "es": "más brillante ↑",
+   "fr": "plus brillant ↑",
+   "ja": "明るい ↑",
+   "ko": "더 밝음 ↑",
+   "zh-Hans": "更明亮 ↑"
+  }
+ },
+ {
+  "text": "Brightness",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/WaveM/SoundMapBuilder.swift",
+    "line": 949,
+    "where": "Sound Map: caption below the map (MobileSoundMap.swift:86) in the mode brightness × energy",
+    "remark": "Plain string; key only in the Mac file. Here it is the brightness of the sound"
+   }
+  ],
+  "translations": {
+   "de": "Helligkeit",
+   "es": "Brillo",
+   "fr": "Luminosité",
+   "ja": "明るさ",
+   "ko": "밝기",
+   "zh-Hans": "亮度"
+  },
+  "key_exists": [
+   "Sources"
+  ]
+ },
+ {
+  "text": "Energy",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/WaveM/SoundMapBuilder.swift",
+    "line": 956,
+    "where": "Sound Map: caption below the map (MobileSoundMap.swift:86) in the mode brightness × energy",
+    "remark": "Key IS in the iPhone text file, but the plain string is shown"
+   }
+  ],
+  "translations": {
+   "de": "Energie",
+   "es": "Energía",
+   "fr": "Énergie",
+   "ja": "エネルギー",
+   "ko": "에너지",
+   "zh-Hans": "能量"
+  },
+  "key_exists": [
+   "Sources",
+   "iOS"
+  ]
+ },
+ {
+  "text": "All tracks",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Remote/MobileRemoteControlView.swift",
+    "line": 543,
+    "where": "VoiceOver, Mac remote: value of the repeat button when the whole list is repeated",
+    "remark": "Plain string in a ternary beside String(localized: \"One track\"), key is in no text file"
+   }
+  ],
+  "translations": {
+   "de": "Alle Titel",
+   "es": "Todas las canciones",
+   "fr": "Tous les morceaux",
+   "ja": "すべての曲",
+   "ko": "모든 노래",
+   "zh-Hans": "全部歌曲"
+  }
+ },
+ {
+  "text": "Off",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Remote/MobileRemoteControlView.swift",
+    "line": 543,
+    "where": "VoiceOver, Mac remote: value of the repeat button when repeat is off",
+    "remark": "Key IS in the iPhone text file, only String(localized:) is missing"
+   }
+  ],
+  "translations": {
+   "de": "Aus",
+   "es": "Desactivado",
+   "fr": "Désactivé",
+   "ja": "オフ",
+   "ko": "끔",
+   "zh-Hans": "关闭"
+  },
+  "key_exists": [
+   "Sources",
+   "iOS"
+  ]
+ },
+ {
+  "text": "by %@",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Library/AlbumsGridView.swift",
+    "line": 730,
+    "where": "VoiceOver: album in the grid, “Title, by Artist, 1973, Album, 9 songs”",
+    "remark": "Plain string, key is in no text file. NEW KEY “by %@”; or say only the artist"
+   }
+  ],
+  "translations": {
+   "de": "von %@",
+   "es": "de %@",
+   "fr": "par %@",
+   "ja": "アーティスト：%@",
+   "ko": "아티스트: %@",
+   "zh-Hans": "艺人：%@"
+  }
+ },
+ {
+  "text": "Grid",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Library/AlbumsGridView.swift",
+    "line": 449,
+    "where": "VoiceOver: value of the button “Album view”",
+    "remark": "Key IS in the iPhone text file, but accessibilityValue(presentation.rawValue) reads the plain string; use LocalizedStringKey as in line 423. The same for “Chromatic Archive”"
+   }
+  ],
+  "translations": {
+   "de": "Raster",
+   "es": "Cuadrícula",
+   "fr": "Grille",
+   "ja": "グリッド",
+   "ko": "격자",
+   "zh-Hans": "网格"
+  },
+  "key_exists": [
+   "Sources",
+   "iOS"
+  ]
+ },
+ {
+  "text": "Record Rack",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Library/AlbumsGridView.swift",
+    "line": 449,
+    "where": "VoiceOver: value of the button “Album view”",
+    "remark": "Key IS in the iPhone text file, but accessibilityValue(presentation.rawValue) reads the plain string; use LocalizedStringKey as in line 423. The same for “Chromatic Archive”"
+   }
+  ],
+  "translations": {
+   "de": "Plattenregal",
+   "es": "Estantería de discos",
+   "fr": "Bac à disques",
+   "ja": "レコードラック",
+   "ko": "레코드 랙",
+   "zh-Hans": "唱片架"
+  },
+  "key_exists": [
+   "Sources",
+   "iOS"
+  ]
+ },
+ {
+  "text": "Edition B is %@ LU louder",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/Design/EditionCompareLayout.swift",
+    "line": 358,
+    "where": "VoiceOver, Edition Compare: summary of the gauges and of the loudness timeline",
+    "remark": "Built with String(format:), not translated, key is in no text file. Make two whole sentences instead of putting in “louder” or “quieter”; %@ is the number written with shownNumber"
+   }
+  ],
+  "translations": {
+   "de": "Ausgabe B ist %@ LU lauter",
+   "es": "La edición B suena %@ LU más fuerte",
+   "fr": "L’édition B est plus forte de %@ LU",
+   "ja": "エディションBの方が%@ LU大きいです",
+   "ko": "에디션 B가 %@ LU 더 큽니다",
+   "zh-Hans": "版本 B 响 %@ LU"
+  }
+ },
+ {
+  "text": "Edition B is %@ LU quieter",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/Design/EditionCompareLayout.swift",
+    "line": 358,
+    "where": "VoiceOver, Edition Compare: summary of the gauges and of the loudness timeline",
+    "remark": "Built with String(format:), not translated, key is in no text file. Make two whole sentences instead of putting in “louder” or “quieter”; %@ is the number written with shownNumber"
+   }
+  ],
+  "translations": {
+   "de": "Ausgabe B ist %@ LU leiser",
+   "es": "La edición B suena %@ LU más bajo",
+   "fr": "L’édition B est moins forte de %@ LU",
+   "ja": "エディションBの方が%@ LU小さいです",
+   "ko": "에디션 B가 %@ LU 더 작습니다",
+   "zh-Hans": "版本 B 轻 %@ LU"
+  }
+ },
+ {
+  "text": "%@ Copy",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/Design/StudioWaveG4Models.swift",
+    "line": 569,
+    "where": "Name of a duplicated look in Appearance ▸ My Profiles (Duplicate)",
+    "remark": "Plain string; key only in the Mac file"
+   }
+  ],
+  "translations": {
+   "de": "%@ Kopie",
+   "es": "%@ (copia)",
+   "fr": "%@ copie",
+   "ja": "%@のコピー",
+   "ko": "%@ 사본",
+   "zh-Hans": "%@ 副本"
+  },
+  "key_exists": [
+   "Sources"
+  ]
+ },
+ {
+  "text": "Add to SonoKeep",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/ShareExtension/Info.plist",
+    "line": 8,
+    "where": "Name of SonoKeep in the share sheet of other apps (Files, Mail …)",
+    "remark": "CFBundleDisplayName of the share extension, set in iOS/project.yml; the extension has no InfoPlist text file (the app’s holds only “SonoKeep” and is not in this target). Needs its own InfoPlist.xcstrings"
+   }
+  ],
+  "translations": {
+   "de": "Zu SonoKeep hinzufügen",
+   "es": "Añadir a SonoKeep",
+   "fr": "Ajouter à SonoKeep",
+   "ja": "SonoKeepに追加",
+   "ko": "SonoKeep에 추가",
+   "zh-Hans": "添加到 SonoKeep"
+  }
+ },
+ {
+  "text": "SonoKeep Theme",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/App/Info.plist",
+    "line": 47,
+    "where": "Kind of an exported file in the Files app (Get Info)",
+    "remark": "File type name (UTTypeDescription); the key has to go into InfoPlist.xcstrings. Low priority"
+   }
+  ],
+  "translations": {
+   "de": "SonoKeep-Design",
+   "es": "Tema de SonoKeep",
+   "fr": "Thème SonoKeep",
+   "ja": "SonoKeepテーマ",
+   "ko": "SonoKeep 테마",
+   "zh-Hans": "SonoKeep 主题"
+  }
+ },
+ {
+  "text": "SonoKeep Layout",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/App/Info.plist",
+    "line": 59,
+    "where": "Kind of an exported file in the Files app (Get Info)",
+    "remark": "File type name (UTTypeDescription); the key has to go into InfoPlist.xcstrings. Low priority"
+   }
+  ],
+  "translations": {
+   "de": "SonoKeep-Layout",
+   "es": "Disposición de SonoKeep",
+   "fr": "Disposition SonoKeep",
+   "ja": "SonoKeepレイアウト",
+   "ko": "SonoKeep 레이아웃",
+   "zh-Hans": "SonoKeep 布局"
+  }
+ },
+ {
+  "text": "Unknown",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/Models/Track.swift",
+    "line": 40,
+    "where": "Name of the format where it is not known: Years & Formats, song details; also the sample rate in CollectionIntelligence.swift:503",
+    "remark": "Plain string; key only in the Mac file. Rare"
+   }
+  ],
+  "translations": {
+   "de": "Unbekannt",
+   "es": "Desconocido",
+   "fr": "Inconnu",
+   "ja": "不明",
+   "ko": "알 수 없음",
+   "zh-Hans": "未知"
+  },
+  "key_exists": [
+   "Sources"
+  ]
+ },
+ {
+  "text": "Untitled Album",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepIntegrations/Subsonic/OpenSubsonicClient.swift",
+    "line": 260,
+    "where": "OpenSubsonic servers: album for which the server sends no name",
+    "remark": "Plain string; key only in the Mac file. Rare"
+   }
+  ],
+  "translations": {
+   "de": "Unbenanntes Album",
+   "es": "Álbum sin título",
+   "fr": "Album sans titre",
+   "ja": "名称未設定のアルバム",
+   "ko": "제목 없는 앨범",
+   "zh-Hans": "未命名专辑"
+  },
+  "key_exists": [
+   "Sources"
+  ]
+ },
+ {
+  "text": "This library was made by a newer version of SonoKeep. Update SonoKeep to open it. Nothing in it was changed.",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepCore/Database/LibraryDatabase.swift",
+    "line": 461,
+    "where": "Full page when the library can’t be opened (MobileDatabaseRecoveryView), below “Details”",
+    "remark": "Plain string in databaseError; UserFacingErrorFormatter shows whole sentences as they are. key is in no text file, Mac too"
+   }
+  ],
+  "translations": {
+   "de": "Diese Mediathek wurde mit einer neueren Version von SonoKeep angelegt. Aktualisiere SonoKeep, um sie zu öffnen. Es wurde nichts darin geändert.",
+   "es": "Esta biblioteca se ha creado con una versión más reciente de SonoKeep. Actualiza SonoKeep para abrirla. No se ha cambiado nada en ella.",
+   "fr": "Cette bibliothèque a été créée avec une version plus récente de SonoKeep. Mettez à jour SonoKeep pour l’ouvrir. Rien n’y a été modifié.",
+   "ja": "このライブラリは新しいバージョンのSonoKeepで作成されています。開くにはSonoKeepをアップデートしてください。ライブラリの内容は変更されていません。",
+   "ko": "이 보관함은 더 새로운 버전의 SonoKeep에서 만든 것입니다. 열려면 SonoKeep을 업데이트하십시오. 보관함의 내용은 변경되지 않았습니다.",
+   "zh-Hans": "此资料库由更新版本的 SonoKeep 创建。请更新 SonoKeep 后再打开。资料库内容未作任何改动。"
+  }
+ },
+ {
+  "text": "SonoKeep plays this fragmented M4A file but doesn't write tags into it. Your edits stay in the library.",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepMetadata/Formats/MP4TagCodec.swift",
+    "line": 1083,
+    "where": "Message when tags can’t be written into the file (tag editor)",
+    "remark": "Plain string in the error; UserFacingErrorFormatter shows whole sentences as they are. key is in no text file, Mac too"
+   }
+  ],
+  "translations": {
+   "de": "SonoKeep spielt diese fragmentierte M4A-Datei ab, schreibt aber keine Tags hinein. Deine Änderungen bleiben in der Mediathek.",
+   "es": "SonoKeep reproduce este archivo M4A fragmentado, pero no escribe etiquetas en él. Tus cambios se conservan en la biblioteca.",
+   "fr": "SonoKeep lit ce fichier M4A fragmenté, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque.",
+   "ja": "SonoKeepはこのフラグメント化されたM4Aファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。",
+   "ko": "SonoKeep은 이 조각화된 M4A 파일을 재생하지만 태그를 기록하지는 않습니다. 편집한 내용은 라이브러리에 유지됩니다.",
+   "zh-Hans": "SonoKeep 可以播放此分段 M4A 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
+  }
+ },
+ {
+  "text": "SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library.",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepMetadata/Formats/RIFFAndDSDCodec.swift",
+    "line": 155,
+    "where": "Message when tags can’t be written into the file (tag editor)",
+    "remark": "Plain string in the error; UserFacingErrorFormatter shows whole sentences as they are. key is in no text file, Mac too"
+   }
+  ],
+  "translations": {
+   "de": "SonoKeep spielt RF64-WAV-Dateien ab, schreibt aber keine Tags hinein. Deine Änderungen bleiben in der Mediathek.",
+   "es": "SonoKeep reproduce archivos WAV RF64, pero no escribe etiquetas en ellos. Tus cambios se conservan en la biblioteca.",
+   "fr": "SonoKeep lit les fichiers WAV RF64, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque.",
+   "ja": "SonoKeepはRF64形式のWAVファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。",
+   "ko": "SonoKeep은 RF64 WAV 파일을 재생하지만 태그를 기록하지는 않습니다. 편집한 내용은 라이브러리에 유지됩니다.",
+   "zh-Hans": "SonoKeep 可以播放 RF64 WAV 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
+  }
+ },
+ {
+  "text": "Chained or multiplexed Ogg streams cannot be safely rewritten.",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepMetadata/Formats/OggOpusCodec.swift",
+    "line": 409,
+    "where": "Message when tags can’t be written into the file (tag editor), rare Ogg files",
+    "remark": "Plain string in the error; UserFacingErrorFormatter shows whole sentences as they are. key is in no text file, Mac too"
+   }
+  ],
+  "translations": {
+   "de": "Verkettete oder gemultiplexte Ogg-Streams lassen sich nicht sicher neu schreiben.",
+   "es": "Los flujos Ogg encadenados o multiplexados no se pueden reescribir de forma segura.",
+   "fr": "Les flux Ogg chaînés ou multiplexés ne peuvent pas être réécrits en toute sécurité.",
+   "ja": "連結または多重化されたOggストリームは安全に書き換えることができません。",
+   "ko": "연결되거나 다중화된 Ogg 스트림은 안전하게 다시 쓸 수 없습니다.",
+   "zh-Hans": "串联或复用的 Ogg 流无法安全地重写。"
+  }
+ },
+ {
+  "text": "Unable to read audio frames from %@.",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepAudio/Engine/AudioDecoder.swift",
+    "line": 260,
+    "where": "Message in the player when a song stops because its file can’t be read further",
+    "remark": "Plain string in the error. The engine passes localizedDescription on (MobileAudioEngine.swift:3391, 3512), so it stands in English behind the translated “Audio engine error:”. key is in no text file, Mac too"
+   }
+  ],
+  "translations": {
+   "de": "Die Audiodaten in %@ können nicht gelesen werden.",
+   "es": "No se pueden leer los datos de audio de %@.",
+   "fr": "Impossible de lire les données audio de %@.",
+   "ja": "%@のオーディオデータを読み込めません。",
+   "ko": "%@의 오디오 데이터를 읽을 수 없습니다.",
+   "zh-Hans": "无法读取 %@ 中的音频数据。"
+  }
+ },
+ {
+  "text": "Unable to seek within %@.",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepAudio/Engine/AudioDecoder.swift",
+    "line": 391,
+    "where": "Message in the player when jumping in a damaged song fails",
+    "remark": "Plain string in the error. The engine passes localizedDescription on (MobileAudioEngine.swift:2611), so it stands in English behind the translated “Audio engine error:”. key is in no text file, Mac too"
+   }
+  ],
+  "translations": {
+   "de": "In %@ kann nicht gesprungen werden.",
+   "es": "No se puede cambiar de posición en %@.",
+   "fr": "Impossible de changer de position dans %@.",
+   "ja": "%@内の再生位置を移動できません。",
+   "ko": "%@에서 재생 위치를 옮길 수 없습니다.",
+   "zh-Hans": "无法在 %@ 中跳转。"
+  }
+ },
+ {
+  "text": "AAC audio stream in %@ contains no decodable frames.",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepAudio/Engine/AudioDecoder.swift",
+    "line": 360,
+    "where": "Message in the player when a damaged song can’t be started",
+    "remark": "Plain string in the error; UserFacingErrorFormatter shows whole sentences as they are. key is in no text file, Mac too"
+   }
+  ],
+  "translations": {
+   "de": "Der AAC-Audiostream in %@ enthält nichts, das sich dekodieren lässt.",
+   "es": "El flujo de audio AAC de %@ no contiene datos que se puedan descodificar.",
+   "fr": "Le flux audio AAC de %@ ne contient aucune donnée décodable.",
+   "ja": "%@のAACオーディオストリームにはデコードできるデータがありません。",
+   "ko": "%@의 AAC 오디오 스트림에 디코딩할 수 있는 데이터가 없습니다.",
+   "zh-Hans": "%@ 的 AAC 音频流中没有可解码的数据。"
+  }
+ },
+ {
+  "text": "Unable to seek to the CUE start position in %@.",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepAudio/Engine/AudioDecoder.swift",
+    "line": 173,
+    "where": "Message in the player when a song of a CUE sheet can’t be started",
+    "remark": "Plain string in the error; UserFacingErrorFormatter shows whole sentences as they are. key is in no text file, Mac too"
+   }
+  ],
+  "translations": {
+   "de": "Die CUE-Startposition in %@ kann nicht angesprungen werden.",
+   "es": "No se puede ir a la posición inicial del CUE en %@.",
+   "fr": "Impossible d’atteindre la position de départ CUE dans %@.",
+   "ja": "%@内のCUE開始位置へ移動できません。",
+   "ko": "%@에서 CUE 시작 위치로 이동할 수 없습니다.",
+   "zh-Hans": "无法跳转到 %@ 中的 CUE 起始位置。"
+  }
+ },
+ {
+  "text": "Unable to configure PCM audio format for %@.",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepAudio/Engine/AudioDecoder.swift",
+    "line": 149,
+    "where": "Message in the player when a damaged song can’t be started",
+    "remark": "Plain string in the error; UserFacingErrorFormatter shows whole sentences as they are. key is in no text file, Mac too"
+   }
+  ],
+  "translations": {
+   "de": "Für %@ lässt sich kein PCM-Audioformat einrichten.",
+   "es": "No se puede configurar el formato de audio PCM para %@.",
+   "fr": "Impossible de configurer le format audio PCM pour %@.",
+   "ja": "%@のPCMオーディオフォーマットを設定できません。",
+   "ko": "%@의 PCM 오디오 포맷을 설정할 수 없습니다.",
+   "zh-Hans": "无法为 %@ 配置 PCM 音频格式。"
+  }
+ },
+ {
+  "text": "DSD files (.dsf, .dff) are not supported on iPhone and iPad. Keep them on Mac or convert to FLAC/ALAC.",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepAudio/Engine/AudioDecoder.swift",
+    "line": 1179,
+    "where": "Message in the player when a DSD song is opened on the iPhone or iPad",
+    "remark": "Plain string in the error; UserFacingErrorFormatter shows whole sentences as they are. key is in no text file, Mac too. The text contradicts the app: DSD is in SupportedMobileFormats and the import page promises DSD playback, so check the code (#if os(iOS), line 1178) before translating"
+   }
+  ],
+  "translations": {
+   "de": "DSD-Dateien (.dsf, .dff) werden auf iPhone und iPad nicht unterstützt. Lass sie auf dem Mac oder konvertiere sie in FLAC/ALAC.",
+   "es": "Los archivos DSD (.dsf, .dff) no son compatibles con iPhone y iPad. Déjalos en el Mac o conviértelos a FLAC/ALAC.",
+   "fr": "Les fichiers DSD (.dsf, .dff) ne sont pas pris en charge sur iPhone et iPad. Gardez-les sur le Mac ou convertissez-les en FLAC/ALAC.",
+   "ja": "DSDファイル（.dsf、.dff）はiPhoneとiPadでは対応していません。Macに置いておくか、FLAC/ALACに変換してください。",
+   "ko": "DSD 파일(.dsf, .dff)은 iPhone과 iPad에서 지원되지 않습니다. Mac에 두거나 FLAC/ALAC으로 변환하십시오.",
+   "zh-Hans": "iPhone 和 iPad 不支持 DSD 文件（.dsf、.dff）。请将其保留在 Mac 上，或转换为 FLAC/ALAC。"
+  }
+ },
+ {
+  "text": "Invalid Studio Link response.",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepSync/SyncServiceEndpoints.swift",
+    "line": 1064,
+    "where": "Studio Link and Mac Remote: red error line when the Mac answers with something unreadable (other app version)",
+    "remark": "Plain string in errorMessage, shown as lastError (StudioLinkConsoleView.swift:204, 253, 345); also lines 1082, 1111, 1150. key is in no text file. Rare"
+   }
+  ],
+  "translations": {
+   "de": "Ungültige Antwort von Studio Link.",
+   "es": "Respuesta no válida de Studio Link.",
+   "fr": "Réponse Studio Link non valide.",
+   "ja": "Studio Linkからの応答が無効です。",
+   "ko": "Studio Link의 응답이 유효하지 않습니다.",
+   "zh-Hans": "Studio Link 响应无效。"
+  }
+ },
+ {
+  "text": "iPhone Speaker",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "Sources/SonoKeepAudio/iOS/MobileAudioEngine.swift",
+    "line": 1809,
+    "where": "Name of the output (player, Signal Path, EQ per output) while the system reports none; also line 1374",
+    "remark": "Plain string, key is in no text file. Wrong on an iPad: kind.displayName (“Speaker”, translated) fits both. Rare"
+   }
+  ],
+  "translations": {
+   "de": "iPhone-Lautsprecher",
+   "es": "Altavoz del iPhone",
+   "fr": "Haut-parleur de l’iPhone",
+   "ja": "iPhoneスピーカー",
+   "ko": "iPhone 스피커",
+   "zh-Hans": "iPhone 扬声器"
+  }
+ }
+]

@@ -1,0 +1,9 @@
+{"id": "44fdcb8b", "form": "", "new": "%@ et demi sur cinq.", "why": "value is Un, Deux: masculine number"}
+{"id": "02b97c0a", "form": "", "new": "Fichier audio introuvable : %@.", "why": "value is the file name, not a place"}
+{"id": "37020245", "form": "", "new": " Copie sans perte préférée à la version %@ avec pertes.", "why": "au breaks before AAC"}
+{"id": "162f6540", "form": "", "new": "Lecture impossible, dommages possibles : %@", "why": "value is 1 or many files"}
+{"id": "3ba952a4", "form": "", "new": "« %@ » ne correspond pas au motif", "why": "value is the file name, not the pattern"}
+{"id": "d1e9b110", "form": "", "new": "Taguer d’après le nom de fichier (motif « %@ »)", "why": "value is the pattern, not a file name"}
+{"id": "9a3df71e", "form": "", "new": "Aucun album : %@", "why": "value is Lossless, capitalised adjective"}
+{"id": "6ea3df99", "form": "", "new": "Rien dans « %@ » pour cet artiste.", "why": "value is a capitalised filter name"}
+{"id": "909506cd", "form": "", "new": "Noter %@ sur 5 étoiles", "why": "value can be 1, ½ or 1½"}

@@ -1,0 +1,7 @@
+{"id": "02b97c0a", "form": "", "new": "オーディオファイル%@が見つかりません。", "why": "value is the file name, not a place"}
+{"id": "37020245", "form": "", "new": " 非可逆の%@よりロスレスのコピーを優先。", "why": "leading space lost, sentence sticks to previous"}
+{"id": "d1e9b110", "form": "", "new": "ファイル名からタグ付け（パターン「%@」）", "why": "value is the pattern, not a file name"}
+{"id": "2f5fff07", "form": "", "new": "追加：%@", "why": "value is a time or a finished count"}
+{"id": "8c626f5c", "form": "", "new": "%@で評価", "why": "value is 3 stars, the rating itself"}
+{"id": "909506cd", "form": "", "new": "星%@で評価", "why": "value can be 1, ½ or 1½"}
+{"id": "980e5ecb", "form": "", "new": "%@が待機中", "why": "value is 3 albums, counter was doubled"}
