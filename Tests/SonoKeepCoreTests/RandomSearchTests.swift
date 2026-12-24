@@ -226,4 +226,50 @@ final class RandomSearchTests: XCTestCase {
         await db.close()
         XCTAssertTrue(problems.isEmpty, problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: " ¦ "))
     }
+
+    /// Searches for text read only a few columns of each song. They must answer like the whole song, whatever the signs.
+    /// "Not" keeps the word index out of it, so every song is compared.
+    func testTextSearchesAnswerLikeWholeSongs() async throws {
+        var random = Random(11)
+        let strange = Self.words + ["one; two", " b", "tab\there", "line\nbreak", "ﬁne", "ＦＵＬＬ", "\u{212A}elvin", "か\u{3099}", "ガ", "한국어", "نص", "a\u{200D}b", "a\u{00AD}b",
+                                    "\u{301}", "[\"]", "{}", "\",\"", "œuvre", "½", "\\u0041", "'", "~", "\u{7F}"]
+        func text(_ random: inout Random) -> String {
+            (0...random.below(2)).map { _ in random.pick(strange) }.joined(separator: random.pick([" ", "", "; "]))
+        }
+        func list(_ random: inout Random) -> [String] { (0..<random.below(4)).map { _ in text(&random) } }
+        let db = try LibraryDatabase.inMemory()
+        let sources = ["Blue Dïsk", "NAS; two"].map { LibrarySource(name: $0, rootPath: "/\($0)", watchEnabled: false) }
+        for source in sources { try await db.upsertSource(source) }
+        try await db.upsertTracks((0..<80).map { index in
+            var track = song(index, sources: sources, random: &random)
+            track.title = random.chance(25) ? "" : text(&random)
+            track.artists = list(&random)
+            track.albumArtists = list(&random)
+            track.performers = list(&random)
+            track.comment = text(&random)
+            track.customFields = [text(&random): list(&random)]
+            return track
+        })
+        let stored = try await db.fetchAllTracks()
+        let names = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
+        let fields: [SearchField] = [.title, .artist, .album, .albumArtist, .genre, .composer, .work, .movement, .conductor, .performer, .orchestra,
+                                     .path, .label, .comment, .grouping, .mood, .style, .source, .format]
+        for _ in 0..<110 {
+            func term(_ random: inout Random) -> SearchExpression {
+                var word = text(&random)
+                if random.chance(50) { word = String(word.dropFirst(random.below(3)).prefix(1 + random.below(4))) }
+                if random.chance(30) { word = word.uppercased() }
+                if random.chance(10) { return .term(.boolField(.loved, true)) }
+                return .term(random.chance(50) ? .freeText(word, isPhrase: false) : .textField(random.pick(fields), .contains(word)))
+            }
+            let terms = (0...random.below(2)).map { _ in term(&random) }
+            let query = SearchQuery(rawQuery: "", root: .not(random.chance(50) ? .and(terms) : .or(terms)))
+            let expected = Set(stored.filter { query.matches(track: $0, sourceName: $0.sourceID.flatMap { names[$0] }) }.map(\.id))
+            let found = try await db.searchTrackIDs(query: query)
+            let songs = try await db.searchTracks(parsedQuery: query)
+            XCTAssertEqual(found, expected, "\(query)")
+            XCTAssertEqual(Set(songs.map(\.id)), expected, "\(query)")
+        }
+        await db.close()
+    }
 }
