@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:11:52Z",
- "now": "German and French are read completely. The other four languages follow as the usage limit allows.",
+ "updated": "2026-12-24T14:14:22Z",
+ "now": "Spanish and Japanese are being read. German and French are read once and wait for their second reader.",
  "limits": {
-  "at": "2026-12-24T14:11:52Z",
-  "window": 54,
+  "at": "2026-12-24T14:14:21Z",
+  "window": 57,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 20
+  "week": 21
  },
  "cards": [
   {
@@ -14,8 +14,8 @@
    "title": "German reads as if written in German",
    "type": "polish",
    "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 887 corrected.",
-   "updated": "2026-12-24T14:11:25Z",
+   "note": "100 % of the about 9,870 texts are read, 887 corrected. Before and after: „Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round); „Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“; „Verbinden…“ → „Verbindung wird hergestellt …“; „Rip-Log“ → „Rip-Protokoll“; „Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“.",
+   "updated": "2026-12-24T14:14:22Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -36,8 +36,8 @@
    "title": "French reads as if written in French",
    "type": "polish",
    "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 729 corrected.",
-   "updated": "2026-12-24T14:10:13Z",
+   "note": "100 % of the about 9,870 texts are read, 729 corrected. Before and after: « Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book); « Graine actuelle » → « Morceau de départ actuel »; « Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault); « Rip » → « Extraction »; « Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture ».",
+   "updated": "2026-12-24T14:14:22Z",
    "commits": [],
    "media": [],
    "comments": []

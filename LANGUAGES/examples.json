@@ -1,0 +1,4 @@
+{
+ "de": ["„Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round);", "„Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“;", "„Verbinden…“ → „Verbindung wird hergestellt …“;", "„Rip-Log“ → „Rip-Protokoll“;", "„Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“."],
+ "fr": ["« Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book);", "« Graine actuelle » → « Morceau de départ actuel »;", "« Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault);", "« Rip » → « Extraction »;", "« Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture »."]
+}
