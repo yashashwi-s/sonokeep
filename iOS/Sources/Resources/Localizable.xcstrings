@@ -17183,7 +17183,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajouter l’album à une liste de lecture"
+            "value": "Ajouter l’album à une liste"
           }
         },
         "ja": {
@@ -21822,7 +21822,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toutes les lignes sont synchronisées"
+            "value": "Toutes les lignes sont calées"
           }
         },
         "ja": {
@@ -28917,13 +28917,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alinear desfase de muestras automáticamente"
+            "value": "Alinear automáticamente"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alignement auto du décalage d’échantillons"
+            "value": "Alignement automatique"
           }
         },
         "ja": {
@@ -35526,7 +35526,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronisierung abbrechen"
+            "value": "Sync abbrechen"
           }
         },
         "en": {
@@ -35544,7 +35544,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Annuler la synchronisation"
+            "value": "Annuler la synchro"
           }
         },
         "ja": {
@@ -39961,7 +39961,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Effacer les morceaux à venir"
+            "value": "Effacer la suite"
           }
         },
         "ja": {
@@ -54284,13 +54284,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personalizar espacio de trabajo"
+            "value": "Personalizar espacio"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personnaliser l’espace de travail"
+            "value": "Personnaliser l’espace"
           }
         },
         "ja": {
@@ -82767,7 +82767,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Index vollständig gehörter Alben"
+            "value": "Vollständig gehörte Alben"
           }
         },
         "en": {
@@ -82785,7 +82785,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Index des albums écoutés en entier"
+            "value": "Albums écoutés en entier"
           }
         },
         "ja": {
@@ -92613,7 +92613,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conserver les modifications"
+            "value": "Garder les changements"
           }
         },
         "ja": {
@@ -92780,7 +92780,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kostenlose Änderungen behalten"
+            "value": "Kostenloses behalten"
           }
         },
         "en": {
@@ -92798,7 +92798,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conserver les modifications gratuites"
+            "value": "Garder les choix gratuits"
           }
         },
         "ja": {
@@ -96477,13 +96477,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Limitar espacio de sincronización"
+            "value": "Limitar espacio"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Limiter l’espace de synchronisation"
+            "value": "Limiter l’espace"
           }
         },
         "ja": {
@@ -101868,7 +101868,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marcar canción actual como favorita"
+            "value": "Marcar como favorita"
           }
         },
         "fr": {
@@ -139289,7 +139289,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Préserver la lecture sans coupure des albums"
+            "value": "Garder les albums sans coupure"
           }
         },
         "ja": {
@@ -149334,7 +149334,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitar de la lista de reproducción"
+            "value": "Quitar de la lista"
           }
         },
         "fr": {
@@ -151703,13 +151703,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restablecer todas las anulaciones"
+            "value": "Restablecer todo"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réinitialiser toutes les substitutions"
+            "value": "Tout réinitialiser"
           }
         },
         "ja": {
@@ -151783,7 +151783,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eigene Schriften zurücksetzen"
+            "value": "Schriften zurücksetzen"
           }
         },
         "en": {
@@ -151795,13 +151795,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restablecer fuentes personalizadas"
+            "value": "Restablecer fuentes"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réinitialiser les polices personnalisées"
+            "value": "Réinitialiser les polices"
           }
         },
         "ja": {
@@ -151829,7 +151829,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Standard-Tabs wiederherstellen"
+            "value": "Tabs zurücksetzen"
           }
         },
         "en": {
@@ -151841,13 +151841,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restablecer pestañas predeterminadas"
+            "value": "Restablecer pestañas"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rétablir les onglets par défaut"
+            "value": "Rétablir les onglets"
           }
         },
         "ja": {
@@ -152308,7 +152308,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réinitialiser la console de tonalité"
+            "value": "Réinitialiser la console"
           }
         },
         "ja": {
@@ -152354,7 +152354,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réinitialiser le décalage d’alignement"
+            "value": "Réinitialiser le décalage"
           }
         },
         "ja": {
@@ -153120,7 +153120,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronisierung fortsetzen"
+            "value": "Sync fortsetzen"
           }
         },
         "en": {
@@ -153138,7 +153138,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reprendre la synchronisation"
+            "value": "Reprendre la synchro"
           }
         },
         "ja": {
@@ -157268,7 +157268,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warteschlangen-Sitzung speichern…"
+            "value": "Warteschlange speichern…"
           }
         },
         "en": {
@@ -157286,7 +157286,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistrer la session de file…"
+            "value": "Enregistrer la file…"
           }
         },
         "ja": {
@@ -157360,7 +157360,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warteschlange als Playlist speichern…"
+            "value": "Als Playlist speichern…"
           }
         },
         "en": {
@@ -163870,13 +163870,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compartir archivo de la canción"
+            "value": "Compartir archivo"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partager le fichier du morceau"
+            "value": "Partager le fichier"
           }
         },
         "ja": {
@@ -175214,7 +175214,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf GitHub mit Stern markieren"
+            "value": "Stern auf GitHub geben"
           }
         },
         "en": {
@@ -182695,7 +182695,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gesamte Mediathek synchronisieren"
+            "value": "Alles synchronisieren"
           }
         },
         "en": {
@@ -182713,7 +182713,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchroniser toute la bibliothèque"
+            "value": "Tout synchroniser"
           }
         },
         "ja": {
@@ -182787,7 +182787,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausstehende Scrobbles synchronisieren"
+            "value": "Scrobbles jetzt senden"
           }
         },
         "en": {
@@ -182805,7 +182805,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchroniser les scrobbles en attente"
+            "value": "Envoyer les scrobbles"
           }
         },
         "ja": {
@@ -183156,7 +183156,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jetzt mit Mac synchronisieren"
+            "value": "Jetzt synchronisieren"
           }
         },
         "en": {
@@ -183168,13 +183168,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sincronizar con el Mac ahora"
+            "value": "Sincronizar ahora"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchroniser avec le Mac maintenant"
+            "value": "Synchroniser maintenant"
           }
         },
         "ja": {
@@ -199631,7 +199631,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Letzten Zeitstempel widerrufen"
+            "value": "Zeitstempel widerrufen"
           }
         },
         "en": {
@@ -199649,7 +199649,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Annuler le dernier horodatage"
+            "value": "Annuler l’horodatage"
           }
         },
         "ja": {
@@ -199677,7 +199677,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Letzte Tag-Änderung widerrufen"
+            "value": "Tag-Änderung widerrufen"
           }
         },
         "en": {
@@ -199689,13 +199689,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deshacer la última edición de etiquetas"
+            "value": "Deshacer edición de etiquetas"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Annuler la dernière modification des tags"
+            "value": "Annuler la modification des tags"
           }
         },
         "ja": {
