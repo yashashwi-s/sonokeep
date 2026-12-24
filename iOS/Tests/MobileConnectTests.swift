@@ -459,6 +459,24 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertNil(store.listDownloadFailure?.message, "Stopping is not a failure")
     }
 
+    /// A list went on after a second server was added, and asked that one for the songs of the first.
+    func testAddingAServerEndsTheDownloadsOfTheOneBefore() async throws {
+        let store = try makeServerStore()
+        let songs = [try serverSong("first"), try serverSong("hold"), try serverSong("third")]
+        store.downloadList(songs, missing: songs) { _ in }
+        let firstArrived = await eventually { store.listDownload?.done == 1 }
+        XCTAssertTrue(firstArrived)
+
+        let second = try store.addOrUpdateProfile(
+            name: "Second", serverURL: "https://second.example.local", username: "listener", password: "secret"
+        )
+        XCTAssertNil(store.listDownload)
+        XCTAssertEqual(store.activeProfile?.id, second.id)
+        let ended = await eventually { store.downloadingSongIDs.isEmpty }
+        XCTAssertTrue(ended)
+        XCTAssertFalse(store.isSongCachedOffline("third"))
+    }
+
     /// After each song, the whole download folder was listed on the main thread.
     func testANewDownloadIsCountedWithoutListingTheFolder() async throws {
         let store = try makeServerStore()
