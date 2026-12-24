@@ -481,7 +481,7 @@ public struct SongsListView: View {
     }
 
     private var selectedTracks: [Track] {
-        displayedTracks.filter { selectedTrackIDs.contains($0.id) }
+        MarkedSongsMenuContent.songs(marked: selectedTrackIDs, in: displayedTracks)
     }
 
     private var navigationTitleText: String {
@@ -873,6 +873,18 @@ public struct SongsListView: View {
 
             if isSelecting {
                 ToolbarItemGroup(placement: .bottomBar) {
+                    Menu {
+                        MarkedSongsMenuContent(store: store, songs: { selectedTracks }) {
+                            selectedTrackIDs.removeAll()
+                            isSelecting = false
+                        }
+                    } label: {
+                        Label("Play", systemImage: "play")
+                    }
+                    .disabled(selectedTrackIDs.isEmpty)
+
+                    Spacer()
+
                     Button {
                         let chosen = selectedTracks
                         guard !chosen.isEmpty else { return }
@@ -1067,10 +1079,8 @@ public struct SongsListView: View {
                             songActions(track: track, index: nil, list: items)
                         } else if !selectedIDs.isEmpty {
                             let chosen = items.filter { selectedIDs.contains($0.id) }
-                            Button {
-                                store.play(tracks: chosen, startingAt: 0)
-                            } label: {
-                                Label("Play \(MobileLibraryFormatting.songCountLabel(chosen.count))", systemImage: "play")
+                            Section(MobileLibraryFormatting.songCountLabel(chosen.count)) {
+                                MarkedSongsMenuContent(store: store, songs: { chosen })
                             }
                             Button {
                                 trackIDsToAddToPlaylist = chosen.map(\.id)

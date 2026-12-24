@@ -39,4 +39,37 @@ final class MobileFirstHourTests: XCTestCase {
         XCTAssertEqual(RememberedSongOrder.load(from: defaults), RememberedSongOrder(sort: .title, ascending: true))
         XCTAssertEqual(RememberedAlbumOrder.load(from: defaults), .artist)
     }
+
+    // MARK: - Several songs at once
+
+    private func makeStore(_ songs: [Track]) async throws -> MobileLibraryStore {
+        let database = try LibraryDatabase.inMemory()
+        try await database.upsertTracks(songs)
+        let store = MobileLibraryStore(
+            database: database,
+            artworkCache: MobileArtworkCache(cacheDirectory: folder, database: database),
+            userDefaults: defaults
+        )
+        await store.reload()
+        return store
+    }
+
+    private func song(_ title: String, artist: String = "Tess Arden", album: String = "Low Tide", number: Int? = nil) -> Track {
+        Track(filePath: "/Music/\(title).flac", format: .flac, title: title, artists: [artist], album: album, trackNumber: number)
+    }
+
+    func testMarkedSongsGoToTheQueueInTheOrderOfTheList() async throws {
+        let list = [song("One"), song("Two"), song("Three"), song("Four")]
+        let store = try await makeStore(list)
+        var next: [String] = []
+        var last: [String] = []
+        store.onEnqueueNext = { next = $0.map(\.title) }
+        store.onEnqueueLast = { last = $0.map(\.title) }
+
+        let marked = MarkedSongsMenuContent.songs(marked: [list[3].id, list[0].id, list[2].id, UUID()], in: list)
+        store.playNext(marked)
+        store.addToQueue(marked)
+        XCTAssertEqual(next, ["One", "Three", "Four"])
+        XCTAssertEqual(last, ["One", "Three", "Four"])
+    }
 }
