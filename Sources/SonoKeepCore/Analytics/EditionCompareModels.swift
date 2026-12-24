@@ -389,12 +389,12 @@ public struct EditionDiff: Codable, Sendable, Equatable {
             && diff.maxAbsAudibleDeltaDB <= audibilityToleranceDB
 
         if sameMaster {
-            lines.append(EditionVerdict(kind: .sameMasterDifferentEncoding, text: String(localized: "No audible difference measured, probably the same master")))
+            lines.append(EditionVerdict(kind: .sameMasterDifferentEncoding, text: String(localized: "No clear difference measured, probably the same master")))
         } else {
             var parts: [String] = []
             if abs(diff.deltaIntegratedLU) >= remasterLoudnessThresholdLU {
-                let word = diff.deltaIntegratedLU > 0 ? "louder" : "quieter"
-                parts.append("\(EditionVerdictFormat.signed(diff.deltaIntegratedLU)) LU \(word)")
+                let amount = shownNumber("%.1f", abs(diff.deltaIntegratedLU))
+                parts.append(diff.deltaIntegratedLU > 0 ? String(localized: "\(amount) LU louder") : String(localized: "\(amount) LU quieter"))
             }
             if abs(diff.deltaDynamicRangeDR) >= remasterDRThreshold {
                 parts.append("DR \(Int(a.dynamicRangeDR.rounded())) → \(Int(b.dynamicRangeDR.rounded()))")

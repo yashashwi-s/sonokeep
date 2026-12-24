@@ -326,7 +326,7 @@ public struct PressingForensicsView: View {
                 return String(localized: "\(mismatch). The two files can only be compared when both have the same format.")
             }
             if result.isBitExact {
-                return String(localized: "Decoded canonical PCM streams match identically within 24-bit precision.")
+                return String(localized: "Every sample is the same. 32-bit whole-number files are compared at 24 bits.")
             }
             if isZeroDiffMatch {
                 var notes: [String] = []

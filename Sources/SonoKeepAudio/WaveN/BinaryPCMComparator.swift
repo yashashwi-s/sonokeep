@@ -59,7 +59,7 @@ public struct BinaryPCMCompareResult: Sendable, Hashable {
 /// Cross-platform (macOS + iOS) bit-exact PCM comparator with streaming full-file SHA-256 fingerprinting,
 /// bounded-memory (`< 10 MiB`) chunked comparison through EOF, and optional FFT cross-correlation sample-lag alignment.
 public enum BinaryPCMComparator {
-    /// 24-bit Float32 near-exact tolerance (`~ -120 dBFS`, safely above 24-bit LSB `1.19e-7`).
+    /// Differences up to -120 dBFS count as nearly the same. One 24-bit step is `1.19e-7`, so this is about eight of them.
     /// Used exclusively for `isWithinTolerance`; `isBitExact` always requires strict `a == b` Float32 equality.
     public static let sampleTolerance: Double = 1e-6
 
@@ -81,7 +81,7 @@ public enum BinaryPCMComparator {
         urlA: URL,
         urlB: URL,
         alignOffset: Bool = true,
-        maxFramesToCompare: Int = 48_000 * 600
+        maxFramesToCompare: Int = .max
     ) async throws -> BinaryPCMCompareResult {
         let clampedLimit = max(1, maxFramesToCompare)
         let work = Task.detached(priority: .utility) {
@@ -290,12 +290,11 @@ public enum BinaryPCMComparator {
             )
         }
 
-        // 3. Fast-path exact full-file hash match (only when finite and full file fits within comparison cap)
+        // 3. Fast path: equal hashes over both whole files, so the comparison cap does not matter
         if !scanA.hasNonFiniteSamples
             && !scanB.hasNonFiniteSamples
             && scanA.totalFrames == scanB.totalFrames
-            && scanA.sha256Hex == scanB.sha256Hex
-            && scanA.totalFrames <= maxFramesToCompare {
+            && scanA.sha256Hex == scanB.sha256Hex {
             return BinaryPCMCompareResult(
                 isBitExact: true,
                 comparedFrames: scanA.totalFrames,

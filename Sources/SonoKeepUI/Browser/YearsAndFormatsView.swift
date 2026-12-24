@@ -503,17 +503,17 @@ public struct FormatsAndHiResView: View {
     private enum BitrateTier: String, CaseIterable, Identifiable, Sendable {
         case low = "< 192 kbps"
         case medium = "192 to 255 kbps"
-        case high = "256 to 320 kbps"
-        case lossless = "Lossless (> 320)"
+        case high = "≥ 256 kbps"
+        case lossless = "Lossless"
         var id: String { rawValue }
 
         nonisolated static func bucket(for track: Track) -> BitrateTier? {
-            if track.isLossless || track.format.isLossless || track.bitrateKbps > 340 {
+            if track.isLosslessSource {
                 return .lossless
             }
             if track.bitrateKbps > 0 && track.bitrateKbps < 192 { return .low }
             if track.bitrateKbps >= 192 && track.bitrateKbps < 256 { return .medium }
-            if track.bitrateKbps >= 256 && track.bitrateKbps <= 340 { return .high }
+            if track.bitrateKbps >= 256 { return .high }
             return nil
         }
     }
@@ -601,7 +601,7 @@ public struct FormatsAndHiResView: View {
                         HStack(spacing: 4) {
                             ForEach(QualityTier.allCases) { tier in
                                 filterToggle(
-                                    title: tier.rawValue,
+                                    title: NSLocalizedString(tier.rawValue, comment: ""),
                                     count: tier == .all && appState.isVirtualizedLibraryMode && histograms.total == 0
                                         ? appState.effectiveDisplayedTrackCount
                                         : histograms.count(for: tier),
@@ -727,7 +727,7 @@ public struct FormatsAndHiResView: View {
                                 let count = histograms.bitrates[tier, default: 0]
                                 let isSelected = selectedBitrateTiers.contains(tier)
                                 filterToggle(
-                                    title: tier.rawValue,
+                                    title: NSLocalizedString(tier.rawValue, comment: ""),
                                     count: count,
                                     isSelected: isSelected,
                                     dimmed: count == 0 && !isSelected
