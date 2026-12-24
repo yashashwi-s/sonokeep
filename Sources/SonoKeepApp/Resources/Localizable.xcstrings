@@ -134644,6 +134644,53 @@
         }
       }
     },
+    "Folders that could not be read: %@. Their songs stay as they were.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner, die nicht gelesen werden konnten: %@. Ihre Titel bleiben, wie sie waren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders that could not be read: %@. Their songs stay as they were."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carpetas que no se han podido leer: %@. Sus canciones se quedan como estaban."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossiers qui n’ont pas pu être lus : %@. Leurs morceaux restent tels quels."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込めなかったフォルダ：%@。フォルダ内の曲は元のままです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽을 수 없었던 폴더: %@. 그 안의 노래는 그대로 유지됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取的文件夹：%@。其中的歌曲保持原样。"
+          }
+        }
+      }
+    },
     "Folders: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -187771,6 +187818,53 @@
         }
       }
     },
+    "Music Folder Can’t Be Read": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Musikordner kann nicht gelesen werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music Folder Can’t Be Read"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede leer la carpeta de música"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier de musique illisible"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュージックフォルダを読み込めません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악 폴더를 읽을 수 없습니다"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取音乐文件夹"
+          }
+        }
+      }
+    },
     "MusicBee XML library and .m3u8/.xspf playlists": {
       "extractionState": "manual",
       "localizations": {
@@ -207772,6 +207866,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开播放列表"
+          }
+        }
+      }
+    },
+    "Open Privacy Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutz-Einstellungen öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Privacy Settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir ajustes de privacidad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les réglages de confidentialité"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プライバシー設定を開く"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "개인정보 보호 설정 열기"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开隐私设置"
           }
         }
       }
@@ -283248,6 +283389,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "无论是单文件整轨专辑还是多文件 CUE 表，SonoKeep 都会将其索引为索引边界准确的独立虚拟曲目。"
+          }
+        }
+      }
+    },
+    "SonoKeep is not allowed to read %@. Allow it in System Settings under Privacy & Security, or change the folder’s permissions in Finder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep darf %@ nicht lesen. Erlaube es in den Systemeinstellungen unter „Datenschutz & Sicherheit“ oder ändere die Zugriffsrechte des Ordners im Finder."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep is not allowed to read %@. Allow it in System Settings under Privacy & Security, or change the folder’s permissions in Finder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep no tiene permiso para leer %@. Permítelo en Ajustes del Sistema, en «Privacidad y seguridad», o cambia los permisos de la carpeta en el Finder."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep n’est pas autorisé à lire %@. Autorisez-le dans Réglages Système, sous « Confidentialité et sécurité », ou modifiez les autorisations du dossier dans le Finder."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepには%@を読み込む権限がありません。システム設定の「プライバシーとセキュリティ」で許可するか、Finderでフォルダのアクセス権を変更してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep에 %@을(를) 읽을 권한이 없습니다. 시스템 설정의 ‘개인정보 보호 및 보안’에서 허용하거나 Finder에서 폴더의 권한을 변경하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 没有读取%@的权限。请在“系统设置”的“隐私与安全性”中允许，或在“访达”中更改文件夹的权限。"
           }
         }
       }

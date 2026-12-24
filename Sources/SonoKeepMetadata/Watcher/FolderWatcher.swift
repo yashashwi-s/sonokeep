@@ -205,12 +205,15 @@ public final class FolderWatcher: @unchecked Sendable {
     public struct SourceScanDiscovery: Sendable, Equatable {
         public var supportedURLs: [URL]
         public var skippedWMAURLs: [URL]
+        /// Folders that are there but may not be read. Nobody knows what is in them.
+        public var unreadableFolders: [URL]
 
         public var skippedWMACount: Int { skippedWMAURLs.count }
 
-        public init(supportedURLs: [URL] = [], skippedWMAURLs: [URL] = []) {
+        public init(supportedURLs: [URL] = [], skippedWMAURLs: [URL] = [], unreadableFolders: [URL] = []) {
             self.supportedURLs = supportedURLs
             self.skippedWMAURLs = skippedWMAURLs
+            self.unreadableFolders = unreadableFolders
         }
     }
 
@@ -243,6 +246,7 @@ public final class FolderWatcher: @unchecked Sendable {
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey]
         var discovered: [URL] = []
         var skippedWMA: [URL] = []
+        var unreadable: [URL] = []
         var visitedDirs: Set<String> = [rootURL.resolvingSymlinksInPath().path]
         var hadDisconnectError = false
         var stopError: (any Error)?
@@ -254,16 +258,19 @@ public final class FolderWatcher: @unchecked Sendable {
                 at: dirURL,
                 includingPropertiesForKeys: keys,
                 options: options,
-                errorHandler: { _, error in
+                errorHandler: { url, error in
                     if Self.isDisconnectError(error) || !Self.isSourceOnline(source) {
                         hadDisconnectError = true
                         return false
                     }
+                    unreadable.append(url)
                     return true
                 }
             ) else {
                 if !Self.isSourceOnline(source) {
                     hadDisconnectError = true
+                } else {
+                    unreadable.append(dirURL)
                 }
                 return
             }
@@ -323,7 +330,8 @@ public final class FolderWatcher: @unchecked Sendable {
         }
         return SourceScanDiscovery(
             supportedURLs: discovered.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending },
-            skippedWMAURLs: skippedWMA.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+            skippedWMAURLs: skippedWMA.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending },
+            unreadableFolders: unreadable
         )
     }
 

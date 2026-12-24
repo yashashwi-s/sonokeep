@@ -759,6 +759,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var scanningSourceIDs: Set<UUID> = []
     /// Sources asked for again while their scan was running.
     private var sourceIDsToRescan: Set<UUID> = []
+    /// Sources that are there, but whose folder macOS did not let SonoKeep read at the last scan.
+    @Published internal var unreadableSourceIDs: Set<UUID> = []
     /// Sources scanned since SonoKeep was started, whether to the end or not.
     private var sourceIDsScannedSinceStart: Set<UUID> = []
     /// Sources whose last scan somebody stopped.
@@ -2363,6 +2365,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     func bindToPrimary(_ primary: AppState) {
         // Work that always runs in the first window, whichever window it was asked for in, and its results.
+        follow(\.unreadableSourceIDs, primary.$unreadableSourceIDs)
         follow(\.savedListeningSessions, primary.$savedListeningSessions)
         follow(\.activeListeningSessionID, primary.$activeListeningSessionID)
         follow(\.canUndoQueueMutation, primary.$canUndoQueueMutation)
@@ -7357,6 +7360,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return !stoppedSourceIDs.contains(sourceID)
     }
 
+    static let unreadableFolderTitle = String(localized: "Music Folder Can’t Be Read")
+
+    static func unreadableFolderExplanation(_ names: String) -> String {
+        String(localized: "SonoKeep is not allowed to read \(names). Allow it in System Settings under Privacy & Security, or change the folder’s permissions in Finder.")
+    }
+
+    static func openPrivacySettings() {
+        let place = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_FilesAndFolders"
+        if let url = URL(string: place) { NSWorkspace.shared.open(url) }
+    }
+
     /// Clears the scan status unless another source is still being scanned.
     private func endScanStatus() {
         guard scanningSourceIDs.count <= 1 else { return }
@@ -7409,6 +7423,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let urls = discovery.supportedURLs
             work.set(done: 0, total: urls.count)
             let skippedWMACount = discovery.skippedWMACount
+            let unreadableKeys = Set(discovery.unreadableFolders.map { CanonicalPath.key($0.path) })
+            let mayNotBeRead = unreadableKeys.contains(CanonicalPath.key(source.rootPath))
+            if mayNotBeRead != unreadableSourceIDs.contains(source.id) {
+                if mayNotBeRead { unreadableSourceIDs.insert(source.id) } else { unreadableSourceIDs.remove(source.id) }
+            }
 
             let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int, disconnectedMidScan: Bool, replacedTrackIDs: Set<UUID>, movedFiles: Bool, filesRead: Int, stopped: Bool) in
                 let fm = FileManager.default
@@ -7844,9 +7863,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var markedOfflineCount = 0
                 if sourceStillOnline, !stopped {
                     // Mark previously indexed tracks in this source whose files were removed on disk as offline
+                    // Nobody knows what is in a folder that may not be read, so its songs stay as they are.
+                    func isUnread(_ key: String) -> Bool {
+                        unreadableKeys.contains { key.hasPrefix($0 + "/") }
+                    }
                     var missingIDs = Array(unlistedCueRowIDs.subtracting(replacedRows.keys))
+                    if !unreadableKeys.isEmpty {
+                        let unreadIDs = Set(manifest.filter { isUnread(CanonicalPath.key($0.key)) }.values.joined().map(\.id))
+                        missingIDs.removeAll { unreadIDs.contains($0) }
+                    }
                     for (manifestPath, fps) in manifest {
                         let key = CanonicalPath.key(manifestPath)
+                        if !unreadableKeys.isEmpty, isUnread(key) { continue }
                         if foundCanonicalPaths.contains(key) { continue }
                         if fm.fileExists(atPath: manifestPath) { continue }
                         for fp in fps where !fp.isOffline && replacedRows[fp.id] == nil && !adoptedRowIDs.contains(fp.id) {
@@ -7902,7 +7930,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             // The source's settings may have changed while the scan was running.
             var updatedSource = (try? await database.fetchSource(id: source.id)) ?? source
-            if !scanSummary.stopped { updatedSource.lastScanDate = Date() }
+            if !scanSummary.stopped, !mayNotBeRead { updatedSource.lastScanDate = Date() }
             updatedSource.isOnline = true
             try await database.upsertSource(updatedSource)
             self.sources = try await database.fetchSources()
@@ -7918,6 +7946,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
 
             let totalScanned = scanSummary.importedCount + scanSummary.skippedUnchangedCount
+            let unreadNote = unreadableKeys.isEmpty
+                ? ""
+                : "\n" + String(localized: "Folders that could not be read: \(unreadableKeys.count.formatted()). Their songs stay as they were.")
             endScanStatus()
             if pendingStartingViewPickerAfterSheetDismissal && activeSheet == nil {
                 pendingStartingViewPickerAfterSheetDismissal = false
@@ -7934,11 +7965,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     detail: String(localized: "\(scanSummary.filesRead.formatted()) of \(countText(urls.count, "file")) checked. Scan again to add the rest."),
                     durationSeconds: 6.0
                 )
+            } else if mayNotBeRead {
+                showToast(
+                    Self.unreadableFolderTitle,
+                    detail: Self.unreadableFolderExplanation("“\(source.name)”"),
+                    isError: true,
+                    actionTitle: String(localized: "Open Privacy Settings"),
+                    durationSeconds: 10.0
+                ) { Self.openPrivacySettings() }
             } else if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
                 if totalScanned > 0 {
                     showToast(
                         String(localized: "Scan Complete"),
-                        detail: String(localized: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name). \(wmaNotice)"),
+                        detail: String(localized: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name). \(wmaNotice)") + unreadNote,
                         durationSeconds: 6.0
                     )
                 } else {
@@ -7948,11 +7987,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let quotedName = "“\(source.name)”"
                 showToast(
                     String(localized: "No Songs Found"),
-                    detail: String(localized: "SonoKeep has not found any songs it can play in \(quotedName)."),
+                    detail: String(localized: "SonoKeep has not found any songs it can play in \(quotedName).") + unreadNote,
                     durationSeconds: 6.0
                 )
             } else {
-                showToast(String(localized: "Scan Complete"), detail: String(localized: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name)"))
+                showToast(
+                    String(localized: "Scan Complete"),
+                    detail: String(localized: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name)") + unreadNote
+                )
             }
             if !isSampleLibrarySource(updatedSource), !scanSummary.stopped {
                 reviewPromptManager.recordRealLibraryImportCompleted(

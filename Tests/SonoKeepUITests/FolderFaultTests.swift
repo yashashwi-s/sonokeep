@@ -76,4 +76,36 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertTrue(isAway)
         XCTAssertEqual(state.sources.first { $0.id == early.id }?.isOnline, true)
     }
+
+    // MARK: - R-66
+
+    func testAFolderThatMayNotBeReadIsNotCalledEmptyAndItsSongsStay() async throws {
+        try XCTSkipIf(getuid() == 0, "nothing is forbidden to root")
+        let (app, music) = try folders(songs: 1)
+        let album = music.appendingPathComponent("Album", isDirectory: true)
+        try TestFixtures.writeTaggedWAV(to: album.appendingPathComponent("inside.wav"), title: "Inside")
+        let state = await start(app)
+        await state.addSource(url: music)
+        XCTAssertEqual(state.allTracks.count, 2)
+        let source = try XCTUnwrap(state.sources.first)
+        addTeardownBlock { for folder in [music, album] { _ = chmod(folder.path, 0o755) } }
+
+        XCTAssertEqual(chmod(album.path, 0), 0)
+        await state.scanSource(source)
+        XCTAssertFalse(state.allTracks.contains(where: \.isOffline), "a part of the folder may not be read")
+        XCTAssertTrue(state.unreadableSourceIDs.isEmpty)
+        XCTAssertEqual(state.toast?.detail?.contains("could not be read"), true, state.toast?.detail ?? "no message")
+
+        XCTAssertEqual(chmod(music.path, 0), 0)
+        await state.scanSource(source)
+        XCTAssertFalse(state.allTracks.contains(where: \.isOffline), "the whole folder may not be read")
+        XCTAssertEqual(state.unreadableSourceIDs, [source.id])
+        XCTAssertEqual(state.toast?.title, AppState.unreadableFolderTitle)
+        XCTAssertEqual(state.toast?.isError, true)
+
+        for folder in [music, album] { XCTAssertEqual(chmod(folder.path, 0o755), 0) }
+        await state.scanSource(source)
+        XCTAssertTrue(state.unreadableSourceIDs.isEmpty)
+        XCTAssertEqual(state.toast?.title, String(localized: "Scan Complete"))
+    }
 }
