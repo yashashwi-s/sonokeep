@@ -57,10 +57,12 @@ struct SongGroupMenuContent: View {
     }
 }
 
-/// Play, Play Next and Add to Queue for the songs somebody marked in a list.
+/// Play, Play Next and Add to Queue for the songs somebody marked in a list, or for all songs of an open page.
 struct MarkedSongsMenuContent: View {
     let store: MobileLibraryStore
-    /// The marked songs in the order of the list.
+    /// Not on pages that have a Play button.
+    var showsPlay = true
+    /// The songs in the order of the list.
     let songs: @MainActor () -> [Track]
     var onDone: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -71,10 +73,12 @@ struct MarkedSongsMenuContent: View {
     }
 
     var body: some View {
-        Button {
-            use { store.play(tracks: $0, startingAt: 0) }
-        } label: {
-            Label("Play", systemImage: "play")
+        if showsPlay {
+            Button {
+                use { store.play(tracks: $0, startingAt: 0) }
+            } label: {
+                Label("Play", systemImage: "play")
+            }
         }
         Button {
             use {

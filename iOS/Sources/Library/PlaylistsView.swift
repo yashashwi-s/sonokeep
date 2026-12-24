@@ -715,6 +715,10 @@ public struct ManualPlaylistDetailView: View {
                         .disabled(playlistTracks.isEmpty && !isReordering)
 
                         Menu {
+                            if !shownTracks.isEmpty {
+                                MarkedSongsMenuContent(store: store, showsPlay: false, songs: { shownTracks })
+                                Divider()
+                            }
                             Button {
                                 showingAddSongs = true
                             } label: {
@@ -955,6 +959,10 @@ public struct SmartPlaylistDetailView: View {
                         .mobilePointerHover(.highlight)
 
                         Menu {
+                            if !matchedTracks.isEmpty {
+                                MarkedSongsMenuContent(store: store, showsPlay: false, songs: { matchedTracks })
+                                Divider()
+                            }
                             Button {
                                 var next = store.homeConfig
                                 if pinned {
