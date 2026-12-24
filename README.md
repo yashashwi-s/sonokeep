@@ -8,6 +8,8 @@
 
 **Your music library, back on your Mac, iPhone, and iPad.**
 
+Version 1.0 for Mac is on the [Mac App Store](https://apps.apple.com/app/sonokeep/id6843581481). The iPhone and iPad apps arrive with version 1.1 on January 18, 2027; the source in this repository is already 1.1.
+
 Play the music you own, as a wall of albums or a fast song list. Bring your playlists, ratings, and play counts from the app you use now. Sync directly over local Wi-Fi from your Mac to your iPhone and iPad with zero cloud accounts. No subscription, and your files stay untouched unless you say so.
 
 Website: [sonokeep.com](https://sonokeep.com) | Support: [sonokeep.com/support](https://sonokeep.com/support) | Changelog: [sonokeep.com/changelog](https://sonokeep.com/changelog) | Press Kit: [press-kit/](press-kit/) | Sync Spec: [docs/SKS2_PROTOCOL.md](docs/SKS2_PROTOCOL.md)
@@ -39,7 +41,7 @@ Choose what's in the sidebar, how dense the list is, which columns you see, and 
 - **Row density & columns:** Pick Compact, Standard, or Comfortable rows and configure columns per layout.
 - **Right side panel:** Keep Queue, Lyrics, Artwork/Inspector, or None beside your music.
 - **Named layouts:** Save, Rename, Duplicate, Delete, or Reset layouts, and jump between the 4 built-ins with `^⌘1` to `^⌘4`.
-- **5 accents & 4 themes included free:** System, Vermilion, Slate Blue, Forest, and Graphite alongside Paper, Graphite Dark, Studio, and Studio Mono themes, 4 text sizes (`⌘=` / `⌘-`), and Album Grid arrow-key navigation.
+- **6 accents & 4 themes included free:** System, Ink, Vermilion, Slate Blue, Forest, and Graphite alongside Paper, Graphite Dark, Studio, and Studio Mono themes, 4 text sizes (`⌘=` / `⌘-`), and Album Grid arrow-key navigation.
 
 ### Find the Missing Covers
 
@@ -62,6 +64,8 @@ Exclusive Mode for USB DACs, automatic sample-rate switching, DSD64/128, paramet
 
 ## iPhone, iPad & Direct Wi-Fi Sync (iOS/iPadOS 17.0+)
 
+Coming with version 1.1 on January 18, 2027.
+
 Take your albums, playlists, ratings, and play counts with you without a streaming subscription or cloud locker.
 
 - **iPhone & iPad native apps (`iOS/iPadOS 17.0+`):** Built on the same SQLite catalog and audio engine, with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, fuzzy typo-tolerant search, tag editing, Local Album Notes, Home Screen widgets, and a dedicated iPad split layout with persistent playback controls.
@@ -76,7 +80,7 @@ Take your albums, playlists, ratings, and play counts with you without a streami
 
 ## Price
 
-- **Free on Mac, iPhone, and iPad:** Every playback, library, navigation, Audio Units/DSP, tagging, and Wi-Fi/DAP sync feature is free, including 5 accents and 4 themes, with no account and no subscription.
+- **Free on Mac, iPhone, and iPad:** Every playback, library, navigation, Audio Units/DSP, tagging, and Wi-Fi/DAP sync feature is free, including 6 accents and 4 themes, with no account and no subscription.
 
 **It's your music. Keep it.**
 

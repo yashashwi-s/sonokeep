@@ -363,7 +363,7 @@ for (const page of HTML_PAGES) {
     }
   }
   if (page.file === "features.html") {
-    assert.equal((bodyWithoutScripts.match(/<article id=/g) || []).length, 35);
+    assert.equal((bodyWithoutScripts.match(/<article id=/g) || []).length, 34);
   }
   const person = parsedLd["@graph"].find((n) => n["@type"] === "Person");
   assert.equal(person.name, "Yashashwi Singhania");
@@ -496,7 +496,7 @@ assert.equal(supportHtml.includes("mailto:yashashwisinghania@gmail.com"), true, 
 assert.equal(supportHtml.includes('<span class="kbd-group">'), true, "support.html missing .kbd-group wrapper");
 const requiredShortcuts = [
   "⌘N", "⌥⌘N", "⇧⌘N", "⌘T", "⌘W", "⌘F", "⌘K", "⌘L",
-  "⌥⌘S", "⇧⌘B", "⌘I", "⌥⌘I", "⇧⌘T", "⇧⌘H",
+  "⌃⌘S", "⇧⌘B", "⌘I", "⌥⌘I", "⇧⌘T", "⇧⌘H",
   "Space", "⌥⌘P", "⌘→", "⌘←", "⌘0..5", "[", "]", "\\", "⌘?", "⌘/"
 ];
 for (const key of requiredShortcuts) {
@@ -524,7 +524,7 @@ for (const term of [
   "Album Grid arrow navigation",
   "SQLite Album scaling",
   "iPad",
-  "1.0.0", "12 built-in formats", "New Music Inbox", "Spectrogram", "Portable", "500,000", "macOS 14", "41 MB", "17 MB", "0.95 s", "304 MiB", "Hog Mode", "DoP v1.1", ".sktagbak", "⌘K", "collapsible sidebar", "Grouping-aware", "Report a Bug"
+  "1.0.0", "12 built-in formats", "New Music Inbox", "Spectrogram", "Portable", "500,000", "macOS 14", "41 MB", "12 MB", "0.95 s", "304 MiB", "Hog Mode", "DoP v1.1", ".sktagbak", "⌘K", "collapsible sidebar", "Grouping-aware", "Report a Bug"
 ]) {
   assert.equal(changelogHtml.toLowerCase().includes(term.toLowerCase()), true, `changelog.html missing release note item: ${term}`);
 }
@@ -545,7 +545,7 @@ for (const term of [
   "Apache-2.0",
   "macOS 14.0 Sonoma",
   "12 built-in formats",
-  "41 MB installed (17 MB download)",
+  "41 MB installed (12 MB download)",
   "20.1 ms",
   "18.8 MiB",
   "mailto:yashashwisinghania@gmail.com",
@@ -558,7 +558,7 @@ const llmsTxt = fs.readFileSync(path.join(OUT_DIR, "llms.txt"), "utf8");
 for (const page of HTML_PAGES) {
   assert.equal(llmsTxt.includes(page.canonical), true, `llms.txt missing canonical URL ${page.canonical}`);
 }
-for (const term of ["1.1.0", "iOS/iPadOS 17.0+", "SKS2", "Digital Mixtape", "Streaming Playlist Matcher", "Local Album Notes", "iPad", "Yashashwi Singhania", "https://yashashwi.me", "yashashwisinghania@gmail.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
+for (const term of ["1.1.0", "iOS/iPadOS 17.0+", "SKS2", "Digital Mixtape", "Streaming Playlist Matcher", "Local Album Notes", "iPad", "Yashashwi Singhania", "https://yashashwi.me", "yashashwisinghania@gmail.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "12 MB", "20.1 ms", "18.8 MiB"]) {
   assert.equal(llmsTxt.includes(term), true, `llms.txt missing required detail: ${term}`);
 }
 const PRESS_DIR = path.join(__dirname, "../press-kit");

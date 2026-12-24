@@ -1,5 +1,5 @@
 import "./collection.css";
-import { ListeningStages } from "@/components/ListeningStages";
+import { PictureTour } from "@/components/PictureTour";
 import Link from "@/components/IntentLink";
 import { HeroStage } from "@/components/HeroStage";
 import { AppPreview } from "@/components/AppPreview";
@@ -20,6 +20,13 @@ const jsonLd = buildJsonLdGraph({
   faqs: HOME_FAQS, includeSoftwareMedia: true,
 });
 
+const TOOLS = [
+  ["map", "Sound Map", "Similar songs sit close together. Draw a line across the map and play it as a playlist."],
+  ["compare", "Edition Compare", "Switch between the original and the remaster at the same loudness, and see what changed."],
+  ["lines", "Session Lines", "Follow a drummer, a producer or a label from one album to the next."],
+  ["rehearsal", "Rehearsal", "Loop a hard passage, slow it down and speed it up again one pass at a time."],
+] as const;
+
 export default function HomePage() {
   return (
     <>
@@ -33,7 +40,7 @@ export default function HomePage() {
             <p>Pull a record off the shelf. Flip it over for the liner notes, compare two pressings or follow the drummer to another album in your collection.</p>
             <Link href="/features#record-rack">Browse the collection ↗</Link>
             <Link href="/changelog#latest">What’s new ↗</Link>
-            <p className="source-note">Record Rack, Listening Room and Studio Link are coming {LAUNCH} in version 1.1. The Mac App Store has 1.0 today.</p>
+            <p className="source-note">Record Rack and Studio Link are coming {LAUNCH} in version 1.1. The Mac App Store has 1.0 today.</p>
           </div>
         </div>
       </section>
@@ -46,7 +53,8 @@ export default function HomePage() {
           <section id="ipad" aria-labelledby="ipad-title"><AppPreview device="ipad" /></section>
         </div>
       </div>
-      <ListeningStages />
+      <PictureTour id="tools" title={<>Take a<br /> <em>closer listen.</em></>} intro={`Four tools for the music you already own. Coming ${LAUNCH}.`}
+        label="Listening tools" views={TOOLS} link={["/features#collecting", "Explore the tools"]} />
       <section className="section section-surface" id="scale" aria-labelledby="scale-title">
         <div className="wrap">
           <div className="spread">
