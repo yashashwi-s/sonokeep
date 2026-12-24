@@ -1,0 +1,50 @@
+name: Store video
+# Records the App Store videos in a simulator. Starts only when record-now.txt changes. That file has lines of
+#   <iphone|ipad> <language> <page> [<page> ...]
+# One Mac at a time. The recordings stay as artifacts and go the board's way to the private store.
+on:
+  push:
+    branches: [claude/store]
+    paths: [record-now.txt]
+permissions:
+  contents: write
+concurrency:
+  group: store-video
+  cancel-in-progress: false
+jobs:
+  record:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - id: key
+        run: echo "key=walk-app-$(git ls-files -s Sources Package.swift iOS/Sources iOS/Widgets iOS/ShareExtension iOS/project.yml | shasum | cut -c1-24)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v4
+        with: { path: walk-app, key: "${{ steps.key.outputs.key }}" }
+      - name: Tools and the sample collection
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg flac xcodegen > /dev/null 2>&1; which ffmpeg metaflac xcodegen
+          iOS/StoreVideo/collection.sh songs
+      - if: steps.cache.outputs.cache-hit != 'true'
+        name: Build the app
+        run: iOS/StoreVideo/app.sh walk-app
+      - name: Record
+        run: |
+          mkdir -p recordings; status=0
+          while read -r device lang pages; do
+            for page in $pages; do
+              [ "$device" = "#" ] && continue
+              python3 iOS/StoreVideo/record.py "$page" "$device" "$lang" walk-app/SonoKeep.app songs "recordings/$page-$device-$lang" || status=1
+            done
+          done < record-now.txt
+          exit $status
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: recordings, path: recordings, retention-days: 5 }
+      - if: always()
+        name: Send the recordings the board's way
+        run: |
+          cd recordings; ls -la *; git config user.name "store video"; git config user.email "actions@users.noreply.github.com"
+          for d in */; do d=${d%/}; [ -d "$d" ] || continue; rm -f "$d/xcodebuild.log" "$d"/*.part; zip -qr "store-rec-$d.zip" "$d"
+            OPENSSL=$(brew --prefix openssl@3)/bin; PATH=$OPENSSL:$PATH ../scripts/board/send.sh film "store-rec-$d.zip" "recording"; done

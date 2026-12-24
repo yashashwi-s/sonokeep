@@ -1,0 +1,119 @@
+{
+ "area": "film",
+ "updated": "2026-12-24T11:14:19Z",
+ "now": "STORE: the robot makes its first test recording of the iPhone app.",
+ "cards": [
+  {
+   "id": "STORE-0",
+   "title": "STORE-0: the recording tool for the App Store videos",
+   "type": "film",
+   "status": "doing",
+   "note": "A robot opens the real app in a simulator, touches it like a hand, and records the screen. Each video can be made again with one command for each page, device and language, so the final app can be recorded again in January.\nNot proved yet: how smooth the recordings are. The first test runs now.",
+   "updated": "2026-12-24T11:14:19Z",
+   "commits": [],
+   "media": [],
+   "comments": [
+    "cmy1fzbtn2vll"
+   ]
+  },
+  {
+   "id": "STORE-1",
+   "title": "STORE-1: App Store video, main page",
+   "type": "film",
+   "status": "todo",
+   "note": "What SonoKeep is, in one breath: files come in, become a library with covers, a song plays, your own look.",
+   "updated": "2026-12-24T11:14:19Z",
+   "commits": [],
+   "media": [],
+   "comments": [
+    "cmy1fzbtn2vll"
+   ]
+  },
+  {
+   "id": "STORE-2",
+   "title": "STORE-2: App Store video, Own your music",
+   "type": "film",
+   "status": "todo",
+   "note": "For people with their own files.",
+   "updated": "2026-12-24T11:14:19Z",
+   "commits": [],
+   "media": [],
+   "comments": [
+    "cmy1fzbtn2vll"
+   ]
+  },
+  {
+   "id": "STORE-3",
+   "title": "STORE-3: App Store video, Equalizer",
+   "type": "film",
+   "status": "todo",
+   "note": "A sound for every headphone.",
+   "updated": "2026-12-24T11:14:19Z",
+   "commits": [],
+   "media": [],
+   "comments": [
+    "cmy1fzbtn2vll"
+   ]
+  },
+  {
+   "id": "STORE-4",
+   "title": "STORE-4: App Store video, Lyrics",
+   "type": "film",
+   "status": "todo",
+   "note": "Lyrics that follow the song.",
+   "updated": "2026-12-24T11:14:19Z",
+   "commits": [],
+   "media": [],
+   "comments": [
+    "cmy1fzbtn2vll"
+   ]
+  },
+  {
+   "id": "STORE-5",
+   "title": "STORE-5: App Store video, Classical",
+   "type": "film",
+   "status": "todo",
+   "note": "Composer, work, movement.",
+   "updated": "2026-12-24T11:14:19Z",
+   "commits": [],
+   "media": [],
+   "comments": [
+    "cmy1fzbtn2vll"
+   ]
+  },
+  {
+   "id": "STORE-6",
+   "title": "STORE-6: App Store video, Hi-res",
+   "type": "film",
+   "status": "todo",
+   "note": "Only what is true on the screen, no external device.",
+   "updated": "2026-12-24T11:14:19Z",
+   "commits": [],
+   "media": [],
+   "comments": [
+    "cmy1fzbtn2vll"
+   ]
+  },
+  {
+   "id": "STORE-7",
+   "title": "STORE-7: App Store video, Mac sync",
+   "type": "film",
+   "status": "todo",
+   "note": "Only what can really be recorded.",
+   "updated": "2026-12-24T11:14:19Z",
+   "commits": [],
+   "media": [],
+   "comments": [
+    "cmy1fzbtn2vll"
+   ]
+  }
+ ],
+ "replies": [
+  {
+   "to": "cmy1fzbtn2vll",
+   "text": "STORE: one video for the main App Store page and one for each of the six other pages. Each shows one thing only, with real recordings of the app. The recording tool comes first, then the main page.",
+   "status": "doing",
+   "at": "2026-12-24T11:14:19Z"
+  }
+ ]
+}
