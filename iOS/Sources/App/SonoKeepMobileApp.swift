@@ -959,6 +959,7 @@ private struct MobileSettingsSceneHost: View {
     @ObservedObject var presentation: MobileScenePresentationState
 
     @State private var storageUsage: MobileStorageUsage?
+    @State private var rescanNote: String?
 
     private var cosmeticsBinding: Binding<CosmeticPreferences> {
         Binding(
@@ -1012,7 +1013,10 @@ private struct MobileSettingsSceneHost: View {
                 pairedPeers: syncManager.pairedPeers,
                 lastSyncDate: syncManager.lastSyncDate,
                 hasSampleMusicImported: libraryStore.hasSampleMusicImported,
-                storageUsage: storageUsage
+                storageUsage: storageUsage,
+                hasLinkedFolders: !importManager.linkedFolders.isEmpty,
+                canStopImport: importManager.canStopImport,
+                rescanNote: rescanNote
             ),
             actions: MobileSettingsActions(
                 onOpenSupporter: { presentation.presentUtilitySheet(.supporter) },
@@ -1035,8 +1039,15 @@ private struct MobileSettingsSceneHost: View {
                 onImportFromFiles: { presentation.presentFilePickerForImport() },
                 onRescanLinkedFolders: {
                     Task {
+                        rescanNote = nil
+                        let before = (importManager.lastImportSummary, importManager.lastRefusalMessage)
                         await importManager.rescanLinkedFoldersNow()
                         await libraryStore.reload()
+                        let after = (importManager.lastImportSummary, importManager.lastRefusalMessage)
+                        rescanNote = MobileSettingsState.rescanNote(
+                            saidSomething: before != after,
+                            unreachableFolders: importManager.linkedFolders.filter { !$0.isCurrentlyAvailable }.map(\.displayName)
+                        )
                     }
                 },
                 onOpenWiFiTransfer: { presentation.presentUtilitySheet(.wifiTransfer) },
@@ -1069,7 +1080,8 @@ private struct MobileSettingsSceneHost: View {
                         MobileStorageUsage.measure()
                     }.value
                     storageUsage = refreshed
-                }
+                },
+                onStopImport: { importManager.stopImport() }
             ),
             syncManager: syncManager,
             playbackClock: playback.clock,

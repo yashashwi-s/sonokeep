@@ -63,6 +63,23 @@ final class MobileIPadAndSettingsTests: XCTestCase {
         XCTAssertNotEqual(text(endOfSong: true, other: "Off"), "Off")
     }
 
+    func testARescanWithoutNewSongsSaysSo() throws {
+        XCTAssertNil(MobileSettingsState.rescanNote(saidSomething: true, unreachableFolders: []))
+        let nothingNew = try XCTUnwrap(MobileSettingsState.rescanNote(saidSomething: false, unreachableFolders: []))
+        let unplugged = try XCTUnwrap(MobileSettingsState.rescanNote(saidSomething: false, unreachableFolders: ["Archive SSD"]))
+        XCTAssertNotEqual(nothingNew, unplugged)
+        XCTAssertTrue(unplugged.contains("Archive SSD"))
+        XCTAssertNotNil(MobileSettingsState.rescanNote(saidSomething: true, unreachableFolders: ["Archive SSD"]))
+    }
+
+    func testTheLoudnessScanShowsHowFarItIs() {
+        XCTAssertNil(MobileLoudnessScanStatus.idle.fraction)
+        XCTAssertNil(MobileLoudnessScanStatus(isScanning: true).fraction, "The number of songs is not known yet")
+        XCTAssertEqual(MobileLoudnessScanStatus(isScanning: true, scannedCount: 5, totalNeedingScan: 20).fraction, 0.25)
+        XCTAssertEqual(MobileLoudnessScanStatus(isScanning: true, scannedCount: 30, totalNeedingScan: 20).fraction, 1)
+        XCTAssertNil(MobileLoudnessScanStatus(isScanning: false, scannedCount: 5, totalNeedingScan: 20).fraction)
+    }
+
     func testTheCrossfadeSummaryKeepsHalfSeconds() {
         XCTAssertEqual(MobileSettingsView.crossfadeSeconds(3), 3.formatted())
         XCTAssertEqual(MobileSettingsView.crossfadeSeconds(3.5), 3.5.formatted())
