@@ -1196,6 +1196,23 @@ private struct PlaylistFolderDisclosureRow: View {
     }
 }
 
+/// A view of its own, so the copies are only counted when the menu opens.
+private struct PlaylistOrderMenu: View {
+    let playlist: ManualPlaylist
+    let appState: AppState
+
+    var body: some View {
+        Menu("Sort by") {
+            ForEach(PlaylistOrder.allCases) { order in
+                Button(order.title) { Task { await appState.sortManualPlaylist(id: playlist.id, by: order) } }
+            }
+        }
+        .disabled(playlist.trackIDs.count < 2)
+        Button("Remove Duplicates") { Task { await appState.removeDuplicates(fromManualPlaylist: playlist.id) } }
+            .disabled(Set(playlist.trackIDs).count == playlist.trackIDs.count)
+    }
+}
+
 private struct ManualPlaylistSidebarRow: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
@@ -1277,6 +1294,7 @@ private struct ManualPlaylistSidebarRow: View {
                     }
                 }
             }
+            PlaylistOrderMenu(playlist: playlist, appState: appState)
             Button("Export M3U8…") { onExportM3U8() }
             Divider()
             Button("Delete", role: .destructive) { onDelete() }

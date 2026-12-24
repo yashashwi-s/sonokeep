@@ -271,4 +271,34 @@ final class PlaylistsInTheSidebarTests: XCTestCase {
         let unknown = Track(filePath: "/Records/3.flac", title: "Nobody", album: "")
         XCTAssertEqual(SongPlacesMenu.artist(of: unknown), "")
     }
+
+    func testSortingAPlaylistChangesItsOrderAndCanBeUndone() async throws {
+        let songs = ["Cello", "Alto", "Bass"].enumerated().map { index, title in
+            Track(filePath: "/Records/\(index).flac", title: title, artists: ["Artist"], album: "Album", rating: index * 20)
+        }
+        let (cello, alto, bass) = (songs[0].id, songs[1].id, songs[2].id), gone = UUID()
+        let state = try await library(songs)
+        let start = [cello, gone, alto, cello, bass]
+        await state.createManualPlaylist(name: "Strings", trackIDs: start)
+        let id = try XCTUnwrap(state.manualPlaylists.first?.id)
+        let undo = UndoManager()
+        state.undoManager = undo
+        func order() -> [UUID] { state.manualPlaylists.first?.trackIDs ?? [] }
+
+        await state.sortManualPlaylist(id: id, by: .title)
+        XCTAssertEqual(order(), [alto, bass, cello, cello, gone])
+        undo.undo()
+        let isBack = await eventually { order() == start }
+        XCTAssertTrue(isBack)
+        await state.sortManualPlaylist(id: id, by: .rating)
+        XCTAssertEqual(order(), [bass, alto, cello, cello, gone], "the best rated first")
+
+        undo.removeAllActions()
+        let sorted = order()
+        await state.removeDuplicates(fromManualPlaylist: id)
+        XCTAssertEqual(order(), [bass, alto, cello, gone])
+        undo.undo()
+        let hasCopies = await eventually { order() == sorted }
+        XCTAssertTrue(hasCopies)
+    }
 }
