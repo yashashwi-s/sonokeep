@@ -29,10 +29,14 @@
 | 7bd6206 | drive sync: wrong song under a name ("Song (2)"), very long Japanese titles not copied, songs taken off the list stayed | lab, RandomDriveSyncTests, 4,800 syncs with cancels |
 | f440282 | a scan took back ratings, plays and edits made while it read the file | own test |
 | 0d6aadf | Mac: click when Next was pressed twice quickly, or Stop right after it | own test, check still running when this was written |
+| 6c00551 | inbox: every album with "eac" in its path (The Beach Boys, Peace) was called a rip | own test; found by a check that failed by chance |
+| 2440b62 | inbox: filing several albums from one folder, or one album from several folders, was refused completely; lyrics went to the wrong album | RandomInboxTests, lab 3,000 rounds |
+| f0bdac6 | phone sync: a half-loaded file longer than the song blocked that song for good; a file cut during the transfer could be asked for without end | own test, check still running when this was written |
 | (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
 | (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
 
 ## Open: found by reading, not proven
+- `iOS/Sources/Sync/MobileSyncScheduler.swift` about line 699: when a song's tags change on the Mac, the phone loads the new file and keeps the old one, which nobody sees any more. Retagging a library can fill the phone. Deleting it at once can break the song that is next in the queue (the queue remembers the old path); sweeping the folder later can delete music when paths are out of date after a reinstall. Needs a decision after launch.
 1. (fixed in 178bd82)
 2. (fixed in 4240e1a)
 3. Same file as 1, crossfade part of `readStereoFrames`: a short read of the next song in the middle of a fade (error recovery) is filled with zeros = small gap. If `totalFrames` is too high (MP3 without a length header), the fade ends early with a jump in level. Rare.
