@@ -1,0 +1,19 @@
+{"colour": "navy",
+ "shots": [
+  {"page": "tall-stars", "clip": "stars", "from": "rate", "len": 2.9, "view": [[0, 0.35], [1.9, 0.35], [2.8, 0.06]]},
+  {"page": "tall-stars", "clip": "stars", "from": "close", "len": 3.4, "view": 0.06},
+  {"page": "tall-stars", "clip": "stars", "from": "rule", "len": 3.6, "view": [[0, 0.06], [0.4, 0.06], [1.3, 0.35]]},
+  {"page": "tall-stars", "clip": "stars", "from": "cancel", "len": 1.2, "view": 0.35},
+  {"page": "tall-stars", "clip": "stars", "from": "open", "len": 1.4, "view": 0.35},
+  {"page": "tall-stars", "clip": "stars", "from": "clear", "len": 1.7, "view": [[0, 0.35], [0.7, 0.35], [1.6, 0.06]]},
+  {"page": "tall-stars", "clip": "stars", "from": "away", "len": 3.0, "view": 0.06},
+  {"page": "tall-stars", "clip": "stars", "from": "again", "len": 1.4, "view": [[0, 0.06], [0.1, 0.06], [1.0, 0.35]]}],
+ "say": [
+  {"from": 0, "to": 2.9, "lines": ["Five stars for one song,", "a single tap"]},
+  {"from": 3.2, "to": 6.3, "lines": ["It is in the playlist now,", "nobody put it there"]},
+  {"from": 6.6, "to": 11.0, "lines": ["The playlist is one rule:", "rating is five stars"]},
+  {"from": 11.3, "to": 14.1, "lines": ["Take the stars away", "and look again"]},
+  {"from": 14.4, "to": 18.6, "lines": ["The song has left,", "the other 31 stay"]}],
+ "loop": 0.3,
+ "music": {"song": 1087, "from": 0},
+ "stills": [0, 1.3, 2.4, 4, 6, 8.5, 11, 13, 14, 16, 18.4]}

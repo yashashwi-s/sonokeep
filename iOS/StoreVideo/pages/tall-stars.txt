@@ -1,0 +1,121 @@
+# Five stars in the player, and the song stands in a playlist that nobody fills. Without the stars it is gone again.
+mac look paper light
+mac badge rating
+launch
+sleep 4
+mac rated Colour Wheel|Violette|Pink Cloud|Moon Over Kanazawa|Raven|The Red Kerchief|Low Tide|Fireworks
+sleep 45
+# last, so that its first song is the newest one with five stars
+mac rated Vase of Flowers
+sleep 10
+tap Library
+sleep 1
+shot library
+tap~ Playlists
+sleep 1.5
+tap New Smart Playlist
+sleep 1.5
+tap~ Rule field
+sleep 1.5
+shot fields
+tree fields
+pick 0.3 Rating
+sleep 1.5
+shot rating rule
+tree rating rule
+tap~ Unrated
+sleep 1.2
+shot stars menu
+tree stars menu
+tap 5 Stars
+sleep 1.5
+shot five
+tap Smart Playlist Name
+sleep 1.5
+? tap Continue
+type Five Stars
+sleep 0.5
+? see 5 Matches
+shot rule ready
+tree rule ready
+tap Save
+sleep 2
+shot playlists
+# the song: it waits in the player, paused, so that no clock runs in the slow recording
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 2
+find Vase of Flowers
+tap~ Vase of Flowers
+sleep 1.5
+tap~ 1, Poppies
+sleep 2
+tap~ Now Playing,
+sleep 2
+tap Pause
+sleep 1
+shot player
+tree player
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Playlists
+sleep 1.5
+tap~ Five Stars
+sleep 2
+shot list before
+tree list before
+tap~ Now Playing,
+sleep 2
+shot player without stars
+tree player without stars
+see 5 Rate 5 of 5
+# in one piece: stars, list, its rule, no stars, list, and the player as it was
+clip stars slow
+sleep 0.15
+mark rate
+sleep 0.9
+tap Rate 5 of 5
+sleep 2.0
+mark close
+tap Close Now Playing
+sleep 3.4
+mark rule
+tap Edit Rules
+sleep 3.6
+mark cancel
+tap Cancel
+sleep 1.2
+mark open
+tap~ Now Playing,
+sleep 1.4
+mark clear
+tap Rate 5 of 5
+sleep 1.7
+mark away
+tap Close Now Playing
+sleep 3.0
+mark again
+tap~ Now Playing,
+sleep 1.4
+mark over
+sleep 0.5
+end
+shot player at the end
+tree player at the end
+# the same places at rest, to see what went wrong if a recording is wrong
+tap Rate 5 of 5
+sleep 1
+shot rated
+tap Close Now Playing
+sleep 1.5
+shot list with
+tree list with
+? tap Edit Rules
+sleep 2
+shot rule
+tree rule

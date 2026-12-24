@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Records one page of the App Store in a simulator: record.py PAGE DEVICE LANGUAGE APP SONGS OUT
 DEVICE is iphone or ipad. Needs a Mac with Xcode, xcodegen and the built app. See README.md."""
-import glob, json, os, re, shutil, signal, subprocess, sys, threading, time, urllib.parse, urllib.request
+import glob, json, os, random, re, shutil, signal, sqlite3, struct, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 
 page, device, lang, app, songs, out = sys.argv[1:7]
 app, songs, out = map(os.path.abspath, (app, songs, out))
@@ -74,6 +74,80 @@ def look(text):
     return "ok"
 
 
+def staged(files):
+    """Hands finished files to the app like share(), with the names its Share extension gives them. The app removes everything up to "__"."""
+    box, now = inbox(), int(time.time())
+    for n, (f, name) in enumerate(files):
+        part = shutil.copy(f, os.path.join(box, "%d.tmp" % n))  # the app leaves .tmp alone
+        os.replace(part, os.path.join(box, "%08x__%s" % (now + n, name)))
+    sh("xcrun", "simctl", "spawn", U, "notifyutil", "-p", "audio.sonokeep.mobile.shareInboxStaged")
+
+
+def rated(names):
+    """Like share, but the files carry the stars and plays of the list of songs, as other players write them (RATING, PLAYCOUNT),
+    and they arrive mixed, the way a collection grows."""
+    c = sqlite3.connect(songs + "-library.sqlite")
+    known = {(a, t): (r, p) for a, t, r, p in c.execute("select album, title, rating, play_count from tracks")}
+    files = [f for name in names for f in album_files(name)]
+    if not files:
+        return "no such album: " + str(names)
+    random.Random(4).shuffle(files)
+    with tempfile.TemporaryDirectory() as d:
+        ready = []
+        for n, f in enumerate(files):
+            tag = lambda k: sh("metaflac", "--show-tag=" + k, f).stdout.strip().partition("=")[2]
+            stars, plays = known.get((tag("ALBUM"), tag("TITLE")), (0, 0))
+            copy = shutil.copy(f, os.path.join(d, "%d.flac" % n))
+            if stars or plays:
+                subprocess.run(["metaflac"] + ["--set-tag=%s=%d" % x for x in (("RATING", stars), ("PLAYCOUNT", plays)) if x[1]] + [copy], check=True)
+            ready.append((copy, os.path.basename(f)))
+        staged(ready)
+    return "ok"
+
+
+def nameless(text):
+    """nameless ALBUM=name|name: the first songs of an album as MP3 files with these names. Of all tags only the track number is left."""
+    album, _, names = text.partition("=")
+    with tempfile.TemporaryDirectory() as d:
+        ready = []
+        for n, (f, name) in enumerate(zip(album_files(album), names.split("|")), 1):
+            made = os.path.join(d, "%d.mp3" % n)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f, "-map", "0:a", "-map_metadata", "-1", "-metadata", "track=%d" % n,
+                            "-id3v2_version", "3", "-c:a", "libmp3lame", "-b:a", "192k", made], check=True)
+            ready.append((made, name + ".mp3"))
+        if len(ready) < len(names.split("|")):
+            return "not enough songs: " + album
+        staged(ready)
+    return "ok"
+
+
+def photo(name):
+    """photo ALBUM: its cover lies in Photos, taken on 14 June 2024, so that the robot finds it by its date."""
+    f = album_files(name)[0]
+    with tempfile.TemporaryDirectory() as d:
+        picture = os.path.join(d, "cover.jpg")
+        subprocess.run(["metaflac", "--export-picture-to=" + picture, f], check=True)
+        jpeg, date = open(picture, "rb").read(), b"2024:06:14 10:12:00\0"
+        assert jpeg[:2] == b"\xff\xd8", "the cover is no JPEG"
+        # The smallest EXIF there is: one list that points to a second one with the date.
+        exif = b"Exif\0\0MM\0*" + struct.pack(">IHHHIII", 8, 1, 0x8769, 4, 1, 26, 0) + struct.pack(">HHHIII", 1, 0x9003, 2, len(date), 44, 0) + date
+        open(picture, "wb").write(jpeg[:2] + b"\xff\xe1" + struct.pack(">H", len(exif) + 2) + exif + jpeg[2:])
+        r = sh("xcrun", "simctl", "addmedia", U, picture)
+    return "ok" if r.returncode == 0 else r.stderr
+
+
+def badge(name):
+    """badge rating: one more of the lines below the song in the player, like its switch in Settings, Player Badges. After "look"."""
+    path = os.path.join(out, "look")
+    key, _, value = open(path).read().partition(" ")
+    settings = json.loads(bytes.fromhex(value.strip("<>")))
+    settings.setdefault("badges", {"file": True, "route": True, "dr": False, "rating": False, "love": True})
+    assert name in settings["badges"]
+    settings["badges"][name] = True
+    open(path, "w").write("%s <%s>" % (key, json.dumps(settings).encode().hex()))
+    return "ok"
+
+
 recording = None
 clips = []
 
@@ -132,6 +206,8 @@ def answer(request):
         return look(rest)
     if verb == "share":
         return share(rest.split("|"))
+    if verb in ("rated", "nameless", "photo", "badge"):
+        return {"rated": lambda x: rated(x.split("|")), "nameless": nameless, "photo": photo, "badge": badge}[verb](rest)
     if verb == "sharing":  # sharing 0.5 Album|Album: one after the other, while the robot goes on
         pause, _, names = rest.partition(" ")
         threading.Thread(target=later, args=(names.split("|"), float(pause)), daemon=True).start()

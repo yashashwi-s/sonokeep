@@ -1,0 +1,229 @@
+# Seven MP3 files without tags get their names, one cover and one album, all on the phone.
+mac look studio light
+launch
+sleep 4
+mac photo Woven
+mac nameless Woven=track01_final_REAL (2)|track02_final_FINAL|track03 new mix|track04_untitled 4|track05_old_use this|track06_new_NEW mix|track07_last one i promise
+sleep 25
+tap Library
+sleep 1
+shot library
+tap~ Albums,
+sleep 2
+tap~ Unknown Album
+sleep 2
+shot nameless album
+tree nameless album
+# once without a recording: the first keyboard explains itself, the first look into Photos takes long
+tap~ More actions for track01
+sleep 1
+shot song menu
+tap Edit Tags
+sleep 2
+shot one song
+tree one song
+touch 0.88 0.624
+sleep 2
+shot keyboard
+tree keyboard
+? tap Continue
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 2
+tap~ Unknown Album
+sleep 2
+tap Album actions
+sleep 1
+tap Edit Album Tags
+sleep 2
+shot all songs
+tree all songs
+tap Choose from Photos
+sleep 8
+shot photos
+tree photos
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 2
+tap~ Unknown Album
+sleep 2
+# the first song gets its name
+clip one slow
+sleep 0.15
+mark mess
+sleep 1.4
+mark more
+tap~ More actions for track01
+sleep 0.75
+mark edit
+tap Edit Tags
+sleep 0.9
+mark field
+touch 0.88 0.624
+sleep 0.9
+mark ready
+sleep 0.4
+end
+shot field ready
+clip name
+sleep 0.5
+mark erase
+erase 22
+type Warp
+sleep 0.8
+mark named
+sleep 0.6
+end
+shot named
+clip saved slow
+sleep 0.15
+mark save
+sleep 0.3
+tap Save
+sleep 2.2
+mark first
+sleep 0.4
+end
+shot first name
+tree first name
+# the other six in the same way, not recorded
+find More actions for track02
+tap~ More actions for track02
+sleep 1
+tap Edit Tags
+sleep 1.8
+touch 0.88 0.624
+sleep 1.2
+erase 26
+type Weft
+sleep 0.4
+tap Save
+sleep 2.5
+find More actions for track03
+tap~ More actions for track03
+sleep 1
+tap Edit Tags
+sleep 1.8
+touch 0.88 0.624
+sleep 1.2
+erase 26
+type Rust
+sleep 0.4
+tap Save
+sleep 2.5
+find More actions for track04
+tap~ More actions for track04
+sleep 1
+tap Edit Tags
+sleep 1.8
+touch 0.88 0.624
+sleep 1.2
+erase 26
+type Loom 4
+sleep 0.4
+tap Save
+sleep 2.5
+find More actions for track05
+tap~ More actions for track05
+sleep 1
+tap Edit Tags
+sleep 1.8
+touch 0.88 0.624
+sleep 1.2
+erase 26
+type Selvedge
+sleep 0.4
+tap Save
+sleep 2.5
+find More actions for track06
+tap~ More actions for track06
+sleep 1
+tap Edit Tags
+sleep 1.8
+touch 0.88 0.624
+sleep 1.2
+erase 26
+type Heddle
+sleep 0.4
+tap Save
+sleep 2.5
+find More actions for track07
+tap~ More actions for track07
+sleep 1
+tap Edit Tags
+sleep 1.8
+touch 0.88 0.624
+sleep 1.2
+erase 26
+type Shuttle
+sleep 0.4
+tap Save
+sleep 2.5
+shot all names
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 2
+tap~ Unknown Album
+sleep 2
+shot seven names
+tree seven names
+# one cover and one album for all seven
+clip all slow
+sleep 0.15
+mark names
+sleep 1.8
+mark album
+tap Album actions
+sleep 0.75
+mark tags
+tap Edit Album Tags
+sleep 1.0
+mark choose
+tap Choose from Photos
+sleep 1.8
+mark cover
+tap~ June 14|14 June
+sleep 1.3
+mark chosen
+tap Album
+sleep 0.9
+mark ready to write
+sleep 0.4
+end
+shot cover chosen
+tree cover chosen
+clip words
+sleep 0.5
+mark write
+type Woven
+sleep 0.4
+mark artist
+tap Artist
+sleep 0.5
+type Dune Assembly
+sleep 0.8
+mark written
+sleep 0.6
+end
+shot written
+tree written
+clip album slow
+sleep 0.15
+mark keep
+sleep 0.3
+tap Save
+sleep 4.2
+mark kept
+sleep 0.4
+end
+shot album
+tree album

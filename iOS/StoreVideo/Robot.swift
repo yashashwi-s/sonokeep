@@ -13,7 +13,8 @@ import XCTest
 ///   pinch <x> <y> <distance at first> <in the end> <seconds>     two fingers, distances in parts of the width
 ///   flick <x1> <y1> <x2> <y2> <seconds>          a finger that leaves while it moves, the page runs on
 ///   upload <pause> <Album|Album>    sends albums through "Transfer from Web Browser" while the robot goes on
-///   type <text> | back | shot <name> | tree <name> | allow | rotate left|portrait
+///   pick <x> <what>        taps a line of a long menu and scrolls the menu at x until the line is there
+///   type <text> | erase <letters> | back | shot <name> | tree <name> | allow | rotate left|portrait
 ///   find <part of it>      scrolls down until it is there
 /// "what" is a label or an identifier. Several with | between them: the first that is on the screen (for languages).
 /// A step that starts with ? may fail.
@@ -213,6 +214,19 @@ final class Robot: XCTestCase {
         case "type": // a missing text field would end the whole test
             guard app.keyboards.firstMatch.waitForExistence(timeout: 5) else { return "no keyboard" }
             app.typeText(rest)
+        case "erase":
+            guard let count = Int(rest), count > 0, app.keyboards.firstMatch.waitForExistence(timeout: 5) else { return "no keyboard" }
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count))
+        case "pick":
+            let split = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            guard split.count == 2, let x = Double(split[0]) else { return "bad step" }
+            for _ in 0..<10 {
+                if let found = element(split[1], partly: false) {
+                    return finger([NSValue(cgPoint: CGPoint(x: found.frame.midX, y: found.frame.midY))], [0], 0.07)
+                }
+                _ = move(point(x, 0.66), point(x, 0.42), 0.4)
+            }
+            return "not found after scrolling"
         case "back":
             let button = app.navigationBars.buttons.firstMatch
             guard button.exists, button.isHittable else { return "no back button" }
