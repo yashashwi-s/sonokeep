@@ -285,6 +285,36 @@ final class DSPTests: XCTestCase {
         }
     }
 
+    func testChangingRoomCorrectionNeverTicks() throws {
+        // Two filters that keep a 200 Hz tone a tone: a plain delay and a softer, later one.
+        let first = [Float](repeating: 0, count: 40) + [0.8]
+        let second = [Float](repeating: 0, count: 90) + [0.4]
+        let on = ConvolutionSettings(isEnabled: true, impulseFilePath: "memory://impulse.wav")
+        let changes: [(String, (ConvolutionEngine) throws -> Void)] = [
+            ("gain", { var s = $0.currentSettings; s.gainDb = -9; $0.updateSettings(s) }),
+            ("mix", { var s = $0.currentSettings; s.wetDryMix = 0.4; $0.updateSettings(s) }),
+            ("another file", { _ = try $0.loadRawImpulse(left: second, sampleRate: 48_000) }),
+            ("off", { var s = $0.currentSettings; s.isEnabled = false; $0.updateSettings(s) }),
+            ("file removed", { $0.clearImpulse() })
+        ]
+        for blockSize in [32, 512] {
+            for (name, change) in changes {
+                let engine = ConvolutionEngine(sampleRate: 48_000)
+                engine.updateSettings(on)
+                _ = try engine.loadRawImpulse(left: first, sampleRate: 48_000)
+                var failure: Error?
+                let heard = tick(blockSize: blockSize, { audio, count in
+                    var left = (0..<count).map { audio[$0 * 2] }
+                    var right = (0..<count).map { audio[$0 * 2 + 1] }
+                    engine.processStereo(left: &left, right: &right, frameCount: count)
+                    for i in 0..<count { audio[i * 2] = left[i]; audio[i * 2 + 1] = right[i] }
+                }, change: { do { try change(engine) } catch { failure = error } })
+                XCTAssertNil(failure)
+                XCTAssertLessThan(heard, 1e-4, "\(name), blocks of \(blockSize)")
+            }
+        }
+    }
+
     func testAutoEQParametricParser() {
         let text = """
         # AutoEQ ParametricEQ export

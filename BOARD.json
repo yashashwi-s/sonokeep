@@ -1,10 +1,10 @@
 {
  "area": "sound",
- "updated": "2026-12-24T12:31:06Z",
- "now": "Ticks when sound controls move are repaired; next are the room correction and the limiter.",
+ "updated": "2026-12-24T12:37:47Z",
+ "now": "Ticks when sound controls move are repaired everywhere; the app's own sound tests are being run on it.",
  "limits": {
-  "at": "2026-12-24T12:30:06Z",
-  "window": 91,
+  "at": "2026-12-24T12:37:00Z",
+  "window": 93,
   "reset": "2026-12-24T13:50:00Z",
   "week": 12
  },
@@ -37,13 +37,14 @@
   },
   {
    "id": "HIFI-9",
-   "title": "Ticks when equalizer, headphones, crossfeed, balance, night contour or ReplayGain change",
+   "title": "Ticks when sound controls are changed while music plays",
    "type": "bug",
    "status": "testing",
-   "note": "Removing a filter, changing its type, swapping channels, turning the night contour off or moving the balance made clear ticks; crossfeed, preamp and ReplayGain fainter ones. Every change is now a short smooth move. Measured here in 26 kinds of change: what is left is below what anybody can hear. The test on Apple's machines is still to come.",
-   "updated": "2026-12-24T12:31:06Z",
+   "note": "Equalizer filters, headphones, crossfeed, balance, swapped channels, night contour, ReplayGain and room correction could tick when they were changed. Every change is now a short smooth move. Measured here in 31 kinds of change: what is left is far below what anybody can hear. The test on Apple's machines is still to come.",
+   "updated": "2026-12-24T12:37:47Z",
    "commits": [
-    "e88cc2c"
+    "e88cc2c",
+    "a64e990"
    ],
    "media": [],
    "comments": []
@@ -54,8 +55,10 @@
    "type": "bug",
    "status": "testing",
    "note": "Mono added both sides at too high a level: a voice in the middle came out 3 dB louder than before and could go above the loudest level. Now both ears get the average of left and right, as in other good players. Measured here; the test on Apple's machines is still to come.",
-   "updated": "2026-12-24T12:31:06Z",
-   "commits": [],
+   "updated": "2026-12-24T12:37:47Z",
+   "commits": [
+    "a64e990"
+   ],
    "media": [],
    "comments": []
   },
@@ -82,6 +85,17 @@
    "comments": []
   },
   {
+   "id": "HIFI-11",
+   "title": "The limiter keeps loud music clean",
+   "type": "test",
+   "status": "testing",
+   "note": "Music up to 12 dB too loud leaves it below the highest level, also between the samples, without audible distortion, and music that fits passes untouched. Measured here; nothing had to be changed.",
+   "updated": "2026-12-24T12:37:47Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
    "id": "HIFI-5",
    "title": "Converting sample rates, dither and DSD",
    "type": "test",
@@ -96,9 +110,9 @@
    "id": "HIFI-6",
    "title": "Is \"bit-perfect\" and the signal path always true?",
    "type": "test",
-   "status": "todo",
-   "note": "All combinations of settings, by a random but repeatable test.",
-   "updated": "2026-12-24T12:20:14Z",
+   "status": "doing",
+   "note": "First part: the words \"bit-perfect\" have strict conditions in the app, and all 16.8 million possible 24-bit values leave the app unchanged. Still to come: all combinations of settings, by a random but repeatable test.",
+   "updated": "2026-12-24T12:37:47Z",
    "commits": [],
    "media": [],
    "comments": []

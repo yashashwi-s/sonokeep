@@ -12,6 +12,9 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Headphone catalogue (8,850): the entry's preamp prevents clipping | from 20 Hz up, 941 entries exceed full scale by more than 0.05 dB at 44.1 kHz (at most 0.33 dB) and 1,913 at 96 kHz (at most 0.65 dB); below 20 Hz more is possible (Sundara 1.5 dB from 10 Hz up) | lab, 150 points from 20 Hz to 20 kHz | open: check that the limiter catches it, or lower the preamp in use |
 | Moving an equalizer or crossfeed control never clicks | it did: what a 200 Hz tone at -12 dBFS got above 6 kHz was -20 dBFS (band removed), -42 (filter type), -53 (preamp, 32-frame blocks), -44 (crossfeed strength) | lab: 16 equalizer and 3 crossfeed changes, blocks of 32 and 512; own test, all 16 of its cases fail on the old code | fixed: -104 dBFS or lower in every case; Mac check open |
 | Moving balance, width, polarity, night contour or ReplayGain never clicks | it did: -18 dBFS (polarity), -28 (balance), -32 (night contour off), -51 (ReplayGain). The channel block also went through untouched whenever its settings were being written at that moment | lab, blocks of 32 and 512; own test, all 10 of its cases fail on the old code | fixed: -127 dBFS or lower for the channel controls, about -90 for the night contour, -91 or lower for ReplayGain; Mac check open |
+| Room correction: gain, mix, another file, off, file removed never click | all five did; swapping or removing a file cut straight from one sound to another | lab, blocks of 32 and 512; own test, all 10 cases fail on the old code | fixed; a new file starts once its main peak has passed, until then (at most 3 s for a very long file, usually 20 ms) the music plays uncorrected; Mac check open |
+| Limiter | noise bursts and impulses 12 dB over, tones 3 to 6 dB over: true peak -0.15 dBTP or lower at 44.1 and 96 kHz; 40 Hz tone 6 dB over: distortion and noise -150 dB; -1 dBFS tone passes at its level; both sides get the same gain | lab, true peak read at 16 times the rate | right |
+| Integer output for bit-perfect playback | all 16,777,216 values of 24 bits leave as they came, as 24 and as 32 bit; too large values stop at full scale | lab | right |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; Mac check open |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
@@ -23,7 +26,6 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 Apple's sample rate converter, file decoding, real devices. These need tests on the Mac.
 
 ## Suspicions from reading, not measured yet
-- `ConvolutionEngine` (room correction): its gain and mix change at once and a new file replaces the old one at once. May tick.
 - `ReplayGainScanner.applyPermanentGainAdjustment`: raises the level of a file without checking the peak first.
 - Stereo impulse files converted to another sample rate: check the level of the result.
 
