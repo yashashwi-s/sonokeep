@@ -1272,57 +1272,41 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         downloadsFromICloud: Bool,
         seenHashes: inout Set<String>
     ) async -> DirectoryScanResult {
-        let scanEnumeration: (candidates: [URL], evicted: [URL], isIncomplete: Bool) = await Task.detached(priority: .userInitiated) {
+        // Reading the folder, and comparing it with what the library knows, takes seconds for many thousand songs.
+        let removedPaths = sourceID.map(RemovedLinkedSongs.paths(inFolder:)) ?? []
+        let scan: FolderScan = await Task.detached(priority: .userInitiated) {
             LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { scopedRoot in
-                Self.enumerateAudioCandidates(in: scopedRoot)
+                Self.scanFolder(
+                    scopedRoot, manifest: existingManifest, leavingOut: inPlace ? removedPaths : [],
+                    skipsUnchanged: inPlace, downloadsFromICloud: downloadsFromICloud
+                )
             }
         }.value
-        func path(of url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
-        var evictedPaths = Set(scanEnumeration.evicted.map(path(of:)))
-        // A song the library already knows is not downloaded again: iOS may have removed it to make room.
-        let toDownload = downloadsFromICloud
-            ? scanEnumeration.evicted.filter { existingManifest[path(of: $0)] == nil } : []
-        let candidates = scanEnumeration.candidates + toDownload
-        let presentPaths = Set(scanEnumeration.candidates.map(path(of:))).union(evictedPaths)
+        let candidates = scan.toRead
+        var evictedPaths = scan.evictedPaths
+        let presentPaths = scan.localPaths.union(scan.evictedPaths)
         let knownIDs = Set(existingManifest.values.joined().map(\.id))
-        let removedPaths = sourceID.map(RemovedLinkedSongs.paths(inFolder:)) ?? []
 
         var report = MobileImportReport()
         var tracks: [Track] = []
         // All of them, also when the user stops before the end: a file that was not read yet is still there.
-        var discoveredPaths = Set(scanEnumeration.candidates.map(path(of:)))
+        var discoveredPaths = scan.localPaths
         var refreshedTrackIDs = Set<UUID>()
-        var unchangedCount = 0
         var failedDownloads = 0
 
-        for (idx, fileURL) in candidates.enumerated() {
+        for (idx, candidate) in candidates.enumerated() {
             guard await mayGoOn() else {
                 report.wasStopped = true
                 break
             }
-            let standardizedPath = path(of: fileURL)
-            if inPlace, existingManifest[standardizedPath] == nil, removedPaths.contains(standardizedPath) { continue }
-
-            if inPlace, let existingEntries = existingManifest[standardizedPath], let existing = existingEntries.first {
-                let isUnchanged: Bool = LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
-                    guard let vals = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
-                          let size = vals.fileSize else {
-                        return false
-                    }
-                    let modDate = vals.contentModificationDate ?? .distantPast
-                    return Int64(size) == existing.fileSize && abs(modDate.timeIntervalSince(existing.dateModified)) < 1.5
-                }
-                if isUnchanged {
-                    unchangedCount += 1
-                    continue
-                }
-            }
+            let fileURL = candidate.url
+            let standardizedPath = candidate.path
 
             if evictedPaths.contains(standardizedPath) {
                 importProgressText = String(localized: "Downloading \(idx + 1) of \(candidates.count) from iCloud")
                 LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
                     for next in candidates.dropFirst(idx + 1).prefix(3) {
-                        try? FileManager.default.startDownloadingUbiquitousItem(at: next)
+                        try? FileManager.default.startDownloadingUbiquitousItem(at: next.url)
                     }
                 }
                 let arrived = await LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
@@ -1376,11 +1360,67 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             tracks: tracks,
             discoveredPaths: discoveredPaths,
             evictedPaths: evictedPaths,
-            totalKnownTrackCount: unchangedCount + refreshedTrackIDs.count + tracks.count,
+            totalKnownTrackCount: scan.unchangedCount + refreshedTrackIDs.count + tracks.count,
             refreshedTrackIDs: refreshedTrackIDs,
-            isIncomplete: scanEnumeration.isIncomplete
-                || (candidates.isEmpty && evictedPaths.isEmpty && !existingManifest.isEmpty)
+            isIncomplete: scan.isIncomplete || (scan.isEmpty && evictedPaths.isEmpty && !existingManifest.isEmpty)
         )
+    }
+
+    /// A folder compared with what the library knows about it.
+    private struct FolderScan: Sendable {
+        struct File: Sendable {
+            let url: URL
+            let path: String
+        }
+        /// New or changed files, those that are only in iCloud last.
+        var toRead: [File] = []
+        var localPaths = Set<String>()
+        var evictedPaths = Set<String>()
+        var unchangedCount = 0
+        var isEmpty = false
+        var isIncomplete = false
+    }
+
+    private nonisolated static func scanFolder(
+        _ root: URL, manifest: [String: [TrackScanFingerprint]], leavingOut removedPaths: Set<String>,
+        skipsUnchanged: Bool, downloadsFromICloud: Bool
+    ) -> FolderScan {
+        func canonicalPath(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
+        let found = enumerateAudioCandidates(in: root)
+        var scan = FolderScan()
+        scan.isIncomplete = found.isIncomplete
+        for url in found.candidates {
+            let path = canonicalPath(url)
+            scan.localPaths.insert(path)
+            if let known = manifest[path]?.first {
+                if skipsUnchanged, isUnchanged(url, since: known) {
+                    scan.unchangedCount += 1
+                    continue
+                }
+            } else if removedPaths.contains(path) {
+                continue
+            }
+            scan.toRead.append(FolderScan.File(url: url, path: path))
+        }
+        var hasDownloads = false
+        for url in found.evicted {
+            let path = canonicalPath(url)
+            scan.evictedPaths.insert(path)
+            // A song the library already knows is not downloaded again: iOS may have removed it to make room.
+            guard downloadsFromICloud, manifest[path] == nil else { continue }
+            hasDownloads = true
+            guard !removedPaths.contains(path) else { continue }
+            scan.toRead.append(FolderScan.File(url: url, path: path))
+        }
+        scan.isEmpty = found.candidates.isEmpty && !hasDownloads
+        return scan
+    }
+
+    private nonisolated static func isUnchanged(_ url: URL, since known: TrackScanFingerprint) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let size = values.fileSize else { return false }
+        let modified = values.contentModificationDate ?? .distantPast
+        return Int64(size) == known.fileSize && abs(modified.timeIntervalSince(known.dateModified)) < 1.5
     }
 
     /// Keeps a song's rating, plays, playlists and library-only edits when its linked file was edited, renamed or moved.
