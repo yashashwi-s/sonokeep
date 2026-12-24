@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T21:24:24Z",
- "now": "Words that belong together are compared once more; the newest corrections still wait for a second reader.",
+ "updated": "2026-12-24T22:20:23Z",
+ "now": "Waiting for the new limits window at 05:20; then a second reader goes through the newest thirty corrections.",
  "limits": {
-  "at": "2026-12-24T21:24:09Z",
-  "window": 91,
+  "at": "2026-12-24T22:20:15Z",
+  "window": 95,
   "reset": "2026-12-24T23:50:00Z",
   "week": 39
  },
