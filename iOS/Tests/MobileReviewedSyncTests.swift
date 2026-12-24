@@ -1,8 +1,15 @@
+import BackgroundTasks
 import Network
 import SonoKeepCore
 import SonoKeepSync
 import XCTest
 @testable import SonoKeep
+
+/// iOS refuses to plan a task in a test, because the app registers them only when it is really launched.
+private final class NoTaskSubmitter: MobileBGTaskSubmitting {
+    func submit(_ request: BGTaskRequest) async throws {}
+    func cancel(identifier: String) {}
+}
 
 /// A Mac on this machine that holds its songs back until it is told to send them.
 private actor SlowMac: SyncServerHandler {
@@ -119,7 +126,8 @@ final class MobileReviewedSyncTests: XCTestCase {
         let manager = MobileSyncManager(
             database: database, pskStore: InMemorySyncPSKStore(),
             backgroundTasks: MobileSyncBackgroundTasks(
-                checkpointStore: MobileSyncCheckpointStore(checkpointURL: folder.appendingPathComponent("checkpoint.json"))
+                checkpointStore: MobileSyncCheckpointStore(checkpointURL: folder.appendingPathComponent("checkpoint.json")),
+                taskSubmitter: NoTaskSubmitter()
             ),
             stateDirectoryURL: folder, localPeerID: "iphone-night", notificationCenter: NotificationCenter(),
             observeAppLifecycle: false
@@ -167,7 +175,8 @@ final class MobileReviewedSyncTests: XCTestCase {
                 availableBytesProvider: { 10 * 1024 * 1024 * 1024 }, notificationCenter: NotificationCenter()
             ),
             backgroundTasks: MobileSyncBackgroundTasks(
-                checkpointStore: MobileSyncCheckpointStore(checkpointURL: folder.appendingPathComponent("checkpoint.json"))
+                checkpointStore: MobileSyncCheckpointStore(checkpointURL: folder.appendingPathComponent("checkpoint.json")),
+                taskSubmitter: NoTaskSubmitter()
             ),
             stateDirectoryURL: folder, localPeerID: "iphone-reviewed", notificationCenter: NotificationCenter(),
             observeAppLifecycle: false

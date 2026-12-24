@@ -171,6 +171,14 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         return primaryTrack
     }
 
+    /// The file has another place now. It is open already, so only the path changes.
+    func songFileDidMove(from oldPath: String, to newPath: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        if primaryTrack.filePath == oldPath { primaryTrack.filePath = newPath }
+        if nextTrack?.filePath == oldPath { nextTrack?.filePath = newPath }
+    }
+
     public var currentFormat: DecodedAudioFormat {
         lock.lock()
         defer { lock.unlock() }
@@ -2700,6 +2708,25 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         seek(to: currentPlaybackTimeSeconds)
     }
 
+    /// Files that changed their place, by the old path. A song that is decoded already still carries its old one.
+    private var movedFiles: [String: String] = [:]
+
+    /// The playing song or the one after it is in another folder now. After a change of the output it is opened again,
+    /// and then it has to be found there.
+    public func songFileDidMove(from oldPath: String, to newPath: String) {
+        movedFiles[newPath] = nil
+        movedFiles[oldPath] = newPath
+        activeStreamBox.current()?.songFileDidMove(from: oldPath, to: newPath)
+        if currentTrack?.filePath == oldPath { currentTrack?.filePath = newPath }
+    }
+
+    private func withPlaceNow(_ track: Track) -> Track {
+        guard let path = movedFiles[track.filePath] else { return track }
+        var moved = track
+        moved.filePath = path
+        return moved
+    }
+
     /// What follows `track`, the song that is heard. Near its end the decoder is already in the next one, and what it holds
     /// ready is the song after that.
     private func songToFollow(_ track: Track) -> Track? {
@@ -4206,7 +4233,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             case .segmentAdvanced:
                 if let info = consumePendingTransition(markerID: event.markerID) {
                     resetClippingCounter()
-                    currentTrack = info.track
+                    currentTrack = withPlaceNow(info.track)
                     currentFormatSnapshot = info.format
                     let hydrated = MobileEngineFormatSnapshot(
                         codecName: info.format.codecName,

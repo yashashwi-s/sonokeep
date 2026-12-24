@@ -270,8 +270,8 @@ private struct EditionAlbumPicker: View {
                                            size: 48, cornerRadius: 0, cache: store.artworkCache, showsBorder: false)
                             .frame(width: 48, height: 48).clipped()
                         VStack(alignment: .leading) {
-                            Text(album.title).fontWeight(.medium)
-                            Text(album.albumArtist).font(.subheadline).foregroundStyle(.secondary)
+                            Text(album.title.shownName).fontWeight(.medium)
+                            Text(album.albumArtist.shownName).font(.subheadline).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if chosen { Image(systemName: "checkmark") }

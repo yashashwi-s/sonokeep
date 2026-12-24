@@ -112,6 +112,9 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         for song in songs { _ = try await store.pinSong(song) }
         XCTAssertTrue(player.queue.allSatisfy { $0.filePath.hasPrefix(store.pinnedCacheDirectory.path) })
         XCTAssertTrue(filesAreThere())
+        // After a change of the output, the engine opens the song again from its own copy.
+        XCTAssertEqual(player.engine.currentTrack?.filePath, player.currentTrack?.filePath)
+        XCTAssertEqual(player.engine.decoderStream?.currentTrack.filePath, player.currentTrack?.filePath)
         await player.nextTrack()
         XCTAssertEqual(player.currentTrack?.title, "two")
         XCTAssertNil(player.lastPlaybackError)
@@ -157,6 +160,13 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         await router.setPlaying(true)
         XCTAssertTrue(radio.isOn)
         XCTAssertFalse(player.isPlaying)
+
+        // "Resume" with the name of the song in the car means that song.
+        await router.resumeSong()
+        XCTAssertNil(radio.player.systemStation)
+        let songPlays = await eventually { player.isPlaying }
+        XCTAssertTrue(songPlays)
+        player.pausePlayback()
 
         // Without a station everything means the song again.
         radio.stop()

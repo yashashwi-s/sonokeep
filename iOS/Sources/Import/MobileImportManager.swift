@@ -648,6 +648,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var seenHashes = Set<String>()
         // Removed at the end: a song missing in one folder may have been moved to the next one.
         var missingTrackIDs: [UUID] = []
+        // One of them may be a file in another folder that could not be read just now.
+        var missingSongs: [TrackScanFingerprint] = []
+        var unreadableNames = Set<String>()
+        var unreadableSizes = Set<Int64>()
         var otherPlaces: [UUID: SongPlace] = [:]
         var sawEveryFolder = true
 
@@ -699,6 +703,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             report.stillInCloudCount += folderResult.report.stillInCloudCount
             report.wasStopped = report.wasStopped || folderResult.report.wasStopped
             newlyImportedTracks.append(contentsOf: folderResult.tracks)
+            unreadableNames.formUnion(folderResult.unreadableNames)
+            unreadableSizes.formUnion(folderResult.unreadableSizes)
             for (id, path) in folderResult.duplicatePaths {
                 otherPlaces[id] = SongPlace(path: path, rootPath: newRoot, sourceID: record.id)
             }
@@ -718,6 +724,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         evictedTrackIDs.append(known.id)
                     } else {
                         staleTrackIDs.append(known.id)
+                        missingSongs.append(known)
                     }
                 }
             }
@@ -743,7 +750,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 // The folders that were not looked at, or not completely, may have them.
                 if await markOffline(missingTrackIDs, in: database) { updatedOfflineState = true }
             } else {
-                await removeMissingSongs(missingTrackIDs, otherPlaces: otherPlaces, database: database)
+                let doubtful = Set(missingSongs.filter { known in
+                    otherPlaces[known.id] == nil && (unreadableSizes.contains(known.fileSize)
+                        || unreadableNames.contains(URL(fileURLWithPath: known.filePath).lastPathComponent))
+                }.map(\.id))
+                if await markOffline(Array(doubtful), in: database) { updatedOfflineState = true }
+                let gone = missingTrackIDs.filter { !doubtful.contains($0) }
+                await removeMissingSongs(gone, otherPlaces: otherPlaces, database: database)
                 removedAnyTracks = true
             }
         }
