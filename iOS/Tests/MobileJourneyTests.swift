@@ -116,4 +116,56 @@ final class MobileJourneyTests: XCTestCase {
         let sources = try await database.fetchSources()
         XCTAssertEqual(sources.map(\.rootPath), links.allRecords().map(\.rootPath), "The linked folder is called Music too")
     }
+
+    @MainActor
+    func testADriveThatComesBackUnderAnotherPathBringsItsSongsBack() async throws {
+        let importer = makeImporter()
+        let (drive, song) = try await linkOneRatedSong(with: importer)
+        let playlist = ManualPlaylist(name: "Kept", trackIDs: [song.id])
+        try await database.upsertManualPlaylist(playlist)
+        // A copy, not a move: iOS would follow a moved folder by itself.
+        let elsewhere = folder.appendingPathComponent("Other Port/Records", isDirectory: true)
+        try writeTone("Song.wav", pitch: 440, in: elsewhere)
+        try FileManager.default.removeItem(at: drive)
+        await importer.rescanLinkedFolders()
+        let away = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(away?.isOffline, true)
+
+        await importer.importFileURLs([elsewhere], linkFolderIfPossible: true)
+        XCTAssertEqual(importer.lastImportReport?.importedCount, 1)
+        XCTAssertEqual(importer.lastImportReport?.duplicatesSkipped, 0)
+        // The old link no longer leads anywhere. Removing it takes no songs along.
+        let old = try XCTUnwrap(importer.linkedFolders.first { !$0.isCurrentlyAvailable })
+        await importer.unlinkFolder(id: old.id)
+
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.map(\.id), [song.id])
+        XCTAssertEqual(songs.first?.rating, 80)
+        XCTAssertEqual(songs.first?.isOffline, false)
+        XCTAssertEqual(songs.first?.filePath.hasSuffix("/Other Port/Records/Song.wav"), true)
+        XCTAssertEqual(songs.first?.relativePath, "Song.wav")
+        let kept = try await database.fetchManualPlaylist(id: playlist.id)
+        XCTAssertEqual(kept?.trackIDs, [song.id])
+    }
+
+    @MainActor
+    func testAFileAddedAgainAfterItsDriveIsGoneMakesTheSongPlayAgain() async throws {
+        let importer = makeImporter()
+        let (drive, song) = try await linkOneRatedSong(with: importer)
+        let file = try writeTone("From Mail.wav", pitch: 440, in: folder.appendingPathComponent("Files"))
+        await importer.importFileURLs([file], linkFolderIfPossible: false)
+        XCTAssertEqual(importer.lastImportReport?.duplicatesSkipped, 1, "Its file is still there")
+
+        try FileManager.default.removeItem(at: drive)
+        await importer.rescanLinkedFolders()
+        await importer.importFileURLs([file], linkFolderIfPossible: false)
+        XCTAssertEqual(importer.lastImportReport?.importedCount, 1)
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.map(\.id), [song.id])
+        XCTAssertEqual(songs.first?.rating, 80)
+        XCTAssertEqual(songs.first?.isOffline, false)
+        XCTAssertNil(songs.first?.sourceID)
+        let path = try XCTUnwrap(songs.first?.filePath)
+        XCTAssertTrue(path.hasSuffix("/Music/From Mail.wav") && FileManager.default.fileExists(atPath: path))
+    }
 }

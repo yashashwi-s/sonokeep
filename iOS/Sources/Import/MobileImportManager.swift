@@ -486,6 +486,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     let linkResult = linkedFoldersStore.linkFolder(at: rawURL)
                     switch linkResult {
                     case .linked(let record, let resolvedURL):
+                        let known = try? await database.fetchSource(id: record.id)
+                        _ = await follow(record, from: known?.rootPath, in: database)
                         try? await database.upsertSource(record.asLibrarySource())
                         // Choosing the folder again asks for all of its songs, also for those removed from the library.
                         RemovedLinkedSongs.forget(folder: record.id)
@@ -508,6 +510,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         report.stillInCloudCount += folderResult.report.stillInCloudCount
                         report.wasStopped = report.wasStopped || folderResult.report.wasStopped
                         newlyImportedTracks.append(contentsOf: folderResult.tracks)
+                        let found = await findAgain(folderResult.duplicatePaths, in: record, database: database)
+                        report.duplicatesSkipped -= found.count
+                        newlyImportedTracks.append(contentsOf: found)
 
                         let totalInSource = (try? await database.fetchScanManifest(sourceID: record.id).values.reduce(0) { $0 + $1.count }) ?? folderResult.totalKnownTrackCount
                         linkedFoldersStore.updateScanStats(
@@ -662,15 +667,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
             try? await database.markSourceOffline(sourceID: record.id, isOffline: false)
 
-            // The songs keep everything when their folder was renamed or moved. Reading every file again would take hours.
             let newRoot = resolved.record.rootPath
-            if let oldRoot = knownRoots[record.id], oldRoot != newRoot,
-               let moved = try? await database.relocateSource(resolved.record.asLibrarySource(), from: oldRoot) {
-                RemovedLinkedSongs.follow(folder: record.id, from: oldRoot, to: newRoot)
-                NotificationCenter.default.post(name: .sonoKeepMobileFolderDidMove, object: nil,
-                                                userInfo: ["from": oldRoot, "to": newRoot])
-                if moved > 0 { updatedOfflineState = true }
-            }
+            if await follow(resolved.record, from: knownRoots[record.id], in: database) { updatedOfflineState = true }
 
             let existingManifest = (try? await database.fetchScanManifest(sourceID: record.id)) ?? [:]
             let folderResult = await scanDirectory(
@@ -761,6 +759,47 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 removedTracks: removedAnyTracks || updatedOfflineState
             )
         }
+    }
+
+    /// The songs keep everything when their folder was renamed or moved. Reading every file again would take hours.
+    /// Returns whether any song has another path now.
+    private func follow(_ folder: LinkedFolderRecord, from oldRoot: String?, in database: LibraryDatabase) async -> Bool {
+        let newRoot = folder.rootPath
+        guard let oldRoot, oldRoot != newRoot,
+              let moved = try? await database.relocateSource(folder.asLibrarySource(), from: oldRoot) else { return false }
+        RemovedLinkedSongs.follow(folder: folder.id, from: oldRoot, to: newRoot)
+        NotificationCenter.default.post(name: .sonoKeepMobileFolderDidMove, object: nil,
+                                        userInfo: ["from": oldRoot, "to": newRoot])
+        return moved > 0
+    }
+
+    /// Songs of the library that were found in a folder the user chose, while their own file can't be found: the drive has
+    /// another path now, and iOS no longer knows it by the old link. They stay the same songs, in the new place.
+    private func findAgain(
+        _ paths: [UUID: String], in folder: LinkedFolderRecord, database: LibraryDatabase
+    ) async -> [Track] {
+        guard !paths.isEmpty, let songs = try? await database.fetchTracks(ids: Array(paths.keys)) else { return [] }
+        var places: [UUID: SongPlace] = [:]
+        for song in songs {
+            guard song.cueTrackNumber == nil, let path = paths[song.id] else { continue }
+            let isLost: Bool
+            if song.filePath == path { isLost = song.isOffline } else { isLost = await hasLostItsFile(song) }
+            if isLost { places[song.id] = SongPlace(path: path, rootPath: folder.rootPath, sourceID: folder.id) }
+        }
+        guard let found = try? await move(Array(places.keys), to: places, in: database) else { return [] }
+        savedTrackIDs.formUnion(found.map(\.id))
+        return found
+    }
+
+    private func hasLostItsFile(_ song: Track) async -> Bool {
+        let folders = linkedFoldersStore
+        let music = musicDirectoryURL
+        return await Task.detached(priority: .userInitiated) {
+            let access = folders.beginSecurityScopedAccess(forFilePath: song.filePath)
+            defer { access?() }
+            let file = MobileTrackPathResolver.resolveFileURL(for: song, musicDirectoryURL: music, linkedFolders: folders)
+            return file == nil && !Self.isOnlyInCloud(URL(fileURLWithPath: song.filePath))
+        }.value
     }
 
     /// Where the same music was found while the song's own file was missing.
@@ -1782,6 +1821,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         // 3. Content-hash deduplication (by audio bytes, never by filename)
         do {
             if let existing = try await database.fetchTrack(contentSHA256: contentSHA256) {
+                // Songs found in a linked folder are looked at together, in `findAgain`.
+                if sourceID == nil, existing.cueTrackNumber == nil, await hasLostItsFile(existing) {
+                    return await giveFile(
+                        sourceURL, named: preferredFilename, inPlace: inPlace, to: existing, database: database
+                    )
+                }
                 seenHashes.insert(contentSHA256)
                 return .duplicate(existing: existing)
             }
@@ -1914,6 +1959,54 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 error,
                 fallback: String(localized: "Could not import this audio file.")
             ))
+        }
+    }
+
+    /// The library knows this music, but its file is gone, with a drive for example. The song keeps its heart, plays and
+    /// playlists and gets the file that was added now. "Already in your library" would leave it silent for good.
+    private func giveFile(
+        _ sourceURL: URL, named preferredFilename: String, inPlace: Bool, to song: Track, database: LibraryDatabase
+    ) async -> SingleFileImportOutcome {
+        let musicDir = musicDirectoryURL
+        let copies = unsavedCopies
+        let copied: Result<(file: URL, note: URL?), Error> = await Task.detached(priority: .userInitiated) {
+            Self.withCoordinatedUbiquitousRead(at: sourceURL) { readableURL -> Result<(file: URL, note: URL?), Error> in
+                if inPlace { return .success((readableURL.resolvingSymlinksInPath().standardizedFileURL, nil)) }
+                do {
+                    let copy = try Self.copyIntoMusicDirectory(
+                        sourceURL: readableURL, preferredFilename: preferredFilename,
+                        musicDirectoryURL: musicDir, copies: copies
+                    )
+                    return .success((copy.audioURL, copy.note))
+                } catch {
+                    return .failure(error)
+                }
+            }
+        }.value
+        switch copied {
+        case .failure(let error):
+            return .failed(reason: UserFacingErrorFormatter.format(
+                error, fallback: String(localized: "Could not import this audio file.")
+            ))
+        case .success(let copy):
+            let path = copy.file.path
+            let resolvedPath = copy.file.resolvingSymlinksInPath().standardizedFileURL.path
+            let musicPrefix = musicDir.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+            let changed = try? await database.changeMobileTracks([song.id]) { track in
+                track.filePath = path
+                track.relativePath = resolvedPath.hasPrefix(musicPrefix)
+                    ? String(resolvedPath.dropFirst(musicPrefix.count)) : nil
+                track.sourceID = nil
+                track.isOffline = false
+                return true
+            }
+            guard let found = changed?.first else {
+                // The note stays, so the next start finds the copy.
+                return .failed(reason: String(localized: "Couldn’t save this song to the library."))
+            }
+            if let note = copy.note { copies.remove(note) }
+            savedTrackIDs.insert(found.id)
+            return .imported(found)
         }
     }
 

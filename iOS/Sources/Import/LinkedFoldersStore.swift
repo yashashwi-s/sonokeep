@@ -408,6 +408,11 @@ public final class LinkedFoldersStore: @unchecked Sendable {
                 bookmarkData: bookmarkData,
                 providerKind: providerKind
             )
+            // Its drive may have another path since the last scan. Without looking, the folder would be linked twice.
+            let known = allRecords()
+            if !known.contains(where: { $0.rootPath == canonicalPath }) {
+                for old in known where old.displayName == safeName { _ = resolve(record: old) }
+            }
             change { records in
                 if let index = records.firstIndex(where: { $0.rootPath == canonicalPath }) {
                     records[index].displayName = safeName
