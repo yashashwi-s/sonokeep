@@ -347,6 +347,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var report = MobileImportReport()
         var tracks: [Track] = []
         var seenHashes = Set<String>()
+        var namesInUse: Set<String>?
         for (index, leftover) in leftovers.enumerated() {
             guard await mayGoOn() else { break }
             let path = leftover.file.path
@@ -372,10 +373,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 tracks.append(track)
             case .duplicate(let existing):
                 // The same music was added another way since. A song without a hash is one of `tracks`.
-                let isSpare = existing.contentSHA256 == nil
-                    || (FileManager.default.fileExists(atPath: existing.filePath)
-                        && !UnsavedCopies.isSameFile(existing.filePath, path))
-                if isSpare { try? FileManager.default.removeItem(at: leftover.file) }
+                if namesInUse == nil { namesInUse = await namesInMusicFolder(database) }
+                if let namesInUse, !namesInUse.contains(leftover.file.lastPathComponent) {
+                    let others = existing.contentSHA256 == nil ? tracks.map(\.filePath) : [existing.filePath]
+                    await removeSpareCopy(leftover.file, others: others)
+                }
                 copies.remove(leftover.note)
             case .refused(let reason), .failed(let reason):
                 report.failedItems.append(retainForRetry(
@@ -386,6 +388,32 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
         guard !tracks.isEmpty || !report.failedItems.isEmpty else { return }
         await finishBatch(tracks, report: report, database: database, managedCopies: Set(tracks.map(\.id)))
+    }
+
+    /// The files songs in the library use, whatever the path to the Music folder was when they were saved: it changes
+    /// with an update of the app. Nil when the library could not be read.
+    private func namesInMusicFolder(_ database: LibraryDatabase) async -> Set<String>? {
+        guard let songs = try? await database.fetchAllTracks() else { return nil }
+        let folder = "/\(musicDirectoryURL.lastPathComponent)/"
+        return await Task.detached(priority: .utility) {
+            var names = Set<String>()
+            for song in songs {
+                guard let range = song.filePath.range(of: folder, options: .backwards) else { continue }
+                names.insert(String(song.filePath[range.upperBound...]))
+            }
+            return names
+        }.value
+    }
+
+    private func removeSpareCopy(_ copy: URL, others: [String]) async {
+        await Task.detached(priority: .utility) {
+            for other in others {
+                // Reading a song that is only in iCloud would wait for its download.
+                guard !Self.isOnlyInCloud(URL(fileURLWithPath: other)), UnsavedCopies.isSpare(copy, of: other) else { continue }
+                try? FileManager.default.removeItem(at: copy)
+                return
+            }
+        }.value
     }
 
     // MARK: - Files, Linked Folders & Open in SonoKeep

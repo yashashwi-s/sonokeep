@@ -42,13 +42,17 @@ struct UnsavedCopies: Sendable {
             at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
         )) ?? []
         var found: [Leftover] = []
+        var seen = Set<String>()
         for note in notes.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             guard let id = UUID(uuidString: note.lastPathComponent) else { continue }
             try? fm.removeItem(at: Self.temporaryCopy(id, in: musicDirectory))
             guard let data = try? Data(contentsOf: note) else { continue }
             let name = String(decoding: data, as: UTF8.self)
             let file = musicDirectory.appendingPathComponent(name, isDirectory: false)
-            guard !name.isEmpty, !name.contains("/"), name != "..", fm.fileExists(atPath: file.path) else {
+            var isFolder: ObjCBool = false
+            // Two notes can name one file. The second one would make the file look like a spare copy of itself.
+            guard !name.isEmpty, !name.contains("/"), fm.fileExists(atPath: file.path, isDirectory: &isFolder),
+                  !isFolder.boolValue, seen.insert(name).inserted else {
                 remove(note)
                 continue
             }
@@ -57,12 +61,19 @@ struct UnsavedCopies: Sendable {
         return found
     }
 
-    static func isSameFile(_ first: String, _ second: String) -> Bool {
-        func number(_ path: String) -> Int? {
-            let attributes = try? FileManager.default.attributesOfItem(atPath: path)
-            return (attributes?[.systemFileNumber] as? NSNumber)?.intValue
+    /// True only when `other` is certainly a different file with exactly the same bytes. In doubt the copy stays.
+    static func isSpare(_ copy: URL, of other: String) -> Bool {
+        func facts(_ path: String) -> (number: Int, size: Int)? {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+                  let number = (attributes[.systemFileNumber] as? NSNumber)?.intValue,
+                  let size = (attributes[.size] as? NSNumber)?.intValue else { return nil }
+            return (number, size)
         }
-        guard let one = number(first), let other = number(second) else { return false }
-        return one == other
+        let first = copy.resolvingSymlinksInPath().path
+        let second = URL(fileURLWithPath: other).resolvingSymlinksInPath().path
+        guard let one = facts(first), let two = facts(second), one.number != two.number, one.size == two.size else {
+            return false
+        }
+        return FileManager.default.contentsEqual(atPath: first, andPath: second)
     }
 }
