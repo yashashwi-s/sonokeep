@@ -74601,7 +74601,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Formatos y alta resolución"
+            "value": "Formatos y Hi-Res"
           }
         },
         "fr": {
@@ -74613,7 +74613,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フォーマットとハイレゾ"
+            "value": "形式とハイレゾ"
           }
         },
         "ko": {
@@ -141935,7 +141935,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadido recientemente"
+            "value": "Recién añadido"
           }
         },
         "fr": {
@@ -156198,7 +156198,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alben oder Künstler suchen"
+            "value": "Alben, Künstler"
           }
         },
         "en": {
@@ -156210,19 +156210,19 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buscar álbumes o artistas"
+            "value": "Álbumes o artistas"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rechercher des albums ou des artistes"
+            "value": "Albums ou artistes"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アルバムまたはアーティストを検索"
+            "value": "アルバム・アーティスト"
           }
         },
         "ko": {
@@ -165736,7 +165736,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listes de lecture intelligentes"
+            "value": "Listes intelligentes"
           }
         },
         "ja": {
