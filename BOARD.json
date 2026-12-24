@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-24T14:30:46Z",
- "now": "SHORT: the first version of the six looks is on the board. Six more clips are being recorded.",
+ "updated": "2026-12-24T14:33:37Z",
+ "now": "SHORT: a critic has seen the first two clips. The film part is better now; the six looks are recorded again with the words of the song running through them.",
  "limits": {
-  "at": "2026-12-24T14:14:33Z",
-  "window": 57,
+  "at": "2026-12-24T14:32:39Z",
+  "window": 76,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 21
+  "week": 23
  },
  "cards": [
   {
@@ -24,9 +24,9 @@
    "id": "SHORT-1",
    "title": "SHORT-1: one player, many looks",
    "type": "film",
-   "status": "testing",
-   "note": "First version. Real recordings of the app in a simulator, one after the other; the edge between them is the only thing added. Still to do: the little knob of the song jumps between the looks, a new recording puts that right.",
-   "updated": "2026-12-24T14:30:46Z",
+   "status": "doing",
+   "note": "The critic gave 5 of 10: only the colours change and nothing is alive. New idea, being recorded: the words of the song run on through six looks, so the letters change too, and it is a third shorter.",
+   "updated": "2026-12-24T14:33:37Z",
    "commits": [],
    "media": [
     {
@@ -144,8 +144,8 @@
    "title": "SHORT-12: a song, a tape, a disc, a file",
    "type": "film",
    "status": "testing",
-   "note": "The first 18 seconds of film 1 work as a story of their own. First version: nobody but the maker has judged it yet.",
-   "updated": "2026-12-24T14:15:56Z",
+   "note": "The critic gave 7 of 10 for the first version, because it had no ending. Now it starts with the whole sentence, ends calmly and comes back to the record. The new version has not been judged yet.",
+   "updated": "2026-12-24T14:33:37Z",
    "commits": [],
    "media": [
     {

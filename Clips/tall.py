@@ -91,7 +91,10 @@ class Page:
 
     def moment(self, text):
         mark, _, more = text.partition("+")
-        return next(float(s[1]) for s in self.steps if s[3] == "mark " + mark), float(more or 0)
+        at = next(float(s[1]) for s in self.steps if s[3] == "mark " + mark.rstrip("@"))
+        if mark.endswith("@"):                       # the moment the finger last set off before this mark
+            at = max(t[0] for t in self.touches if t[0] <= at)
+        return at, float(more or 0)
 
 
 pages = {}
