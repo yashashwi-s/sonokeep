@@ -2,6 +2,12 @@
  "area": "ios",
  "updated": "2026-12-24T11:29:12Z",
  "now": "More than 70 repairs are put together and go to the test Macs now. Next: undo for changed song details.",
+ "limits": {
+  "at": "2026-12-24T11:29:24Z",
+  "window": 62,
+  "reset": "2026-12-24T13:50:00Z",
+  "week": 8
+ },
  "cards": [
   {
    "id": "IOS-1",
