@@ -25,7 +25,7 @@ sleep 0.2
 mark curve
 sleep 0.5
 mark bass out
-path 0.258 0.5865 0.258 0.6637 0.55
+path 0.258 0.5865 0.258 0.5865 0.9 0.258 0.6637 0.55
 sleep 0.06
 path 0.337 0.5865 0.337 0.6637 0.55
 sleep 0.06
@@ -59,7 +59,7 @@ path 0.810 0.6637 0.810 0.5865 0.55
 sleep 0.06
 path 0.889 0.6637 0.889 0.5865 0.55
 sleep 0.06
-sleep 2.5
+sleep 1.6
 mark curve end
 sleep 0.5
 end

@@ -18,3 +18,5 @@
 - Next in the new window: judge curve, wall and stars (critic), send them; mend line, looks, files, minute and record them again.
 - 25 Dec 01:15 IST, new round: the mended pages (line, looks, wall, files, minute) are being recorded (run 51653815796), after them the two files on the Mac (51653820111).
 - Found: the simulator plays slow finger paths faster than asked. Clips/follow.py reads the real way of the finger from the dot on the equalizer (seen.tsv). The robot now leaves out moves of less than a point; tall-curve waits for a new recording with slower drags (not proved yet).
+- Critic, 25 Dec: equalizer 6 (say what one hears; keep 8k and 16k clear of the edge; a second of the whole song first), stars 4 (too long, looks paused), film part 7 (no ending; its words are part of the picture and lie low, so it stays an extra).
+- Done for that: "fit" in a plan shows the screen a little smaller; new pages tall-curve (slower) and tall-stars-live (song plays, 12 s). To record next: "iphone en tall-curve tall-stars-live". Never push record-now.txt while another recording waits, it would throw the waiting one out.

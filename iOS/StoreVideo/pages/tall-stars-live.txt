@@ -1,0 +1,117 @@
+# Five stars in the player, and the song stands in a playlist that nobody fills. Without the stars it is gone again. Recorded at normal speed while the song plays.
+mac look paper light
+mac badge rating
+launch
+sleep 4
+mac rated Colour Wheel|Violette|Pink Cloud|Moon Over Kanazawa|Raven|The Red Kerchief|Low Tide|Fireworks
+sleep 45
+# last, so that its first song is the newest one with five stars
+mac rated Vase of Flowers
+sleep 10
+tap Library
+sleep 1
+shot library
+tap~ Playlists
+sleep 1.5
+tap New Smart Playlist
+sleep 1.5
+tap~ Rule field
+sleep 1.5
+shot fields
+tree fields
+pick 0.3 Rating
+sleep 1.5
+shot rating rule
+tree rating rule
+tap~ Unrated
+sleep 1.2
+shot stars menu
+tree stars menu
+tap 5 Stars
+sleep 1.5
+shot five
+tap Smart Playlist Name
+sleep 1.5
+? tap Continue
+type Five Stars
+sleep 0.5
+? see 5 Matches
+shot rule ready
+tree rule ready
+tap Save
+sleep 2
+shot playlists
+# the song: it plays, and everything is recorded at its own speed
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 2
+find Vase of Flowers
+tap~ Vase of Flowers
+sleep 1.5
+tap~ 1, Poppies
+sleep 2
+tap~ Now Playing,
+sleep 2
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Playlists
+sleep 1.5
+tap~ Five Stars
+sleep 2
+shot list before
+tap~ Now Playing,
+sleep 2
+tap Play
+sleep 2
+shot player without stars
+tree player without stars
+clip stars
+sleep 1
+mark rate1
+sleep 0.5
+touch 0.7 0.647
+sleep 1.6
+mark close1
+touch 0.077 0.092
+sleep 3.6
+mark open1
+touch 0.38 0.88
+sleep 1.7
+mark clear1
+touch 0.7 0.647
+sleep 1.6
+mark away1
+touch 0.077 0.092
+sleep 3.6
+mark again1
+touch 0.38 0.88
+sleep 1.9
+mark rate2
+sleep 0.5
+touch 0.7 0.647
+sleep 1.6
+mark close2
+touch 0.077 0.092
+sleep 3.6
+mark open2
+touch 0.38 0.88
+sleep 1.7
+mark clear2
+touch 0.7 0.647
+sleep 1.6
+mark away2
+touch 0.077 0.092
+sleep 3.6
+mark again2
+touch 0.38 0.88
+sleep 1.9
+mark over
+sleep 1
+end
+shot player at the end
+tree player at the end

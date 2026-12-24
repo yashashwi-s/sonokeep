@@ -195,19 +195,26 @@ class Shot:
         return v[-1][1]
 
     def draw(self, picture, t, moment):
-        shown = (H - TOP) * self.w / W
-        y = min(self.top(t) * self.h, self.h - shown)
+        k, left = self.s.get("fit", (1, 0))          # "fit": [size, pixels from the left]: a little smaller, so that buttons of a phone cover nothing
+        shown = (H - TOP) * self.w / W / k
+        y = self.top(t) * self.h
+        if k == 1:
+            y = min(y, self.h - shown)
         same = getattr(self, "same", None)           # a page that rests is made smaller only once
         if same and same[0] is picture and same[1] == y:
             img = same[2].copy()
         else:
-            img = Image.fromarray(picture).resize((W, H - TOP), Image.LANCZOS, box=(0, y, self.w, y + shown))
+            there = min(shown, self.h - y)
+            img = Image.fromarray(picture).resize((round(W * k), round((H - TOP) * there / shown)), Image.LANCZOS, box=(0, y, self.w, y + there))
+            if k != 1:                               # the ground of the page goes on at the sides and below
+                a = np.asarray(img)
+                img = Image.fromarray(np.pad(a, ((0, H - TOP - a.shape[0]), (left, W - left - a.shape[1]), (0, 0)), mode="edge"))
             self.same = (picture, y, img.copy())
         if self.s.get("finger", True):
-            self.finger(img, moment, y)
+            self.finger(img, moment, y, k, left)
         return img
 
-    def finger(self, img, moment, y):
+    def finger(self, img, moment, y, size=1, left=0):
         """A calm round mark exactly where the robot's finger lies."""
         now = self.clip_start + moment
         for start, lift, w, h, path in self.page.touches:
@@ -220,6 +227,7 @@ class Shot:
             a, b = path[max(0, i - 1)], path[min(len(path) - 1, i)]
             e = 0 if b[0] <= a[0] else min(1, max(0, (now - start - a[0]) / (b[0] - a[0])))
             x, yy = (a[1] + (b[1] - a[1]) * e) * W / w, ((a[2] + (b[2] - a[2]) * e) / h * self.h - y) * W / self.w
+            x, yy = left + x * size, yy * size
             r = 46 + 10 * (1 - ease(k))
             box = [round(x) - 70, round(yy) - 70]
             m = Image.new("L", (560, 560))

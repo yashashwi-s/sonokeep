@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-24T16:29:42Z",
- "now": "SHORT: waiting for the new window at 00:22. Three more clips are recorded well (equalizer, wall of covers, stars) and come to the board after that.",
+ "updated": "2026-12-24T19:50:00Z",
+ "now": "SHORT: five clips are being recorded again with a surer finger; the equalizer clip gets clearer words.",
  "limits": {
-  "at": "2026-12-24T16:29:29Z",
-  "window": 98,
-  "reset": "2026-12-24T18:50:00Z",
-  "week": 26
+  "at": "2026-12-24T19:45:00Z",
+  "window": 67,
+  "reset": "2026-12-24T23:50:00Z",
+  "week": 35
  },
  "cards": [
   {
@@ -44,11 +44,20 @@
    "id": "SHORT-2",
    "title": "SHORT-2: a finger on the equalizer",
    "type": "film",
-   "status": "testing",
-   "note": "Recorded: a finger pulls the bass out and puts it back, then the bright half. Not judged yet.",
-   "updated": "2026-12-24T16:29:42Z",
+   "status": "doing",
+   "note": "New version on the board: the finger lies exactly on the dot it pulls. A strict viewer gave 6 of 10: the words should say what one hears, and the drags are too quick. Both are being changed.",
+   "updated": "2026-12-24T19:50:00Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "short-2-finger-on-the-sound-preview.mp4",
+     "caption": "First version"
+    },
+    {
+     "file": "short-2-finger-on-the-sound-cover.jpg",
+     "caption": "Cover"
+    }
+   ],
    "comments": []
   },
   {
@@ -99,9 +108,9 @@
    "id": "SHORT-7",
    "title": "SHORT-7: five stars and play counts",
    "type": "film",
-   "status": "testing",
-   "note": "Recorded: five stars for a song, and it stands in a playlist nobody put it into. Not judged yet.",
-   "updated": "2026-12-24T16:29:42Z",
+   "status": "doing",
+   "note": "A strict viewer gave 4 of 10: too long and too much like a lesson, and the player stood still while music was heard. It is recorded again in about 12 seconds, while the song plays.",
+   "updated": "2026-12-24T19:50:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -144,8 +153,8 @@
    "title": "SHORT-12: a song, a tape, a disc, a file",
    "type": "film",
    "status": "testing",
-   "note": "The critic gave 7 of 10 for the first version, because it had no ending. Now it starts with the whole sentence, ends calmly and comes back to the record. The new version has not been judged yet.",
-   "updated": "2026-12-24T14:33:37Z",
+   "note": "The new version got 7 of 10: a good story, but it ends without a point and its words lie low. It stays here as an extra, not as one of the finished clips.",
+   "updated": "2026-12-24T19:50:00Z",
    "commits": [],
    "media": [
     {
