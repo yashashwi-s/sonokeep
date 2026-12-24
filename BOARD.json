@@ -1,7 +1,7 @@
 {
  "area": "all",
- "updated": "2026-12-24T20:08:00Z",
- "now": "The third version is green on iPhone and iPad, a Mac is checking the other half. The fourth version with tonight's repairs is already put together and waits its turn.",
+ "updated": "2026-12-24T20:11:00Z",
+ "now": "A Mac is checking the third version. Of sixteen repairs on the Mac, twelve are right; the others left or made six new faults, which are back with the Mac run.",
  "limits": {
   "at": "2026-12-24T20:05:11Z",
   "window": 79,
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "76 faults found so far, each proven in the source or by a test. The Mac and iPhone runs have repaired nearly all of them tonight; two readers are checking the last thirty repairs now.",
-   "updated": "2026-12-24T20:08:00Z",
+   "note": "82 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last sixteen on the Mac, twelve are right, and the others led to six new entries, two of them made by tonight's repairs. Those are caught before they reach a finished version.",
+   "updated": "2026-12-24T20:11:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -193,9 +193,9 @@
    "id": "ALL-17",
    "title": "Opening another library while songs move out of the Inbox can mix up both libraries",
    "type": "bug",
-   "status": "todo",
-   "note": "Moving many songs from the Inbox to a slow drive does not stop you from opening another library or quitting. The songs can then be recorded in the wrong library, and Undo is missing. The Mac run repairs it; if it does not within four hours, it is done here.",
-   "updated": "2026-12-24T19:26:00Z",
+   "status": "testing",
+   "note": "Moving songs out of the Inbox now stays in the library it began in, and Quit waits for it. Repaired by the Mac run, read here and right. The check of the whole app is still to come.",
+   "updated": "2026-12-24T20:11:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -204,9 +204,9 @@
    "id": "ALL-18",
    "title": "In libraries over 10,000 songs, a second tag edit can undo the first one",
    "type": "bug",
-   "status": "todo",
-   "note": "After an edit of more than 500 songs, the app goes on with an old copy of them. The next edit then writes the old values back, also ratings and hearts. This is the most serious fault found so far. The Mac run gets it first.",
-   "updated": "2026-12-24T19:34:00Z",
+   "status": "testing",
+   "note": "Edits now always start from the songs as they are stored, in every window. Repaired by the Mac run, read here and right. A smaller relative is still open: applying a preview in the Tag Workbench takes back a heart given while the preview was shown.",
+   "updated": "2026-12-24T20:11:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -226,9 +226,9 @@
    "id": "ALL-20",
    "title": "Quitting the Mac app during the first scan leaves music out",
    "type": "bug",
-   "status": "todo",
-   "note": "After the next start the rest of the folder is not read, and choosing the folder again says that the scan failed. \"Scan Again\" helps. With the Mac run.",
-   "updated": "2026-12-24T19:38:00Z",
+   "status": "testing",
+   "note": "A first scan cut short by Quit goes on at the next start, and choosing the folder again scans it. Repaired by the Mac run, read here and right. The check of the whole app is still to come.",
+   "updated": "2026-12-24T20:11:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -262,6 +262,17 @@
    "status": "testing",
    "note": "Repaired by the sound run: the iPhone and iPad now play the DSD files they take in. The repair was read and is right, and its test plays a real DSD tone. The check of the whole app is still to come.",
    "updated": "2026-12-24T19:55:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-24",
+   "title": "Two repairs of tonight went wrong: built-in radio stations vanish, and a phone's tag edit can get lost",
+   "type": "bug",
+   "status": "todo",
+   "note": "Saving a song from the radio could empty the list of built-in stations. And a tag edit on the Mac could throw away an edit of another field made earlier on the phone; the way proposed here had led to that. Neither is in any version you have. Both are with the Mac run, and the next finished version is not made without them repaired.",
+   "updated": "2026-12-24T20:11:00Z",
    "commits": [],
    "media": [],
    "comments": []
