@@ -775,6 +775,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Audit #1: Bounded cache of resolved full `Track` records for queued, current, and selected rows
     /// that survives `reloadTracksFromDatabase()` in virtualized 10k+ library mode.
     internal var resolvedTrackCache: [UUID: Track] = [:]
+    /// Changes when rows this window holds were replaced by newer ones.
+    private var keptRowsRevision = 0
     internal var resolvedSelectedTracksRevision: Int = 0
     @Published public internal(set) var resolvedSelectedTracks: [Track] = [] {
         didSet { resolvedSelectedTracksRevision &+= 1 }
@@ -996,6 +998,57 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         for track in tracks { resolvedTrackCache[track.id] = track }
     }
 
+    /// Puts changed rows over the older copies this window holds. Every window has its own, and an edit made from an old
+    /// copy would take back what was changed since.
+    private func replaceKeptRows(with changed: [UUID: Track], queuedIDs: Set<UUID>) {
+        keptRowsRevision &+= 1
+        cacheResolvedTracks(changed.values.filter {
+            resolvedTrackCache[$0.id] != nil
+                || (isVirtualizedLibraryMode && (selectedTrackIDs.contains($0.id) || queuedIDs.contains($0.id)))
+        })
+        if !resolvedSelectedTracks.isEmpty {
+            var patchedSelection = resolvedSelectedTracks
+            Self.replaceTracks(in: &patchedSelection, with: Array(changed.values), appendingMissing: false)
+            resolvedSelectedTracks = patchedSelection
+        }
+    }
+
+    /// Rows kept across a reload may be older than the database, so they are read again, for every window.
+    private func readKeptRowsAgain() async {
+        let windows = [self] + secondaryWindowStates.allObjects
+        var ids = Set(queueTracksByID.keys)
+        for window in windows {
+            ids.formUnion(window.resolvedTrackCache.keys)
+            ids.formUnion(window.resolvedSelectedTracks.map(\.id))
+        }
+        guard !ids.isEmpty else { return }
+        let generation = activeLibraryGeneration
+        var rows: [Track] = []
+        // As below: a change that lands during the read is newer than these rows.
+        for _ in 0..<Self.libraryReadAttempts {
+            let revision = libraryDataRevision
+            guard let read = try? await database.fetchTracks(ids: Array(ids)) else { return }
+            guard activeLibraryGeneration == generation else { return }
+            rows = read
+            if libraryDataRevision == revision { break }
+        }
+        guard !rows.isEmpty else { return }
+        let rowsByID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        patchQueueTracks(with: rowsByID, queuedIDs: [])
+        for window in windows { window.replaceKeptRows(with: rowsByID, queuedIDs: []) }
+    }
+
+    /// The edit of `draft`, put onto the rows the library holds now. Copies in memory can be older.
+    func commitPayload(of draft: InspectorTagsDraftSnapshot) async -> (tracks: [Track], operationName: String)? {
+        let ids = draft.heldTracks.map(\.id)
+        let fresh = (try? await database.fetchTracks(ids: ids)) ?? []
+        var rows = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        if rows.count < ids.count {
+            for id in ids where rows[id] == nil { rows[id] = tracksByID[id] ?? resolvedTrackCache[id] }
+        }
+        return draft.buildCommitPayload(tracksByID: rows)
+    }
+
     /// Replaces tracks in place, optionally appending the ones not already present, in one pass.
     nonisolated static func replaceTracks(
         in tracks: inout [Track],
@@ -1128,6 +1181,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let capturedVTags = virtualTags
         let store = self.virtualizedTrackStore
         let db = self.database
+        let capturedRevision = keptRowsRevision
         selectionResolutionTask = Task { [weak self] in
             var orderedIDs = (try? await store.orderedTrackIDs(
                 matching: targetSet,
@@ -1184,8 +1238,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                       self.virtualizedActiveSortSpec == capturedSort,
                       self.searchQuery == capturedQuery,
                       self.virtualizedActiveSourceID == capturedSourceID else { return }
-                self.cacheResolvedTracks(resolved)
-                self.resolvedSelectedTracks = resolved
+                // Edited while this was read: the copies here are newer.
+                let newest = self.keptRowsRevision == capturedRevision
+                    ? resolved
+                    : resolved.map { self.resolvedTrackCache[$0.id] ?? $0 }
+                self.cacheResolvedTracks(newest)
+                self.resolvedSelectedTracks = newest
             }
         }
     }
@@ -3420,6 +3478,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     .union(currentTrack.map { [$0.id] } ?? [])
                 self.resolvedTrackCache = self.resolvedTrackCache.filter { retainIDs.contains($0.key) }
                 if let ct = self.currentTrack { self.resolvedTrackCache[ct.id] = ct }
+                await readKeptRowsAgain()
                 self.libraryDataRevision &+= 1
                 await syncSkippedInAutomationCacheFromDB()
                 recomputeDisplayedTracks()
@@ -3476,18 +3535,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // collection below is therefore changed in a local copy and assigned once.
         let upsertedByID = Dictionary(upserted.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         let updatedCurrent = currentTrack.flatMap { upsertedByID[$0.id] }
+        let queuedIDs = isVirtualizedLibraryMode ? Set(queueTrackIDs) : []
+        for window in [self] + secondaryWindowStates.allObjects {
+            window.replaceKeptRows(with: upsertedByID, queuedIDs: queuedIDs)
+        }
         if isVirtualizedLibraryMode && allTracks.isEmpty {
-            let queuedIDs = Set(queueTrackIDs)
             putIntoTracksByID(upsertedByID.filter { tracksByID[$0.key] != nil })
-            cacheResolvedTracks(upsertedByID.values.filter {
-                resolvedTrackCache[$0.id] != nil || selectedTrackIDs.contains($0.id) || queuedIDs.contains($0.id)
-            })
             patchQueueTracks(with: upsertedByID, queuedIDs: queuedIDs)
-            if !resolvedSelectedTracks.isEmpty {
-                var patchedSelection = resolvedSelectedTracks
-                Self.replaceTracks(in: &patchedSelection, with: upserted, appendingMissing: false)
-                resolvedSelectedTracks = patchedSelection
-            }
             if let updatedCurrent { currentTrack = updatedCurrent }
             if let refreshedStats {
                 self.libraryStats = refreshedStats

@@ -1,0 +1,89 @@
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepCore
+@testable import SonoKeepMetadata
+@testable import SonoKeepUI
+
+/// Edits must never take back what was changed before or meanwhile.
+@MainActor
+final class TagEditFaultTests: XCTestCase {
+    private func library(_ policy: TagWritePolicy = .neverModifyFiles) async throws -> (state: AppState, folder: URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTagFaults-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(
+            appDataDirectory: folder.appendingPathComponent("App", isDirectory: true), inMemory: true,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+        state.preferences.tagWritePolicy = policy
+        state.preferences.hasAnsweredFirstTagEditPrompt = true
+        return (state, folder)
+    }
+
+    private func draft(_ songs: [Track], _ field: String, _ change: (inout InspectorTagsDraftSnapshot) -> Void) -> InspectorTagsDraftSnapshot {
+        var draft = InspectorTagsDraftSnapshot.empty(for: songs)
+        draft.dirtyFields = [field]
+        change(&draft)
+        return draft
+    }
+
+    // MARK: - R-50
+
+    func testTwoLongEditsInALargeLibraryAreBothKept() async throws {
+        let (state, _) = try await library()
+        state.virtualizationThreshold = 100
+        let songs = (0..<600).map {
+            Track(filePath: "/Music/\($0).flac", format: .flac, isLossless: true, title: "Song \($0)", artists: ["Artist"], genres: ["Old"])
+        }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        let second = state.makeSecondaryBrowserState()
+        let chosen = Array(songs.prefix(501)), ids = Set(chosen.map(\.id))
+        for window in [state, second] {
+            window.selectedTrackIDs = ids
+            let isRead = await eventually { window.resolvedSelectedTracks.count == ids.count }
+            XCTAssertTrue(isRead)
+        }
+
+        let genre = await state.commitPayload(of: draft(chosen, "genres") { $0.genres = ["New"] })
+        let first = try XCTUnwrap(genre)
+        let isSaved = await state.commitTagEdits(updatedTracks: first.tracks, operationName: "Genre")
+        XCTAssertTrue(isSaved)
+        for (name, window) in [("first", state), ("second", second)] {
+            XCTAssertTrue(ids.allSatisfy { window.resolvedTrackCache[$0]?.genres == ["New"] }, "the \(name) window holds the new rows")
+            let isShown = await eventually { window.resolvedSelectedTracks.count == ids.count && window.resolvedSelectedTracks.allSatisfy { $0.genres == ["New"] } }
+            XCTAssertTrue(isShown, "the \(name) window shows them")
+        }
+
+        // Changed without telling the windows, as a sync does: the next edit starts from the library, not from a copy.
+        try await state.database.setRating(trackID: chosen[0].id, rating: 80)
+        let year = await second.commitPayload(of: draft(chosen, "year") { $0.year = "1999" })
+        let next = try XCTUnwrap(year)
+        let isSavedToo = await second.commitTagEdits(updatedTracks: next.tracks, operationName: "Year")
+        XCTAssertTrue(isSavedToo)
+        let stored = try await state.database.fetchTracks(ids: chosen.map(\.id))
+        XCTAssertEqual(stored.count, 501)
+        XCTAssertTrue(stored.allSatisfy { $0.genres == ["New"] && $0.year == 1999 })
+        XCTAssertEqual(stored.first?.rating, 80)
+    }
+
+    func testASmallEditReachesTheCopiesOfEveryWindow() async throws {
+        let (state, _) = try await library()
+        state.virtualizationThreshold = 2
+        let songs = (0..<6).map { Track(filePath: "/Music/\($0).flac", format: .flac, isLossless: true, title: "Song \($0)") }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        let second = state.makeSecondaryBrowserState()
+        second.selectedTrackIDs = [songs[0].id]
+        let isRead = await eventually { second.resolvedTrackCache[songs[0].id] != nil }
+        XCTAssertTrue(isRead)
+        var edited = songs[0]
+        edited.title = "Edited"
+        let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+        XCTAssertTrue(isSaved)
+        XCTAssertEqual(second.resolvedTrackCache[songs[0].id]?.title, "Edited")
+        XCTAssertEqual(second.resolvedSelectedTracks.first?.title, "Edited")
+    }
+}
