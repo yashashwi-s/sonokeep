@@ -342,13 +342,20 @@ public final class MobileRemoteControlClient: ObservableObject {
         startPollLoop(ticket: generation)
     }
 
+    /// Away from home the Mac stays out of reach for hours. After ten tries in a row it is asked less often.
+    nonisolated static func pollPause(afterMisses misses: Int) -> Duration {
+        misses < 10 ? .seconds(1.5) : .seconds(15)
+    }
+
     private func startPollLoop(ticket: UInt64) {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
+            var misses = 0
             while !Task.isCancelled, self?.generation == ticket {
                 await self?.refreshStatus()
                 guard !Task.isCancelled, self?.generation == ticket else { return }
-                try? await Task.sleep(for: .seconds(1.5))
+                misses = self?.connectionState == .reconnecting ? misses + 1 : 0
+                try? await Task.sleep(for: Self.pollPause(afterMisses: misses))
             }
         }
     }

@@ -152,4 +152,13 @@ final class MobileOfflineDayTests: XCTestCase {
         XCTAssertEqual(MobileRemoteControlClient.plainMessage(atHome), hint)
         XCTAssertNotEqual(MobileRemoteControlClient.plainMessage(URLError(.timedOut)), hint)
     }
+
+    // MARK: - Mac Remote
+
+    /// The remote stayed connected while its owner left home. It asked the network for the Mac every few seconds all day.
+    func testARemoteOutOfReachAsksLessOften() {
+        XCTAssertEqual(MobileRemoteControlClient.pollPause(afterMisses: 0), .seconds(1.5))
+        XCTAssertEqual(MobileRemoteControlClient.pollPause(afterMisses: 9), .seconds(1.5), "A short gap is over at once")
+        XCTAssertEqual(MobileRemoteControlClient.pollPause(afterMisses: 10), .seconds(15))
+    }
 }
