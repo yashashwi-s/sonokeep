@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "Clip 1 is here as a rough version. Seven clips and the first iPad clip wait for a free Mac, with the newest app.",
- "updated": "2026-12-24T19:43:00Z",
+ "now": "All Macs at GitHub are busy. Seven repaired clips and the first iPad clip wait in the line.",
+ "updated": "2026-12-24T19:59:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -147,9 +147,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T19:42:03Z",
-  "window": 64,
+  "at": "2026-12-24T19:58:07Z",
+  "window": 76,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 35
+  "week": 37
  }
 }
