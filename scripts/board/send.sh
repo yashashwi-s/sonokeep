@@ -1,14 +1,14 @@
 #!/bin/bash
 # Sends pictures and films to the owner's board and private store:
 #   scripts/board/send.sh AREA FILE "caption" [FILE "caption" ...]
-# AREA is mac, ios, sound or film. The files are encrypted here (this repository is public) and only the
+# AREA is mac, ios, sound, film or launch (the website). The files are encrypted here (this repository is public) and only the
 # job "Board" on GitHub can open them. It takes a few minutes until they are on the board. The name of the
 # file is its name on the board: letters, digits, dot, minus and underscore only. A file sent again under
 # the same name replaces the older one.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 area=$1; shift
-case $area in mac|ios|sound|film) ;; *) echo "unknown area $area"; exit 1;; esac
+case $area in mac|ios|sound|film|launch) ;; *) echo "unknown area $area"; exit 1;; esac
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 export GIT_INDEX_FILE=$work/index
 add() { git update-index --add --cacheinfo "100644,$(git hash-object -w "$1"),$2"; }

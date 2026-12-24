@@ -1,0 +1,30 @@
+{
+ "area": "launch",
+ "now": "The compare page is being rewritten.",
+ "updated": "2026-12-24T14:20:00Z",
+ "cards": [
+  {
+   "id": "WEB-1",
+   "title": "The compare page makes SonoKeep look as good as it is",
+   "type": "polish",
+   "status": "todo",
+   "note": "The page is written anew: what SonoKeep does best comes first, in short and clear answers. Pictures of before and after come here first.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T14:20:00Z"
+  },
+  {
+   "id": "WEB-2",
+   "title": "The sixteen single comparisons get the same treatment",
+   "type": "polish",
+   "status": "todo",
+   "note": "Each page starts with what a listener gains with SonoKeep, and has its own thought.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T14:20:00Z"
+  }
+ ],
+ "replies": []
+}
