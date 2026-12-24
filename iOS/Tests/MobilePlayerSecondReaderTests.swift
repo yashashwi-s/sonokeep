@@ -122,4 +122,46 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(player.currentTrack?.title, "three")
         XCTAssertNil(player.lastPlaybackError)
     }
+
+    // MARK: - The radio
+
+    /// Heart, bookmark and Play/Pause in Control Center, widgets and CarPlay meant the song paused before the radio.
+    func testTheButtonsOutsideTheAppMeanTheStationWhileItIsOn() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let song = try writeSong("Before")
+        try await database.upsertTrack(song)
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        let router = MobileIntentRouter(database: database, registerSystemObservers: false)
+        router.attach(playbackController: player, database: database)
+        let radio = MobileRadioStore(userDefaults: try newDefaults())
+        radio.attach(playback: player)
+        player.enqueueLast([song])
+        XCTAssertNil(router.isStationSongSaved)
+
+        radio.player.play(station: InternetRadioStation(name: "Night Radio", streamURL: "https://radio.invalid/live.mp3"))
+        XCTAssertEqual(router.isStationSongSaved, false)
+        let loved = await router.toggleLoveCurrentTrack()
+        let marked = await router.bookmarkCurrentTrack()
+        XCTAssertFalse(loved, "The station has announced nothing yet")
+        XCTAssertFalse(marked)
+        XCTAssertTrue(radio.discoveryBookmarks.isEmpty, "The station's name is not a song")
+        XCTAssertFalse(player.isCurrentTrackLoved)
+        XCTAssertTrue(player.currentTrackBookmarks.isEmpty)
+        let stored = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(stored?.isLoved, false)
+
+        await router.togglePlayPause()
+        XCTAssertFalse(radio.isOn)
+        XCTAssertFalse(player.isPlaying, "The song before it stays quiet")
+        await router.setPlaying(true)
+        XCTAssertTrue(radio.isOn)
+        XCTAssertFalse(player.isPlaying)
+
+        // Without a station everything means the song again.
+        radio.stop()
+        let lovedSong = await router.toggleLoveCurrentTrack()
+        XCTAssertTrue(lovedSong)
+        XCTAssertTrue(player.isCurrentTrackLoved)
+    }
 }
