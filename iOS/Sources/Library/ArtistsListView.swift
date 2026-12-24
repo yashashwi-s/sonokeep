@@ -285,7 +285,6 @@ public struct ArtistDetailView: View {
     @State private var tracksToEditTags: [Track]?
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
-    @State private var keyedTrackID: UUID?
     @State private var cachedTopSongs: [Track] = []
     @State private var anchorTrackID: UUID?
 
@@ -309,15 +308,10 @@ public struct ArtistDetailView: View {
     public var body: some View {
         Group {
             if let artist {
-                Group {
-                    if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
-                        iPadArtistDetailBody(artist)
-                    } else {
-                        compactArtistDetailBody(artist)
-                    }
-                }
-                .mobileRowKeys($keyedTrackID, start: store.nowPlayingTrackID, ids: { artist.tracks.map(\.id) }) { row in
-                    store.play(tracks: artist.tracks.map { store.track(by: $0.id) ?? $0 }, startingAt: row)
+                if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+                    iPadArtistDetailBody(artist)
+                } else {
+                    compactArtistDetailBody(artist)
                 }
             } else {
                 ContentUnavailableView(
@@ -406,7 +400,7 @@ public struct ArtistDetailView: View {
                             .font(.title3.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
                         VStack(spacing: 0) {
-                            ForEach(Array(topSongs.enumerated()), id: \.offset) { idx, track in
+                            ForEach(Array(topSongs.enumerated()), id: \.element.id) { idx, track in
                                 artistTrackRow(index: idx, track: track, tracks: topSongs)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 6)
@@ -474,7 +468,6 @@ public struct ArtistDetailView: View {
                             let index = row.index
                             let track = row.item
                             artistTrackRow(index: index, track: track, tracks: artist.tracks)
-                                .mobileRowKeyChoice(keyedTrackID == track.id)
                                 .padding(.vertical, 6)
                                 .padding(.horizontal, 14)
                             if index < artist.tracks.count - 1 {
@@ -518,7 +511,7 @@ public struct ArtistDetailView: View {
             let topSongs = cachedTopSongs
             if !topSongs.isEmpty {
                 Section("Top Songs") {
-                    ForEach(Array(topSongs.enumerated()), id: \.offset) { idx, track in
+                    ForEach(Array(topSongs.enumerated()), id: \.element.id) { idx, track in
                         artistTrackRow(index: idx, track: track, tracks: topSongs)
                     }
                 }
@@ -567,7 +560,6 @@ public struct ArtistDetailView: View {
                     let index = row.index
                     let track = row.item
                     artistTrackRow(index: index, track: track, tracks: artist.tracks)
-                        .mobileRowKeyChoice(keyedTrackID == track.id)
                 }
             }
         }

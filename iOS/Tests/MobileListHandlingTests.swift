@@ -102,35 +102,6 @@ final class MobileListHandlingTests: XCTestCase {
         XCTAssertEqual(MobileSongSwipeAction.playNext.label(loved: true), MobileSongSwipeAction.playNext.title)
     }
 
-    // MARK: - Arrow keys
-
-    private func row(_ current: Int?, _ key: KeyEquivalent, count: Int = 8, columns: Int = 1, start: Int? = nil) -> Int? {
-        MobileRowKeyStep.row(after: current, start: start, key: key, count: count, columns: columns)
-    }
-
-    func testArrowKeysWalkThroughAList() {
-        XCTAssertEqual(row(nil, .downArrow), 0)
-        XCTAssertEqual(row(nil, .downArrow, start: 5), 5, "The song that plays comes first")
-        XCTAssertEqual(row(nil, .upArrow, start: 50), 7)
-        XCTAssertEqual(row(0, .downArrow), 1)
-        XCTAssertEqual(row(1, .upArrow), 0)
-        XCTAssertEqual(row(0, .upArrow), 0)
-        XCTAssertEqual(row(7, .downArrow), 7)
-        XCTAssertNil(row(3, .rightArrow), "Left and right mean nothing in a list")
-        XCTAssertNil(row(nil, .downArrow, count: 0))
-    }
-
-    func testArrowKeysWalkThroughAGrid() {
-        // Three columns, eight albums: the last row holds two.
-        XCTAssertEqual(row(1, .downArrow, columns: 3), 4)
-        XCTAssertEqual(row(5, .downArrow, columns: 3), 7, "Below the third column the last row is empty")
-        XCTAssertEqual(row(6, .downArrow, columns: 3), 6)
-        XCTAssertEqual(row(4, .upArrow, columns: 3), 1)
-        XCTAssertEqual(row(2, .rightArrow, columns: 3), 3)
-        XCTAssertEqual(row(0, .leftArrow, columns: 3), 0)
-        XCTAssertEqual(row(7, .rightArrow, columns: 3), 7)
-    }
-
     // MARK: - Plain answers
 
     func testTheResultOfTheMusicAppImportIsSaidOnce() {

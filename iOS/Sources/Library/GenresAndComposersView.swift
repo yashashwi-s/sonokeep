@@ -532,7 +532,6 @@ public struct MobileCategoryDetailView: View {
     @State private var tracksToEditTags: [Track]?
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
-    @State private var keyedTrackID: UUID?
 
     public init(
         group: MobileCategoryGroup,
@@ -565,9 +564,6 @@ public struct MobileCategoryDetailView: View {
                     } else {
                         compactCategoryDetailBody(current)
                     }
-                }
-                .mobileRowKeys($keyedTrackID, start: store.nowPlayingTrackID, ids: { current.tracks.map(\.id) }) { row in
-                    store.play(tracks: live(current.tracks), startingAt: row)
                 }
                 .navigationTitle(current.name)
                 .toolbar {
@@ -714,7 +710,6 @@ public struct MobileCategoryDetailView: View {
                                 onEditTags: { tracksToEditTags = $0 },
                                 onRequestRemoval: { removal = $0 }
                             )
-                            .mobileRowKeyChoice(keyedTrackID == track.id)
                             .padding(.vertical, 6)
                             .padding(.horizontal, 14)
 
@@ -806,7 +801,6 @@ public struct MobileCategoryDetailView: View {
                         onEditTags: { tracksToEditTags = $0 },
                         onRequestRemoval: { removal = $0 }
                     )
-                    .mobileRowKeyChoice(keyedTrackID == track.id)
                 }
             }
         }

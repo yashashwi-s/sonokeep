@@ -211,8 +211,6 @@ public struct AlbumsGridView: View {
     @State private var albumAnchors: [AlphabetIndexAnchor] = []
     @State private var alphabetRailState = AlphabetRailState()
     @State private var pendingScrollAlbumID: String?
-    @State private var keyedAlbumID: String?
-    @State private var openedAlbumID: String?
     @State private var visibleTracker = AlbumVisibleIndexTracker()
     @State private var loadedQuery: AlbumGridQuery?
     @State private var hasLoadedQuery = false
@@ -522,7 +520,6 @@ public struct AlbumsGridView: View {
                                     let index = row.index
                                     let album = row.item
                                     albumGridCell(album, artworkSize: artSize)
-                                        .mobileRowKeyChoice(keyedAlbumID == album.id)
                                         .id(album.id)
                                         .onAppear {
                                             let top = visibleTracker.insert(index)
@@ -591,21 +588,12 @@ public struct AlbumsGridView: View {
                     .padding(.top, 56) // leaves the row of filters free
                 }
             }
-            .mobileRowKeys(
-                $keyedAlbumID,
-                columns: dynamicTypeSize.isAccessibilitySize ? 1 : effectiveColumnCount,
-                ids: { items.map(\.id) }
-            ) { row in
-                guard items.indices.contains(row) else { return }
-                openedAlbumID = items[row].id
-            }
             .onChange(of: pendingScrollAlbumID) { _, targetID in
                 guard let targetID else { return }
                 proxy.scrollTo(targetID, anchor: .top)
                 pendingScrollAlbumID = nil
             }
         }
-        .navigationDestination(item: $openedAlbumID) { AlbumDetailView(albumID: $0, store: store) }
     }
 
     @ViewBuilder

@@ -280,7 +280,6 @@ public struct FolderNodeDetailView: View {
     @State private var tracksToEditTags: [Track]?
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
-    @State private var keyedTrackID: UUID?
 
     public init(node: MobileFolderNode, store: MobileLibraryStore) {
         self.node = node
@@ -359,15 +358,11 @@ public struct FolderNodeDetailView: View {
                                     onEditTags: { tracksToEditTags = $0 },
                                     onRequestRemoval: { removal = $0 }
                                 )
-                                .mobileRowKeyChoice(keyedTrackID == track.id)
                             }
                         }
                     }
                 }
                 .listStyle(.insetGrouped)
-                .mobileRowKeys($keyedTrackID, start: store.nowPlayingTrackID, ids: { current.tracks.map(\.id) }) { row in
-                    store.play(tracks: current.tracks, startingAt: row)
-                }
                 .mobileGroupedListSurface()
                 .navigationTitle(current.name)
             } else {
