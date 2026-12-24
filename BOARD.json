@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T14:33:02Z",
- "now": "Waits for GitHub's Mac: the helpers' work, the crash with two windows and 13 faults found by the second pair of eyes.",
+ "updated": "2026-12-24T15:03:10Z",
+ "now": "All the new work builds. Waits for the check that shows which tests fail.",
  "limits": {
-  "at": "2026-12-24T14:32:00Z",
-  "window": 75,
+  "at": "2026-12-24T15:03:10Z",
+  "window": 89,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 23
+  "week": 25
  },
  "cards": [
   {
@@ -288,10 +288,23 @@
    "title": "Nothing cut off or crowded, from the smallest window to a large screen",
    "type": "polish",
    "status": "testing",
-   "note": "The right panel stood outside every window narrower than 1238 points, that is repaired. Switches and menus no longer cut words in German, Spanish, French, Japanese or Korean. Headers fit small windows. Pictures follow.",
+   "note": "The right panel stood outside every window narrower than 1238 points; the picture shows it inside now. Switches and menus no longer cut words in German, Spanish, French, Japanese or Korean, headers fit small windows, and movement names on Classical have room. The full check is still to come.",
    "updated": "2026-12-24T14:13:47Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "MAC-22-before-panel.jpg",
+     "caption": "Before: the right panel is open but stands outside the smallest window"
+    },
+    {
+     "file": "MAC-22-after-panel.jpg",
+     "caption": "After: the right panel in the smallest window"
+    },
+    {
+     "file": "MAC-22-after-albums.jpg",
+     "caption": "After: the bar above the albums keeps its words whole"
+    }
+   ],
    "comments": []
   },
   {
