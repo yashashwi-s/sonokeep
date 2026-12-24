@@ -1,0 +1,67 @@
+# One finger pulls the bass out of the song and puts it back, then the bright half.
+music Pink Cloud
+mac look graphite dark
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 2
+tap~ Pink Cloud
+sleep 1
+tap~ 1, Lift
+sleep 2
+tap~ Now Playing,
+sleep 2
+tap Equalizer and Audio Lab
+sleep 2
+shot before
+touch 0.842 0.3713
+sleep 2
+shot ready
+tree ready
+clip curve slow
+sleep 0.2
+mark curve
+sleep 0.5
+mark bass out
+path 0.258 0.5865 0.258 0.6637 0.75
+sleep 0.12
+path 0.337 0.5865 0.337 0.6637 0.75
+sleep 0.12
+path 0.179 0.5865 0.179 0.6637 0.7
+sleep 0.12
+shot bass out
+sleep 0.9
+mark bass in
+path 0.179 0.6637 0.179 0.5865 0.6
+sleep 0.12
+path 0.337 0.6637 0.337 0.5865 0.6
+sleep 0.12
+path 0.258 0.6637 0.258 0.5865 0.7
+sleep 0.12
+sleep 0.9
+mark highs out
+path 0.889 0.5865 0.889 0.6637 0.6
+sleep 0.12
+path 0.810 0.5865 0.810 0.6637 0.6
+sleep 0.12
+path 0.731 0.5865 0.731 0.6637 0.6
+sleep 0.12
+path 0.652 0.5865 0.652 0.6637 0.6
+sleep 0.12
+sleep 0.9
+mark highs in
+path 0.652 0.6637 0.652 0.5865 0.5
+sleep 0.12
+path 0.731 0.6637 0.731 0.5865 0.5
+sleep 0.12
+path 0.810 0.6637 0.810 0.5865 0.5
+sleep 0.12
+path 0.889 0.6637 0.889 0.5865 0.5
+sleep 0.12
+sleep 0.6
+mark curve end
+sleep 0.3
+end
+shot after

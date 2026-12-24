@@ -10,6 +10,7 @@ import XCTest
 ///   tap <what> | tap~ <part of it> | touch <x> <y> | hold <seconds> <what> | see <seconds> <part of it>
 ///   slide <x1> <y1> <x2> <y2> <seconds> [<rest in seconds>]      a finger that starts and stops softly
 ///   drag~ <seconds> <dx> <dy> <part of it>       takes hold of something and moves it by part of the screen
+///   path <x> <y> [<x> <y> <seconds>] ...       one finger from place to place without leaving the glass
 ///   pinch <x> <y> <distance at first> <in the end> <seconds>     two fingers, distances in parts of the width
 ///   flick <x1> <y1> <x2> <y2> <seconds>          a finger that leaves while it moves, the page runs on
 ///   upload <pause> <Album|Album>    sends albums through "Transfer from Web Browser" while the robot goes on
@@ -178,6 +179,22 @@ final class Robot: XCTestCase {
             let n = numbers(rest)
             guard n.count >= 5 else { return "bad step" }
             return move(point(n[0], n[1]), point(n[2], n[3]), n[4], rest: n.count > 5 ? n[5] : 0.12, soft: verb == "slide")
+        case "path": // path <x> <y> <x> <y> <seconds> <x> <y> <seconds> ...: one finger, soft from place to place, the same place twice is a rest
+            let n = numbers(rest)
+            guard n.count >= 5, (n.count - 2) % 3 == 0 else { return "bad step" }
+            var here = point(n[0], n[1]), clock = 0.06 * slow
+            var places = [NSValue(cgPoint: here), NSValue(cgPoint: here)], times: [NSNumber] = [0, NSNumber(value: clock)]
+            for leg in stride(from: 2, to: n.count, by: 3) {
+                let next = point(n[leg], n[leg + 1]), length = n[leg + 2] * slow, count = max(4, Int(length * 60))
+                for i in 1...count {
+                    let t = Double(i) / Double(count), s = t * t * t * (t * (6 * t - 15) + 10)
+                    places.append(NSValue(cgPoint: CGPoint(x: here.x + (next.x - here.x) * s, y: here.y + (next.y - here.y) * s)))
+                    times.append(NSNumber(value: clock + length * t))
+                }
+                here = next
+                clock += length
+            }
+            return finger(places, times, clock + 0.05 * slow)
         case "pinch": // pinch <x> <y> <distance at the start> <at the end> <seconds>, distances in parts of the width
             let n = numbers(rest)
             guard n.count == 5 else { return "bad step" }

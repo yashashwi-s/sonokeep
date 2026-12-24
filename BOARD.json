@@ -1,11 +1,11 @@
 {
  "area": "film",
- "updated": "2026-12-24T12:52:47Z",
- "now": "SHORT: waiting for the new window at 19:22. Meanwhile a Mac at GitHub looks at every screen of the iPhone app.",
+ "updated": "2026-12-24T13:54:40Z",
+ "now": "SHORT: the first three clips are being recorded: many looks, the equalizer, the wall of covers.",
  "limits": {
-  "at": "2026-12-24T12:52:30Z",
-  "window": 98,
-  "reset": "2026-12-24T13:50:00Z",
+  "at": "2026-12-24T13:54:40Z",
+  "window": 3,
+  "reset": "2026-12-24T18:50:00Z",
   "week": 13
  },
  "cards": [
@@ -13,9 +13,9 @@
    "id": "SHORT-0",
    "title": "SHORT-0: the recording tool",
    "type": "film",
-   "status": "doing",
-   "note": "The robot that touches the real app in a simulator now also records for the tall clips. Not proved yet: the first recording is running.",
-   "updated": "2026-12-24T12:30:03Z",
+   "status": "testing",
+   "note": "The robot touches the real app in a simulator, with one or two fingers, and notes where the finger was. All screens for the clips are known. Not proved yet: how smooth the first real clips are.",
+   "updated": "2026-12-24T13:54:40Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -24,9 +24,9 @@
    "id": "SHORT-1",
    "title": "SHORT-1: one player, many looks",
    "type": "film",
-   "status": "todo",
+   "status": "doing",
    "note": "Not begun.",
-   "updated": "2026-12-24T12:30:03Z",
+   "updated": "2026-12-24T13:54:40Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -35,9 +35,9 @@
    "id": "SHORT-2",
    "title": "SHORT-2: a finger on the equalizer",
    "type": "film",
-   "status": "todo",
+   "status": "doing",
    "note": "Not begun.",
-   "updated": "2026-12-24T12:30:03Z",
+   "updated": "2026-12-24T13:54:40Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -47,8 +47,8 @@
    "title": "SHORT-3: messy files become an album",
    "type": "film",
    "status": "todo",
-   "note": "Not begun.",
-   "updated": "2026-12-24T12:30:03Z",
+   "note": "The steps are being written.",
+   "updated": "2026-12-24T13:54:40Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -57,9 +57,9 @@
    "id": "SHORT-4",
    "title": "SHORT-4: the wall of covers",
    "type": "film",
-   "status": "todo",
+   "status": "doing",
    "note": "Not begun.",
-   "updated": "2026-12-24T12:30:03Z",
+   "updated": "2026-12-24T13:54:40Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -69,8 +69,8 @@
    "title": "SHORT-5: tap a line of the lyrics",
    "type": "film",
    "status": "todo",
-   "note": "Not begun.",
-   "updated": "2026-12-24T12:30:03Z",
+   "note": "The steps are being written.",
+   "updated": "2026-12-24T13:54:40Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -91,8 +91,8 @@
    "title": "SHORT-7: five stars and play counts",
    "type": "film",
    "status": "todo",
-   "note": "Not begun.",
-   "updated": "2026-12-24T12:30:03Z",
+   "note": "The steps are being written.",
+   "updated": "2026-12-24T13:54:40Z",
    "commits": [],
    "media": [],
    "comments": []

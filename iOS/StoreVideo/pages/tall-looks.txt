@@ -1,0 +1,92 @@
+# The same player at the same song in six looks everybody has.
+music Pink Cloud
+mac look paper light
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 2
+tap~ Pink Cloud
+sleep 1
+tap~ 1, Lift
+sleep 14
+mac look paper light vermilion
+launch
+sleep 4
+tap~ Now Playing,
+sleep 1.5
+? tap Play
+sleep 1.5
+clip look0
+sleep 0.3
+mark look0
+sleep 6
+end
+shot look0
+mac look graphite dark forest
+launch
+sleep 4
+tap~ Now Playing,
+sleep 1.5
+? tap Play
+sleep 1.5
+clip look1
+sleep 0.3
+mark look1
+sleep 6
+end
+shot look1
+mac look studio light slateBlue
+launch
+sleep 4
+tap~ Now Playing,
+sleep 1.5
+? tap Play
+sleep 1.5
+clip look2
+sleep 0.3
+mark look2
+sleep 6
+end
+shot look2
+mac look paper dark vermilion
+launch
+sleep 4
+tap~ Now Playing,
+sleep 1.5
+? tap Play
+sleep 1.5
+clip look3
+sleep 0.3
+mark look3
+sleep 6
+end
+shot look3
+mac look mono light ink
+launch
+sleep 4
+tap~ Now Playing,
+sleep 1.5
+? tap Play
+sleep 1.5
+clip look4
+sleep 0.3
+mark look4
+sleep 6
+end
+shot look4
+mac look studio dark vermilion
+launch
+sleep 4
+tap~ Now Playing,
+sleep 1.5
+? tap Play
+sleep 1.5
+clip look5
+sleep 0.3
+mark look5
+sleep 6
+end
+shot look5
+tree looks

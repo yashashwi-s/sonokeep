@@ -1,4 +1,4 @@
-# From two covers in a row to a wall of them, a letter under the thumb, and into one cover.
+# Two covers in a row become three, a flick through them, the letters under the thumb, and back to the first picture.
 music *
 mac look graphite dark
 launch
@@ -6,26 +6,23 @@ sleep 4
 tap Library
 sleep 1
 tap~ Albums,
-sleep 3
+sleep 4
 clip wall slow
-sleep 0.1
+sleep 0.2
 mark wall
-sleep 0.5
-pinch 0.45 0.55 0.75 0.3 0.7
-sleep 0.5
+sleep 0.9
+mark smaller
+pinch 0.45 0.5 0.8 0.42 0.7
+sleep 0.7
 mark flick
-flick 0.5 0.75 0.5 0.35 0.18
-sleep 1.6
+flick 0.5 0.7 0.5 0.4 0.2
+sleep 1.8
 mark letters
-slide 0.955 0.45 0.955 0.7 1.6 0.2
-sleep 0.5
-end
-shot after letters
-tree after letters
-clip open slow
-sleep 0.1
-mark open
-touch 0.25 0.45
+path 0.952 0.52 0.952 0.52 0.25 0.952 0.80 1.7 0.952 0.80 0.2 0.952 0.30 2.4 0.952 0.30 0.2
+sleep 0.6
+mark larger
+pinch 0.45 0.5 0.42 0.8 0.7
 sleep 1.2
 end
-shot opened
+shot wall end
+tree wall end
