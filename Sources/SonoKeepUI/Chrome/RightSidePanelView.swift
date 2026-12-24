@@ -146,7 +146,7 @@ public struct RightSidePanelView: View {
                                     if slot.content == .trackInfo {
                                         Divider()
                                         LabeledContent("File", value: track.formatBadge)
-                                        if track.sampleRate > 0 { LabeledContent("Sample rate", value: "\(track.sampleRate) Hz") }
+                                        if track.sampleRate > 0 { LabeledContent("Sample rate", value: SonoKeepFormatters.sampleRate(track.sampleRate, isDSD: track.format.isDSD)) }
                                         if let bitDepth = track.storedBitDepth { LabeledContent("Bit depth", value: "\(bitDepth) bit") }
                                         if !track.genres.isEmpty { LabeledContent("Genre", value: track.genreDisplay) }
                                         if !track.composers.isEmpty { LabeledContent("Composer", value: track.composerDisplay) }

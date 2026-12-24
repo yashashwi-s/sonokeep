@@ -137,23 +137,6 @@ enum SonoKeepFormatters {
         out += String(repeating: "☆", count: empty)
         return out
     }
-
-    static func romanNumeral(_ number: Int) -> String {
-        guard number > 0 && number < 100 else { return "\(number)" }
-        let map: [(Int, String)] = [
-            (90, "XC"), (50, "L"), (40, "XL"), (10, "X"),
-            (9, "IX"), (5, "V"), (4, "IV"), (1, "I")
-        ]
-        var remaining = number
-        var result = ""
-        for (value, numeral) in map {
-            while remaining >= value {
-                result += numeral
-                remaining -= value
-            }
-        }
-        return result
-    }
 }
 
 // MARK: - BrowserPaneField Display Metadata

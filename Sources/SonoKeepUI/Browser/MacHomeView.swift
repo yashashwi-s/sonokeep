@@ -213,7 +213,7 @@ public struct MacHomeView: View {
         if count == 0 {
             return String(localized: "Add your local music folder to build a private, offline listening sanctuary.")
         }
-        return String(localized: "\(count.formatted()) local tracks across \(albums.formatted()) albums · 100% offline & private")
+        return String(localized: "\(count) local tracks across \(albums) albums · 100% offline & private")
     }
 
     private var emptyHint: some View {

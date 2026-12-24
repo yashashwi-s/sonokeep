@@ -350,17 +350,17 @@ public enum AutoEQRoutingResolver {
                 effectiveEQEnabled: false,
                 effectivePresetID: fallbackPreset.id,
                 pillText: String(localized: "Bypassed · \(short)"),
-                explanation: String(localized: "Equalizer and Auto-EQ routing are bypassed during \(short) output to preserve bit-exact playback. Your device rules, genre rules, and manual preset (\(fallbackPreset.name)) remain saved.")
+                explanation: String(localized: "Equalizer and Auto-EQ routing are bypassed during \(short) output to preserve bit-exact playback. Your device rules, genre rules, and manual preset (\(fallbackPreset.displayName)) remain saved.")
             )
         }
 
         if routing.masterRoutingDisabled {
             return ResolvedAutoEQRoute(
-                source: .manual(presetID: fallbackPreset.id, presetName: fallbackPreset.name, eqEnabled: false),
+                source: .manual(presetID: fallbackPreset.id, presetName: fallbackPreset.displayName, eqEnabled: false),
                 effectiveEQEnabled: false,
                 effectivePresetID: fallbackPreset.id,
                 pillText: String(localized: "Equalizer · Off"),
-                explanation: String(localized: "Equalizer is switched off. Your device rules, genre rules, and manual preset (\(fallbackPreset.name)) remain saved and resume when you turn Equalizer back on.")
+                explanation: String(localized: "Equalizer is switched off. Your device rules, genre rules, and manual preset (\(fallbackPreset.displayName)) remain saved and resume when you turn Equalizer back on.")
             )
         }
 
@@ -372,11 +372,11 @@ public enum AutoEQRoutingResolver {
             case .usePreset(let presetID):
                 if let preset = presetsByID[presetID] {
                     return ResolvedAutoEQRoute(
-                        source: .devicePreset(deviceName: resolvedDeviceName, presetID: preset.id, presetName: preset.name),
+                        source: .devicePreset(deviceName: resolvedDeviceName, presetID: preset.id, presetName: preset.displayName),
                         effectiveEQEnabled: true,
                         effectivePresetID: preset.id,
-                        pillText: String(localized: "Device · \(resolvedDeviceName) · \(preset.name)"),
-                        explanation: String(localized: "Priority 1: Output device profile for \"\(resolvedDeviceName)\" selected \"\(preset.name)\", overriding genre rules and the manual fallback (\(fallbackPreset.name)).")
+                        pillText: String(localized: "Device · \(resolvedDeviceName) · \(preset.displayName)"),
+                        explanation: String(localized: "Priority 1: Output device profile for \"\(resolvedDeviceName)\" selected \"\(preset.displayName)\", overriding genre rules and the manual fallback (\(fallbackPreset.displayName)).")
                     )
                 }
             case .disableEQ:
@@ -385,7 +385,7 @@ public enum AutoEQRoutingResolver {
                     effectiveEQEnabled: false,
                     effectivePresetID: fallbackPreset.id,
                     pillText: String(localized: "Device · \(resolvedDeviceName) · Off"),
-                    explanation: String(localized: "Priority 1: Output device profile for \"\(resolvedDeviceName)\" explicitly disables EQ for this device. Your manual preset (\(fallbackPreset.name)) is preserved.")
+                    explanation: String(localized: "Priority 1: Output device profile for \"\(resolvedDeviceName)\" explicitly disables EQ for this device. Your manual preset (\(fallbackPreset.displayName)) is preserved.")
                 )
             case .deferToGenre:
                 break
@@ -405,11 +405,11 @@ public enum AutoEQRoutingResolver {
                 if normalizedTrackGenres.contains(normRule),
                    let preset = presetsByID[rule.presetID] {
                     return ResolvedAutoEQRoute(
-                        source: .genre(genreName: rule.genreName, presetID: preset.id, presetName: preset.name),
+                        source: .genre(genreName: rule.genreName, presetID: preset.id, presetName: preset.displayName),
                         effectiveEQEnabled: true,
                         effectivePresetID: preset.id,
-                        pillText: String(localized: "Genre · \(rule.genreName) · \(preset.name)"),
-                        explanation: String(localized: "Priority 2: Matched genre rule \"\(rule.genreName)\" (first matching rule in visible order) and applied \"\(preset.name)\". Your manual preset (\(fallbackPreset.name)) remains untouched.")
+                        pillText: String(localized: "Genre · \(rule.genreName) · \(preset.displayName)"),
+                        explanation: String(localized: "Priority 2: Matched genre rule \"\(rule.genreName)\" (first matching rule in visible order) and applied \"\(preset.displayName)\". Your manual preset (\(fallbackPreset.displayName)) remains untouched.")
                     )
                 }
             }
@@ -417,13 +417,13 @@ public enum AutoEQRoutingResolver {
 
         // Priority 3: Preserved manual fallback preset
         let manualDetail = routing.manualFallbackEQEnabled
-            ? String(localized: "Priority 3: No explicit device or genre rule matched. Using your manual preset \"\(fallbackPreset.name)\".")
-            : String(localized: "Priority 3: No explicit device or genre rule matched. Manual EQ is currently off with saved preset \"\(fallbackPreset.name)\".")
+            ? String(localized: "Priority 3: No explicit device or genre rule matched. Using your manual preset \"\(fallbackPreset.displayName)\".")
+            : String(localized: "Priority 3: No explicit device or genre rule matched. Manual EQ is currently off with saved preset \"\(fallbackPreset.displayName)\".")
         return ResolvedAutoEQRoute(
-            source: .manual(presetID: fallbackPreset.id, presetName: fallbackPreset.name, eqEnabled: routing.manualFallbackEQEnabled),
+            source: .manual(presetID: fallbackPreset.id, presetName: fallbackPreset.displayName, eqEnabled: routing.manualFallbackEQEnabled),
             effectiveEQEnabled: routing.manualFallbackEQEnabled,
             effectivePresetID: fallbackPreset.id,
-            pillText: String(localized: "Manual · \(fallbackPreset.name)"),
+            pillText: String(localized: "Manual · \(fallbackPreset.displayName)"),
             explanation: manualDetail
         )
     }

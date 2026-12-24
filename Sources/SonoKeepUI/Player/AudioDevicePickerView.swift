@@ -187,7 +187,7 @@ public struct AudioDevicePickerView: View {
                         .foregroundStyle(palette.ink)
                     Spacer()
                     AirPlaySoundSettingsButton()
-                        .buttonStyle(.link)
+                        .buttonStyle(.textLink)
                         .font(SKTokens.captionFont(textSize))
                 }
 
@@ -207,7 +207,7 @@ public struct AudioDevicePickerView: View {
                                 appState.beginOutputDiscovery()
                             }
                         }
-                        .buttonStyle(.link)
+                        .buttonStyle(.textLink)
                         .font(SKTokens.captionFont(textSize))
                     }
                 }
@@ -612,7 +612,7 @@ public struct AudioDevicePickerView: View {
                             dismiss()
                             appState.navigate(to: .eqAndDSP)
                         }
-                        .buttonStyle(.link)
+                        .buttonStyle(.textLink)
                         .font(SKTokens.captionFont(textSize))
                     }
                 }

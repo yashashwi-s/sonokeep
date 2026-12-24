@@ -91,6 +91,9 @@ public struct EQPreset: Codable, Sendable, Hashable, Identifiable {
 
     public static let graphicFrequenciesHz: [Double] = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
 
+    /// Unsaved changes are kept as "Custom", in English in every language. Show this name instead.
+    public var displayName: String { id == "custom-live" && name == "Custom" ? String(localized: "Custom") : name }
+
     public init(
         id: String = UUID().uuidString,
         name: String,

@@ -287,9 +287,21 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " und %lld weitere"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " und %lld weiterer"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " und %lld weitere"
+                }
+              }
+            }
           }
         },
         "en": {
@@ -305,9 +317,21 @@
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " et %lld autres"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " et %lld autre"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " et %lld autres"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -1898,13 +1922,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ activas"
+            "value": "%@ en uso"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ actives"
+            "value": "%@ en service"
           }
         },
         "ja": {
@@ -2256,100 +2280,6 @@
         }
       }
     },
-    "%@ clipped samples": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ übersteuerte Samples"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ clipped samples"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ muestras saturadas"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ échantillons écrêtés"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "クリップしたサンプル %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "클리핑된 샘플 %@개"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 个削波样本"
-          }
-        }
-      }
-    },
-    "%@ clipped samples · Peak +%@ dB": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ übersteuerte Samples · Spitze +%@ dB"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ clipped samples · Peak +%@ dB"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ muestras saturadas · pico +%@ dB"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ échantillons écrêtés · crête +%@ dB"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "クリップ %@サンプル · ピーク +%@ dB"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "클리핑된 샘플 %@개 · 피크 +%@ dB"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 个削波样本 · 峰值 +%@ dB"
-          }
-        }
-      }
-    },
     "%@ completed plays": {
       "extractionState": "manual",
       "localizations": {
@@ -2497,7 +2427,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ konnte nicht exportiert werden."
+            "value": "Export nicht möglich: %@."
           }
         },
         "en": {
@@ -2509,7 +2439,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido exportar %@."
+            "value": "Sin exportar: %@."
           }
         },
         "fr": {
@@ -2544,7 +2474,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ konnte nicht gelesen werden und ist möglicherweise beschädigt"
+            "value": "Nicht lesbar und möglicherweise beschädigt: %@"
           }
         },
         "en": {
@@ -2556,13 +2486,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido leer %@ y puede que esté dañado"
+            "value": "No se ha podido leer y puede estar dañado: %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de lire %@, qui est peut-être endommagé"
+            "value": "Lecture impossible, peut-être endommagé : %@"
           }
         },
         "ja": {
@@ -3173,7 +3103,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ heures sur %@."
+            "value": "%@ h sur %@."
           }
         },
         "ja": {
@@ -3296,13 +3226,57 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ist abgeschnitten: Nur %lld von %lld Sekunden sind vorhanden."
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%1$@ ist abgeschnitten: Nur %arg von %3$lld Sekunden ist vorhanden."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%1$@ ist abgeschnitten: Nur %arg von %3$lld Sekunden sind vorhanden."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ is cut off: only %lld of its %lld seconds are there."
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%1$@ is cut off: only %arg of its %3$lld seconds is there."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%1$@ is cut off: only %arg of its %3$lld seconds are there."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
@@ -3314,7 +3288,29 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ est tronqué : seules %lld de ses %lld secondes sont présentes."
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%1$@ est tronqué : seule %arg de ses %3$lld secondes est présente."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%1$@ est tronqué : seules %arg de ses %3$lld secondes sont présentes."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -3502,7 +3498,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ laissé de côté pour respecter votre limite d’espace : %@%@. Augmentez la limite pour recevoir le reste."
+            "value": "%@ hors synchronisation pour respecter votre limite d’espace : %@%@. Augmentez la limite pour recevoir le reste."
           }
         },
         "ja": {
@@ -3684,7 +3680,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "A %@ le faltan las etiquetas de título, artista o álbum"
+            "value": "Faltan etiquetas de título, artista o álbum: %@"
           }
         },
         "fr": {
@@ -4469,27 +4465,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Druckvorschau %@, %lld Alben"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Druckvorschau %@, %lld Album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Druckvorschau %@, %lld Alben"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ print preview, %lld albums"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ print preview, %lld album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ print preview, %lld albums"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vista previa de %@, %lld álbumes"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Vista previa de %@, %lld álbum"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Vista previa de %@, %lld álbumes"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aperçu avant impression de %@, %lld albums"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Aperçu avant impression de %@, %lld album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Aperçu avant impression de %@, %lld albums"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -5235,13 +5279,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ no disponibles en este dispositivo"
+            "value": "No disponible en este dispositivo: %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ indisponibles sur cet appareil"
+            "value": "Indisponible sur cet appareil : %@"
           }
         },
         "ja": {
@@ -5552,25 +5596,25 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %@ Stunden"
+            "value": "%@ · %@ Std."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %@ hours"
+            "value": "%@ · %@ hr"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %@ horas"
+            "value": "%@ · %@ h"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · %@ heures"
+            "value": "%@ · %@ h"
           }
         },
         "ja": {
@@ -5878,27 +5922,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · Vorverstärkung %@ · %lld parametrische Bänder"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ · Vorverstärkung %@ · %lld parametrisches Band"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ · Vorverstärkung %@ · %lld parametrische Bänder"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · Preamp %@ · %lld parametric bands"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ · Preamp %@ · %lld parametric band"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ · Preamp %@ · %lld parametric bands"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · Preamplificación %@ · %lld bandas paramétricas"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ · Preamplificación %@ · %lld banda paramétrica"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ · Preamplificación %@ · %lld bandas paramétricas"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · Préampli %@ · %lld bandes paramétriques"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ · Préampli %@ · %lld bande paramétrique"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ · Préampli %@ · %lld bandes paramétriques"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -6350,25 +6442,113 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@, 28 Hertz bis %lld Hertz, %lld Bilder"
+            "value": "%1$@, 28 Hertz bis %2$lld Hertz, %#@frames@"
+          },
+          "substitutions": {
+            "frames": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Bild"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Bilder"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@, 28 hertz to %lld hertz, %lld frames"
+            "value": "%1$@, 28 hertz to %2$lld hertz, %#@frames@"
+          },
+          "substitutions": {
+            "frames": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg frame"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg frames"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@, de 28 a %lld hercios, %lld fotogramas"
+            "value": "%1$@, de 28 a %2$lld hercios, %#@frames@"
+          },
+          "substitutions": {
+            "frames": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg fotograma"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg fotogramas"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@, de 28 à %lld hertz, %lld trames"
+            "value": "%1$@, de 28 à %2$lld hertz, %#@frames@"
+          },
+          "substitutions": {
+            "frames": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg trame"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg trames"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -6832,13 +7012,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld / %lld aciertos (%@)"
+            "value": "Aciertos: %lld / %lld (%@)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld / %lld bonnes réponses (%@)"
+            "value": "Bonnes réponses : %lld / %lld (%@)"
           }
         },
         "ja": {
@@ -6971,15 +7151,39 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld seleccionadas"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld seleccionada"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld seleccionadas"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld sélectionnés"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sélectionné"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sélectionnés"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -7194,27 +7398,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld vollständige Wiedergaben"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld vollständige Wiedergabe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld vollständige Wiedergaben"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld completed plays"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld completed play"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld completed plays"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld reproducciones completas"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld reproducción completa"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld reproducciones completas"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld écoutes complètes"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld écoute complète"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld écoutes complètes"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -7299,9 +7551,21 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld fallidos"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fallido"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fallidos"
+                }
+              }
+            }
           }
         },
         "fr": {
@@ -7340,21 +7604,57 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld gigabytes"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld gigabyte"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld gigabytes"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld gigabytes"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld gigabyte"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld gigabytes"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld gigaoctets"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld gigaoctet"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld gigaoctets"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -7730,7 +8030,29 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld albums sur %lld"
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg album sur %2$lld"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg albums sur %2$lld"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -7759,25 +8081,69 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Alben gemessen"
+            "value": "Gemessene Alben: %lld von %lld"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld of %lld albums measured"
+            "value": "%1$lld of %#@total@ measured"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg album"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg albums"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld de %lld álbumes medidos"
+            "value": "Álbumes medidos: %lld de %lld"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld albums mesurés sur %lld"
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg album mesuré sur %2$lld"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg albums mesurés sur %2$lld"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -7806,25 +8172,69 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld von %2$lld Alben gemessen."
+            "value": "Gemessene Alben: %1$lld von %2$lld."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld of %lld albums measured."
+            "value": "%1$lld of %#@total@ measured."
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg album"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg albums"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld de %2$lld álbumes medidos."
+            "value": "Álbumes medidos: %1$lld de %2$lld."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld albums mesurés sur %2$lld."
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg album mesuré sur %2$lld."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg albums mesurés sur %2$lld."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -7853,25 +8263,69 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Zeilen getaktet"
+            "value": "Getaktete Zeilen: %lld von %lld"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld of %lld lines timed"
+            "value": "%1$lld of %#@total@ timed"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg line"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg lines"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld de %lld líneas sincronizadas"
+            "value": "Líneas sincronizadas: %lld de %lld"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld lignes sur %lld synchronisées"
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg ligne sur %2$lld synchronisée"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg lignes sur %2$lld synchronisées"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -7912,13 +8366,35 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld de %lld seleccionadas"
+            "value": "Selección: %lld de %lld"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld sélectionnés sur %lld"
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg sélectionné sur %2$lld"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg sélectionnés sur %2$lld"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -7947,25 +8423,113 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Titeln"
+            "value": "%1$lld von %#@total@"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Titel"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Titeln"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld of %lld songs"
+            "value": "%1$lld of %#@total@"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg song"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg songs"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld de %lld canciones"
+            "value": "%1$lld de %#@total@"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg canción"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg canciones"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld morceaux sur %lld"
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg morceau sur %2$lld"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg morceaux sur %2$lld"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -7994,25 +8558,113 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Titeln auf dem Gerät"
+            "value": "%1$lld von %#@total@ auf dem Gerät"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Titel"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Titeln"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld of %lld songs on device"
+            "value": "%1$lld of %#@total@ on device"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg song"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg songs"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld de %lld canciones en el dispositivo"
+            "value": "%1$lld de %#@total@ en el dispositivo"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg canción"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg canciones"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld morceaux sur %lld sur l’appareil"
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg morceau sur %2$lld sur l’appareil"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg morceaux sur %2$lld sur l’appareil"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8041,25 +8693,69 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Titeln klanglich analysiert"
+            "value": "Klanglich analysierte Titel: %lld von %lld"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld of %lld tracks acoustically analyzed"
+            "value": "%1$lld of %#@total@ acoustically analyzed"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg track"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg tracks"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld de %lld pistas analizadas"
+            "value": "Pistas analizadas: %lld de %lld"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld pistes analysées sur %lld"
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg piste analysée sur %2$lld"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pistes analysées sur %2$lld"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8147,13 +8843,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld de 6 dígitos introducidos: %@"
+            "value": "Has introducido %lld de 6 dígitos: %@"
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld chiffres saisis sur 6 : %@"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld chiffre saisi sur 6 : %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld chiffres saisis sur 6 : %@"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8198,9 +8906,21 @@
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld étoiles sur 5"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld étoile sur 5"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld étoiles sur 5"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8274,27 +8994,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Wiedergaben auf diesem Gerät"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Wiedergabe auf diesem Gerät"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Wiedergaben auf diesem Gerät"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld plays on this device"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld play on this device"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld plays on this device"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld reproducciones en este dispositivo"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld reproducción en este dispositivo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld reproducciones en este dispositivo"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld écoutes sur cet appareil"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld écoute sur cet appareil"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld écoutes sur cet appareil"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8427,15 +9195,39 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld guardadas"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld guardada"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld guardadas"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld enregistrées"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld enregistrée"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld enregistrées"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8462,27 +9254,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Sekunden"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Sekunde"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Sekunden"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld seconds"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld seconds"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld segundos"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld segundo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld segundos"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld secondes"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld seconde"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld secondes"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8521,15 +9361,39 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld seleccionados"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld seleccionado"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld seleccionados"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld sélectionnés"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sélectionné"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sélectionnés"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8623,7 +9487,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld morceaux ont été"
+            "value": "%lld morceaux restent"
           }
         },
         "ja": {
@@ -8661,9 +9525,21 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld preparados"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld preparado"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld preparados"
+                }
+              }
+            }
           }
         },
         "fr": {
@@ -8745,25 +9621,173 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Titel, %lld Discs"
+            "value": "%1$lld Titel, %#@discs@"
+          },
+          "substitutions": {
+            "discs": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Disc"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Discs"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld tracks, %lld discs"
+            "value": "%#@tracks@, %#@discs@"
+          },
+          "substitutions": {
+            "discs": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg disc"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg discs"
+                    }
+                  }
+                }
+              }
+            },
+            "tracks": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg track"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg tracks"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld pistas, %lld discos"
+            "value": "%#@tracks@, %#@discs@"
+          },
+          "substitutions": {
+            "discs": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg disco"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg discos"
+                    }
+                  }
+                }
+              }
+            },
+            "tracks": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pista"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pistas"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld pistes, %lld disques"
+            "value": "%#@tracks@, %#@discs@"
+          },
+          "substitutions": {
+            "discs": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg disque"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg disques"
+                    }
+                  }
+                }
+              }
+            },
+            "tracks": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg piste"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pistes"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8802,15 +9826,39 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld pistas"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pista"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pistas"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld pistes"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld piste"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pistes"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8848,9 +9896,21 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld no compatibles"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld no compatible"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld no compatibles"
+                }
+              }
+            }
           }
         },
         "fr": {
@@ -8895,15 +9955,39 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld bits"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bits"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld bits"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bits"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8942,15 +10026,39 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld bits / %@ Hi-Res"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bit / %@ Hi-Res"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bits / %@ Hi-Res"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld bits / %@ Hi-Res"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bit / %@ Hi-Res"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bits / %@ Hi-Res"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -8989,15 +10097,39 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld bits / %@ sin pérdida"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bit / %@ sin pérdida"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bits / %@ sin pérdida"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld bits / %@ sans perte"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bit / %@ sans perte"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bits / %@ sans perte"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -9020,13 +10152,215 @@
         }
       }
     },
+    "%llu clipped samples": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu übersteuertes Sample"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu übersteuerte Samples"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu clipped sample"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu clipped samples"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu muestra saturada"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu muestras saturadas"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu échantillon écrêté"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu échantillons écrêtés"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリップしたサンプル %llu"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클리핑된 샘플 %llu개"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%llu 个削波样本"
+          }
+        }
+      }
+    },
+    "%llu clipped samples · Peak +%@ dB": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu übersteuertes Sample · Spitze +%@ dB"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu übersteuerte Samples · Spitze +%@ dB"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu clipped sample · Peak +%@ dB"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu clipped samples · Peak +%@ dB"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu muestra saturada · pico +%@ dB"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu muestras saturadas · pico +%@ dB"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu échantillon écrêté · crête +%@ dB"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%llu échantillons écrêtés · crête +%@ dB"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリップ %lluサンプル · ピーク +%@ dB"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클리핑된 샘플 %llu개 · 피크 +%@ dB"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%llu 个削波样本 · 峰值 +%@ dB"
+          }
+        }
+      }
+    },
     "+ %lld more": {
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "+ %lld weitere"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "+ %lld weiteres"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "+ %lld weitere"
+                }
+              }
+            }
           }
         },
         "en": {
@@ -9961,9 +11295,21 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0 preparados · %lld fallidos\nNo se pudo acceder a la bandeja compartida. Abre SonoKeep e importa desde Archivos."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "0 preparados · %lld fallido\nNo se pudo acceder a la bandeja compartida. Abre SonoKeep e importa desde Archivos."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "0 preparados · %lld fallidos\nNo se pudo acceder a la bandeja compartida. Abre SonoKeep e importa desde Archivos."
+                }
+              }
+            }
           }
         },
         "fr": {
@@ -12223,7 +13569,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 morceau a été"
+            "value": "1 morceau reste"
           }
         },
         "ja": {
@@ -15468,27 +16814,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der aktuelle Titel von %@ ist hier nicht synchronisiert; %lld verfügbare Titel geladen."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Der aktuelle Titel von %@ ist hier nicht synchronisiert; %lld verfügbarer Titel geladen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Der aktuelle Titel von %@ ist hier nicht synchronisiert; %lld verfügbare Titel geladen."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Active track from %@ isn't synced here; loaded %lld available tracks."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Active track from %@ isn't synced here; loaded %lld available track."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Active track from %@ isn't synced here; loaded %lld available tracks."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La pista activa de %@ no está sincronizada aquí; se han cargado %lld pistas disponibles."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "La pista activa de %@ no está sincronizada aquí; se ha cargado %lld pista disponible."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "La pista activa de %@ no está sincronizada aquí; se han cargado %lld pistas disponibles."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La piste en cours sur %@ n’est pas synchronisée ici ; %lld pistes disponibles chargées."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "La piste en cours sur %@ n’est pas synchronisée ici ; %lld piste disponible chargée."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "La piste en cours sur %@ n’est pas synchronisée ici ; %lld pistes disponibles chargées."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -17334,13 +18728,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha añadido %@."
+            "value": "Añadido: %@."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ajouté."
+            "value": "Ajouté : %@."
           }
         },
         "ja": {
@@ -17381,13 +18775,57 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se han añadido %lld de %lld pistas solicitadas con las exclusiones actuales de Auto-DJ."
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Se ha añadido %arg de %2$lld pistas solicitadas con las exclusiones actuales de Auto-DJ."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Se han añadido %arg de %2$lld pistas solicitadas con las exclusiones actuales de Auto-DJ."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld pistes ajoutées sur %lld demandées avec les exclusions Auto-DJ actuelles."
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg piste ajoutée sur %2$lld demandées avec les exclusions Auto-DJ actuelles."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pistes ajoutées sur %2$lld demandées avec les exclusions Auto-DJ actuelles."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -20951,25 +22389,193 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Amplitudenhistogramm. Ausgabe A: Anteil am Maximalpegel %@ Prozent, %lld Clipping-Folgen. Ausgabe B: Anteil am Maximalpegel %@ Prozent, %lld Clipping-Folgen."
+            "value": "Amplitudenhistogramm. Ausgabe A: Anteil am Maximalpegel %1$@ Prozent, %#@runsA@. Ausgabe B: Anteil am Maximalpegel %3$@ Prozent, %#@runsB@."
+          },
+          "substitutions": {
+            "runsA": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Clipping-Folge"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Clipping-Folgen"
+                    }
+                  }
+                }
+              }
+            },
+            "runsB": {
+              "argNum": 4,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Clipping-Folge"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Clipping-Folgen"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Amplitude histogram. Edition A ceiling mass %@ percent, %lld clipped runs. Edition B ceiling mass %@ percent, %lld clipped runs."
+            "value": "Amplitude histogram. Edition A ceiling mass %1$@ percent, %#@runsA@. Edition B ceiling mass %3$@ percent, %#@runsB@."
+          },
+          "substitutions": {
+            "runsA": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg clipped run"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg clipped runs"
+                    }
+                  }
+                }
+              }
+            },
+            "runsB": {
+              "argNum": 4,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg clipped run"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg clipped runs"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Histograma de amplitud. Edición A: masa en el techo %@ por ciento, %lld tramos saturados. Edición B: masa en el techo %@ por ciento, %lld tramos saturados."
+            "value": "Histograma de amplitud. Edición A: masa en el techo %1$@ por ciento, %#@runsA@. Edición B: masa en el techo %3$@ por ciento, %#@runsB@."
+          },
+          "substitutions": {
+            "runsA": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg tramo saturado"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg tramos saturados"
+                    }
+                  }
+                }
+              }
+            },
+            "runsB": {
+              "argNum": 4,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg tramo saturado"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg tramos saturados"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Histogramme d’amplitude. Édition A : %@ pour cent au plafond, %lld séquences écrêtées. Édition B : %@ pour cent au plafond, %lld séquences écrêtées."
+            "value": "Histogramme d’amplitude. Édition A : %1$@ pour cent au plafond, %#@runsA@. Édition B : %3$@ pour cent au plafond, %#@runsB@."
+          },
+          "substitutions": {
+            "runsA": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg séquence écrêtée"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg séquences écrêtées"
+                    }
+                  }
+                }
+              }
+            },
+            "runsB": {
+              "argNum": 4,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg séquence écrêtée"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg séquences écrêtées"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -21984,13 +23590,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ aplicado a %@."
+            "value": "Aplicado a %2$@: %1$@."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ appliqué à %@."
+            "value": "Appliqué à %2$@ : %1$@."
           }
         },
         "ja": {
@@ -35066,7 +36672,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kanalzahl stimmt nicht überein (%lld vs. %lld Kanäle)"
+            "value": "Kanalzahl stimmt nicht überein (%lld vs. %lld)"
           }
         },
         "en": {
@@ -35390,27 +36996,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle noch %lld Alben, um diese Edition zu vervollständigen."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wähle noch %lld Album, um diese Edition zu vervollständigen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wähle noch %lld Alben, um diese Edition zu vervollständigen."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose %lld more albums to complete this edition."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Choose %lld more album to complete this edition."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Choose %lld more albums to complete this edition."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige %lld álbumes más para completar esta edición."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Elige %lld álbum más para completar esta edición."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Elige %lld álbumes más para completar esta edición."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez encore %lld albums pour compléter cette édition."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Choisissez encore %lld album pour compléter cette édition."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Choisissez encore %lld albums pour compléter cette édition."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -44652,7 +46306,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ konnte nicht importiert werden."
+            "value": "Import nicht möglich: %@."
           }
         },
         "en": {
@@ -44664,7 +46318,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido importar %@."
+            "value": "Sin importar: %@."
           }
         },
         "fr": {
@@ -49988,27 +51642,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erstellt eine neue Playlist mit allen %lld Titeln deiner aktuellen Warteschlange."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Erstellt eine neue Playlist mit %lld Titel deiner aktuellen Warteschlange."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Erstellt eine neue Playlist mit allen %lld Titeln deiner aktuellen Warteschlange."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Creates a new library playlist with all %lld songs in your current queue."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Creates a new library playlist with %lld song from your current queue."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Creates a new library playlist with all %lld songs in your current queue."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Crea una lista nueva con las %lld canciones de la cola actual."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Crea una lista nueva con %lld canción de la cola actual."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Crea una lista nueva con las %lld canciones de la cola actual."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Crée une liste de lecture avec les %lld morceaux de la file actuelle."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Crée une liste de lecture avec %lld morceau de la file actuelle."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Crée une liste de lecture avec les %lld morceaux de la file actuelle."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -50455,7 +52157,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Überblenden wird umgangen, solange der bitgenaue Exklusivmodus aktiv ist."
+            "value": "Überblenden wird umgangen, solange der bitperfekte Exklusivmodus aktiv ist."
           }
         },
         "en": {
@@ -50873,27 +52575,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktuelle Tonart %@, %@, Sicherheit %@; %lld passende Titel"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Aktuelle Tonart %@, %@, Sicherheit %@; %lld passender Titel"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Aktuelle Tonart %@, %@, Sicherheit %@; %lld passende Titel"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Current key %@, %@, confidence %@; %lld compatible tracks"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Current key %@, %@, confidence %@; %lld compatible track"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Current key %@, %@, confidence %@; %lld compatible tracks"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tonalidad actual %@, %@, confianza %@; %lld pistas compatibles"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tonalidad actual %@, %@, confianza %@; %lld pista compatible"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tonalidad actual %@, %@, confianza %@; %lld pistas compatibles"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tonalité actuelle %@, %@, fiabilité %@ ; %lld pistes compatibles"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tonalité actuelle %@, %@, fiabilité %@ ; %lld piste compatible"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tonalité actuelle %@, %@, fiabilité %@ ; %lld pistes compatibles"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -56471,27 +58221,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ bei %lld Titeln erkannt."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ bei %lld Titel erkannt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ bei %lld Titeln erkannt."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detected %@ across %lld tracks."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Detected %@ across %lld track."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Detected %@ across %lld tracks."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se ha detectado %@ en %lld pistas."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se ha detectado %@ en %lld pista."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se ha detectado %@ en %lld pistas."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ détecté sur %lld pistes."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ détecté sur %lld piste."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%@ détecté sur %lld pistes."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -58163,7 +59961,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detección"
+            "value": "Descubrimiento"
           }
         },
         "fr": {
@@ -58187,7 +59985,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设备发现"
+            "value": "发现"
           }
         }
       }
@@ -71234,27 +73032,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Organisieren der Dateien fehlgeschlagen (%@); beim Zurücksetzen traten %lld Fehler auf: %@"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Organisieren der Dateien fehlgeschlagen (%@); beim Zurücksetzen trat %lld Fehler auf: %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Organisieren der Dateien fehlgeschlagen (%@); beim Zurücksetzen traten %lld Fehler auf: %@"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "File organization failed (%@); rollback encountered %lld error(s): %@"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "File organization failed (%@); rollback encountered %lld error: %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "File organization failed (%@); rollback encountered %lld errors: %@"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Error al organizar los archivos (%@); al revertir se produjeron %lld errores: %@"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Error al organizar los archivos (%@); al revertir se produjo %lld error: %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Error al organizar los archivos (%@); al revertir se produjeron %lld errores: %@"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Échec de l’organisation des fichiers (%@) ; %lld erreur(s) lors de l’annulation : %@"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Échec de l’organisation des fichiers (%@) ; %lld erreur lors de l’annulation : %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Échec de l’organisation des fichiers (%@) ; %lld erreurs lors de l’annulation : %@"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -72596,15 +74442,39 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Terminar y revelar (%lld respondidas)"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Terminar y revelar (%lld respondida)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Terminar y revelar (%lld respondidas)"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Terminer et révéler (%lld réponses)"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Terminer et révéler (%lld réponse)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Terminer et révéler (%lld réponses)"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -72772,25 +74642,25 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ von %@ Dateien fertig"
+            "value": "Fertige Dateien: %@ von %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finished %@ of %@ files"
+            "value": "Files finished: %@ of %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ de %@ archivos terminados"
+            "value": "Archivos terminados: %@ de %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ sur %@ fichiers terminés"
+            "value": "Fichiers terminés : %@ sur %@"
           }
         },
         "ja": {
@@ -73380,25 +75250,113 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auswahl · %lld von %lld Titeln"
+            "value": "Auswahl · %1$lld von %#@total@"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Titel"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Titeln"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Focus · %lld of %lld songs"
+            "value": "Focus · %1$lld of %#@total@"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg song"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg songs"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Selección · %lld de %lld canciones"
+            "value": "Selección · %1$lld de %#@total@"
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg canción"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg canciones"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sélection · %lld morceaux sur %lld"
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Sélection · %arg morceau sur %2$lld"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Sélection · %arg morceaux sur %2$lld"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -84510,27 +86468,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„%1$@“ mit %2$lld Bändern und %3$@ Vorverstärkung importiert%4$@."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "„%1$@“ mit %2$lld Band und %3$@ Vorverstärkung importiert%4$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "„%1$@“ mit %2$lld Bändern und %3$@ Vorverstärkung importiert%4$@."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Imported \"%@\" with %lld bands and %@ preamp%@."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Imported \"%@\" with %lld band and %@ preamp%@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Imported \"%@\" with %lld bands and %@ preamp%@."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se ha importado «%1$@» con %2$lld bandas y %3$@ de preamplificación%4$@."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se ha importado «%1$@» con %2$lld banda y %3$@ de preamplificación%4$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se ha importado «%1$@» con %2$lld bandas y %3$@ de preamplificación%4$@."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "« %1$@ » importé avec %2$lld bandes et un préampli de %3$@%4$@."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "« %1$@ » importé avec %2$lld bande et un préampli de %3$@%4$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "« %1$@ » importé avec %2$lld bandes et un préampli de %3$@%4$@."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -84559,25 +86565,153 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%1$@“ mit %2$lld Titeln importiert (%3$lld lokal nicht gefunden)."
+            "value": "„%1$@“ mit %#@songs@ importiert (%3$lld lokal nicht gefunden)."
+          },
+          "substitutions": {
+            "songs": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Titel"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Titeln"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Imported \"%@\" with %lld songs (%lld not found locally)."
+            "value": "Imported \"%1$@\" with %#@songs@ (%3$lld not found locally)."
+          },
+          "substitutions": {
+            "songs": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg song"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg songs"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha importado «%1$@» con %2$lld canciones (%3$lld no encontradas en local)."
+            "value": "Se ha importado «%1$@» con %#@songs@ (%#@missing@ en local)."
+          },
+          "substitutions": {
+            "missing": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg no encontrada"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg no encontradas"
+                    }
+                  }
+                }
+              }
+            },
+            "songs": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg canción"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg canciones"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "« %1$@ » importé avec %2$lld morceaux (%3$lld introuvables en local)."
+            "value": "« %1$@ » importé avec %#@songs@ (%#@missing@ en local)."
+          },
+          "substitutions": {
+            "missing": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg introuvable"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg introuvables"
+                    }
+                  }
+                }
+              }
+            },
+            "songs": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg morceau"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg morceaux"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -84604,27 +86738,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„%@“ mit %lld Titeln importiert."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "„%@“ mit %lld Titel importiert."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "„%@“ mit %lld Titeln importiert."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Imported \"%@\" with %lld songs."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Imported \"%@\" with %lld song."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Imported \"%@\" with %lld songs."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se ha importado «%@» con %lld canciones."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se ha importado «%@» con %lld canción."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se ha importado «%@» con %lld canciones."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "« %@ » importé avec %lld morceaux."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "« %@ » importé avec %lld morceau."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "« %@ » importé avec %lld morceaux."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -84806,13 +86988,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se han importado %@ desde la app Música."
+            "value": "Importado desde la app Música: %@."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ importés depuis l’app Musique."
+            "value": "Importé depuis l’app Musique : %@."
           }
         },
         "ja": {
@@ -86098,27 +88280,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Falscher Kopplungscode (noch %lld Versuche)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Falscher Kopplungscode (noch %lld Versuch)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Falscher Kopplungscode (noch %lld Versuche)."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Incorrect pairing code (%lld attempts remaining)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Incorrect pairing code (%lld attempt remaining)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Incorrect pairing code (%lld attempts remaining)."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Código de enlace incorrecto (quedan %lld intentos)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Código de enlace incorrecto (queda %lld intento)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Código de enlace incorrecto (quedan %lld intentos)."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Code de jumelage incorrect (%lld tentatives restantes)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Code de jumelage incorrect (%lld tentative restante)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Code de jumelage incorrect (%lld tentatives restantes)."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -97042,27 +99272,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Längste Serie: %lld Tage."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Längste Serie: %lld Tag."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Längste Serie: %lld Tage."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Longest streak: %lld days."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Longest streak: %lld day."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Longest streak: %lld days."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Racha más larga: %lld días."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Racha más larga: %lld día."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Racha más larga: %lld días."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plus longue série : %lld jours."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Plus longue série : %lld jour."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Plus longue série : %lld jours."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -102540,27 +104818,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Streudiagramm des Mastering-Atlas, %lld gemessene Alben"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Streudiagramm des Mastering-Atlas, %lld gemessenes Album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Streudiagramm des Mastering-Atlas, %lld gemessene Alben"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mastering Atlas scatter plot, %lld measured albums"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Mastering Atlas scatter plot, %lld measured album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Mastering Atlas scatter plot, %lld measured albums"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gráfico de dispersión del Atlas de masterización, %lld álbumes medidos"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Gráfico de dispersión del Atlas de masterización, %lld álbum medido"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Gráfico de dispersión del Atlas de masterización, %lld álbumes medidos"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nuage de points de l’Atlas de mastering, %lld albums mesurés"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nuage de points de l’Atlas de mastering, %lld album mesuré"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nuage de points de l’Atlas de mastering, %lld albums mesurés"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -105755,7 +108081,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ fehlt"
+            "value": "Fehlend: %@"
           }
         },
         "en": {
@@ -105767,13 +108093,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Falta %@"
+            "value": "Falta: %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ manquant"
+            "value": "Manquant : %@"
           }
         },
         "ja": {
@@ -120355,27 +122681,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur %lld geeignete Titel verfügbar."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nur %lld geeigneter Titel verfügbar."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nur %lld geeignete Titel verfügbar."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only %lld eligible songs are available."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Only %lld eligible song is available."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Only %lld eligible songs are available."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo hay %lld canciones aptas disponibles."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Solo hay %lld canción apta disponible."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Solo hay %lld canciones aptas disponibles."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seuls %lld morceaux admissibles sont disponibles."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Seul %lld morceau admissible est disponible."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Seuls %lld morceaux admissibles sont disponibles."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -120404,7 +122778,29 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur %lld von %lld Titeln erfüllten die aktuellen Auto-DJ-Regeln."
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Nur %arg von %2$lld Titeln erfüllte die aktuellen Auto-DJ-Regeln."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Nur %arg von %2$lld Titeln erfüllten die aktuellen Auto-DJ-Regeln."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
@@ -120416,13 +122812,57 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo %lld de %lld pistas cumplen las reglas actuales de Auto-DJ."
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Solo %arg de %2$lld pistas cumple las reglas actuales de Auto-DJ."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Solo %arg de %2$lld pistas cumplen las reglas actuales de Auto-DJ."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seulement %lld pistes sur %lld respectent les règles Auto-DJ actuelles."
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Seule %arg piste sur %2$lld respecte les règles Auto-DJ actuelles."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Seulement %arg pistes sur %2$lld respectent les règles Auto-DJ actuelles."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -123487,7 +125927,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力装置"
+            "value": "出力デバイス"
           }
         },
         "ko": {
@@ -127241,9 +129681,21 @@
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En pausa, abre SonoKeep para finalizar (faltan %lld)"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "En pausa, abre SonoKeep para finalizar (falta %lld)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "En pausa, abre SonoKeep para finalizar (faltan %lld)"
+                }
+              }
+            }
           }
         },
         "fr": {
@@ -132905,7 +135357,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Wiedergabetempo ist auf 1x fixiert, solange der bitgenaue Exklusivmodus aktiv ist."
+            "value": "Das Wiedergabetempo ist auf 1x fixiert, solange der bitperfekte Exklusivmodus aktiv ist."
           }
         },
         "en": {
@@ -135476,7 +137928,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Travail"
+            "value": "Entraînement"
           }
         },
         "ja": {
@@ -135523,7 +137975,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vitesse de travail et hauteur"
+            "value": "Vitesse d’entraînement et hauteur"
           }
         },
         "ja": {
@@ -143416,21 +145868,57 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refused batch tag write '%@' for %lld tracks"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Refused batch tag write '%@' for %lld track"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Refused batch tag write '%@' for %lld tracks"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escritura de etiquetas por lotes '%@' rechazada para %lld pistas"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Escritura de etiquetas por lotes '%@' rechazada para %lld pista"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Escritura de etiquetas por lotes '%@' rechazada para %lld pistas"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Écriture des tags par lot « %@ » refusée pour %lld pistes"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Écriture des tags par lot « %@ » refusée pour %lld piste"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Écriture des tags par lot « %@ » refusée pour %lld pistes"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -143551,27 +146039,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ablegen von %lld Alben aus dem Eingang im Nur-Lese-Modus abgelehnt"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ablegen von %lld Album aus dem Eingang im Nur-Lese-Modus abgelehnt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ablegen von %lld Alben aus dem Eingang im Nur-Lese-Modus abgelehnt"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refused to file %lld inbox album(s) while in read-only mode"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Refused to file %lld inbox album while in read-only mode"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Refused to file %lld inbox albums while in read-only mode"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se han archivado %lld álbumes de Entrada en modo de solo lectura"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se ha archivado %lld álbum de Entrada en modo de solo lectura"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se han archivado %lld álbumes de Entrada en modo de solo lectura"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Classement de %lld albums de Réception refusé en lecture seule"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Classement de %lld album de Réception refusé en lecture seule"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Classement de %lld albums de Réception refusé en lecture seule"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -143598,27 +146134,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Nur-Lesen-Modus wurden %lld Datei(en) nicht verschoben oder organisiert"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Im Nur-Lesen-Modus wurde %lld Datei nicht verschoben oder organisiert"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Im Nur-Lesen-Modus wurden %lld Dateien nicht verschoben oder organisiert"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refused to move or organize %lld file(s) while in read-only mode"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Refused to move or organize %lld file while in read-only mode"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Refused to move or organize %lld files while in read-only mode"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se han movido ni organizado %lld archivo(s) en modo de solo lectura"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se ha movido ni organizado %lld archivo en modo de solo lectura"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se han movido ni organizado %lld archivos en modo de solo lectura"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Déplacement ou organisation de %lld fichier(s) refusé en mode lecture seule"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Déplacement ou organisation de %lld fichier refusé en mode lecture seule"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Déplacement ou organisation de %lld fichiers refusé en mode lecture seule"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -143786,27 +146370,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Nur-Lesen-Modus wurden %lld doppelte Datei(en) nicht in den Papierkorb gelegt"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Im Nur-Lesen-Modus wurde %lld doppelte Datei nicht in den Papierkorb gelegt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Im Nur-Lesen-Modus wurden %lld doppelte Dateien nicht in den Papierkorb gelegt"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refused to trash %lld duplicate file(s) while in read-only mode"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Refused to trash %lld duplicate file while in read-only mode"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Refused to trash %lld duplicate files while in read-only mode"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se han movido %lld archivo(s) duplicado(s) a la papelera en modo de solo lectura"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se ha movido %lld archivo duplicado a la papelera en modo de solo lectura"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se han movido %lld archivos duplicados a la papelera en modo de solo lectura"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mise à la corbeille de %lld fichier(s) en double refusée en mode lecture seule"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Mise à la corbeille de %lld fichier en double refusée en mode lecture seule"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Mise à la corbeille de %lld fichiers en double refusée en mode lecture seule"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -143833,27 +146465,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Nur-Lesen-Modus wurden %lld Dateiverschiebung(en) nicht rückgängig gemacht"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Im Nur-Lesen-Modus wurde %lld Dateiverschiebung nicht rückgängig gemacht"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Im Nur-Lesen-Modus wurden %lld Dateiverschiebungen nicht rückgängig gemacht"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refused to undo %lld file move(s) while in read-only mode"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Refused to undo %lld file move while in read-only mode"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Refused to undo %lld file moves while in read-only mode"
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se han deshecho %lld movimiento(s) de archivos en modo de solo lectura"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se ha deshecho %lld movimiento de archivo en modo de solo lectura"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se han deshecho %lld movimientos de archivos en modo de solo lectura"
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Annulation de %lld déplacement(s) de fichiers refusée en mode lecture seule"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Annulation de %lld déplacement de fichier refusée en mode lecture seule"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Annulation de %lld déplacements de fichiers refusée en mode lecture seule"
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -153571,7 +156251,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistrer la boucle de travail"
+            "value": "Enregistrer la boucle d’entraînement"
           }
         },
         "ja": {
@@ -162569,7 +165249,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Biblioteca aleatoria"
+            "value": "Mezclar biblioteca"
           }
         },
         "fr": {
@@ -164565,13 +167245,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha omitido %@, ya está en tu biblioteca."
+            "value": "Omitido, ya en tu biblioteca: %@."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ignoré, déjà dans votre bibliothèque."
+            "value": "Ignoré, déjà dans votre bibliothèque : %@."
           }
         },
         "ja": {
@@ -164612,13 +167292,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha omitido %@."
+            "value": "Omitido: %@."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ignoré."
+            "value": "Ignoré : %@."
           }
         },
         "ja": {
@@ -164659,13 +167339,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ omitido. %@"
+            "value": "Omitido: %@. %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ignoré. %@"
+            "value": "Ignoré : %@. %@"
           }
         },
         "ja": {
@@ -164706,13 +167386,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha omitido %@. La versión de Mac App Store no admite la reproducción de WMA."
+            "value": "Omitido: %@. La versión de Mac App Store no admite la reproducción de WMA."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ignorés. La lecture WMA n’est pas prise en charge dans la version du Mac App Store."
+            "value": "Ignoré : %@. La lecture WMA n’est pas prise en charge dans la version du Mac App Store."
           }
         },
         "ja": {
@@ -164833,27 +167513,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld nicht unterstützte Dateien übersprungen (DSD oder WMA)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nicht unterstützte Datei übersprungen (DSD oder WMA)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nicht unterstützte Dateien übersprungen (DSD oder WMA)."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skipped %lld unsupported files (DSD or WMA)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skipped %lld unsupported file (DSD or WMA)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skipped %lld unsupported files (DSD or WMA)."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se han omitido %lld archivos no compatibles (DSD o WMA)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se ha omitido %lld archivo no compatible (DSD o WMA)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se han omitido %lld archivos no compatibles (DSD o WMA)."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld fichiers non pris en charge ignorés (DSD ou WMA)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fichier non pris en charge ignoré (DSD ou WMA)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fichiers non pris en charge ignorés (DSD ou WMA)."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -165069,7 +167797,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schlafen"
+            "value": "Sleep-Timer"
           }
         },
         "en": {
@@ -165081,7 +167809,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reposo"
+            "value": "Temporizador"
           }
         },
         "fr": {
@@ -165313,13 +168041,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temporizador, quedan %@"
+            "value": "Temporizador, restante: %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Minuteur de mise en veille, %@ restantes"
+            "value": "Minuteur de mise en veille, encore %@"
           }
         },
         "ja": {
@@ -168470,27 +171198,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sleep-Timer auf %lld Minuten gestellt."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sleep-Timer auf %lld Minute gestellt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sleep-Timer auf %lld Minuten gestellt."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SonoKeep sleep timer set for %lld minutes."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "SonoKeep sleep timer set for %lld minute."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "SonoKeep sleep timer set for %lld minutes."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Temporizador de SonoKeep ajustado a %lld minutos."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Temporizador de SonoKeep ajustado a %lld minuto."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Temporizador de SonoKeep ajustado a %lld minutos."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minuteur de SonoKeep réglé sur %lld minutes."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Minuteur de SonoKeep réglé sur %lld minute."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Minuteur de SonoKeep réglé sur %lld minutes."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -176198,7 +178974,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Étude / Travail"
+            "value": "Étude / Entraînement"
           }
         },
         "ja": {
@@ -185543,25 +188319,25 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Playlist enthält %@ von deinem Mac, die nicht auf diesem Gerät sind. Passe in den Einstellungen an, was synchronisiert wird, oder füge lokale Titel hinzu."
+            "value": "In dieser Playlist, aber nicht auf diesem Gerät: %@ von deinem Mac. Passe in den Einstellungen an, was synchronisiert wird, oder füge lokale Titel hinzu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This playlist includes %@ from your Mac that are not downloaded on this device. Adjust your sync scope in Settings to download them, or add local songs."
+            "value": "This playlist includes %@ from your Mac not downloaded on this device. Change what syncs in Settings, or add local songs."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta lista incluye %@ de tu Mac que no están en este dispositivo. Cambia en Ajustes lo que se sincroniza o añade canciones locales."
+            "value": "De esta lista falta en este dispositivo: %@ de tu Mac. Cambia en Ajustes lo que se sincroniza o añade canciones locales."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cette liste contient %@ de votre Mac qui ne sont pas sur cet appareil. Modifiez la sélection à synchroniser dans Réglages ou ajoutez des morceaux locaux."
+            "value": "Contenu de cette liste qui n’est pas sur cet appareil : %@ de votre Mac. Modifiez la sélection à synchroniser dans Réglages ou ajoutez des morceaux locaux."
           }
         },
         "ja": {
@@ -189084,27 +191860,75 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zu viele falsche PIN-Versuche. Warte %lld Sekunden, bevor du es erneut versuchst."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zu viele falsche PIN-Versuche. Warte %lld Sekunde, bevor du es erneut versuchst."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zu viele falsche PIN-Versuche. Warte %lld Sekunden, bevor du es erneut versuchst."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Too many wrong PIN attempts. Wait %lld seconds before trying again."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Too many wrong PIN attempts. Wait %lld second before trying again."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Too many wrong PIN attempts. Wait %lld seconds before trying again."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Demasiados intentos de PIN incorrectos. Espera %lld segundos antes de volver a intentarlo."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Demasiados intentos de PIN incorrectos. Espera %lld segundo antes de volver a intentarlo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Demasiados intentos de PIN incorrectos. Espera %lld segundos antes de volver a intentarlo."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trop de codes PIN erronés. Attendez %lld secondes avant de réessayer."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Trop de codes PIN erronés. Attendez %lld seconde avant de réessayer."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Trop de codes PIN erronés. Attendez %lld secondes avant de réessayer."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -191568,19 +194392,145 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transaction '%@' restored %lld track(s) with %lld error(s): %@"
+            "value": "Transaction '%1$@' restored %#@tracks@ with %#@errors@: %4$@"
+          },
+          "substitutions": {
+            "errors": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg error"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg errors"
+                    }
+                  }
+                }
+              }
+            },
+            "tracks": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg track"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg tracks"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La transacción '%@' ha restaurado %lld pista(s) con %lld error(es): %@"
+            "value": "La transacción '%1$@' ha restaurado %#@tracks@ con %#@errors@: %4$@"
+          },
+          "substitutions": {
+            "errors": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg error"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg errores"
+                    }
+                  }
+                }
+              }
+            },
+            "tracks": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pista"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pistas"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La transaction « %@ » a restauré %lld piste(s) avec %lld erreur(s) : %@"
+            "value": "La transaction « %1$@ » a restauré %#@tracks@ avec %#@errors@ : %4$@"
+          },
+          "substitutions": {
+            "errors": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg erreur"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg erreurs"
+                    }
+                  }
+                }
+              }
+            },
+            "tracks": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg piste"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg pistes"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -191889,25 +194839,25 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ von %@ Dateien werden übertragen"
+            "value": "Dateien werden übertragen: %@ von %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transferring %@ of %@ files"
+            "value": "Transferring files: %@ of %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transfiriendo %@ de %@ archivos"
+            "value": "Transfiriendo archivos: %@ de %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transfert de %@ sur %@ fichiers"
+            "value": "Transfert de fichiers : %@ sur %@"
           }
         },
         "ja": {
@@ -199155,21 +202105,57 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Using metadata affinity (genre, era, artist, composer, and rating) because your library has %lld tracks (Sonic mode engages at 10,000+ analyzed tracks)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Using metadata affinity (genre, era, artist, composer, and rating) because your library has %lld track (Sonic mode engages at 10,000+ analyzed tracks)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Using metadata affinity (genre, era, artist, composer, and rating) because your library has %lld tracks (Sonic mode engages at 10,000+ analyzed tracks)."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se usa la afinidad de metadatos (género, época, artista, compositor y valoración) porque tu biblioteca tiene %lld pistas (el modo Sonic se activa a partir de 10.000 pistas analizadas)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se usa la afinidad de metadatos (género, época, artista, compositor y valoración) porque tu biblioteca tiene %lld pista (el modo Sonic se activa a partir de 10.000 pistas analizadas)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se usa la afinidad de metadatos (género, época, artista, compositor y valoración) porque tu biblioteca tiene %lld pistas (el modo Sonic se activa a partir de 10.000 pistas analizadas)."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L’affinité des métadonnées (genre, époque, artiste, compositeur et note) est utilisée, car votre bibliothèque compte %lld pistes (le mode Sonic s’active à partir de 10 000 pistes analysées)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "L’affinité des métadonnées (genre, époque, artiste, compositeur et note) est utilisée, car votre bibliothèque compte %lld piste (le mode Sonic s’active à partir de 10 000 pistes analysées)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "L’affinité des métadonnées (genre, époque, artiste, compositeur et note) est utilisée, car votre bibliothèque compte %lld pistes (le mode Sonic s’active à partir de 10 000 pistes analysées)."
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -199198,25 +202184,91 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bis die Sonic-Analyse auf dem Gerät fertig ist, wird Metadaten-Ähnlichkeit genutzt (%lld von %lld Titeln analysiert)."
+            "value": "Bis die Sonic-Analyse auf dem Gerät fertig ist, wird Metadaten-Ähnlichkeit genutzt (%1$lld von %#@total@ analysiert)."
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Titel"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Titeln"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed)."
+            "value": "Using metadata affinity while on-device Sonic analysis completes (%1$lld of %#@total@ analyzed)."
+          },
+          "substitutions": {
+            "total": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg track"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg tracks"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se usa la afinidad de metadatos mientras termina el análisis Sonic en el dispositivo (%lld de %lld pistas analizadas)."
+            "value": "Se usa la afinidad de metadatos mientras termina el análisis Sonic en el dispositivo (pistas analizadas: %lld de %lld)."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’affinité des métadonnées est utilisée pendant l’analyse Sonic sur l’appareil (%lld pistes analysées sur %lld)."
+            "value": "%#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "L’affinité des métadonnées est utilisée pendant l’analyse Sonic sur l’appareil (%arg piste analysée sur %2$lld)."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "L’affinité des métadonnées est utilisée pendant l’analyse Sonic sur l’appareil (%arg pistes analysées sur %2$lld)."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "ja": {
@@ -199770,13 +202822,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ verificado y añadido al registro de integridad."
+            "value": "Verificado y añadido al registro de integridad: %@."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ vérifié et consigné dans le registre d’intégrité."
+            "value": "Vérifié et consigné dans le registre d’intégrité : %@."
           }
         },
         "ja": {
@@ -218975,6 +222027,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "夜明けのパルス · Dawn Pulse"
+          }
+        }
+      }
+    },
+    "channels.mono": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モノラル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모노"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单声道"
+          }
+        }
+      }
+    },
+    "lyrics.offset %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@s"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@秒"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@초"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 秒"
           }
         }
       }

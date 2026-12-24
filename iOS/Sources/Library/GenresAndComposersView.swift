@@ -366,11 +366,12 @@ private struct RecordingMovements: View {
                                 }
                             } label: {
                                 HStack(spacing: 12) {
-                                    if let number = item.movementNumber ?? item.trackNumber {
+                                    let number = item.movementNumber ?? item.trackNumber
+                                    if let number {
                                         Text(String(number)).monospacedDigit().foregroundStyle(Color.secondary)
                                     }
                                     VStack(alignment: .leading, spacing: 5) {
-                                        Text(item.title)
+                                        Text(movementName(item.title, besideNumber: number))
                                         HStack {
                                             if let disc = item.discNumber { Text("Disc \(disc)") }
                                             Text(item.formatBadge).padding(.horizontal, 6).padding(.vertical, 3)

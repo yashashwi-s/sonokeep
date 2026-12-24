@@ -414,7 +414,7 @@ public struct MobileNightContourView: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(clipped
-                             ? "\(metrics.clippedSampleCount.formatted()) clipped samples"
+                             ? "\(metrics.clippedSampleCount) clipped samples"
                              : "0 clipped samples")
                             .font(.system(.subheadline, design: .monospaced, weight: .semibold))
                             .foregroundStyle(clipped ? criticalAlertColor : palette.primaryInk.color)

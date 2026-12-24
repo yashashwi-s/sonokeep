@@ -786,7 +786,7 @@ public struct MainWindowView: View {
 
         let selectedCount = appState.selectedTrackIDs.count
         if selectedCount > 0 && appState.destination != .albums {
-            return String(localized: "\(selectedCount.formatted()) selected · \(baseSummary)")
+            return String(localized: "\(selectedCount) selected · \(baseSummary)")
         }
         return baseSummary
     }
@@ -808,7 +808,7 @@ public struct MainWindowView: View {
         let count = appState.effectiveDisplayedTrackCount
         // A playlist without a search is complete: "24 tracks", not "24 of 318 tracks".
         let all = appState.destination.listsWholeLibrary ? library.totalTracks : max(count, appState.currentDestinationUnfilteredCount)
-        let label = count == all ? countText(count, "track") : String(localized: "\(count.formatted()) of \(all.formatted()) tracks")
+        let label = count == all ? countText(count, "track") : String(localized: "\(count) of \(all) tracks")
         let totals = shownTotals.count == count ? shownTotals : AppState.ShownTotals()
         return composeSubtitleParts(countLabel: label, seconds: totals.seconds, bytes: totals.bytes)
     }
@@ -946,7 +946,7 @@ public struct MainWindowView: View {
             VStack(spacing: SKTokens.space12) {
                 ProgressView()
                     .controlSize(.regular)
-                Text("Loading library (\(appState.libraryStats.totalTracks.formatted()) tracks)…")
+                Text("Loading library (\(appState.libraryStats.totalTracks) tracks)…")
                     .font(SKTokens.bodyFont(appState.preferences.textSize))
                     .foregroundStyle(resolvedPalette.secondaryInk)
             }

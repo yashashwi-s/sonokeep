@@ -319,12 +319,12 @@ public struct PerRouteEQSheet: View {
                 }
             )) {
                 ForEach(EQPreset.builtIns) { preset in
-                    Text(preset.name).tag(preset.id)
+                    Text(preset.displayName).tag(preset.id)
                 }
                 if !controller.customEQPresets.isEmpty {
                     Divider()
                     ForEach(controller.customEQPresets) { preset in
-                        Text(preset.name).tag(preset.id)
+                        Text(preset.displayName).tag(preset.id)
                     }
                 }
                 if EQPreset.builtIn(id: currentSettings.presetID) == nil && activeCustomPreset == nil {
@@ -1207,7 +1207,7 @@ private struct AudioLabSections: View {
                         .font(.subheadline.weight(.semibold))
                     if hasClipped {
                         let peakOvershootDb = metrics.peakLinear > 1.0 ? 20.0 * log10(Double(metrics.peakLinear)) : 0.0
-                        Text("\(metrics.clippedSampleCount.formatted()) clipped samples · Peak +\(shownNumber("%.2f", peakOvershootDb)) dB")
+                        Text("\(metrics.clippedSampleCount) clipped samples · Peak +\(shownNumber("%.2f", peakOvershootDb)) dB")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     } else {

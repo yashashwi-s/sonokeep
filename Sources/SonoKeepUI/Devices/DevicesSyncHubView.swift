@@ -275,10 +275,9 @@ public struct BrimdropTransferRecord: Identifiable, Codable, Sendable, Hashable 
 
     /// Formats status, track count, bytes transferred, and relative timestamp into a single clean line.
     public func formattedSummaryLine(relativeTo now: Date = Date()) -> String {
-        let trackWord = trackCount == 1 ? "track" : "tracks"
         let sizeText = SyncHubFormatters.bytes(bytesTransferred)
         let timeText = SyncHubFormatters.relativeTimestamp(timestamp, relativeTo: now)
-        return "\(status.displayLabel) · \(trackCount) \(trackWord) · \(sizeText) · \(timeText)"
+        return "\(status.displayLabel) · \(countText(trackCount, "track")) · \(sizeText) · \(timeText)"
     }
 }
 
@@ -319,16 +318,6 @@ public enum SyncHubFormatters {
         formatter.includesUnit = true
         formatter.isAdaptive = true
         return formatter.string(fromByteCount: safe)
-    }
-
-    public static func groupedCount(_ value: Int) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.locale = Locale(identifier: "en_US")
-        formatter.usesGroupingSeparator = true
-        formatter.groupingSeparator = ","
-        formatter.groupingSize = 3
-        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 
     public static func relativeTimestamp(_ date: Date, relativeTo now: Date = Date()) -> String {
@@ -2189,8 +2178,7 @@ private struct YourIPhoneSyncPageView: View {
                         if controller.isEstimatingScope && summary == nil {
                             ProgressView().controlSize(.small)
                         } else if let summary {
-                            let trackWord = summary.matchedTrackCount == 1 ? "track" : "tracks"
-                            Text("\(SyncHubFormatters.groupedCount(summary.matchedTrackCount)) \(trackWord) · Estimated \(SyncHubFormatters.bytes(summary.estimatedTransferBytes))")
+                            Text("\(countText(summary.matchedTrackCount, "track")) · Estimated \(SyncHubFormatters.bytes(summary.estimatedTransferBytes))")
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                                 .monospacedDigit()

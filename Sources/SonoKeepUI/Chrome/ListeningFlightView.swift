@@ -4,7 +4,8 @@ import SonoKeepAudio
 
 struct ListeningFlightView: View {
     @Bindable var model: MacListeningFlightCoordinator
-    let add: () -> Void
+    /// Nil where the choices for adding music stand right beside it.
+    let add: (() -> Void)?
     let kept: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -26,9 +27,9 @@ struct ListeningFlightView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(musicText("flight.title", "Listening Room")).font(.system(size: 24, weight: .semibold))
+                Text(musicText("flight.title", "Listening Room")).font(.system(size: add == nil ? 15 : 24, weight: .semibold))
                 Spacer()
-                Button(musicText("flight.add", "Add your music")) { model.pause(); add() }
+                if let add { Button(musicText("flight.add", "Add your music")) { model.pause(); add() } }
             }
             Text(musicText("flight.intro", "Same recording. Two masters. Listen at matched volume."))
                 .fixedSize(horizontal: false, vertical: true)

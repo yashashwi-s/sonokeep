@@ -115,7 +115,7 @@ public struct MacSyncDetailView: View {
                     Image(systemName: phaseSymbolName)
                         .foregroundStyle(phaseTintColor)
                         .accessibilityHidden(true)
-                    Text(syncManager.phase.statusLine)
+                    Text(syncManager.phase.headline)
                         .font(.body.weight(.medium))
                         .monospacedDigit()
                 }

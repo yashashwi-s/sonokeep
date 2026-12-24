@@ -715,28 +715,28 @@ struct FieldMultiSelector: View {
                 Button("Core") {
                     selectedFields = [.title, .artist, .album, .albumArtist, .genre]
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.textLink)
                 .foregroundStyle(palette.accentText)
                 .font(.caption2)
 
                 Button("Classical") {
                     selectedFields = [.composer, .work, .movement, .conductor, .performer, .orchestra]
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.textLink)
                 .foregroundStyle(palette.accentText)
                 .font(.caption2)
 
                 Button("All") {
                     selectedFields = Set(fields.filter { $0 != .custom })
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.textLink)
                 .foregroundStyle(palette.accentText)
                 .font(.caption2)
 
                 Button("None") {
                     selectedFields.removeAll()
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.textLink)
                 .foregroundStyle(palette.accentText)
                 .font(.caption2)
             }

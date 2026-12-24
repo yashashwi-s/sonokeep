@@ -385,7 +385,7 @@ public struct StudioTransportMetadataTemplate: Codable, Sendable, Hashable {
         case .grouping:
             return track.grouping ?? ""
         case .playCount:
-            return track.playCount > 0 ? "\(track.playCount) plays" : ""
+            return track.playCount > 0 ? countText(track.playCount, "play") : ""
         case .rating:
             guard track.rating > 0 else { return "" }
             let stars = Double(track.rating) / 20.0
