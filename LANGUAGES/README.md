@@ -34,4 +34,4 @@ claude/all took a state of changes.json from about 00:50 on 25 December. Run `py
 - `website-changes.json`: 50 corrections, not applied.
 - `work/variants.json`: where the iPhone branch has another old text already.
 Open: seeing the texts on a real screen; texts added after the commits above (compare ids).
-01:55: 95 texts new since then on mac-app b2b99f5, iphone-ipad 3874171, sound-library 0a1a833, all e2d3add and audiophile 78e4bd6 are read once, corrections in `work/<language>/fix-late.jsonl`. A second reader still has to look at them.
+01:55: 95 texts new since then on mac-app b2b99f5, iphone-ipad 3874171, sound-library 0a1a833, all e2d3add and audiophile 78e4bd6 are read twice (`fix-late.jsonl`, `second-late.jsonl` in `work/<language>/`). At 02:00 no branch had newer texts. The 50 website corrections still fit main and claude/website. The English originals of the 95 new texts were only read beside the translations, not worked through for english.json.
