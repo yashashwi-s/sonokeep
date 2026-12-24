@@ -1,6 +1,6 @@
 {
  "area": "ios",
- "updated": "2026-12-24T11:50:07Z",
+ "updated": "2026-12-24T12:00:54Z",
  "now": "All repairs of this afternoon are on their way to the test Macs. Results take about an hour.",
  "limits": {
   "at": "2026-12-24T11:49:43Z",
@@ -321,6 +321,24 @@
     "ac21430",
     "daff4f2",
     "909fbc8"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-17",
+   "title": "Text is readable in every look, and wrong translations are corrected",
+   "type": "polish",
+   "status": "testing",
+   "note": "The contrast of every look, light and dark, was calculated and the pale spots corrected: warnings, widgets, old lyrics, a black mark on a black meter. 20 wrong translations and 49 overlong button names are corrected. The grey of small second lines is Apple's own and stays. Not built or tested yet.",
+   "updated": "2026-12-24T12:00:54Z",
+   "commits": [
+    "1486d69",
+    "aa58b87",
+    "58b9986",
+    "84b7b8f",
+    "8861e05",
+    "550f49e"
    ],
    "media": [],
    "comments": []

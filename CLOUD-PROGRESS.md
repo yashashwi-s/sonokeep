@@ -54,7 +54,8 @@ Decision: a full swipe no longer removes a song from a playlist, it takes a tap 
 - iPad: at the change between the narrow and the wide layout only albums and typed search are kept, not other open pages, selections or the scroll place.
 - A link from a widget changes the page under an open tag editor (MobileAdaptiveShellView, handleDeepLink).
 - Server downloads end when iOS suspends the app; a single song has no Stop (MobileOpenSubsonicStore).
-- No page was seen in a picture yet; contrast of all looks is not measured.
+- No page was seen in a picture yet; contrast of all looks is calculated in MobileLooksTests.
+- Left on purpose: the system's grey for second lines is about 3.4:1 on light pages, red Delete buttons 3.5:1. Replacing the grey (style .secondaryInk) would touch 282 lines in 43 files: after the launch.
 
 ### Missing things, found in the second run (added only when small and safe)
 - Song menus did not lead to the album or the artist, and a song's file could not be shared: added (9e76b39, MobileSongMenuTests).
