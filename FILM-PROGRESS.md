@@ -12,4 +12,4 @@ Working notes for two launch films. The films, their source, music and pictures 
 - Film 3: always inwards, never back out. The single sample in the waveform is a dot, and the dot is a record.
 
 ## State
-- 24 Dec 2026, run 1: material complete, film 2 being built.
+- 24 Dec 2026, run 1: material complete. Film 2 is built (typesetting, letter matching, camera, sound); first full pictures are being drawn. Film 3 is next.
