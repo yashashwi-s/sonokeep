@@ -1,16 +1,23 @@
 # Website: progress
 
-Work branch: claude/website. Unfinished work, if any, is on claude/website-wip-* branches (none now).
+Work branch: claude/website. No unfinished work. claude/website-wip-compare holds an early state that is fully contained here; it could not be deleted from the cloud and can go.
+
+## State
+Finished and checked on December 24, 2026: /compare, the sixteen single comparisons, the two guides that compare players, the sharing pictures, llms.txt, the checks in verify.mjs. Waits for the owner's yes (WEB-1).
 
 ## Decisions
-- The comparison starts with what SonoKeep does for people who own their files; the questions are asked from their side.
-- One list of rows instead of tabs.
-- A dash means that the maker's site does not say. It is explained once below the table.
-- The makers' sites cannot be opened from the cloud machine, only searched. The date of the last full check therefore stays.
+- The comparison starts with what SonoKeep does for people who own their files; the questions are asked from their side, in one list.
+- A dash means that nothing was found on the maker's pages. It is explained below each table.
+- The makers' sites cannot be opened from the cloud, only searched. The facts found on December 24 are named as such on the page, and the date of the last full check stays December 23.
+- The guides take their tables from the same data as /compare (src/components/PlayersTable.tsx).
+- The words are in src/data/comparePage.ts and matchups.ts, the table in compare.ts.
 
-## Steps
-- [x] Pictures of the pages before
-- [ ] Words for /compare and three single pages
-- [ ] Build, pictures
-- [ ] The other thirteen pages, the two guides, social pictures
-- [ ] Check of every statement; check on phone, keyboard, contrast, light and dark
+## Switches in src/lib/seo.ts
+- `FIXED_ON_SONOMA`: true when version 1.0.1 is on the Mac App Store. Removes the small print about macOS 14 and 15.
+- `LAUNCHED`: true on launch day. Turns every sentence in src/data/launch.ts to the present. A build with it was tried.
+
+## Checks
+typecheck, build and verify.mjs pass. 19 pages at five widths: no sideways scrolling, no text under the record. Contrast, tap sizes, keyboard and both themes checked in Chromium. Not checked: Safari and VoiceOver on a device.
+
+## Pictures
+scripts/comparisons.mjs makes the sharing pictures from the built pages.

@@ -62,7 +62,7 @@ export default function MusicBeeAlternativesGuidePage() {
             ratings you gave over the years can still make the move.
           </p>
           <p className="article-meta">
-            By the developer of SonoKeep. Last checked {longDate(updatedOn(path))}, partly from the makers’ pages as a search engine shows them.
+            By the developer of SonoKeep. Last checked {longDate(updatedOn(path))}, partly from the makers’ pages as they appear in search results.
           </p>
           <GetSonoKeep />
         </div>
@@ -90,7 +90,7 @@ export default function MusicBeeAlternativesGuidePage() {
               comes along depends on what MusicBee puts in the export. You see
               every change before you import.
             </p>
-            <h3>The inbox works on your terms</h3>
+            <h3>You approve every move from the inbox</h3>
             <p>
               Drop in a ZIP from Bandcamp or Qobuz. SonoKeep shows the folder
               and file name each song will get by your own rule. Turn on Safe

@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "@/components/IntentLink";
 import "./compare.css";
 import { AppWindow } from "@/components/AppWindow";
@@ -57,12 +58,12 @@ export default function ComparePage() {
       </section>
       <section className="wrap credits" aria-labelledby="sources-title">
         <h2 id="sources-title">Sources &amp; dates</h2>
-        <p>Checked against each product’s own site or App Store page on <time dateTime={updatedOn("/compare")}>{longDate(updatedOn("/compare"))}</time>, except Audirvana, last read in mid-December. On December 24 we added rows and corrected some from the makers’ pages as a search engine shows them. Prices and plans can change. {VERSION_NOTE} <Link href="/changelog#latest">What each version includes</Link></p>
+        <p>Checked against each product’s own site or App Store page on <time dateTime={updatedOn("/compare")}>{longDate(updatedOn("/compare"))}</time>, except Audirvana, last read in mid-December. On December 24 we added and corrected some rows, using the makers’ pages as they appear in search results. Prices and plans can change. {VERSION_NOTE} <Link href="/changelog#latest">What each version includes</Link></p>
         <div className="source-links">
           {VENDOR_SOURCES.map(source => (
             <span key={source.href}>
               <a href={source.href}>{source.label}</a>
-              {source.secondary?.map(({ label, href }) => <span key={href}> (<a href={href}>{label}</a>)</span>)}
+              {source.secondary?.map(({ label, href }) => <Fragment key={href}>{" "}<span>(<a href={href}>{label}</a>)</span></Fragment>)}
             </span>
           ))}
         </div>

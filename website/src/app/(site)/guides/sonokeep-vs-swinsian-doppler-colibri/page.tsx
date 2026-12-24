@@ -60,7 +60,7 @@ export default function FourWayComparisonGuidePage() {
             playlists and new downloads.
           </p>
           <p className="article-meta">
-            By the developer of SonoKeep. Last checked {longDate(updatedOn(path))}, partly from the makers’ pages as a search engine shows them.
+            By the developer of SonoKeep. Last checked {longDate(updatedOn(path))}, partly from the makers’ pages as they appear in search results.
           </p>
           <GetSonoKeep />
         </div>
@@ -92,7 +92,7 @@ export default function FourWayComparisonGuidePage() {
               song. With Safe Tag Writing turned on, it moves the album when you
               approve.
             </p>
-            <h3>You find out what your files really are</h3>
+            <h3>You can check your files for signs of conversion</h3>
             <p>
               The spectrogram helps you spot a FLAC that may have started as an
               MP3. If you have a song twice, SonoKeep ranks the copies by
@@ -113,7 +113,7 @@ export default function FourWayComparisonGuidePage() {
           <p className="article-meta">A dash means we found nothing about it on the maker’s pages. All 17 players are in the <Link href="/compare">full comparison</Link>.</p>
 
           <article className="prose">
-            <h2>How the four differ in kind</h2>
+            <h2>How the four players differ</h2>
             <p>
               Swinsian 3 and SonoKeep are both libraries with a column browser
               and a tag editor. Swinsian also runs on Macs with macOS 10.13,
