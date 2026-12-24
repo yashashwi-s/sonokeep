@@ -1559,6 +1559,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private static let cutFadeSeconds = 0.010
     private var isBackgroundPlaybackMode: Bool = false
     private var isSeeking: Bool = false
+    /// False once the sleep timer's fade was called off. The audio thread may have reported its end just before.
+    private var isSleepFading = false
     /// The `currentGeneration` of a song that is still being opened. `status` can't tell: a pause meanwhile changes it.
     private var openingGeneration: UInt64?
     private var isOpeningSong: Bool { openingGeneration == currentGeneration }
@@ -2267,6 +2269,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         wasPlayingBeforeInterruption = false
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
+        isSleepFading = false
         if isOpeningSong { opensPaused = true }
         guard let ctx = renderContext else {
             // Without a song there is nothing to go on with, and Play has to start one instead.
@@ -2325,6 +2328,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             let exactRate = wantsExactRate ? currentTrack.map { Self.preferredPCMOutputSampleRate(for: $0) } : nil
             activateAudioSessionIfNeeded(preferredSampleRate: exactRate ?? configuredOutputSampleRate)
         }
+        isSleepFading = false
         ctx.cancelSleepFade()
         ctx.isPlayingFlag.store(true, ordering: .releasing)
         if startAudioEngineIfNeeded() {
@@ -3091,12 +3095,20 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     /// Starts a smooth fade-out directly on the real-time audio thread for countdown sleep timers.
     public func beginSleepFadeOut(durationSeconds: Double = 5.0) {
+        isSleepFading = renderContext != nil
         renderContext?.beginSleepFade(durationSeconds: durationSeconds)
     }
 
     public func cancelSleepFadeOut() {
+        isSleepFading = false
         renderContext?.cancelSleepFade()
         setStopAtEndOfCurrentTrack(false)
+    }
+
+    /// The song was heard to its end and nothing follows it. Going on means starting a song from its beginning.
+    public var hasPlayedToEnd: Bool {
+        guard let ctx = renderContext, currentTrack != nil, !isOpeningSong, !isSeeking else { return false }
+        return ctx.decoderFinishedFlag.load(ordering: .acquiring) && ctx.ringBuffer.availableToRead == 0
     }
 
     /// Current playback elapsed position in seconds from the real-time render frame counter.
@@ -4082,6 +4094,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 }
                 return
             case .sleepFadeFinished:
+                guard isSleepFading else {
+                    // The timer has stopped the music already, or was called off. An old report must not undo Play.
+                    if status == .playing { ctx.isPlayingFlag.store(true, ordering: .releasing) }
+                    break
+                }
+                isSleepFading = false
                 stopPollTimer()
                 status = .paused
                 resetClippingCounter()

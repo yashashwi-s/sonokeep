@@ -1317,7 +1317,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         isMiniPlayerDismissed = false
         if playbackStatus == .stopped || engine.status == .stopped {
             if queue.indices.contains(currentQueueIndex) {
+                // The place shown on the page counts: a song whose file was missing for a while keeps it.
+                let place = currentTime
                 Task { @MainActor in
+                    await startPlayingCurrentQueueIndex(startAtSeconds: place, startPaused: false)
+                }
+            }
+            return
+        }
+        if engine.hasPlayedToEnd {
+            // The sleep timer stopped the music between two songs. Nothing is left of the one that was heard.
+            Task { @MainActor in
+                if nextTrackCandidate() != nil {
+                    await handleStreamCompleted()
+                } else {
                     await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
                 }
             }
@@ -4136,6 +4149,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         loadArtworkAndLyricsAsync(for: track)
         isPlaying = !startPaused
+        // The song before may have been the last one of a sleep timer. This one ends as the timer wants it now.
+        applyStopAtEnd(next: rawNext)
 
         do {
             try await engine.play(
@@ -4215,14 +4230,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let crossesSideBreak = next.map {
             albumSessionController.upcomingSideBreakLabel(fromTrackID: currentTrack.id, toTrackID: $0.id) != nil
         } ?? false
+        applyStopAtEnd(next: next)
+        engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: currentTrack, next: next)
+        engine.preloadNextTrack(crossesSideBreak ? nil : next)
+    }
+
+    /// Whether the song fades out and the music stops with it, or the next one follows.
+    private func applyStopAtEnd(next: Track?) {
         let shouldStopAtEnd = stopAfterCurrentTrack
             || (sleepTimerMode == .endOfSong)
             || (sleepTimerRemainingSongs == 1)
             || ((sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && next == nil)
         let fadeDuration = stopAfterCurrentTrack ? 0.25 : sleepTimerFadeOutSeconds
         engine.setStopAtEndOfCurrentTrack(shouldStopAtEnd, fadeOutSeconds: fadeDuration)
-        engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: currentTrack, next: next)
-        engine.preloadNextTrack(crossesSideBreak ? nil : next)
     }
 
     private func isSequentialAlbumContext(current: Track, next: Track?) -> Bool {
@@ -4413,13 +4433,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         to newTrack: Track,
         formatSnapshot: MobileEngineFormatSnapshot
     ) async {
-        if sleepTimerEndOfSong
+        // The next song is decoded two to three seconds ahead. Whoever asks in this time to stop after the song
+        // gets the next one all the same, so it is shown and waits at its beginning.
+        let endsSleepTimer = sleepTimerEndOfSong
             || sleepTimerMode == .endOfSong
             || sleepTimerRemainingSongs == 1
-            || ((sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && nextTrackCandidate() == nil) {
-            completeSleepTimerStop()
-            return
-        }
+            || ((sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && nextTrackCandidate() == nil)
+        let stopsHere = endsSleepTimer || stopAfterCurrentTrack
         let generation = playbackGeneration
         let finishedTrack = currentTrack
         if let finished = finishedTrack {
@@ -4481,19 +4501,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             await self?.refreshBookmarksForCurrentTrack()
             await self?.refreshPracticeLoopsForCurrentTrack()
         }
-        if let remainingSongs = sleepTimerRemainingSongs {
+        if stopsHere {
+            engine.pause()
+            engine.seek(to: 0.0)
+            currentTime = 0.0
+            stopAfterCurrentTrack = false
+            if endsSleepTimer { completeSleepTimerStop() }
+        } else if let remainingSongs = sleepTimerRemainingSongs {
             let nextCount = remainingSongs - 1
-            if nextCount <= 0 {
-                completeSleepTimerStop()
-                return
-            } else {
-                sleepTimerRemainingSongs = nextCount
-                if nextCount == 1 {
-                    sleepTimerEndOfSong = true
-                    sleepTimerMode = .endOfSong
-                }
-                syncSleepTimerLiveSnapshot()
+            sleepTimerRemainingSongs = nextCount
+            if nextCount == 1 {
+                sleepTimerEndOfSong = true
+                sleepTimerMode = .endOfSong
             }
+            syncSleepTimerLiveSnapshot()
         }
         refreshPreloadedNextTrack()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
@@ -4630,8 +4651,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSongs = nil
         sleepTimerMode = .off
         sleepFadeTriggered = false
-        engine.cancelSleepFadeOut()
+        // The fade goes on under the pause. Calling it off first would bring the full loudness back for the last moment.
         engine.pause()
+        engine.setStopAtEndOfCurrentTrack(stopAfterCurrentTrack, fadeOutSeconds: 0.25)
         liveRadio?.stop()
         if albumSessionController.isSessionActive {
             albumSessionController.handlePaused()
