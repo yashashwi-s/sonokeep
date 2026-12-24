@@ -6,7 +6,8 @@ Working notes for two launch films: 4 "The band is the app", 5 "Side A". The fil
 
 ## State
 - 24 Dec 2026, run 1: branch started, material read, songs chosen.
-- Film 4: built and being drawn in both formats. Film 5: the paper, handwriting, photographs, light and turning over are built; look and timing are being refined.
+- Film 4: vertical finished and handed over in the session (2370 pictures, -15.7 LUFS, true peak -2.4 dB after AAC). Landscape is being drawn.
+- Film 5: built in both formats; the final light on the table is being calculated, then both are drawn.
 
 ## Files
 This machine may read the draft release but not write into it (binary uploads are refused), and the source may not go into this public repository, so a workflow could not reach it either. Finished films and films-c-source.tar.gz are therefore handed over in the session itself. The owner can put them into the draft: `gh release upload film-cloud <files> --clobber`. A later run should first look for films-c-source.tar.gz in the draft; README.txt inside says how to go on.
