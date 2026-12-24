@@ -3,6 +3,7 @@ import Combine
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
+import os
 import SonoKeepCore
 import SonoKeepMetadata
 import SonoKeepAudio
@@ -396,10 +397,12 @@ extension AppState {
         // CUE sub-tracks share one backing audio file on disk; always keep their edits library-only.
         let diskEligibleTracks = updatedTracks.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
         let cueLibraryOnlyTracks = updatedTracks.filter { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
-        let modifiedDisk = (policy == .canWriteTags && !diskEligibleTracks.isEmpty) || !fileMoves.isEmpty
+        var modifiedDisk = (policy == .canWriteTags && !diskEligibleTracks.isEmpty) || !fileMoves.isEmpty
         // Tags each written file held before this commit.
         var fileTagsBeforeWrite: [UUID: Track] = [:]
         var fileStampsAfterWrite: [UUID: (fileSize: Int64, dateModified: Date)] = [:]
+        // Songs in files that cannot hold tags, such as RF64. Like CUE songs they are edited in the library only.
+        var untaggableIDs: Set<UUID> = []
 
         if policy == .canWriteTags && !diskEligibleTracks.isEmpty {
             let writer = safeTagWriter
@@ -437,6 +440,7 @@ extension AppState {
             try? await database.saveTagTransaction(preBatchTransaction)
 
             do {
+                let untaggable = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
                 let (tx, stamps) = try await Task.detached(priority: .userInitiated) {
                     let upToDate = AppState.unchangedSinceLastScan(diskEligibleTracks.compactMap { previousTracksByID[$0.id] })
                     let tx = try writer.writeTracks(
@@ -447,6 +451,7 @@ extension AppState {
                         operationName: operationName,
                         transactionID: txID,
                         id3Version: id3Version,
+                        onUnsupported: { id in untaggable.withLock { _ = $0.insert(id) } },
                         onProgress: { try work.startItem($0) }
                     )
                     work.set(done: diskEligibleTracks.count)
@@ -456,6 +461,8 @@ extension AppState {
                 guard self.activeLibraryGeneration == startLibraryGen else {
                     return (false, "", String(localized: "Library changed while tag write was in progress."), nil)
                 }
+                untaggableIDs = untaggable.withLock { $0 }
+                if tx.snapshots.isEmpty, fileMoves.isEmpty { modifiedDisk = false }
                 fileStampsAfterWrite = stamps
                 fileTagsBeforeWrite = Dictionary(
                     tx.snapshots.map { ($0.trackID, $0.previousTrack) },
@@ -502,6 +509,17 @@ extension AppState {
                         trackID: updated.id,
                         filePath: updated.filePath,
                         operationName: String(localized: "\(operationName) (CUE Library Only)"),
+                        previousTrack: prev
+                    ))
+                }
+            }
+            for updated in diskEligibleTracks where untaggableIDs.contains(updated.id) {
+                if let prev = previousTracksByID[updated.id] {
+                    snapshots.append(TagSnapshot(
+                        transactionID: txID,
+                        trackID: updated.id,
+                        filePath: updated.filePath,
+                        operationName: "\(operationName) (\(String(localized: "Library Only")))",
                         previousTrack: prev
                     ))
                 }
@@ -657,11 +675,14 @@ extension AppState {
                     on: undoManager
                 )
             }
-            let detail: String
+            var detail: String
             if !cueLibraryOnlyTracks.isEmpty && diskEligibleTracks.isEmpty {
                 detail = String(localized: "Updated \(countText(finalTracks.count, "CUE track")) in library only")
             } else {
                 detail = String(localized: "Updated \(countText(finalTracks.count, "track")) (undo snapshot saved)")
+            }
+            if !untaggableIDs.isEmpty {
+                detail += "\n" + String(localized: "Files that can’t hold tags: \(untaggableIDs.count.formatted()). Their edits stay in the library.")
             }
             if !suppressToast {
                 showToast(operationName, detail: detail)
@@ -945,20 +966,21 @@ extension AppState {
             defer { runningWork.end(work) }
             var restored: [Track]
             var restoreErrors: [String] = []
+            func restoredInLibrary(_ snap: TagSnapshot) -> Track {
+                guard let current = currentTracksByID[snap.trackID] else { return snap.previousTrack }
+                let updated = snapshotUpdatedByID[snap.trackID] ?? current
+                var target = Self.revertingTagEdit(from: snap.previousTrack, to: updated, in: current)
+                // "Relink Moved Files" changes only where the song is.
+                if updated.filePath != snap.previousTrack.filePath, current.filePath == updated.filePath {
+                    target.takeLocation(of: snap.previousTrack)
+                    target.isOffline = !FileManager.default.fileExists(atPath: target.filePath)
+                }
+                return target
+            }
 
             if !requiresDiskRestore {
                 // Transaction never touched audio files on disk -> safe DB-only restore under any policy.
-                restored = transaction.snapshots.map { snap in
-                    guard let current = currentTracksByID[snap.trackID] else { return snap.previousTrack }
-                    let updated = snapshotUpdatedByID[snap.trackID] ?? current
-                    var target = Self.revertingTagEdit(from: snap.previousTrack, to: updated, in: current)
-                    // "Relink Moved Files" changes only where the song is.
-                    if updated.filePath != snap.previousTrack.filePath, current.filePath == updated.filePath {
-                        target.takeLocation(of: snap.previousTrack)
-                        target.isOffline = !FileManager.default.fileExists(atPath: target.filePath)
-                    }
-                    return target
-                }
+                restored = transaction.snapshots.map { restoredInLibrary($0) }
             } else if preferences.tagWritePolicy == .neverModifyFiles {
                 showToast(
                     String(localized: "Library Only Mode"),
@@ -977,8 +999,13 @@ extension AppState {
                 let writer = safeTagWriter
                 let policy = preferences.tagWritePolicy
                 let currentPathsByID = currentTracksByID.mapValues(\.filePath)
+                // CUE songs, and files that cannot hold tags, were edited in the library only. Their files stay as they are.
+                let isLibraryOnly: @Sendable (TagSnapshot) -> Bool = {
+                    transaction.fileMoves.isEmpty && $0.rawTagBackupPath == nil && $0.operationName != transaction.operationName
+                }
                 let restoreResult = try await Task.detached(priority: .userInitiated) {
                     var located = transaction
+                    located.snapshots.removeAll(where: isLibraryOnly)
                     if located.fileMoves.isEmpty {
                         // The file may have been renamed or moved since the edit.
                         for index in located.snapshots.indices {
@@ -1033,6 +1060,7 @@ extension AppState {
                     merged.replayGainAlbumPeak = merged.replayGainAlbumPeak ?? row.replayGainAlbumPeak
                     return merged
                 }
+                restored += transaction.snapshots.filter(isLibraryOnly).map { restoredInLibrary($0) }
                 await onBeforeSavingTagsForTesting?()
                 restored = await withWhatHappenedMeanwhile(restored, since: currentTracksByID)
             }

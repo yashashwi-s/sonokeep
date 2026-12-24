@@ -129584,6 +129584,53 @@
         }
       }
     },
+    "Files that can’t hold tags: %@. Their edits stay in the library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien, die keine Tags aufnehmen können: %@. Ihre Änderungen bleiben in der Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files that can’t hold tags: %@. Their edits stay in the library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos que no admiten etiquetas: %@. Sus cambios se quedan en la biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers ne pouvant pas contenir de tags : %@. Leurs modifications restent dans la bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タグを書き込めないファイル：%@。編集内容はライブラリに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "태그를 쓸 수 없는 파일: %@. 편집한 내용은 라이브러리에 남습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入标签的文件：%@。这些编辑会保留在资料库中。"
+          }
+        }
+      }
+    },
     "Files added to your Inbox folder appear here for tagging before promotion.": {
       "extractionState": "manual",
       "localizations": {
@@ -283295,6 +283342,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "SonoKeep 绝不发送遥测数据，也不会自动上传崩溃报告。"
+          }
+        }
+      }
+    },
+    "SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep spielt RF64-WAV-Dateien ab, schreibt aber keine Tags hinein. Deine Änderungen bleiben in der Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep reproduce archivos WAV RF64, pero no escribe etiquetas en ellos. Tus cambios se quedan en la biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep lit les fichiers WAV RF64, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepはRF64形式のWAVファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep은 RF64 WAV 파일을 재생하지만 태그를 쓰지는 않습니다. 편집한 내용은 라이브러리에 남습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 可以播放 RF64 WAV 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
+          }
+        }
+      }
+    },
+    "SonoKeep plays this fragmented M4A file but doesn't write tags into it. Your edits stay in the library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep spielt diese fragmentierte M4A-Datei ab, schreibt aber keine Tags hinein. Deine Änderungen bleiben in der Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep plays this fragmented M4A file but doesn't write tags into it. Your edits stay in the library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep reproduce este archivo M4A fragmentado, pero no escribe etiquetas en él. Tus cambios se quedan en la biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep lit ce fichier M4A fragmenté, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepはこの断片化されたM4Aファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep은 이 조각화된 M4A 파일을 재생하지만 태그를 쓰지는 않습니다. 편집한 내용은 라이브러리에 남습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 可以播放这个分段的 M4A 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
           }
         }
       }

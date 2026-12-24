@@ -254,4 +254,40 @@ final class TagEditFaultTests: XCTestCase {
             XCTFail("filing during a switch is refused")
         } catch {}
     }
+
+    // MARK: - R-64
+
+    func testAFileThatCannotHoldTagsDoesNotStopTheOthers() async throws {
+        let (state, songs, _) = try await written(3)
+        // RF64, the form of WAV files over 4 GB: read, but never written.
+        let url = URL(fileURLWithPath: songs[1].filePath)
+        var bytes = try Data(contentsOf: url)
+        bytes.replaceSubrange(0..<4, with: Data("RF64".utf8))
+        try bytes.write(to: url)
+        let edited = songs.map { song in
+            var song = song
+            song.album = "New Album"
+            return song
+        }
+        let isSaved = await state.commitTagEdits(updatedTracks: edited, operationName: "Album")
+        XCTAssertTrue(isSaved)
+        XCTAssertNotEqual(state.toast?.isError, true)
+        for (index, song) in songs.enumerated() {
+            let stored = try await row(state, song)
+            XCTAssertEqual(stored?.album, "New Album")
+            XCTAssertEqual(stored?.userEditedFields.contains("album"), index == 1, "a scan must keep the edit that is not in the file")
+            let inFile = try MetadataIO.readTrack(at: URL(fileURLWithPath: song.filePath), sourceID: nil).track
+            XCTAssertEqual(inFile.album == "New Album", index != 1)
+        }
+        XCTAssertEqual(try Data(contentsOf: url), bytes, "the file is untouched")
+
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        let isBack = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(isBack)
+        for song in songs {
+            let stored = try await row(state, song)
+            XCTAssertEqual(stored?.album, song.album)
+        }
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
 }
