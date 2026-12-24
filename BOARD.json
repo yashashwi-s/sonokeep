@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-24T22:53:44Z",
- "now": "Film 1: landscape is finished in the third version. Vertical in the third version is waiting for a free Mac.",
+ "updated": "2026-12-24T23:53:53Z",
+ "now": "Film 1 is finished in vertical and landscape (third version). It waits for your review.",
  "cards": [
   {
    "id": "FILM-1",
    "title": "One song, five machines",
    "type": "film",
-   "status": "doing",
-   "note": "Landscape is finished in the third version, in full size: all 3300 pictures are there, no jumps, sound level right. Vertical can be watched in the second version; its third version is waiting for a free Mac. The third version repairs small faults: the arm of the record player lifts before the record leaves, the CD no longer flashes white, the disc turns into the next screen when it lands on the iPhone and iPad, the lyrics scroll softly, search opens out of its own search field, and the words never lie on the song list.",
-   "updated": "2026-12-24T22:53:44Z",
+   "status": "done",
+   "note": "Finished in full size, vertical and landscape, third version. Checked on the finished files: all 3300 pictures are there, none repeated or black, no jumps, sound level right to the end. One take, one song (Funky Martian), 55 seconds. New since the second version: the arm of the record player lifts before the record leaves, the CD no longer flashes white, the disc turns into the next screen when it lands on the iPhone and iPad, the lyrics scroll softly, search opens out of its own search field, and the words never lie on the song list. Known and left as it is: the playing times on the Mac, iPhone and iPad differ a little, because they come from separate real recordings of the app. Nobody has listened to it with their ears yet, the sound was only measured.",
+   "updated": "2026-12-24T23:53:53Z",
    "commits": [],
    "media": [
     {
@@ -30,7 +30,7 @@
     },
     {
      "file": "film-1-vertical-preview.mp4",
-     "caption": "Second version, complete, vertical, small"
+     "caption": "Third version, complete, vertical, small"
     },
     {
      "file": "film-1-vertical-cover.png",
@@ -61,9 +61,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T22:52:23Z",
-  "window": 96,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 39
+  "at": "2026-12-24T23:52:16Z",
+  "window": 3,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 40
  }
 }
