@@ -1,6 +1,6 @@
 {
  "area": "all",
- "updated": "2026-12-24T19:28:00Z",
+ "updated": "2026-12-24T19:31:00Z",
  "now": "The third version with everything together waits for a free Mac to be checked. Two helpers play a user's day through the app: first start without network, and two windows with 50,000 songs.",
  "limits": {
   "at": "2026-12-24T19:24:06Z",
@@ -172,8 +172,8 @@
    "title": "Ratings given while tags are written, and the place in a long recording, can get lost",
    "type": "bug",
    "status": "doing",
-   "note": "Hearts, ratings and plays given while tags are written are kept, but Undo afterwards still throws them away. The place in a long recording is kept on the Mac when its drive disappears; on the iPhone, Play still starts at the beginning. Both are with the runs.",
-   "updated": "2026-12-24T19:26:00Z",
+   "note": "The place in a long recording is kept on Mac and iPhone when its drive disappears, and Play goes on there; both repairs were read and are right, the check is still to come. Hearts, ratings and plays given while tags are written are kept, but Undo afterwards still throws them away. That one is with the Mac run.",
+   "updated": "2026-12-24T19:31:00Z",
    "commits": [],
    "media": [],
    "comments": []
