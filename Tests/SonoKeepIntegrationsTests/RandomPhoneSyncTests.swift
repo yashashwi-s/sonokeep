@@ -629,7 +629,14 @@ private final class SyncWorld {
             }
         case 18:
             counter += 1
-            if let mark = dice.pick(try await database.fetchAllBookmarks()), dice.chance(50) {
+            if var mark = dice.pick(try await database.fetchAllBookmarks()), dice.chance(60) {
+                if dice.chance(50) {
+                    let old = mark.name
+                    mark.name = text("Mark")
+                    try await database.upsertBookmark(mark, now: now)
+                    changed("bookmark|\(mark.id)", from: old, to: mark.name)
+                    break
+                }
                 try await database.deleteBookmark(id: mark.id, now: now)
                 try await tombstone("bookmark", mark.id.uuidString, trackID: mark.trackID)
                 changed("bookmark|\(mark.id)", from: mark.name, to: nil)

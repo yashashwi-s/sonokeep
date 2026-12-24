@@ -1107,7 +1107,7 @@ extension LibraryDatabase {
                     let tenthSec: Int
                 }
                 let existingBookmarks = try fetchAllBookmarks()
-                var existingIDs = Set(existingBookmarks.map(\.id))
+                var existingDates = Dictionary(existingBookmarks.map { ($0.id, $0.createdAt) }, uniquingKeysWith: { first, _ in first })
                 var existingPosKeys = Set(existingBookmarks.map {
                     BookmarkPosKey(
                         trackID: $0.trackID,
@@ -1122,11 +1122,13 @@ extension LibraryDatabase {
                         trackID: bm.trackID,
                         tenthSec: SidecarMergeEngine.safeInt(max(0.0, bm.positionSeconds.isFinite ? bm.positionSeconds : 0.0) * 10.0)
                     )
-                    if existingIDs.contains(bm.id) || existingPosKeys.contains(posKey) {
+                    if let date = existingDates[bm.id] {
+                        guard bm.createdAt > date else { continue }
+                    } else if existingPosKeys.contains(posKey) {
                         continue
                     }
                     try upsertBookmark(bm)
-                    existingIDs.insert(bm.id)
+                    existingDates[bm.id] = bm.createdAt
                     existingPosKeys.insert(posKey)
                 }
             }

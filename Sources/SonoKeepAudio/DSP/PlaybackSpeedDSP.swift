@@ -32,6 +32,9 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
 
     private var varispeedFilter: VarispeedFilter?
     private var isVarispeedPrimed = false
+    /// Output frames since the filter began on silence, up to `startFrames`.
+    private var framesSinceStart = 0
+    private static let startFrames = 128
 
     public init(sampleRate: Double = 44_100.0) {
         self.sampleRate = max(8_000.0, sampleRate)
@@ -62,24 +65,26 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
     }
 
     public func configure(rate: Double, preservePitch: Bool, sampleRate: Double) {
-        let clampedRate = max(0.5, min(2.0, rate))
+        let restarts = restarts(rate: rate, preservePitch: preservePitch, sampleRate: sampleRate)
         let clampedSR = max(8_000.0, sampleRate)
         let srChanged = abs(clampedSR - self.sampleRate) >= 1.0
-        let modeChanged = (preservePitch != self.preservePitch)
-        let nextIsIdentity = abs(clampedRate - 1.0) < 0.001
-        let identityChanged = (nextIsIdentity != self.isIdentity)
         precise = false
-        self.rate = clampedRate
+        self.rate = max(0.5, min(2.0, rate))
         self.preservePitch = preservePitch
         self.sampleRate = clampedSR
-        if srChanged {
-            rebuildWindowGeometry()
-            reset()
-        } else if modeChanged || identityChanged {
-            // Leaving or entering identity or switching WSOLA/varispeed clears stale buffered audio
-            // so returning to altered speed later never replays old samples.
-            reset()
-        }
+        if srChanged { rebuildWindowGeometry() }
+        // Leaving or entering identity or switching WSOLA/varispeed clears stale buffered audio
+        // so returning to altered speed later never replays old samples.
+        if restarts { reset() }
+    }
+
+    /// Whether `configure` with these values drops the buffered input, so that it has to be played with `flush` before.
+    /// Between two altered speeds of the same kind the sound goes on without a seam.
+    func restarts(rate: Double, preservePitch: Bool, sampleRate: Double) -> Bool {
+        let nextIsIdentity = abs(max(0.5, min(2.0, rate)) - 1.0) < 0.001
+        return abs(max(8_000.0, sampleRate) - self.sampleRate) >= 1.0
+            || preservePitch != self.preservePitch
+            || nextIsIdentity != isIdentity
     }
 
     public func reset() {
@@ -136,15 +141,27 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
             reset()
             return 0
         }
+        if !preservePitch {
+            // Glides from the place between two samples, where the last output came from, onto the next whole sample.
+            let position = max(0, min(Double(inLeft.count), readCursor))
+            let distance = Double(inLeft.count) - position
+            let frames = Int(distance.rounded(.up))
+            for i in 0..<frames {
+                let (left, right) = interpolated(at: position + Double(i) * distance / Double(frames))
+                outLeft.append(left)
+                outRight.append(right)
+            }
+            reset()
+            return outLeft.count
+        }
         var start = min(inLeft.count, max(0, Int(readCursor.rounded(.down))))
         let hop = synthesisHop
-        if preservePitch, hasPreviousFrame, inLeft.count - start >= hop {
-            // The last frame is still fading out. Join it to the rest instead of cutting it off with a click.
+        if hasPreviousFrame, inLeft.count >= hop {
+            // The last frame is still fading out. Join it to the rest instead of cutting it off with a click. Played fast,
+            // less than one fade may be left; then the join begins a little earlier.
             let latest = inLeft.count - hop
-            start = bestCorrelationOffset(
-                minStart: max(0, start - searchTolerance),
-                maxStart: min(latest, start + searchTolerance)
-            )
+            let earliest = max(0, min(latest, start - searchTolerance))
+            start = bestCorrelationOffset(minStart: earliest, maxStart: max(earliest, min(latest, start + searchTolerance)))
             crossfadeTail(into: start, outLeft: &outLeft, outRight: &outRight)
             start += hop
         }
@@ -157,6 +174,14 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
     }
 
     // MARK: - Varispeed (preservePitch == false)
+
+    /// Straight line between two samples.
+    private func interpolated(at position: Double) -> (Float, Float) {
+        let index = min(inLeft.count - 1, Int(position))
+        let next = min(inLeft.count - 1, index + 1)
+        let share = Float(position - Double(index))
+        return (inLeft[index] + (inLeft[next] - inLeft[index]) * share, inRight[index] + (inRight[next] - inRight[index]) * share)
+    }
 
     /// Interpolation filter for one speed: a Kaiser-windowed sinc, sampled at `phaseCount` positions between two samples.
     private struct VarispeedFilter {
@@ -219,6 +244,7 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
             inRight.insert(contentsOf: repeatElement(0, count: half), at: 0)
             readCursor += Double(half)
             isVarispeedPrimed = true
+            framesSinceStart = 0
         }
 
         let n = inLeft.count
@@ -244,8 +270,21 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
                             vDSP_dotpr(left.baseAddress! + first, 1, row + width, 1, &l1, length)
                             vDSP_dotpr(right.baseAddress! + first, 1, row, 1, &r0, length)
                             vDSP_dotpr(right.baseAddress! + first, 1, row + width, 1, &r1, length)
-                            outLeft.append(l0 + (l1 - l0) * blend)
-                            outRight.append(r0 + (r1 - r0) * blend)
+                            var outL = l0 + (l1 - l0) * blend
+                            var outR = r0 + (r1 - r0) * blend
+                            if framesSinceStart < Self.startFrames {
+                                // Music may have played up to here at normal speed. The filter still sees silence before
+                                // this place and would begin with a jump, so the plain samples lead over to it.
+                                let share = Float(max(0, framesSinceStart - half)) / Float(Self.startFrames - half)
+                                let plain = Float(readCursor - Double(index))
+                                let plainL = left[index] + (left[index + 1] - left[index]) * plain
+                                let plainR = right[index] + (right[index + 1] - right[index]) * plain
+                                outL = plainL + (outL - plainL) * share
+                                outR = plainR + (outR - plainR) * share
+                                framesSinceStart += 1
+                            }
+                            outLeft.append(outL)
+                            outRight.append(outR)
                         } else {
                             outLeft.append(left[index])
                             outRight.append(right[index])
