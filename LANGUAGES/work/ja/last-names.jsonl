@@ -38,3 +38,5 @@
 {"id": "df840a5c", "form": "", "new": "プレイリストとして保存", "why": "one name for Save as Playlist", "app": "Mac"}
 {"id": "d8c283b4", "form": "", "new": "一定", "why": "energy stays level; one name", "app": "Mac"}
 {"id": "7a7b3c4e", "form": "", "new": "名称未設定プレイリスト", "why": "one name on Mac and iPhone", "app": "Mac"}
+{"id": "006cee55", "form": "", "new": "「%@」の曲が再びオンラインになりました", "why": "the value is the name of a drive, not a number"}
+{"id": "4825090e", "form": "", "new": "「%@」の曲をオフラインにしました（削除はしていません）", "why": "the value is the name of a drive, not a number"}

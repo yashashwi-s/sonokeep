@@ -9330,6 +9330,60 @@
   "why": "one spelling: Reisetresor"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose %lld more albums to complete this edition.",
+  "language": "de",
+  "form": "plural.one",
+  "old": "Wähle noch %lld Album, um diese Edition zu vervollständigen.",
+  "new": "Wähle noch %lld Album, um diese Archivausgabe zu vervollständigen.",
+  "why": "the page is called Archivausgabe"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose %lld more albums to complete this edition.",
+  "language": "de",
+  "form": "plural.other",
+  "old": "Wähle noch %lld Alben, um diese Edition zu vervollständigen.",
+  "new": "Wähle noch %lld Alben, um diese Archivausgabe zu vervollständigen.",
+  "why": "the page is called Archivausgabe"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A-B Loop",
+  "language": "de",
+  "form": "",
+  "old": "A-B-Schleife",
+  "new": "A–B-Schleife",
+  "why": "one spelling, en dash"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop start at current playhead",
+  "language": "de",
+  "form": "",
+  "old": "Beginn der A-B-Schleife an der aktuellen Position setzen",
+  "new": "Beginn der A–B-Schleife an der aktuellen Position setzen",
+  "why": "one spelling, en dash"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop end at current playhead",
+  "language": "de",
+  "form": "",
+  "old": "Ende der A-B-Schleife an der aktuellen Position setzen",
+  "new": "Ende der A–B-Schleife an der aktuellen Position setzen",
+  "why": "one spelling, en dash"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove active A-B loop points",
+  "language": "de",
+  "form": "",
+  "old": "Aktive A-B-Schleifenpunkte entfernen",
+  "new": "Aktive A–B-Schleifenpunkte entfernen",
+  "why": "one spelling, en dash"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Switch to Safe Tag Writing (saves a compact rollback backup before every file edit)",
   "language": "de",
@@ -9598,60 +9652,6 @@
   "old": "Aktiviere „Sicheres Tag-Schreiben“ unter „Einstellungen“ ▸ „Allgemein“.",
   "new": "Aktiviere „Sicheres Tag-Schreiben“ unter Einstellungen ▸ Allgemein.",
   "why": "settings path written as elsewhere"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose %lld more albums to complete this edition.",
-  "language": "de",
-  "form": "plural.one",
-  "old": "Wähle noch %lld Album, um diese Edition zu vervollständigen.",
-  "new": "Wähle noch %lld Album, um diese Archivausgabe zu vervollständigen.",
-  "why": "the page is called Archivausgabe"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Choose %lld more albums to complete this edition.",
-  "language": "de",
-  "form": "plural.other",
-  "old": "Wähle noch %lld Alben, um diese Edition zu vervollständigen.",
-  "new": "Wähle noch %lld Alben, um diese Archivausgabe zu vervollständigen.",
-  "why": "the page is called Archivausgabe"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "A-B Loop",
-  "language": "de",
-  "form": "",
-  "old": "A-B-Schleife",
-  "new": "A–B-Schleife",
-  "why": "one spelling, en dash"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Mark A-B loop start at current playhead",
-  "language": "de",
-  "form": "",
-  "old": "Beginn der A-B-Schleife an der aktuellen Position setzen",
-  "new": "Beginn der A–B-Schleife an der aktuellen Position setzen",
-  "why": "one spelling, en dash"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Mark A-B loop end at current playhead",
-  "language": "de",
-  "form": "",
-  "old": "Ende der A-B-Schleife an der aktuellen Position setzen",
-  "new": "Ende der A–B-Schleife an der aktuellen Position setzen",
-  "why": "one spelling, en dash"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Remove active A-B loop points",
-  "language": "de",
-  "form": "",
-  "old": "Aktive A-B-Schleifenpunkte entfernen",
-  "new": "Aktive A–B-Schleifenpunkte entfernen",
-  "why": "one spelling, en dash"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -35814,6 +35814,159 @@
   "why": "same verb as the other entry"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Seed Radio",
+  "language": "es",
+  "form": "",
+  "old": "Radio a partir de semillas",
+  "new": "Radio a partir de tus pistas",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Seed Radio",
+  "language": "es",
+  "form": "",
+  "old": "Radio a partir de semillas",
+  "new": "Radio a partir de tus pistas",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Current Seed",
+  "language": "es",
+  "form": "",
+  "old": "Semilla actual",
+  "new": "Pista de partida actual",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Seed",
+  "language": "es",
+  "form": "",
+  "old": "Semilla",
+  "new": "Punto de partida",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Auto-DJ Seeds",
+  "language": "es",
+  "form": "",
+  "old": "Semillas de Auto-DJ",
+  "new": "Pistas de partida de Auto-DJ",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select a seed on the left and click Preview or Play Mix.",
+  "language": "es",
+  "form": "",
+  "old": "Selecciona una semilla a la izquierda y haz clic en Vista previa o Reproducir mezcla.",
+  "new": "Selecciona un punto de partida a la izquierda y haz clic en Vista previa o Reproducir mezcla.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No seed track is needed for this station.",
+  "language": "es",
+  "form": "",
+  "old": "Esta emisora no necesita una canción de partida.",
+  "new": "Esta emisora no necesita pista de partida.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "SEED TRACK",
+  "language": "es",
+  "form": "",
+  "old": "PISTA SEMILLA",
+  "new": "PISTA DE PARTIDA",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear seed track",
+  "language": "es",
+  "form": "",
+  "old": "Quitar pista semilla",
+  "new": "Quitar pista de partida",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Seed track slot, empty",
+  "language": "es",
+  "form": "",
+  "old": "Hueco de pista semilla, vacío",
+  "new": "Hueco de la pista de partida, vacío",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Seed track: %@ by %@",
+  "language": "es",
+  "form": "",
+  "old": "Pista semilla: %@ de %@",
+  "new": "Pista de partida: %@ de %@",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose Seed Track",
+  "language": "es",
+  "form": "",
+  "old": "Elegir pista semilla",
+  "new": "Elegir pista de partida",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Build a continuous station from your seed track.",
+  "language": "es",
+  "form": "",
+  "old": "Crea una emisora continua a partir de tu pista inicial.",
+  "new": "Crea una emisora continua a partir de una pista.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Blend tracks from your seed artist and adjacent catalog artists.",
+  "language": "es",
+  "form": "",
+  "old": "Combina pistas del artista inicial y de artistas afines.",
+  "new": "Combina pistas del artista de partida y de artistas afines.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Unheard tracks from your library, no seed required.",
+  "language": "es",
+  "form": "",
+  "old": "Pistas sin escuchar de tu biblioteca, sin necesidad de pista inicial.",
+  "new": "Pistas de tu biblioteca que aún no has escuchado, sin pista de partida.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pick any track to start a station. Never Played and Forgotten Favorites work without a seed.",
+  "language": "es",
+  "form": "",
+  "old": "Elige cualquier pista para iniciar una emisora. «Nunca reproducidas» y «Favoritas olvidadas» no necesitan pista semilla.",
+  "new": "Elige cualquier pista para iniciar una emisora. «Nunca reproducidas» y «Favoritas olvidadas» no necesitan pista de partida.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Using genre, era and artist. Acoustic radio needs a matching seed profile and %@ analyzed songs.",
+  "language": "es",
+  "form": "",
+  "old": "Se usan género, época y artista. La radio acústica necesita un perfil de partida coincidente y %@ canciones analizadas.",
+  "new": "Se usan género, época y artista. La radio acústica necesita el perfil de la canción de partida y %@ canciones analizadas.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Remove Album from Device",
   "language": "es",
@@ -36154,159 +36307,6 @@
   "old": "Pasar la reproducción",
   "new": "Traspaso de reproducción",
   "why": "same name as its section heading"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Seed Radio",
-  "language": "es",
-  "form": "",
-  "old": "Radio a partir de semillas",
-  "new": "Radio a partir de tus pistas",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Seed Radio",
-  "language": "es",
-  "form": "",
-  "old": "Radio a partir de semillas",
-  "new": "Radio a partir de tus pistas",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Current Seed",
-  "language": "es",
-  "form": "",
-  "old": "Semilla actual",
-  "new": "Pista de partida actual",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Seed",
-  "language": "es",
-  "form": "",
-  "old": "Semilla",
-  "new": "Punto de partida",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Auto-DJ Seeds",
-  "language": "es",
-  "form": "",
-  "old": "Semillas de Auto-DJ",
-  "new": "Pistas de partida de Auto-DJ",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Select a seed on the left and click Preview or Play Mix.",
-  "language": "es",
-  "form": "",
-  "old": "Selecciona una semilla a la izquierda y haz clic en Vista previa o Reproducir mezcla.",
-  "new": "Selecciona un punto de partida a la izquierda y haz clic en Vista previa o Reproducir mezcla.",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "No seed track is needed for this station.",
-  "language": "es",
-  "form": "",
-  "old": "Esta emisora no necesita una canción de partida.",
-  "new": "Esta emisora no necesita pista de partida.",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "SEED TRACK",
-  "language": "es",
-  "form": "",
-  "old": "PISTA SEMILLA",
-  "new": "PISTA DE PARTIDA",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Clear seed track",
-  "language": "es",
-  "form": "",
-  "old": "Quitar pista semilla",
-  "new": "Quitar pista de partida",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Seed track slot, empty",
-  "language": "es",
-  "form": "",
-  "old": "Hueco de pista semilla, vacío",
-  "new": "Hueco de la pista de partida, vacío",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Seed track: %@ by %@",
-  "language": "es",
-  "form": "",
-  "old": "Pista semilla: %@ de %@",
-  "new": "Pista de partida: %@ de %@",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Choose Seed Track",
-  "language": "es",
-  "form": "",
-  "old": "Elegir pista semilla",
-  "new": "Elegir pista de partida",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Build a continuous station from your seed track.",
-  "language": "es",
-  "form": "",
-  "old": "Crea una emisora continua a partir de tu pista inicial.",
-  "new": "Crea una emisora continua a partir de una pista.",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Blend tracks from your seed artist and adjacent catalog artists.",
-  "language": "es",
-  "form": "",
-  "old": "Combina pistas del artista inicial y de artistas afines.",
-  "new": "Combina pistas del artista de partida y de artistas afines.",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Unheard tracks from your library, no seed required.",
-  "language": "es",
-  "form": "",
-  "old": "Pistas sin escuchar de tu biblioteca, sin necesidad de pista inicial.",
-  "new": "Pistas de tu biblioteca que aún no has escuchado, sin pista de partida.",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Pick any track to start a station. Never Played and Forgotten Favorites work without a seed.",
-  "language": "es",
-  "form": "",
-  "old": "Elige cualquier pista para iniciar una emisora. «Nunca reproducidas» y «Favoritas olvidadas» no necesitan pista semilla.",
-  "new": "Elige cualquier pista para iniciar una emisora. «Nunca reproducidas» y «Favoritas olvidadas» no necesitan pista de partida.",
-  "why": "semilla is jargon of recommendation systems"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Using genre, era and artist. Acoustic radio needs a matching seed profile and %@ analyzed songs.",
-  "language": "es",
-  "form": "",
-  "old": "Se usan género, época y artista. La radio acústica necesita un perfil de partida coincidente y %@ canciones analizadas.",
-  "new": "Se usan género, época y artista. La radio acústica necesita el perfil de la canción de partida y %@ canciones analizadas.",
-  "why": "semilla is jargon of recommendation systems"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -44410,6 +44410,114 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "HARMONIC FLOW",
+  "language": "fr",
+  "form": "",
+  "old": "FLUX HARMONIQUE",
+  "new": "ENCHAÎNEMENT HARMONIQUE",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Harmonic flow energy contour",
+  "language": "fr",
+  "form": "",
+  "old": "Courbe d’énergie du flux harmonique",
+  "new": "Courbe d’énergie de l’enchaînement harmonique",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Arrange Queue by Flow",
+  "language": "fr",
+  "form": "",
+  "old": "Ordonner la file par flux",
+  "new": "Ordonner la file par enchaînement",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Queue two or more tracks to view harmonic transitions and arrange by flow.",
+  "language": "fr",
+  "form": "",
+  "old": "Placez au moins deux pistes dans la file pour voir les transitions harmoniques et ordonner par flux.",
+  "new": "Placez au moins deux morceaux dans la file pour voir les transitions harmoniques et ordonner par enchaînement.",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Queue Arranged by Flow",
+  "language": "fr",
+  "form": "",
+  "old": "File d’attente organisée selon le flux",
+  "new": "File d’attente ordonnée par enchaînement",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Arrange by Flow",
+  "language": "fr",
+  "form": "",
+  "old": "Organiser par flux",
+  "new": "Ordonner par enchaînement",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Arrange by Flow (%@)",
+  "language": "fr",
+  "form": "",
+  "old": "Organiser selon le flux (%@)",
+  "new": "Ordonner par enchaînement (%@)",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Flow Shape",
+  "language": "fr",
+  "form": "",
+  "old": "Profil du flux",
+  "new": "Profil d’enchaînement",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library flow",
+  "language": "fr",
+  "form": "",
+  "old": "Flux de la bibliothèque",
+  "new": "Traversée de la bibliothèque",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Timbre flow",
+  "language": "fr",
+  "form": "",
+  "old": "Flux de timbres",
+  "new": "Enchaînement des timbres",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Timbre flow",
+  "language": "fr",
+  "form": "",
+  "old": "Flux de timbres",
+  "new": "Enchaînement des timbres",
+  "why": "flux is the radio stream, songs follow each other"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This will remove %@ from \"%@\".",
+  "language": "fr",
+  "form": "",
+  "old": "Cela supprimera %1$@ de « %2$@ ».",
+  "new": "Cela supprimera l’image « %1$@ » de « %2$@ ».",
+  "why": "the inserted name has no article"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Creating a blank CUE sheet will discard your unsaved edits.",
   "language": "fr",
   "form": "",
@@ -44605,114 +44713,6 @@
   "old": "Morceaux populaires",
   "new": "Morceaux les plus écoutés",
   "why": "the list is sorted by play count"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "HARMONIC FLOW",
-  "language": "fr",
-  "form": "",
-  "old": "FLUX HARMONIQUE",
-  "new": "ENCHAÎNEMENT HARMONIQUE",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Harmonic flow energy contour",
-  "language": "fr",
-  "form": "",
-  "old": "Courbe d’énergie du flux harmonique",
-  "new": "Courbe d’énergie de l’enchaînement harmonique",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Arrange Queue by Flow",
-  "language": "fr",
-  "form": "",
-  "old": "Ordonner la file par flux",
-  "new": "Ordonner la file par enchaînement",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Queue two or more tracks to view harmonic transitions and arrange by flow.",
-  "language": "fr",
-  "form": "",
-  "old": "Placez au moins deux pistes dans la file pour voir les transitions harmoniques et ordonner par flux.",
-  "new": "Placez au moins deux morceaux dans la file pour voir les transitions harmoniques et ordonner par enchaînement.",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Queue Arranged by Flow",
-  "language": "fr",
-  "form": "",
-  "old": "File d’attente organisée selon le flux",
-  "new": "File d’attente ordonnée par enchaînement",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Arrange by Flow",
-  "language": "fr",
-  "form": "",
-  "old": "Organiser par flux",
-  "new": "Ordonner par enchaînement",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Arrange by Flow (%@)",
-  "language": "fr",
-  "form": "",
-  "old": "Organiser selon le flux (%@)",
-  "new": "Ordonner par enchaînement (%@)",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Flow Shape",
-  "language": "fr",
-  "form": "",
-  "old": "Profil du flux",
-  "new": "Profil d’enchaînement",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Library flow",
-  "language": "fr",
-  "form": "",
-  "old": "Flux de la bibliothèque",
-  "new": "Traversée de la bibliothèque",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Timbre flow",
-  "language": "fr",
-  "form": "",
-  "old": "Flux de timbres",
-  "new": "Enchaînement des timbres",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Timbre flow",
-  "language": "fr",
-  "form": "",
-  "old": "Flux de timbres",
-  "new": "Enchaînement des timbres",
-  "why": "flux is the radio stream, songs follow each other"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "This will remove %@ from \"%@\".",
-  "language": "fr",
-  "form": "",
-  "old": "Cela supprimera %1$@ de « %2$@ ».",
-  "new": "Cela supprimera l’image « %1$@ » de « %2$@ ».",
-  "why": "the inserted name has no article"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -59566,24 +59566,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%@ tracks marked offline (not deleted)",
-  "language": "ja",
-  "form": "",
-  "old": "%@の曲をオフラインにしました（削除していません）",
-  "new": "%@曲をオフラインにしました（削除はしていません）",
-  "why": "the number is a count of songs"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%@ tracks restored online",
-  "language": "ja",
-  "form": "",
-  "old": "%@の曲がオンラインに戻りました",
-  "new": "%@曲がオンラインに戻りました",
-  "why": "the number is a count of songs"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Rating Failed",
   "language": "ja",
   "form": "",
@@ -67446,222 +67428,6 @@
   "why": "one name: ポータブル機器"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Verify Track A",
-  "language": "ja",
-  "form": "",
-  "old": "トラックAを検証",
-  "new": "曲Aを検証",
-  "why": "曲A elsewhere on the same page"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Verify 5 Tracks",
-  "language": "ja",
-  "form": "",
-  "old": "5トラックを検証",
-  "new": "5曲を検証",
-  "why": "song is 曲"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Set track totals",
-  "language": "ja",
-  "form": "",
-  "old": "トラック総数を設定",
-  "new": "総トラック数を設定",
-  "why": "field is called 総トラック数"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Plain Lyrics",
-  "language": "ja",
-  "form": "",
-  "old": "テキスト歌詞",
-  "new": "通常の歌詞",
-  "why": "one name for plain lyrics"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Plain Lyrics",
-  "language": "ja",
-  "form": "",
-  "old": "テキスト歌詞",
-  "new": "通常の歌詞",
-  "why": "one name for plain lyrics"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Fetched plain lyrics.",
-  "language": "ja",
-  "form": "",
-  "old": "テキスト歌詞を取得しました。",
-  "new": "通常の歌詞を取得しました。",
-  "why": "one name for plain lyrics"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Fetched plain lyrics. Kept your synced lyrics.",
-  "language": "ja",
-  "form": "",
-  "old": "テキスト歌詞を取得しました。同期歌詞はそのまま残しています。",
-  "new": "通常の歌詞を取得しました。同期歌詞はそのまま残しています。",
-  "why": "one name for plain lyrics"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Audio Purity",
-  "language": "ja",
-  "form": "",
-  "old": "オーディオ純度",
-  "new": "オーディオの純度",
-  "why": "same name as section heading"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Audio Purity",
-  "language": "ja",
-  "form": "",
-  "old": "オーディオ純度",
-  "new": "オーディオの純度",
-  "why": "same name as section heading"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Configure table columns",
-  "language": "ja",
-  "form": "",
-  "old": "テーブルの列を設定",
-  "new": "表の列を設定",
-  "why": "same name as on the Mac"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "CONTINUE LISTENING",
-  "language": "ja",
-  "form": "",
-  "old": "続けて聴く",
-  "new": "続きを聴く",
-  "why": "one name for Continue Listening"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "waveM.lines.split",
-  "language": "ja",
-  "form": "",
-  "old": "同じ盤の別の曲",
-  "new": "同じエディションの別の曲",
-  "why": "edition is エディション"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.lines.split",
-  "language": "ja",
-  "form": "",
-  "old": "同じ版の別の曲",
-  "new": "同じエディションの別の曲",
-  "why": "edition is エディション"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "DIFFERING SAMPLES",
-  "language": "ja",
-  "form": "",
-  "old": "異なるサンプル数",
-  "new": "異なるサンプル",
-  "why": "count stands beside it"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Sample Offset",
-  "language": "ja",
-  "form": "",
-  "old": "サンプルのずれ",
-  "new": "サンプルオフセット",
-  "why": "one name for sample offset"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Follow selection",
-  "language": "ja",
-  "form": "",
-  "old": "選択に追従",
-  "new": "選択項目に追従",
-  "why": "one name for Follow Selection"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Bookmark current song in SonoKeep",
-  "language": "ja",
-  "form": "",
-  "old": "SonoKeepで現在の曲をブックマーク",
-  "new": "SonoKeepで再生中の曲をブックマーク",
-  "why": "same words as its title"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Get current song info in SonoKeep",
-  "language": "ja",
-  "form": "",
-  "old": "SonoKeepで現在の曲の情報を取得",
-  "new": "SonoKeepで再生中の曲の情報を取得",
-  "why": "current song is 再生中の曲"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Get Current Song Info in SonoKeep",
-  "language": "ja",
-  "form": "",
-  "old": "SonoKeepの再生中の曲情報を取得",
-  "new": "SonoKeepで再生中の曲の情報を取得",
-  "why": "same words as its summary"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Jump to letter",
-  "language": "ja",
-  "form": "",
-  "old": "文字へ移動",
-  "new": "頭文字へ移動",
-  "why": "one name for Jump to Letter"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Keep screen awake while syncing",
-  "language": "ja",
-  "form": "",
-  "old": "同期中は画面のスリープを防止",
-  "new": "同期中はスリープしない",
-  "why": "same setting, one name"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "notes",
-  "language": "ja",
-  "form": "",
-  "old": "メモ",
-  "new": "ノート",
-  "why": "plural of ノート, counts album notes"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Not checked yet",
-  "language": "ja",
-  "form": "",
-  "old": "未チェック",
-  "new": "未確認",
-  "why": "check is 確認"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Report a Bug…",
-  "language": "ja",
-  "form": "",
-  "old": "バグを報告…",
-  "new": "不具合を報告…",
-  "why": "same name as its window"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Soft Squircle (14 pt)",
   "language": "ja",
@@ -67903,6 +67669,240 @@
   "old": "トラベルボールト",
   "new": "持ち出しライブラリ",
   "why": "what listeners say"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Verify Track A",
+  "language": "ja",
+  "form": "",
+  "old": "トラックAを検証",
+  "new": "曲Aを検証",
+  "why": "曲A elsewhere on the same page"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Verify 5 Tracks",
+  "language": "ja",
+  "form": "",
+  "old": "5トラックを検証",
+  "new": "5曲を検証",
+  "why": "song is 曲"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Set track totals",
+  "language": "ja",
+  "form": "",
+  "old": "トラック総数を設定",
+  "new": "総トラック数を設定",
+  "why": "field is called 総トラック数"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Plain Lyrics",
+  "language": "ja",
+  "form": "",
+  "old": "テキスト歌詞",
+  "new": "通常の歌詞",
+  "why": "one name for plain lyrics"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Plain Lyrics",
+  "language": "ja",
+  "form": "",
+  "old": "テキスト歌詞",
+  "new": "通常の歌詞",
+  "why": "one name for plain lyrics"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Fetched plain lyrics.",
+  "language": "ja",
+  "form": "",
+  "old": "テキスト歌詞を取得しました。",
+  "new": "通常の歌詞を取得しました。",
+  "why": "one name for plain lyrics"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Fetched plain lyrics. Kept your synced lyrics.",
+  "language": "ja",
+  "form": "",
+  "old": "テキスト歌詞を取得しました。同期歌詞はそのまま残しています。",
+  "new": "通常の歌詞を取得しました。同期歌詞はそのまま残しています。",
+  "why": "one name for plain lyrics"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio Purity",
+  "language": "ja",
+  "form": "",
+  "old": "オーディオ純度",
+  "new": "オーディオの純度",
+  "why": "same name as section heading"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audio Purity",
+  "language": "ja",
+  "form": "",
+  "old": "オーディオ純度",
+  "new": "オーディオの純度",
+  "why": "same name as section heading"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Configure table columns",
+  "language": "ja",
+  "form": "",
+  "old": "テーブルの列を設定",
+  "new": "表の列を設定",
+  "why": "same name as on the Mac"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "CONTINUE LISTENING",
+  "language": "ja",
+  "form": "",
+  "old": "続けて聴く",
+  "new": "続きを聴く",
+  "why": "one name for Continue Listening"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.lines.split",
+  "language": "ja",
+  "form": "",
+  "old": "同じ盤の別の曲",
+  "new": "同じエディションの別の曲",
+  "why": "edition is エディション"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.lines.split",
+  "language": "ja",
+  "form": "",
+  "old": "同じ版の別の曲",
+  "new": "同じエディションの別の曲",
+  "why": "edition is エディション"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "DIFFERING SAMPLES",
+  "language": "ja",
+  "form": "",
+  "old": "異なるサンプル数",
+  "new": "異なるサンプル",
+  "why": "count stands beside it"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Sample Offset",
+  "language": "ja",
+  "form": "",
+  "old": "サンプルのずれ",
+  "new": "サンプルオフセット",
+  "why": "one name for sample offset"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Follow selection",
+  "language": "ja",
+  "form": "",
+  "old": "選択に追従",
+  "new": "選択項目に追従",
+  "why": "one name for Follow Selection"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Bookmark current song in SonoKeep",
+  "language": "ja",
+  "form": "",
+  "old": "SonoKeepで現在の曲をブックマーク",
+  "new": "SonoKeepで再生中の曲をブックマーク",
+  "why": "same words as its title"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Get current song info in SonoKeep",
+  "language": "ja",
+  "form": "",
+  "old": "SonoKeepで現在の曲の情報を取得",
+  "new": "SonoKeepで再生中の曲の情報を取得",
+  "why": "current song is 再生中の曲"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Get Current Song Info in SonoKeep",
+  "language": "ja",
+  "form": "",
+  "old": "SonoKeepの再生中の曲情報を取得",
+  "new": "SonoKeepで再生中の曲の情報を取得",
+  "why": "same words as its summary"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Jump to letter",
+  "language": "ja",
+  "form": "",
+  "old": "文字へ移動",
+  "new": "頭文字へ移動",
+  "why": "one name for Jump to Letter"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Keep screen awake while syncing",
+  "language": "ja",
+  "form": "",
+  "old": "同期中は画面のスリープを防止",
+  "new": "同期中はスリープしない",
+  "why": "same setting, one name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "notes",
+  "language": "ja",
+  "form": "",
+  "old": "メモ",
+  "new": "ノート",
+  "why": "plural of ノート, counts album notes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Not checked yet",
+  "language": "ja",
+  "form": "",
+  "old": "未チェック",
+  "new": "未確認",
+  "why": "check is 確認"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Report a Bug…",
+  "language": "ja",
+  "form": "",
+  "old": "バグを報告…",
+  "new": "不具合を報告…",
+  "why": "same name as its window"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ tracks restored online",
+  "language": "ja",
+  "form": "",
+  "old": "%@の曲がオンラインに戻りました",
+  "new": "「%@」の曲が再びオンラインになりました",
+  "why": "the value is the name of a drive, not a number"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ tracks marked offline (not deleted)",
+  "language": "ja",
+  "form": "",
+  "old": "%@の曲をオフラインにしました（削除していません）",
+  "new": "「%@」の曲をオフラインにしました（削除はしていません）",
+  "why": "the value is the name of a drive, not a number"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -105019,69 +105019,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Use Playing",
-  "language": "ko",
-  "form": "",
-  "old": "재생 중인 곡 사용",
-  "new": "재생 중인 트랙 사용",
-  "why": "playing track, as everywhere on Mac"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Quick Peek Now Playing",
-  "language": "ko",
-  "form": "",
-  "old": "재생 중 빠른 보기",
-  "new": "재생 중인 트랙 빠른 보기",
-  "why": "playing track, as everywhere on Mac"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "New Playlist Folder…",
-  "language": "ko",
-  "form": "",
-  "old": "새로운 플레이리스트 폴더…",
-  "new": "새 플레이리스트 폴더…",
-  "why": "same menu and dialog say 새 플레이리스트"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Notes",
-  "language": "ko",
-  "form": "",
-  "old": "노트",
-  "new": "메모",
-  "why": "notes of a physical copy, card says 메모"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Notes",
-  "language": "ko",
-  "form": "",
-  "old": "노트",
-  "new": "메모",
-  "why": "notes of a physical copy, card says 메모"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Enable Safe Tag Writing?",
-  "language": "ko",
-  "form": "",
-  "old": "안전한 태그 쓰기를 활성화하시겠습니까?",
-  "new": "안전한 태그 쓰기를 켜시겠습니까?",
-  "why": "switch is 켜다 everywhere else"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Enable Safe Tag Writing",
-  "language": "ko",
-  "form": "",
-  "old": "안전한 태그 쓰기 활성화",
-  "new": "안전한 태그 쓰기 켜기",
-  "why": "switch is 켜다 everywhere else"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Separators",
   "language": "ko",
   "form": "",
@@ -105187,6 +105124,69 @@
   "old": "SonoKeep 커뮤니티와 공유할 사용자 지정 Studio 테마를 내보내거나 가져옵니다.",
   "new": "SonoKeep 커뮤니티와 공유할 사용자 지정 스튜디오 테마를 내보내거나 가져옵니다.",
   "why": "as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Use Playing",
+  "language": "ko",
+  "form": "",
+  "old": "재생 중인 곡 사용",
+  "new": "재생 중인 트랙 사용",
+  "why": "playing track, as everywhere on Mac"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Quick Peek Now Playing",
+  "language": "ko",
+  "form": "",
+  "old": "재생 중 빠른 보기",
+  "new": "재생 중인 트랙 빠른 보기",
+  "why": "playing track, as everywhere on Mac"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "New Playlist Folder…",
+  "language": "ko",
+  "form": "",
+  "old": "새로운 플레이리스트 폴더…",
+  "new": "새 플레이리스트 폴더…",
+  "why": "same menu and dialog say 새 플레이리스트"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Notes",
+  "language": "ko",
+  "form": "",
+  "old": "노트",
+  "new": "메모",
+  "why": "notes of a physical copy, card says 메모"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Notes",
+  "language": "ko",
+  "form": "",
+  "old": "노트",
+  "new": "메모",
+  "why": "notes of a physical copy, card says 메모"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Safe Tag Writing?",
+  "language": "ko",
+  "form": "",
+  "old": "안전한 태그 쓰기를 활성화하시겠습니까?",
+  "new": "안전한 태그 쓰기를 켜시겠습니까?",
+  "why": "switch is 켜다 everywhere else"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Safe Tag Writing",
+  "language": "ko",
+  "form": "",
+  "old": "안전한 태그 쓰기 활성화",
+  "new": "안전한 태그 쓰기 켜기",
+  "why": "switch is 켜다 everywhere else"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",

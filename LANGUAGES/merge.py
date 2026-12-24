@@ -29,7 +29,7 @@ def main(src, only=None):
                 if k not in work: print(lang, 'second reader: no new text', *k); bad += 1; continue
                 if r['verdict'] == 'no': work[k] = {**work[k], 'keep': True}
                 elif r['verdict'] == 'better' and r.get('new'): work[k] = {**work[k], 'new': tidy(lang, r['new'])}
-        for p in sorted(glob.glob(f'{HERE}/work/{lang}/last*.jsonl')):      # decisions after the second reader
+        for p in sorted(glob.glob(f'{HERE}/work/{lang}/last*.jsonl'), key=lambda p: p.replace('.jsonl', '')):      # decisions after the second reader, last.jsonl first
             for r in lines(p):
                 k = (r['id'], r.get('form') or '') + ((r['app'],) if r.get('app') else ())
                 for o in [o for o in work if o[:2] == k[:2] and len(k) == 2]: del work[o]
