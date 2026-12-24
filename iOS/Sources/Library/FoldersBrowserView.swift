@@ -179,6 +179,7 @@ public struct FoldersBrowserView: View {
                     }
                     .listRowBackground(MobileRowSurface(palette.canvasBackground))
                     .mobilePointerHover(.highlight)
+                    .songGroupMenu(store: store) { folder.allTracksRecursive }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -336,6 +337,7 @@ public struct FolderNodeDetailView: View {
                                     }
                                 }
                                 .mobilePointerHover(.highlight)
+                                .songGroupMenu(store: store) { child.allTracksRecursive }
                             }
                         }
                     }

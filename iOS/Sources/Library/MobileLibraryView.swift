@@ -230,6 +230,7 @@ public struct MobileLibraryView: View {
                                 }
                             }
                             .mobilePointerHover(.highlight)
+                            .songGroupMenu(store: store) { album.tracks }
                         }
                     }
                 }
