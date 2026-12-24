@@ -52,6 +52,8 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with: { path: clips-app/app.zip, key: "${{ steps.key.outputs.key }}" }
+      - name: The collection
+        run: time Clips/collection.sh clips-app/collection
       - name: Record
         run: |
           status=0
