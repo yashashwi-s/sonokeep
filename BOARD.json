@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-24T14:17:47Z",
+ "updated": "2026-12-24T14:25:07Z",
  "now": "Today's repairs are being built and tested on Apple's machines; meters and dynamic range are being measured.",
  "limits": {
-  "at": "2026-12-24T14:17:47Z",
-  "window": 62,
+  "at": "2026-12-24T14:25:07Z",
+  "window": 70,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 21
+  "week": 22
  },
  "cards": [
   {
@@ -166,6 +166,17 @@
    "commits": [
     "0cfa9df"
    ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-14",
+   "title": "Room correction files were a little off with hi-res music",
+   "type": "bug",
+   "status": "testing",
+   "note": "A file made for CD music changed the highest treble by up to half a decibel too much or too little with 192 kHz music. Now its curve is kept exactly. Measured here; the test on Apple's machines is still to come.",
+   "updated": "2026-12-24T14:25:07Z",
+   "commits": [],
    "media": [],
    "comments": []
   }

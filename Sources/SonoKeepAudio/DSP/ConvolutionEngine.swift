@@ -405,14 +405,15 @@ public final class ConvolutionEngine: @unchecked Sendable {
         return loadedInfo
     }
 
-    /// Latency introduced by block-buffered partitioned convolution (`blockSize` samples).
+    /// Latency of the block-wise convolution (`blockSize` frames), plus the lead of an impulse converted to another rate.
     public var latencyMilliseconds: Double {
         os_unfair_lock_lock(&lock)
         let active = settings.isEffectivelyActive && kernel != nil && !isProtectedBypassed
         let sr = currentSampleRate
+        let lead = Self.resampleLead(from: sourceSampleRate, to: sr)
         os_unfair_lock_unlock(&lock)
         guard active, sr > 0 else { return 0 }
-        return (Double(Self.blockSize) / sr) * 1000.0
+        return Double(Self.blockSize + lead) / sr * 1000.0
     }
 
     public func setProtectedOutputBypass(_ bypassed: Bool) {
@@ -719,14 +720,15 @@ public final class ConvolutionEngine: @unchecked Sendable {
     /// Frames a converted impulse starts later than the original: the part of its ringing before sample 0 that is kept.
     static func resampleLead(from sourceRate: Double, to targetRate: Double) -> Int {
         guard abs(sourceRate - targetRate) > 1.0 else { return 0 }
-        return min(32, Int((Double(resamplePadding) * targetRate / sourceRate).rounded()))
+        return Int((Double(resamplePadding) * targetRate / sourceRate).rounded())
     }
 
     /// Converts an impulse response to the playback rate with the same mastering-grade converter used for music.
     /// Runs off the audio thread, when a file is loaded or the output rate changes.
     ///
     /// A band-limited copy of an impulse at sample 0 also rings before sample 0. Cutting that off cost up to 4 dB when a
-    /// 44.1 kHz filter met hi-res music, so the first `resampleLead` frames of the result hold the end of it.
+    /// 44.1 kHz filter met hi-res music, and keeping only 32 frames still 0.5 dB at 192 kHz, so the first `resampleLead`
+    /// frames of the result hold all of it.
     static func resample(_ original: [Float], from sourceRate: Double, to targetRate: Double) -> [Float] {
         guard !original.isEmpty, abs(sourceRate - targetRate) > 1.0 else { return original }
         let samples = [Float](repeating: 0, count: resamplePadding) + original

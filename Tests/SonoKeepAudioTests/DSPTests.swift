@@ -354,6 +354,35 @@ final class DSPTests: XCTestCase {
         XCTAssertTrue(equalizer.isEqualizerActive)
     }
 
+    /// A room correction file keeps its curve up to 20 kHz when the music has another sample rate.
+    func testRoomCorrectionFileKeepsItsCurveAtOtherSampleRates() throws {
+        // One-pole low-pass at 3 kHz, made at 44.1 kHz. It starts with its loudest sample, the hardest case.
+        let pole = exp(-2 * Double.pi * 3000 / 44_100)
+        let file = (0..<4_000).map { Float((1 - pole) * pow(pole, Double($0))) }
+        for sampleRate in [48_000.0, 96_000, 192_000] {
+            let engine = ConvolutionEngine(sampleRate: sampleRate)
+            engine.updateSettings(ConvolutionSettings(isEnabled: true, impulseFilePath: "memory://impulse.wav", autoNormalizeGain: false))
+            _ = try engine.loadRawImpulse(left: file, sampleRate: 44_100)
+            engine.reset()
+            var left = [Float](repeating: 0, count: 32_768)
+            left[4_096] = 1
+            var right = left
+            engine.processStereo(left: &left, right: &right, frameCount: left.count)
+            for frequency in [100.0, 1_000, 5_000, 10_000, 15_000, 20_000] {
+                var sine = 0.0, cosine = 0.0
+                for (i, x) in left.enumerated() where x != 0 {
+                    let angle = 2 * Double.pi * frequency * Double(i) / sampleRate
+                    sine += Double(x) * sin(angle)
+                    cosine += Double(x) * cos(angle)
+                }
+                let angle = 2 * Double.pi * frequency / 44_100
+                let wanted = (1 - pole) / (1 - 2 * pole * cos(angle) + pole * pole).squareRoot()
+                let difference = 20 * log10((sine * sine + cosine * cosine).squareRoot() / wanted)
+                XCTAssertEqual(difference, 0, accuracy: 0.1, "\(frequency) Hz at \(sampleRate) Hz")
+            }
+        }
+    }
+
     func testAutoEQParametricParser() {
         let text = """
         # AutoEQ ParametricEQ export
