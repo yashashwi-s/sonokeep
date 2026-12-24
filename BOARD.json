@@ -54,12 +54,12 @@
    "at": "2026-12-24T19:12:51Z"
   }
  ],
- "now": "The third version, with all words in reading order, is being drawn. It takes about two and a half hours.",
- "updated": "2026-12-24T19:12:51Z",
+ "now": "The third version, with all words in reading order, is being drawn: 4 of 12 parts are there.",
+ "updated": "2026-12-24T19:34:46Z",
  "limits": {
-  "at": "2026-12-24T19:05:20Z",
-  "window": 2,
+  "at": "2026-12-24T19:34:29Z",
+  "window": 53,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 27
+  "week": 34
  }
 }
