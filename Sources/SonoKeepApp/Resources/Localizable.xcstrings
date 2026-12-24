@@ -62383,6 +62383,53 @@
         }
       }
     },
+    "Can't tell. The sound stops sharply at %@. Files made from an MP3 or AAC do that, but so do honest recordings from radio or older digital equipment.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't tell. The sound stops sharply at %@. Files made from an MP3 or AAC do that, but so do honest recordings from radio or older digital equipment."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Aussage möglich. Der Klang bricht bei %@ abrupt ab. Das tun Dateien aus MP3 oder AAC, aber auch ehrliche Aufnahmen aus dem Radio oder von älteren Digitalgeräten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede saber. El sonido se corta de golpe en %@. Así ocurre en archivos hechos a partir de un MP3 o AAC, pero también en grabaciones auténticas de radio o de equipos digitales antiguos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible à dire. Le son s’arrête net à %@. C’est le cas des fichiers issus d’un MP3 ou d’un AAC, mais aussi d’enregistrements authentiques de radio ou d’anciens appareils numériques."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "判断できません。音は%@で急に途切れています。MP3やAACから作られたファイルに見られますが、ラジオや古いデジタル機器による本物の録音でも同じことが起こります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "판단할 수 없습니다. 소리가 %@에서 갑자기 끊깁니다. MP3나 AAC로 만든 파일이 그렇지만, 라디오나 오래된 디지털 장비로 만든 정상 녹음도 마찬가지입니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法判断。声音在 %@ 处骤然中断。由 MP3 或 AAC 制成的文件会这样，但来自广播或早期数字设备的真实录音也会如此。"
+          }
+        }
+      }
+    },
     "CANDIDATES": {
       "extractionState": "manual",
       "localizations": {
@@ -175884,49 +175931,49 @@
         }
       }
     },
-    "Mastering EQ. Output spectrum · Mono sum": {
+    "Mastering EQ. Output spectrum · Louder channel": {
       "extractionState": "manual",
       "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mastering-EQ. Ausgangsspektrum · Monosumme"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mastering EQ. Output spectrum · Mono sum"
+            "value": "Mastering EQ. Output spectrum · Louder channel"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mastering-EQ. Ausgangsspektrum · Lauterer Kanal"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "EQ de masterización. Espectro de salida · Suma mono"
+            "value": "EQ de masterización. Espectro de salida · Canal más fuerte"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "EQ de mastering. Spectre de sortie · Somme mono"
+            "value": "EQ de mastering. Spectre de sortie · Canal le plus fort"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マスタリングEQ。出力スペクトル・モノラル合算"
+            "value": "マスタリングEQ。出力スペクトル・大きい方のチャンネル"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "마스터링 EQ. 출력 스펙트럼 · 모노 합산"
+            "value": "마스터링 EQ. 출력 스펙트럼 · 더 큰 채널"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "母带均衡器。输出频谱 · 单声道合并"
+            "value": "母带均衡器。输出频谱 · 较响的声道"
           }
         }
       }
@@ -210783,49 +210830,49 @@
         }
       }
     },
-    "Output spectrum · Mono sum": {
+    "Output spectrum · Louder channel": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Output spectrum · Mono sum"
+            "value": "Output spectrum · Louder channel"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausgangsspektrum · Monosumme"
+            "value": "Ausgangsspektrum · Lauterer Kanal"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Espectro de salida · Suma mono"
+            "value": "Espectro de salida · Canal más fuerte"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spectre de sortie · Somme mono"
+            "value": "Spectre de sortie · Canal le plus fort"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力スペクトル・モノ合成"
+            "value": "出力スペクトル・大きい方のチャンネル"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "출력 스펙트럼 · 모노 합산"
+            "value": "출력 스펙트럼 · 더 큰 채널"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "输出频谱 · 单声道合成"
+            "value": "输出频谱 · 较响的声道"
           }
         }
       }

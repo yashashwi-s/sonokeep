@@ -34290,6 +34290,53 @@
         }
       }
     },
+    "Can't tell. The sound stops sharply at %@. Files made from an MP3 or AAC do that, but so do honest recordings from radio or older digital equipment.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't tell. The sound stops sharply at %@. Files made from an MP3 or AAC do that, but so do honest recordings from radio or older digital equipment."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Aussage möglich. Der Klang bricht bei %@ abrupt ab. Das tun Dateien aus MP3 oder AAC, aber auch ehrliche Aufnahmen aus dem Radio oder von älteren Digitalgeräten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede saber. El sonido se corta de golpe en %@. Así ocurre en archivos hechos a partir de un MP3 o AAC, pero también en grabaciones auténticas de radio o de equipos digitales antiguos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible à dire. Le son s’arrête net à %@. C’est le cas des fichiers issus d’un MP3 ou d’un AAC, mais aussi d’enregistrements authentiques de radio ou d’anciens appareils numériques."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "判断できません。音は%@で急に途切れています。MP3やAACから作られたファイルに見られますが、ラジオや古いデジタル機器による本物の録音でも同じことが起こります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "판단할 수 없습니다. 소리가 %@에서 갑자기 끊깁니다. MP3나 AAC로 만든 파일이 그렇지만, 라디오나 오래된 디지털 장비로 만든 정상 녹음도 마찬가지입니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法判断。声音在 %@ 处骤然中断。由 MP3 或 AAC 制成的文件会这样，但来自广播或早期数字设备的真实录音也会如此。"
+          }
+        }
+      }
+    },
     "CAUTION": {
       "extractionState": "manual",
       "localizations": {
@@ -80648,6 +80695,53 @@
         }
       }
     },
+    "high confidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hohe Sicherheit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "high confidence"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "confianza alta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fiabilité élevée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信頼度：高"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "신뢰도 높음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可信度高"
+          }
+        }
+      }
+    },
     "HTTPS server URL": {
       "localizations": {
         "de": {
@@ -102018,6 +102112,53 @@
         }
       }
     },
+    "low confidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "geringe Sicherheit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "low confidence"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "confianza baja"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fiabilité faible"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信頼度：低"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "신뢰도 낮음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可信度低"
+          }
+        }
+      }
+    },
     "Low Pass": {
       "extractionState": "manual",
       "localizations": {
@@ -103137,6 +103278,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "元数据电台 · 资料库少于 10,000 首"
+          }
+        }
+      }
+    },
+    "moderate confidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mittlere Sicherheit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "moderate confidence"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "confianza moderada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fiabilité moyenne"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信頼度：中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "신뢰도 보통"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可信度中等"
           }
         }
       }
@@ -126083,49 +126271,49 @@
         }
       }
     },
-    "Output spectrum · Mono sum": {
+    "Output spectrum · Louder channel": {
       "extractionState": "manual",
       "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ausgangsspektrum · Monosumme"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Output spectrum · Mono sum"
+            "value": "Output spectrum · Louder channel"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgangsspektrum · Lauterer Kanal"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Espectro de salida · Suma mono"
+            "value": "Espectro de salida · Canal más fuerte"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spectre de sortie · Somme mono"
+            "value": "Spectre de sortie · Canal le plus fort"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力スペクトル・モノ合成"
+            "value": "出力スペクトル・大きい方のチャンネル"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "출력 스펙트럼 · 모노 합산"
+            "value": "출력 스펙트럼 · 더 큰 채널"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "输出频谱 · 单声道合成"
+            "value": "输出频谱 · 较响的声道"
           }
         }
       }

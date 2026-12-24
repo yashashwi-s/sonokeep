@@ -580,7 +580,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         )
 
         // Classify verdict
-        let verdict: SpectralVerdict
+        var verdict: SpectralVerdict
         var confidence: Double
 
         if !format.isLossless && format != .unknown {
@@ -627,7 +627,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             let pre22kActive = (pre22kMean >= activeBroadbandThresh) || (pre22kPeak >= activeToneThresh)
             let post22kDead = (post22kMean < activeBroadbandThresh - 8.0) && (post22kPeak < activeToneThresh - 8.0)
 
-            if pre22kActive && post22kDead && cliff22k >= 16.0 && effectiveCutoffHz >= 21_300.0 && effectiveCutoffHz <= 22_350.0 {
+            if pre22kActive && post22kDead && cliff22k >= 16.0 && effectiveCutoffHz >= 21_000.0 && effectiveCutoffHz <= 22_350.0 {
                 verdict = .upsampled44to48
                 cutoffCliffDropDb = max(cutoffCliffDropDb, cliff22k)
                 confidence = min(0.99, 0.82 + min(0.17, (cliff22k - 16.0) / 50.0))
@@ -670,10 +670,14 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             }
         }
 
-        // A 320 kbps MP3 stops near 20 kHz, but so do honest masters made with a filter there. Without the gaps in the
-        // treble that lossy files leave, a wall this high is a hint and not proof.
-        if verdict == .fakeLossless, effectiveCutoffHz >= 19_000.0, !hasSpectralHoles {
-            confidence = min(confidence, 0.60)
+        // A wall alone accuses only where MP3 and AAC at 128 to 192 kbps put it. Honest files have walls elsewhere:
+        // radio at 15 kHz, 32 kHz tapes, restored old records, early digital masters near 20 kHz. And because a wall can
+        // be honest anywhere, it never counts as more than a moderate sign.
+        var hasUnexplainedWall = false
+        if verdict == .fakeLossless, !hasSpectralHoles {
+            hasUnexplainedWall = !(15_900.0...19_000.0).contains(effectiveCutoffHz)
+            confidence = hasUnexplainedWall ? 0.45 : min(confidence, 0.80)
+            if hasUnexplainedWall { verdict = .inconclusive }
         }
 
         let summarySentence = buildSummarySentence(
@@ -683,7 +687,8 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             nyquistHz: nyquist,
             sampleRateHz: sampleRate,
             format: format,
-            hasWall: cutoffCliffDropDb >= 16.0
+            hasWall: hasUnexplainedWall || cutoffCliffDropDb >= 16.0,
+            hasUnexplainedWall: hasUnexplainedWall
         )
 
         let image: CGImage? = renderSpectrogram
@@ -747,7 +752,8 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         )
     }
 
-    /// Detects patchy time-frequency spectral holes above 16 kHz typical of MP3/AAC psychoacoustic masking.
+    /// Finds treble that drops out and comes back, as MP3 and AAC leave it when they run short of bits. Only parts of the
+    /// treble that carry sound at other times count: the silence above a wall is no hole.
     private static func detectSpectralHoles(
         activeFramesDb: [[Float]],
         binHz: Double,
@@ -763,15 +769,13 @@ public final class SpectralIntegrityAnalyzer: Sendable {
 
         let subBands = 8
         let bandSpan = max(1, (hiHigh - loHigh) / subBands)
-        var holeFrames = 0
-        var energeticFrames = 0
+        var energeticFrames: [[Double]] = []
 
         for frame in activeFramesDb {
             var midSum: Float = 0
             for k in loMid..<hiMid { midSum += frame[k] }
             let midMean = Double(midSum) / Double(hiMid - loMid)
             guard midMean > max(-75.0, refDb - 40.0) else { continue }
-            energeticFrames += 1
 
             var subEnergies: [Double] = []
             for sb in 0..<subBands {
@@ -781,14 +785,18 @@ public final class SpectralIntegrityAnalyzer: Sendable {
                 for k in s..<e { sum += frame[k] }
                 subEnergies.append(Double(sum) / Double(max(1, e - s)))
             }
-            let maxSub = subEnergies.max() ?? -120.0
-            let deepDropCount = subEnergies.filter { $0 < -105.0 && (maxSub - $0) > 35.0 }.count
-            if maxSub > -75.0 && deepDropCount >= 3 {
-                holeFrames += 1
-            }
+            energeticFrames.append(subEnergies)
         }
+        guard energeticFrames.count >= 12 else { return false }
 
-        return energeticFrames >= 12 && Double(holeFrames) / Double(energeticFrames) >= 0.45
+        let usedBands = (0..<subBands).filter { band in
+            energeticFrames.map { $0[band] }.sorted()[energeticFrames.count * 3 / 4] > -85.0
+        }
+        let holeFrames = energeticFrames.filter { frame in
+            let loudest = frame.max() ?? -120.0
+            return loudest > -75.0 && usedBands.filter { frame[$0] < -105.0 && loudest - frame[$0] > 35.0 }.count >= 2
+        }
+        return Double(holeFrames.count) / Double(energeticFrames.count) >= 0.2
     }
 
     private static func buildSummarySentence(
@@ -798,14 +806,17 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         nyquistHz: Double,
         sampleRateHz: Double,
         format: AudioFormat,
-        hasWall: Bool
+        hasWall: Bool,
+        hasUnexplainedWall: Bool
     ) -> String {
         let srStr = sampleRateHz.truncatingRemainder(dividingBy: 1000.0) == 0
             ? "\(Int(sampleRateHz / 1000.0)) kHz"
             : String(format: "%.1f kHz", sampleRateHz / 1000.0)
         let cutStr = String(format: "%.1f kHz", effectiveCutoffHz / 1000.0)
         let nyqStr = String(format: "%.2f kHz", nyquistHz / 1000.0)
-        let confWord = confidence >= 0.85 ? "high confidence" : (confidence >= 0.65 ? "moderate confidence" : "low confidence")
+        let confWord = confidence >= 0.85
+            ? String(localized: "high confidence")
+            : (confidence >= 0.65 ? String(localized: "moderate confidence") : String(localized: "low confidence"))
 
         switch verdict {
         case .verifiedHiRes:
@@ -835,6 +846,9 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         case .inconclusive:
             if effectiveCutoffHz <= 0 {
                 return String(localized: "Not enough high-frequency content to judge this file. Try a louder passage or another track.")
+            }
+            if hasUnexplainedWall {
+                return String(localized: "Can't tell. The sound stops sharply at \(cutStr). Files made from an MP3 or AAC do that, but so do honest recordings from radio or older digital equipment.")
             }
             if sampleRateHz > 48_000 {
                 return String(localized: "Can't tell. There is no music above \(cutStr), but it fades gradually instead of stopping sharply, as quiet or acoustic hi-res recordings do.")

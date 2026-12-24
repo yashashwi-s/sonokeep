@@ -15,7 +15,7 @@ public struct AudioTelemetryFrame: Sendable, Hashable {
     /// Left / right integrated RMS level in dBFS (`-96...0`). Reference: `0 VU = -18 dBFS`.
     public var leftRMSdBFS: Float
     public var rightRMSdBFS: Float
-    /// Left / right decaying peak-hold level in dBFS (`-96...0`).
+    /// Highest recent RMS level in dBFS (`-96...0`), held and then falling. Not a sample peak: a sine reads 3 dB lower here.
     public var leftPeakHolddBFS: Float
     public var rightPeakHolddBFS: Float
     /// Active sample rate of the observed PCM stream (Hz).
@@ -51,6 +51,10 @@ public struct AudioTelemetryFrame: Sendable, Hashable {
     /// 4× oversampled inter-sample True Peak level in dBTP (`-96...`).
     public var truePeakLeftDBTP: Float = -96
     public var truePeakRightDBTP: Float = -96
+
+    /// The held sample peak for a meter that goes lower than the -60 dBFS where the sample peak scale ends.
+    public var leftLinkPeakDBFS: Float { leftHeldSamplePeakDB > -60 ? leftHeldSamplePeakDB : min(-60, leftPeakHolddBFS) }
+    public var rightLinkPeakDBFS: Float { rightHeldSamplePeakDB > -60 ? rightHeldSamplePeakDB : min(-60, rightPeakHolddBFS) }
 
     /// Amplitude-proportional needle position in degrees relative to vertical.
     public static func vuDeflectionAngle(vu: Float) -> Double {
@@ -132,8 +136,14 @@ public struct AudioTelemetryFrame: Sendable, Hashable {
 /// - Drops analysis frames silently on ring overflow; never contends with playback buffers.
 /// - Never inspects or converts DoP / encoded passthrough streams.
 public final class AudioTelemetryTap: @unchecked Sendable {
-    public static let fftSize = 2048
-    public static let ringCapacityFrames = 16384 // Power of two (~371 ms at 44.1 kHz)
+    /// Transform length at 44.1 and 48 kHz. Higher rates use a longer one, so the bass is resolved equally well at all of them.
+    public static let fftSize = 4096
+    static func fftSize(for sampleRate: Double) -> Int {
+        var size = fftSize
+        while size < 32_768, sampleRate > 50_000 * Double(size / fftSize) { size *= 2 }
+        return size
+    }
+    public static let ringCapacityFrames = 65536 // Power of two (170 ms at 384 kHz)
     private static let ringMask = UInt64(ringCapacityFrames - 1)
 
     // Pre-allocated once at init; zero RT heap allocations.
@@ -158,13 +168,12 @@ public final class AudioTelemetryTap: @unchecked Sendable {
     private var sharedDistributor: AudioTelemetryDistributor?
     private var distributedFrame: AudioTelemetryFrame?
     private var fftSetup: FFTSetup?
-    private var hannWindow: [Float]
-    private var monoWindowBuffer: [Float]
-    private var splitReal: [Float]
-    private var splitImag: [Float]
-    private var magnitudes: [Float]
-    private var rollingLeft: [Float]
-    private var rollingRight: [Float]
+    private var hannWindow: [Float] = []
+    private var windowedLeft: [Float] = []
+    private var windowedRight: [Float] = []
+    private var bandSpectrum = BandSpectrum()
+    private var rollingLeft: [Float] = []
+    private var rollingRight: [Float] = []
     private var rollingFilled: Int = 0
     private var smoothedRMSL: Float = 0
     private var smoothedRMSR: Float = 0
@@ -173,8 +182,6 @@ public final class AudioTelemetryTap: @unchecked Sendable {
     private var peakHoldCounterL: Int = 0
     private var peakHoldCounterR: Int = 0
     private var smoothedBands48: [Float] = Array(repeating: 0, count: 48)
-    private var cachedSampleRate: Double = 0
-    private var cachedBinRanges: [(Int, Int)] = []
 
     public init() {
         leftRing = UnsafeMutablePointer<Float>.allocate(capacity: Self.ringCapacityFrames)
@@ -182,18 +189,20 @@ public final class AudioTelemetryTap: @unchecked Sendable {
         leftRing.initialize(repeating: 0, count: Self.ringCapacityFrames)
         rightRing.initialize(repeating: 0, count: Self.ringCapacityFrames)
 
-        let n = Self.fftSize
-        var win = [Float](repeating: 0, count: n)
-        vDSP_hann_window(&win, vDSP_Length(n), Int32(vDSP_HANN_NORM))
-        self.hannWindow = win
-        self.monoWindowBuffer = [Float](repeating: 0, count: n)
-        self.splitReal = [Float](repeating: 0, count: n / 2)
-        self.splitImag = [Float](repeating: 0, count: n / 2)
-        self.magnitudes = [Float](repeating: 0, count: n / 2)
-        self.rollingLeft = [Float](repeating: 0, count: n)
-        self.rollingRight = [Float](repeating: 0, count: n)
-        let log2n = vDSP_Length(round(log2(Double(n))))
-        self.fftSetup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2))
+        useTransform(of: Self.fftSize)
+    }
+
+    /// Sets up the transform and starts it with an empty window. Never called on the audio thread.
+    private func useTransform(of n: Int) {
+        if let fftSetup { vDSP_destroy_fftsetup(fftSetup) }
+        fftSetup = vDSP_create_fftsetup(vDSP_Length(n.trailingZeroBitCount), FFTRadix(kFFTRadix2))
+        hannWindow = [Float](repeating: 0, count: n)
+        vDSP_hann_window(&hannWindow, vDSP_Length(n), Int32(vDSP_HANN_DENORM))
+        windowedLeft = [Float](repeating: 0, count: n)
+        windowedRight = windowedLeft
+        rollingLeft = windowedLeft
+        rollingRight = windowedLeft
+        rollingFilled = 0
     }
 
     deinit {
@@ -400,8 +409,8 @@ public final class AudioTelemetryTap: @unchecked Sendable {
             }
             meter = AudioMeterDetector()
             loudness.flushTransientState()
-            rollingLeft = Array(repeating: 0, count: Self.fftSize)
-            rollingRight = Array(repeating: 0, count: Self.fftSize)
+            rollingLeft = Array(repeating: 0, count: rollingLeft.count)
+            rollingRight = Array(repeating: 0, count: rollingRight.count)
             peakHoldCounterL = 0
             peakHoldCounterR = 0
             rollingFilled = 0
@@ -454,8 +463,9 @@ public final class AudioTelemetryTap: @unchecked Sendable {
             return (left[index], right[index])
         }
 
-        // Keep only the most recent fftSize frames if the consumer lagged.
-        let n = Self.fftSize
+        // Keep only the most recent window if the consumer lagged.
+        let n = Self.fftSize(for: effectiveSR)
+        if rollingLeft.count != n { useTransform(of: n) }
         if available > n {
             r = w &- UInt64(n)
         }
@@ -528,43 +538,20 @@ public final class AudioTelemetryTap: @unchecked Sendable {
             peakHoldR = max(currentDB_R, peakHoldR - 0.9)
         }
 
-        // Hann-windowed 2048-point real FFT on mono sum (L+R)*0.5
+        // One complex transform measures both channels: left as the real part, right as the imaginary part.
         if let fftSetup, rollingFilled >= n / 2 {
-            for i in 0..<n {
-                monoWindowBuffer[i] = (rollingLeft[i] + rollingRight[i]) * 0.5 * hannWindow[i]
-            }
-
-            let halfN = n / 2
-            let log2n = vDSP_Length(round(log2(Double(n))))
-
-            splitReal.withUnsafeMutableBufferPointer { realBuf in
-                splitImag.withUnsafeMutableBufferPointer { imagBuf in
-                    var split = DSPSplitComplex(realp: realBuf.baseAddress!, imagp: imagBuf.baseAddress!)
-                    monoWindowBuffer.withUnsafeBufferPointer { srcBuf in
-                        srcBuf.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: halfN) { complexPtr in
-                            vDSP_ctoz(complexPtr, 2, &split, 1, vDSP_Length(halfN))
-                        }
-                    }
-                    vDSP_fft_zrip(fftSetup, &split, 1, log2n, FFTDirection(FFT_FORWARD))
-                    vDSP_zvabs(&split, 1, &magnitudes, 1, vDSP_Length(halfN))
+            vDSP_vmul(rollingLeft, 1, hannWindow, 1, &windowedLeft, 1, vDSP_Length(n))
+            vDSP_vmul(rollingRight, 1, hannWindow, 1, &windowedRight, 1, vDSP_Length(n))
+            windowedLeft.withUnsafeMutableBufferPointer { real in
+                windowedRight.withUnsafeMutableBufferPointer { imag in
+                    var split = DSPSplitComplex(realp: real.baseAddress!, imagp: imag.baseAddress!)
+                    vDSP_fft_zip(fftSetup, &split, 1, vDSP_Length(n.trailingZeroBitCount), FFTDirection(FFT_FORWARD))
                 }
             }
-
-            // Normalize FFT magnitude for Hann window + vDSP 2x scaling
-            let scale = 1.0 / Float(n)
-            var s = scale
-            vDSP_vsmul(magnitudes, 1, &s, &magnitudes, 1, vDSP_Length(halfN))
-
-            ensureBinRanges(sampleRate: effectiveSR, halfN: halfN)
+            bandSpectrum.measure(real: windowedLeft, imag: windowedRight, sampleRate: effectiveSR)
             for band in 0..<48 {
-                let (lo, hi) = cachedBinRanges[band]
-                var peakMag: Float = 0
-                for b in lo...hi {
-                    if magnitudes[b] > peakMag { peakMag = magnitudes[b] }
-                }
-                let db = peakMag > 1e-6 ? 20.0 * log10f(peakMag) : -96.0
                 // Map -72 dBFS...0 dBFS into 0...1
-                let normalized = min(max((db + 72.0) / 72.0, 0.0), 1.0)
+                let normalized = min(max((bandSpectrum.levels[band] + 72.0) / 72.0, 0.0), 1.0)
                 // Fast attack, smooth release
                 if normalized >= smoothedBands48[band] {
                     smoothedBands48[band] = smoothedBands48[band] * 0.25 + normalized * 0.75
@@ -602,23 +589,66 @@ public final class AudioTelemetryTap: @unchecked Sendable {
         guard rms > 1.58489e-5 else { return -96.0 }
         return max(-96.0, min(0.0, 20.0 * log10f(rms)))
     }
+}
 
-    private func ensureBinRanges(sampleRate: Double, halfN: Int) {
-        guard cachedSampleRate != sampleRate || cachedBinRanges.count != 48 else { return }
-        cachedSampleRate = sampleRate
-        let nyquist = min(20_000.0, sampleRate * 0.5)
-        let minFreq = 28.0
-        let maxFreq = max(minFreq * 2.0, nyquist)
-        let binHz = sampleRate / Double(Self.fftSize)
-        var ranges: [(Int, Int)] = []
-        ranges.reserveCapacity(48)
-        for i in 0..<48 {
-            let f0 = minFreq * pow(maxFreq / minFreq, Double(i) / 48.0)
-            let f1 = minFreq * pow(maxFreq / minFreq, Double(i + 1) / 48.0)
-            let b0 = max(1, min(halfN - 1, Int(floor(f0 / binHz))))
-            let b1 = max(b0, min(halfN - 1, Int(ceil(f1 / binHz))))
-            ranges.append((b0, b1))
+/// 48 logarithmic bands from 28 Hz to 20 kHz. Each shows the loudest tone in it, in the louder channel: a full-scale
+/// sine reads 0 dBFS at every frequency and sample rate, on one side, on both, or with one side inverted.
+struct BandSpectrum {
+    private(set) var levels = [Float](repeating: -96, count: 48)
+    private var bins: [Float] = []
+
+    static func edge(_ index: Int, sampleRate: Double) -> Double {
+        let top = max(56, min(20_000, sampleRate * 0.5))
+        return 28 * pow(top / 28, Double(index) / 48)
+    }
+
+    /// Takes the transform of `hann * (left + i * right)`.
+    mutating func measure(real: [Float], imag: [Float], sampleRate: Double) {
+        let n = real.count
+        let binHz = sampleRate / Double(n)
+        let last = min(n / 2 - 1, Int(Self.edge(48, sampleRate: sampleRate) / binHz) + 2)
+        if bins.count != last + 1 { bins = [Float](repeating: 0, count: last + 1) }
+        // A sine of amplitude 1 has a magnitude of n / 4 behind a Hann window.
+        let scale = 2 / Float(n)
+        for k in 1...last {
+            let a = real[k], b = imag[k], c = real[n - k], d = imag[n - k]
+            let left = (a + c) * (a + c) + (b - d) * (b - d)
+            let right = (b + d) * (b + d) + (a - c) * (a - c)
+            bins[k] = max(left, right).squareRoot() * scale
         }
-        cachedBinRanges = ranges
+        bins[0] = 0
+
+        var band = 0
+        var bandEnd = Self.edge(1, sampleRate: sampleRate) / binHz
+        for index in 0..<48 {
+            // Bands narrower than a bin read the curve between two bins.
+            let middle = (Self.edge(index, sampleRate: sampleRate) + Self.edge(index + 1, sampleRate: sampleRate)) / 2 / binHz
+            let below = min(last - 1, Int(middle))
+            let share = Float(middle - Double(below))
+            levels[index] = min(1, max(0, bins[below] + (bins[below + 1] - bins[below]) * share))
+        }
+        let start = Self.edge(0, sampleRate: sampleRate) / binHz
+        for k in 1..<last {
+            var position = Double(k)
+            var level = bins[k]
+            let before = bins[k - 1], after = bins[k + 1]
+            if level > before, level >= after, level > 0 {
+                // A tone between two bins is up to 1.4 dB louder than either shows. The two tell where it is.
+                let ratio = Double(max(before, after) / level)
+                let offset = min(0.5, max(0, (2 * ratio - 1) / (ratio + 1)))
+                if offset > 1e-6 {
+                    level *= Float(.pi * offset * (1 - offset * offset) / sin(.pi * offset))
+                    position += after >= before ? offset : -offset
+                }
+            }
+            guard position >= start else { continue }
+            while band < 48, position >= bandEnd {
+                band += 1
+                if band < 48 { bandEnd = Self.edge(band + 1, sampleRate: sampleRate) / binHz }
+            }
+            guard band < 48 else { break }
+            levels[band] = max(levels[band], level)
+        }
+        for index in 0..<48 { levels[index] = levels[index] > 1.6e-5 ? 20 * log10f(levels[index]) : -96 }
     }
 }
