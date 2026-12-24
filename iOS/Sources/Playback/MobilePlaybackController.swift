@@ -3440,7 +3440,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// Keeps playback controller's in-memory track snapshots synchronized after library tag or love edits.
     public func syncUpdatedTrack(_ updated: Track) {
-        if currentTrack?.id == updated.id {
+        syncUpdatedTracks([updated])
+    }
+
+    /// Looks through the queue once, however many songs changed.
+    public func syncUpdatedTracks(_ songs: [Track]) {
+        if let playingID = currentTrack?.id, let updated = songs.last(where: { $0.id == playingID }) {
             currentTrack = updated
             isCurrentTrackLoved = updated.isLoved
             if updated.artworkHash == nil {
@@ -3457,9 +3462,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 reloadWidget: true
             )
         }
-        for idx in queue.indices where queue[idx].id == updated.id {
-            queue[idx] = updated
+        let newest = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        let changed = Set(newest.keys)
+        let queued = queue
+        let places = queued.indices.filter { changed.contains(queued[$0].id) }
+        guard !places.isEmpty else { return }
+        var next = queued
+        for place in places {
+            if let updated = newest[queued[place].id] { next[place] = updated }
         }
+        queue = next
     }
 
     // MARK: - Sleep Timer (Presets, Custom Minutes, Stop After N Songs, Extend, Fade-Out)

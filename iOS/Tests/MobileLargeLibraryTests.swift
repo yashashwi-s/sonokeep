@@ -182,4 +182,70 @@ final class MobileLargeLibraryTests: XCTestCase {
         XCTAssertLessThan(genreTime, timeLimit(4))
         XCTAssertLessThan(artistTime, timeLimit(4))
     }
+
+    // MARK: - Changing songs
+
+    private func makeStore(_ songs: [Track]) async throws -> MobileLibraryStore {
+        let database = try LibraryDatabase.inMemory()
+        try await database.upsertTracks(songs)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("large-library-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let suite = "large-library-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let store = MobileLibraryStore(
+            database: database,
+            artworkCache: MobileArtworkCache(cacheDirectory: folder, database: database),
+            userDefaults: defaults
+        )
+        await store.reload()
+        return store
+    }
+
+    func testAHeartReachesEveryPlaceAndRedrawsTheScreen() async throws {
+        let store = try await makeStore(Self.songs(3_000, sameGenre: true))
+        let ids = store.tracks.prefix(200).map(\.id)
+        let before = store.tracks
+        var redraws = 0
+        let watcher = store.objectWillChange.sink { redraws += 1 }
+        defer { watcher.cancel() }
+
+        let one = seconds { store.applySurgicalTrackPatches(trackIDs: [ids[0]]) { $0.rating = 100 } }
+        XCTAssertGreaterThan(redraws, 0)
+        let many = seconds { store.applySurgicalTrackPatches(trackIDs: ids) { $0.isLoved = true; $0.rating = 60 } }
+        note("3,000 songs of one genre: one song changed in \(one) s, 200 songs in \(many) s")
+        XCTAssertLessThan(many, timeLimit(6))
+
+        let changed = Set(ids)
+        XCTAssertEqual(store.tracks.map(\.id), before.map(\.id))
+        for (index, track) in store.tracks.enumerated() {
+            if changed.contains(track.id) {
+                XCTAssertEqual(track.rating, 60)
+                XCTAssertTrue(track.isLoved)
+            } else {
+                XCTAssertEqual(track, before[index])
+            }
+        }
+        func check(_ songs: [Track], _ place: String) {
+            XCTAssertFalse(songs.isEmpty, place)
+            XCTAssertTrue(songs.allSatisfy { store.track(by: $0.id) == $0 }, "\(place) shows an old copy")
+        }
+        check(store.genres.flatMap(\.tracks), "Genres")
+        check(store.genres.flatMap(\.albums).flatMap(\.tracks), "Albums of genres")
+        check(store.artists.flatMap(\.tracks), "Artists")
+        check(store.artists.flatMap(\.albums).flatMap(\.tracks), "Albums of artists")
+        check(store.groupedAlbums.flatMap(\.tracks), "Albums")
+        check(store.folders.flatMap(\.allTracksRecursive), "Folders")
+    }
+
+    func testSeveralChangedSongsReachThePlayerTogether() async throws {
+        let store = try await makeStore(Self.songs(60))
+        var calls: [[UUID]] = []
+        store.onTrackUpdated = { calls.append([$0.id]) }
+        store.onTracksUpdated = { calls.append($0.map(\.id)) }
+        let ids = store.tracks.prefix(12).map(\.id)
+        await store.setLoved(true, for: ids)
+        await store.setRawRating(80, for: [ids[3]])
+        XCTAssertEqual(calls, [ids, [ids[3]]])
+    }
 }
