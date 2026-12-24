@@ -293,6 +293,37 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertTrue(running.headline.contains("5"))
     }
 
+    /// Level meters and commands share one connection, and each could get the answer meant for the other.
+    func testAnswersOfOverlappingRequestsAreNotMixedUp() async throws {
+        let mac = FakeMac()
+        let phoneKeys = InMemorySyncPSKStore()
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let paired = try await SyncClientSession.pair(
+            with: try loopback(pairingPort), sixDigitCode: code.code, clientPeerID: "iphone-connect",
+            clientDisplayName: "Test iPhone", clientDeviceModel: "iPhone17,1", pskStore: phoneKeys
+        )
+        let session = SyncClientSession(
+            endpoint: try loopback(paired.syncPort), serverPeerID: paired.peerID, clientPeerID: "iphone-connect",
+            pskStore: phoneKeys
+        )
+        try await session.connect()
+        _ = try await session.hello(SyncHelloMessage(
+            peerID: "iphone-connect", displayName: "Test iPhone", deviceModel: "iPhone17,1"
+        ))
+        // An answer of the other kind throws.
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<60 {
+                group.addTask { _ = try await session.getScope() }
+                group.addTask { _ = try await session.requestStudioLinkMeters() }
+            }
+            try await group.waitForAll()
+        }
+        await session.disconnect()
+    }
+
     // MARK: - Music servers
 
     private func makeServerStore() throws -> MobileOpenSubsonicStore {

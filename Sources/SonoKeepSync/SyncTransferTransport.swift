@@ -317,6 +317,8 @@ public final class SyncFramedConnection: @unchecked Sendable {
     private let queue: DispatchQueue
     private let lock = NSLock()
     private var isClosed = false
+    private var isRequestRunning = false
+    private var waitingRequests: [CheckedContinuation<Void, Never>] = []
 
     public init(connection: NWConnection, queue: DispatchQueue = DispatchQueue(label: "audio.sonokeep.sync.conn", qos: .userInitiated)) {
         self.connection = connection
@@ -465,12 +467,41 @@ public final class SyncFramedConnection: @unchecked Sendable {
         }
     }
 
+    /// Waits until no other request uses this connection. Requests go in the order they were made.
+    private func waitForTurn() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let isFree = lock.withLock { () -> Bool in
+                guard isRequestRunning else {
+                    isRequestRunning = true
+                    return true
+                }
+                waitingRequests.append(continuation)
+                return false
+            }
+            if isFree { continuation.resume() }
+        }
+    }
+
+    private func endTurn() {
+        let next = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            guard !waitingRequests.isEmpty else {
+                isRequestRunning = false
+                return nil
+            }
+            return waitingRequests.removeFirst()
+        }
+        next?.resume()
+    }
+
     /// Sends a request frame and awaits the paired response frame on this lane. Without an answer in time the
-    /// connection is closed, which ends the wait with an error.
+    /// connection is closed, which ends the wait with an error. Answers carry no reference to their question, so
+    /// only one request is under way at a time; otherwise two callers could receive each other's answer.
     public func request(
         _ frame: SyncFrame,
         timeoutSeconds: TimeInterval = SyncFramedConnection.replyTimeoutSeconds
     ) async throws -> SyncFrame {
+        await waitForTurn()
+        defer { endTurn() }
         let giveUp = DispatchWorkItem { [weak self] in self?.close() }
         queue.asyncAfter(deadline: .now() + timeoutSeconds, execute: giveUp)
         defer { giveUp.cancel() }
