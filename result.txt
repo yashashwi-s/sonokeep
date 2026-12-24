@@ -1,0 +1,17 @@
+iphone: build success, tests failure
+	 Executed 15 tests, with 0 failures (0 unexpected) in 3.590 (3.597) seconds
+	 Executed 16 tests, with 1 failure (0 unexpected) in 18.511 (18.517) seconds
+	 Executed 17 tests, with 0 failures (0 unexpected) in 8.598 (8.611) seconds
+	 Executed 173 tests, with 2 failures (0 unexpected) in 143.863 (144.025) seconds
+	 Executed 173 tests, with 2 failures (0 unexpected) in 143.863 (144.028) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 15.759 (15.768) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 6.195 (6.203) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.966 (1.967) seconds
+	 Executed 46 tests, with 0 failures (0 unexpected) in 24.260 (24.351) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.147 (0.149) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 14.073 (14.076) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 10.633 (10.636) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 27.241 (27.245) seconds
+	 Executed 9 tests, with 1 failure (0 unexpected) in 12.461 (12.465) seconds
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileRealDeviceTests.swift:80: error: -[SonoKeepMobileTests.MobileRealDeviceTests testLoudnessScanWaitsWhileTheAppIsInTheBackground] : XCTAssertNotNil failed - The scan goes on when the app is back
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileSyncClientTests.swift:662: error: -[SonoKeepMobileTests.MobileSyncClientTests testFirstTrackIsImmediatelyPlayableWhileRemainingTracksTransferAndArtworkAndTagsDeduplicate] : XCTAssertEqual failed: ("["audio.sonokeep.mac.sync.overnight", "audio.sonokeep.mac.sync.overnight", "audio.sonokeep.mac.sync.continued"]") is not equal to ("["audio.sonokeep.mac.sync.continued"]") - A sync that is finished leaves no task behind
