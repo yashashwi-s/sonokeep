@@ -1,6 +1,6 @@
 {
  "area": "ios",
- "updated": "2026-12-24T19:13:13Z",
+ "updated": "2026-12-24T19:15:31Z",
  "now": "Two helpers play a reviewer's first day through the app and read last night's changes again. Two repairs are being checked.",
  "limits": {
   "at": "2026-12-24T19:12:29Z",
@@ -610,6 +610,32 @@
    "note": "About sixty changes to the player, syncing, the iPad and the widgets are read again to find what they may have broken.",
    "updated": "2026-12-24T19:13:13Z",
    "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-36",
+   "title": "Adding a second music server ends the downloads of the first",
+   "type": "bug",
+   "status": "testing",
+   "note": "While an album was still downloading and you added another server, the app asked the new server for the old server's songs. Now the download ends first. Songs that already arrived stay. Written with a test, the check is to come.",
+   "updated": "2026-12-24T19:15:31Z",
+   "commits": [
+    "f09ea33"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-37",
+   "title": "Player, settings and tools in every size",
+   "type": "test",
+   "status": "testing",
+   "note": "A new test opens the player with its styles, its sheets, the settings, the editors and the tools on small and large screens, with the largest text, in German and Japanese. The check is to come.",
+   "updated": "2026-12-24T19:15:31Z",
+   "commits": [
+    "a70b678"
+   ],
    "media": [],
    "comments": []
   }
