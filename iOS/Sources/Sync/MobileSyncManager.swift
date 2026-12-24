@@ -987,6 +987,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 session: session,
                 peerID: peerID,
                 scope: negotiatedScope,
+                wasDeletedHere: { [weak self] trackID in
+                    guard let manager = self else { return false }
+                    return await MainActor.run {
+                        manager.persistedState.peerMetadata[peerID]?.removedOnDeviceTrackIDs.contains(trackID) == true
+                    }
+                },
                 onProgress: { [weak self] progress in
                     guard let manager = self else { return }
                     await MainActor.run {
@@ -1082,8 +1088,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange != true {
                 persistedState.peerMetadata[peerID]?.needsFullScopePull = retryRecordsAreOutdated
             }
-            persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].tracksToRetry =
-                execution.failedTracks + execution.tracksOverSpaceLimit
+            let deletedHere = persistedState.peerMetadata[peerID]?.removedOnDeviceTrackIDs ?? []
+            let songsToRetry = (execution.failedTracks + execution.tracksOverSpaceLimit)
+                .filter { !deletedHere.contains($0.id) }
+            persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].tracksToRetry = songsToRetry
             let failures = [
                 Self.formatFailedSummary(tracks: execution.failedTracks),
                 Self.formatOverLimitSummary(tracks: execution.tracksOverSpaceLimit)

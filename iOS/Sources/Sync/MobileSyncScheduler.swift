@@ -489,6 +489,7 @@ public final class MobileSyncScheduler: Sendable {
         session: SyncClientSession,
         peerID: String,
         scope: SyncScopeConfiguration,
+        wasDeletedHere: (@Sendable (UUID) async -> Bool)? = nil,
         onProgress: (@Sendable (MobileSyncTransferProgress) async -> Void)? = nil,
         onTrackCommitted: (@Sendable (Track, Int, Int) async -> Void)? = nil,
         onCheckpoint: (@Sendable (MobileSyncCheckpoint) async -> Void)? = nil
@@ -567,6 +568,8 @@ public final class MobileSyncScheduler: Sendable {
 
             let completedBefore = index
             let existingLocalTrack = try? await database.fetchTrack(id: item.track.id)
+            // The list was made when the sync began. A song deleted since then must not come back with its new file.
+            if existingLocalTrack == nil, await wasDeletedHere?(item.track.id) == true { continue }
 
             // Case A: Audio bytes already exist locally (tag-only update or duplicate contentSHA256).
             if !item.requiresAudioDownload, let existingPath = item.reusedLocalFilePath,
@@ -683,7 +686,14 @@ public final class MobileSyncScheduler: Sendable {
                 }
 
                 // The download can take minutes, so use the row as it is now.
-                let currentLocalTrack = (try? await database.fetchTrack(id: item.track.id)) ?? existingLocalTrack
+                let rowNow = try? await database.fetchTrack(id: item.track.id)
+                if rowNow == nil, await wasDeletedHere?(item.track.id) == true {
+                    if (try? await database.fetchTrack(filePath: committedURL.path)) == nil {
+                        try? FileManager.default.removeItem(at: committedURL)
+                    }
+                    continue
+                }
+                let currentLocalTrack = rowNow ?? existingLocalTrack
                 let committedTrack = makeCommittedLocalTrack(
                     from: item.track,
                     existingLocalTrack: currentLocalTrack,
