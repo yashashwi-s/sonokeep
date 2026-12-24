@@ -1,0 +1,2 @@
+mac: build success, tests cancelled
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.121 (0.123) seconds
