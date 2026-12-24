@@ -6,7 +6,7 @@ import { GetSonoKeep } from "@/components/GetSonoKeep";
 import { JsonLd } from "@/components/JsonLd";
 import { COMPARE_ROWS, RIVALS, VENDOR_SOURCES, comparisonPath } from "@/data/compare";
 import { FEATURES } from "@/data/features";
-import { VERSION_NOTE } from "@/data/launch";
+import { AVAILABILITY_SHORT, VERSION_NOTE } from "@/data/launch";
 import { MATCHUPS } from "@/data/matchups";
 import { longDate, updatedOn } from "@/lib/pages";
 import { APP_STORE_URL, AUTHOR_NAME, AUTHOR_URL, GITHUB_URL, SITE_URL, buildJsonLdGraph, buildPageMetadata } from "@/lib/seo";
@@ -100,7 +100,7 @@ export default async function Comparison(props: Props) {
         <div className="wrap">
           <div>
             <h2>{words.closing}</h2>
-            <GetSonoKeep />
+            <GetSonoKeep note={AVAILABILITY_SHORT} />
           </div>
           <nav aria-label="Related reading">
             <Link href={"/features#" + words.link}>{feature.title}</Link>

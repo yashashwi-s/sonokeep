@@ -6,7 +6,7 @@ import { GetSonoKeep } from "@/components/GetSonoKeep";
 import { JsonLd } from "@/components/JsonLd";
 import { RIVALS, comparisonPath, VENDOR_SOURCES, type RivalId } from "@/data/compare";
 import { COMPARE_PAGE as words } from "@/data/comparePage";
-import { VERSION_NOTE } from "@/data/launch";
+import { AVAILABILITY_SHORT, VERSION_NOTE } from "@/data/launch";
 import { MATCHUPS } from "@/data/matchups";
 import { longDate, updatedOn } from "@/lib/pages";
 import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
@@ -72,7 +72,7 @@ export default function ComparePage() {
           <div>
             <h2>{words.closing[0]} <em>{words.closing[1]}</em></h2>
             <p>{words.closingText}</p>
-            <GetSonoKeep />
+            <GetSonoKeep note={AVAILABILITY_SHORT} />
           </div>
           <nav aria-label="Related reading">
             <Link href="/features#library-import">Bring your playlists and ratings</Link>

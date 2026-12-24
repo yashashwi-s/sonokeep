@@ -170,7 +170,8 @@ for (const item of allChecked) {
   assert.equal(/free\s+forever/i.test(content), false, `Forbidden "free forever" phrasing found in ${label}`);
   assert.equal(/\b(seamless(?:ly)?|powerful|elevate[ds]?|reimagined|effortless(?:ly)?)\b/i.test(content), false, `Forbidden AI-slop word found in ${label}`);
   assert.equal(/aggregateRating/i.test(content), false, `Forbidden aggregateRating found in ${label}`);
-  assert.equal(/macOS\s*13|Ventura/i.test(content), false, `Stale macOS 13 / Ventura reference found in ${label}`);
+  // 13.5 is what Tonal needs, in the comparison.
+  assert.equal(/macOS\s*13(?!\.5 or later)|Ventura/i.test(content), false, `Stale macOS 13 / Ventura reference found in ${label}`);
   assert.equal(/\b14\s*MB\b|\b6\.2\s*MB\b/i.test(content), false, `Stale 14 MB / 6.2 MB app size found in ${label}`);
   assert.equal(/8\s+native\s+formats\s+only|not\s+played\s+in\s+the\s+App\s+Store\s+build/i.test(content), false, `Stale v1 8-format exclusion claim found in ${label}`);
   assert.equal(/optional\s+local\s+FFmpeg/i.test(content), false, `Stale optional local FFmpeg claim found in ${label}`);
