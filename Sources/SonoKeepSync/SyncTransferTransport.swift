@@ -56,7 +56,7 @@ public enum SyncTransferError: Error, LocalizedError, Sendable, Equatable {
     }
 
     /// Tells a refused key from a missing connection, which need different advice.
-    static func connectFailure(_ error: NWError) -> SyncTransferError {
+    public static func connectFailure(_ error: NWError) -> SyncTransferError {
         if case .tls(let status) = error {
             // Closed in the middle of the handshake (-9805, -9806, -9816): the app was quit or restarted its listener.
             let closedInHandshake: [OSStatus] = [-9805, -9806, -9816]

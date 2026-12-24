@@ -593,7 +593,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     }
 
     /// The wrong code already fails while the connection is made, which would otherwise read like a Wi-Fi problem.
-    private func plainPairingError(_ error: any Error, mac: SyncDiscoveredMac) -> any Error {
+    func plainPairingError(_ error: any Error, mac: SyncDiscoveredMac) -> any Error {
         if case SyncTransferError.remoteError(let message) = error {
             switch message.code {
             case .pairingExpired: return SyncPairingError.expired
@@ -812,7 +812,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return task
     }
 
-    private func plainSyncError(_ error: any Error, peerName: String) -> String {
+    func plainSyncError(_ error: any Error, peerName: String) -> String {
         var shown = error
         if let transfer = error as? SyncTransferError, transfer.isRefusedKey {
             shown = MobileSyncClientError.macForgotThisDevice(peerName)
