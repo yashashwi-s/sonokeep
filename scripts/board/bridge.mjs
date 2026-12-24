@@ -90,6 +90,25 @@ async function files() {
   return media;
 }
 
+/** The finished films in full quality, beside their small versions for the phone. */
+export async function fulls() {
+  const state = await api(), media = {};
+  if (!state.full) return media; // the board is older than this
+  for (const a of draft().assets) {
+    const m = a.name.match(/^(film-\d-(?:vertical|landscape)|store-[\w-]+(?<!-preview))\.mp4$/), name = m && `${m[1]}-preview.mp4`, from = `${a.id}`;
+    if (!m || a.size > 110e6 || !state.have[name] || state.full[name] === from) continue;
+    try {
+      if (spawnSync("ffmpeg", ["-version"]).error) run("bash", ["-c", "sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null"]);
+      const raw = join(work, `raw-${a.name}`), out = join(work, a.name);
+      run("bash", ["-c", 'gh api -H "Accept: application/octet-stream" "$1" > "$2"', "-", `repos/${REPO}/releases/assets/${a.id}`, raw]);
+      ff("-i", raw, "-c", "copy", "-movflags", "+faststart", out);
+      const f = facts(out), u = await upload(out, a.name);
+      media[name] = { full: { path: u.path, size: u.size, w: f.w, h: f.h, from } }; console.log("full quality on the board", a.name);
+    } catch (e) { console.log(`::warning::${a.name}: ${e.message.slice(0, 200)}`); }
+  }
+  return media;
+}
+
 function history() {
   const out = {};
   for (const l of git("ls-remote", "origin", "refs/heads/claude/*").split("\n").filter(Boolean)) {
@@ -103,6 +122,9 @@ function history() {
 
 if (process.argv[1]?.endsWith("bridge.mjs") && process.argv[2] === "sync") {
   const media = await files();
+  if (Object.keys(media).length) await api({ media });
+  const big = await fulls();
+  if (Object.keys(big).length) await api({ media: big });
   const { comments } = await api();
   const body = JSON.stringify(comments.slice(-150).map(({ title, ...c }) => ({ ...c, about: title })), null, 1);
   const fresh = body !== draft().body;
