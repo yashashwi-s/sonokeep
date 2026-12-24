@@ -1,0 +1,26 @@
+{"id": "c39a4113", "form": "", "new": "Cambiar color de énfasis", "why": "one name, as in System Settings"}
+{"id": "eb20a11f", "form": "", "new": "Guarda diseños, el tema de Studio, listas inteligentes, etiquetas virtuales y funciones rápidas, sin ninguna credencial.", "why": "shortcut is función rápida"}
+{"id": "af6d3245", "form": "", "new": "Elige un archivo .sksetup para restaurar diseños, temas, listas inteligentes, etiquetas virtuales y funciones rápidas.", "why": "shortcut is función rápida"}
+{"id": "b59a8228", "form": "", "new": "Crea un archivo de skin .sktheme para compartir con la comunidad.", "why": "\"paquete de skin\" is odd"}
+{"id": "e32002bf", "form": "", "new": "Listo para controlarse desde el iPhone o el iPad en el puerto %@", "why": "natural Spanish"}
+{"id": "e8e51c1c", "form": "", "new": "No se han encontrado las pistas de esta carátula.", "why": "natural Spanish"}
+{"id": "6ced8a8e", "form": "", "new": "No hay ninguna pista a la que aplicarla.", "why": "\"pistas de destino\" is literal"}
+{"id": "a8c1daf7", "form": "", "new": "CUE: solo en la biblioteca", "why": "reads as a CUE library"}
+{"id": "a812b760", "form": "", "new": "Actualizado: %@ (se puede deshacer)", "why": "stiff"}
+{"id": "54f1faf5", "form": "", "new": "La biblioteca ha cambiado mientras se escribían las etiquetas.", "why": "same tense as other errors"}
+{"id": "18b7f2fb", "form": "", "new": "La biblioteca ha cambiado antes de poder registrar la escritura de etiquetas.", "why": "same tense as other errors"}
+{"id": "047e8b20", "form": "plural.one", "new": "Deshecho: «%@» (%lld pista)", "why": "natural Spanish"}
+{"id": "047e8b20", "form": "plural.other", "new": "Deshecho: «%@» (%lld pistas)", "why": "natural Spanish"}
+{"id": "91e0514e", "form": "", "new": "%@ solo funciona dentro de SonoKeep y no se puede asignar como función rápida global.", "why": "shortcut is función rápida"}
+{"id": "c9899b64", "form": "", "new": "macOS ha rechazado %@ como función rápida global (ya la usa el sistema u otra app). Se ha mantenido la combinación anterior.", "why": "shortcut is función rápida"}
+{"id": "67e33e18", "form": "", "new": "macOS no ha podido registrar las funciones rápidas globales para: %@.", "why": "shortcut is función rápida"}
+{"id": "47ec5f34", "form": "", "new": "Permitida en automático", "why": "matches \"Omitida en automático\""}
+{"id": "ea7df472", "form": "", "new": "Vuelve a incluirse en la reproducción aleatoria y en Auto-DJ.", "why": "article missing"}
+{"id": "99523210", "form": "", "new": "Ninguna de las pistas de la vista previa cumple ya las reglas actuales.", "why": "\"previsualizadas\" is stiff"}
+{"id": "bbe880cb", "form": "", "new": "Los álbumes CUE o de un solo archivo se reproducen siempre sin pausas.", "why": "literal, unclear"}
+{"id": "5b271c5c", "form": "", "new": "No se ha podido guardar el marcador", "why": "says what happened"}
+{"id": "361df033", "form": "", "new": "No se pueden editar las etiquetas sin procesar en el modo de biblioteca de solo lectura.", "why": "natural Spanish"}
+{"id": "80235732", "form": "", "new": "La biblioteca ha cambiado antes de empezar a escribir las etiquetas sin procesar.", "why": "same tense as other errors"}
+{"id": "1de0b4f9", "form": "", "new": "El archivo se ha movido desde que abriste las etiquetas sin procesar; vuelve a cargarlas antes de escribir.", "why": "stiff"}
+{"id": "bcd415b8", "form": "", "new": "%@ cambios de tramas", "why": "tag frame is trama"}
+{"id": "dc8ab4ab", "form": "", "new": "1 cambio de trama", "why": "tag frame is trama"}

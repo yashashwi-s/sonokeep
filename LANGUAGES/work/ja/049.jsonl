@@ -1,0 +1,7 @@
+{"id": "b8d9b271", "form": "", "new": "空のシートを作成", "why": "空白 means a blank space, not a sheet"}
+{"id": "83e3beea", "form": "", "new": "破棄して空のシートを作成", "why": "空白 means a blank space, not a sheet"}
+{"id": "bc4e6209", "form": "", "new": "「ライブラリのみ」モード：既存の.cueファイルを上書きするには、設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください。", "why": "same writing as sibling texts"}
+{"id": "51083d7b", "form": "", "new": "変換は終了しましたが、一部でエラーが発生しました", "why": "エラーありで is stiff"}
+{"id": "2481de08", "form": "", "new": "候補が見つかりません。手動の検索語を変えるか、ほかのソースを有効にしてください。", "why": "narrowing the words would find less"}
+{"id": "cb6409e7", "form": "", "new": "Chromaprintヘルパーがインストールされていないため、AcoustIDをスキップしました。", "why": "same name as in the other text"}
+{"id": "b9db8aa0", "form": "", "new": "完全にオフラインで処理します。Discogsから書き出したコレクションCSVをドロップすると、ローカルのバーコード、カタログ番号、タイトルと照合します。", "why": "no spaces; complete sentence"}

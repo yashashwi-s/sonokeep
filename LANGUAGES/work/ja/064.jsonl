@@ -1,0 +1,19 @@
+{"id": "ff1e902c", "form": "", "new": "スペクトラムとレベル", "why": "one name: スペクトラム"}
+{"id": "73b47062", "form": "", "new": "スペクトラム", "why": "one name: スペクトラム"}
+{"id": "4ec03575", "form": "", "new": "再生位置をドラッグしながら指をタイムラインから離すように動かすと、より細かく調整できます。", "why": "スクラブ is jargon; order was twisted"}
+{"id": "efeb2121", "form": "", "new": "この曲の後の停止を解除", "why": "old text said the opposite order"}
+{"id": "4722ea47", "form": "", "new": "この曲の後で停止：オン", "why": "same name; state written as elsewhere"}
+{"id": "530b7408", "form": "", "new": "タップして評価を変更", "why": "星評価 is not a usual word"}
+{"id": "b6342544", "form": "", "new": "評価を%lld / 5にする", "why": "clearer button name"}
+{"id": "0344c6a5", "form": "", "new": "リリース年", "why": "the value is only a year"}
+{"id": "db7483bd", "form": "", "new": "リファレンスメーターを開く", "why": "same name as the page"}
+{"id": "c7751942", "form": "", "new": "曲のシャッフル：オン", "why": "state written as elsewhere"}
+{"id": "090fd30c", "form": "", "new": "アルバムのシャッフル：オン", "why": "state written as elsewhere"}
+{"id": "f593a04e", "form": "", "new": "装着タイプ", "why": "フォームファクタ is not understood"}
+{"id": "519ae5e3", "form": "", "new": "ヘッドフォンまたはイヤモニを検索", "why": "same words as on the Mac"}
+{"id": "4989df5a", "form": "", "new": "サブベース（55 Hz）", "why": "same name as on the Mac"}
+{"id": "c71ab94e", "form": "", "new": "ボーカルの存在感（2.4 kHz）", "why": "same name as on the Mac"}
+{"id": "8140fd98", "form": "", "new": "有効なEQに非破壊で重ねられる6つの音質調整です。ヘッドルームは自動で確保されます。", "why": "音楽的マスタリングマクロ was not understood"}
+{"id": "44747ed7", "form": "", "new": "前回のリセット以降、クリップしたサンプルは0です", "why": "old text broke off"}
+{"id": "77bbdff6", "form": "", "new": "アルバムはギャップレスで再生", "why": "same name as on the Mac"}
+{"id": "7c5e2dd3", "form": "", "new": "EQを元に戻す", "why": "the equalizer itself is not restored"}

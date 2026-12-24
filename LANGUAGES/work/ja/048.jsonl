@@ -1,0 +1,10 @@
+{"id": "6b1ab4d7", "form": "", "new": "%lld分 · 平均%@", "why": "separator as everywhere"}
+{"id": "a2bc1bc4", "form": "", "new": "プレス資料", "why": "調書 is a police record"}
+{"id": "333badd7", "form": "", "new": "アルバム資料", "why": "調書 is a police record"}
+{"id": "dbd6ff28", "form": "", "new": "ビット比較は、2つのファイルの音声がまったく同じかを調べます。整合性の記録は、破損または変更されたファイルを探します。プレス資料は、所有しているアルバムの各エディションを並べて表示します。", "why": "調書 is a police record"}
+{"id": "064dd45f", "form": "", "new": "先頭%1$@フレーム（%2$@）を比較", "why": "two values ran into each other"}
+{"id": "d70d5dde", "form": "", "new": "重なる%1$@フレーム（%2$@）はすべて完全に一致", "why": "two values ran into each other"}
+{"id": "8ca65508", "form": "", "new": "信頼度が低い · 項目を確認", "why": "です does not fit a label"}
+{"id": "22ff89e5", "form": "", "new": "「ライブラリのみ」モード：タグはライブラリにのみ保存されます。アートワークの埋め込みには「安全なタグ書き込み」が必要です。", "why": "one name: アートワーク"}
+{"id": "da96a865", "form": "", "new": "整合性の検証はまだ実行されていません。", "why": "same word as the button 検証"}
+{"id": "2c9b31ba", "form": "", "new": "未確認の曲から始め、続いて前回の確認から最も時間がたった曲を調べます。ファイルには何も書き込みません。", "why": "old wording was hard to parse"}

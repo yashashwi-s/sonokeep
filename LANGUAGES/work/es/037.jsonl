@@ -1,0 +1,28 @@
+{"id": "d42a4f0e", "form": "", "new": "Esta emisora no necesita pista semilla.", "why": "one name for seed track"}
+{"id": "17b43052", "form": "", "new": "Suelta la pista para iniciar la emisora", "why": "the one being dragged"}
+{"id": "d9d2321d", "form": "", "new": "Usar la actual", "why": "natural Spanish"}
+{"id": "beb5b613", "form": "", "new": "Buscar por título, artista o álbum…", "why": "same as other search fields"}
+{"id": "ba4d83c0", "form": "", "new": "Radio Sonic en el dispositivo", "why": "one name for Sonic Radio"}
+{"id": "6550aed5", "form": "", "new": "Crea una emisora continua a partir de tu pista semilla.", "why": "one name for seed track"}
+{"id": "e1ffe5bb", "form": "", "new": "Combina pistas del artista semilla y de artistas afines.", "why": "one name for seed"}
+{"id": "8fed064c", "form": "", "new": "Pistas de tu biblioteca que aún no has escuchado, sin necesidad de semilla.", "why": "one name for seed"}
+{"id": "ca0c6b8d", "form": "", "new": "Saltar esta pista y ponerla menos en %@ (⌘⌫)", "why": "\"reducir su peso\" is literal; key signs"}
+{"id": "121c71ea", "form": "", "new": "Esta no: saltar %@ y ponerla menos", "why": "\"reducir su peso\" is literal"}
+{"id": "e2e0cab5", "form": "", "new": "Se ha saltado %@ y sonará menos", "why": "\"dar menos peso\" is literal"}
+{"id": "9373f1de", "form": "", "new": "Viaje en el tiempo", "why": "\"mezcla viaje\" is ungrammatical"}
+{"id": "e1e1fb4a", "form": "", "new": "Viaje en el tiempo iniciado", "why": "matches the new name"}
+{"id": "e29b07e1", "form": "", "new": "Radio: viaje en el tiempo", "why": "\"radio viaje\" is ungrammatical"}
+{"id": "161958b2", "form": "", "new": "Reproducir joyas ocultas de álbumes", "why": "from many albums"}
+{"id": "c20d9163", "form": "plural.one", "new": "Reproducir %lld pista", "why": "\"coincidencia\" cannot be played"}
+{"id": "c20d9163", "form": "plural.other", "new": "Reproducir %lld pistas", "why": "\"coincidencia\" cannot be played"}
+{"id": "d6d8cb7f", "form": "", "new": "Las más afines: %@", "why": "natural Spanish"}
+{"id": "848925c4", "form": "", "new": "Arrastra o usa los reguladores de energía y tono de abajo", "why": "natural word order"}
+{"id": "97e61b07", "form": "", "new": "En el centro: %1$@ · %2$@", "why": "\"enfocado en\" is literal"}
+{"id": "9353b80b", "form": "", "new": "Añade el año de publicación a las pistas para poder crear mezclas cronológicas.", "why": "\"desbloquear\" suggests a purchase"}
+{"id": "9f7aad0c", "form": "", "new": "SonoKeep guarda una instantánea antes de escribir etiquetas. Las carpetas gestionadas también pueden mover archivos durante el análisis.", "why": "scan is análisis"}
+{"id": "609e6bbc", "form": "", "new": "Escribir valoraciones y reproducciones en las etiquetas", "why": "shorter row title"}
+{"id": "15b4ae1b", "form": "", "new": "Confirmar antes de quitar pistas de la biblioteca", "why": "same as the switch, file stays"}
+{"id": "b4ea7c9c", "form": "", "new": "Versión de ID3 al escribir", "why": "natural Spanish"}
+{"id": "6bcf35e8", "form": "", "new": "Vista rápida junto al puntero", "why": "HUD is jargon"}
+{"id": "949210fe", "form": "", "new": "Vista rápida", "why": "HUD is jargon"}
+{"id": "a965d68a", "form": "", "new": "Muestra una pequeña tarjeta flotante con lo que suena junto al puntero (⌥⌘P), sin cambiar de ventana.", "why": "\"de En reproducción\", \"robar el foco\" are clumsy"}

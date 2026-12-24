@@ -1,0 +1,23 @@
+{"id": "64b4f4c3", "form": "", "new": "Desde la app Música solo se pueden importar canciones locales sin DRM descargadas en este dispositivo. Se omiten las pistas en streaming de Apple Music y las compras protegidas con DRM.", "why": "natural word order"}
+{"id": "1ac87c92", "form": "", "new": "SonoKeep necesita permiso para acceder a la biblioteca multimedia y leer las canciones locales de la app Música.", "why": "double \"para\", stiff"}
+{"id": "8559a061", "form": "", "new": "Metadatos importados de la app Música", "why": "natural Spanish"}
+{"id": "31ed695f", "form": "", "new": "Importa o vincula carpetas de iCloud Drive, este dispositivo, unidades USB o servidores de red.", "why": "link a folder is vincular"}
+{"id": "f2565840", "form": "", "new": "Transfiere desde un navegador web por Wi-Fi, importa desde Música o vincula una carpeta.", "why": "link a folder is vincular"}
+{"id": "792b22ce", "form": "", "new": "¿No tienes música a mano? Prueba 3 álbumes de muestra cortos, sin conexión a Internet.", "why": "Internet as in the rest of the app"}
+{"id": "7de9e516", "form": "", "new": "No se ha podido descargar de iCloud: %@. Comprueba tu conexión a Internet y el espacio libre e inténtalo de nuevo.", "why": "same tense; Internet"}
+{"id": "08793677", "form": "", "new": "Archivos por importar (%lld)", "why": "\"en espera\" is unclear"}
+{"id": "dccfd25e", "form": "", "new": "Vincular una carpeta sin copiarla", "why": "clearer than \"en su ubicación\""}
+{"id": "0b43f875", "form": "", "new": "Funciona con iCloud Drive, En mi iPhone o En mi iPad, unidades USB-C, recursos compartidos SMB y apps de almacenamiento en la nube. Las carpetas vinculadas se quedan en su sitio si el proveedor permite el acceso permanente.", "why": "natural Spanish"}
+{"id": "0a68b90c", "form": "", "new": "Transferir desde un navegador web", "why": "article missing"}
+{"id": "87b77ae8", "form": "", "new": "Cualquier ordenador de tu Wi-Fi", "why": "natural Spanish"}
+{"id": "48c030bf", "form": "", "new": "Los archivos de audio originales de esta carpeta no se tocan.", "why": "stiff"}
+{"id": "73d286cf", "form": "", "new": "No se ha podido leer esta carpeta en su ubicación. Los archivos se han copiado en SonoKeep.", "why": "same pattern as sister texts"}
+{"id": "e9b2b981", "form": "", "new": "Se ha detenido antes de terminar.", "why": "same tense as other messages"}
+{"id": "48407f5f", "form": "", "new": "La importación no está disponible.", "why": "\"importador\" is literal"}
+{"id": "c25837fd", "form": "", "new": "Añadido por Wi-Fi: %@.", "why": "works with any number"}
+{"id": "3c813dbf", "form": "", "new": "%@ No se ha podido guardar el resumen de la importación.", "why": "\"recibo\" is literal"}
+{"id": "2928164b", "form": "", "new": "No se han podido abrir los álbumes de muestra.", "why": "same tense; name used on the button"}
+{"id": "2200243a", "form": "", "new": "De las etiquetas", "why": "article missing"}
+{"id": "64b29464", "form": "", "new": "No se admite la subida por fragmentos (multipart). Usa Content-Length o una subida directa.", "why": "literal"}
+{"id": "114999e4", "form": "", "new": "No hay suficiente espacio libre en este dispositivo (SonoKeep deja siempre al menos 1 GB libre).", "why": "natural Spanish"}
+{"id": "0a0110a5", "form": "", "new": "No hay suficiente espacio libre en este dispositivo para %@ (se deja libre 1 GB).", "why": "natural Spanish"}

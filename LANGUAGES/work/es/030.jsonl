@@ -1,0 +1,18 @@
+{"id": "735d27be", "form": "", "new": "Todas las marcas de tiempo se han desplazado %@ s", "why": "sentence and space before unit"}
+{"id": "0638cc45", "form": "", "new": "Pico real", "why": "one name for true peak"}
+{"id": "8ba41a95", "form": "", "new": "Lo fuerte que suena la pista entera. Cuanto más cerca de 0, más fuerte. Los servicios de streaming buscan unos −14.", "why": "\"apuntan a\" is literal"}
+{"id": "f1370368", "form": "", "new": "El punto más alto que alcanza de verdad el sonido al reproducirlo tu DAC. Por encima de 0 puede distorsionar.", "why": "avoids double \"real\""}
+{"id": "c31b5263", "form": "", "new": "Cuánto se parecen izquierda y derecha. +1 es mono, 0 es muy amplio; por debajo de 0 puede sonar hueco o desaparecer en mono.", "why": "full sentence like the others"}
+{"id": "a6770626", "form": "", "new": "Recortes", "why": "counts how often it is clipped"}
+{"id": "f8e72a9c", "form": "", "new": "Sin clasificar", "why": "same as the other card"}
+{"id": "e280d2d8", "form": "", "new": "Extracción de CD", "why": "disc rip, usual word"}
+{"id": "f216fcb9", "form": "", "new": "Digitalización de vinilo o cinta", "why": "usual word for needle-drop"}
+{"id": "bea3f735", "form": "", "new": "No se ha podido generar el espectrograma.", "why": "same tense as other errors"}
+{"id": "c2d74936", "form": "", "new": "No se ha podido exportar la imagen del espectrograma.", "why": "same tense as other errors"}
+{"id": "3c8044cb", "form": "", "new": "Barra de reproducción con forma de onda", "why": "scrubber, not a control of the form"}
+{"id": "06ce7fd0", "form": "", "new": "Mid", "why": "M/S channel, term next to Side"}
+{"id": "4bdb2f05", "form": "", "new": "Alineación %@ s · %@ ppm", "why": "status, not a command"}
+{"id": "5e837d15", "form": "", "new": "Opuesta a X", "why": "short label, version is feminine"}
+{"id": "434da893", "form": "", "new": "p binomial unilateral = %@ · %@", "why": "right term in statistics"}
+{"id": "4e5a025d", "form": "", "new": "Nada seleccionado", "why": "natural Spanish"}
+{"id": "96647dc3", "form": "", "new": "Comprueba si de verdad oyes la diferencia entre dos versiones. X es en secreto A o B, y tú tienes que adivinar cuál. Al final verás tu puntuación y la probabilidad de que haya sido suerte.", "why": "smoother, right tense"}

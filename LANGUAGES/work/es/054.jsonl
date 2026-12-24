@@ -1,0 +1,36 @@
+{"id": "da3014d0", "form": "", "new": "Pasa el texto a minúsculas", "why": "says what the function does"}
+{"id": "23735e0e", "form": "", "new": "Pasa el texto a mayúsculas", "why": "says what the function does"}
+{"id": "4871b506", "form": "", "new": "Reemplaza partes del texto", "why": "\"subcadenas\" is jargon"}
+{"id": "660ff444", "form": "", "new": "Divide por un separador y elige una parte por su número", "why": "articles missing, clearer"}
+{"id": "2b0a1b2b", "form": "", "new": "Comprueba si contiene un texto", "why": "\"subcadena\" is jargon"}
+{"id": "8087e3f8", "form": "", "new": "No hay etiquetas virtuales propias", "why": "custom tag is another thing"}
+{"id": "b982e6e7", "form": "", "new": "Resultado en directo (%@)", "why": "live is en directo"}
+{"id": "4b1ce47c", "form": "", "new": "No se han encontrado etiquetas sin procesar en este archivo.", "why": "same tense; plain word"}
+{"id": "be779bb9", "form": "", "new": "Leyendo las tramas del contenedor en el disco…", "why": "article missing"}
+{"id": "b342c8e7", "form": "", "new": "Trama", "why": "tag frame, not a picture frame"}
+{"id": "10b487c4", "form": "", "new": "Añadir una trama a los cambios", "why": "stage is not \"preparar\" for a reader"}
+{"id": "79491682", "form": "", "new": "Añadir a los cambios", "why": "\"preparar adición\" is literal"}
+{"id": "e633111b", "form": "", "new": "Marcar %@ para eliminar", "why": "\"preparar eliminación\" is literal"}
+{"id": "50ace0a6", "form": "", "new": "Guardar en los cambios", "why": "\"preparar cambio\" is literal"}
+{"id": "461c010e", "form": "", "new": "Por añadir", "why": "\"adición preparada\" is literal"}
+{"id": "2c0bb148", "form": "", "new": "No se ha podido comprobar la instantánea para revertir.", "why": "says what happened"}
+{"id": "207431d8", "form": "", "new": "No se ha podido comprobar antes la instantánea para revertir.", "why": "stiff"}
+{"id": "1ef43ea5", "form": "", "new": "Comprobando los permisos del archivo y la instantánea para revertir…", "why": "one name for rollback"}
+{"id": "02a676c2", "form": "", "new": "Todo listo. Antes de tocar el archivo se guardará y comprobará una instantánea, y podrás deshacer todos los cambios.", "why": "literal, jargon"}
+{"id": "723a11b8", "form": "", "new": "Haz clic para cambiar cómo se escriben las etiquetas", "why": "\"política\" is stiff"}
+{"id": "f4e4e62a", "form": "", "new": "Guarda los cambios de etiquetas solo en la biblioteca de SonoKeep o escríbelos en los archivos de audio con copias automáticas para revertirlos.", "why": "one name for rollback"}
+{"id": "2485b608", "form": "", "new": "Modo", "why": "\"política\" is stiff"}
+{"id": "07203b54", "form": "", "new": "A partir de ahora, SonoKeep escribirá los cambios de etiquetas en tus archivos de audio y guardará antes copias automáticas para revertirlos.", "why": "\"escrituras atómicas\" is jargon"}
+{"id": "0d9ae000", "form": "", "new": "Cerrar aviso", "why": "\"descartar\" is for changes"}
+{"id": "43f509df", "form": "", "new": "Mayúsculas en cada palabra", "why": "what it does"}
+{"id": "9abe09b3", "form": "", "new": "Principales", "why": "matches \"Metadatos principales\""}
+{"id": "3bf10596", "form": "plural.one", "new": "0 preparados · %lld fallido\nNo se ha podido acceder a la carpeta compartida. Abre SonoKeep e importa desde Archivos.", "why": "same tense; bandeja is not used"}
+{"id": "3bf10596", "form": "plural.other", "new": "0 preparados · %lld fallidos\nNo se ha podido acceder a la carpeta compartida. Abre SonoKeep e importa desde Archivos.", "why": "same tense; bandeja is not used"}
+{"id": "320b280b", "form": "", "new": "SonoKeep no ha podido recibir los archivos. Abre SonoKeep y añádelos desde Archivos.", "why": "same tense as other errors"}
+{"id": "e848b3fd", "form": "", "new": "No se ha añadido nada", "why": "same tense as other messages"}
+{"id": "9e1d1a9c", "form": "", "new": "No se ha podido reanudar la cola", "why": "same tense as other errors"}
+{"id": "035dce0b", "form": "", "new": "No se han podido añadir las canciones que has soltado", "why": "natural Spanish"}
+{"id": "e6b4074d", "form": "", "new": "No se han añadido algunos archivos", "why": "same tense, natural order"}
+{"id": "80737b51", "form": "", "new": "SonoKeep no ha podido abrir la base de datos de tu biblioteca, así que no se puede importar ni editar por ahora para proteger tu música.", "why": "same tense; smoother"}
+{"id": "841c5de0", "form": "", "new": "Volver a abrir la biblioteca", "why": "stiff"}
+{"id": "544b3a5e", "form": "", "new": "No hay álbumes recién añadidos", "why": "same as \"Recién añadido\""}

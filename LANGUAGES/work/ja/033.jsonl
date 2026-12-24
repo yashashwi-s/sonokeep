@@ -1,0 +1,21 @@
+{"id": "bb1f6b48", "form": "", "new": "ブラインド比較 · 特性は非表示", "why": "separator as everywhere"}
+{"id": "9ca22230", "form": "", "new": "保護された出力 · DSPをバイパス", "why": "separator as everywhere"}
+{"id": "5a09efb0", "form": "", "new": "マスタリングEQ。出力スペクトラム · モノラル合成", "why": "one name: スペクトラム, モノラル合成"}
+{"id": "b21af539", "form": "", "new": "出力スペクトラム · モノラル合成", "why": "one name: スペクトラム, モノラル合成"}
+{"id": "58f099ea", "form": "", "new": "出力スペクトラムを表示できません", "why": "one name: スペクトラム"}
+{"id": "563dc170", "form": "", "new": "ダブルクリックでフィルタを追加、またはゲインをリセット。Shiftキー＋ドラッグで微調整。Optionキー＋スクロールでQを調整。右クリックでフィルタのオプション。", "why": "Apple writes Shiftキー, Optionキー"}
+{"id": "e78a0780", "form": "", "new": "曲を読み込み中", "why": "songs are 曲"}
+{"id": "1b0bb0a1", "form": "", "new": "信号経路 · %@", "why": "separator as everywhere"}
+{"id": "8ac96407", "form": "", "new": "二重盲検ABX", "why": "the English has no test"}
+{"id": "bdb735be", "form": "", "new": "SonoKeep（ラジオをバッファリング中）：%@", "why": "usual word"}
+{"id": "1ce412e0", "form": "", "new": "バッファリング中", "why": "usual word"}
+{"id": "9cd0e328", "form": "", "new": "%@ · テープ終端", "why": "リーダー alone is not understood"}
+{"id": "d6d909e8", "form": "", "new": "処理あり", "why": "強化 is not used for sound here"}
+{"id": "387c53ef", "form": "", "new": "出力デバイスに合わせてサンプルレートを変換しています。", "why": "a present state"}
+{"id": "0206650e", "form": "", "new": "L / Rバランス", "why": "no space inside Japanese"}
+{"id": "69164092", "form": "", "new": "ステレオゴニオメーター、位相相関 %@、ステレオバランス %@", "why": "no dot in the compound"}
+{"id": "32353618", "form": "", "new": "A–Bループ", "why": "same writing as elsewhere"}
+{"id": "4c5031b1", "form": "", "new": "練習と名前付きA–Bループ", "why": "same writing as elsewhere"}
+{"id": "88ad962f", "form": "", "new": "ループするには曲を再生してください", "why": "songs are 曲"}
+{"id": "db6ba2d9", "form": "", "new": "再生中の曲はありません。", "why": "songs are 曲"}
+{"id": "83442b69", "form": "", "new": "現在のA–Bループを解除", "why": "アクティブな is literal"}

@@ -1,0 +1,27 @@
+{"id": "96b5bcb0", "form": "", "new": "Doble clic en una pista", "why": "article"}
+{"id": "65014924", "form": "", "new": "Filtrar la pestaña actual con clic central en una celda de metadatos", "why": "a switch needs an infinitive"}
+{"id": "d03dddc2", "form": "", "new": "Abrir en pestaña nueva con clic central en la barra lateral", "why": "a switch needs an infinitive"}
+{"id": "faa8a599", "form": "", "new": "Abre una sección o una lista de la barra lateral en una nueva pestaña del espacio de trabajo.", "why": "\"destino\" is literal"}
+{"id": "da010949", "form": "", "new": "Mantiene sin pausas las pistas consecutivas de un mismo álbum o de una hoja CUE aunque el fundido cruzado esté activado.", "why": "\"enlaces de hojas CUE\" is unclear"}
+{"id": "2bcb073e", "form": "", "new": "Abrir ajustes de Audio…", "why": "name of the settings page"}
+{"id": "eec60cc8", "form": "", "new": "Pulsa la función rápida", "why": "shortcut is función rápida"}
+{"id": "a2b18bf6", "form": "", "new": "Ámbito de %@", "why": "column is called Ámbito"}
+{"id": "76a29be7", "form": "", "new": "Las funciones rápidas globales requieren ⌘, ⌥ o ⌃ (o una tecla de función) para no interferir al escribir en otras apps.", "why": "one name; natural Spanish"}
+{"id": "58f7212c", "form": "", "new": "Haz clic en una celda para grabar la función rápida. Pulsa Escape para cancelar o Suprimir para borrarla.", "why": "what is recorded was missing"}
+{"id": "9d6f7134", "form": "", "new": "Se está reproduciendo música de la biblioteca activa. Al cambiar de biblioteca se detendrá la reproducción y se cargará la otra.", "why": "stiff, jargon"}
+{"id": "566494af", "form": "", "new": "Hay cambios de etiquetas sin guardar en el inspector o en el banco de etiquetas de alguna ventana. Descártalos o cancela para guardarlos antes.", "why": "natural Spanish"}
+{"id": "f367f064", "form": "", "new": "· Abierta: %@", "why": "date after a colon"}
+{"id": "59051395", "form": "", "new": "%@ está lista: ya puedes cambiar a ella", "why": "\"lista para cambiar\" is wrong"}
+{"id": "e8d428e3", "form": "", "new": "¿Quitar «%@» de la biblioteca?", "why": "the file stays on disk"}
+{"id": "c01271fd", "form": "", "new": "¿Quitar %lld pistas de la biblioteca?", "why": "the files stay on disk"}
+{"id": "408222be", "form": "", "new": "La selección se quitará de tu biblioteca y de tus listas. Los archivos de audio seguirán en el disco.", "why": "the files stay on disk"}
+{"id": "2087e474", "form": "", "new": "Pistas quitadas", "why": "the files stay on disk"}
+{"id": "d0e3a99d", "form": "", "new": "Quitado de la biblioteca: %@ (los archivos siguen en el disco)", "why": "the files stay on disk"}
+{"id": "2bb0f909", "form": "", "new": "No se ha podido quitar", "why": "the files stay on disk"}
+{"id": "1da5d5ed", "form": "", "new": "Quitar de %@", "why": "remove from a list"}
+{"id": "cbfa84d1", "form": "", "new": "Quitado de %@", "why": "remove from a list"}
+{"id": "2e01d7a1", "form": "", "new": "Analizando características sonoras (0/%lld)…", "why": "vectors are jargon"}
+{"id": "5be5c8cd", "form": "", "new": "Analizando características sonoras (%lld/%lld)…", "why": "vectors are jargon"}
+{"id": "9328da54", "form": "", "new": "Barra lateral simplificada. Pulsa ⌘K en cualquier momento para abrir la mesa de trabajo y las herramientas.", "why": "shorter"}
+{"id": "b9632b66", "form": "", "new": "Vuelven a estar disponibles la mesa de trabajo completa, las categorías de exploración y los controles de estudio.", "why": "\"facetas\" is literal"}
+{"id": "f00f43c3", "form": "", "new": "SonoKeep usa ahora una base de datos temporal en memoria.", "why": "who does it was missing"}

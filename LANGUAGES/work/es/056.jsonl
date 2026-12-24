@@ -1,0 +1,23 @@
+{"id": "d6214b5b", "form": "", "new": "Masterización y archivo", "why": "\"índice de\" says nothing"}
+{"id": "f892dda3", "form": "", "new": "Reproducciones respecto a %@", "why": "natural Spanish"}
+{"id": "9fc464ad", "form": "", "new": "No hay reproducciones completas en %@. Elige otro año para recordar lo que escuchaste.", "why": "natural Spanish"}
+{"id": "a21e6bb1", "form": "", "new": "DR14 medio", "why": "average is medio"}
+{"id": "cb54c798", "form": "", "new": "Según %@ de canciones de esta biblioteca.", "why": "\"basado en\" is literal"}
+{"id": "fe2544d5", "form": "", "new": "No se ha podido crear la tarjeta. Prueba con otro tamaño u otro tema.", "why": "same tense as other errors"}
+{"id": "3eac897b", "form": "", "new": "Generando en este dispositivo…", "why": "same verb as on the Mac"}
+{"id": "4badd418", "form": "", "new": "Cargando el Atlas de masterización…", "why": "article missing"}
+{"id": "ef226875", "form": "", "new": "Medir los que faltan (%lld)", "why": "\"faltantes\" is Latin American"}
+{"id": "2db9950d", "form": "", "new": "Toca «Medir los que faltan» arriba para calcular el DR14 en el dispositivo y ver el rango dinámico de tu biblioteca por año de lanzamiento.", "why": "\"graficar\" is not used in Spain"}
+{"id": "d97b8672", "form": "", "new": "Sin años de lanzamiento", "why": "one name for release year"}
+{"id": "becbf949", "form": "", "new": "En pausa por el modo de bajo consumo.", "why": "same as the sister text"}
+{"id": "9a68e2fa", "form": "", "new": "En pausa por la temperatura del dispositivo.", "why": "shorter, natural"}
+{"id": "965f2751", "form": "", "new": "Más escuchados", "why": "order of albums, as in Subsonic"}
+{"id": "ae25193c", "form": "", "new": "Favoritos", "why": "starred albums; destacados is used for top"}
+{"id": "abcc3cc7", "form": "", "new": "Se eliminarán de este dispositivo su contraseña y la música descargada de él. En el servidor no cambia nada.", "why": "natural word order"}
+{"id": "ceb0b93c", "form": "", "new": "Se eliminarán de este dispositivo las copias sin conexión del servidor seleccionado. No cambian los demás servidores ni los archivos remotos.", "why": "natural word order"}
+{"id": "9825be7f", "form": "", "new": "Selecciona un servidor. Conéctate cuando quieras explorar su catálogo.", "why": "\"localmente\" says nothing"}
+{"id": "4b16c14d", "form": "", "new": "Orden de los álbumes", "why": "order of the album list"}
+{"id": "26d5d9ca", "form": "", "new": "Catálogo guardado: %@", "why": "a date follows"}
+{"id": "af4c8ca8", "form": "", "new": "Fuera de la red local, HTTP envía los datos sin cifrar por Internet e iOS puede bloquearlo. Cambia a HTTPS.", "why": "jargon, \"y iOS\" is wrong"}
+{"id": "d557322e", "form": "", "new": "Funciona con Navidrome, Jellyfin, Gonic y otros servidores Subsonic. La contraseña se guarda en el llavero al tocar Guardar.", "why": "llavero in lower case as elsewhere"}
+{"id": "fa31cb37", "form": "", "new": "No se ha podido reproducir la canción desde el servidor.", "why": "\"transmitir\" is odd here"}

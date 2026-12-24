@@ -1,0 +1,30 @@
+{"id": "4590823b", "form": "", "new": "Cargando estantería física…", "why": "one name for the shelf"}
+{"id": "e448ee19", "form": "", "new": "Acciones de la estantería física", "why": "one name for the shelf"}
+{"id": "2d6afa3d", "form": "", "new": "Exportar estantería en JSON", "why": "same as on the Mac"}
+{"id": "af6827c8", "form": "", "new": "Exportar estantería en CSV", "why": "same as on the Mac"}
+{"id": "d27e6c3a", "form": "", "new": "Buscar por título, n.º de catálogo, código de barras o matriz", "why": "preposition"}
+{"id": "1d3224f0", "form": "", "new": "Importar CSV de Discogs o copia de la estantería…", "why": "article"}
+{"id": "8bc15227", "form": "", "new": "Tus archivos de audio digitales en SonoKeep no cambian.", "why": "stiff"}
+{"id": "321dbbeb", "form": "", "new": "Lleva un catálogo de tus discos, CD, casetes y cintas, con números de matriz y estado Goldmine. También puedes importar un archivo de colección (CSV) de Discogs. No hace falta ninguna cuenta.", "why": "same as \"Estado Goldmine\""}
+{"id": "7ab602ff", "form": "", "new": "No se ha podido quitar la copia física: %@", "why": "remove is quitar"}
+{"id": "ae9f1c1f", "form": "", "new": "Prueba a borrar la búsqueda o a cambiar el formato.", "why": "shorter, natural"}
+{"id": "2cc1640f", "form": "", "new": "Buscar en la biblioteca por código de barras o catálogo", "why": "\"emparejar\" is used for devices"}
+{"id": "7855f2eb", "form": "", "new": "Solo se vincula si el código de barras, el número de catálogo y las etiquetas del álbum coinciden exactamente con pistas de este dispositivo.", "why": "\"coincide estrictamente\" is unclear"}
+{"id": "bb3f56a1", "form": "", "new": "No se ha encontrado este álbum en tu biblioteca. La copia se guardará sin vincular.", "why": "\"por separado\" is unclear"}
+{"id": "848ddb82", "form": "", "new": "Lo tienes en %@", "why": "album is masculine"}
+{"id": "a297fb33", "form": "", "new": "Procedencia y ubicación", "why": "what the section holds"}
+{"id": "e53b3c64", "form": "", "new": "Ubicación (p. ej., estante B2)", "why": "shorter, as on the Mac"}
+{"id": "4b3d21a0", "form": "", "new": "Posible sobremuestreo", "why": "upsampled, not resampled"}
+{"id": "9ccce0bf", "form": "", "new": "Sin resultado claro", "why": "\"no concluyente\" is stiff"}
+{"id": "74b8c53b", "form": "", "new": "«%@» guardada en Listas.", "why": "Spanish quotation marks"}
+{"id": "dd77ad76", "form": "", "new": "Guarda una posición mientras escuchas para volver a ella aquí.", "why": "\"en En reproducción\""}
+{"id": "86d4ba83", "form": "", "new": "¿Eliminar «%@»?", "why": "Spanish quotation marks"}
+{"id": "9c6f04e0", "form": "", "new": "Se ha importado «%1$@» con %#@songs@ (%#@missing@ en tu biblioteca).", "why": "\"en local\" is literal"}
+{"id": "eb4a16dc", "form": "", "new": "Al eliminar una lista no se borra ninguna canción de tu biblioteca.", "why": "natural Spanish"}
+{"id": "89ed6cbd", "form": "", "new": "Al eliminar una lista inteligente no se borra ninguna canción de tu biblioteca.", "why": "natural Spanish"}
+{"id": "89f86091", "form": "", "new": "Al eliminar esta lista no se borra ninguna canción de tu biblioteca.", "why": "natural Spanish"}
+{"id": "1aba5c53", "form": "", "new": "Al eliminar esta lista inteligente no se borra ninguna canción de tu biblioteca.", "why": "natural Spanish"}
+{"id": "23d655ac", "form": "", "new": "En esta lista hay canciones de tu Mac que no están en este dispositivo: %@. Cambia en Ajustes lo que se sincroniza o añade canciones locales.", "why": "was hard to understand"}
+{"id": "385509d1", "form": "", "new": "No se han podido reordenar las canciones", "why": "same tense as other errors"}
+{"id": "bcd2330b", "form": "", "new": "Cambia las reglas de la lista inteligente para que incluya canciones de tu biblioteca.", "why": "natural Spanish"}
+{"id": "9601ca18", "form": "", "new": "Dónde añadirlas", "why": "\"posición de inserción\" is stiff"}

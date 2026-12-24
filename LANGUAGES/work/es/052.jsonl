@@ -1,0 +1,46 @@
+{"id": "7f02742f", "form": "", "new": "Elegir archivo exportado de %@", "why": "natural Spanish"}
+{"id": "e66a90f7", "form": "", "new": "No se ha podido preparar la vista previa de la importación.", "why": "\"calcular\" is literal"}
+{"id": "5ef580d0", "form": "", "new": "última importación: %@", "why": "colon before a date"}
+{"id": "1c1bb5d0", "form": "", "new": "Volver a importar cambios", "why": "natural Spanish"}
+{"id": "cd6fdea2", "form": "", "new": "Estado: %lld / 100", "why": "page is called Estado"}
+{"id": "01287380", "form": "", "new": "Vincular archivos movidos", "why": "relink is vincular"}
+{"id": "801a7690", "form": "", "new": "Permitir incrustar en archivos…", "why": "natural Spanish"}
+{"id": "c5504fc5", "form": "", "new": "Sin problemas: %@.", "why": "natural with any kind of problem"}
+{"id": "6cba2657", "form": "", "new": "Contraer pistas afectadas", "why": "track is pista"}
+{"id": "8fc8da39", "form": "", "new": "Mostrar pistas afectadas", "why": "track is pista"}
+{"id": "51164335", "form": "", "new": "Copiar carátula del álbum", "why": "\"hermana\" is literal"}
+{"id": "a7083d7f", "form": "", "new": "Copiar la portada de otras pistas del álbum solo en SonoKeep (los archivos no se tocan)", "why": "track is pista"}
+{"id": "0f49b200", "form": "", "new": "Copiar la portada de otras pistas del álbum e incrustarla en los archivos de audio", "why": "track is pista"}
+{"id": "4b5aecdb", "form": "", "new": "Buscar en Cover Art Archive y ver los resultados antes de guardar solo en SonoKeep", "why": "object was missing"}
+{"id": "bea9670e", "form": "", "new": "Buscar en Cover Art Archive y ver los resultados antes de incrustar en los archivos de audio", "why": "object was missing"}
+{"id": "53e770e8", "form": "", "new": "Elegir y previsualizar una imagen local para incrustarla en estas pistas", "why": "track is pista"}
+{"id": "601d5863", "form": "", "new": "Volver a vincular…", "why": "\"reenlazador\" is no word"}
+{"id": "d77b3248", "form": "plural.one", "new": "%lld ausente o no disponible", "why": "\"sin conexión\" is wrong for a file"}
+{"id": "d77b3248", "form": "plural.other", "new": "%lld ausentes o no disponibles", "why": "\"sin conexión\" is wrong for a file"}
+{"id": "5a51e609", "form": "", "new": "Buscar", "why": "\"emparejar\" is used for devices"}
+{"id": "a6bfb893", "form": "", "new": "Búsqueda de archivos movidos cancelada.", "why": "\"reenlace\" is no word"}
+{"id": "ebd357fb", "form": "", "new": "No faltan pistas y todas están disponibles.", "why": "natural Spanish"}
+{"id": "49e0e82a", "form": "", "new": "Volver a vincular (%lld)", "why": "relink is vincular"}
+{"id": "1b2747fb", "form": "", "new": "Pista / rutas", "why": "track is pista"}
+{"id": "39646a0f", "form": "", "new": "Seleccionar %@ para volver a vincular", "why": "relink is vincular"}
+{"id": "883bc0ec", "form": "", "new": "No se ha podido extraer la imagen de las otras pistas del álbum.", "why": "\"donantes\" is literal"}
+{"id": "f89df08e", "form": "", "new": "Se ha copiado la portada de otra pista del álbum a %@. %@", "why": "\"pista vecina\" is literal"}
+{"id": "d0397d42", "form": "", "new": "Se ha copiado la portada de otra pista del álbum a %@.", "why": "\"pista vecina\" is literal"}
+{"id": "d3b20436", "form": "", "new": "Carátula de otra pista del álbum copiada a %@", "why": "\"pista vecina\" is literal"}
+{"id": "3c60614a", "form": "", "new": "No se han encontrado los archivos en las carpetas seleccionadas.", "why": "\"archivos reubicados\" is literal"}
+{"id": "a26feac0", "form": "", "new": "Vinculado de nuevo: %@.", "why": "relink is vincular"}
+{"id": "013dfa38", "form": "", "new": "No se han podido guardar los archivos vinculados de nuevo.", "why": "relink is vincular"}
+{"id": "c63a532b", "form": "", "new": "Compara las sumas de comprobación de la extracción con la base de datos de AccurateRip. Solo envía el ID del disco y las sumas.", "why": "one name for checksum"}
+{"id": "47f24bbf", "form": "", "new": "Extracción correcta (confianza %lld)", "why": "shorter"}
+{"id": "b09290e9", "form": "", "new": "El álbum no está en la base de datos de AccurateRip", "why": "natural Spanish"}
+{"id": "bc889e0c", "form": "", "new": "Sumas calculadas en este Mac, sin consultar AccurateRip", "why": "natural Spanish"}
+{"id": "461ff31a", "form": "", "new": "Activar la verificación con AccurateRip", "why": "preposition"}
+{"id": "008e8cf6", "form": "", "new": "Leer archivo .log…", "why": "parse is not analizar"}
+{"id": "33b50e71", "form": "", "new": "Leer registro", "why": "parse is not analizar"}
+{"id": "f9138c8c", "form": "", "new": "Se leen en este Mac, sin acceso a la red.", "why": "natural Spanish"}
+{"id": "a709eb56", "form": "", "new": "Registro de %@ leído sin conexión (%@).", "why": "parse is not analizar"}
+{"id": "6187d199", "form": "", "new": "No se ha podido leer el registro %@.", "why": "parse is not analizar"}
+{"id": "a33a99bb", "form": "", "new": "Sin comprobar: %@", "why": "what it means here"}
+{"id": "2765e401", "form": "", "new": "Las demás pistas no estaban en la base de datos de AccurateRip cuando se extrajo el disco, así que no se han podido comprobar.", "why": "same tense as other errors"}
+{"id": "d9d60834", "form": "", "new": "Semirraya", "why": "right name of the sign"}
+{"id": "2e967769", "form": "", "new": "¿Eliminar «%@»? La secuencia guardada se eliminará de SonoKeep.", "why": "natural Spanish"}

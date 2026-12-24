@@ -1,0 +1,13 @@
+{"id": "e77c91d4", "form": "", "new": "複数パネルのカラムブラウザ（⇧⌘B）でジャンル、アルバムアーティスト、アルバムを同時に絞り込めます。ツールバーでアルバムグリッドに切り替えたり、コマンドパレット（⌘K）でどこへでも移動したりできます。", "why": "one word: パネル; たり needs its pair"}
+{"id": "47338af0", "form": "", "new": "タグの変更をFLAC、MP3、MP4/M4A、Ogg、Opus、WavPack、APE、WAV、AIFF、DSFファイルに書き戻すには、設定 ▸ 一般で「安全なタグ書き込み」を有効にします。ファイルに触れる前に必ず復元用の小さなスナップショットを作成し、途中の状態が残らないように一括で書き込みます。", "why": "アトミック is jargon"}
+{"id": "f6bb5fa7", "form": "", "new": "再生コントロールの出力デバイスボタンをクリックしてUSB DACを選び、排他モードとハードウェアのサンプルレート自動切り替えを有効にすると、macOSが音声をリサンプリングしなくなります。", "why": "same names as elsewhere; one word: リサンプリング"}
+{"id": "ca051b98", "form": "", "new": "ライナーノーツ", "why": "one name: ライナーノーツ"}
+{"id": "08ea7e65", "form": "", "new": "関連するフィジカル盤がありません。", "why": "one name: フィジカル盤"}
+{"id": "97369e8f", "form": "", "new": "固定", "why": "one word: 固定"}
+{"id": "a72c174a", "form": "", "new": "固定", "why": "one word: 固定"}
+{"id": "f33ed864", "form": "", "new": "クロスフィードのみ · 個別再生", "why": "separator as everywhere", "app": "Mac"}
+{"id": "f33ed864", "form": "", "new": "クロスフィードのみ · 分離再生", "why": "separator as everywhere", "app": "iPhone"}
+{"id": "db947e44", "form": "", "new": "エンジンPCM · DSP後", "why": "separator as everywhere", "app": "iPhone"}
+{"id": "07471b60", "form": "", "new": "ビットパーフェクトまたはDSD出力では使用できません。「オーディオ」設定でオフにしてからもう一度お試しください。", "why": "setting name in quotation marks"}
+{"id": "cd4702ca", "form": "", "new": "このMacで曲を再生すると、ここに音が表示されます", "why": "このMacの曲 sounds like Mac's own songs", "app": "Mac"}
+{"id": "378cb943", "form": "", "new": "ワークベンチ ▸ ライブラリの状態を開くと、移動されたファイルを探し、ファイル名、長さ、フィンガープリントで自動的に再リンクできます。", "why": "a page is opened, not used"}

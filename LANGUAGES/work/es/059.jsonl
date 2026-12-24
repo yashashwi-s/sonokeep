@@ -1,0 +1,34 @@
+{"id": "1ef06e52", "form": "", "new": "No hay suficiente espacio libre en este dispositivo (se deja libre 1 GB).", "why": "natural Spanish"}
+{"id": "6570b959", "form": "", "new": "La subida se ha interrumpido antes de terminar.", "why": "same tense; multipart is jargon"}
+{"id": "d929c63c", "form": "", "new": "No se han podido leer los datos de la subida.", "why": "same tense; plain words"}
+{"id": "70497cb7", "form": "", "new": "La subida llegó con un formato incorrecto.", "why": "\"multipart mal formada\" is jargon"}
+{"id": "54a15ca6", "form": "", "new": "Compatibles: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE y DSD (.dsf y .dff se decodifican a PCM en el dispositivo).", "why": "decodificar everywhere else"}
+{"id": "f50b4d98", "form": "", "new": "Suelta aquí archivos o carpetas de audio", "why": "drop area, as elsewhere"}
+{"id": "c0de6c47", "form": "", "new": "Error en la transferencia", "why": "preposition"}
+{"id": "847b0216", "form": "", "new": "Se ha perdido la conexión", "why": "same tense as other messages"}
+{"id": "a3d8e9b5", "form": "", "new": "Dirección de transferencia por Wi-Fi: %@", "why": "preposition"}
+{"id": "afa2434c", "form": "", "new": "Transferencia por Wi-Fi", "why": "preposition"}
+{"id": "57cb1c84", "form": "", "new": "No se ha encontrado la canción en la biblioteca.", "why": "same pattern as other errors"}
+{"id": "44db2d6a", "form": "", "new": "No se ha encontrado el álbum en la biblioteca.", "why": "same pattern as other errors"}
+{"id": "e80ab745", "form": "", "new": "No se ha encontrado la cola guardada.", "why": "same pattern as other errors"}
+{"id": "844e5613", "form": "", "new": "No se han encontrado canciones de %@.", "why": "an artist follows"}
+{"id": "d39160c3", "form": "", "new": "No se han encontrado pistas reproducibles de %@.", "why": "preposition"}
+{"id": "d65eea86", "form": "", "new": "Añadir marcador en la canción actual en SonoKeep", "why": "preposition"}
+{"id": "53a25973", "form": "", "new": "Añadir marcador en la canción actual en SonoKeep", "why": "\"marcar\" does not say bookmark"}
+{"id": "ce6096fd", "form": "", "new": "Guarda un marcador en la posición actual de reproducción de SonoKeep.", "why": "shorter"}
+{"id": "9ba82a4d", "form": "", "new": "Inicia o pausa la reproducción en SonoKeep.", "why": "\"alterna\" is literal"}
+{"id": "0cc699f2", "form": "", "new": "Reproducir o pausar en SonoKeep", "why": "preposition"}
+{"id": "9797c055", "form": "", "new": "Reproduce una de tus colas guardadas en SonoKeep.", "why": "shorter, natural"}
+{"id": "cca46882", "form": "", "new": "Marca o desmarca como favorita la canción que suena en SonoKeep.", "why": "\"estado de favorita\" is stiff"}
+{"id": "240f09b4", "form": "", "new": "Marcar o desmarcar como favorita la canción actual en SonoKeep", "why": "\"cambiar favorita\" is wrong"}
+{"id": "bc5e5462", "form": "", "new": "Canción actual marcada como favorita en SonoKeep.", "why": "same words as the command"}
+{"id": "30dd7295", "form": "", "new": "La canción actual ya no es favorita.", "why": "natural when spoken"}
+{"id": "dd62c77a", "form": "", "new": "Activar o desactivar el ecualizador en SonoKeep", "why": "\"alternar bypass\" is jargon in Shortcuts"}
+{"id": "c09eaa59", "form": "", "new": "Activar o desactivar el ecualizador en SonoKeep", "why": "\"omisión del ecualizador\" is stiff"}
+{"id": "bb5606c1", "form": "", "new": "Desactiva o vuelve a activar el ecualizador de SonoKeep para comparar al instante.", "why": "natural when spoken"}
+{"id": "aff3e715", "form": "", "new": "Ecualizador desactivado en SonoKeep.", "why": "\"omitido\" is unclear when spoken"}
+{"id": "a58f8151", "form": "", "new": "Devuelve el título, el artista, el álbum, el formato y la posición de la canción que suena en SonoKeep.", "why": "articles missing"}
+{"id": "5dd9857e", "form": "", "new": "Obtener datos de la canción actual en SonoKeep", "why": "same words as the summary"}
+{"id": "4ab64377", "form": "", "new": "Cambia de cola en ${applicationName}", "why": "preposition"}
+{"id": "b29534a8", "form": "", "new": "Añade un marcador en ${applicationName}", "why": "\"marca\" does not say bookmark"}
+{"id": "78a55612", "form": "set.0", "new": "Guarda un marcador en ${applicationName}", "why": "\"marca\" does not say bookmark"}

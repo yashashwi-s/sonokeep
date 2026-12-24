@@ -1,0 +1,22 @@
+{"id": "d25ec80f", "form": "", "new": "バックグラウンドでのラウドネス解析", "why": "no dot inside a phrase"}
+{"id": "4ad3f668", "form": "", "new": "%@が有効", "why": "アクティブ is stiff"}
+{"id": "61f786a8", "form": "", "new": "プリアンプ（タグのある曲）", "why": "タグあり曲 is not Japanese"}
+{"id": "f0f98911", "form": "", "new": "プリアンプ（タグのない曲）", "why": "タグなし曲 is not Japanese"}
+{"id": "28124429", "form": "", "new": "「前の曲」で曲の先頭に戻る", "why": "old text said the opposite"}
+{"id": "3fb6ceea", "form": "", "new": "ロック画面スキップを有効にすると、「次へ」「前へ」ボタンが±10/15/30秒のジャンプ操作に置き換わります。Bluetoothでの自動再開は、デバイスごとに自分でオンにした場合のみ働きます。", "why": "オプトイン制 is jargon"}
+{"id": "275d682d", "form": "", "new": "アートワークのスワイプでアルバムを切り替え", "why": "usual writing"}
+{"id": "53aafd52", "form": "", "new": "短め（12 ms）", "why": "クリスプ is not understood"}
+{"id": "8fc12699", "form": "", "new": "なめらか（250 ms）", "why": "goes with its two siblings"}
+{"id": "1e44bb3a", "form": "", "new": "ゆったり（450 ms）", "why": "ベルベット is not understood"}
+{"id": "ba49ecb2", "form": "", "new": "一時停止／再開時のフェード", "why": "clearer"}
+{"id": "f06b3299", "form": "", "new": "夜間の充電中に追加同期", "why": "トップアップ is not understood"}
+{"id": "b3912ab2", "form": "", "new": "今日の聴取量はまだ記録されていません。", "why": "one name: 聴取量"}
+{"id": "447a39b7", "form": "", "new": "NIOSH 1日の聴取量", "why": "dose is not the allowed limit"}
+{"id": "a9e19ae2", "form": "", "new": "WHO-ITU 1日の聴取量", "why": "dose is not the allowed limit"}
+{"id": "5a412ab9", "form": "", "new": "ナイトコンターの基準SPL、ハードウェアの音量、音量の微調整から、NIOSH（85 dB / 8時間）およびWHO-ITU（80 dB / 週40時間）の3 dB交換率モデルで推定します。データはこのデバイスにのみ保存されます。", "why": "same name: 音量の微調整"}
+{"id": "566655e2", "form": "", "new": "アカウントも広告もクラウドの囲い込みもなく、音楽はずっと手元のデバイスにあります。", "why": "no あなたの; 留まる is stiff"}
+{"id": "fa319d4a", "form": "", "new": "左端からスワイプ", "why": "先頭側 is a developer's word"}
+{"id": "b39d5781", "form": "", "new": "右端からスワイプ", "why": "末尾側 is a developer's word"}
+{"id": "fc6c3db5", "form": "", "new": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、右端からスワイプすると曲がプレイリストから削除されます。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。", "why": "same words as the options"}
+{"id": "5f237491", "form": "", "new": "デフォルトではオフです。オンにするまで何も送信しません。", "why": "one word: デフォルト"}
+{"id": "a9a68652", "form": "", "new": "ローカルWi-Fi経由でMacから直接転送します。再生回数、評価、編集内容は双方向で統合されます。", "why": "マージ is jargon"}

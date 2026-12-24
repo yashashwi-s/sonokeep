@@ -1,0 +1,30 @@
+{"id": "7dae7169", "form": "", "new": "Campo de ordenación", "why": "\"campo de orden\" is odd"}
+{"id": "412f184d", "form": "", "new": "%@ pistas más", "why": "track is pista"}
+{"id": "f1429742", "form": "", "new": "1 pista más", "why": "track is pista"}
+{"id": "120c6c80", "form": "", "new": "Cumple", "why": "reads as a sentence: Cumple todas de las reglas"}
+{"id": "c6ebc246", "form": "", "new": "Reglas que deben cumplirse", "why": "\"modo de coincidencia\" is literal"}
+{"id": "7b53ca32", "form": "", "new": "Cuántas reglas deben cumplirse", "why": "\"modo de coincidencia\" is literal"}
+{"id": "579e4277", "form": "", "new": "Quitar grupo anidado", "why": "remove from a list"}
+{"id": "ee705bdb", "form": "", "new": "Quitar grupo de reglas anidado", "why": "remove from a list"}
+{"id": "330c011b", "form": "", "new": "Quitar regla", "why": "remove from a list"}
+{"id": "70cc3dda", "form": "", "new": "Sin reglas. Incluye todas las pistas.", "why": "natural Spanish"}
+{"id": "eaaa433a", "form": "", "new": "Archivos y campos dinámicos", "why": "\"dinámicos\" stood alone"}
+{"id": "ed5bf02b", "form": "", "new": "Elegir una clave de campo personalizado existente", "why": "article missing"}
+{"id": "2be63290", "form": "", "new": "Es recopilatorio", "why": "compilation is recopilatorio"}
+{"id": "56aabd08", "form": "", "new": "Archivo dañado", "why": "\"está dañado\" lacks the thing"}
+{"id": "ebb23580", "form": "", "new": "Con carátula", "why": "artwork is carátula"}
+{"id": "a948fcd8", "form": "", "new": "Ancho de la carátula (px)", "why": "artwork is carátula"}
+{"id": "0876042b", "form": "", "new": "coincide con la regex", "why": "article missing"}
+{"id": "c4b186ae", "form": "", "new": "no coincide con la regex", "why": "article missing"}
+{"id": "6735252c", "form": "", "new": "Error de la emisión: %@", "why": "article missing"}
+{"id": "0bdf3596", "form": "", "new": "Quitar de favoritos", "why": "matches \"Añadir a favoritos\""}
+{"id": "25e5d9f6", "form": "", "new": "%@ · Salida de audio del sistema (sin EQ ni HAL locales)", "why": "natural Spanish"}
+{"id": "bf8e771c", "form": "", "new": "Selecciona una emisora para escucharla por el audio del sistema (sigue sonando mientras navegas; el EQ y la salida HAL solo se aplican a archivos locales).", "why": "simpler, HAL explained as output"}
+{"id": "62d75227", "form": "", "new": "Radio por Internet en directo (sin actividad de red en segundo plano)", "why": "simpler title"}
+{"id": "f12e36a9", "form": "", "new": "Guarda las canciones que descubras en la radio para acordarte de ellas y añadirlas a tu colección.", "why": "double \"para\", stiff"}
+{"id": "9e89b7d8", "form": "", "new": "ESCUCHADO EN LA RADIO", "why": "natural Spanish"}
+{"id": "f2f3ea5f", "form": "plural.one", "new": ". Se ha omitido %lld que usa http://, bloqueado por macOS.", "why": "clearer"}
+{"id": "f2f3ea5f", "form": "plural.other", "new": ". Se han omitido %lld que usan http://, bloqueado por macOS.", "why": "clearer"}
+{"id": "1f97a1bb", "form": "", "new": "Busca pistas afines en este Mac con huellas de audio calculadas en el dispositivo (analizadas: %@ de %@).", "why": "verb missing"}
+{"id": "ab987787", "form": "", "new": "Analiza tu biblioteca en segundo plano para activar la Radio Sonic por timbre.", "why": "one name for Sonic Radio"}
+{"id": "ca00abf3", "form": "", "new": "Selección hecha a partir de tu historial local, tus valoraciones y tus fechas de escucha.", "why": "shorter, natural"}

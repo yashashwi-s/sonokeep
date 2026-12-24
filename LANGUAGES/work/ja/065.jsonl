@@ -1,0 +1,11 @@
+{"id": "dc77ce39", "form": "", "new": "クリップ防止と音量の微調整", "why": "same names as on the Mac"}
+{"id": "20a800c8", "form": "", "new": "DSP後のデジタルクリッピングを検出し、1タップで前段のヘッドルームを調整できます。高感度のイヤモニやUSB DAC向けに、0.5 dB刻みの音量の微調整（−24〜0 dB）を出力デバイスごとに保存できます。", "why": "same names as on the Mac"}
+{"id": "21c56596", "form": "", "new": "ISO 226:2023の等ラウドネス曲線に沿って、深夜などに小さな音で聴くときに聞こえにくくなる低音と高音を補います。基準SPL以上では何も変わりません。", "why": "透過 and 聴感感度 were hard to read"}
+{"id": "b07ec9ea", "form": "", "new": "推定再生音圧", "why": "リスニング音圧 is mixed"}
+{"id": "8db79b24", "form": "", "new": "このMacのアドレスを確認できませんでした。手動で入力してください。", "why": "解決 is network jargon"}
+{"id": "b1cfc1d1", "form": "", "new": "Macの「次に再生」（%lld）", "why": "old text read as a command"}
+{"id": "13f3611e", "form": "", "new": "Macの再生位置", "why": "particle was missing"}
+{"id": "aca6fcab", "form": "", "new": "Macの音量", "why": "particle was missing"}
+{"id": "d5fdf364", "form": "", "new": "Mac版SonoKeepの設定 ▸ 連携でリモートコントロールをオンにしてください。この接続は暗号化されないため、信頼できるWi-Fiでのみ使用するか、上のStudio Linkを使用してください。「接続解除」をタップするまで接続は維持されます。", "why": "path written as elsewhere"}
+{"id": "14970ba2", "form": "", "new": "暗号化されたStudio Link", "why": "clearer; no space"}
+{"id": "d77996ec", "form": "", "new": "現在の曲、位置、再生時間を保存して、あとで続きから再生できるようにします。", "why": "smoother"}

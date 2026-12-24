@@ -1,0 +1,9 @@
+{"id": "cd6fdea2", "form": "", "new": "状態：%lld / 100", "why": "same word as the page name"}
+{"id": "4bcb7b19", "form": "", "new": "オーディオ整合性の検証", "why": "チェッカー is colloquial; the button says 検証"}
+{"id": "b5cf3c39", "form": "", "new": "アートワークをオーディオファイルにも埋め込むには、設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください。", "why": "one name; setting name quoted"}
+{"id": "d77b3248", "form": "", "new": "見つからない／オフライン：%lld件", "why": "不明 means unknown"}
+{"id": "4311afc7", "form": "", "new": "%@はまだライブラリのフォルダに入っていません。これらの曲を今後も使えるように、追加してください。", "why": "読み込む is import"}
+{"id": "3c60614a", "form": "", "new": "選択したフォルダに、移動したファイルは見つかりませんでした。", "why": "移動先の一致 is literal"}
+{"id": "7c99b27c", "form": "", "new": "同じアルバムのアートワークをコピー（%lld）", "why": "same words as the button"}
+{"id": "7bd5002d", "form": "", "new": "アルバム%2$lld枚中%1$lld枚を確認した時点でAccurateRip検証をキャンセルしました。", "why": "after was missing; albums are 枚"}
+{"id": "e66a90f7", "form": "", "new": "読み込み内容のプレビューを作成できませんでした。", "why": "clearer"}

@@ -1,0 +1,19 @@
+{"id": "fe63b315", "form": "", "new": "Conectar en los ajustes de Sonido", "why": "article missing"}
+{"id": "fa5d5261", "form": "", "new": "Abrir ajustes de Sonido", "why": "name of the settings page"}
+{"id": "fe0b0d61", "form": "", "new": "Restablecer I", "why": "reset is restablecer"}
+{"id": "244adee4", "form": "", "new": "Activo: pon el volumen al 100 % para una salida bit-perfect.", "why": "space before percent"}
+{"id": "d9b310df", "form": "", "new": "RMS es el nivel medio, cercano a lo que oyes. Pico es el punto más alto.", "why": "meter says pico, not Peak"}
+{"id": "c15970c0", "form": "", "new": "ITU-R BS.1770-4 · PONDERACIÓN K · PICO REAL 4×", "why": "one name for true peak"}
+{"id": "a65164f3", "form": "", "new": "Restablecer sonoridad integrada, LRA, pico real y gráfico histórico", "why": "one name for true peak"}
+{"id": "0a95ab80", "form": "", "new": "Buscando altavoces en tu red… SonoKeep solo puede reproducir en altavoces AirPlay. Los demás se muestran a título informativo.", "why": "the app plays, not the speakers"}
+{"id": "c2982566", "form": "", "new": "Mediciones © Jaakko Pasanen / AutoEq (licencia MIT). Incluidas en la app, sin conexión.", "why": "\"incluidas sin conexión\" is unclear"}
+{"id": "81365483", "form": "", "new": "Admite bit-perfect", "why": "same as \"Admite modo exclusivo\""}
+{"id": "371d6e75", "form": "", "new": "%@ curvas paramétricas sin conexión · ninguna solicitud de red", "why": "\"cero solicitudes\" is literal"}
+{"id": "dc184610", "form": "", "new": "Quitar perfil", "why": "profile is not deleted"}
+{"id": "13c44408", "form": "", "new": "Usar este perfil", "why": "\"aplicar coincidencia\" is literal"}
+{"id": "2a38be0e", "form": "", "new": "Perfil de AutoEQ encontrado: %@", "why": "\"coincidencia\" is literal"}
+{"id": "f097f926", "form": "", "new": "Modo del instrumento de análisis", "why": "\"instrumentos analíticos\" is literal"}
+{"id": "9ddb4f32", "form": "", "new": "Medidores de análisis", "why": "\"analíticos\" is literal"}
+{"id": "fa007bb6", "form": "", "new": "Preparado: toma el control exclusivo del DAC durante la reproducción.", "why": "natural Spanish"}
+{"id": "7312aab7", "form": "", "new": "BS2B predeterminado", "why": "default setting"}
+{"id": "2b63acdb", "form": "", "new": "Reproduce una pista para ver en directo el espectro de 48 bandas, el goniómetro estéreo, el espectrograma en cascada, la sonoridad EBU R128 y los niveles en dBFS.", "why": "everything is live, not only bands"}

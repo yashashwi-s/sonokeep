@@ -1,0 +1,15 @@
+{"id": "b70c8dc5", "form": "", "new": "該当なし · 範囲を拡大", "why": "separator as everywhere", "app": "Mac"}
+{"id": "b70c8dc5", "form": "", "new": "一致なし · 範囲を拡大", "why": "separator as everywhere", "app": "iPhone"}
+{"id": "63e286a7", "form": "", "new": "検索一時停止中 · 続ける", "why": "separator; a state, not a command", "app": "iPhone"}
+{"id": "8141876f", "form": "", "new": "未解析の曲を解析", "why": "one word: 解析"}
+{"id": "9253e7f3", "form": "", "new": "注釈付きフォリオを閉じる", "why": "one name: 注釈付きフォリオ"}
+{"id": "b3cc4dea", "form": "", "new": "注釈を削除", "why": "one name: 注釈"}
+{"id": "e3fbfe04", "form": "", "new": "注釈はありません", "why": "ピン adds nothing"}
+{"id": "62afa098", "form": "", "new": "上でタイムスタンプ付きのメモを追加します。ブックレットのページを指定したメモは、開いているデジタルブックレットのウインドウのページを自動でめくります。", "why": "ピン留め, アンカー were literal"}
+{"id": "c027b9b7", "form": "", "new": "−24 dBFS以下に制限", "why": "natural order; 厳格制限 is stiff"}
+{"id": "1bbc148c", "form": "", "new": "テスト音を停止", "why": "プローブ is not understood"}
+{"id": "ec44c32f", "form": "", "new": "テスト音を試聴", "why": "プローブ is not understood"}
+{"id": "d9ff95f9", "form": "", "new": "ナイトコンターを有効にする", "why": "one name: ナイトコンター"}
+{"id": "7382c74f", "form": "", "new": "ナイトコンターの等ラウドネス補正を有効にする", "why": "one name: ナイトコンター"}
+{"id": "d3114bbe", "form": "", "new": "曲 %@ LUFS · 基準より%@ dB下", "why": "songs are 曲"}
+{"id": "e0228479", "form": "", "new": "空気感", "why": "エアー means air pressure; same on iPhone"}

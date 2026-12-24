@@ -1,0 +1,9 @@
+{"id": "ba4d83c0", "form": "", "new": "デバイス上のSonic Radio", "why": "the feature is written Sonic Radio elsewhere"}
+{"id": "8947034d", "form": "", "new": "温かい／アコースティック", "why": "温かい is right for sound"}
+{"id": "e7a9b0d8", "form": "", "new": "ムードの温かさ〜明るさ", "why": "温かい is right for sound"}
+{"id": "26482adb", "form": "", "new": "同じ作曲家", "why": "one name: 作曲家"}
+{"id": "ca0c6b8d", "form": "", "new": "この曲をスキップし、%@での優先度を下げる（⌘Delete）", "why": "Apple writes the key sign"}
+{"id": "949210fe", "form": "", "new": "クイック表示HUD", "why": "one name: クイック表示"}
+{"id": "60324595", "form": "", "new": "Dockアイコンの進行状況リング", "why": "same name as the switch below"}
+{"id": "93aad75c", "form": "", "new": "検索に一致する曲はありません。", "why": "songs are 曲"}
+{"id": "9d8abde9", "form": "", "new": "曲をドロップするか選択して、ステーションを開始", "why": "clearer order, songs are 曲"}

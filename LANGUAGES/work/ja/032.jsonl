@@ -1,0 +1,12 @@
+{"id": "9c2a1ad1", "form": "", "new": "アルバムはギャップレスで再生", "why": "reads as a setting"}
+{"id": "4a12d4ff", "form": "", "new": "カットオフ %@ · フィード %@", "why": "separator as everywhere"}
+{"id": "087295d1", "form": "", "new": "%@には専用の設定があるため、ここでの変更はこのデバイスにのみ適用されます。設定を共通にするには、「設定」>「オーディオ」でこのデバイスの「全体設定を使用」を選んでください。", "why": "name of the menu item is 全体設定を使用"}
+{"id": "37248755", "form": "", "new": "ファイルに保存された値を使い、すべての曲を同じくらいの音量で再生します。ファイルは変更されません。", "why": "songs are 曲"}
+{"id": "de122afb", "form": "", "new": "ReplayGain値がある曲に追加するレベル", "why": "songs are 曲"}
+{"id": "153f3def", "form": "", "new": "ReplayGain値のない曲がほかより大きくならないようにするレベル", "why": "songs are 曲"}
+{"id": "eccb6f2f", "form": "", "new": "ハーモニックダイヤル · CAMELOTチューニング", "why": "Camelot is a name; 調律 is for instruments"}
+{"id": "3940df02", "form": "", "new": "キー未測定", "why": "same word as 測定 below"}
+{"id": "72b3b76f", "form": "", "new": "AutoEQファイルが無効です", "why": "sentence for a toast title"}
+{"id": "c87b1606", "form": "", "new": "フラットにリセット", "why": "usual word for this button"}
+{"id": "cd14ed9a", "form": "", "new": "%@を読み取れませんでした。", "why": "a file is read, not imported"}
+{"id": "a95c0529", "form": "", "new": "プラッターをドラッグして再生位置を移動", "why": "スクラブ is jargon"}

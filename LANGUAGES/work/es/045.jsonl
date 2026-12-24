@@ -1,0 +1,27 @@
+{"id": "e6a9b975", "form": "", "new": "Barra de progreso: %@", "why": "\"barra de desplazamiento\" is a scroll bar"}
+{"id": "fb232520", "form": "", "new": "Minirreproductor como ventana normal", "why": "\"nivel de ventana\" is jargon"}
+{"id": "57c5705f", "form": "", "new": "Ocultar «A continuación» en el minirreproductor", "why": "name needs quotes, clearer"}
+{"id": "61caf386", "form": "", "new": "Mostrar «A continuación» en el minirreproductor", "why": "pair of the entry before"}
+{"id": "61fa64e6", "form": "", "new": "La insignia técnica de la línea se oculta sola para no repetir datos.", "why": "\"en línea\" means online"}
+{"id": "e99058ed", "form": "", "new": "Vacía (se usa el título mostrado)", "why": "line is feminine"}
+{"id": "cb3d5a02", "form": "", "new": "Vacía (segunda línea oculta)", "why": "line is feminine"}
+{"id": "b61495f0", "form": "", "new": "Texto", "why": "body text of a page"}
+{"id": "75afda0f", "form": "plural.one", "new": "%lld ajuste propio", "why": "\"sobrescrito\" is literal"}
+{"id": "75afda0f", "form": "plural.other", "new": "%lld ajustes propios", "why": "\"sobrescrito\" is literal"}
+{"id": "ac041a64", "form": "", "new": "Aspecto base", "why": "parent, as in the title above"}
+{"id": "59b14bba", "form": "", "new": "Colores oscuros", "why": "tokens are jargon"}
+{"id": "269ab41c", "form": "", "new": "Colores claros", "why": "tokens are jargon"}
+{"id": "40fe52fe", "form": "", "new": "Fondo", "why": "canvas color, usual word"}
+{"id": "88dbf34f", "form": "", "new": "Restablecer todos los ajustes propios", "why": "\"anulaciones\" is literal"}
+{"id": "16d22e07", "form": "", "new": "Restablecer %@ al valor del aspecto base", "why": "one name for the parent look"}
+{"id": "91857725", "form": "", "new": "Quitar %@ de la barra de herramientas", "why": "remove from a bar"}
+{"id": "bfcf3ed9", "form": "", "new": "Quitar comandos fijados", "why": "remove from a bar"}
+{"id": "00bbff49", "form": "", "new": "Diagnóstico solo en este Mac", "why": "\"exportación de diagnóstico solo local\" is stiff"}
+{"id": "7991672a", "form": "", "new": "Escribir a yashashwisinghania@gmail.com", "why": "shorter, natural"}
+{"id": "35f5ba23", "form": "", "new": "Exporta un resumen técnico en texto sin formato que solo contiene la versión de la app y la de macOS, la arquitectura, el número de elementos de la biblioteca, el modo de seguridad de archivos y los ajustes de salida de audio. No incluye rutas, nombres de archivo, títulos, artistas ni nombres de usuario, y puedes revisarlo antes de adjuntarlo.", "why": "\"recuentos\" is stiff"}
+{"id": "f90e3e24", "form": "", "new": "Indexa discos internos, externos y de red, con una carpeta de entrada opcional. SonoKeep recuerda tu permiso de acceso.", "why": "security-scoped bookmark is jargon"}
+{"id": "52bc563d", "form": "", "new": "Vuelve a conectar carpetas no disponibles, recupera instantáneas, verifica la base de datos y contacta con soporte.", "why": "\"sin conexión\" is wrong for a folder"}
+{"id": "02ba22d7", "form": "", "new": "Reproducción de enteros con CoreAudio HAL, modo exclusivo, cambio de frecuencia de muestreo por hardware y DSD DoP v1.1.", "why": "preposition"}
+{"id": "c8ecf13c", "form": "", "new": "Diseños del espacio de trabajo", "why": "layout is diseño"}
+{"id": "4ea27750", "form": "", "new": "Eliminar las pistas o la lista seleccionadas", "why": "articles missing"}
+{"id": "7a146e5b", "form": "", "new": "Bucle A–B: fijar A / fijar B / quitar", "why": "same verb and dash"}

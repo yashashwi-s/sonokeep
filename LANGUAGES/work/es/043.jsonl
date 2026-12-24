@@ -1,0 +1,29 @@
+{"id": "c2441dd8", "form": "", "new": "La biblioteca anterior «%@» en %@ no estaba disponible al abrir la app; se ha abierto la biblioteca principal.", "why": "what is opened was missing"}
+{"id": "72f88a7d", "form": "", "new": "No se ha podido leer entero %@", "why": "natural Spanish"}
+{"id": "2f45bc1c", "form": "", "new": "%@ se ha desconectado y no hay otra salida disponible", "why": "\"salida alternativa\" is literal"}
+{"id": "3d4f41a2", "form": "", "new": "Se ha perdido la salida de audio y no hay otra disponible", "why": "\"salida alternativa\" is literal"}
+{"id": "7bff418a", "form": "", "new": "Deshecho: %@", "why": "works before any action name"}
+{"id": "1fa0f4d6", "form": "", "new": "Rehecho: %@", "why": "works before any action name"}
+{"id": "c9fb92e3", "form": "", "new": "Se reproducirá a continuación", "why": "natural Spanish"}
+{"id": "3bae4082", "form": "", "new": "Vaciar próximas", "why": "same on Mac and iPhone; vaciar a queue"}
+{"id": "2521eb92", "form": "", "new": "Elige una pista para sincronizar la letra en el estudio de letras.", "why": "studio name is translated elsewhere"}
+{"id": "03c974a4", "form": "", "new": "Listo: %lld pistas reproducibles, listas y un álbum CUE", "why": "agreement was unclear"}
+{"id": "3bbd9eac", "form": "", "new": "Error al volver a conectar", "why": "same verb as the button"}
+{"id": "1ba76ad8", "form": "", "new": "Fuente conectada de nuevo", "why": "natural Spanish"}
+{"id": "3f6a9db5", "form": "", "new": "Unidad conectada de nuevo", "why": "natural Spanish"}
+{"id": "a1a8d8a7", "form": "", "new": "Bucle A–B quitado", "why": "same verb and dash as the command"}
+{"id": "f75adfbd", "form": "", "new": "Analizando %@ (%lld/%lld)…", "why": "one sign for the dots"}
+{"id": "4825090e", "form": "", "new": "No disponibles: pistas de %@ (no se han eliminado)", "why": "shorter"}
+{"id": "006cee55", "form": "", "new": "De nuevo disponibles: pistas de %@", "why": "shorter"}
+{"id": "da0f5d11", "form": "", "new": "Error al cargar la biblioteca", "why": "shorter"}
+{"id": "38a1e606", "form": "", "new": "De otra pista del álbum", "why": "where the cover comes from"}
+{"id": "b4691bc3", "form": "", "new": "No se ha encontrado ninguna carátula en Cover Art Archive. Cambia la búsqueda o elige una imagen local.", "why": "\"ajustar la búsqueda\" is literal"}
+{"id": "895149a4", "form": "", "new": "Mayúsculas y espacios", "why": "trim removes spaces"}
+{"id": "dc2a664d", "form": "", "new": "EQ y DSP", "why": "\"DSP de audio\" is redundant"}
+{"id": "c3b57cdf", "form": "", "new": "Renombrar y mover", "why": "short tab name, clear"}
+{"id": "a40197e1", "form": "", "new": "Cerrar estudio", "why": "the page is translated"}
+{"id": "72a0a779", "form": "", "new": "Diseño…", "why": "layout is diseño"}
+{"id": "4fca2433", "form": "", "new": "Archivo del estudio", "why": "the page is translated"}
+{"id": "3094f043", "form": "", "new": "Categorías no válidas o inspector duplicado.", "why": "\"facetas\" is literal"}
+{"id": "b0f9519c", "form": "", "new": "Presentación del modo teatro", "why": "one name for theater mode"}
+{"id": "c8ee20ad", "form": "", "new": "Pantalla completa de macOS", "why": "\"nativa\" is jargon"}

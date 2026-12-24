@@ -1,0 +1,8 @@
+{"id": "af7c04aa", "form": "", "new": "評価", "why": "星の評価 is literal"}
+{"id": "706a1ae4", "form": "", "new": "インターネットラジオのステーションを追加", "why": "one name: ステーション"}
+{"id": "142b7396", "form": "", "new": "インターネットラジオのステーションを編集", "why": "one name: ステーション"}
+{"id": "c4634b7c", "form": "", "new": "ステーションのプレイリストを読み込む（.pls / .m3u）", "why": "one name: ステーション"}
+{"id": "aee824f0", "form": "", "new": "ステーションを読み込みました", "why": "a finished action, one name"}
+{"id": "17a37573", "form": "", "new": "ステーションは追加されませんでした", "why": "a result, not a state"}
+{"id": "f12e36a9", "form": "", "new": "ライブ配信で見つけた曲をブックマークして、コレクションに加えるときのために覚えておけます。", "why": "smoother"}
+{"id": "62d75227", "form": "", "new": "ライブインターネットラジオチューナー（バックグラウンド通信なし）", "why": "チューナー was missing"}

@@ -1,0 +1,14 @@
+{"id": "49b85c2f", "form": "", "new": "%1$@を「%2$@」内に移動して名前を変更しますか？スナップショットが記録されるので、「スナップショット」から取り消せます。", "why": "名前を変更 is Apple's word"}
+{"id": "031111d5", "form": "", "new": "パターンでファイル名を変更して移動", "why": "名前を変更 is Apple's word"}
+{"id": "47d32738", "form": "", "new": "移動結果をプレビュー", "why": "ドライラン is jargon"}
+{"id": "bb124fa6", "form": "", "new": "ラウドネススキャンをキャンセルしました", "why": "one word: キャンセル"}
+{"id": "d0971c4d", "form": "", "new": "恒久ゲインをキャンセルしました", "why": "one word: キャンセル"}
+{"id": "bfab909e", "form": "", "new": "両方をプレビュー", "why": "結合 reads as joining tracks"}
+{"id": "6f715ef6", "form": "", "new": "大文字／小文字を統一", "why": "full-width slash"}
+{"id": "f8d825b1", "form": "", "new": "大文字／小文字の統一とUnicodeの整理", "why": "full-width slash"}
+{"id": "a3d5dc4f", "form": "", "new": "大文字／小文字の形式", "why": "one writing"}
+{"id": "0d9cb6ec", "form": "", "new": "大文字／小文字をプレビュー", "why": "one writing"}
+{"id": "1238ae64", "form": "", "new": "フィールドを整形／コピー", "why": "full-width slash"}
+{"id": "2c5a8941", "form": "", "new": "並べ替え用タグをプレビュー", "why": "one name: 並べ替え用タグ"}
+{"id": "059a173f", "form": "", "new": "ダイナミックレンジ：最も大きな部分が平均をどれだけ上回るかを示します。14は抑揚が豊かで、6は強く圧縮された音です。", "why": "つぶれた音 and 生き生き are odd here"}
+{"id": "af381ea1", "form": "", "new": "置換後：", "why": "the field holds the new text"}

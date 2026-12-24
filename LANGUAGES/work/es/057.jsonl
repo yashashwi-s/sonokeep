@@ -1,0 +1,20 @@
+{"id": "2e5a97cd", "form": "", "new": "Guardar en Escuchado en la radio", "why": "name of the list"}
+{"id": "1ed1f969", "form": "", "new": "Guardado en Escuchado en la radio", "why": "name of the list"}
+{"id": "0add388e", "form": "", "new": "Cargando", "why": "\"búfer\" is jargon on the phone"}
+{"id": "c28fd9de", "form": "", "new": "La emisión empieza al reproducir una emisora. Las emisiones sin pérdida pueden gastar más datos móviles.", "why": "natural Spanish"}
+{"id": "1b16f657", "form": "", "new": "iOS puede bloquear emisiones http:// sin cifrar fuera de tu red local. Usa emisiones https:// siempre que puedas.", "why": "shorter, natural"}
+{"id": "f5f8167a", "form": "", "new": "Exportar diario (CSV)", "why": "\"archivo local\" reads as local file"}
+{"id": "153592c8", "form": "", "new": "No se ha podido iniciar el audio: %@", "why": "\"sesión de audio\" is jargon"}
+{"id": "7aee3485", "form": "", "new": "Tu orden y las secciones que has fijado se reemplazarán por el diseño predeterminado.", "why": "shorter"}
+{"id": "fa14057e", "form": "", "new": "Toca una lista o carpeta fijada para cambiar su estilo o a qué horas se muestra.", "why": "\"horario del día\" is odd"}
+{"id": "9804aa6c", "form": "", "new": "Visualización", "why": "options, not a screen"}
+{"id": "2a98ac29", "form": "", "new": "Se ha guardado «%@»", "why": "Spanish quotation marks"}
+{"id": "dc0c54ed", "form": "", "new": "Las transiciones se basan en la similitud acústica si las dos canciones tienen perfil; si no, en los metadatos.", "why": "literal, unclear"}
+{"id": "c9cc98b3", "form": "", "new": "Se usan metadatos locales como género, tempo, época y ambiente. Sincroniza los perfiles acústicos desde tu Mac para afinar más.", "why": "natural Spanish"}
+{"id": "4ad58319", "form": "", "new": "Hacia arriba, más energía; hacia la derecha, un sonido más cálido. Se tienen en cuenta el tempo, los géneros, los ambientes y los estilos.", "why": "natural Spanish"}
+{"id": "969e6868", "form": "", "new": "Se usan género, época y artista. La radio acústica necesita el perfil de la canción semilla y %@ canciones analizadas.", "why": "one name for seed"}
+{"id": "4cdf3451", "form": "", "new": "Eliminar «%@»", "why": "Spanish quotation marks"}
+{"id": "6146cd7a", "form": "", "new": "Biblioteca en aleatorio", "why": "mezclar reads as mixing"}
+{"id": "ed7b2940", "form": "", "new": "Quitar sección", "why": "remove from Home"}
+{"id": "028f9b84", "form": "", "new": "Lista no disponible · volver a vincular o quitar", "why": "one name for relink; remove"}
+{"id": "fa29f5e5", "form": "", "new": "La cola guardada se eliminará de este dispositivo. Tus canciones siguen en tu biblioteca.", "why": "\"esto elimina\" is literal"}

@@ -38,3 +38,12 @@ Words in the source you notice that are shown but not translated: `work/<languag
 
 ## Limits
 Run `bash scripts/board/limits.sh` at the start, before each third part and at the latest every 20 minutes. At WAIT or STOP: finish the file you are in, report in three lines (which parts are read, how many corrections, what is open) and end. At SLOW go on with your own part.
+
+# For the second reader
+You get only new texts and their places (`second/<language>-N.txt`), not the old texts and not the reasons. Do not look the reasons up in `work/`. Read each text as a native speaker who uses the app: does it sound natural, is it right for the English, does it fit the place (button, menu, title, hint, error), does it keep to `words-<language>.md`?
+Write only what you do not agree with to `work/<language>/second.jsonl`, one line each:
+
+    {"id": "1a2b3c4d", "form": "", "verdict": "better", "new": "the whole better text", "why": "short, in English"}
+    {"id": "1a2b3c4d", "form": "", "verdict": "no", "why": "short, in English"}
+
+`better`: the text is not good and you have a plainly better one. `no`: it is wrong or unnatural and you have no better one; then the old text stays. Taste alone is no reason. If only the Mac or the iPhone text is meant, add "app": "Mac" or "iPhone".

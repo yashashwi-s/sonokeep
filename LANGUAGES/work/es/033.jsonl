@@ -1,0 +1,23 @@
+{"id": "01bea553", "form": "", "new": "EQ omitido", "why": "bypass is omitido elsewhere"}
+{"id": "422d5564", "form": "", "new": "Haz doble clic para añadir un filtro Campana", "why": "name of the filter"}
+{"id": "1b0bb0a1", "form": "", "new": "Ruta de señal · %@", "why": "one name for signal path"}
+{"id": "d6c8334a", "form": "", "new": "Ruta de señal oculta", "why": "one name for signal path"}
+{"id": "e8758fd2", "form": "", "new": "Ruta de señal de audio", "why": "one name for signal path"}
+{"id": "d89cd155", "form": "", "new": "Ruta de señal: %@. %@", "why": "one name for signal path"}
+{"id": "ad3bc93d", "form": "", "new": "Minirreproductor flotante", "why": "shorter toggle label"}
+{"id": "cee2b517", "form": "", "new": "SonoKeep · ABX doble ciego", "why": "one name for double-blind"}
+{"id": "9cd0e328", "form": "", "new": "%@ · FINAL DE CINTA", "why": "\"cola\" is unclear and means queue"}
+{"id": "0a55aa7d", "form": "", "new": "No suena nada", "why": "shorter, natural"}
+{"id": "9a5cec6a", "form": "", "new": "No suena nada", "why": "shorter, natural"}
+{"id": "0d0fcff7", "form": "", "new": "Ocultar medidores en directo", "why": "live is en directo elsewhere"}
+{"id": "f73d91bf", "form": "", "new": "Mostrar medidores en directo", "why": "live is en directo elsewhere"}
+{"id": "e45614d9", "form": "", "new": "Ningún flujo activo", "why": "stream here is the audio flow"}
+{"id": "ac6aef0a", "form": "", "new": "Fijar el punto %@ del bucle en el momento actual", "why": "shorter"}
+{"id": "da3c70ed", "form": "", "new": "Adelantar 0,25 segundos el punto %@ del bucle", "why": "move a point, not decrease it"}
+{"id": "9e65fc52", "form": "", "new": "Retrasar 0,25 segundos el punto %@ del bucle", "why": "move a point, not increase it"}
+{"id": "23aaf2f0", "form": "", "new": "Escenario del modo teatro", "why": "one name for theater mode"}
+{"id": "ba0ebba3", "form": "", "new": "Abrir radio por Internet en directo", "why": "Internet as in the page name"}
+{"id": "fa3c8920", "form": "", "new": "Abrir radio por Internet en directo para %@", "why": "Internet as in the page name"}
+{"id": "3190e71f", "form": "", "new": "GRAVES %lld %%", "why": "space before percent"}
+{"id": "cf7a7d1b", "form": "", "new": "MEDIOS %lld %%", "why": "space before percent"}
+{"id": "7c781a8a", "form": "", "new": "AGUDOS %lld %%", "why": "space before percent"}

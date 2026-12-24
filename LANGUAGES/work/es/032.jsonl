@@ -1,0 +1,25 @@
+{"id": "9fab7232", "form": "", "new": "Monitor de sonoridad de radiodifusión, objetivo %@, momentánea %@ LUFS, a corto plazo %@ LUFS, integrada %@ LUFS, rango de sonoridad %@ LU, pico real izquierdo %@ dBTP, derecho %@ dBTP", "why": "one name for true peak, broadcast"}
+{"id": "cee644b6", "form": "", "new": "PICO REAL · SOBREMUESTREO 4×", "why": "one name for true peak"}
+{"id": "d360bc81", "form": "", "new": "BARRAS M · TRAZO S (LUFS)", "why": "Spanish word order"}
+{"id": "4a12d4ff", "form": "", "new": "Corte %@ · Nivel %@", "why": "feed level, not a mix"}
+{"id": "a55993ba", "form": "", "new": "Activo, corte %@, nivel de crossfeed %@", "why": "\"alimentación\" is misleading"}
+{"id": "72f27d0c", "form": "", "new": "Ruta de señal oculta durante una sesión ABX doble ciego", "why": "shorter"}
+{"id": "9784e88f", "form": "", "new": "Preamplificación del ecualizador", "why": "a value, one name"}
+{"id": "15e7f97a", "form": "", "new": "Haz clic para restablecer la preamplificación a 0,0 dB", "why": "a value, one name"}
+{"id": "58e46e7f", "form": "", "new": "Restablecer la preamplificación a 0 decibelios", "why": "a value, one name"}
+{"id": "973931fb", "form": "", "new": "El ecualizador está bloqueado durante una sesión ABX doble ciego.", "why": "one name for double-blind"}
+{"id": "d29c3a44", "form": "", "new": "El ecualizador se omite con la salida %@.", "why": "natural Spanish"}
+{"id": "519c798d", "form": "", "new": "Eliminar el preajuste personalizado «%@»", "why": "Spanish quotation marks"}
+{"id": "c87b1606", "form": "", "new": "Restablecer a 0 dB", "why": "\"plano\" reads as a drawing"}
+{"id": "53779cce", "form": "", "new": "Shelf de graves", "why": "audio term, estante is furniture"}
+{"id": "e76356dd", "form": "", "new": "Shelf de agudos", "why": "audio term, estante is furniture"}
+{"id": "96902c39", "form": "", "new": "Paso todo", "why": "matches paso bajo, paso alto"}
+{"id": "95592b69", "form": "", "new": "Indica lo estrecha que es la banda. Un Q más alto afecta a menos notas.", "why": "Q is masculine; full sentence"}
+{"id": "2f520ccf", "form": "", "new": "Quitar banda", "why": "remove from a list"}
+{"id": "e651cf18", "form": "", "new": "Quitar banda paramétrica %lld", "why": "remove from a list"}
+{"id": "efbe2686", "form": "", "new": "Evitar el recorte", "why": "clipping is recorte"}
+{"id": "153f3def", "form": "", "new": "Nivel para las pistas sin valor ReplayGain, para que no suenen más fuertes que el resto", "why": "agreement"}
+{"id": "578fef4c", "form": "", "new": "La medición no era fiable (%lld %%), así que se muestra la tonalidad guardada en el archivo.", "why": "space before percent"}
+{"id": "a95c0529", "form": "", "new": "ARRASTRA EL PLATO PARA MOVERTE", "why": "scrub goes both ways"}
+{"id": "d10fb763", "form": "", "new": "BUSCANDO", "why": "shorter status"}
+{"id": "f5b102ac", "form": "", "new": "No hay letra para esta pista", "why": "track is pista"}

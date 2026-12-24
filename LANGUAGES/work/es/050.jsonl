@@ -1,0 +1,47 @@
+{"id": "ce567482", "form": "", "new": "Etiquetas parecidas", "why": "\"aproximadas\" is literal"}
+{"id": "46803c85", "form": "", "new": "Archivo idéntico", "why": "hash is jargon in a segment"}
+{"id": "748e644e", "form": "", "new": "Teclas: ↑↓ grupos · ←→ copias · K conservar · ⌘⌫ grupo a la papelera", "why": "papelera in lower case"}
+{"id": "b3d0c2ab", "form": "", "new": "Deshacer traslado (⌘Z)", "why": "one verb, shorter"}
+{"id": "1bf91379", "form": "", "new": "Trasladar a la papelera de macOS las copias que no se conservan", "why": "one verb for the trash"}
+{"id": "3be9f697", "form": "", "new": "Otras a la papelera ⌘⌫", "why": "papelera in lower case"}
+{"id": "bde55679", "form": "", "new": "Trasladar a la papelera las copias de este grupo que no se conservan", "why": "one verb for the trash"}
+{"id": "63eeb2dc", "form": "", "new": "Abrir Comparar ediciones: sonoridad, dinámica, espectro y A/B a igual volumen", "why": "Master Diff is the internal name"}
+{"id": "651ecdf8", "form": "", "new": "CONSERVAR (RECOMENDADO)", "why": "shorter label"}
+{"id": "d7af230a", "form": "", "new": "%@ · %lld copias sobrantes (%@)", "why": "\"sin conservar\" is unclear"}
+{"id": "43de6b1f", "form": "", "new": "Los archivos se trasladan a la papelera de macOS y nunca se eliminan definitivamente. Puedes deshacer la acción durante esta sesión (⌘Z).", "why": "one verb for the trash"}
+{"id": "d2008a3e", "form": "", "new": "De %3$@ se conserva: %1$@ (%2$@).", "why": "natural Spanish"}
+{"id": "13898062", "form": "", "new": " No se ha tocado %@: el archivo también contiene otras pistas.", "why": "natural Spanish"}
+{"id": "d11efb1b", "form": "", "new": "Trasladar duplicados a la papelera", "why": "one verb for the trash"}
+{"id": "7c63c8fb", "form": "", "new": "Para recuperarlos, elige Devolver en la papelera del Finder.", "why": "name of the Finder command today"}
+{"id": "451bbae8", "form": "", "new": "Trasladado a la papelera: %@. %@%@", "why": "one verb for the trash"}
+{"id": "afc59541", "form": "", "new": "%#@moved@ a la papelera, pero %#@left@ trasladar. Deshacer (⌘Z) restaura los archivos trasladados.", "why": "one verb for the trash"}
+{"id": "02ecf570", "form": "", "new": "Combinar todo en «%@»", "why": "\"destino de la combinación\" is literal"}
+{"id": "6d3d2f33", "form": "", "new": "Combinar todo en %@", "why": "\"destino de la combinación\" is literal"}
+{"id": "17d141b8", "form": "", "new": "Género definitivo", "why": "\"canónico\" is jargon"}
+{"id": "8818a1ce", "form": "", "new": "Elegir género definitivo", "why": "\"canónico\" is jargon"}
+{"id": "ef291e50", "form": "", "new": "No distinguir mayúsculas y minúsculas", "why": "natural Spanish"}
+{"id": "9bdeabfb", "form": "", "new": "Buscar lista de streaming", "why": "\"cotejar\" is stiff"}
+{"id": "99abd2df", "form": "", "new": "Buscar en tu biblioteca una lista de streaming (CSV de Spotify / M3U8)", "why": "\"cotejar\" is stiff"}
+{"id": "120f3a90", "form": "", "new": "Importar de nuevo solo los cambios", "why": "\"incremental y reimportación\" is jargon"}
+{"id": "9cca4e21", "form": "", "new": "Reemplazar reproducciones", "why": "one name for play counts"}
+{"id": "2d2161c7", "form": "", "new": "¿Reemplazar las reproducciones locales de %@ por los valores de Last.fm? Las cifras locales más altas se sobrescribirán.", "why": "same verb as title and button"}
+{"id": "9fc725c8", "form": "", "new": "Prefijo antiguo:", "why": "matches the field beside it"}
+{"id": "4a09afc6", "form": "", "new": "Prefijo nuevo:", "why": "matches the field beside it"}
+{"id": "336f7609", "form": "", "new": "Inicio de la ruta antigua, opcional (p. ej., /Volumes/OldDrive)", "why": "natural Spanish"}
+{"id": "658ba38c", "form": "", "new": "Inicio de la ruta nueva, opcional (p. ej., /Volumes/Music)", "why": "natural Spanish"}
+{"id": "bbd63a6a", "form": "", "new": "Clave de la API:", "why": "article"}
+{"id": "c0ad5699", "form": "", "new": "Clave de la API de Last.fm", "why": "article"}
+{"id": "b78d3e2c", "form": "", "new": "Forma de combinar", "why": "\"estrategia\" is literal"}
+{"id": "19aebf2b", "form": "", "new": "Forma de combinar las reproducciones", "why": "\"estrategia\" is literal"}
+{"id": "2cb7eb21", "form": "", "new": "Conservar la más alta", "why": "natural Spanish"}
+{"id": "e8bc9552", "form": "", "new": "Usar las de Last.fm", "why": "\"reemplazar con remoto\" is literal"}
+{"id": "5c896fa4", "form": "", "new": "Sumar a las locales", "why": "\"añadir a local\" is literal"}
+{"id": "4bb7bacf", "form": "", "new": "Obtener y ver", "why": "shorter button"}
+{"id": "09ec4355", "form": "", "new": "Obtenidas: %lld · Coincidencias: %@", "why": "pistas are feminine"}
+{"id": "1512d34f", "form": "", "new": "Total", "why": "merged value in a narrow column"}
+{"id": "e82e9c7a", "form": "", "new": "Se muestran las primeras 100 de %lld pistas coincidentes.", "why": "track is pista"}
+{"id": "95ff3f8b", "form": "", "new": "Formato de la lista exportada", "why": "natural Spanish"}
+{"id": "2e42d84b", "form": "", "new": "Lista:", "why": "what to export; origen is unclear"}
+{"id": "ee142fdb", "form": "", "new": "Lista que se va a exportar", "why": "natural Spanish"}
+{"id": "99f3c8e9", "form": "", "new": "Admite CSV de Exportify (Spotify) y TuneMyMusic, M3U/M3U8 y listas en texto sin formato.", "why": "product name order"}
+{"id": "081b8ee5", "form": "", "new": "Compara con tu biblioteca local un CSV de Exportify o TuneMyMusic, un M3U8 o una lista simple «Artista - Título».", "why": "natural word order"}

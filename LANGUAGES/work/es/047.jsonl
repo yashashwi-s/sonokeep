@@ -1,0 +1,33 @@
+{"id": "ab2e6cbd", "form": "", "new": "Pasada", "why": "same as on iPhone", "app": "Mac"}
+{"id": "36cdeadd", "form": "", "new": "Enviar pistas al Mapa sonoro", "why": "article missing"}
+{"id": "2dd7891d", "form": "", "new": "Dejar de fijar", "why": "unpin in Apple's Spanish"}
+{"id": "99ad30bd", "form": "", "new": "Más cerca = más parecido", "why": "natural Spanish"}
+{"id": "103d83f6", "form": "", "new": "Quitar", "why": "remove a stop from the route"}
+{"id": "b70c8dc5", "form": "", "new": "Sin coincidencias · Ampliar", "why": "natural plural", "app": "Mac"}
+{"id": "bf8153de", "form": "", "new": "Reproducir ruta", "why": "the set is the route of stops"}
+{"id": "a6593fe2", "form": "", "new": "Folio copiado en Markdown", "why": "stiff"}
+{"id": "e3fbfe04", "form": "", "new": "Aún no hay notas", "why": "\"marcas de anotación\" is literal"}
+{"id": "62afa098", "form": "", "new": "Fija arriba tus notas con marca de tiempo. Las que llevan página de libreto pasan la página solas si el libreto digital está abierto.", "why": "\"anclas de libreto\" is literal"}
+{"id": "b3cc4dea", "form": "", "new": "Eliminar anotación", "why": "one name for marginalia"}
+{"id": "85d11484", "form": "", "new": "Banco EarMatch", "why": "same spelling as everywhere else"}
+{"id": "fdb011b1", "form": "", "new": "Seis controles de tono para el día a día. Pulsa Aplicar al EQ para oírlos: cada uno añade un filtro a tu EQ y, si hace falta, el nivel baja un poco para que los realces no distorsionen. Restablecer a 0 dB los quita.", "why": "matches the new button name"}
+{"id": "2316e9e7", "form": "", "new": "Shelf de 55 Hz", "why": "one name for shelf"}
+{"id": "21561b33", "form": "", "new": "Shelf de 14,5 kHz", "why": "one name for shelf"}
+{"id": "0d10d65f", "form": "", "new": "Campana de 180 Hz", "why": "filter type is Campana"}
+{"id": "6e6fe74e", "form": "", "new": "Campana de 2,4 kHz", "why": "filter type is Campana"}
+{"id": "77eb1a28", "form": "", "new": "Campana de 9,5 kHz", "why": "filter type is Campana"}
+{"id": "17eddcd6", "form": "", "new": "Sin cambios", "why": "\"plano\" is literal"}
+{"id": "087586eb", "form": "", "new": "0,00 dB, sin cambios", "why": "\"plano\" is literal"}
+{"id": "efef3ed0", "form": "plural.one", "new": "Leído: %@ · %lld banda · Preamplificación %@", "why": "a value, one name"}
+{"id": "efef3ed0", "form": "plural.other", "new": "Leído: %@ · %lld bandas · Preamplificación %@", "why": "a value, one name"}
+{"id": "6cc777b3", "form": "", "new": "Exportar perfil de EqualizerAPO (.txt)", "why": "preposition"}
+{"id": "c027b9b7", "form": "", "new": "Limitado siempre a ≤ −24 dBFS", "why": "\"estrictamente\" is literal"}
+{"id": "39fc8d49", "form": "", "new": "Tono de prueba", "why": "\"modo de sondeo\" is literal"}
+{"id": "2317331c", "form": "", "new": "Frecuencia del tono de prueba de EarMatch", "why": "\"sondeo\" is literal"}
+{"id": "59491166", "form": "", "new": "Localiza picos de resonancia del canal auditivo, desequilibrios entre canales y pérdidas de subgraves por mal sellado con tonos de prueba sin chasquidos.", "why": "shorter, natural"}
+{"id": "7abecd14", "form": "", "new": "Quitar marca de muesca en %lld hercios", "why": "remove a mark"}
+{"id": "d9ff95f9", "form": "", "new": "Activar Contorno nocturno", "why": "one name for Night Contour"}
+{"id": "7382c74f", "form": "", "new": "Activar la compensación isofónica Contorno nocturno", "why": "one name for Night Contour"}
+{"id": "9c0c72e8", "form": "", "new": "Realce máximo de graves de Contorno nocturno", "why": "name of the function"}
+{"id": "e5cbb979", "form": "", "new": "Realce máximo de agudos de Contorno nocturno", "why": "name of the function"}
+{"id": "c9523173", "form": "", "new": "Lo fuerte que suena en tu sistema una pista típica a volumen máximo. SonoKeep no puede medirlo: compruébalo con una app que haga de sonómetro o déjalo en 78 dB.", "why": "\"app de sonómetro\" is clumsy"}

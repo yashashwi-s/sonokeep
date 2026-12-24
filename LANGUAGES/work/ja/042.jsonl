@@ -1,0 +1,14 @@
+{"id": "c3fc7d91", "form": "", "new": "「ライブラリのみ」モードがオンです。設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください。", "why": "setting name in quotation marks"}
+{"id": "19919489", "form": "", "new": "ステレオマトリクスをリセットしました", "why": "one name: マトリクス"}
+{"id": "bd471b2f", "form": "", "new": "ヘッドルームとバランスをニュートラルに戻しました", "why": "標準 could be misread as a preset"}
+{"id": "c7ae9bce", "form": "", "new": "キューをフロー順に並べ替えました", "why": "same name as the button"}
+{"id": "7ed1f921", "form": "", "new": "エディション%@件", "why": "counter was missing"}
+{"id": "074c1923", "form": "", "new": "エディション1件", "why": "counter was missing"}
+{"id": "e7d55e4d", "form": "", "new": "読み取れなかった曲：%ld曲。破損しているか、別のドライブにあるか、未ダウンロードの可能性があります。", "why": "counter was missing"}
+{"id": "d21fa06a", "form": "", "new": "付随データの同期中にMacがライブラリを切り替えました。現在のライブラリでやり直してください。", "why": "サイドカー is jargon"}
+{"id": "cba7a170", "form": "", "new": "Macがライブラリを切り替えました。現在のライブラリで付随データの同期をやり直してください。", "why": "サイドカー is jargon"}
+{"id": "f5a823a5", "form": "", "new": "マスタリングバンド%lld個 · プリアンプ %@", "why": "counter was missing"}
+{"id": "60f095f1", "form": "", "new": "ドロップしたオーディオファイルを読み取れませんでした。", "why": "読み込む is import; this is reading"}
+{"id": "2f6ef40e", "form": "", "new": "間違ったコードが何度も入力されたため、ペアリングを停止しました。もう一度開始して新しいコードを取得してください。", "why": "smoother"}
+{"id": "48548ace", "form": "", "new": "間違ったコードが何度も入力されました。", "why": "same words as above"}
+{"id": "6221ceca", "form": "", "new": "EarMatchのテスト音は使用できません", "why": "プローブ is not understood"}

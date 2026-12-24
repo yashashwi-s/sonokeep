@@ -1,0 +1,24 @@
+{"id": "74459b66", "form": "", "new": "Añadir banda Campana", "why": "name of the filter type"}
+{"id": "aa021232", "form": "", "new": "Margen", "why": "short; \"dinámico\" is another thing"}
+{"id": "7f1d4d67", "form": "", "new": "El margen baja un poco el volumen para que los realces del EQ no distorsionen. También puedes mover el sonido a la izquierda o la derecha, ampliarlo, reproducirlo en mono, intercambiar los altavoces o invertir la polaridad de un canal para corregir el cableado.", "why": "headroom is margen"}
+{"id": "2ce21f9d", "form": "", "new": "%lld can. · %lld Hz · %@ taps%@ · latencia de %@", "why": "natural word order"}
+{"id": "0a5b7907", "form": "", "new": "Aplica un archivo de corrección (una respuesta al impulso) a todo lo que reproduces. Las herramientas de corrección de sala como REW y algunos perfiles de auriculares lo ofrecen como archivo .wav.", "why": "article missing"}
+{"id": "99d22199", "form": "", "new": "Mezcla con / sin efecto", "why": "spacing"}
+{"id": "540a3d0a", "form": "", "new": "Duración del fundido", "why": "\"ventana\" is literal"}
+{"id": "26ec0278", "form": "", "new": "Detener tras el álbum", "why": "matches \"Detener tras la actual\""}
+{"id": "f3b7afea", "form": "", "new": "¿Quitar %@ de A continuación?", "why": "remove from a list"}
+{"id": "02e81354", "form": "", "new": "%@ reproducciones", "why": "an event is a play here"}
+{"id": "8ae9cd1f", "form": "", "new": "1 reproducción", "why": "an event is a play here"}
+{"id": "0c012a82", "form": "", "new": "%lld por sonar · %@ · %@", "why": "\"a continuación\" does not fit a number"}
+{"id": "178b7063", "form": "", "new": "DETENER TRAS", "why": "same as the commands, shorter"}
+{"id": "7ad09aec", "form": "", "new": "Ordenar cola por armonía", "why": "\"por flujo\" says nothing"}
+{"id": "98abb1b7", "form": "", "new": "Reordenar la cola para que tonalidad, BPM y energía enlacen con suavidad (se puede deshacer)", "why": "natural Spanish"}
+{"id": "0a46bc5c", "form": "", "new": "Añade dos o más pistas a la cola para ver las transiciones armónicas y ordenarla.", "why": "\"ordenar por flujo\" says nothing"}
+{"id": "62ff90f7", "form": "", "new": "Opcional: usa la escritura segura de etiquetas. SonoKeep nunca escribe etiquetas por su cuenta.", "why": "stiff, literal"}
+{"id": "44b1e766", "form": "", "new": "Omisiones", "why": "number of skips"}
+{"id": "b2037bc3", "form": "", "new": "Hora punta", "why": "the hour of most listening"}
+{"id": "d31b187a", "form": "", "new": "Exportar copia JSON…", "why": "\"archivo\" reads as file; archive meant"}
+{"id": "6763ae61", "form": "", "new": "Las pistas reproducidas aparecen aquí agrupadas por día, con tus rachas y exportación a CSV o JSON.", "why": "track is pista; stiff"}
+{"id": "49ae9c24", "form": "", "new": "Omitida", "why": "skipped track, feminine"}
+{"id": "cb3c2122", "form": "", "new": "Nada coincide en el historial", "why": "natural Spanish"}
+{"id": "799d41bb", "form": "", "new": "Introduce la clave del campo para las reglas de campo personalizado.", "why": "which key was unclear"}

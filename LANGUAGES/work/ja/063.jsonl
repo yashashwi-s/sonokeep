@@ -1,0 +1,21 @@
+{"id": "6da8c5d5", "form": "", "new": "A、B、非公開のX、その反対のYを、独立した再生で試聴します。出力サンプルレートと測定表示は固定され、Xの正体はセッションが終わるまで表示されません。", "why": "テレメトリ, 秘匿 were hard to read"}
+{"id": "1b4a180c", "form": "", "new": "試行 %lld / %lld", "why": "one word: 試行"}
+{"id": "3950129a", "form": "", "new": "判定", "why": "no あなたの"}
+{"id": "0c7490a1", "form": "", "new": "ラウドネスの測定値", "why": "テレメトリ is not understood"}
+{"id": "7dc57a0a", "form": "", "new": "オーディオの測定値", "why": "テレメトリ is not understood"}
+{"id": "b947c8d1", "form": "", "new": "再生を開始すると、アートワーク、ライブ歌詞、リアルタイムの測定値が表示されます。", "why": "テレメトリ is not understood"}
+{"id": "e1cc9437", "form": "", "new": "インテグレーテッドラウドネスをリセット", "why": "one term: インテグレーテッド"}
+{"id": "0d53a652", "form": "", "new": "インテグレーテッドLUFS、ラウドネスレンジ、トゥルーピークの履歴を消去します", "why": "one term: インテグレーテッド"}
+{"id": "65268a2b", "form": "", "new": "モーメンタリ%@、ショートターム%@、インテグレーテッド%@ LUFS、ラウドネスレンジ%@ LU、トゥルーピーク左%@、右%@ dBTP", "why": "same writing as on the Mac"}
+{"id": "19878c5c", "form": "", "new": "曲を解析するかダイヤルの領域を選ぶと、調の相性が良い曲がライブラリから表示されます。", "why": "セクター, 調和的に were literal"}
+{"id": "78a2ef18", "form": "", "new": "次に合う曲", "why": "shorter and clearer heading"}
+{"id": "0ce2b004", "form": "", "new": "リビングスタンバイ", "why": "no dot in the name"}
+{"id": "6e85f1e7", "form": "", "new": "リビングディスプレイを閉じる", "why": "one name: リビングディスプレイ"}
+{"id": "44ce3cf9", "form": "", "new": "技術情報", "why": "奥付 is a book term"}
+{"id": "d0593f1c", "form": "", "new": "出力スペクトラム · 一時停止中", "why": "one name: スペクトラム; separator"}
+{"id": "e269868d", "form": "", "new": "追加先のキューが変更されました。もう一度お試しください。", "why": "nothing is saved here"}
+{"id": "b4b7a56c", "form": "", "new": "フロー順に並べる（%@）", "why": "same words as the command"}
+{"id": "39393f9e", "form": "", "new": ".lrcファイル", "why": "same name as elsewhere"}
+{"id": "e690a990", "form": "", "new": "文字盤", "why": "フェイス is a transcription"}
+{"id": "4af5f8bc", "form": "", "new": "スクロブルのキューを読み取れませんでした。", "why": "読み込む is import"}
+{"id": "8565205e", "form": "", "new": "Bに測定済みのマスターフィンガープリントによる調整を使用：%@ dB", "why": "one word: 測定; clearer"}

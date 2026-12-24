@@ -1,0 +1,7 @@
+{"id": "efbe2686", "form": "", "new": "Evitar la saturación", "why": "clipping is saturación, recorte is trimming"}
+{"id": "a6770626", "form": "", "new": "Saturaciones", "why": "counts how often it clips"}
+{"id": "01bea553", "form": "", "new": "EQ en bypass", "why": "keep, sound engineers' term"}
+{"id": "6bcf35e8", "form": "", "new": "Vistazo junto al puntero", "why": "Vista rápida is Quick Look"}
+{"id": "949210fe", "form": "", "new": "Vistazo", "why": "Vista rápida is Quick Look"}
+{"id": "d8a85c12", "form": "", "new": "Funciona 100 % en solo lectura: el audio y las etiquetas nunca se modifican.", "why": "\"datos de audio\" is stiff"}
+{"id": "b9db8aa0", "form": "", "new": "100 % sin conexión. Exporta tu colección en CSV desde Discogs, suéltala aquí y se vinculará por código de barras, número de catálogo y título.", "why": "what happens was unclear"}

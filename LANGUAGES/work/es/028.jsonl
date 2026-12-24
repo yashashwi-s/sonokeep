@@ -1,0 +1,34 @@
+{"id": "f51bf3ef", "form": "", "new": "Mapa de calor de las horas de más escucha", "why": "same name as the spoken label"}
+{"id": "e4afe14f", "form": "", "new": "Horas de más escucha", "why": "\"picos de escucha\" is literal"}
+{"id": "921478f9", "form": "", "new": "Vertical", "why": "picture format next to square and wide"}
+{"id": "94147143", "form": "", "new": "Panorámico", "why": "picture format, same as \"Panorámico 1920x1080\""}
+{"id": "19441f88", "form": "", "new": "Vertical 1080x1920", "why": "format name, \"historia\" is unclear"}
+{"id": "eb24be83", "form": "", "new": "%@%% de reproducciones sin pérdida · %@%% en alta resolución real%@ · %@%% de archivos sospechosos reproducidos", "why": "Hi-Res in a sentence, reads naturally"}
+{"id": "de9dc9e8", "form": "", "new": "Aún no hay suficiente diferencia entre lo que más y menos repites.", "why": "literal, hard to understand"}
+{"id": "9e915c1f", "form": "", "new": " Los títulos de las pistas están ocultos.", "why": "full sentence for VoiceOver"}
+{"id": "6b1534bd", "form": "plural.one", "new": "Mes con más escucha: %@, con %lld reproducción.", "why": "same wording as hours of listening"}
+{"id": "6b1534bd", "form": "plural.other", "new": "Mes con más escucha: %@, con %lld reproducciones.", "why": "same wording as hours of listening"}
+{"id": "fc30187b", "form": "", "new": "No se ha podido generar la imagen de la tarjeta.", "why": "same tense as other errors"}
+{"id": "821ad746", "form": "", "new": "No se ha podido guardar la tarjeta del resumen del año.", "why": "same tense as other errors"}
+{"id": "214578a8", "form": "", "new": "Selecciona una pista para ver sus etiquetas y detalles.", "why": "track is pista"}
+{"id": "b61aed10", "form": "", "new": "Hay cambios de etiquetas sin guardar. Aplícalos antes de continuar o descártalos.", "why": "same wording as sister text"}
+{"id": "5e859a6a", "form": "", "new": "%lld pistas seleccionadas", "why": "track is pista"}
+{"id": "5dd7e7e1", "form": "", "new": "Edición en espera", "why": "\"retenida\" is literal"}
+{"id": "cd8694a7", "form": "", "new": "Cambios sin guardar en espera", "why": "\"retenidos\" is literal"}
+{"id": "44d48f14", "form": "", "new": "Recopilatorio (varios valores)", "why": "compilation is recopilatorio; mixed means values"}
+{"id": "891ac57a", "form": "", "new": "Sin pausas (varios valores)", "why": "mixed means several values"}
+{"id": "d31be9fb", "form": "", "new": "(Varios valores)", "why": "mixed means several values"}
+{"id": "ca9e79e5", "form": "", "new": "Etiquetas para ordenar", "why": "matches \"Título para ordenar\""}
+{"id": "db836db1", "form": "", "new": "Igual en %@", "why": "\"compartido por\" is literal"}
+{"id": "a66b0fda", "form": "", "new": "Se reemplazará en las %lld pistas", "why": "track is pista; clearer"}
+{"id": "8c8e24a4", "form": "", "new": "Añadir a las %lld pistas…", "why": "track is pista"}
+{"id": "52b959d9", "form": "", "new": "Añadir %@ a todas las pistas", "why": "track is pista"}
+{"id": "95660dc8", "form": "", "new": "Añadir sin quitar los valores propios de %@ en cada pista", "why": "track is pista; \"únicos\" is misleading"}
+{"id": "a286564d", "form": "", "new": "Reemplazar %@ en las %lld pistas seleccionadas", "why": "track is pista"}
+{"id": "b31a3392", "form": "plural.one", "new": "%lld omisión", "why": "skip count, one name"}
+{"id": "b31a3392", "form": "plural.other", "new": "%lld omisiones", "why": "skip count, one name"}
+{"id": "f9b33403", "form": "", "new": "No hay %@", "why": "kind of picture, not a search"}
+{"id": "05be3aff", "form": "", "new": "Haz clic para seleccionar, suelta un archivo de imagen o pulsa ⌘V para pegar la carátula", "why": "\"enfocar\" is literal"}
+{"id": "2b1b7275", "form": "", "new": "Cambiar a escritura segura de etiquetas (guarda una copia compacta para revertir antes de cada cambio)", "why": "\"copia de reversión\" is stiff"}
+{"id": "67717aba", "form": "", "new": "SonoKeep escribirá los cambios de etiquetas y carátulas en tus archivos de audio y guardará automáticamente una copia para revertirlos antes de cada cambio. Puedes volver a Solo biblioteca cuando quieras en Ajustes.", "why": "\"copia de reversión atómica\" is jargon"}
+{"id": "ae9e7cde", "form": "", "new": "Mantener Solo biblioteca", "why": "name of the mode"}

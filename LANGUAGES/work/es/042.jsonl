@@ -1,0 +1,31 @@
+{"id": "bf35561a", "form": "", "new": "Biblioteca cambiada (faltan datos de acceso por borrar)", "why": "jargon, says what is open"}
+{"id": "6e5b2501", "form": "", "new": "No se puede abrir %@. Vuelve a cargarlo en Laboratorio DSP.", "why": "name of the page"}
+{"id": "d501486b", "form": "", "new": "IR de convolución quitada", "why": "the file is not deleted"}
+{"id": "17db53d0", "form": "", "new": "Error en la IR de convolución", "why": "preposition"}
+{"id": "bd471b2f", "form": "", "new": "Margen y balance restablecidos", "why": "\"neutros restaurados\" is literal"}
+{"id": "53d8c035", "form": "", "new": "Prueba a ciegas en curso", "why": "blind test as in the ABX page"}
+{"id": "ec0d242f", "form": "", "new": "No se puede cambiar el EQ durante una prueba ABX a ciegas.", "why": "natural Spanish"}
+{"id": "77560f71", "form": "", "new": "Oculto durante una prueba a ciegas", "why": "blind test as in the ABX page"}
+{"id": "509f3c6f", "form": "", "new": "Exportar EQ paramétrico para EqualizerAPO", "why": "exported for that app"}
+{"id": "c7ae9bce", "form": "", "new": "Cola ordenada por armonía", "why": "\"por flujo\" says nothing"}
+{"id": "e7d55e4d", "form": "", "new": "Pistas que no se han podido leer: %ld. Pueden estar dañadas, en otra unidad o sin descargar.", "why": "same tense as other errors"}
+{"id": "154c3431", "form": "", "new": "SonoKeep está reproduciendo audio", "why": "reason not to sleep, natural"}
+{"id": "86a56b03", "form": "", "new": "%lld s por pista · empieza al %lld %%", "why": "space before the unit"}
+{"id": "ae912038", "form": "", "new": "Punto de parada quitado", "why": "same verb as the button"}
+{"id": "5ce6510f", "form": "", "new": "Se detendrá tras esta pista", "why": "title above the track name"}
+{"id": "8bbd7981", "form": "", "new": "Consola de tono en bypass", "why": "state, not \"omitida\""}
+{"id": "3e6786f8", "form": "", "new": "Respuesta neutra, sin cambios", "why": "\"plana y neutra\" is literal"}
+{"id": "e0ec4acc", "form": "", "new": "Filtros de muesca de EarMatch aplicados", "why": "notch is Muesca in the filter list"}
+{"id": "60f095f1", "form": "", "new": "No se han podido leer los archivos de audio que has soltado.", "why": "natural Spanish"}
+{"id": "bab2d997", "form": "", "new": "Reproducción sin importar", "why": "what it does"}
+{"id": "c4e00593", "form": "", "new": "El Mac ha cambiado de biblioteca; vuelve a sincronizar con la biblioteca activa.", "why": "same tense as other errors"}
+{"id": "299d7b88", "form": "", "new": "El Mac ha cambiado de biblioteca; vuelve a usar Studio Link con la biblioteca activa.", "why": "shorter, same tense"}
+{"id": "b329a9be", "form": "", "new": "El Mac ha cambiado de biblioteca; vuelve a conectar los medidores de Studio Link a la biblioteca activa.", "why": "same tense as other errors"}
+{"id": "78fe940a", "form": "", "new": "El Mac ha cambiado de biblioteca; repite el traspaso con la biblioteca activa.", "why": "same tense as other errors"}
+{"id": "cba7a170", "form": "", "new": "El Mac ha cambiado de biblioteca; repite la sincronización de archivos auxiliares con la biblioteca activa.", "why": "same tense as other errors"}
+{"id": "d21fa06a", "form": "", "new": "El Mac ha cambiado de biblioteca durante la sincronización de archivos auxiliares; repítela con la biblioteca activa.", "why": "same tense as other errors"}
+{"id": "a778fbbc", "form": "", "new": "El Mac ha cambiado de biblioteca durante la orden de control.", "why": "same tense as other errors"}
+{"id": "dc5606a8", "form": "", "new": "El Mac ha cambiado de biblioteca durante el traspaso.", "why": "same tense as other errors"}
+{"id": "0b26e209", "form": "", "new": "No se ha podido empezar a enlazar", "why": "\"el enlace\" reads as a link"}
+{"id": "2f6ef40e", "form": "", "new": "Se ha dejado de enlazar por demasiados códigos erróneos. Vuelve a empezar para obtener un código nuevo.", "why": "\"el enlace\" reads as a link"}
+{"id": "88dce537", "form": "", "new": "Se ha dejado de enlazar", "why": "\"enlace detenido\" is unclear"}

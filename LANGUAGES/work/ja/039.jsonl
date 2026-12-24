@@ -1,0 +1,14 @@
+{"id": "5f0cd899", "form": "", "new": "任意で使うAccurateRip検証と、オフラインのEAC/XLDログ確認は、「ライブラリの状態」にあります。", "why": "page name in quotation marks"}
+{"id": "c344d43c", "form": "", "new": "「ライブラリの状態」で開く", "why": "page name in quotation marks"}
+{"id": "b71e35fe", "form": "", "new": "ライブラリの整合性に問題はありませんでした（%@）。", "why": "合格 with a time read wrong"}
+{"id": "d673181c", "form": "", "new": "%@ · ホスト：%@", "why": "separator as everywhere"}
+{"id": "59b2b20f", "form": "", "new": "無料 · 読み取り専用", "why": "separator; one word: 読み取り専用"}
+{"id": "b82de7cd", "form": "", "new": "同じWi-Fi上のテレビ、iPad、ノートパソコンのブラウザでスキャンまたは開くと、アートワークのフルスクリーン表示、同期歌詞、信号経路、ライブLUFSを利用できます。", "why": "old sentence was hard to parse"}
+{"id": "056ad525", "form": "", "new": "リモートコントロールとリビングディスプレイ", "why": "one name: リモートコントロール"}
+{"id": "890e5aaa", "form": "", "new": "リビングディスプレイのQRコード", "why": "one name: リビングディスプレイ"}
+{"id": "73743745", "form": "", "new": "SonoKeep Remoteサーバの状態：%@", "why": "product name stays"}
+{"id": "49a436c7", "form": "", "new": "設定の持ち運びとスキンの共有", "why": "持ち運べる設定 is literal"}
+{"id": "b8172446", "form": "", "new": "音楽はいつでも自分のもの", "why": "no あなたの"}
+{"id": "a3005229", "form": "", "new": "ローカルWi-Fiで再生、DACの音量、キュー、ライブラリ検索を操作します。デフォルトではオフです。", "why": "one wording: デフォルトではオフ"}
+{"id": "b63707c5", "form": "", "new": "承認…", "why": "same word as the hint above it"}
+{"id": "f6bb767d", "form": "", "new": "出力機器、排他モード、トランジション、ReplayGain。", "why": "Apple writes トランジション"}

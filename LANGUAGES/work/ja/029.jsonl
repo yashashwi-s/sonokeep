@@ -1,0 +1,10 @@
+{"id": "21bd2124", "form": "", "new": "一括サイズ変更（%lld）", "why": "same word as the toast"}
+{"id": "a8ae9ec5", "form": "", "new": "曲に合わせてタップし、歌詞を同期するスタジオを開く（.lrc）", "why": "old text was hard to parse"}
+{"id": "f9592ac9", "form": "", "new": "「%2$@」の隣に歌詞ファイル「%1$@」がすでにあります。", "why": "one name for the lyrics file"}
+{"id": "e8deea4e", "form": "", "new": "歌詞ファイルを保存しました", "why": "one name for the lyrics file"}
+{"id": "f3eec431", "form": "", "new": "歌詞ファイルを保存できませんでした。", "why": "one name for the lyrics file"}
+{"id": "53966b56", "form": "", "new": "100 ms早める", "why": "says what the button does"}
+{"id": "b2251f3f", "form": "", "new": "100 ms遅らせる", "why": "says what the button does"}
+{"id": "9da2cbd9", "form": "", "new": "処理あり（DSP）", "why": "拡張 means extension; 処理あり elsewhere"}
+{"id": "9529bb91", "form": "", "new": "処理あり（リサンプリング）", "why": "拡張 means extension; 処理あり elsewhere"}
+{"id": "6ed50f77", "form": "", "new": "上の「曲を再生」をクリックし、リズムに合わせてTを押すと、ハイライトされた行に時刻が付きます。", "why": "button name, songs are 曲"}

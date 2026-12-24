@@ -1,0 +1,17 @@
+{"id": "f95ed86e", "form": "", "new": "シャッフル、クロスフェード、無音スキップ、リピートをオフに固定し、面ごとの再生と通し聴きを記録します。", "why": "通聴 is not a word"}
+{"id": "3ddef980", "form": "", "new": "同じ作曲家", "why": "one name: 作曲家"}
+{"id": "e1671267", "form": "", "new": "ダブルタップして%@のアルバムノートを追加", "why": "one name: アルバムノート"}
+{"id": "be6fa9b4", "form": "", "new": "ダブルタップして%@のアルバムノートを編集", "why": "one name: アルバムノート"}
+{"id": "8b40dc98", "form": "", "new": "「%@」のノートを削除しますか？", "why": "one name: ノート"}
+{"id": "62c66049", "form": "", "new": "レコード店、Bandcamp、プレゼント…", "why": "など plus dots says it twice"}
+{"id": "d2a2eb44", "form": "", "new": "ライナーノーツ、プレス情報、思い出…", "why": "など plus dots says it twice"}
+{"id": "6a986c11", "form": "", "new": "アルバムを読み込み中…", "why": "one ellipsis sign"}
+{"id": "ebcb9529", "form": "", "new": "このアルバムのフィジカル盤を読み取れませんでした。", "why": "読み込む is import"}
+{"id": "7a256191", "form": "", "new": "ファイルを読み取れません", "why": "読み込む is import"}
+{"id": "b13e4449", "form": "", "new": "棚の仕上げ", "why": "one name: 棚"}
+{"id": "3892719d", "form": "", "new": "棚", "why": "one name: 棚"}
+{"id": "0b258acf", "form": "", "new": "アルバムやアーティストを検索", "why": "the field did not say search"}
+{"id": "299086d7", "form": "", "new": "並べ替え", "why": "基準 is not needed"}
+{"id": "ce35a852", "form": "", "new": "一覧表示では、曲を直接含むフォルダがありません。サブフォルダを見るには「階層表示」に切り替えてください。", "why": "uses the names shown in the menu"}
+{"id": "74435d7f", "form": "", "new": "ロスレスFLACと厳選されたストリーム", "why": "放送局 is wrong for web streams"}
+{"id": "c6dfdbf9", "form": "", "new": "大きなアートワーク", "why": "one name: アートワーク"}

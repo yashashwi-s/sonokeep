@@ -1,0 +1,23 @@
+{"id": "fbd9afad", "form": "", "new": "Permite que enlaces externos de automatización valoren pistas o cambien la reproducción.", "why": "natural word order"}
+{"id": "afeca807", "form": "", "new": "Permitir cambios desde enlaces externos (esquema URL)", "why": "literal"}
+{"id": "e0564988", "form": "", "new": "Error al canjear el token de Last.fm", "why": "same verb as the button"}
+{"id": "ac19ecf7", "form": "", "new": "Scrobbles pendientes enviados", "why": "\"cola enviada\" is odd"}
+{"id": "fcf9334c", "form": "", "new": "Guarda o traslada temas, diseños, listas inteligentes, etiquetas virtuales y funciones rápidas en un solo archivo sin credenciales.", "why": "layout, shortcut names; clumsy verb"}
+{"id": "a61e3b66", "form": "", "new": "Configuración completa (.sksetup)", "why": "\"estación\" is literal"}
+{"id": "2ca64b2c", "form": "", "new": "Exportar notas de álbumes (Markdown)…", "why": "notes of all albums"}
+{"id": "59af4d6f", "form": "", "new": "Exporta o importa temas de Studio personalizados para compartirlos con la comunidad de SonoKeep.", "why": "preposition missing"}
+{"id": "4b37d471", "form": "", "new": "No se puede crear una copia de seguridad con la base de datos temporal en memoria.", "why": "stiff, long"}
+{"id": "a84ab1d3", "form": "", "new": "Error al crear la copia de seguridad", "why": "same pattern as other errors"}
+{"id": "4fa33cf8", "form": "", "new": "Frecuencia de las copias automáticas", "why": "natural Spanish"}
+{"id": "8e9f91e0", "form": "", "new": "Biblioteca íntegra", "why": "shorter, natural"}
+{"id": "dbd22e28", "form": "", "new": "Exportado a las %2$@: %1$@.", "why": "avoids wrong gender"}
+{"id": "4f1af4bf", "form": "", "new": "Biblioteca de música tranquila y local, y reproductor bit-perfect para macOS.", "why": "\"local y serena\" is stiff"}
+{"id": "60c16afd", "form": "", "new": "Sin analítica", "why": "same word as on iPhone"}
+{"id": "a3005229", "form": "", "new": "Controla la reproducción, el volumen del DAC, la cola y la búsqueda en la biblioteca por la Wi-Fi local. Desactivado por omisión.", "why": "article missing"}
+{"id": "b82de7cd", "form": "", "new": "Escanéalo o ábrelo en el navegador de cualquier televisor, iPad o portátil de tu Wi-Fi para ver la carátula a pantalla completa, la letra sincronizada, la ruta de señal y los LUFS en directo.", "why": "one name for signal path"}
+{"id": "73743745", "form": "", "new": "Estado del servidor de SonoKeep Remote: %@", "why": "name of the app"}
+{"id": "44e2efad", "form": "", "new": "Token de enlace copiado", "why": "name used beside it"}
+{"id": "400b5dfd", "form": "", "new": "Carpetas de música vigiladas, reglas de organización y filtros de análisis.", "why": "watched is vigilada"}
+{"id": "f6fb56ad", "form": "", "new": "Elige cómo gestiona SonoKeep tus archivos de música y cómo funciona con macOS.", "why": "natural word order"}
+{"id": "febb0516", "form": "", "new": "Versión, privacidad y código abierto.", "why": "shorter"}
+{"id": "3b569cf2", "form": "", "new": "Iniciar automáticamente al abrir la app", "why": "what is opened was missing"}

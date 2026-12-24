@@ -1,0 +1,24 @@
+{"id": "2cc80a72", "form": "", "new": "通し聴き記録", "why": "one short name for both apps"}
+{"id": "de67993b", "form": "", "new": "SONOKEEP · 通し聴き記録 · デバイス上で計算", "why": "通聴 is not a word"}
+{"id": "81bc4a36", "form": "", "new": "このアルバムの曲はこのデバイスにありません。", "why": "ローカル曲 is jargon"}
+{"id": "951365e2", "form": "", "new": "このデバイスに曲がありません。", "why": "ローカル曲 is jargon"}
+{"id": "14b44b6b", "form": "", "new": "このデバイスに一致する曲がありません。", "why": "ローカル曲 is jargon"}
+{"id": "762010d0", "form": "", "new": "%lld%@をシャッフル", "why": "no space before the counter"}
+{"id": "c1252b7f", "form": "", "new": "保存済みキュー · %lld%@", "why": "no space before the counter"}
+{"id": "a54080a1", "form": "", "new": "有効 · %lld%@", "why": "no space before the counter"}
+{"id": "cd3eca08", "form": "", "new": "アーティスト · %lld%@", "why": "no space before the counter"}
+{"id": "a45bcb94", "form": "", "new": "最後まで再生した曲がありません", "why": "完聴 is not a usual word"}
+{"id": "8836666b", "form": "", "new": "この期間に最後まで再生した曲はありません。別の期間をお試しください。", "why": "完聴 is not a usual word"}
+{"id": "9d2fce2c", "form": "", "new": "用紙と計器の仕上げ", "why": "インスツルメント, ペーパー were transcriptions"}
+{"id": "8b9e5862", "form": "", "new": "シートの用紙の仕上げ", "why": "ペーパー仕上げ is a transcription"}
+{"id": "51ed33dd", "form": "", "new": "用紙の仕上げ", "why": "ペーパー仕上げ is a transcription"}
+{"id": "d1815c2e", "form": "", "new": "計器のメーターデザイン", "why": "インスツルメント is a transcription"}
+{"id": "774f2adf", "form": "", "new": "メーターのデザイン", "why": "表示 reads as show the meter"}
+{"id": "42c05850", "form": "", "new": "シートの仕上げ", "why": "reads better"}
+{"id": "ec460a49", "form": "", "new": "位置合わせの微調整をリセット", "why": "整列 means lining up in a row"}
+{"id": "3ccbf2a4", "form": "", "new": "フィンガープリントを測定し、波形の位置を合わせています…", "why": "整列, エンベロープ are jargon here"}
+{"id": "ca96ad13", "form": "", "new": "どちらかの曲を読み取れませんでした。", "why": "読み込む is import"}
+{"id": "8a837851", "form": "", "new": "ローカルの履歴を読み取れませんでした。%@", "why": "読み込む is import"}
+{"id": "c5d1c71b", "form": "", "new": "音量を揃えて試聴", "why": "same words as the visible title"}
+{"id": "59e6935a", "form": "", "new": "タイトル（任意）", "why": "任意のタイトル means any title"}
+{"id": "f0853983", "form": "", "new": "アートワークを読み込み中…", "why": "ローカル is not needed"}

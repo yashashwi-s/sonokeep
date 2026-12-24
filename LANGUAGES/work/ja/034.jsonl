@@ -1,0 +1,16 @@
+{"id": "310f185a", "form": "", "new": "再生中画面を開く", "why": "the view is 再生中画面"}
+{"id": "1d44c28e", "form": "", "new": "アプリ内音量", "why": "same name as elsewhere"}
+{"id": "3a69467e", "form": "", "new": "この曲で停止", "why": "この後 does not say when"}
+{"id": "a8332dea", "form": "", "new": "盤", "why": "アル is no Japanese abbreviation"}
+{"id": "17eccb68", "form": "", "new": "一致するデバイスやジャンルのルールがないときに使用します。自動の振り分けがこのプリセットを上書きすることはなく、AutoEQヘッドフォン補正は常に独立して動作します。", "why": "one word for routing: 振り分け"}
+{"id": "5176acb4", "form": "", "new": "チェーン一時停止中 · %@を保存済み", "why": "a state, not a command"}
+{"id": "219e42ed", "form": "", "new": "マスターバイパス中 · %@を一時停止中", "why": "particle was missing"}
+{"id": "df0020f0", "form": "", "new": "ウェット 100%", "why": "natural order"}
+{"id": "d118d712", "form": "", "new": "イコライザの有効なルーティング", "why": "one name: ルーティング"}
+{"id": "7fb758a8", "form": "", "new": "ルーティングを設定…", "why": "one name: ルーティング"}
+{"id": "da873cef", "form": "", "new": "ジャンルのルーティングルールはまだありません。下でジャンルを追加すると、曲ごとにEQが自動で切り替わります。", "why": "one name: ルーティング"}
+{"id": "17eccb68", "form": "", "new": "一致するデバイスやジャンルのルールがないときに使用します。自動ルーティングがこのプリセットを上書きすることはなく、AutoEQヘッドフォン補正は常に独立して動作します。", "why": "one name: ルーティング"}
+{"id": "02c4194c", "form": "", "new": "「ルーティング」で設定した%@のEQプリセットを変更します", "why": "tab name in quotation marks"}
+{"id": "c6345845", "form": "", "new": "「ルーティング」で設定した%@の曲のEQプリセットを変更します", "why": "tab name in quotation marks"}
+{"id": "4831eb3c", "form": "", "new": "ルールにより%@のEQがオフになっています。「ルーティング」で変更してください。", "why": "tab name in quotation marks"}
+{"id": "d21c3228", "form": "", "new": "再起動せずに独立したカタログを切り替えます。曲、プレイリスト、評価、履歴、ブックマーク、除外項目はライブラリごとに保持されます。外観、ショートカット、出力デバイス、EQのルーティングはアプリ全体で共通です。", "why": "one name each: 曲, ルーティング, アプリ"}

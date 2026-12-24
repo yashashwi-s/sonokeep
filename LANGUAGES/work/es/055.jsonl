@@ -1,0 +1,35 @@
+{"id": "37757dd3", "form": "", "new": "Crea listas en SonoKeep en el iPhone o el Mac.", "why": "article missing"}
+{"id": "1937cf9d", "form": "", "new": "Elige una canción, un álbum o una lista para empezar a reproducir.", "why": "articles missing"}
+{"id": "8277caa9", "form": "", "new": "Reproducir álbum en aleatorio", "why": "\"álbum aleatorio\" is a random album"}
+{"id": "762010d0", "form": "", "new": "Reproducir en aleatorio: %lld %@", "why": "natural Spanish"}
+{"id": "663849cf", "form": "", "new": "No se ha podido importar el tema o el diseño", "why": "same tense as other errors"}
+{"id": "97509e80", "form": "", "new": "No se ha podido preparar esta edición", "why": "same tense as other errors"}
+{"id": "eabe356b", "form": "", "new": "No se han podido comparar las ediciones", "why": "same tense as other errors"}
+{"id": "ca96ad13", "form": "", "new": "No se ha podido leer una de las canciones.", "why": "same tense as other errors"}
+{"id": "8a41d07a", "form": "", "new": "Alta resolución sin pérdida", "why": "still English"}
+{"id": "68176540", "form": "", "new": "Ir a una letra", "why": "same as the label"}
+{"id": "436f38b3", "form": "", "new": "Este acabado es una vista previa de Studio Pass. El estándar incluye resolución completa y no lleva marca de agua.", "why": "article missing"}
+{"id": "35ff5bb4", "form": "", "new": "Muestra cómo queda la colección %@", "why": "\"prueba\" reads as a noun"}
+{"id": "8575bf89", "form": "", "new": "Desplazamiento manual: %@ ms", "why": "\"ajuste\" is unclear"}
+{"id": "ec460a49", "form": "", "new": "Restablecer desplazamiento", "why": "\"ajuste\" is unclear"}
+{"id": "cf233607", "form": "", "new": "SONORIDAD EN EL TIEMPO", "why": "\"cronología\" is for history"}
+{"id": "17d9991b", "form": "", "new": "Sonoridad en el tiempo, %@", "why": "\"cronología\" is for history"}
+{"id": "893486f6", "form": "", "new": "DINÁMICA", "why": "\"regla\" reads as a rule"}
+{"id": "ee4ea164", "form": "", "new": "Histograma de amplitud. Edición A: %1$@ por ciento en el máximo, %#@runsA@. Edición B: %3$@ por ciento en el máximo, %#@runsB@.", "why": "\"masa en el techo\" is literal"}
+{"id": "c5d1c71b", "form": "", "new": "Escuchar a igual volumen", "why": "same as the visible label"}
+{"id": "3cfc5212", "form": "", "new": "Detener escucha", "why": "\"audición\" is literal"}
+{"id": "62c5513b", "form": "", "new": "Escuchar", "why": "\"audición\" is literal"}
+{"id": "a4ce1306", "form": "", "new": "Escuchar edición A", "why": "\"audicionar\" is wrong here"}
+{"id": "bd6aa16f", "form": "", "new": "Escuchar edición B", "why": "\"audicionar\" is wrong here"}
+{"id": "17e5d136", "form": "", "new": "Teclas: A · B · Tab", "why": "shortcut is función rápida"}
+{"id": "3ccbf2a4", "form": "", "new": "Midiendo y alineando las dos ediciones…", "why": "\"envolventes\" is jargon"}
+{"id": "8b9e5862", "form": "", "new": "Acabado del papel", "why": "\"papel de hoja\" is wrong"}
+{"id": "51ed33dd", "form": "", "new": "Acabado del papel", "why": "article"}
+{"id": "42c05850", "form": "", "new": "Acabado", "why": "\"acabado de hoja\" is literal"}
+{"id": "feb8e96e", "form": "", "new": "Elegir año, ahora %@", "why": "same as the sister text"}
+{"id": "8c1e30a7", "form": "", "new": "Inicia una sesión de álbum desde la vista de cualquier álbum y escúchalo entero y en orden, sin saltar pistas, para que quede registrado aquí.", "why": "\"entrada de archivo\" is literal"}
+{"id": "2cc80a72", "form": "", "new": "Escuchados enteros", "why": "natural Spanish"}
+{"id": "de67993b", "form": "", "new": "SONOKEEP · ESCUCHADO ENTERO · CALCULADO EN EL DISPOSITIVO", "why": "natural Spanish"}
+{"id": "7304e5ef", "form": "", "new": "Estadísticas y resumen del año", "why": "one name for Year in Review"}
+{"id": "d99b9d78", "form": "", "new": "El año pasado", "why": "article missing"}
+{"id": "b53a0017", "form": "", "new": "Leyendo el historial de escucha local…", "why": "article missing"}

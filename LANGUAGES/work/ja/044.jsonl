@@ -1,0 +1,18 @@
+{"id": "03c3e110", "form": "", "new": "マイプロファイル", "why": "same thing is プロファイル below"}
+{"id": "746f3460", "form": "", "new": "プロファイル", "why": "same thing is プロファイル below"}
+{"id": "5b63a0fe", "form": "", "new": "上で現在の外観に名前を付けて「保存」をクリックしてください。iPhoneやiPadに保存したプロファイルも、Wi-Fi同期後に自動的にここに表示されます。", "why": "Studioの外観 is unclear"}
+{"id": "2905a895", "form": "", "new": "サムネールサイズ", "why": "Apple writes サムネール"}
+{"id": "4fd34871", "form": "", "new": "右側のパネル", "why": "one word: パネル"}
+{"id": "0e1b6e87", "form": "", "new": "パネル", "why": "one word: パネル"}
+{"id": "bc1333cd", "form": "", "new": "パネルを入れ替え", "why": "one word: パネル"}
+{"id": "eee9d4b5", "form": "", "new": "下のパネル", "why": "one word: パネル"}
+{"id": "83255dc2", "form": "", "new": "上のパネル", "why": "one word: パネル"}
+{"id": "532c6470", "form": "", "new": "右側の下のパネル", "why": "one word: パネル"}
+{"id": "5be92caa", "form": "", "new": "右側の上のパネル", "why": "one word: パネル"}
+{"id": "da9c0307", "form": "", "new": "カラムブラウザの表示方法", "why": "ブラウザ alone means Safari"}
+{"id": "5567abe4", "form": "", "new": "Studio Pass · ライブプレビュー", "why": "separator as everywhere"}
+{"id": "2cf77b2e", "form": "", "new": "Studio Passプレビュー", "why": "one text, no space"}
+{"id": "96fd4d98", "form": "", "new": "アートワークのフレーム", "why": "one text for both apps"}
+{"id": "3324998e", "form": "", "new": "アートワークの角", "why": "one name: アートワーク"}
+{"id": "11e071b8", "form": "", "new": "アートワークの角：%@", "why": "same name as the control"}
+{"id": "30ee507d", "form": "", "new": "無料の変更を保持", "why": "same word as the sibling button"}

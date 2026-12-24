@@ -1,0 +1,34 @@
+{"id": "792ac4fb", "form": "", "new": "Pista importada", "why": "track is pista"}
+{"id": "79fdf48e", "form": "", "new": "Se muestran los primeros 200 de %lld elementos.", "why": "natural Spanish"}
+{"id": "64792ed6", "form": "", "new": "Lista del mixtape", "why": "preposition missing"}
+{"id": "41d142eb", "form": "", "new": "Selección de:", "why": "as on a mixtape sleeve"}
+{"id": "bf8cf07c", "form": "", "new": "Nombre opcional para las notas del disco", "why": "one name for liner notes"}
+{"id": "a1de9acc", "form": "", "new": "Seleccionar Library.xml de Música o iTunes", "why": "app name without .app"}
+{"id": "b0f298ec", "form": "", "new": "Copia de la biblioteca guardada en SonoKeep Backups.", "why": "shorter"}
+{"id": "bcd06b66", "form": "", "new": "Qué exportar", "why": "\"alcance\" is literal"}
+{"id": "9550d6c5", "form": "", "new": "Qué metadatos exportar", "why": "\"alcance\" is literal"}
+{"id": "5fcfb95f", "form": "sub.count.plural.one", "new": "Se ha importado «%1$@» (encontrada %arg de %3$lld).", "why": "natural Spanish"}
+{"id": "5fcfb95f", "form": "sub.count.plural.other", "new": "Se ha importado «%1$@» (encontradas %arg de %3$lld).", "why": "natural Spanish"}
+{"id": "0029c07a", "form": "", "new": "No se ha podido comparar el archivo de lista con tu biblioteca.", "why": "\"cotejar\" is stiff"}
+{"id": "cb0eb76f", "form": "", "new": "%@ pistas encontradas", "why": "natural Spanish"}
+{"id": "503f4955", "form": "", "new": "1 pista encontrada", "why": "natural Spanish"}
+{"id": "94f300bf", "form": "", "new": "Library.xml: solo los cambios, y listas", "why": "\"comparación incremental\" is jargon"}
+{"id": "c13ac559", "form": "", "new": "Base de datos Library.sqlite de Swinsian 3 (solo lectura)", "why": "word order changed the sense"}
+{"id": "09716f54", "form": "", "new": "Elige una biblioteca externa o una lista exportada para ver los cambios antes de importar.", "why": "natural Spanish"}
+{"id": "e51c618e", "form": "", "new": "Aún no has elegido ningún archivo de origen.", "why": "verb missing"}
+{"id": "d7f813c3", "form": "", "new": "CAMBIAR RUTAS, OPCIONAL (DE WINDOWS A MACOS)", "why": "\"reasignación\" is jargon"}
+{"id": "dc778753", "form": "", "new": "Calculando los cambios de %@, sin modificar nada…", "why": "\"diferencias de prueba\" is unclear"}
+{"id": "d46839a9", "form": "", "new": "Selecciona un archivo de origen en el paso 1 para ver los cambios sin aplicarlos.", "why": "\"prueba de diferencias\" is unclear"}
+{"id": "c7bc2d0e", "form": "", "new": "Añadidas", "why": "counts tracks"}
+{"id": "954f6dcc", "form": "", "new": "Modificadas", "why": "counts tracks"}
+{"id": "96fbbab3", "form": "", "new": "Eliminadas", "why": "counts tracks"}
+{"id": "e56935e4", "form": "plural.one", "new": "%lld pista nueva lista para añadir, sin conflictos en los campos.", "why": "track is pista"}
+{"id": "e56935e4", "form": "plural.other", "new": "%lld pistas nuevas listas para añadir, sin conflictos en los campos.", "why": "track is pista"}
+{"id": "1f5b2119", "form": "", "new": "Se muestran las primeras 40 de %lld pistas.", "why": "track is pista"}
+{"id": "adbd42ce", "form": "", "new": "Se muestran las primeras 5 de %lld advertencias.", "why": "natural Spanish"}
+{"id": "d2f5b869", "form": "", "new": "Bloqueado: las carátulas manuales nunca se sobrescriben.", "why": "\"garantía fija\" is literal"}
+{"id": "53618d9b", "form": "", "new": "Si está activado, las pistas modificadas en SonoKeep conservan sus etiquetas de texto locales, pero sí se combinan las valoraciones y las reproducciones.", "why": "track is pista; clearer"}
+{"id": "88465dee", "form": "", "new": "Combinar reproducciones:", "why": "shorter"}
+{"id": "ae4c798d", "form": "", "new": "Combinar reproducciones", "why": "shorter"}
+{"id": "06d6f721", "form": "", "new": "Conservar la más alta", "why": "cifra is feminine"}
+{"id": "c0e116a5", "form": "", "new": "Conservar las de SonoKeep", "why": "natural Spanish"}

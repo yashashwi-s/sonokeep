@@ -1,0 +1,8 @@
+{"id": "9e1468f8", "form": "", "new": "アートワークのサイズ：%lld pt", "why": "one name: アートワーク"}
+{"id": "cd06d59b", "form": "", "new": "行の間隔：%@", "why": "same name as the control"}
+{"id": "7cbae72c", "form": "", "new": "カラムブラウザのスタイル：%@", "why": "ブラウザ alone means Safari"}
+{"id": "fb232520", "form": "", "new": "ミニプレーヤーを通常のウインドウとして表示", "why": "ウインドウ階層 is jargon"}
+{"id": "a1d1be94", "form": "", "new": "「ライブラリのみ」と「安全なタグ書き込み」", "why": "setting names in quotation marks"}
+{"id": "b2e3a16c", "form": "", "new": "SonoKeepがデフォルトでファイルを読み取り専用に保ち、任意で有効にしたタグ編集を復元用スナップショットで保護する仕組み。", "why": "one word: デフォルト"}
+{"id": "9635a40e", "form": "", "new": "ローカルのミュージックフォルダを追加し、カラムブラウザやアルバムで探して、ファイルを変更せずにロスレス音源を再生します。", "why": "カラム alone is unclear"}
+{"id": "f90e3e24", "form": "", "new": "セキュリティスコープ付きブックマークで内蔵・外付け・ネットワークドライブを索引化します。受信ボックス用のフォルダも任意で使えます。", "why": "one name: 受信ボックス"}

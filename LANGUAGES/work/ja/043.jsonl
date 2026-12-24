@@ -1,0 +1,19 @@
+{"id": "c9fb92e3", "form": "", "new": "「次に再生」に追加しました", "why": "quotation marks make it readable"}
+{"id": "f75adfbd", "form": "", "new": "%@をスキャン中（%lld/%lld）…", "why": "one ellipsis sign"}
+{"id": "4825090e", "form": "", "new": "%@曲をオフラインにしました（削除はしていません）", "why": "the number is a count of songs"}
+{"id": "006cee55", "form": "", "new": "%@曲がオンラインに戻りました", "why": "the number is a count of songs"}
+{"id": "de968673", "form": "", "new": "評価を保存できませんでした", "why": "old text read: cannot be rated"}
+{"id": "1d191759", "form": "", "new": "音楽は再生中ですが、macOSの設定によりこの出力から音が出ません。", "why": "old sentence was twisted"}
+{"id": "b20e0ea4", "form": "", "new": "画像ファイルを読み取れませんでした：%@", "why": "読み込む is import; this is reading"}
+{"id": "72f88a7d", "form": "", "new": "%@を最後まで読み取れませんでした", "why": "a playback read error, not import"}
+{"id": "d9b9e424", "form": "", "new": "「安全なタグ書き込み」がオンです。アートワークはSonoKeepに保存され、オーディオファイルに埋め込まれます。", "why": "one name: アートワーク; setting name quoted"}
+{"id": "b4691bc3", "form": "", "new": "Cover Art Archiveに一致するアートワークが見つかりません。検索語を変えるか、ローカルの画像を選択してください。", "why": "one name: アートワーク"}
+{"id": "66244a8a", "form": "", "new": "適用するアートワークを選択してください。", "why": "one name: アートワーク"}
+{"id": "ccb99c4b", "form": "", "new": "アートワークを保存し、オーディオファイルに埋め込みました。", "why": "one name: アートワーク"}
+{"id": "349222e8", "form": "", "new": "一致する曲にアートワークを適用できませんでした。", "why": "one name: アートワーク"}
+{"id": "bd1a9639", "form": "", "new": "アートワークを設定：%@", "why": "one name: アートワーク"}
+{"id": "3bae4082", "form": "", "new": "以降のキューを消去", "why": "次の曲 would be only one song"}
+{"id": "2521eb92", "form": "", "new": "歌詞スタジオで歌詞を同期する曲を選択してください。", "why": "the studio is called 歌詞スタジオ in Japanese"}
+{"id": "a40197e1", "form": "", "new": "スタジオを閉じる", "why": "follows カスタマイズスタジオ"}
+{"id": "4fca2433", "form": "", "new": "スタジオのファイル", "why": "follows カスタマイズスタジオ"}
+{"id": "f7081581", "form": "", "new": "ルールによりオフになっています。「イコライザ」>「ルーティング」で変更してください。", "why": "each name in its own brackets"}

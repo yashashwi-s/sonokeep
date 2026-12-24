@@ -1,0 +1,11 @@
+{"id": "4455b242", "form": "", "new": "夜間の充電中に追加同期", "why": "トップアップ is not understood"}
+{"id": "81a1c6b3", "form": "", "new": "夜間の追加同期は、電源とWi-Fiに接続している間のみ実行されます。同期が完了または一時停止すると、スリープ防止は自動的にオフになります。", "why": "トップアップ is not understood"}
+{"id": "bc344572", "form": "", "new": "よく再生する曲の数", "why": "the number synced, nothing is displayed"}
+{"id": "857b21c9", "form": "", "new": "最近追加した曲の数", "why": "the number synced, nothing is displayed"}
+{"id": "b515b8f9", "form": "", "new": "ロスレスファイルは、MacでAAC 256 kbpsに変換してキャッシュしたものを転送します。Macにある元のファイルは変更されません。非可逆ファイルはそのまま転送されます。", "why": "キャッシュ変換して配信 was hard to read"}
+{"id": "338011e2", "form": "", "new": "アートワーク", "why": "one name: アートワーク"}
+{"id": "c3bc8bb3", "form": "", "new": "アートワークがありません", "why": "one name: アートワーク"}
+{"id": "2ba98a70", "form": "", "new": "埋め込みまたはキャッシュ済みのアートワーク", "why": "one name: アートワーク"}
+{"id": "23c0c63b", "form": "", "new": "置き換える歌詞を入力するか、「既存のまま」を選択してください。「消去」を選んだ場合のみ歌詞が削除されます。", "why": "names the option really shown"}
+{"id": "ea6b019d", "form": "", "new": "通常の歌詞", "why": "same words as in the other texts"}
+{"id": "6708ef3e", "form": "", "new": "音楽は同期されましたが、ノートと再生履歴は同期されていません。これらも同期するには、MacのSonoKeepをアップデートしてください。", "why": "one name: ノート"}

@@ -1,0 +1,30 @@
+{"id": "f19f6a49", "form": "", "new": "Cada carpeta que añades se registra como fuente y SonoKeep recuerda tu permiso de acceso. Si se desconecta un disco externo o de red, sus pistas siguen a la vista, atenuadas y marcadas como no disponibles, hasta que vuelva.", "why": "security-scoped bookmark is jargon"}
+{"id": "ab642158", "form": "", "new": "Si macOS retira el acceso a una carpeta tras renombrar o mover un disco, haz clic derecho en la fuente en la barra lateral, o abre Ajustes ▸ Fuentes, y elige Volver a conectar carpeta.", "why": "\"revoca\" is stiff"}
+{"id": "a2127b1e", "form": "", "new": "Cómo usar la carpeta de entrada", "why": "\"flujo de trabajo\" is literal"}
+{"id": "f355f466", "form": "", "new": "Crea listas y carpetas con el botón + al pie de la barra lateral, con el menú Archivo (⌘N) o haciendo clic derecho en el encabezado Listas de reproducción. Arrastra a cualquier lista pistas de la tabla o archivos de audio del Finder.", "why": "heading has its full name; smoother"}
+{"id": "d81fd0a0", "form": "", "new": "Las listas inteligentes aplican al momento reglas anidadas (cumplir todas o cualquiera) sobre etiquetas estándar, rango dinámico, frecuencia de muestreo, ReplayGain y etiquetas virtuales. Pulsa ⌥⌘N para crear una.", "why": "\"evalúan reglas booleanas\" is jargon"}
+{"id": "30340166", "form": "", "new": "Desde el teclado", "why": "natural heading"}
+{"id": "85b2aba8", "form": "", "new": "Selecciona una lista o carpeta en la barra lateral y pulsa Retorno para renombrarla, o Suprimir para eliminarla (se pide confirmación).", "why": "natural Spanish"}
+{"id": "080a4717", "form": "", "new": "Por omisión, SonoKeep nunca escribe en tus archivos de audio. Los cambios de etiquetas, las valoraciones, las favoritas y las vistas previas de carátulas se guardan solo en la biblioteca de SonoKeep en este Mac.", "why": "\"ediciones\", \"propia\" are literal"}
+{"id": "47338af0", "form": "", "new": "Activa Escritura segura de etiquetas en Ajustes ▸ General si quieres que los cambios se escriban en archivos FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF o DSF. Cada cambio se escribe por completo o no se escribe, y antes de tocar el archivo se guarda una instantánea compacta.", "why": "\"escritura atómica\" is jargon"}
+{"id": "874101f4", "form": "", "new": "SonoKeep muestra como pistas separadas, con inicio y final exactos, tanto los álbumes en un solo archivo como las hojas CUE de varios archivos.", "why": "\"límites de índice precisos\" is literal"}
+{"id": "3bc91ea7", "form": "", "new": "Las pistas de una hoja CUE comparten un mismo archivo de audio. Por eso sus cambios de etiquetas se quedan siempre en la biblioteca y el archivo compartido nunca se sobrescribe.", "why": "\"subpistas\" is literal, clumsy"}
+{"id": "ad2b5cd7", "form": "", "new": "Pistas CUE: cambios solo en la biblioteca", "why": "\"ediciones\", \"subpistas\" are literal"}
+{"id": "07b302a9", "form": "", "new": "Usa Mesa de trabajo ▸ CUE y conversión para dividir un álbum en un solo archivo en pistas FLAC, ALAC, WAV o AIFF conservando los metadatos.", "why": "\"imagen de álbum\" reads as a picture"}
+{"id": "f6bb5fa7", "form": "", "new": "Haz clic en el botón Dispositivo de salida de la barra de reproducción para elegir un DAC USB y activar el modo exclusivo y el cambio automático de frecuencia de muestreo. Así macOS nunca remuestrea el audio.", "why": "sentence was broken"}
+{"id": "2b4dcbef", "form": "", "new": "Haz clic en el botón Salida para ver todas las etapas de procesamiento activas. «Bit-perfect» solo se enciende si se confirma el modo exclusivo, el formato físico coincide y EQ y ReplayGain están en bypass.", "why": "smoother"}
+{"id": "2e127eed", "form": "", "new": "Archivos que faltan o no están disponibles", "why": "\"sin conexión\" is wrong for a file"}
+{"id": "07471b60", "form": "", "new": "Esto no funciona con salida bit-perfect o DSD. Desactívala en los ajustes de Audio e inténtalo de nuevo.", "why": "name of the settings page"}
+{"id": "ca051b98", "form": "", "new": "Notas del disco", "why": "one name for liner notes"}
+{"id": "bda5a022", "form": "", "new": "No se ha encontrado ningún libreto local.", "why": "same tense as other errors"}
+{"id": "59d78341", "form": "", "new": "Lineal", "why": "without EQ; \"plano\" reads as a drawing"}
+{"id": "3ab1f8cd", "form": "", "new": "En directo", "why": "live is en directo"}
+{"id": "f33ed864", "form": "", "new": "Solo crossfeed · reproducción aislada", "why": "crossfeed keeps its name"}
+{"id": "ab7b7212", "form": "", "new": "Con crossfeed", "why": "crossfeed keeps its name"}
+{"id": "a079f575", "form": "", "new": "Cerrar portada doble", "why": "\"carpeta\" is a file folder; as on iPhone"}
+{"id": "529b1ea8", "form": "", "new": "Abrir portada doble", "why": "\"carpeta\" is a file folder; as on iPhone"}
+{"id": "c3010314", "form": "", "new": "No disponible con esta salida", "why": "x", "app": "iPhone"}
+{"id": "cd4702ca", "form": "", "new": "Esperando señal", "why": "\"disparo\" is literal", "app": "iPhone"}
+{"id": "db947e44", "form": "", "new": "Audio del reproductor · Tras DSP", "why": "\"PCM del motor\" is literal", "app": "iPhone"}
+{"id": "8fb15b17", "form": "", "new": "Fragmento capturado", "why": "\"ventana\" is literal", "app": "Mac"}
+{"id": "9a844661", "form": "", "new": "Subida gradual", "why": "speed goes up; \"aumento\" of what", "app": "Mac"}

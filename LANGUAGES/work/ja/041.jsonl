@@ -1,0 +1,13 @@
+{"id": "1c4d3a31", "form": "", "new": "列をリセット", "why": "columns are 列"}
+{"id": "3dc97c70", "form": "", "new": "%@（CUE、ライブラリのみ）", "why": "clearer than a dot"}
+{"id": "7d0bbe05", "form": "", "new": "CUEトラック%@曲", "why": "曲 twice"}
+{"id": "e7135060", "form": "", "new": "CUEトラック1曲", "why": "曲 twice"}
+{"id": "583f707c", "form": "", "new": "%@をライブラリ内でのみ更新しました", "why": "particle was missing"}
+{"id": "cfc56060", "form": "", "new": "共有用スキンを読み込む", "why": "same name as in export"}
+{"id": "3cc7241a", "form": "", "new": "アートワークを設定（%lld）", "why": "one name: アートワーク"}
+{"id": "36574729", "form": "", "new": "アートワークを更新できませんでした", "why": "one name: アートワーク"}
+{"id": "e8e51c1c", "form": "", "new": "このアートワークに一致する曲が見つかりません。", "why": "one name: アートワーク"}
+{"id": "fd10a316", "form": "", "new": "選択したアートワークは有効な画像ではありません。", "why": "one name: アートワーク"}
+{"id": "97ba2927", "form": "", "new": "SonoKeepのキャッシュにアートワークを保存できませんでした：%@", "why": "one name: アートワーク"}
+{"id": "761e6e87", "form": "", "new": "アートワークを埋め込みました", "why": "one name: アートワーク"}
+{"id": "af51c282", "form": "", "new": "アートワークを更新しました", "why": "one name: アートワーク"}

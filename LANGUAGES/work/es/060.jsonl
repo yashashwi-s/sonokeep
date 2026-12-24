@@ -1,0 +1,24 @@
+{"id": "d955eed6", "form": "set.1", "new": "Desactiva el ecualizador en ${applicationName}", "why": "\"omite\" is not said"}
+{"id": "f95ed86e", "form": "", "new": "Desactiva aleatorio, fundido cruzado, salto de silencios y repetición mientras se registran las caras y los álbumes escuchados enteros.", "why": "article, one name for Heard in Full"}
+{"id": "5d180eda", "form": "", "new": "¿Quitar copia física?", "why": "entry in a list, not the record"}
+{"id": "9ec56184", "form": "", "new": "Quitar copia", "why": "entry in a list, not the record"}
+{"id": "408ab1fd", "form": "", "new": "No se ha podido quitar la copia física", "why": "same tense; remove is quitar"}
+{"id": "befc2b5c", "form": "", "new": "«%@» (%@) se quitará de tu estantería física. Los archivos de audio locales no se modifican.", "why": "natural Spanish"}
+{"id": "3494f3d6", "form": "", "new": "Quitar todas de favoritas", "why": "the songs, matches \"Marcar todas\""}
+{"id": "2c0c2894", "form": "", "new": "Del mismo año", "why": "natural heading"}
+{"id": "74fdf474", "form": "", "new": "Reproduce el álbum entero y en orden, y registra cada cara.", "why": "shorter, natural"}
+{"id": "d2a2eb44", "form": "", "new": "Notas del disco, detalles del prensado, recuerdos…", "why": "one name for liner notes"}
+{"id": "2d966b17", "form": "", "new": "Esto también elimina de este dispositivo los datos de adquisición.", "why": "same as on the Mac"}
+{"id": "1d189906", "form": "", "new": "No hay nada en %@.", "why": "natural Spanish"}
+{"id": "d8623616", "form": "", "new": "Carátula del álbum %@", "why": "artwork is carátula"}
+{"id": "c6dfdbf9", "form": "", "new": "Carátula grande", "why": "artwork is carátula"}
+{"id": "ce35a852", "form": "", "new": "Ninguna carpeta contiene canciones directamente en la vista lineal. Cambia a la vista jerárquica para explorar las subcarpetas.", "why": "the mode is called Lineal"}
+{"id": "b59f85ff", "form": "", "new": "Separar artistas con varios valores", "why": "natural Spanish"}
+{"id": "9c2f26cf", "form": "", "new": "Ya no hay canciones de tu biblioteca con este género.", "why": "\"entrada\" says nothing"}
+{"id": "dc83c52a", "form": "", "new": "No se han podido eliminar estas canciones", "why": "same verb as the question"}
+{"id": "6d6cf250", "form": "", "new": "Cerrar error", "why": "\"descartar\" is for changes"}
+{"id": "97030367", "form": "", "new": "No se ha podido cambiar el estado de favorita. Inténtalo de nuevo.", "why": "natural Spanish"}
+{"id": "4d5bd0a2", "form": "", "new": "Vista y orden de carpetas", "why": "same as the button"}
+{"id": "2e30ac19", "form": "", "new": "Inténtalo de nuevo.", "why": "same wording as everywhere"}
+{"id": "395a8e13", "form": "", "new": "Explorar y escuchar", "why": "\"explorar y emisiones\" is ungrammatical"}
+{"id": "b13e4449", "form": "", "new": "Acabado de la estantería", "why": "shelf of all albums"}

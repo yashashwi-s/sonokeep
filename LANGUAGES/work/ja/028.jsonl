@@ -1,0 +1,9 @@
+{"id": "e4afe14f", "form": "", "new": "よく聴く時間帯", "why": "same name as the section below"}
+{"id": "f51bf3ef", "form": "", "new": "よく聴く時間帯のヒートマップ", "why": "one name for peak listening"}
+{"id": "baf251d6", "form": "", "new": "共有できる年間まとめのPNGカードを書き出す", "why": "one name: 年間まとめ"}
+{"id": "9e915c1f", "form": "", "new": " 曲名は非表示です。", "why": "songs are 曲, as next line"}
+{"id": "7b54ad9c", "form": "", "new": "設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください", "why": "same spacing as sibling text"}
+{"id": "6aa3e963", "form": "", "new": "「ライブラリのみ」モード：埋め込みアートワークを編集するには、設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください。", "why": "setting name in quotation marks"}
+{"id": "37620a82", "form": "", "new": "ディスク上のオーディオファイルは変更されていません。ファイルにも書き込むには、「安全なタグ書き込み」をオンにしてください。", "why": "setting name in quotation marks"}
+{"id": "67717aba", "form": "", "new": "SonoKeepはタグとアートワークの編集をオーディオファイルに書き込み、変更のたびに復元用のバックアップを自動で保存します。「ライブラリのみ」には設定でいつでも戻せます。", "why": "アトミック is jargon; smoother sentence"}
+{"id": "52ee90e8", "form": "", "new": "アートワークをプレビューしてSonoKeepにのみ保存（ファイルは変更しません）", "why": "one name: アートワーク"}

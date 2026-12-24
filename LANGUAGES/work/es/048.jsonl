@@ -1,0 +1,32 @@
+{"id": "8b622d40", "form": "", "new": "Estimación de cuánta de la escucha segura de un día has gastado. El límite es el 100 %. Se calcula a partir del nivel de referencia que fijes, el volumen y la sonoridad de la pista. ReplayGain también cuenta. No se mide nada, así que solo es tan fiable como ese nivel. No es un consejo médico.", "why": "\"consumido escucha\" is odd"}
+{"id": "d527b8db", "form": "", "new": "Protección contra saturación", "why": "clipping is saturación"}
+{"id": "5fbfc767", "form": "", "new": "SATURACIÓN", "why": "clipping is saturación, shorter"}
+{"id": "5a9076e7", "form": "", "new": "MUESTRAS SATURADAS", "why": "clipping is saturación"}
+{"id": "47a761ce", "form": "", "new": "Apagar LED", "why": "resets the lit lamp"}
+{"id": "0668a6e6", "form": "", "new": "Herramienta de análisis", "why": "\"instrumento forense\" is literal"}
+{"id": "dbd6ff28", "form": "", "new": "El comparador de bits comprueba si dos archivos contienen exactamente el mismo audio. El registro de integridad busca archivos dañados o modificados. El dosier de prensados pone lado a lado las ediciones que tienes de un álbum.", "why": "word order changed the sense"}
+{"id": "951b79d2", "form": "", "new": "Se muestran %lld de %@ pistas. Selecciona antes otras en la biblioteca o usa Elegir archivo.", "why": "natural Spanish"}
+{"id": "c0fe337b", "form": "", "new": "COINCIDENCIA EXACTA BIT A BIT (PRIMEROS %@ FRAMES)", "why": "fotograma is a film frame"}
+{"id": "064dd45f", "form": "", "new": "comparados los primeros %@ frames %@", "why": "fotograma is a film frame"}
+{"id": "d70d5dde", "form": "", "new": "los %@ frames %@ superpuestos coinciden exactamente", "why": "fotograma is a film frame"}
+{"id": "10ba090c", "form": "plural.one", "new": "%1$lld muestra distinta en %2$@ frames comparados (%3$@).", "why": "fotograma is a film frame"}
+{"id": "10ba090c", "form": "plural.other", "new": "%1$lld muestras distintas en %2$@ frames comparados (%3$@).", "why": "fotograma is a film frame"}
+{"id": "217de8c5", "form": "", "new": "FRAMES COMPARADOS", "why": "fotograma is a film frame"}
+{"id": "91e49455", "form": "", "new": "DIFERENCIA MÁX.", "why": "delta is jargon"}
+{"id": "755c6753", "form": "", "new": "El PCM decodificado de los dos archivos coincide exactamente con una precisión de 24 bits.", "why": "\"flujos canónicos\" is literal"}
+{"id": "b5268c01", "form": "", "new": "CORRECTO", "why": "shorter status"}
+{"id": "1d6caa4e", "form": "", "new": "Correctas (%lld)", "why": "matches the status"}
+{"id": "6dc587ef", "form": "", "new": "AUSENTE", "why": "matches the filter Ausentes"}
+{"id": "01edae02", "form": "", "new": "Todas (%lld)", "why": "counts tracks"}
+{"id": "2c9b31ba", "form": "", "new": "Empieza por las pistas que nunca se han comprobado y sigue por las que llevan más tiempo sin comprobar. No se escribe nada en tus archivos.", "why": "smoother"}
+{"id": "510f2253", "form": "", "new": "MATRIZ / SURCO DE SALIDA", "why": "same as the input field"}
+{"id": "1e9de556", "form": "", "new": "Decodifica los archivos en solo lectura para detectar en tu colección pistas truncadas, dañadas o con la cabecera corrupta.", "why": "word order changed the sense"}
+{"id": "d8a85c12", "form": "", "new": "Siempre en solo lectura; el audio y las etiquetas nunca se modifican.", "why": "\"100 % en solo lectura\" is literal"}
+{"id": "beb3f0af", "form": "", "new": "Exportar informe de integridad de audio (CSV)", "why": "\"auditoría\" is literal"}
+{"id": "1ca9e232", "form": "", "new": "Informe de integridad exportado", "why": "\"auditoría\" is literal"}
+{"id": "a0d5f260", "form": "", "new": "Clave de la API (guardada en tu llavero)", "why": "article"}
+{"id": "a9306afd", "form": "", "new": "Título %lld %% · Artista %lld %% · Álbum %lld %%%@%@", "why": "space before percent"}
+{"id": "0143a2b3", "form": "sub.count.plural.one", "new": "Campos distintos (%arg/%2$lld seleccionado)", "why": "natural Spanish"}
+{"id": "0143a2b3", "form": "sub.count.plural.other", "new": "Campos distintos (%arg/%2$lld seleccionados)", "why": "natural Spanish"}
+{"id": "80a1b55a", "form": "", "new": "Haz una búsqueda para ver los candidatos ordenados.", "why": "rank, not classify"}
+{"id": "0f69be31", "form": "", "new": "Las huellas acústicas requieren la herramienta auxiliar Chromaprint. La búsqueda en MusicBrainz y Discogs funciona sin ella.", "why": "one name for the helper"}

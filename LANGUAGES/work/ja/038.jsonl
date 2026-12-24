@@ -1,0 +1,10 @@
+{"id": "9ade2502", "form": "", "new": "このピクセルサイズ未満のアルバムは、「ライブラリの状態」に表示されます。", "why": "指摘 sounds like blame"}
+{"id": "8cb9cf65", "form": "", "new": "%@を編集中 · このレイアウト", "why": "separator as everywhere"}
+{"id": "a02e0124", "form": "", "new": "受信ボックスのフォルダとして使用", "why": "one name: 受信ボックス"}
+{"id": "5a944884", "form": "", "new": "最低ビットレートで絞り込む", "why": "one word: 最低"}
+{"id": "f1710803", "form": "", "new": "最低ビットレート", "why": "one word: 最低"}
+{"id": "db13e3c4", "form": "", "new": "再生のトランジション", "why": "Apple writes トランジション"}
+{"id": "14b45792", "form": "", "new": "Last.fmのスクロブルと再生中の通知を有効にする", "why": "same words as the visible label"}
+{"id": "5827528b", "form": "", "new": "ソースを削除し、登録済みの曲は残す", "why": "索引の曲 is not understood"}
+{"id": "53615672", "form": "", "new": "ファイルを元の場所に残す", "why": "a choice, reads as a command"}
+{"id": "c3f15de1", "form": "", "new": "ファイルを元の場所に残す", "why": "a choice, reads as a command"}

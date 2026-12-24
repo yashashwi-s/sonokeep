@@ -1,0 +1,23 @@
+{"id": "a83c2deb", "form": "", "new": "このデバイスへ引き継ぐ", "why": "one word: 引き継ぎ"}
+{"id": "528fb2aa", "form": "", "new": "Macの出力とDSP", "why": "particle was missing"}
+{"id": "5ec3f60f", "form": "", "new": "Macの出力", "why": "particle was missing"}
+{"id": "b3b04c4c", "form": "", "new": "Macのライブラリを検索", "why": "particle was missing"}
+{"id": "bd0fd756", "form": "", "new": "Macのマスター音量", "why": "particle was missing"}
+{"id": "c4edc9fc", "form": "", "new": "MacのEQをバイパス中", "why": "particle was missing"}
+{"id": "c401ffeb", "form": "", "new": "MacのEQバイパスを切り替え", "why": "particle was missing"}
+{"id": "412437be", "form": "", "new": "Macが操作を受け付けませんでした。", "why": "操作コマンドを拒否 is jargon"}
+{"id": "af401218", "form": "", "new": "操作に失敗しました。", "why": "操作コマンド is jargon"}
+{"id": "02f03657", "form": "", "new": "作曲家 · %@", "why": "one name: 作曲家"}
+{"id": "608563c1", "form": "", "new": "解析メーター", "why": "same name as on the Mac"}
+{"id": "f7dec5c4", "form": "", "new": "コレクションをタップすると、自分のアートワークで用紙、インク、フレーム、ステージを試せます。レイアウト、タブ、アクセシビリティは変わりません。", "why": "one name each: アートワーク, フレーム, 用紙"}
+{"id": "4a979f9c", "form": "", "new": "アートワークのフレームとステージ", "why": "one name: フレーム"}
+{"id": "393acbca", "form": "", "new": "ホームセクションの編集とプリセット", "why": "ビルダー is not understood"}
+{"id": "15b50906", "form": "", "new": "棚のスタイル", "why": "one name: 棚"}
+{"id": "691bea9a", "form": "", "new": "スマート棚", "why": "one name: 棚"}
+{"id": "0b426732", "form": "", "new": "アートワークの角", "why": "same name as on the Mac"}
+{"id": "8be948c6", "form": "", "new": "インストール済みのフォント", "why": "ファミリー alone is unclear"}
+{"id": "91e4f660", "form": "", "new": "等幅フォント", "why": "shorter and usual"}
+{"id": "129451f4", "form": "", "new": "操作できる波形タイムラインを選択します。", "why": "インタラクティブ is stiff"}
+{"id": "2103bb1f", "form": "", "new": "iPadでは無料", "why": "無料標準搭載 is clumsy"}
+{"id": "c96cc483", "form": "", "new": "%@のデフォルトを使用", "why": "one word: デフォルト"}
+{"id": "a5b371c2", "form": "", "new": "使用できるアートワークがないため、選択したインクを使用します。", "why": "smoother"}

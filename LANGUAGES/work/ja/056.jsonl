@@ -1,0 +1,12 @@
+{"id": "e57dfab0", "form": "", "new": "あまり再生していないアルバムから目立った曲はまだありません。", "why": "トラック, 頻度 were stiff"}
+{"id": "748b3a60", "form": "", "new": "このデバイスで作成されます。曲名を非表示にしても、アーティスト名とアートワークは表示されたままになります。", "why": "one name each: 曲, アートワーク"}
+{"id": "2da78ecb", "form": "", "new": "マスタリングアトラスの散布図、測定済みアルバム%lld枚", "why": "same writing as elsewhere"}
+{"id": "ef226875", "form": "", "new": "未測定の曲を測定（%lld）", "why": "one word: 測定; full-width brackets"}
+{"id": "2db9950d", "form": "", "new": "上の「未測定の曲を測定」をタップすると、デバイス上でDR14を算出し、ライブラリの年代別ダイナミックレンジをグラフ化します。", "why": "names the button really shown"}
+{"id": "2b81d5e3", "form": "", "new": "測定済みアルバム", "why": "one word: 測定"}
+{"id": "f7d7e0d3", "form": "", "new": "測定済みのアルバムはまだありません", "why": "one word: 測定"}
+{"id": "d97b8672", "form": "", "new": "リリース年がありません", "why": "one name: リリース年"}
+{"id": "7063aeef", "form": "", "new": "グラフにはアルバムのリリース年が必要です。測定済みのアルバムのタグには年がありません。", "why": "one name: リリース年"}
+{"id": "9a68e2fa", "form": "", "new": "デバイスが熱くなったため、自動的に一時停止しました。", "why": "温度状態 is jargon"}
+{"id": "baea016c", "form": "", "new": "このアドレスにミュージックサーバはありません。アドレスとポートを確認してください。", "why": "one name: ミュージックサーバ"}
+{"id": "8a1fd309", "form": "", "new": "サーバ内を検索", "why": "old text: search for a server"}

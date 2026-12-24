@@ -1,0 +1,25 @@
+{"id": "9ade2502", "form": "", "new": "Los álbumes con carátulas más pequeñas se marcan en Estado de la biblioteca.", "why": "\"álbumes por debajo de estos píxeles\" is clumsy"}
+{"id": "c3659dc9", "form": "", "new": "Color de énfasis", "why": "one name, as in System Settings"}
+{"id": "69031e82", "form": "", "new": "Abrir Estudio de personalización…", "why": "one name for Customisation Studio"}
+{"id": "533ed868", "form": "", "new": "Se guarda con el diseño activo (ahora %@).", "why": "layout is diseño"}
+{"id": "0cf40fe7", "form": "", "new": "Diseño activo: %@", "why": "layout is diseño"}
+{"id": "ed9cce52", "form": "", "new": "Diseños con nombre", "why": "layout is diseño"}
+{"id": "8c7f331f", "form": "", "new": "Tus propios elementos", "why": "\"elementos dinámicos del usuario\" is jargon"}
+{"id": "ba5b6657", "form": "", "new": "Último análisis", "why": "scan is analizar"}
+{"id": "6b1f8cc5", "form": "", "new": "El análisis puede mover archivos a carpetas que sigan tu patrón.", "why": "scan is analizar"}
+{"id": "ff057a6c", "form": "", "new": "Filtros de análisis", "why": "scan is analizar"}
+{"id": "7017ad2a", "form": "", "new": "No se mueven archivos mientras Solo biblioteca esté activado.", "why": "shorter, natural"}
+{"id": "9e9159a9", "form": "", "new": "Con la escritura segura de etiquetas activa, el análisis puede mover archivos de audio de esta carpeta a subcarpetas según tu patrón (por ejemplo: %@). Puedes desactivarlo en cualquier momento.", "why": "\"volver atrás\" could mean undo"}
+{"id": "8950e203", "form": "", "new": "Reproduce sin pausas las pistas consecutivas de un mismo álbum o de una hoja CUE.", "why": "\"cortes CUE\" is unclear"}
+{"id": "fbd6fab8", "form": "", "new": "Pausar si se desconecta la salida de audio", "why": "natural Spanish"}
+{"id": "5b851634", "form": "", "new": "Preamplificación ReplayGain", "why": "a value, one name"}
+{"id": "10118b63", "form": "", "new": "Evitar la saturación (limitador de picos)", "why": "clipping is saturación"}
+{"id": "ddcde1a7", "form": "", "new": "Evitar la saturación", "why": "clipping is saturación"}
+{"id": "c95a9b98", "form": "", "new": "Se ha olvidado la ubicación personalizada de FFmpeg.", "why": "a file bookmark is not a marcador"}
+{"id": "4bade4cb", "form": "", "new": "FFmpeg restablecido", "why": "\"borrado\" sounds like deleted"}
+{"id": "cc947432", "form": "", "new": "Reproducir / Pausar", "why": "both verbs"}
+{"id": "79d8d513", "form": "", "new": "Activar scrobbling y «Sonando ahora»", "why": "Last.fm's own name, as in the switch"}
+{"id": "0ab1d06c", "form": "", "new": "Enviar cola sin conexión", "why": "it sends, it does not throw away"}
+{"id": "fe3baa9f", "form": "", "new": "Secreto de la API", "why": "article missing"}
+{"id": "67de539d", "form": "", "new": "Clave de la API", "why": "article missing"}
+{"id": "eb1ba514", "form": "", "new": "Conexión local (IPC)", "why": "IPC alone is jargon"}

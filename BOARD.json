@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:14:22Z",
+ "updated": "2026-12-24T14:23:12Z",
  "now": "Spanish and Japanese are being read. German and French are read once and wait for their second reader.",
  "limits": {
-  "at": "2026-12-24T14:14:21Z",
-  "window": 57,
+  "at": "2026-12-24T14:23:12Z",
+  "window": 69,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 21
+  "week": 22
  },
  "cards": [
   {
@@ -24,9 +24,9 @@
    "id": "LANG-2",
    "title": "Spanish reads as if written in Spanish",
    "type": "polish",
-   "status": "todo",
-   "note": "All of the about 9,870 texts of the Mac, iPhone and iPad app are laid out for reading, each beside the place where it is shown. The reading itself starts next.",
-   "updated": "2026-12-24T12:24:26Z",
+   "status": "doing",
+   "note": "47 % of the about 9,870 texts are read, 966 corrected.",
+   "updated": "2026-12-24T14:23:12Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -46,9 +46,9 @@
    "id": "LANG-4",
    "title": "Japanese reads as if written in Japanese",
    "type": "polish",
-   "status": "todo",
-   "note": "All of the about 9,870 texts of the Mac, iPhone and iPad app are laid out for reading, each beside the place where it is shown. The reading itself starts next.",
-   "updated": "2026-12-24T12:24:26Z",
+   "status": "doing",
+   "note": "58 % of the about 9,870 texts are read, 514 corrected.",
+   "updated": "2026-12-24T14:23:12Z",
    "commits": [],
    "media": [],
    "comments": []

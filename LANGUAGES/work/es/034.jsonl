@@ -1,0 +1,33 @@
+{"id": "3a69467e", "form": "", "new": "Tras la pista", "why": "stop after this track, short badge"}
+{"id": "2f37105c", "form": "", "new": "Tras el álbum", "why": "stop after this album, short badge"}
+{"id": "0b8d6e06", "form": "", "new": "Preparado: detener tras la pista actual. Haz clic para cancelar.", "why": "armed, not yet done"}
+{"id": "32209103", "form": "", "new": "Preparado: detener tras el álbum actual. Haz clic para cancelar.", "why": "armed, not yet done"}
+{"id": "9eada56b", "form": "", "new": "Punto de parada activo en esta pista. Haz clic para quitarlo.", "why": "natural Spanish"}
+{"id": "4a757a0f", "form": "", "new": "Quitar bucle A–B", "why": "same name and dash as elsewhere"}
+{"id": "61f30ca4", "form": "", "new": "Quitar bucle A–B", "why": "same as \"Quitar bucle A–B activo\""}
+{"id": "5b114d04", "form": "", "new": "Practicar con bucles A–B", "why": "command, not a kind of loop"}
+{"id": "2aac9f8b", "form": "", "new": "Bucles para practicar… (%lld)", "why": "natural Spanish"}
+{"id": "6d96e314", "form": "", "new": "Bucle A–B (A: %@, B: %@). Haz clic para quitarlo.", "why": "same dash and verb"}
+{"id": "5979a0ed", "form": "", "new": "Aleatorio: no", "why": "shorter"}
+{"id": "877a1a89", "form": "", "new": "Aleatorio: pistas", "why": "track is pista"}
+{"id": "191cdd8a", "form": "", "new": "Pistas aleatorias", "why": "track is pista; matches albums"}
+{"id": "0e97b798", "form": "", "new": "Repetir: pista actual", "why": "track is pista"}
+{"id": "9f45faaf", "form": "plural.one", "new": "Se quitará %lld pista de A continuación.", "why": "remove from a list, not delete"}
+{"id": "9f45faaf", "form": "plural.other", "new": "Se quitarán las %lld pistas de A continuación.", "why": "remove from a list, not delete"}
+{"id": "1182f383", "form": "", "new": "Sonando", "why": "state of one track, not the view"}
+{"id": "26dd8b9f", "form": "", "new": "Pista", "why": "\"Pst\" is no word"}
+{"id": "a8332dea", "form": "", "new": "Álbum", "why": "\"Álb\" is no word"}
+{"id": "1603f464", "form": "", "new": "Ver por qué está activo este perfil del ecualizador", "why": "full word as in the title"}
+{"id": "445d40ac", "form": "", "new": "1. Perfil del dispositivo de salida (salvo que dé prioridad al género)", "why": "\"ceda al género\" is literal"}
+{"id": "6162921c", "form": "", "new": "Priorizar género", "why": "\"ceder al género\" is literal"}
+{"id": "cfa9e983", "form": "", "new": "Los perfiles de dispositivo de salida tienen prioridad sobre las reglas de género, salvo que elijas «Priorizar género».", "why": "names the menu entry"}
+{"id": "ccf62e13", "form": "", "new": "La corrección de auriculares se aplica aparte: %@", "why": "natural Spanish"}
+{"id": "825a0163", "form": "", "new": "Inserta efectos estéreo AUv2 o AUv3 instalados en macOS, en orden de arriba abajo. Los módulos AUv3 se ejecutan en un proceso aparte si lo admiten; los que fallan se aíslan con un bypass automático.", "why": "plugin is módulo here"}
+{"id": "603eba68", "form": "", "new": "Bypass general", "why": "one name for master bypass"}
+{"id": "daf74feb", "form": "", "new": "Bypass general de todos los Audio Units", "why": "one name for master bypass"}
+{"id": "219e42ed", "form": "", "new": "Bypass general activo · %@ en pausa", "why": "one name for master bypass"}
+{"id": "28d2e848", "form": "", "new": "%lld de %@ activos", "why": "status, same word as above"}
+{"id": "74e48433", "form": "", "new": "Mezcla", "why": "amount of effect slider"}
+{"id": "df0020f0", "form": "", "new": "100 % con efecto", "why": "clearer"}
+{"id": "aba79ebd", "form": "", "new": "La compensación de latencia de la señal sin efecto no está disponible para este módulo.", "why": "dry is sin efecto"}
+{"id": "0ec23fa0", "form": "", "new": "Quitar regla %@", "why": "remove from a list"}

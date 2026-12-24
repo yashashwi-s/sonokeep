@@ -1,0 +1,31 @@
+{"id": "49b85c2f", "form": "", "new": "¿Mover y renombrar %1$@ en «%2$@»? Se guardará una instantánea para que puedas deshacerlo desde Instantáneas.", "why": "Spanish quotation marks"}
+{"id": "2dc515aa", "form": "", "new": "Pistas que se cambiarán", "why": "\"alcance de destino\" is literal"}
+{"id": "798c6226", "form": "", "new": "No hay pistas en: %@.", "why": "\"ámbito\" is jargon"}
+{"id": "c5e9cb0c", "form": "", "new": "Selección", "why": "names the scope, shown inside a sentence"}
+{"id": "9e5c1d22", "form": "", "new": "Editor de secuencias", "why": "pipeline is secuencia everywhere"}
+{"id": "c033ecd3", "form": "", "new": "Pasos de la secuencia (integrada)", "why": "pipeline is secuencia everywhere"}
+{"id": "0f514e80", "form": "", "new": "Selecciona o crea un grupo de acciones para configurar sus pasos.", "why": "possessive"}
+{"id": "f08669e9", "form": "", "new": "Empezar de nuevo en cada disco", "why": "natural Spanish"}
+{"id": "6e8b8c1d", "form": "", "new": "Quita del comentario las URL, las marcas del programa de extracción, los bloques de normalización de volumen y el relleno.", "why": "\"marcas de agua del extractor\" is literal"}
+{"id": "be6ec583", "form": "", "new": "Expresión regular", "why": "same words as elsewhere on the page"}
+{"id": "9179d6fc", "form": "", "new": "Preajustes:", "why": "preset is preajuste"}
+{"id": "ad74fca8", "form": "", "new": "Quitar «(Remastered)»", "why": "shows what is removed"}
+{"id": "4a489e93", "form": "", "new": "Previsualizar espacios y NFC", "why": "trim removes spaces"}
+{"id": "99bd0ed2", "form": "", "new": "Etiquetas para ordenar", "why": "matches \"Título para ordenar\""}
+{"id": "2c5a8941", "form": "", "new": "Previsualizar etiquetas para ordenar", "why": "matches \"Título para ordenar\""}
+{"id": "a5081dfc", "form": "", "new": "Previsualizar etiquetas", "why": "\"análisis\" is unclear here"}
+{"id": "dda038bc", "form": "", "new": "Carpeta raíz:", "why": "clearer"}
+{"id": "84d7c04c", "form": "", "new": "Elegir carpeta raíz", "why": "shorter"}
+{"id": "c32c8798", "form": "", "new": "Mostrar los que no cambian", "why": "natural Spanish"}
+{"id": "47d32738", "form": "", "new": "Ver qué cambiaría", "why": "\"vista previa de simulación\" is literal"}
+{"id": "a2f43f16", "form": "", "new": "Mover archivos", "why": "\"ejecutar movimientos\" is literal"}
+{"id": "44d10b7b", "form": "", "new": "No se han podido mover los archivos.", "why": "same tense as other errors"}
+{"id": "4a4fcfca", "form": "", "new": "Los archivos han vuelto a su sitio: %@", "why": "\"revertido el movimiento\" is stiff"}
+{"id": "9eae8bb1", "form": "", "new": "Lo fuerte que suena la pista entera. Cuanto más cerca de 0, más fuerte.", "why": "same wording as sister text"}
+{"id": "059a173f", "form": "", "new": "Rango dinámico: cuánto sobresalen los momentos más fuertes respecto a la media. 14 es muy vivo; 6, muy comprimido.", "why": "\"aplastado\" is literal"}
+{"id": "c1900793", "form": "", "new": "Analizando «%@» · %@…", "why": "Spanish quotation marks"}
+{"id": "a328a6fe", "form": "", "new": "No se ha podido aplicar la ganancia permanente a %@: %@", "why": "says what happened"}
+{"id": "b83ae63f", "form": "", "new": "Instantáneas y cambios (%lld)", "why": "\"transacciones\" is jargon"}
+{"id": "110adcef", "form": "", "new": "Igual que antes de la edición", "why": "shorter"}
+{"id": "386280c0", "form": "", "new": "Une valores", "why": "plain word"}
+{"id": "33ce0ae4", "form": "", "new": "Coincidencia de expresión regular o grupo de captura", "why": "same words as elsewhere"}

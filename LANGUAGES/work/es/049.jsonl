@@ -1,0 +1,21 @@
+{"id": "e7040e1a", "form": "", "new": "Introduce una clave de la API de AcoustID para activar la búsqueda por huella.", "why": "article"}
+{"id": "2481de08", "form": "", "new": "No hay candidatos. Cambia la búsqueda manual o activa más fuentes.", "why": "\"ajusta\" is literal"}
+{"id": "a853cd18", "form": "", "new": "No se ha encontrado ninguna carátula para esta edición.", "why": "release is edición"}
+{"id": "b6e02f07", "form": "", "new": "Ver una imagen JPEG, PNG o WebP local antes de aplicarla", "why": "shorter, natural"}
+{"id": "7ea6c94b", "form": "", "new": "Aún no hay carátulas que mostrar.", "why": "\"candidatas para previsualizar\" is stiff"}
+{"id": "ec468739", "form": "", "new": "Busca arriba en Cover Art Archive o elige una imagen local.", "why": "shorter"}
+{"id": "c208ea26", "form": "", "new": "Para:", "why": "\"destino\" is literal"}
+{"id": "930d0497", "form": "", "new": "Álbum", "why": "target album in a picker"}
+{"id": "65b49243", "form": "", "new": "¿Reemplazar «%@» en el disco con los cambios actuales de la hoja CUE?", "why": "Spanish quotation marks"}
+{"id": "fbf0bab0", "form": "", "new": "Activa la escritura segura de etiquetas en Ajustes ▸ General para sobrescribir archivos .cue existentes, o usa «Guardar como…».", "why": "five dots in a row"}
+{"id": "c5506243", "form": "", "new": "Modo Solo biblioteca: activa la escritura segura de etiquetas en Ajustes ▸ General para sobrescribir archivos .cue existentes, o usa «Guardar como…».", "why": "five dots in a row"}
+{"id": "b8d9b271", "form": "", "new": "Nueva en blanco", "why": "hoja is feminine"}
+{"id": "83e3beea", "form": "", "new": "Descartar y crear una en blanco", "why": "article"}
+{"id": "91a8eea9", "form": "", "new": "Quitar pista %lld", "why": "remove from a list"}
+{"id": "993bd26d", "form": "", "new": "Quitar %@ de la cola de conversión", "why": "remove from a list"}
+{"id": "5102b2da", "form": "", "new": "Preajuste de salida", "why": "\"de destino\" is literal"}
+{"id": "0e3a7035", "form": "", "new": "Cargado: «%@» (%@).", "why": "Spanish quotation marks"}
+{"id": "95a1507b", "form": "", "new": "No se ha podido leer la hoja CUE.", "why": "parse is not analizar here"}
+{"id": "5b6bf2e4", "form": "", "new": "Terminadas (%lld)", "why": "pistas are feminine"}
+{"id": "b9db8aa0", "form": "", "new": "Todo sin conexión. Exporta tu colección en CSV desde Discogs, suéltala aquí y se vinculará por código de barras, número de catálogo y título.", "why": "what happens was unclear"}
+{"id": "81a5b9ab", "form": "", "new": "Sin coincidencia en la biblioteca", "why": "\"independientes\" is literal"}

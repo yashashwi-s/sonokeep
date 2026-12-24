@@ -1,0 +1,5 @@
+{"id": "d1dba08d", "form": "", "new": "DACハードウェア、排他モード、ReplayGain、一時停止時のフェードは「オーディオ」設定で行います。", "why": "構成します is stiff"}
+{"id": "2bcb073e", "form": "", "new": "「オーディオ」設定を開く…", "why": "same writing as the hint above"}
+{"id": "c60186bb", "form": "", "new": "%lld曲を確認 · %@", "why": "same counter and verb as sibling"}
+{"id": "2a5a6eae", "form": "", "new": "曲を読み込みました", "why": "a finished action"}
+{"id": "b9632b66", "form": "", "new": "すべてのワークベンチ、分類ブラウズ、Studioの操作を元に戻しました。", "why": "same terms as in Settings"}

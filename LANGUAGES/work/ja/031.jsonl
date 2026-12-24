@@ -1,0 +1,19 @@
+{"id": "ce4ce097", "form": "", "new": "DSDはそのまま再生されるため、アプリでは音量を変更できません。DACやアンプで調整してください。消音は引き続き使えます。", "why": "音量を使って is not idiomatic"}
+{"id": "43414fcb", "form": "", "new": "アプリ内の音声を消音", "why": "音を消音 repeats itself"}
+{"id": "fa5d5261", "form": "", "new": "「サウンド」設定を開く", "why": "setting name as in the sibling texts"}
+{"id": "f8d87160", "form": "", "new": "未接続", "why": "a state, not the act of disconnecting"}
+{"id": "319a08d9", "form": "", "new": "%@、未接続、%@", "why": "a state, not the act of disconnecting"}
+{"id": "91ed63f1", "form": "", "new": "%@、未接続", "why": "a state, not the act of disconnecting"}
+{"id": "b84f046e", "form": "", "new": "検出済み（読み取りのみ）", "why": "one word: 読み取り"}
+{"id": "e62276a2", "form": "", "new": "排他モードと組み合わせて機能します。排他モードがオンになるまでは、EQなどのエフェクトが適用されます。", "why": "clearer until-clause"}
+{"id": "8e86278e", "form": "", "new": "このデバイスには排他モードがないため、EQなどのエフェクトは引き続き適用されます。", "why": "still was missing"}
+{"id": "5f4d5995", "form": "", "new": "排他 · 音量100%でビットパーフェクト", "why": "old text read incomplete"}
+{"id": "9d182b23", "form": "", "new": "左右の関係を示します。縦長の線はモノラル、横に広がる雲状は広いステレオです。平らに寝ている場合、モノラルでは音が消えることがあります。", "why": "old wording was literal and contradictory"}
+{"id": "7312aab7", "form": "", "new": "BS2Bデフォルト", "why": "標準 is not the preset's name"}
+{"id": "dc184610", "form": "", "new": "プロファイルを解除", "why": "the profile is unset, not erased"}
+{"id": "13c44408", "form": "", "new": "この一致を適用", "why": "shorter and clearer button"}
+{"id": "199d8e87", "form": "", "new": "放送ラウドネス · EBU R128", "why": "same name as the spoken label"}
+{"id": "fe0b0d61", "form": "", "new": "Iをリセット", "why": "no space inside Japanese"}
+{"id": "a65164f3", "form": "", "new": "インテグレーテッドラウドネス、LRA、トゥルーピーク、履歴グラフをリセット", "why": "same term as the meter label"}
+{"id": "1d85e143", "form": "", "new": "インテグレーテッドラウドネスをリセット", "why": "same term as the meter label"}
+{"id": "986929d9", "form": "", "new": "ラウドネスのターゲット基準", "why": "one word: ターゲット"}

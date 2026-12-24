@@ -1,0 +1,7 @@
+{"id": "540a3d0a", "form": "", "new": "フェード区間", "why": "window here is a span of time"}
+{"id": "2b6a2252", "form": "", "new": "この曲の後で停止", "why": "same pattern as アルバムの後で停止"}
+{"id": "02e81354", "form": "", "new": "再生記録%@件", "why": "イベント is not understood here"}
+{"id": "8ae9cd1f", "form": "", "new": "再生記録1件", "why": "イベント is not understood here"}
+{"id": "62ff90f7", "form": "", "new": "タグの書き込みは任意で、「安全なタグ書き込み」の設定に従います。SonoKeepが自動でタグを書き込むことはありません", "why": "setting name in quotation marks"}
+{"id": "0a46bc5c", "form": "", "new": "2曲以上をキューに入れると、調のつながりを表示し、フロー順に並べ替えられます。", "why": "和声遷移 is not a usual word"}
+{"id": "bf038e2f", "form": "", "new": "%lld ✓ スムーズ · %lld ~ 許容範囲 · %lld ✕ 不協和 · 印をクリックすると理由を表示", "why": "衝突 means collision"}

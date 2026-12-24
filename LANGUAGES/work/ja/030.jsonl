@@ -1,0 +1,11 @@
+{"id": "735d27be", "form": "", "new": "すべてのタイムスタンプを%@秒ずらしました", "why": "秒 instead of a bare s"}
+{"id": "9a477164", "form": "", "new": "メモ", "why": "same card says メモ"}
+{"id": "06ce7fd0", "form": "", "new": "Mid", "why": "mid/side channel, not middle frequencies"}
+{"id": "383bbc15", "form": "", "new": "画像は曲全体を表示しています。", "why": "songs are 曲"}
+{"id": "9907d52d", "form": "", "new": "画像は曲全体ではなく、%lld秒間の抜粋を1つ表示しています。ポインタを合わせると時間が表示されます。", "why": "songs are 曲"}
+{"id": "57b6c463", "form": "", "new": "画像は曲全体ではなく、%lld個の短い抜粋を並べて表示しています。ポインタを合わせると時間が表示されます。", "why": "songs are 曲"}
+{"id": "3c8044cb", "form": "", "new": "波形の再生位置", "why": "スクラバー is not understood"}
+{"id": "9119da6c", "form": "", "new": "曲Aを選択…", "why": "songs are 曲"}
+{"id": "1fd5199b", "form": "", "new": "曲Bを選択…", "why": "songs are 曲"}
+{"id": "e1508d1d", "form": "", "new": "一致する曲がありません。", "why": "songs are 曲"}
+{"id": "c31b5263", "form": "", "new": "左右がどれだけ似ているかを示します。+1はモノラル、0は非常に広く、0未満では中抜けしたように聞こえたり、モノラルで音が消えたりすることがあります。", "why": "smoother first sentence"}

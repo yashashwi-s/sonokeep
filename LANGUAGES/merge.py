@@ -23,9 +23,10 @@ def main(src, only=None):
             for r in lines(p): work[(r['id'], r.get('form') or '') + ((r['app'],) if r.get('app') else ())] = {**r, 'new': tidy(lang, r['new'])}
         for p in sorted(glob.glob(f'{HERE}/work/{lang}/second*.jsonl')):
             for r in lines(p):
-                k = r['id'], r.get('form') or ''
-                if k not in work: continue
-                if r['verdict'] == 'no': del work[k]
+                k = (r['id'], r.get('form') or '') + ((r['app'],) if r.get('app') else ())
+                if k not in work and k[:2] in work: work[k] = {**work[k[:2]], 'app': r['app']} if r.get('app') else work[k[:2]]
+                if k not in work: print(lang, 'second reader: no new text', *k); bad += 1; continue
+                if r['verdict'] == 'no': work[k] = {**work[k], 'keep': True}
                 elif r['verdict'] == 'better' and r.get('new'): work[k] = {**work[k], 'new': tidy(lang, r['new'])}
         n = 0
         for (i, form, *app), r in sorted(work.items(), key=lambda w: len(w[0])):      # a line with "app": "Mac" or "iPhone" counts for that file only
@@ -40,6 +41,7 @@ def main(src, only=None):
                 if old is None and form.startswith('plural.') and list(have) == ['']: old, split = have[''], True
                 if old is None: continue
                 hit = True
+                if r.get('keep'): continue
                 if old == r['new'] and not split: continue
                 c = {'file': f, 'key': x['key'], 'language': lang, 'form': form, 'old': old, 'new': r['new'], 'why': r.get('why', '')}
                 if split: c['split'] = True

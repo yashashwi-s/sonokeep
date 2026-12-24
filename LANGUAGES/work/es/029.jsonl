@@ -1,0 +1,24 @@
+{"id": "04e88e2d", "form": "", "new": "Eliminar página %lld", "why": "deletes it from the file"}
+{"id": "ce7064b0", "form": "", "new": "¿Eliminar la página %2$lld de %1$@?", "why": "deletes it from the file"}
+{"id": "e3d1c157", "form": "", "new": "¿Eliminar %@?", "why": "deletes it from the file"}
+{"id": "b55e1fdb", "form": "", "new": "Se eliminará %@ de %lld pistas seleccionadas.", "why": "track is pista"}
+{"id": "b0247ab8", "form": "", "new": "Sin medidas", "why": "picture size, usual word"}
+{"id": "93cf6337", "form": "", "new": "Extraído: %@.", "why": "avoids wrong gender"}
+{"id": "8f38ca8c", "form": "", "new": "Eliminado: %@.", "why": "avoids wrong gender"}
+{"id": "d9c41122", "form": "", "new": "Actualizado: %1$@ (%2$lld×%3$lld px).", "why": "avoids wrong gender"}
+{"id": "62ca0ea0", "form": "", "new": "Redimensionar %1$@ a %2$@ px", "why": "space before the unit"}
+{"id": "f154602d", "form": "", "new": "Guardar un archivo de letra junto al archivo de audio", "why": "article missing"}
+{"id": "b902429f", "form": "", "new": "Incrustar en la etiqueta", "why": "article missing"}
+{"id": "4d05cb92", "form": "", "new": "→ Sin formato", "why": "same name as \"Texto sin formato\""}
+{"id": "fcdb11e9", "form": "", "new": "Guardado", "why": "status of one note, not plural"}
+{"id": "3a0835cf", "form": "", "new": "No se ha podido guardar la nota de «%@»", "why": "Spanish quotation marks"}
+{"id": "b62790cc", "form": "", "new": "Reproduce primero esta pista para poder poner marcas de tiempo", "why": "track is pista; clumsy"}
+{"id": "53966b56", "form": "", "new": "Adelantar 100 ms", "why": "says the direction like the label"}
+{"id": "b2251f3f", "form": "", "new": "Retrasar 100 ms", "why": "says the direction like the label"}
+{"id": "bf818ad9", "form": "", "new": "Editar texto original", "why": "raw text, not plain text"}
+{"id": "6db44574", "form": "", "new": "Terminar de editar", "why": "shorter button"}
+{"id": "52ce21cb", "form": "", "new": "Dañado", "why": "file is masculine"}
+{"id": "1fa33b71", "form": "", "new": "Grab. MB", "why": "natural order"}
+{"id": "6266368b", "form": "", "new": "Edición MB", "why": "natural order"}
+{"id": "aa3d88c0", "form": "", "new": "Artista MB", "why": "natural order"}
+{"id": "75ae7eee", "form": "", "new": "Recuerdos, notas del prensado, primera escucha…", "why": "pressing is prensado"}
