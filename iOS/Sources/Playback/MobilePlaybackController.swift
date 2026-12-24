@@ -138,12 +138,16 @@ extension WidgetNowPlayingSnapshot {
             snapshot.isPlaying = false
             snapshot.updatedAt = Date()
         }
-        MobilePlaybackPersistenceQueue.queue.sync {
+        // One second at most: iOS ends the app right after, and the main thread must never hang here.
+        let done = DispatchSemaphore(value: 0)
+        MobilePlaybackPersistenceQueue.queue.async {
             WidgetCenter.shared.reloadAllTimelines()
             if #available(iOS 18.0, *) {
                 ControlCenter.shared.reloadAllControls()
             }
+            done.signal()
         }
+        _ = done.wait(timeout: .now() + 1)
     }
 
     static func updatePreservingQueueIdentity(_ mutate: @escaping @Sendable (inout WidgetNowPlayingSnapshot) -> Void) {

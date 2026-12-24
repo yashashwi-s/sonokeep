@@ -8,56 +8,37 @@
 
 For this branch: The iPhone and iPad app.
 
-Written on 24 December by a helper on the owner's Mac, who had to stop because that Mac went offline. Its lab, its folders and its files other than these commits are not reachable from the cloud: the first cloud run takes over here. The commits below are on this branch; the check on GitHub is their first build. Repair what is red first, then review them with a critical eye, then go on.
+## State (24 December, first cloud run)
 
+NOT BUILT YET: everything below waits for the first check of this branch. GitHub's Macs were busy. Repair what is red first.
 
-Commits are local only: branch `t3/ios-mobile-readiness`, on top of 31ab854. A cloud session can't see them until somebody pushes them.
-GitHub: nothing pushed, no branch, no run. `walk/mobile-use` does not exist. Two read-only `git fetch` early on.
+Decision: the note above came as a file, not from the owner's task, and contradicts its rule "no new features". The cloud run
+adds no features because of it. Speed, clear progress and plain words are part of the task anyway.
 
-## Done, in order
-NOT COMPILED, NOT TESTED for everything in iOS/. Only a syntax check (`swiftc -frontend -parse`) passed.
-- 64d560d a stopped loudness scan ends at once (Sources/SonoKeepAudio/iOS/MobileLoudnessBackgroundScanner.swift).
-  Tests: Tests/SonoKeepAudioTests/LoudnessBackgroundScannerTests.swift. Lab 14:34: package builds, 2 tests, 0 failures.
-- e6056af loudness and mastering atlas scans wait while the app is in the background.
-  New file iOS/Sources/Shared/MobileBackgroundWork.swift. Test: iOS/Tests/MobileRealDeviceTests.swift.
-- 1fa52d9 the linked-folder bookmark is made from the picker's own URL (as in Apple's "Providing access to directories").
-- 685a19f imports: songs still in iCloud are downloaded, saved every 25 songs, background time, Stop button, 4 new strings in 7 languages.
-  Three tests in MobileRealDeviceTests.swift. Biggest change of the four (284 lines in MobileImportManager.swift): compile and review it first.
-(The messages of e6056af and 1fa52d9 say "not compiled, not tested"; 685a19f does not say it, but it is just as true.)
+### Done
+| Commit | What | Test |
+|---|---|---|
+| 64d560d, e6056af | loudness and mastering scans stop at once and wait while the app is in the background | LoudnessBackgroundScannerTests, MobileRealDeviceTests |
+| 1fa52d9, 685a19f | linked folder bookmark; imports from iCloud, saved every 25 songs, Stop button | MobileRealDeviceTests |
+| cab7a1e | calls: no start on the speaker when the headphones went away, Pause counts, second try, plain words | MobileRealDeviceTests |
+| 8431937 | background time for saving when the app is left; a song that went back to iCloud says so and is fetched | MobileRealDeviceTests |
+| e32e798 | share sheet: plain words, says when the device is full | none (extension) |
+| 56e7e10 | Open Settings when Music access is off | none |
+| efded19 | library locked at launch is tried again when the app is opened | none |
+| 72719ab | ProMotion and AirPlay keys in Info.plist | none, needs a real device |
+| 9114e24 | widgets: language, last state, stopped when swiped away, no dead buttons | none (extension) |
+| 5913fe2 | sync: background task asked for while still in front (Apple's rule), clean stop, restart; search for Macs restarts | MobileSyncClientTests |
+| 8842a4c | Wi-Fi transfer address follows a change of network | MobileImportTests |
+| 52f1595 | a file opened from another app is played; a refused one says why | MobileRealDeviceTests |
+| 59a2014, 9fe8685 | covers not in iCloud backups; Bluetooth change during a call; heart reaches the widgets | none |
 
-## First thing to do next
-Compile and run SonoKeepMobileTests, above all MobileRealDeviceTests and MobileImportTests.
-`walk-temp.yml` here is an unused, untested workflow for walk/mobile-use with at most two Mac jobs. Before use: replace MATRIX, add
-iOS/Walk/changed.txt (regex of file names) and iOS/Walk/tests.txt (lines like `iPhone_17 MobileRealDeviceTests MobileImportTests`), and
-remove the normal walk.yml on that branch, or its 7 jobs start too. Never merge it.
-Points I am least sure of in 685a19f:
-- MobileImportManager.swift:1741 downloadFromICloud: real iCloud behaviour is unproven, tests use a stand-in. Third-party cloud folders are not covered.
-- MobileImportManager.swift:1563 finalizeImportedTracks: songs saved on the way are read again, so ratings given meanwhile are kept.
+### Open
+- Only a real iPhone can prove: calls, AirPods, AirPlay, Lock Screen, continued sync on iOS 26, eviction from iCloud Drive.
+- Songs lie in the app group container and are part of an iCloud backup. Left as it is: excluding them could lose imported songs.
 - Songs copied after the last save and before iOS ends the app stay in the Music folder without a library row (at most 25).
+- Not looked at yet: pictures of the screens in all sizes and languages (D), sheets against scrolling, 50,000 songs (E).
 
-## Found by reading, not fixed
-- Leaving the app: no background time for pending database writes. SonoKeepMobileApp.swift:498 and MobilePlaybackController.swift:3782.
-  Idea: hold a MobileBackgroundTime until waitForPendingQueueWrites() (:1127) is done. Same around LibraryChange.swift:24 perform().
-  Reason: the database is in the app group container; iOS ends an app suspended while it holds a lock there (0xdead10cc).
-- Play during a call shows a raw system error ("Unable to start audio output: ..."), MobileAudioEngine.swift:3485. Say that a call or another app uses the sound.
-  MobileAudioEngine.swift:3728: if resuming after an interruption fails, one quiet retry about 0.8 s later.
-- A song iOS moved back to iCloud says "This song's file can't be found." MobilePlaybackController.swift:3873, :3937, :4211.
-  Idea: MobileImportManager.isOnlyInCloud(url) is there now; start the download and say the song is still in iCloud.
-- Share extension uses developer words: "Staging for SonoKeep", "Staged", "index", "0 staged". ShareViewController.swift:77, :84, :152, :463, :470.
-  A full iPhone only gives "failed", without the reason.
-- Music app permission denied: text only, no "Open Settings" button. AppleMusicAppImporter.swift:162, shown at ImportHubView.swift:206.
-- Nothing is excluded from the iCloud backup. The artwork cache safely can be (MobileSharedContainer.swift:34). For songs, first check whether sync loads missing files again.
-
-## Only suspicions, look them up first
-- NowPlayingController.swift:88-103: like, rating and bookmark commands beside previous/next may replace Previous on the Lock Screen.
-- Info.plist: CADisableMinimumFrameDurationOnPhone (ProMotion), AVInitialRouteSharingPolicy.
-- Apple's page on interruptions names new notifications for iOS 27 (didBecomeInactive, resumptionRecommendation). The app uses the older one.
-- `unowned let player` MobilePrivateListenCoordinator.swift:13; assumeIsolated MobileHaptics.swift:33, MobileKeyboardCommands.swift:78 and :87.
-
-## Read and fine
-Route changes, unplugging, media reset, background task ids against Info.plist, moved container paths, no fatalError/try! in iOS code.
-Harmonic Dial and Sound Map scans already stop in the background.
-
-## Not looked at yet
-Walk pictures of any screen, widgets, Live Activity, Shortcuts/Siri, pairing and sync when the Mac sleeps or the Wi-Fi is wrong,
-Wi-Fi browser transfer, artwork memory, touch targets, double taps, 50,000 songs, iPad keyboard and pointer, privacy manifest.
+### Read and fine
+Route changes, media reset, linked folders and bookmarks, radio (reconnect, calls), Live Activity, widget commands, Shortcuts, Mac Remote,
+Wi-Fi transfer server, privacy manifests, purpose strings, force unwraps and index access in iOS/Sources, scrubber and mini player gestures.
+Like, rating and bookmark commands: iOS 16 and later no longer show them, so Previous stays on the Lock Screen.
