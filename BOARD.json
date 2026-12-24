@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T20:36:00Z",
- "now": "STORE: new versions of Equalizer and Classical are here to watch. The other five iPhone videos and the first iPad scenes are being recorded.",
+ "updated": "2026-12-24T21:55:00Z",
+ "now": "STORE: a pause until 05:22 for the plan's limit. The other five iPhone videos are recorded and are being cut meanwhile; a Mac records the first iPad scenes.",
  "cards": [
   {
    "id": "STORE-0",
@@ -147,9 +147,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T20:30:49Z",
-  "window": 85,
+  "at": "2026-12-24T21:53:57Z",
+  "window": 94,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 38
+  "week": 39
  }
 }
