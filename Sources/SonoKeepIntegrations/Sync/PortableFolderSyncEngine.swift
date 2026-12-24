@@ -287,6 +287,8 @@ public struct SyncedTrackRecord: Codable, Sendable, Hashable {
 
 public struct PortableSyncManifest: Codable, Sendable, Hashable {
     public static let filename = ".sonokeep-sync-manifest.json"
+    /// A second copy of the list, read when the first is damaged because the drive was pulled out.
+    public static let copyFilename = ".sonokeep-sync-manifest-copy.json"
     public static let journalFilename = ".sonokeep-sync-journal.jsonl"
     public static let currentSchemaVersion = 1
 
@@ -582,10 +584,10 @@ public final class PortableFolderSyncEngine: Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
 
-        let manifestURL = destinationURL.appendingPathComponent(PortableSyncManifest.filename)
         var manifest: PortableSyncManifest?
-        if let data = try? Data(contentsOf: manifestURL),
-           var decoded = try? decoder.decode(PortableSyncManifest.self, from: data) {
+        for name in [PortableSyncManifest.filename, PortableSyncManifest.copyFilename] where manifest == nil {
+            guard let data = try? Data(contentsOf: destinationURL.appendingPathComponent(name)),
+                  var decoded = try? decoder.decode(PortableSyncManifest.self, from: data) else { continue }
             // Reject any crafted/malicious manifest paths that attempt traversal outside destinationURL.
             decoded.entries = decoded.entries.filter { _, rec in
                 Self.isSafeRelativePath(rec.relativePath, inside: destinationURL)
@@ -664,21 +666,40 @@ public final class PortableFolderSyncEngine: Sendable {
     }
 
     private func writeManifest(_ manifest: PortableSyncManifest, to destinationURL: URL) throws {
-        let url = destinationURL.appendingPathComponent(PortableSyncManifest.filename)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         let data = try encoder.encode(manifest)
-        let tmp = destinationURL.appendingPathComponent(".skmanifest.tmp.\(UUID().uuidString)")
-        try data.write(to: tmp, options: .atomic)
-        if FileManager.default.fileExists(atPath: url.path) {
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
-        } else {
-            try FileManager.default.moveItem(at: tmp, to: url)
+        func write(as name: String) throws {
+            let url = destinationURL.appendingPathComponent(name)
+            let tmp = destinationURL.appendingPathComponent(".skmanifest.tmp.\(UUID().uuidString)")
+            try data.write(to: tmp, options: .atomic)
+            Self.flushToDrive(tmp)
+            if FileManager.default.fileExists(atPath: url.path) {
+                _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
+            } else {
+                try FileManager.default.moveItem(at: tmp, to: url)
+            }
+            Self.flushToDrive(url)
         }
-        // Manifest is now safely persisted atomically; compact by removing the recovery journal.
+        // One after the other, so a drive pulled out in between always keeps one whole list. Without any, the next sync
+        // would take every song on the drive for somebody else's and copy all of them again.
+        try write(as: PortableSyncManifest.filename)
+        try? write(as: PortableSyncManifest.copyFilename)
+        // The list has reached the drive, so the journal is no longer needed.
         let journalURL = destinationURL.appendingPathComponent(PortableSyncManifest.journalFilename)
         try? FileManager.default.removeItem(at: journalURL)
+    }
+
+    /// Waits until the file is really on the drive, not only in the computer's memory.
+    private static func flushToDrive(_ url: URL) {
+        let descriptor = open(url.path, O_RDONLY)
+        guard descriptor >= 0 else { return }
+        defer { close(descriptor) }
+        #if canImport(Darwin)
+        if fcntl(descriptor, F_FULLFSYNC) == 0 { return }
+        #endif
+        fsync(descriptor)
     }
 
     // MARK: - Path & FAT32 Sanitization
@@ -1117,7 +1138,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     coverPaths: Array(managedCoverPaths).sorted()
                 )
                 try? self.writeManifest(updatedManifest, to: destinationURL)
-                for name in [PortableSyncManifest.filename, PortableSyncManifest.journalFilename] {
+                for name in [PortableSyncManifest.filename, PortableSyncManifest.copyFilename, PortableSyncManifest.journalFilename] {
                     companions.removeCompanion(of: destinationURL.appendingPathComponent(name))
                 }
             }
