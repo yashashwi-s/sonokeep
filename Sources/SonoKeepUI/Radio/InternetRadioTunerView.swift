@@ -474,7 +474,8 @@ public struct InternetRadioTunerView: View {
 
     /// Works on what is stored, because the page may be closed or changed by the time of an undo.
     static func putBack(_ station: InternetRadioStation, at place: Int, in defaults: UserDefaults = .standard) -> [InternetRadioStation] {
-        changeStations(shown: InternetRadioStation.curatedDefaults, in: defaults) { list in
+        // Nothing stored means the built-in stations; an empty list means that all were deleted.
+        changeStations(shown: defaults.data(forKey: stationsKey) == nil ? InternetRadioStation.curatedDefaults : [], in: defaults) { list in
             if !list.contains(where: { $0.id == station.id }) { list.insert(station, at: min(place, list.count)) }
         }
     }

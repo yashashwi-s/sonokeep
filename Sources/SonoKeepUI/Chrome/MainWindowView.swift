@@ -104,7 +104,8 @@ public struct MainWindowView: View {
         Binding(
             get: { !appState.studioWorkspace.rightPanelSlots.isEmpty },
             set: { isPresented in
-                appState.setStudioRightPanelVisible(isPresented)
+                // SwiftUI also writes what it is still sliding in. A panel taken back by Undo in that moment would open again.
+                if !isPresented { appState.setStudioRightPanelVisible(false) }
             }
         )
     }

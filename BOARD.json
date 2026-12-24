@@ -1,10 +1,10 @@
 {
  "area": "mac",
- "updated": "2026-12-24T21:26:00Z",
- "now": "The full test run of everything written tonight is running.",
+ "updated": "2026-12-24T21:52:00Z",
+ "now": "The first full test run of the night: most repairs are proved, ten tests were red. Those that were clear are repaired; the rest goes on in the new window at 05:20.",
  "limits": {
-  "at": "2026-12-24T21:24:02Z",
-  "window": 91,
+  "at": "2026-12-24T21:48:44Z",
+  "window": 93,
   "reset": "2026-12-24T23:50:00Z",
   "week": 39
  },
@@ -422,87 +422,87 @@
    "id": "MAC-31",
    "title": "A failed Undo emptied the whole undo list",
    "type": "bug",
-   "status": "testing",
-   "note": "Taking back a tag edit while its drive was away failed, and all older steps were lost with it. Now the message says why, the older steps stay, and the same Undo is offered again. Execute Moves in the Tag Workbench also waits until the new preview is ready. Two tests, the check is still to come.",
+   "status": "done",
+   "note": "Taking back a tag edit while its drive was away failed, and all older steps were lost with it. Now the message says why, the older steps stay, and the same Undo is offered again. Execute Moves in the Tag Workbench also waits until the new preview is ready. Proved by the check of 25 December, 03:15.",
    "commits": [
     "eccb14e"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:19:00Z"
+   "updated": "2026-12-24T21:52:00Z"
   },
   {
    "id": "MAC-32",
    "title": "More room for the songs beside a list in a small window",
    "type": "polish",
    "status": "testing",
-   "note": "On Artists, Genres, Folders and Classical the list at the left took half of a small window and the songs were cut off. It should now take about a third. With a test, the check is still to come.",
+   "note": "On Artists, Genres, Folders and Classical the list at the left took half of a small window and the songs were cut off. It should now take about a third. Seen in the numbers of the check at 03:15 (the songs have 435 points instead of 350); its own test measured the wrong thing and is repaired.",
    "commits": [
     "de75cce"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:50:00Z"
+   "updated": "2026-12-24T21:52:00Z"
   },
   {
    "id": "MAC-33",
    "title": "Album notes disappeared when the album was renamed",
    "type": "bug",
-   "status": "testing",
-   "note": "Notes are kept under artist and album name. After correcting a typing mistake in the name, the note was no longer shown. Now it goes along, and Undo takes it back. Three tests, the check is still to come.",
+   "status": "done",
+   "note": "Notes are kept under artist and album name. After correcting a typing mistake in the name, the note was no longer shown. Now it goes along, and Undo takes it back. Proved by the check of 25 December, 03:15.",
    "commits": [
     "005d1d7"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:21:00Z"
+   "updated": "2026-12-24T21:52:00Z"
   },
   {
    "id": "MAC-34",
    "title": "Folders and files dropped on a playlist land in the playlist",
    "type": "bug",
-   "status": "testing",
-   "note": "They only went into the library. Now they are added in the order of the drop, songs you already have included, and one Undo takes them out of the playlist again. Written with tests, the check is still to come.",
+   "status": "done",
+   "note": "They only went into the library. Now they are added in the order of the drop, songs you already have included, and one Undo takes them out of the playlist again. Proved by the check of 25 December, 03:15.",
    "commits": [
     "763c16e"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:26:00Z"
+   "updated": "2026-12-24T21:52:00Z"
   },
   {
    "id": "MAC-35",
    "title": "Album covers: Add to Playlist, Go to Artist, Reveal in Finder",
    "type": "feature",
-   "status": "testing",
-   "note": "The right-click menu of a cover now has what the song list has. Group headers and the Classical page can add to a playlist too. Written with tests, the check is still to come.",
+   "status": "done",
+   "note": "The right-click menu of a cover now has what the song list has. Group headers and the Classical page can add to a playlist too. Proved by the check of 25 December, 03:15. The test of the menu skips itself when macOS builds no menu, so that one is not certain.",
    "commits": [
     "89d7613",
     "e1ae800"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:26:00Z"
+   "updated": "2026-12-24T21:52:00Z"
   },
   {
    "id": "MAC-36",
    "title": "The title says how long the selected songs are together",
    "type": "feature",
-   "status": "testing",
-   "note": "Beside the number of selected songs stands their total time. Written with tests, the check is still to come.",
+   "status": "done",
+   "note": "Beside the number of selected songs stands their total time. Proved by the check of 25 December, 03:15.",
    "commits": [
     "8d093d6"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:26:00Z"
+   "updated": "2026-12-24T21:52:00Z"
   },
   {
    "id": "MAC-37",
    "title": "Undo for playlists and replaced queues is exact",
    "type": "bug",
    "status": "testing",
-   "note": "Two quick additions to a playlist both stay, a new playlist can be taken back, every replaced queue comes back in turn, and an open menu keeps its songs while a scan runs. Written with tests, the check is still to come.",
+   "note": "Two quick additions to a playlist both stay, a new playlist can be taken back, every replaced queue comes back in turn, and an open menu keeps its songs while a scan runs. Mostly proved by the check of 25 December, 03:15; after more than twenty edits, Undo can still offer a step that does nothing.",
    "commits": [
     "8bb1a47",
     "39f6c81",
@@ -513,7 +513,7 @@
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:26:00Z"
+   "updated": "2026-12-24T21:52:00Z"
   },
   {
    "id": "MAC-38",
@@ -532,8 +532,8 @@
    "id": "MAC-39",
    "title": "Faster with 50,000 songs: ratings, the inspector, grouped lists, starting with a sleeping drive",
    "type": "speed",
-   "status": "testing",
-   "note": "A rating or a heart changes one song instead of copying the whole library. With thousands of songs selected, the inspector reads their tags in the background and says so. Lists in groups are put together in the background. A sleeping drive no longer holds up the library at launch. Written with tests, neither built nor measured yet.",
+   "status": "done",
+   "note": "A rating or a heart changes one song instead of copying the whole library. With thousands of songs selected, the inspector reads their tags in the background and says so. Lists in groups are put together in the background. A sleeping drive no longer holds up the library at launch. Proved by the check of 25 December, 03:15. Measured on the slow test Mac: a rating 0.23 s instead of 0.70, the inspector with all 50,000 songs selected 0.5 s instead of 2.1.",
    "commits": [
     "94bd758",
     "6b34349",
@@ -542,14 +542,14 @@
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:29:00Z"
+   "updated": "2026-12-24T21:52:00Z"
   },
   {
    "id": "MAC-40",
    "title": "Faults that can lose data: tag edits in large libraries, moves, interrupted first scan",
    "type": "bug",
-   "status": "testing",
-   "note": "Sixteen faults found tonight by a second pair of eyes, repaired, most with a test; the check is still to come. The worst: with more than 10,000 songs, a second tag edit on many selected songs could bring back the old values of the first one, also in the files. Others: a rating given while tags are written was lost, a first scan ended by Quit never went on, moved files could be saved in the wrong library.",
+   "status": "done",
+   "note": "Sixteen faults found tonight by a second pair of eyes, repaired, most with a test. The worst: with more than 10,000 songs, a second tag edit on many selected songs could bring back the old values of the first one, also in the files. Others: a rating given while tags are written was lost, a first scan ended by Quit never went on, moved files could be saved in the wrong library. Proved by the check of 25 December, 03:15.",
    "commits": [
     "4b019ac4",
     "6d68c826",
@@ -570,7 +570,7 @@
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:55:00Z"
+   "updated": "2026-12-24T21:52:00Z"
   },
   {
    "id": "MAC-41",
@@ -596,14 +596,14 @@
    "id": "MAC-42",
    "title": "A preview applied later took back a rating or edit made since",
    "type": "bug",
-   "status": "testing",
-   "note": "Previews in the Tag Workbench, Genre Cleanup and Library Health are now applied to the songs as they are at that moment, not as they were when the preview was made. With a test, the check is still to come.",
+   "status": "done",
+   "note": "Previews in the Tag Workbench, Genre Cleanup and Library Health are now applied to the songs as they are at that moment, not as they were when the preview was made. Proved by the check of 25 December, 03:15.",
    "commits": [
     "b2b99f5"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T20:36:00Z"
+   "updated": "2026-12-24T21:52:00Z"
   },
   {
    "id": "MAC-43",
@@ -622,14 +622,14 @@
    "id": "MAC-44",
    "title": "Tag edits on Mac and iPhone at the same time are decided field by field",
    "type": "bug",
-   "status": "testing",
-   "note": "A genre changed on the Mac threw away a title that was still waiting on the iPhone, brought in by a repair of tonight. Now only the same field counts, the newer one wins. Undo no longer brings back a removed song, and a second edit during a long first one stays. With tests, the check is still to come.",
+   "status": "done",
+   "note": "A genre changed on the Mac threw away a title that was still waiting on the iPhone, brought in by a repair of tonight. Now only the same field counts, the newer one wins. Undo no longer brings back a removed song, and a second edit during a long first one stays. Proved by the check of 25 December, 03:15.",
    "commits": [
     "4441d910"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T20:36:00Z"
+   "updated": "2026-12-24T21:52:00Z"
   }
  ],
  "replies": []
