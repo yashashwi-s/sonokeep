@@ -956,6 +956,13 @@ internal final class SonoKeepNSTableView: NSTableView {
         editedRow != -1 || (isEditingInline?() ?? false)
     }
 
+    func selectFirstSongIfNoneIsSelected() {
+        guard selectedRow < 0, window?.firstResponder === self,
+              let first = (0..<min(2, numberOfRows)).first(where: { !(isGroupRow?($0) ?? false) }) else { return }
+        selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false)
+        scrollRowToVisible(0)
+    }
+
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         guard let action = item.action else {
             return super.validateUserInterfaceItem(item)
@@ -1058,6 +1065,7 @@ internal final class SonoKeepNSTableView: NSTableView {
             return
         }
 
+        if flags.isSubset(of: .shift) { PageKeyboard.noteTyping(event.characters) }
         super.keyDown(with: event)
     }
 
@@ -2553,6 +2561,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var lastReportedVisibleTopRow: Int = -1
         private var lastAlphabetUpdateTime: CFAbsoluteTime = 0
         private var alphabetThrottleWorkItem: DispatchWorkItem?
+        private var typedNameTask: Task<Void, Never>?
+        private var draggedRows = IndexSet()
         private var pendingAlphabetTopRow: Int?
 
         private static let editableColumns: Set<String> = [
@@ -3779,6 +3789,32 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
             let targetField: String
             if ["title", "artist", "album", "albumArtist", "composer", "work", "genre"].contains(lastSortSpec.field) {
+        /// A large library has only the rows around the visible ones in memory, so the database looks for the typed name.
+        func tableView(_ tableView: NSTableView, nextTypeSelectMatchFromRow startRow: Int, toRow endRow: Int, for searchString: String) -> Int {
+            guard isVirtualizedMode else {
+                let count = tableView.numberOfRows
+                guard count > 0, startRow >= 0 else { return -1 }
+                let length = endRow >= startRow ? endRow - startRow : count - startRow + endRow
+                for step in 0...max(0, min(length, count - 1)) {
+                    let row = (startRow + step) % count
+                    let name = self.tableView(tableView, typeSelectStringFor: nil, row: row)
+                    if name?.range(of: searchString, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil { return row }
+                }
+                return -1
+            }
+            let store = appState.virtualizedTrackStore, revision = lastVirtualizedRevision
+            let sort = virtualizedSortSpec, query = virtualizedQuery, source = virtualizedSourceID, tags = virtualTags
+            typedNameTask?.cancel()
+            typedNameTask = Task { @MainActor [weak self, weak tableView] in
+                let found = try? await store.rowIndex(startingWith: searchString, sort: sort, query: query, sourceID: source, virtualTags: tags)
+                guard let row = found, !Task.isCancelled, let self, let tableView, self.isVirtualizedMode,
+                      self.lastVirtualizedRevision == revision, row < tableView.numberOfRows else { return }
+                tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+                tableView.scrollRowToVisible(row)
+            }
+            return -1
+        }
+
                 targetField = lastSortSpec.field
             } else {
                 targetField = "title"

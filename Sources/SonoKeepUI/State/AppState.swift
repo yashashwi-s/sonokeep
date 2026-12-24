@@ -3516,6 +3516,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Returns when the list shows what was typed into the search field last.
+    func finishSearching() async {
+        await searchDebounceTask?.value
+        await filterTask?.value
+    }
+
     public func recomputeDisplayedTracks() {
         listHoldsWholeLibrary = false
         guard !suppressDisplayedTracksRecompute else { return }

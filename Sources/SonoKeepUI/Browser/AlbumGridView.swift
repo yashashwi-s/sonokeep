@@ -625,8 +625,12 @@ public struct AlbumGridView: View {
         .onKeyPress(.return, phases: .down) { _ in
             handleReturnKey()
         }
-        .onKeyPress(.space, phases: .down) { _ in
-            handleSpaceKey()
+        .onKeyPress(.space, phases: .down) { press in
+            if !typeSelectBuffer.isEmpty, PageKeyboard.isTypingAName {
+                _ = handleTypeSelect(press)
+                return .handled
+            }
+            return handleSpaceKey()
         }
         .onKeyPress(.escape, phases: .down) { _ in
             handleEscapeKey()
@@ -662,6 +666,10 @@ public struct AlbumGridView: View {
             viewModel.setCollapseEditions(collapseEditions)
             viewModel.refresh(appState: appState, query: currentQueryState, debounce: false)
             applyPendingAlbumSelectionIfNeeded()
+            if PageKeyboard.isFree(in: NSApp.keyWindow) { isGridFocused = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PageKeyboard.albumGridTakesIt)) { note in
+            if note.userInfo?["stateID"] as? ObjectIdentifier == ObjectIdentifier(appState) { isGridFocused = true }
         }
         .onChange(of: refreshTrigger) { oldValue, newValue in
             let isSearchOnlyChange =
@@ -751,7 +759,8 @@ public struct AlbumGridView: View {
               !SKGlobalKeyMonitorPolicy.isEditableTextResponder(NSApp?.keyWindow?.firstResponder) else {
             return .ignored
         }
-        let chars = press.characters.trimmingCharacters(in: .whitespacesAndNewlines)
+        PageKeyboard.noteTyping(press.characters)
+        let chars = press.characters.trimmingCharacters(in: .newlines)
         guard !chars.isEmpty else { return .ignored }
         typeSelectBuffer += chars.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
         typeSelectResetTask?.cancel()

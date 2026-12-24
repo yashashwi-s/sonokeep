@@ -72,7 +72,7 @@ public enum SKGlobalKeyMonitorPolicy {
         firstResponder responder: NSResponder?,
         keyWindow: NSWindow?
     ) -> Bool {
-        if isEditableTextResponder(responder) {
+        if isEditableTextResponder(responder) || PageKeyboard.isTypingAName {
             return false
         }
         guard let responder else {

@@ -342,6 +342,38 @@ extension LibraryDatabase {
         return anchors
     }
 
+    /// The first line whose song starts with `text`, for finding a song by typing its name. Compares the column the list
+    /// is sorted by, or the title, first as it is sorted ("Beatles, The") and then as it is shown ("The Beatles").
+    func firstLine(_ request: TrackListRequest, startingWith text: String) throws -> Int? {
+        guard let first = text.unicodeScalars.first else { return nil }
+        let sorted = Self.alphabetSortColumn(for: request.sort.field) ?? "t.effective_sort_title"
+        let shown: String
+        switch sorted {
+        case "t.effective_sort_title": shown = "t.title"
+        case "t.effective_sort_artist": shown = "t.artist_display"
+        case "t.effective_sort_album": shown = "t.album"
+        case "t.effective_sort_album_artist": shown = "t.album_artist_display"
+        case "t.effective_sort_composer": shown = "t.composer_display"
+        default: shown = sorted
+        }
+        // Most songs start with another plain letter. Those are passed over without making a String.
+        let letter = first.isASCII ? UInt8(ascii: first) | 0x20 : nil
+        for column in sorted == shown ? [sorted] : [sorted, shown] {
+            var found: [Int64] = []
+            try step(prepare("SELECT t.rowid, \(column) FROM tracks t;")) { stmt in
+                guard let bytes = sqlite3_column_text(stmt, 1) else { return }
+                if bytes[0] < 0x80, letter != bytes[0] | 0x20 { return }
+                if Self.columnString(stmt, 1).range(of: text, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil {
+                    found.append(sqlite3_column_int64(stmt, 0))
+                }
+            }
+            guard !found.isEmpty else { continue }
+            let set = RowSet(found)
+            if let line = try orderedRows(request).firstIndex(where: set.contains) { return line }
+        }
+        return nil
+    }
+
     // MARK: Reading
 
     private func rowSummaries(_ rows: some Collection<Int64>) throws -> [TrackRowSummary] {

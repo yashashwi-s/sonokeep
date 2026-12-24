@@ -613,6 +613,13 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
 
     /// Number, length and size of the listed songs, or of the selected ones, for the status bar.
     public func scopeAggregateStats(
+    /// The first row of the list whose song starts with `text`.
+    public func rowIndex(
+        startingWith text: String, sort: TrackSortSpec, query: String, sourceID: UUID?, virtualTags: [VirtualTagDefinition]
+    ) async throws -> Int? {
+        try await database.firstLine(request(query: query, sourceID: sourceID, sort: sort, virtualTags: virtualTags), startingWith: text)
+    }
+
         query: String = "",
         sourceID: UUID? = nil,
         selectedTrackIDs: Set<UUID>? = nil,

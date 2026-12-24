@@ -22,6 +22,8 @@ public struct MainWindowView: View {
 
     @State private var addAfterFlight = false
     @State private var showSearchSyntaxSheet: Bool = false
+    /// Set while ⌘F opens a page that has the search field, until the field is there.
+    @State private var focusSearchWhenShown = false
     @FocusState private var isSearchFocused: Bool
 
     private struct FocusFacetSignature: Equatable {
@@ -211,6 +213,26 @@ public struct MainWindowView: View {
         return appState.studioCenterMode == .albums || appState.studioPagesAlbums
     }
 
+    /// The song table can hold on to the keyboard while the page changes, so ask until the field has it.
+    private func focusSearch() {
+        focusSearchWhenShown = false
+        isSearchFocused = true
+        Task { @MainActor in
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .milliseconds(30))
+                guard !(NSApp.keyWindow?.firstResponder is NSText) else { return }
+                isSearchFocused = false
+                await Task.yield()
+                isSearchFocused = true
+            }
+        }
+    }
+
+    private func leaveSearch(selectingFirstSong: Bool = false) {
+        isSearchFocused = false
+        PageKeyboard.giveBack(to: appState, selectingFirstSong: selectingFirstSong)
+    }
+
     /// Center-scoped search bar so macOS never floats a toolbar search pill over Inspector or Customisation Studio.
     private var librarySearchBar: some View {
         let palette = resolvedPalette
@@ -229,11 +251,19 @@ public struct MainWindowView: View {
                     .foregroundStyle(palette.ink)
                     .focused($isSearchFocused)
                     .writingToolsDisabledIfAvailable()
+                    .onAppear {
+                        if focusSearchWhenShown { focusSearch() }
+                    }
+                    .onSubmit { leaveSearch(selectingFirstSong: true) }
+                    .onKeyPressIfAvailable(.downArrow) {
+                        leaveSearch(selectingFirstSong: true)
+                        return .handled
+                    }
                     .onExitCommand {
                         if hasQuery {
                             appState.searchQuery = ""
                         }
-                        isSearchFocused = false
+                        leaveSearch()
                     }
 
                 if hasQuery {
@@ -671,6 +701,10 @@ public struct MainWindowView: View {
                     isSearchFocused = true
                 }
             } else {
+            if isFieldShown { focusSearch() } else { focusSearchWhenShown = true }
+        }
+        .onChange(of: appState.isCommandPalettePresented) { _, isOpen in
+            if !isOpen { PageKeyboard.giveBack(to: appState) }
                 isSearchFocused = true
             }
         }
