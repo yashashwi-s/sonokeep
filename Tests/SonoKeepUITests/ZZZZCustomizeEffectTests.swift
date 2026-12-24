@@ -1,5 +1,4 @@
 import AppKit
-import ObjectiveC
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
@@ -23,20 +22,7 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
         return count
     }
 
-    nonisolated(unsafe) static var current = ""
-
-    /// AppKit ends the process when a layout throws. Here it only takes a note.
-    private static let noteExceptions: Void = {
-        guard let original = class_getClassMethod(NSApplication.self, NSSelectorFromString("_crashOnException:")) else { return }
-        let note: @convention(block) (AnyObject, NSException) -> Void = { _, exception in
-            let frames = exception.callStackSymbols.prefix(14).map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ").prefix(70) }
-            print("zprobe: error: options CRASH \(current): \(exception.name.rawValue) \((exception.reason ?? "").replacingOccurrences(of: "\n", with: " ").prefix(700)) @ \(frames.joined(separator: " < "))")
-        }
-        method_setImplementation(original, imp_implementationWithBlock(note))
-    }()
-
     func testEveryChoiceShowsAtOnce() async throws {
-        _ = Self.noteExceptions
         let robot = try await MacRobot(size: NSSize(width: 1_280, height: 800), tracks: MacRobot.songs(80).map { song in
             var song = song
             song.rating = 80
@@ -79,7 +65,6 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
         say("options: nothing changed \(still)")
         var weak: [String] = [], left: [String] = [], all: [String] = []
         func check(_ name: String, _ change: () -> Void, _ back: () -> Void) async throws {
-            Self.current = name
             change()
             await robot.settle(0.35)
             let shown = difference(base, try XCTUnwrap(robot.picture()))

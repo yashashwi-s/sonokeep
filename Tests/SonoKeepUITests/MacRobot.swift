@@ -35,8 +35,22 @@ final class MacRobot {
     let window: RobotWindow
     private let folder: URL
 
+    /// AppKit ends the process when a layout throws, and all later tests with it. Here the test fails and says why.
+    private static let failOnExceptions: Void = {
+        guard let original = class_getClassMethod(NSApplication.self, NSSelectorFromString("_crashOnException:")) else { return }
+        let note: @convention(block) (AnyObject, NSException) -> Void = { _, exception in
+            let frames = exception.callStackSymbols.prefix(24).map {
+                $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ").prefix(80)
+            }
+            let reason = (exception.reason ?? "").replacingOccurrences(of: "\n", with: " ").prefix(700)
+            XCTFail("the app would have ended: \(exception.name.rawValue) \(reason) @ \(frames.joined(separator: " < "))")
+        }
+        method_setImplementation(original, imp_implementationWithBlock(note))
+    }()
+
     init(size: NSSize = NSSize(width: 1_280, height: 800), tracks: [Track], prepare: (AppState) async -> Void = { _ in }) async throws {
         _ = NSApplication.shared
+        _ = Self.failOnExceptions
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepRobot-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
