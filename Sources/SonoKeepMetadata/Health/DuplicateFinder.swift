@@ -21,18 +21,21 @@ public enum DuplicateFinder {
     }
 
     /// Async variant that computes missing `fileHash` or `audioFingerprint` values from disk before clustering.
-    /// Cancelled in the middle, it returns no groups but the values computed until then, so the next run need not repeat them.
+    ///
+    /// `onProgress` hears how many songs are done and how many there are, from 1 to all of them, files that are gone included.
+    /// Stopping the task ends the reading after the song in hand. No groups come back then, because some would be missing,
+    /// but the values read so far do.
     public static func findDuplicatesComputingMissing(
         tracks: [Track],
         method: DuplicateMatchMethod,
         fingerprintThreshold: Double = 0.85,
         durationToleranceSeconds: Double = 3.0,
-        onProgress: (@Sendable (Int) -> Void)? = nil
+        onProgress: (@Sendable (Int, Int) -> Void)? = nil
     ) async -> (groups: [DuplicateGroup], enrichedTracks: [Track]) {
         var enriched = tracks
         for i in enriched.indices {
             if Task.isCancelled { return ([], enriched) }
-            onProgress?(i)
+            defer { onProgress?(i + 1, tracks.count) }
             let url = URL(fileURLWithPath: enriched[i].filePath)
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
             if method == .exactHash && (enriched[i].fileHash?.isEmpty ?? true) {

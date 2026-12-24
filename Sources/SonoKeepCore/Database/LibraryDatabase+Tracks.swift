@@ -846,13 +846,15 @@ extension LibraryDatabase {
                     THEN title || char(10) || album ELSE NULL END,
                artists_json
         FROM tracks
-        WHERE source_id = ?
-        ORDER BY file_path ASC, COALESCE(cue_track_number, 0) ASC;
+        WHERE source_id = ?;
         """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, sourceID.uuidString)
 
         var manifest: [String: [TrackScanFingerprint]] = [:]
+        manifest.reserveCapacity(try fetchTrackCount())
+        // Only songs cut from one file share a path. Sorting those few is much cheaper than sorting the library.
+        var sharedPaths = Set<String>()
         while sqlite3_step(stmt) == SQLITE_ROW {
             guard let id = UUID(uuidString: Self.columnString(stmt, 0)) else { continue }
             let filePath = Self.columnString(stmt, 1)
@@ -869,12 +871,16 @@ extension LibraryDatabase {
                 cueSheetPath: Self.columnOptionalString(stmt, 4),
                 cueTrackNumber: Self.columnOptionalInt(stmt, 5),
                 isOffline: Self.columnBool(stmt, 6),
-                sourceID: Self.columnOptionalString(stmt, 7).flatMap(UUID.init(uuidString:)),
+                sourceID: sourceID,
                 hasLegacyMetadataGuard: Self.columnBool(stmt, 8),
                 hasNoLength: Self.columnBool(stmt, 9),
                 unusualText: unusualText
             )
             manifest[filePath, default: []].append(fp)
+            if fp.cueTrackNumber != nil || fp.cueSheetPath != nil { sharedPaths.insert(filePath) }
+        }
+        for path in sharedPaths {
+            manifest[path]?.sort { ($0.cueTrackNumber ?? 0) < ($1.cueTrackNumber ?? 0) }
         }
         return manifest
     }
@@ -1147,6 +1153,9 @@ extension LibraryDatabase {
             .filter { wantedTags.contains($0.key.lowercased()) }
             .compactMap { try? VirtualTagEngine.shared.compile($0) }
 
+        let rowCheck = SearchRowCheck(parsedQuery, sourceNames: sourceNameMap)
+        let places = SearchRowCheck.Places(in: Self.trackColumnsList)
+
         func executeSearch(ftsMatch: String?) throws -> [Track] {
             let handle = try requireHandle()
             let stmt = try prepareCandidateStatement(
@@ -1168,7 +1177,15 @@ extension LibraryDatabase {
             while true {
                 let stepRC = sqlite3_step(stmt)
                 if stepRC == SQLITE_ROW {
+                    // Most rows of a search inside words do not match. They need no whole song.
+                    let isMatch = places.flatMap { rowCheck?.matches(stmt, $0) }
+                    if isMatch == false { continue }
                     let track = Self.readTrack(from: stmt, hasOmittedBlobs: true)
+                    if isMatch == true {
+                        matched.append(track)
+                        if let limit, matched.count >= limit { break }
+                        continue
+                    }
                     var vtags: [String: String] = [:]
                     for compiled in compiledVirtualTags {
                         vtags[compiled.key] = compiled.evaluate(for: track)
@@ -1329,6 +1346,11 @@ extension LibraryDatabase {
             .filter { wantedTags.contains($0.key.lowercased()) }
             .compactMap { try? VirtualTagEngine.shared.compile($0) }
 
+        // A search for text only is answered from the text columns alone.
+        let rowCheck = SearchRowCheck(query, sourceNames: sourceNameMap)
+        let columns = rowCheck?.isComplete == true ? SearchRowCheck.columns : nil
+        let places = SearchRowCheck.Places(in: columns ?? Self.trackColumnsList)
+
         func executeSearchIDs(ftsMatch: String?) throws -> Set<UUID> {
             let handle = try requireHandle()
             let stmt = try prepareCandidateStatement(
@@ -1338,7 +1360,8 @@ extension LibraryDatabase {
                 sourceID: sourceID,
                 sourceNameMap: sourceNameMap,
                 sort: TrackSortSpec(),
-                includeOrderBy: false
+                includeOrderBy: false,
+                columns: columns
             )
             defer { sqlite3_finalize(stmt) }
 
@@ -1351,6 +1374,10 @@ extension LibraryDatabase {
                 scannedRows += 1
                 let stepRC = sqlite3_step(stmt)
                 if stepRC == SQLITE_ROW {
+                    if let rowCheck, let places, let isMatch = rowCheck.matches(stmt, places) {
+                        if isMatch { matched.insert(UUID(uuidString: Self.columnString(stmt, 0)) ?? UUID()) }
+                        continue
+                    }
                     let track = Self.readTrack(from: stmt, hasOmittedBlobs: true)
                     var vtags: [String: String] = [:]
                     for compiled in compiledVirtualTags {
@@ -1388,18 +1415,20 @@ extension LibraryDatabase {
         sourceID: UUID? = nil,
         sourceNameMap: [UUID: String] = [:],
         sort: TrackSortSpec,
-        includeOrderBy: Bool = true
+        includeOrderBy: Bool = true,
+        columns: [String]? = nil
     ) throws -> OpaquePointer {
+        let selected = columns.map { $0.map { "t.\($0)" }.joined(separator: ", ") } ?? Self.trackListSelectColumnsSQL
         var sql: String
         var clauses: [String] = []
         var bindActions: [(OpaquePointer, Int32) -> Void] = []
 
         if let ftsMatch {
-            sql = "SELECT \(Self.trackListSelectColumnsSQL) FROM tracks_fts f CROSS JOIN tracks t ON t.rowid = f.rowid"
+            sql = "SELECT \(selected) FROM tracks_fts f CROSS JOIN tracks t ON t.rowid = f.rowid"
             clauses.append("tracks_fts MATCH ?")
             bindActions.append { stmt, idx in Self.bindText(stmt, idx, ftsMatch) }
         } else {
-            sql = "SELECT \(Self.trackListSelectColumnsSQL) FROM tracks t"
+            sql = "SELECT \(selected) FROM tracks t"
         }
 
         if let sourceID {

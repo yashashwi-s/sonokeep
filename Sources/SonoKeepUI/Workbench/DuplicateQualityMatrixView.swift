@@ -1142,7 +1142,7 @@ public struct DuplicateQualityMatrixView: View {
             method: method,
             fingerprintThreshold: fingerprintThreshold,
             durationToleranceSeconds: durationToleranceSeconds,
-            onProgress: { work.set(done: $0) }
+            onProgress: { done, _ in work.set(done: done) }
         )
         guard appState.musicRoot.activeLibraryGeneration == library else { return }
 

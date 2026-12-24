@@ -450,157 +450,13 @@ public extension HeadphoneProfile {
         return CustomHeadphoneProfileRegistry.shared.resolveFromDiskIfNeeded(id: id)
     }
 
-    /// Parses an AutoEQ / EqualizerAPO ParametricEQ or GraphicEQ text file into a `HeadphoneProfile`.
-    ///
-    /// Supported formats:
-    /// 1. ParametricEQ:
-    ///    ```
-    ///    Preamp: -6.2 dB
-    ///    Filter 1: ON LSC Fc 105 Hz Gain 4.8 dB Q 0.70
-    ///    Filter 2: ON PK Fc 234 Hz Gain -1.9 dB Q 1.41
-    ///    ```
-    /// 2. GraphicEQ:
-    ///    ```
-    ///    GraphicEQ: 25 -1.2; 40 0.5; 63 1.8; ...
-    ///    ```
+    /// Reads an AutoEQ or EqualizerAPO text file into a `HeadphoneProfile`. What each line means is decided in
+    /// `EqualizerAPOCodec`, whose `warnings` name what could not be used.
     static func parseAutoEQText(_ text: String, name: String) -> HeadphoneProfile? {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let profileName = trimmedName.isEmpty ? String(localized: "Imported Headphone Profile") : trimmedName
-
-        var parsedPreampDb: Double? = nil
-        var parsedBands: [EQBand] = []
-        var graphicPairs: [(Double, Double)] = []
-
-        let lines = text
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
-            .components(separatedBy: "\n")
-
-        let preampRegex = try? NSRegularExpression(
-            pattern: #"^\s*Preamp\s*:\s*([+-]?\d+(?:\.\d+)?)\s*(?:dB)?\s*$"#,
-            options: [.caseInsensitive]
-        )
-        let filterRegex = try? NSRegularExpression(
-            pattern: #"^\s*Filter(?:\s+\d+)?\s*:\s*(ON|OFF)\s+(PK|PEQ|LSC|LS|HSC|HS|LP|LPQ|HP|HPQ|NO|BP|AP)\s+Fc\s+([+-]?\d+(?:\.\d+)?)\s*(?:Hz)?(?:\s+Gain\s+([+-]?\d+(?:\.\d+)?)\s*(?:dB)?)?(?:\s+Q\s+([+-]?\d+(?:\.\d+)?))?"#,
-            options: [.caseInsensitive]
-        )
-
-        for rawLine in lines {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("#") || line.hasPrefix("//") {
-                continue
-            }
-
-            let nsLine = line as NSString
-            let fullRange = NSRange(location: 0, length: nsLine.length)
-
-            if let match = preampRegex?.firstMatch(in: line, range: fullRange),
-               match.range(at: 1).location != NSNotFound,
-               let val = Double(nsLine.substring(with: match.range(at: 1))) {
-                parsedPreampDb = val
-                continue
-            }
-
-            if line.lowercased().hasPrefix("graphiceq:") {
-                let payload = String(line.dropFirst("graphiceq:".count))
-                let entries = payload.components(separatedBy: ";")
-                for entry in entries {
-                    let tokens = entry
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                        .split(whereSeparator: { $0.isWhitespace })
-                    if tokens.count >= 2,
-                       let freq = Double(tokens[0]),
-                       let gain = Double(tokens[1]),
-                       freq > 0 {
-                        graphicPairs.append((freq, gain))
-                    }
-                }
-                continue
-            }
-
-            if let match = filterRegex?.firstMatch(in: line, range: fullRange) {
-                let stateStr = nsLine.substring(with: match.range(at: 1)).uppercased()
-                let typeStr = nsLine.substring(with: match.range(at: 2)).uppercased()
-                let freqStr = nsLine.substring(with: match.range(at: 3))
-                guard let freq = Double(freqStr), freq > 0 else { continue }
-
-                let gain: Double
-                if match.range(at: 4).location != NSNotFound {
-                    gain = Double(nsLine.substring(with: match.range(at: 4))) ?? 0.0
-                } else {
-                    gain = 0.0
-                }
-
-                let q: Double
-                if match.range(at: 5).location != NSNotFound {
-                    q = Double(nsLine.substring(with: match.range(at: 5))) ?? 0.7071
-                } else {
-                    q = 0.7071
-                }
-
-                let filterType: EQFilterType
-                switch typeStr {
-                case "PK", "PEQ": filterType = .peaking
-                case "LSC", "LS": filterType = .lowShelf
-                case "HSC", "HS": filterType = .highShelf
-                case "LP", "LPQ": filterType = .lowPass
-                case "HP", "HPQ": filterType = .highPass
-                case "NO": filterType = .notch
-                case "BP": filterType = .bandPass
-                case "AP": filterType = .allPass
-                default: continue
-                }
-
-                parsedBands.append(
-                    EQBand(
-                        frequencyHz: freq,
-                        gainDb: gain,
-                        q: max(0.05, q),
-                        filterType: filterType,
-                        isEnabled: stateStr == "ON"
-                    )
-                )
-            }
-        }
-
-        if parsedBands.isEmpty && !graphicPairs.isEmpty {
-            let sortedPairs = graphicPairs.sorted { $0.0 < $1.0 }
-            for idx in 0..<sortedPairs.count {
-                let (freq, gain) = sortedPairs[idx]
-                // Estimate octave bandwidth from adjacent frequencies for accurate Q
-                let bwOctaves: Double
-                if sortedPairs.count == 1 {
-                    bwOctaves = 1.0
-                } else if idx == 0 {
-                    bwOctaves = max(0.1, log2(sortedPairs[1].0 / freq))
-                } else if idx == sortedPairs.count - 1 {
-                    bwOctaves = max(0.1, log2(freq / sortedPairs[idx - 1].0))
-                } else {
-                    let lo = log2(freq / sortedPairs[idx - 1].0)
-                    let hi = log2(sortedPairs[idx + 1].0 / freq)
-                    bwOctaves = max(0.1, 0.5 * (lo + hi))
-                }
-                let twoPowBW = pow(2.0, bwOctaves)
-                let q = sqrt(twoPowBW) / max(1e-4, twoPowBW - 1.0)
-                parsedBands.append(
-                    EQBand(
-                        frequencyHz: freq,
-                        gainDb: gain,
-                        q: min(max(q, 0.4), 12.0),
-                        filterType: .peaking,
-                        isEnabled: true
-                    )
-                )
-            }
-            let fittedGains = EQPlotGeometry.gainsMatchingCurve(bands: parsedBands, targetsDb: parsedBands.map(\.gainDb))
-            for i in parsedBands.indices { parsedBands[i].gainDb = fittedGains[i] }
-            if parsedPreampDb == nil {
-                let peakBoost = sortedPairs.map(\.1).max() ?? 0.0
-                parsedPreampDb = peakBoost > 0 ? -peakBoost : 0.0
-            }
-        }
-
-        guard !parsedBands.isEmpty else { return nil }
+        let parsed = EqualizerAPOCodec.parse(text)
+        guard !parsed.bands.isEmpty else { return nil }
 
         let slug = profileName
             .lowercased()
@@ -616,8 +472,8 @@ public extension HeadphoneProfile {
             id: "autoeq-\(slug.isEmpty ? UUID().uuidString.lowercased() : slug)",
             name: profileName,
             manufacturer: manufacturer,
-            preampDb: parsedPreampDb ?? 0.0,
-            bands: parsedBands,
+            preampDb: parsed.preampDb,
+            bands: parsed.bands,
             source: String(localized: "AutoEQ Import")
         )
         registerCustom(profile)
@@ -1168,6 +1024,11 @@ public final class EqualizerDSP: @unchecked Sendable {
 
     /// Computes combined magnitude response in dB across preamp, graphic EQ, parametric bands, and headphone profile.
     public func combinedMagnitudeResponseDb(atFrequencyHz freq: Double) -> Double {
+        combinedMagnitudeResponseDb(atFrequenciesHz: [freq])[0]
+    }
+
+    /// The whole curve at once: every filter is designed one time, not again for each point.
+    public func combinedMagnitudeResponseDb(atFrequenciesHz frequencies: [Double]) -> [Double] {
         os_unfair_lock_lock(&configLock)
         let sr = _sampleRate
         let enabled = _isEnabled
@@ -1177,50 +1038,35 @@ public final class EqualizerDSP: @unchecked Sendable {
         let profile = _headphoneProfile
         os_unfair_lock_unlock(&configLock)
 
-        var totalDb = 0.0
+        var baseDb = 0.0
+        var filters: [BiquadCoefficients] = []
 
         if enabled {
-            totalDb += preamp
-            for i in 0..<min(10, graphic.count) {
-                let gain = graphic[i]
-                if abs(gain) > 1e-4 {
-                    let coeffs = BiquadCoefficients.design(
-                        type: .peaking,
-                        frequencyHz: EQPreset.graphicFrequenciesHz[i],
-                        sampleRate: sr,
-                        gainDb: gain,
-                        q: Self.graphicBandQ
-                    )
-                    totalDb += coeffs.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr)
-                }
-            }
-            for band in parametric where band.isEnabled {
-                let coeffs = BiquadCoefficients.design(
-                    type: band.filterType,
-                    frequencyHz: band.frequencyHz,
+            baseDb += preamp
+            for i in 0..<min(10, graphic.count) where abs(graphic[i]) > 1e-4 {
+                filters.append(BiquadCoefficients.design(
+                    type: .peaking,
+                    frequencyHz: EQPreset.graphicFrequenciesHz[i],
                     sampleRate: sr,
-                    gainDb: band.gainDb,
-                    q: band.q
-                )
-                totalDb += coeffs.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr)
+                    gainDb: graphic[i],
+                    q: Self.graphicBandQ
+                ))
             }
         }
-
-        if let profile {
-            totalDb += profile.preampDb
-            for band in profile.bands where band.isEnabled {
-                let coeffs = BiquadCoefficients.design(
-                    type: band.filterType,
-                    frequencyHz: band.frequencyHz,
-                    sampleRate: sr,
-                    gainDb: band.gainDb,
-                    q: band.q
-                )
-                totalDb += coeffs.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr)
-            }
+        if let profile { baseDb += profile.preampDb }
+        for band in (enabled ? parametric : []) + (profile?.bands ?? []) where band.isEnabled {
+            filters.append(BiquadCoefficients.design(
+                type: band.filterType,
+                frequencyHz: band.frequencyHz,
+                sampleRate: sr,
+                gainDb: band.gainDb,
+                q: band.q
+            ))
         }
 
-        return totalDb
+        return frequencies.map { freq in
+            filters.reduce(baseDb) { $0 + $1.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr) }
+        }
     }
 
     /// Generates logarithmically spaced plot frequencies from `minHz` to `maxHz` (20 Hz–20 kHz default).

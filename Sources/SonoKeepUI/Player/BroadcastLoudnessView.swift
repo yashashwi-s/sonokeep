@@ -35,7 +35,7 @@ public struct BroadcastLoudnessPanel: View {
         self.compact = compact
     }
 
-    private struct LoudnessTheme {
+    fileprivate struct LoudnessTheme: Equatable {
         let enclosure: Color?
         let plateTop: Color
         let plateBottom: Color
@@ -201,9 +201,7 @@ public struct BroadcastLoudnessPanel: View {
         }
     }
 
-    private static let minLUFS: Float = -48.0
-    private static let maxLUFS: Float = 0.0
-    private static let gridLevels: [Float] = [0, -6, -14, -18, -23, -36, -48]
+    private static let minLUFS = LoudnessPaper.minLUFS
 
     private func formatLUFS(_ value: Float) -> String {
         guard value.isFinite, value > -69.5 else { return "—.—" }
@@ -421,67 +419,12 @@ public struct BroadcastLoudnessPanel: View {
         let targetVal = target.targetLUFS
         let targetTag = shortTargetCode
 
-        return Canvas { context, size in
+        let paper = LoudnessPaper(t: t, black: face == .nagraSilver, compact: compact, px: px, displayScale: displayScale)
+        return paper.equatable().overlay { Canvas { context, size in
             guard size.width > 36, size.height > 28 else { return }
 
-            let insetLeft: CGFloat = 28
-            let insetRight: CGFloat = 8
-            let insetTop: CGFloat = 8
-            let insetBottom: CGFloat = 16
-            let plot = CGRect(
-                x: insetLeft,
-                y: insetTop,
-                width: max(12, size.width - insetLeft - insetRight),
-                height: max(12, size.height - insetTop - insetBottom)
-            )
-
-            let outerRect = CGRect(origin: .zero, size: size)
-            let outerPath = Path(roundedRect: outerRect, cornerRadius: 4)
-            context.fill(
-                outerPath,
-                with: .linearGradient(
-                    Gradient(colors: [t.plateTop, t.plateBottom]),
-                    startPoint: .zero,
-                    endPoint: CGPoint(x: size.width, y: size.height)
-                )
-            )
-
-            func yForLUFS(_ lufs: Float) -> CGFloat {
-                let clamped = max(Self.minLUFS, min(Self.maxLUFS, lufs))
-                let norm = CGFloat((clamped - Self.minLUFS) / (Self.maxLUFS - Self.minLUFS))
-                return plot.maxY - norm * plot.height
-            }
-
-            // Horizontal LUFS grid hairlines & left numeric gutter
-            let scaleFont = Font.system(size: 8.5, weight: .medium, design: .monospaced)
-            for db in Self.gridLevels {
-                let rawY = yForLUFS(db)
-                let y = (rawY * displayScale).rounded() / displayScale
-                var hLine = Path()
-                hLine.move(to: CGPoint(x: plot.minX, y: y))
-                hLine.addLine(to: CGPoint(x: plot.maxX, y: y))
-                let isZero = db == 0
-                context.stroke(hLine, with: .color(isZero ? t.plateInk.opacity(0.28) : t.gridLine), lineWidth: px)
-
-                // Avoid crowding -18 and -14 on compact heights
-                if compact && (db == -18 || db == -36) { continue }
-                let labelStr = db == 0 ? "0" : "\(Int(db))"
-                context.draw(
-                    Text(verbatim: labelStr).font(scaleFont).monospacedDigit().foregroundColor(t.plateMutedInk),
-                    at: CGPoint(x: insetLeft - 4, y: y),
-                    anchor: .trailing
-                )
-            }
-
-            // Subtle vertical time divisions
-            for div in 1..<4 {
-                let rawX = plot.minX + plot.width * CGFloat(div) / 4.0
-                let x = (rawX * displayScale).rounded() / displayScale
-                var vLine = Path()
-                vLine.move(to: CGPoint(x: x, y: plot.minY))
-                vLine.addLine(to: CGPoint(x: x, y: plot.maxY))
-                context.stroke(vLine, with: .color(t.gridLine.opacity(0.65)), lineWidth: px)
-            }
+            let plot = LoudnessPaper.plot(size)
+            func yForLUFS(_ lufs: Float) -> CGFloat { LoudnessPaper.y(lufs, in: plot) }
 
             // Plot Momentary bars + Short-Term polyline inside plot clip
             context.drawLayer { layer in
@@ -559,27 +502,7 @@ public struct BroadcastLoudnessPanel: View {
                     at: CGPoint(x: tagRect.midX, y: tagRect.midY)
                 )
             }
-
-            // Bottom axis legend: OLDER · M BARS / S LINE · NOW
-            let axisFont = Font.system(size: 8.5, weight: .medium, design: .monospaced)
-            context.draw(
-                Text("OLDER").font(axisFont).foregroundColor(t.plateMutedInk),
-                at: CGPoint(x: plot.minX, y: plot.maxY + 8),
-                anchor: .leading
-            )
-            context.draw(
-                Text("M BARS · S TRACE (LUFS)").font(axisFont).foregroundColor(t.plateMutedInk),
-                at: CGPoint(x: plot.midX, y: plot.maxY + 8),
-                anchor: .center
-            )
-            context.draw(
-                Text("NOW").font(.system(size: 8.5, weight: .semibold, design: .monospaced)).foregroundColor(t.plateInk),
-                at: CGPoint(x: plot.maxX, y: plot.maxY + 8),
-                anchor: .trailing
-            )
-
-            context.stroke(outerPath, with: .color(face == .nagraSilver ? Color(red: 0.082, green: 0.090, blue: 0.102) : t.hairline), lineWidth: px)
-        }
+        } }
     }
 
     private func truePeakStrip(theme t: LoudnessTheme, px: CGFloat) -> some View {
@@ -671,5 +594,95 @@ public struct BroadcastLoudnessPanel: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: isWarning ? String(localized: "True peak \(label) \(formatDBTP(valueDBTP)) dBTP, warning") : String(localized: "True peak \(label) \(formatDBTP(valueDBTP)) dBTP")))
+    }
+}
+
+/// The chart behind the history: plate, grid, scale and legend. Drawn once, not 30 times a second with the music.
+private struct LoudnessPaper: View, Equatable {
+    let t: BroadcastLoudnessPanel.LoudnessTheme
+    let black: Bool
+    let compact: Bool
+    let px: CGFloat
+    let displayScale: CGFloat
+
+    static let minLUFS: Float = -48.0
+    static let maxLUFS: Float = 0.0
+    private static let gridLevels: [Float] = [0, -6, -14, -18, -23, -36, -48]
+
+    static func plot(_ size: CGSize) -> CGRect {
+        CGRect(x: 28, y: 8, width: max(12, size.width - 28 - 8), height: max(12, size.height - 8 - 16))
+    }
+
+    static func y(_ lufs: Float, in plot: CGRect) -> CGFloat {
+        plot.maxY - CGFloat((max(minLUFS, min(maxLUFS, lufs)) - minLUFS) / (maxLUFS - minLUFS)) * plot.height
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            guard size.width > 36, size.height > 28 else { return }
+            let plot = Self.plot(size)
+
+            let outerRect = CGRect(origin: .zero, size: size)
+            let outerPath = Path(roundedRect: outerRect, cornerRadius: 4)
+            context.fill(
+                outerPath,
+                with: .linearGradient(
+                    Gradient(colors: [t.plateTop, t.plateBottom]),
+                    startPoint: .zero,
+                    endPoint: CGPoint(x: size.width, y: size.height)
+                )
+            )
+
+            // Horizontal LUFS grid hairlines & left numeric gutter
+            let scaleFont = Font.system(size: 8.5, weight: .medium, design: .monospaced)
+            for db in Self.gridLevels {
+                let rawY = Self.y(db, in: plot)
+                let y = (rawY * displayScale).rounded() / displayScale
+                var hLine = Path()
+                hLine.move(to: CGPoint(x: plot.minX, y: y))
+                hLine.addLine(to: CGPoint(x: plot.maxX, y: y))
+                let isZero = db == 0
+                context.stroke(hLine, with: .color(isZero ? t.plateInk.opacity(0.28) : t.gridLine), lineWidth: px)
+
+                // Avoid crowding -18 and -14 on compact heights
+                if compact && (db == -18 || db == -36) { continue }
+                let labelStr = db == 0 ? "0" : "\(Int(db))"
+                context.draw(
+                    Text(verbatim: labelStr).font(scaleFont).monospacedDigit().foregroundColor(t.plateMutedInk),
+                    at: CGPoint(x: plot.minX - 4, y: y),
+                    anchor: .trailing
+                )
+            }
+
+            // Subtle vertical time divisions
+            for div in 1..<4 {
+                let rawX = plot.minX + plot.width * CGFloat(div) / 4.0
+                let x = (rawX * displayScale).rounded() / displayScale
+                var vLine = Path()
+                vLine.move(to: CGPoint(x: x, y: plot.minY))
+                vLine.addLine(to: CGPoint(x: x, y: plot.maxY))
+                context.stroke(vLine, with: .color(t.gridLine.opacity(0.65)), lineWidth: px)
+            }
+
+            // Bottom axis legend: OLDER · M BARS / S LINE · NOW
+            let axisFont = Font.system(size: 8.5, weight: .medium, design: .monospaced)
+            context.draw(
+                Text("OLDER").font(axisFont).foregroundColor(t.plateMutedInk),
+                at: CGPoint(x: plot.minX, y: plot.maxY + 8),
+                anchor: .leading
+            )
+            context.draw(
+                Text("M BARS · S TRACE (LUFS)").font(axisFont).foregroundColor(t.plateMutedInk),
+                at: CGPoint(x: plot.midX, y: plot.maxY + 8),
+                anchor: .center
+            )
+            context.draw(
+                Text("NOW").font(.system(size: 8.5, weight: .semibold, design: .monospaced)).foregroundColor(t.plateInk),
+                at: CGPoint(x: plot.maxX, y: plot.maxY + 8),
+                anchor: .trailing
+            )
+
+            context.stroke(outerPath, with: .color(black ? Color(red: 0.082, green: 0.090, blue: 0.102) : t.hairline), lineWidth: px)
+        }
     }
 }

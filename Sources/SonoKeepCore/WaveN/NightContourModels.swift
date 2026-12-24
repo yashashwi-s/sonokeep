@@ -7,8 +7,15 @@ import Foundation
 /// At or above the user's calibrated reference SPL (`attenuationBelowReferenceDb <= 0.25 dB`),
 /// both bass and treble compensation return exact `0.0 dB` for transparent bit-clean playback.
 public struct NightContourSettings: Codable, Sendable, Hashable {
-    public static let lowShelfFrequencyHz: Double = 80.0
+    /// These two shelves follow the ISO 226:2023 difference between two loudness levels within 1 dB from 20 Hz to
+    /// 1 kHz and within 1.5 dB up to 12.5 kHz. A shelf reaches only a part of its gain at the frequency the listener
+    /// is shown (80 Hz and 10 kHz), so its gain is that much larger.
+    public static let lowShelfFrequencyHz: Double = 104.0
+    public static let lowShelfQ: Double = 0.365
+    public static let lowShelfGainPerBoost: Double = 1.73
     public static let highShelfFrequencyHz: Double = 10_000.0
+    public static let highShelfQ: Double = 1.2
+    public static let highShelfGainPerBoost: Double = 2.0
     public static let deadbandAttenuationDb: Double = 0.25
 
     public var isEnabled: Bool
@@ -84,7 +91,7 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
         return max(0.0, refSPL - estimatedSPLdB)
     }
 
-    /// ISO 226:2023 low-shelf (80 Hz) loudness compensation in dB (`0.0` when disabled or within deadband).
+    /// ISO 226:2023 loudness compensation at 80 Hz in dB (`0.0` when disabled or within deadband).
     public var computedBassBoostDb: Double {
         guard isEnabled, attenuationBelowReferenceDb > Self.deadbandAttenuationDb else {
             return 0.0
@@ -92,17 +99,17 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
         let refSPL = Self.clamp(referenceSPLdB, min: 65.0, max: 90.0, fallback: 78.0)
         let cap = Self.clamp(maxBassBoostDb, min: 0.0, max: 15.0, fallback: 12.0)
         let rawDelta = Self.iso226CompensationDeltaDb(
-            alpha: 0.386,
-            lu: -10.3,
-            tf: 31.7,
+            alpha: 0.456,
+            lu: -10.4,
+            tf: 31.5,
             referencePhon: refSPL,
             currentPhon: estimatedSPLdB
         )
         // On the Mac this runs after the limiter, so the boost has to fit into what the volume control has taken away.
-        return min(cap, max(0.0, rawDelta), volumeAttenuationDb)
+        return min(cap, max(0.0, rawDelta), volumeAttenuationDb / Self.lowShelfGainPerBoost)
     }
 
-    /// ISO 226:2023 high-shelf (10 kHz) loudness compensation in dB (`0.0` when disabled or within deadband).
+    /// ISO 226:2023 loudness compensation at 10 kHz in dB (`0.0` when disabled or within deadband).
     public var computedTrebleBoostDb: Double {
         guard isEnabled, attenuationBelowReferenceDb > Self.deadbandAttenuationDb else {
             return 0.0
@@ -110,14 +117,14 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
         let refSPL = Self.clamp(referenceSPLdB, min: 65.0, max: 90.0, fallback: 78.0)
         let cap = Self.clamp(maxTrebleBoostDb, min: 0.0, max: 9.0, fallback: 6.0)
         let rawDelta = Self.iso226CompensationDeltaDb(
-            alpha: 0.286,
-            lu: -11.5,
+            alpha: 0.323,
+            lu: -10.9,
             tf: 13.9,
             referencePhon: refSPL,
             currentPhon: estimatedSPLdB
         )
         // On the Mac this runs after the limiter, so the boost has to fit into what the volume control has taken away.
-        return min(cap, max(0.0, rawDelta), volumeAttenuationDb)
+        return min(cap, max(0.0, rawDelta), volumeAttenuationDb / Self.highShelfGainPerBoost)
     }
 
     /// True only when Night Contour is enabled and applying measurable bass or treble compensation.
@@ -133,8 +140,8 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
         if bass > 1e-6 {
             bands.append(EQBand(
                 frequencyHz: Self.lowShelfFrequencyHz,
-                gainDb: bass,
-                q: 0.7071,
+                gainDb: bass * Self.lowShelfGainPerBoost,
+                q: Self.lowShelfQ,
                 filterType: .lowShelf,
                 isEnabled: true
             ))
@@ -143,8 +150,8 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
         if treble > 1e-6 {
             bands.append(EQBand(
                 frequencyHz: Self.highShelfFrequencyHz,
-                gainDb: treble,
-                q: 0.7071,
+                gainDb: treble * Self.highShelfGainPerBoost,
+                q: Self.highShelfQ,
                 filterType: .highShelf,
                 isEnabled: true
             ))
@@ -157,9 +164,9 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
     /// Computes relative SPL excess `L_p(f, L_N) - L_N` in dB from ISO 226:2023 Table 1 parameters.
     private static func iso226RelativeExcessDb(alpha: Double, lu: Double, tf: Double, phon: Double) -> Double {
         let clampedPhon = max(20.0, min(100.0, phon))
-        let thresholdTerm = pow(0.4 * pow(10.0, ((tf + lu) / 10.0) - 9.0), alpha)
-        let af = 4.47e-3 * (pow(10.0, 0.025 * clampedPhon) - 1.15) + thresholdTerm
-        let lp = (10.0 / alpha) * log10(max(af, 1e-12)) - lu + 93.97940008672037
+        let thresholdTerm = pow(10.0, alpha * (tf + lu) / 10.0)
+        let loudnessTerm = pow(4e-10, 0.3 - alpha) * (pow(10.0, 0.03 * clampedPhon) - pow(10.0, 0.072))
+        let lp = (10.0 / alpha) * log10(max(loudnessTerm + thresholdTerm, 1e-12)) - lu
         return lp - clampedPhon
     }
 

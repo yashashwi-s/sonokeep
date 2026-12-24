@@ -56,6 +56,50 @@ final class SoundQualityRegressionTests: XCTestCase {
         }
     }
 
+    /// The fast convolution against the plain sum it stands for, for filters of any length in blocks of any size.
+    func testConvolutionEqualsTheDirectSum() throws {
+        for round in 0..<8 {
+            var dice = SeededRandom(UInt64(700 + round))
+            func filter(_ length: Int) -> [Float] {
+                let raw = (0..<length).map { _ in Float(dice.below(2_001) - 1_000) }
+                let sum = max(1, raw.reduce(0) { $0 + abs($1) })
+                return raw.map { $0 / sum * 4 }
+            }
+            let length = dice.pick([1, 511, 512, 513, 1 + dice.below(5_000)])
+            let filters = [filter(length), filter(length)]
+            let engine = ConvolutionEngine(sampleRate: 48_000)
+            engine.updateSettings(ConvolutionSettings(autoNormalizeGain: false))
+            _ = try engine.loadRawImpulse(left: filters[0], right: filters[1], sampleRate: 48_000)
+            engine.updateSettings(ConvolutionSettings(
+                isEnabled: true, impulseFilePath: "memory://noise", impulseDisplayName: "Noise",
+                wetDryMix: 1, gainDb: 0, autoNormalizeGain: false
+            ))
+            engine.reset()
+            let input = (0..<2).map { _ in (0..<16_384).map { _ in Float(dice.below(2_001) - 1_000) / 2_000 } }
+            var left = input[0], right = input[1]
+            var start = 0
+            while start < input[0].count {
+                let count = min(input[0].count - start, 1 + dice.below(1_500))
+                left.withUnsafeMutableBufferPointer { l in
+                    right.withUnsafeMutableBufferPointer { r in
+                        engine.processStereo(left: l.baseAddress! + start, right: r.baseAddress! + start, frameCount: count)
+                    }
+                }
+                start += count
+            }
+            let output = [left, right]
+            let delay = ConvolutionEngine.blockSize
+            for channel in 0..<2 {
+                // Every 97th frame, after the start and the length of the filter.
+                for frame in stride(from: delay + length + 4_096, to: 16_384, by: 97) {
+                    var sum = 0.0
+                    for tap in 0..<length { sum += Double(filters[channel][tap]) * Double(input[channel][frame - delay - tap]) }
+                    XCTAssertEqual(Double(output[channel][frame]), sum, accuracy: 1e-5, "round \(round), \(length) taps, frame \(frame)")
+                }
+            }
+        }
+    }
+
     // MARK: - Limiter
 
     /// Three decibels over full scale, held back without audible distortion.

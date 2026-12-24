@@ -149,15 +149,15 @@ public struct MobileEarMatchView: View {
         HStack(spacing: 8) {
             Image(systemName: "shield.lefthalf.filled")
                 .foregroundStyle(palette.celadonHigh.color)
-            Text("Safe Limit ≤ −24 dBFS")
+            Text("Never above −24 dBFS")
                 .font(.system(.caption, design: .monospaced, weight: .bold))
                 .foregroundStyle(palette.celadonHigh.color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             Spacer(minLength: 4)
             MobileInfoPopoverButton(
-                title: String(localized: "Safe Limit ≤ −24 dBFS"),
-                message: String(localized: "All probe tones are mathematically capped at −24.0 dBFS with 25 ms raised-cosine ramps to protect hearing and drivers."),
+                title: String(localized: "Never above −24 dBFS"),
+                message: String(localized: "Test tones never go above −24 dBFS and fade in and out within 25 ms. How loud they are at your ear depends on the volume, so start low."),
                 tint: palette.celadonHigh.color
             )
         }
@@ -266,7 +266,7 @@ public struct MobileEarMatchView: View {
                         step: 1.0
                     )
                     .tint(palette.primaryInk.color)
-                    .accessibilityLabel("Safe probe level")
+                    .accessibilityLabel("Test tone level")
                     .accessibilityValue(shownNumber("%.1f dBFS", config.levelDBFS))
                 }
 

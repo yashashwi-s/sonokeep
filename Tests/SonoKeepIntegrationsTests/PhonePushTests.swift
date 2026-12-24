@@ -1,0 +1,201 @@
+import Foundation
+import XCTest
+@testable import SonoKeepCore
+@testable import SonoKeepIntegrations
+@testable import SonoKeepSync
+
+/// What a phone sends arrives while the Mac's library is in use, may arrive twice at once, and the Mac may quit in the middle.
+final class PhonePushTests: XCTestCase {
+    private var folder: URL!
+    private var database: LibraryDatabase!
+    private let phone = "phone-1"
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("PhonePushTests-\(UUID().uuidString)")
+        database = try .inMemory()
+        for id in [phone, "phone-2"] {
+            try await database.upsertSyncPeer(SyncPeerRecord(
+                peerID: id, displayName: id, scope: SyncScopeConfiguration(syncEntireLibrary: true)
+            ))
+        }
+    }
+
+    override func tearDown() async throws {
+        database = nil
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func makeServer(
+        policy: @escaping @Sendable () async -> TagWritePolicy = { .neverModifyFiles },
+        onTagEditsMerged: (@Sendable ([MacSyncedTagEditItem]) async throws -> Void)? = nil
+    ) -> MacCompanionSyncServer {
+        MacCompanionSyncServer(
+            database: database, pskStore: InMemorySyncPSKStore(), stateDirectory: folder,
+            serverPeerID: "mac", serverDisplayName: "Mac", serverDeviceModel: "Mac",
+            tagWritePolicyProvider: policy, onTagEditsMerged: onTagEditsMerged
+        )
+    }
+
+    private func addSongs(_ count: Int) async throws -> [Track] {
+        let songs = (0..<count).map { index -> Track in
+            var song = Track(filePath: "/music/\(index).flac", format: .flac, title: "Song \(index)")
+            song.contentSHA256 = String(repeating: "\(index)", count: 64)
+            return song
+        }
+        try await database.upsertTracks(songs)
+        return songs
+    }
+
+    func testABatchThatArrivesTwiceAtOnceCountsItsPlaysOnce() async throws {
+        let song = try await addSongs(1)[0]
+        let server = makeServer(), phone = phone
+        for _ in 0..<20 {
+            let push = SyncMutationPushMessage(
+                originDeviceID: phone, playDeltas: [SyncPlayCountDelta(trackID: song.id, playCountDelta: 1, skipCountDelta: 1)]
+            )
+            let first = Task { try await server.handleMutationPush(push, fromPeerID: phone) }
+            let second = Task { try await server.handleMutationPush(push, fromPeerID: phone) }
+            _ = try await (first.value, second.value)
+        }
+        let stored = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(stored?.playCount, 20)
+        XCTAssertEqual(stored?.skipCount, 20)
+    }
+
+    func testPlaysAndTheirMarkerAreSavedTogether() async throws {
+        let song = try await addSongs(1)[0]
+        let push = SyncMutationPushMessage(originDeviceID: phone, playDeltas: [SyncPlayCountDelta(trackID: song.id, playCountDelta: 3)])
+        // The Mac cannot save the marker, as when it quits right after the plays.
+        try await database.execute("""
+        CREATE TRIGGER no_marker BEFORE UPDATE ON sync_peers WHEN NEW.applied_batch_ids_json != OLD.applied_batch_ids_json
+        BEGIN SELECT RAISE(ABORT, 'quit'); END;
+        """)
+        _ = try? await makeServer().handleMutationPush(push, fromPeerID: phone)
+        try await database.execute("DROP TRIGGER no_marker;")
+        _ = try await makeServer().handleMutationPush(push, fromPeerID: phone)
+        let stored = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(stored?.playCount, 3)
+    }
+
+    func testPlaysAndEditsOnTheMacDuringAPushAreKept() async throws {
+        let song = try await addSongs(1)[0]
+        let server = makeServer(), database = database!, phone = phone
+        let sending = Task {
+            for _ in 0..<60 {
+                _ = try await server.handleMutationPush(SyncMutationPushMessage(
+                    originDeviceID: phone, playDeltas: [SyncPlayCountDelta(trackID: song.id, playCountDelta: 1)]
+                ), fromPeerID: phone)
+            }
+        }
+        var lost: [String] = []
+        for round in 1...60 {
+            try await database.recordPlay(trackID: song.id, durationPlayed: 30)
+            try await database.setRating(trackID: song.id, rating: round)
+            try await database.setLoved(trackID: song.id, isLoved: round % 2 == 0)
+            for _ in 0..<3 { await Task.yield() }
+            let now = try await database.fetchTrack(id: song.id)
+            if now?.rating != round { lost.append("rating \(round)") }
+            if now?.isLoved != (round % 2 == 0) { lost.append("heart \(round)") }
+        }
+        try await sending.value
+        XCTAssertEqual(lost, [])
+        let stored = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(stored?.playCount, 120)
+    }
+
+    func testARatingOnTheMacWhileATagEditIsSavedIsKept() async throws {
+        let song = try await addSongs(1)[0]
+        let database = database!
+        func edit(_ title: String) -> SyncMutationPushMessage {
+            SyncMutationPushMessage(originDeviceID: phone, tagEdits: [SyncTrackTagEdit(
+                trackID: song.id, userEditedFields: ["title"], updatedAt: Date(), originDeviceID: phone, title: title
+            )])
+        }
+        _ = try await makeServer(policy: {
+            try? await database.setRating(trackID: song.id, rating: 80)
+            return .neverModifyFiles
+        }).handleMutationPush(edit("New"), fromPeerID: phone)
+        var stored = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(stored?.title, "New")
+        XCTAssertEqual(stored?.rating, 80)
+
+        // The files cannot be written, which takes a while to find out.
+        _ = try await makeServer(policy: { .canWriteTags }, onTagEditsMerged: { items in
+            XCTAssertEqual(items.first?.outcome.mergedTrack.rating, 80)
+            try await database.setRating(trackID: song.id, rating: 40)
+            throw SonoKeepError.tagWriteFailure("The disk is read-only")
+        }).handleMutationPush(edit("Newer"), fromPeerID: phone)
+        stored = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(stored?.title, "Newer")
+        XCTAssertEqual(stored?.rating, 40)
+    }
+
+    func testSongsAddedByTwoPhonesAndTheMacAtOnceAllStay() async throws {
+        let songs = try await addSongs(3)
+        let server = makeServer(), database = database!, phone = phone
+        for round in 0..<20 {
+            let playlist = ManualPlaylist(name: "List \(round)", trackIDs: [])
+            try await database.upsertManualPlaylist(playlist)
+            let base = try await server.handleChangeLog(SyncChangeLogRequestMessage(afterSeq: 0, snapshotCursor: ""), fromPeerID: phone)
+                .playlistSnapshots.first { $0.playlistID == playlist.id }!
+            @Sendable func push(_ index: Int, from peer: String) -> SyncMutationPushMessage {
+                var mine = base
+                mine.entries.append(SyncPlaylistEntry(trackID: songs[index].id, orderKey: Double(index), originDeviceID: peer))
+                return SyncMutationPushMessage(originDeviceID: peer, playlistSnapshots: [mine])
+            }
+            let first = Task { try await server.handleMutationPush(push(0, from: phone), fromPeerID: phone) }
+            let second = Task { try await server.handleMutationPush(push(1, from: "phone-2"), fromPeerID: "phone-2") }
+            let asked = Task { try await server.handleChangeLog(SyncChangeLogRequestMessage(afterSeq: 0, snapshotCursor: ""), fromPeerID: phone) }
+            _ = try await (first.value, second.value, asked.value)
+            let stored = try await database.fetchManualPlaylist(id: playlist.id)
+            XCTAssertEqual(Set(stored?.trackIDs ?? []), Set(songs.prefix(2).map(\.id)), "round \(round)")
+            let served = try await server.handleChangeLog(SyncChangeLogRequestMessage(afterSeq: 0, snapshotCursor: ""), fromPeerID: phone)
+                .playlistSnapshots.first { $0.playlistID == playlist.id }
+            XCTAssertEqual(served?.entries.filter(\.isDeleted).count, 0, "round \(round): a song counts as removed")
+            XCTAssertEqual(served?.entries.count, 2, "round \(round)")
+        }
+    }
+
+    func testAPlaylistSentAgainAfterTheMacQuitHasNoSongTwice() async throws {
+        let songs = try await addSongs(2)
+        let playlist = ManualPlaylist(name: "List", trackIDs: [songs[0].id])
+        try await database.upsertManualPlaylist(playlist)
+        var mine = try await makeServer().handleChangeLog(
+            SyncChangeLogRequestMessage(afterSeq: 0, snapshotCursor: ""), fromPeerID: phone
+        ).playlistSnapshots[0]
+        mine.entries.append(SyncPlaylistEntry(trackID: songs[1].id, orderKey: 5_000, originDeviceID: phone))
+        let file = folder.appendingPathComponent("playlist-sync-snapshots.json")
+        let before = try Data(contentsOf: file)
+        _ = try await makeServer().handleMutationPush(
+            SyncMutationPushMessage(originDeviceID: phone, playlistSnapshots: [mine]), fromPeerID: phone
+        )
+        // The Mac quit after saving the playlist and before saving the file and the marker.
+        try before.write(to: file)
+        _ = try await makeServer().handleMutationPush(
+            SyncMutationPushMessage(originDeviceID: phone, playlistSnapshots: [mine]), fromPeerID: phone
+        )
+        let stored = try await database.fetchManualPlaylist(id: playlist.id)
+        XCTAssertEqual(stored?.trackIDs, songs.map(\.id))
+    }
+
+    func testAChoiceOfMusicMadeDuringASyncIsKept() async throws {
+        _ = try await addSongs(3)
+        let server = makeServer(), phone = phone
+        var lost: [String] = []
+        for round in 0..<30 {
+            let choice = SyncScopeConfiguration(artistNames: ["Artist \(round)"])
+            let push = SyncMutationPushMessage(originDeviceID: phone)
+            let asked = Task { try await server.handleChangeLog(SyncChangeLogRequestMessage(afterSeq: 0), fromPeerID: phone) }
+            let greeted = Task { try await server.handleHello(SyncHelloMessage(
+                peerID: phone, displayName: "Phone", deviceModel: "iPhone", latestChangeSeq: 0
+            ), fromPeerID: phone) }
+            let pushed = Task { try await server.handleMutationPush(push, fromPeerID: phone) }
+            let chosen = Task { try await server.updatePeerScope(peerID: phone, scope: choice) }
+            _ = try await (asked.value, greeted.value, pushed.value, chosen.value)
+            let peer = try await database.fetchSyncPeer(peerID: phone)
+            if peer?.scope != choice { lost.append("choice \(round)") }
+            if peer?.appliedBatchIDs.contains(push.batchID) != true { lost.append("batch \(round)") }
+        }
+        XCTAssertEqual(lost, [])
+    }
+}

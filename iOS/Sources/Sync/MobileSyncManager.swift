@@ -2395,13 +2395,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if !metadataUpdatesToUpsert.isEmpty {
             var uniqueByID: [UUID: Track] = [:]
             for t in metadataUpdatesToUpsert { uniqueByID[t.id] = t }
-            // The songs were read before every file was looked at. An edit or an undo made since then must not get lost.
-            for current in try await database.fetchTracks(ids: Array(uniqueByID.keys)) {
-                guard var incoming = uniqueByID[current.id] else { continue }
-                MobileSyncScheduler.keepNewerPhoneEdits(from: current, in: &incoming)
-                uniqueByID[current.id] = incoming
-            }
-            try await database.upsertTracks(Array(uniqueByID.values), originDeviceID: peer.peerID)
+            // The songs were read before every file was looked at. What was played or changed here since then stays.
+            try await database.upsertPulledTracks(
+                Array(uniqueByID.values), readAs: localTracks, originDeviceID: peer.peerID
+            )
         }
 
         // 3. Evaluate deletions strictly under zero-silent-delete rules.

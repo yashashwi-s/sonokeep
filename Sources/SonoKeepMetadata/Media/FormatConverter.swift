@@ -78,6 +78,8 @@ public enum FormatConverter {
             }
         }
 
+        let level = try await levelThatFits(sourceURL, preset: preset, sourceSampleRate: track.sampleRate)
+
         var encodedNatively = false
         var nativeError: Error?
 
@@ -89,7 +91,8 @@ public enum FormatConverter {
                     preset: preset,
                     sourceBitDepth: track.bitDepth,
                     trimStartSeconds: effectiveTrimStart,
-                    trimEndSeconds: effectiveTrimEnd
+                    trimEndSeconds: effectiveTrimEnd,
+                    level: level
                 )
                 encodedNatively = true
             } catch {
@@ -127,7 +130,8 @@ public enum FormatConverter {
                 sourceBitDepth: track.bitDepth,
                 sourceSampleRate: track.sampleRate,
                 trimStartSeconds: effectiveTrimStart,
-                trimEndSeconds: effectiveTrimEnd
+                trimEndSeconds: effectiveTrimEnd,
+                level: level
             )
             #endif
         }
@@ -144,6 +148,13 @@ public enum FormatConverter {
             tagTrack.cueStartSeconds = nil
             tagTrack.cueEndSeconds = nil
             tagTrack.tagTypes.removeAll { $0 == .cue }
+            if level < 1 {
+                let louder = -20 * log10(Double(level))
+                tagTrack.replayGainTrackDb = tagTrack.replayGainTrackDb.map { $0 + louder }
+                tagTrack.replayGainAlbumDb = tagTrack.replayGainAlbumDb.map { $0 + louder }
+                tagTrack.replayGainTrackPeak = tagTrack.replayGainTrackPeak.map { $0 * Double(level) }
+                tagTrack.replayGainAlbumPeak = tagTrack.replayGainAlbumPeak.map { $0 * Double(level) }
+            }
 
             let taggedBytes = try MetadataIO.serializeUpdatedFile(
                 originalData: encodedBytes,
@@ -174,6 +185,40 @@ public enum FormatConverter {
         )
     }
 
+    /// How much of its level a floating-point song keeps in a format of whole numbers. Such a song may go above full
+    /// scale, and FLAC, ALAC and AIFF would cut those peaks off, so it is turned down just enough. 1 for every other song.
+    static func levelThatFits(_ url: URL, preset: ConversionPreset, sourceSampleRate: Int) async throws -> Float {
+        guard [.flac, .alac, .aiff].contains(preset.targetFormat), isFloatingPoint(url) else { return 1 }
+        var peak: Float = 0
+        if let rate = preset.targetSampleRate, rate > 0, rate != sourceSampleRate {
+            // A new sample rate meets the wave between the old samples. That peak is an estimate, so a tenth of a decibel more.
+            peak = Float(try await ReplayGainScanner.scanTrack(at: url).truePeak * 1.012)
+        } else {
+            try ReplayGainScanner.streamInterleavedPCM(from: url) { samples, frames, channels, _ in
+                for index in 0..<(frames * channels) { peak = max(peak, abs(samples[index])) }
+            }
+        }
+        // A hundredth of a decibel of room, so the peak itself is not cut either.
+        return peak > 1 && peak.isFinite ? 0.9988 / peak : 1
+    }
+
+    static func isFloatingPoint(_ url: URL) -> Bool {
+        if let song = CoreAudioSongFile.open(url).song {
+            defer { song.close() }
+            var format = AudioStreamBasicDescription()
+            var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+            guard ExtAudioFileGetProperty(song.ext, kExtAudioFileProperty_FileDataFormat, &size, &format) == noErr else { return false }
+            return holdsFloats(format)
+        }
+        guard let reader = try? NativeSandboxAudioReader(url: url) else { return false }
+        defer { reader.close() }
+        return reader.format.isFloatingPoint
+    }
+
+    private static func holdsFloats(_ format: AudioStreamBasicDescription) -> Bool {
+        format.mFormatID == kAudioFormatLinearPCM && format.mFormatFlags & kAudioFormatFlagIsFloat != 0
+    }
+
     // MARK: - Native Apple CoreAudio (ExtAudioFile) Transcoder
 
     /// Converts any CoreAudio-readable audio file (FLAC, ALAC, WAV, AIFF, MP3, AAC) natively
@@ -184,7 +229,8 @@ public enum FormatConverter {
         preset: ConversionPreset,
         sourceBitDepth: Int = 16,
         trimStartSeconds: Double? = nil,
-        trimEndSeconds: Double? = nil
+        trimEndSeconds: Double? = nil,
+        level: Float = 1
     ) throws {
         guard supportsNativeCoreAudio(targetFormat: preset.targetFormat) else {
             throw SonoKeepError.unsupportedFormat(
@@ -209,7 +255,8 @@ public enum FormatConverter {
                     preset: preset,
                     sourceBitDepth: sourceBitDepth,
                     trimStartSeconds: trimStartSeconds,
-                    trimEndSeconds: trimEndSeconds
+                    trimEndSeconds: trimEndSeconds,
+                    level: level
                 )
                 return
             }
@@ -282,6 +329,11 @@ public enum FormatConverter {
                 mReserved: 0
             )
             clientASBD = makeClientIntegerPCM(sampleRate: outRate, channels: channels, use32Bit: outBits >= 24)
+            if holdsFloats(inASBD) {
+                // WAV can hold floating-point samples as they are, also those above full scale.
+                destASBD = makeFloatPCM(sampleRate: outRate, channels: channels, bits: detectedBitDepth > 32 ? 64 : 32)
+                clientASBD = destASBD
+            }
 
         case .aiff:
             fileType = kAudioFileAIFFType
@@ -351,6 +403,8 @@ public enum FormatConverter {
         default:
             throw SonoKeepError.unsupportedFormat(String(localized: "Unsupported native CoreAudio format"))
         }
+
+        if level < 1 { clientASBD = makeFloatPCM(sampleRate: outRate, channels: channels, bits: 32) }
 
         // Create output file
         let surroundLayout = fileType == kAudioFileM4AType ? SurroundChannelOrder.appleCodecLayout(channels: channels) : nil
@@ -452,11 +506,22 @@ public enum FormatConverter {
                         SurroundChannelOrder.apply(
                             channelOrder, to: rawBuf.baseAddress!.assumingMemoryBound(to: Int16.self), frames: Int(framesToRead)
                         )
+                    } else if clientASBD.mBitsPerChannel == 64 {
+                        SurroundChannelOrder.apply(
+                            channelOrder, to: rawBuf.baseAddress!.assumingMemoryBound(to: Double.self), frames: Int(framesToRead)
+                        )
                     } else {
                         SurroundChannelOrder.apply(
                             channelOrder, to: rawBuf.baseAddress!.assumingMemoryBound(to: Int32.self), frames: Int(framesToRead)
                         )
                     }
+                }
+            }
+
+            if level < 1 {
+                rawBuffer.withUnsafeMutableBytes { rawBuf in
+                    let samples = rawBuf.baseAddress!.assumingMemoryBound(to: Float.self)
+                    for index in 0..<(Int(framesToRead) * channels) { samples[index] *= level }
                 }
             }
 
@@ -499,7 +564,8 @@ public enum FormatConverter {
         preset: ConversionPreset,
         sourceBitDepth: Int,
         trimStartSeconds: Double?,
-        trimEndSeconds: Double?
+        trimEndSeconds: Double?,
+        level: Float
     ) throws {
         let info = reader.format
         let srcRate = info.sampleRate > 0 ? info.sampleRate : 44100.0
@@ -540,6 +606,7 @@ public enum FormatConverter {
                 mBitsPerChannel: UInt32(outBits),
                 mReserved: 0
             )
+            if info.isFloatingPoint { destASBD = makeFloatPCM(sampleRate: outRate, channels: channels, bits: 32) }
         case .aiff:
             fileType = kAudioFileAIFFType
             let destBytesPerFrame = UInt32(channels * (outBits / 8))
@@ -669,6 +736,9 @@ public enum FormatConverter {
                 try reader.readFrames(into: buf.baseAddress!, maxFrames: toRequest)
             }
             if framesRead == 0 { break }
+            if level < 1 {
+                for index in 0..<(framesRead * channels) { floatBuf[index] *= level }
+            }
             if let order = surroundLayout?.order {
                 floatBuf.withUnsafeMutableBufferPointer {
                     SurroundChannelOrder.apply(order, to: $0.baseAddress!, frames: framesRead)
@@ -743,6 +813,21 @@ public enum FormatConverter {
         return ExtAudioFileCreateWithURL(url as CFURL, type, &format, nil, flags, &file)
     }
 
+    private static func makeFloatPCM(sampleRate: Double, channels: Int, bits: UInt32) -> AudioStreamBasicDescription {
+        let bytesPerFrame = UInt32(channels) * (bits / 8)
+        return AudioStreamBasicDescription(
+            mSampleRate: sampleRate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: bytesPerFrame,
+            mFramesPerPacket: 1,
+            mBytesPerFrame: bytesPerFrame,
+            mChannelsPerFrame: UInt32(channels),
+            mBitsPerChannel: bits,
+            mReserved: 0
+        )
+    }
+
     private static func makeClientIntegerPCM(sampleRate: Double, channels: Int, use32Bit: Bool) -> AudioStreamBasicDescription {
         let bits: UInt32 = use32Bit ? 32 : 16
         let bytesPerFrame = UInt32(channels) * (bits / 8)
@@ -770,7 +855,8 @@ public enum FormatConverter {
         sourceBitDepth: Int,
         sourceSampleRate: Int,
         trimStartSeconds: Double?,
-        trimEndSeconds: Double?
+        trimEndSeconds: Double?,
+        level: Float
     ) throws {
         #if MAC_APP_STORE
         throw SonoKeepError.unsupportedFormat(String(localized: "External FFmpeg conversion is disabled in Mac App Store builds."))
@@ -791,11 +877,13 @@ public enum FormatConverter {
         // Audio only (strip embedded MJPEG video streams; crisp tags + artwork are written via MetadataIO right after!)
         args.append(contentsOf: ["-vn", "-map_metadata", "-1"])
 
+        var filters = level < 1 ? [String(format: "volume=%.6f:precision=double", Double(level))] : []
         if let filter = pcmFilter(
             preset: preset, sourceFormat: sourceFormat, sourceBitDepth: sourceBitDepth, sourceSampleRate: sourceSampleRate
         ) {
-            args.append(contentsOf: ["-af", filter])
+            filters.append(filter)
         }
+        if !filters.isEmpty { args.append(contentsOf: ["-af", filters.joined(separator: ",")]) }
 
         let codecArgs = buildCodecArgs(
             preset: preset,

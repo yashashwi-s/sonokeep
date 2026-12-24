@@ -109,12 +109,12 @@ public struct NightContourAndClippingPanel: View {
                     highlighted: nc.isEnabled
                 )
                 readoutTile(
-                    label: String(localized: "80 HZ BASS"),
+                    label: String(localized: "BASS AT 80 Hz"),
                     value: isFlat ? String(localized: "0.00 dB Flat") : shownNumber("+%.2f dB", bassBoost),
                     highlighted: !isFlat && bassBoost > 0.01
                 )
                 readoutTile(
-                    label: String(localized: "10 KHZ TREBLE"),
+                    label: String(localized: "TREBLE AT 10 kHz"),
                     value: isFlat ? String(localized: "0.00 dB Flat") : shownNumber("+%.2f dB", trebleBoost),
                     highlighted: !isFlat && trebleBoost > 0.01
                 )

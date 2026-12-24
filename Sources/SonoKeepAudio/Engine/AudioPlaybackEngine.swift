@@ -1342,7 +1342,9 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                 crossfadeFramesElapsed += Int64(blendCount)
                 totalProduced += blendCount
 
-                if readP < targetBlendFrames || crossfadeFramesElapsed >= crossfadeFramesTotal {
+                // A file can be shorter than it says. Then the next song still finishes its own fade: made the current one
+                // now, it would jump to its full level.
+                if (readP == 0 && readN < targetBlendFrames) || crossfadeFramesElapsed >= crossfadeFramesTotal {
                     let finished = primaryTrack
                     let startSeconds = promoteNextLocked()
                     transitions.append(
@@ -2745,7 +2747,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             if abs(snapped - playbackSpeedRate) > 0.0001 { playbackSpeedRate = snapped }
             syncLiveSpeedConfig()
             refreshBitPerfectAndSignalPath()
-            if abs(oldValue - playbackSpeedRate) > 0.0001 { hearNewSpeedSoon() }
+            if abs(oldValue - playbackSpeedRate) > 0.0001 { readBufferedMusicAgain() }
         }
     }
 
@@ -2753,7 +2755,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     @Published public var preservePitchOnSpeedChange: Bool = true {
         didSet {
             syncLiveSpeedConfig()
-            if oldValue != preservePitchOnSpeedChange, abs(playbackSpeedRate - 1) > 0.0001 { hearNewSpeedSoon() }
+            if oldValue != preservePitchOnSpeedChange, abs(playbackSpeedRate - 1) > 0.0001 { readBufferedMusicAgain() }
         }
     }
 
@@ -3110,14 +3112,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         refreshBitPerfectAndSignalPath()
     }
 
-    /// Two to three seconds are already buffered at the old speed. They are read again from the place that is heard now,
-    /// once the slider has rested for a moment.
-    private func hearNewSpeedSoon() {
-        speedChangeTask?.cancel()
+    /// Two to three seconds are already buffered, at the old speed or as repeats of a loop that is gone. They are read again
+    /// from the place that is heard now, once a slider has rested for a moment.
+    private func readBufferedMusicAgain() {
+        readAgainTask?.cancel()
         guard status == .playing || status == .paused, !isProtectedOutputBypassingDSP, !isDoPActive,
               !practiceController.session.active else { return }
         let generation = playbackGeneration
-        speedChangeTask = Task { [weak self] in
+        readAgainTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(60))
             // After another song or a jump the reader began anew and knows the speed already.
             guard let self, !Task.isCancelled, self.playbackGeneration == generation,
@@ -3256,7 +3258,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     public let practiceController = PracticeRampController()
     private let liveReplayGainConfig = LiveReplayGainSettingsBox()
     private let liveSpeedConfig = LivePlaybackSpeedConfigBox()
-    private var speedChangeTask: Task<Void, Never>?
+    private var readAgainTask: Task<Void, Never>?
     private let livePracticeBox = LivePracticeSessionBox()
     private var isPrivateOnlyAVEngineRunning: Bool = false
     private var didTemporarilyResumeMainOutputForPrivateReplay: Bool = false
@@ -4121,7 +4123,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
         let isSwitchingTrack = (currentTrack?.id != track.id)
         if isSwitchingTrack {
-            clearABLoop()
+            dropABLoop()
             disarmPracticeInternal(resetDrive: false)
         }
 
@@ -4650,6 +4652,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     /// Clears both A-B loop markers and resumes normal linear playback.
     public func clearABLoop() {
+        let wasRepeating = abLoop.isActive
+        dropABLoop()
+        if wasRepeating { readBufferedMusicAgain() }
+    }
+
+    private func dropABLoop() {
         let hadPractice = armedPracticeLoop != nil || armedTrainingPlan != nil
         if hadPractice {
             disarmPracticeInternal(resetDrive: false)
@@ -4669,7 +4677,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     public func setLibraryID(_ id: UUID) {
         benchProbe.setLibraryID(id)
         disarmPracticeInternal(resetDrive: true)
-        clearABLoop()
+        dropABLoop()
         refreshBitPerfectAndSignalPath()
     }
 
@@ -4734,7 +4742,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     public func disarm() async {
         disarmPracticeInternal(resetDrive: false)
-        clearABLoop()
+        dropABLoop()
         refreshBitPerfectAndSignalPath()
         if !isProtectedOutputBypassingDSP, currentTrack != nil, currentActiveFeeder() != nil {
             let anchorPos = liveCurrentTimeSeconds
@@ -4749,7 +4757,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Restores unity rate/pitch and disarms any active rehearsal loop or ramp in one action.
     public func restorePracticePlayback() async {
         disarmPracticeInternal(resetDrive: true)
-        clearABLoop()
+        dropABLoop()
         refreshBitPerfectAndSignalPath()
         if currentTrack != nil, currentActiveFeeder() != nil {
             let anchorPos = liveCurrentTimeSeconds
@@ -5416,6 +5424,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     }
 
                     var writtenToRing = 0
+                    let heldBySpeedEffect = speedDSP.bufferedInputFrameCount
                     if produced > 0 {
                         if !isDoPNow && !spdSnap.bypassed {
                             leftBuf.withUnsafeMutableBufferPointer { lPtr in
@@ -5478,8 +5487,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                             continue
                         }
                         let nextEffectiveRate = (spdSnap.bypassed || ev.nextFormat.isDoP) ? 1.0 : appliedRate
+                        // At another speed the next song is heard after everything the speed effect still holds, which can be
+                        // behind the frames written now.
+                        let songOffset = speedDSP.isIdentity
+                            ? clampedOffset
+                            : Int((Double(heldBySpeedEffect + ev.frameOffsetInBlock) / max(0.5, appliedRate)).rounded())
                         mediaSecondsCursor = ev.nextStartSeconds
-                            + (Double(trailingRingFrames) * nextEffectiveRate) / max(1.0, sampleRate)
+                            + (Double(writtenToRing - songOffset) * nextEffectiveRate) / max(1.0, sampleRate)
                         // Read live thread-safe ReplayGain settings at exact transition time (never stale!)
                         let (liveRGSettings, liveSeqAlbum) = liveRGBox.snapshot()
                         let nextRG = ReplayGainProcessor.compute(
@@ -5488,7 +5502,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                             isSequentialAlbumPlayback: liveSeqAlbum
                         )
                         let marker = AudioRenderState.SegmentMarker(
-                            ringFrame: evRingFrame,
+                            ringFrame: ringWriteBefore &+ UInt64(songOffset),
                             track: ev.nextTrack,
                             format: ev.nextFormat,
                             replayGain: (ev.nextFormat.isDoP || spdSnap.bypassed) ? .unity : nextRG,
@@ -5638,7 +5652,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             onTrackFinished?(finished)
         }
         if currentTrack?.id != marker.track.id {
-            clearABLoop()
+            dropABLoop()
             disarmPracticeInternal(resetDrive: false)
         }
         currentTrack = marker.track

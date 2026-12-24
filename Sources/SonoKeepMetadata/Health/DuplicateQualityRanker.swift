@@ -356,7 +356,9 @@ public enum DuplicateQualityRanker {
         } else {
             let br = Double(max(0, track.bitrateKbps))
             resolutionOrBitrateScore = min(14.0, (br / 320.0) * 14.0)
-            if br > 0 && br < 192 {
+            // Opus and AAC need fewer bits than MP3 for the same sound.
+            let enough: Double = track.format == .opus ? 96 : track.format == .aac || track.format == .ogg ? 128 : 192
+            if br > 0 && br < enough {
                 warnings.append(String(localized: "Low lossy bitrate (\(track.bitrateKbps) kbps)"))
             }
         }

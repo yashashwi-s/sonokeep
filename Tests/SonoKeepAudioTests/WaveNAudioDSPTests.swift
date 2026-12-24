@@ -146,9 +146,9 @@ final class WaveNAudioDSPTests: XCTestCase {
             EQBand(frequencyHz: 400.0, gainDb: 0.0, q: 0.71, filterType: .allPass, isEnabled: true)
         ]
         let exported = EqualizerAPOExporter.exportText(name: "WaveN Filters", preampDb: 0.0, parametricBands: bands)
-        XCTAssertTrue(exported.contains("ON NO Fc 6500.0 Hz Q 6.00"))
-        XCTAssertTrue(exported.contains("ON BP Fc 1000.0 Hz Q 2.00"))
-        XCTAssertTrue(exported.contains("ON AP Fc 400.0 Hz Q 0.71"))
+        XCTAssertTrue(exported.contains("ON NO Fc 6500 Hz Q 6.0"))
+        XCTAssertTrue(exported.contains("ON BP Fc 1000 Hz Q 2.0"))
+        XCTAssertTrue(exported.contains("ON AP Fc 400 Hz Q 0.71"))
 
         let reparsed = HeadphoneProfile.parseAutoEQText(exported, name: "WaveN RoundTrip")
         XCTAssertEqual(reparsed?.bands.count, 3)
@@ -425,6 +425,11 @@ final class WaveNAudioDSPTests: XCTestCase {
         XCTAssertFalse(truncated.isBitExact, "Truncated prefix comparison must NEVER claim bit-exact")
         XCTAssertEqual(truncated.comparedFrames, 4_000)
         XCTAssertNotEqual(truncated.pcmSHA256A, truncated.pcmSHA256B, "Full-file SHA-256 must stream past cap all the way to EOF")
+
+        // Two equal files stay equal, however long they are: the hash covers all of both.
+        let same = try await BinaryPCMComparator.compare(urlA: urlA, urlB: urlA, alignOffset: false, maxFramesToCompare: 4_000)
+        XCTAssertTrue(same.isBitExact)
+        XCTAssertFalse(same.wasTruncated)
     }
 
     // MARK: - 5. ClippingDetector, ClippingMetrics & SignalPathBuilder Integration

@@ -235,10 +235,10 @@ struct SmartRuleRows: View {
     }()
 
     private static let integrityOptions: [(token: String, label: String)] = [
-        ("suspect", String(localized: "Suspect (Upsampled or Fake)")),
-        ("upsampled", String(localized: "Upsampled (44.1 to 48 / Fake Hi-Res)")),
-        ("fakehires", String(localized: "Fake Hi-Res")),
-        ("fakelossless", String(localized: "Fake Lossless (Lossy Origin)")),
+        ("suspect", String(localized: "Suspect (upsampled or from a lossy file)")),
+        ("upsampled", String(localized: "Probably upsampled (any rate)")),
+        ("fakehires", String(localized: "Probably not Hi-Res")),
+        ("fakelossless", String(localized: "Probably from a lossy file")),
         ("lossy", String(localized: "Lossy")),
         ("hires", String(localized: "Hi-res content found")),
         ("lossless", String(localized: "No sign of lossy encoding")),

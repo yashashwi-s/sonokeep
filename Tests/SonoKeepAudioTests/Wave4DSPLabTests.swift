@@ -141,9 +141,9 @@ final class Wave4DSPLabTests: XCTestCase {
             graphicGainsDb: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             parametricBands: bands
         )
-        XCTAssertTrue(text.contains("Preamp: -3.50 dB"))
-        XCTAssertTrue(text.contains("LSC Fc 105.0 Hz Gain 3.50 dB Q 0.71"))
-        XCTAssertTrue(text.contains("PK Fc 3200.0 Hz Gain -2.00 dB Q 2.10"))
+        XCTAssertTrue(text.contains("Preamp: -3.5 dB"))
+        XCTAssertTrue(text.contains("LSC Fc 105 Hz Gain 3.5 dB Q 0.71"))
+        XCTAssertTrue(text.contains("PK Fc 3200 Hz Gain -2.0 dB Q 2.1"))
 
         let parsed = HeadphoneProfile.parseAutoEQText(text, name: "Studio Reference")
         XCTAssertNotNil(parsed)

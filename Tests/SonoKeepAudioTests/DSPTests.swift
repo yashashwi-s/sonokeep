@@ -461,11 +461,12 @@ final class DSPTests: XCTestCase {
         }
 
         XCTAssertEqual(profile.manufacturer, "Audio-Technica")
-        XCTAssertEqual(profile.bands.count, 6)
-        XCTAssertEqual(profile.bands[0].frequencyHz, 25.0, accuracy: 0.01)
-        // The bands overlap, so what counts is the curve they make together, not the single gains.
+        // What counts is the curve bands and preamp make together. The highest point of the file is 3.2 dB, so without
+        // a preamp of its own the whole curve is 3.2 dB lower.
         for (hz, db) in [(25.0, -1.2), (63.0, 2.5), (250.0, -0.8), (1000.0, 0.0), (4000.0, 3.2), (10_000.0, 1.5)] {
-            XCTAssertEqual(EQPlotGeometry.combinedMagnitudeDB(bands: profile.bands, at: hz), db, accuracy: 0.3, "\(hz) Hz")
+            XCTAssertEqual(
+                EQPlotGeometry.combinedMagnitudeDB(bands: profile.bands, preampDb: profile.preampDb, at: hz), db - 3.2,
+                accuracy: 0.1, "\(hz) Hz")
         }
         let peak = stride(from: log10(20.0), through: log10(20_000.0), by: 0.01)
             .map { EQPlotGeometry.combinedMagnitudeDB(bands: profile.bands, at: pow(10, $0)) }.max() ?? 0

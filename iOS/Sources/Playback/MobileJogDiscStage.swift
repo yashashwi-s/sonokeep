@@ -145,7 +145,8 @@ private struct JogDiscDeckView: View, Equatable {
     }
 
     private var formatTag: String {
-        guard let track else { return "PCM" }
+        guard let track else { return "" }
+        if track.format.isDSD { return track.formatBadge }
         var parts = [track.format.displayName]
         if track.sampleRate > 0 {
             let khz = track.sampleRate >= 1000

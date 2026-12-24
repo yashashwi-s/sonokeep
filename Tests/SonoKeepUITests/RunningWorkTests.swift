@@ -143,14 +143,14 @@ final class RunningWorkTests: XCTestCase {
         let tracks = try urls.map { try MetadataIO.readTrack(at: $0).track }
         let work = WorkCounter(total: 6)
         let search = Task.detached {
-            await DuplicateFinder.findDuplicatesComputingMissing(tracks: tracks, method: .exactHash, onProgress: { index in
-                work.set(done: index)
-                if index == 2 { withUnsafeCurrentTask { $0?.cancel() } }
+            await DuplicateFinder.findDuplicatesComputingMissing(tracks: tracks, method: .exactHash, onProgress: { done, _ in
+                work.set(done: done)
+                if done == 3 { withUnsafeCurrentTask { $0?.cancel() } }
             })
         }
         let result = await search.value
         XCTAssertTrue(result.groups.isEmpty)
-        XCTAssertEqual(work.count.done, 2, "Stop must end the reading, not only hide it")
+        XCTAssertEqual(work.count.done, 3, "Stop must end the reading, not only hide it")
         XCTAssertEqual(result.enrichedTracks.filter { $0.fileHash?.isEmpty == false }.count, 3)
     }
 

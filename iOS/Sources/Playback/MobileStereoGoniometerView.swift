@@ -721,8 +721,8 @@ struct MobileInlineAnalyticalLab: View {
 
     @AppStorage("mobile.meters.instrumentMode.v1") private var modeRaw: String = MobileInlineInstrumentMode.spectrum.rawValue
     @AppStorage("mobile.loudness.target.v1") private var loudnessTargetRaw: String = LoudnessTargetReference.replayGain18.rawValue
-    @State private var history = SpectrogramHistoryBuffer()
-    @State private var loudnessHistory = LoudnessHistoryBuffer()
+    @State private var history = InstrumentHistory()
+    @State private var historyResets = 0
     @Environment(\.mobileThemePalette) private var themePalette
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -742,6 +742,7 @@ struct MobileInlineAnalyticalLab: View {
 
     var body: some View {
         let activeMode = mode.wrappedValue
+        let _ = historyResets // the history itself is not observed
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 // Scrollable pill selector prevents 4-segment truncation on 375 pt iPhone SE and AX Dynamic Type.
@@ -792,7 +793,7 @@ struct MobileInlineAnalyticalLab: View {
             if activeMode == .spectrum {
                 MobileSpectrum(levels: true, isCovered: isCovered)
             } else {
-                MobileTelemetryDisplay(controller: controller, isCovered: isCovered) { frame in
+                MobileTelemetryDisplay(controller: controller, isCovered: isCovered, onFrame: { [history] in history.add($0) }) { frame in
                     Group {
                         switch activeMode {
                         case .spectrum:
@@ -801,7 +802,7 @@ struct MobileInlineAnalyticalLab: View {
                             MobileStereoGoniometerPanel(frame: frame, face: face, compact: true)
                         case .waterfall:
                             MobileWaterfallSpectrogramPanel(
-                                history: history,
+                                history: history.spectrogram,
                                 palette: palette,
                                 hasStudioPass: hasStudioPass,
                                 compact: true,
@@ -810,25 +811,16 @@ struct MobileInlineAnalyticalLab: View {
                         case .loudness:
                             MobileBroadcastLoudnessPanel(
                                 frame: frame,
-                                history: loudnessHistory,
+                                history: history.loudness,
                                 target: loudnessTarget,
                                 face: face,
                                 onResetIntegrated: {
                                     controller.engine.telemetryTap.resetLoudness()
-                                    loudnessHistory.reset()
+                                    history.resetLoudness()
+                                    historyResets += 1
                                 },
                                 compact: true
                             )
-                        }
-                    }
-                    .onChange(of: frame) { _, next in
-                        if next.isAvailable && controller.isPlaying {
-                            history.append(bands: next.spectrum48)
-                            loudnessHistory.append(LoudnessTelemetrySample(
-                                momentaryLUFS: next.momentaryLUFS,
-                                shortTermLUFS: next.shortTermLUFS,
-                                truePeakDBTP: max(next.truePeakLeftDBTP, next.truePeakRightDBTP)
-                            ))
                         }
                     }
                 }
@@ -836,7 +828,7 @@ struct MobileInlineAnalyticalLab: View {
         }
         .onChange(of: controller.currentTrack?.id) { _, _ in
             history.reset()
-            loudnessHistory.reset()
+            historyResets += 1
         }
     }
 }

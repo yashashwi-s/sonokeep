@@ -341,6 +341,192 @@ extension LibraryDatabase {
         return true
     }
 
+    /// Changes a paired device in one step, so that what another request saves at the same time (the applied batches, the
+    /// chosen music) is kept. A device that is not there is only added when `newPeer` is given.
+    @discardableResult
+    public func updateSyncPeer(
+        peerID: String, orInsert newPeer: SyncPeerRecord? = nil, _ change: @Sendable (inout SyncPeerRecord) -> Void
+    ) throws -> SyncPeerRecord? {
+        try withTransaction {
+            guard var peer = try fetchSyncPeer(peerID: peerID) ?? newPeer else { return nil }
+            change(&peer)
+            try upsertSyncPeer(peer)
+            return peer
+        }
+    }
+
+    // MARK: - Changes Sent by a Phone
+
+    /// What `applyPushedStats` changed.
+    public struct PushedStatsOutcome: Sendable, Hashable {
+        public var playedTracks = 0
+        public var playsAdded = 0
+        public var skipsAdded = 0
+        public var ratingsUpdated = 0
+        public var lovedUpdated = 0
+        public var changedCount: Int { playedTracks + ratingsUpdated + lovedUpdated }
+    }
+
+    /// Adds a phone's plays and takes its newer ratings and hearts. Reading, merging and saving are one transaction, so
+    /// nothing done on this Mac meanwhile is overwritten, and `playsMarkerID` is saved together with the plays, so the same
+    /// plays never count twice.
+    public func applyPushedStats(
+        peerID: String,
+        localOriginDeviceID: String,
+        plays: SyncPlayDeltaBatch?,
+        playsMarkerID: UUID,
+        ratingUpdates: [SyncRatingUpdate],
+        lovedUpdates: [SyncLovedUpdate]
+    ) throws -> PushedStatsOutcome {
+        try withTransaction {
+            var outcome = PushedStatsOutcome()
+            var ids = Set(ratingUpdates.map(\.trackID))
+            ids.formUnion(lovedUpdates.map(\.trackID))
+            ids.formUnion(plays?.entries.map(\.trackID) ?? [])
+            var tracks = Dictionary(
+                try fetchTracks(ids: Array(ids), includeBlobs: true).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
+            )
+            var changedIDs = Set<UUID>()
+
+            if let plays {
+                let applied = Set(try fetchSyncPeer(peerID: peerID)?.appliedBatchIDs ?? [])
+                if !applied.contains(playsMarkerID) {
+                    let merged = SyncMergeEngine.mergePlayDeltas(tracks: tracks, batch: plays, appliedBatchIDs: applied)
+                    for (id, track) in merged.updatedTracks {
+                        tracks[id] = track
+                        changedIDs.insert(id)
+                    }
+                    outcome.playedTracks = merged.updatedTracks.count
+                    outcome.playsAdded = merged.totalPlaysAdded
+                    outcome.skipsAdded = merged.totalSkipsAdded
+                    try recordAppliedSyncBatch(peerID: peerID, batchID: playsMarkerID)
+                }
+            }
+            for update in ratingUpdates {
+                guard var track = tracks[update.trackID] else { continue }
+                let merged = SyncMergeEngine.mergeRating(
+                    localRating: track.rating, localUpdatedAt: track.ratingUpdatedAt,
+                    localOriginDeviceID: localOriginDeviceID, incoming: update
+                )
+                guard merged.didChange else { continue }
+                track.rating = merged.rating
+                track.ratingUpdatedAt = merged.updatedAt
+                tracks[track.id] = track
+                changedIDs.insert(track.id)
+                outcome.ratingsUpdated += 1
+            }
+            for update in lovedUpdates {
+                guard var track = tracks[update.trackID] else { continue }
+                let merged = SyncMergeEngine.mergeLoved(
+                    localIsLoved: track.isLoved, localUpdatedAt: track.lovedUpdatedAt,
+                    localOriginDeviceID: localOriginDeviceID, incoming: update
+                )
+                guard merged.didChange else { continue }
+                track.isLoved = merged.isLoved
+                track.lovedUpdatedAt = merged.updatedAt
+                tracks[track.id] = track
+                changedIDs.insert(track.id)
+                outcome.lovedUpdated += 1
+            }
+            try upsertTracks(changedIDs.compactMap { tracks[$0] }, originDeviceID: peerID)
+            return outcome
+        }
+    }
+
+    /// Merges a phone's tag edits into the songs as they are stored now and saves them in the same transaction.
+    /// `contentSHA256ByID` holds the new hashes of files that were just written.
+    public func applyPushedTagEdits(
+        _ edits: [SyncTrackTagEdit],
+        peerID: String,
+        localOriginDeviceID: String,
+        writePolicy: TagWritePolicy,
+        contentSHA256ByID: [UUID: String] = [:]
+    ) throws {
+        try withTransaction {
+            var tracks = Dictionary(
+                try fetchTracks(ids: Array(Set(edits.map(\.trackID))), includeBlobs: true).map { ($0.id, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            var changedIDs = Set<UUID>()
+            for edit in edits {
+                guard let track = tracks[edit.trackID] else { continue }
+                let outcome = SyncMergeEngine.mergeTagEdit(
+                    local: track, localOriginDeviceID: localOriginDeviceID, incoming: edit, writePolicy: writePolicy
+                )
+                guard outcome.didChange else { continue }
+                tracks[track.id] = outcome.mergedTrack
+                changedIDs.insert(track.id)
+            }
+            for (id, hash) in contentSHA256ByID where tracks[id] != nil {
+                tracks[id]?.contentSHA256 = hash
+                changedIDs.insert(id)
+            }
+            try upsertTracks(changedIDs.compactMap { tracks[$0] }, originDeviceID: peerID)
+        }
+    }
+
+    /// Saves songs as merged from what another device sent. `before` holds the rows they were merged with: what was played,
+    /// rated or edited here since those were read is carried over, instead of being overwritten.
+    public func upsertPulledTracks(_ merged: [Track], readAs before: [Track], originDeviceID: String) throws {
+        try withTransaction {
+            let readBefore = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let stored = Dictionary(
+                try fetchTracks(ids: merged.map(\.id)).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
+            )
+            func isNewer(_ date: Date?, than others: Date?...) -> Bool {
+                guard let date else { return false }
+                return others.allSatisfy { date > $0 ?? .distantPast }
+            }
+            try upsertTracks(try merged.map { incoming -> Track in
+                guard let old = readBefore[incoming.id], let now = stored[incoming.id] else { return incoming }
+                var track = incoming
+                track.playCount += max(0, now.playCount - old.playCount)
+                track.skipCount += max(0, now.skipCount - old.skipCount)
+                if let played = now.lastPlayed { track.lastPlayed = max(played, track.lastPlayed ?? played) }
+                if now.resumePositionSeconds != old.resumePositionSeconds { track.resumePositionSeconds = now.resumePositionSeconds }
+                if now.isSkippedInAutomation != old.isSkippedInAutomation { track.isSkippedInAutomation = now.isSkippedInAutomation }
+                if isNewer(now.ratingUpdatedAt, than: old.ratingUpdatedAt, track.ratingUpdatedAt) {
+                    track.rating = now.rating
+                    track.ratingUpdatedAt = now.ratingUpdatedAt
+                }
+                if isNewer(now.lovedUpdatedAt, than: old.lovedUpdatedAt, track.lovedUpdatedAt) {
+                    track.isLoved = now.isLoved
+                    track.lovedUpdatedAt = now.lovedUpdatedAt
+                }
+                if isNewer(now.tagsUpdatedAt, than: old.tagsUpdatedAt, track.tagsUpdatedAt), let edited = try fetchTrack(id: now.id) {
+                    track.copyDescriptiveTags(from: edited)
+                    track.userEditedFields = edited.userEditedFields
+                    track.tagsUpdatedAt = edited.tagsUpdatedAt
+                }
+                return track
+            }, originDeviceID: originDeviceID)
+        }
+    }
+
+    /// Replaces a playlist by what `merge` makes of its stored state, in one transaction.
+    public func mergeManualPlaylist<Value: Sendable>(
+        id: UUID, originDeviceID: String, _ merge: @Sendable (ManualPlaylist?) throws -> (playlist: ManualPlaylist, result: Value)
+    ) throws -> Value {
+        try withTransaction {
+            let merged = try merge(try fetchManualPlaylist(id: id))
+            try upsertManualPlaylist(merged.playlist, originDeviceID: originDeviceID)
+            return merged.result
+        }
+    }
+
+    public func fetchManualPlaylists(ids: [UUID]) throws -> [ManualPlaylist] {
+        try ids.compactMap { try fetchManualPlaylist(id: $0) }
+    }
+
+    /// Saves another device's smart playlist unless the one here is newer. Returns whether it was saved.
+    public func upsertSmartPlaylistUnlessOlder(_ playlist: SmartPlaylist, originDeviceID: String) throws -> Bool {
+        try withTransaction {
+            if let stored = try fetchSmartPlaylist(id: playlist.id), playlist.dateModified < stored.dateModified { return false }
+            try upsertSmartPlaylist(playlist, originDeviceID: originDeviceID)
+            return true
+        }
+    }
+
     private static func readSyncPeer(from stmt: OpaquePointer) -> SyncPeerRecord {
         let decoder = JSONDecoder()
         let rawBatchStrings = decodeStringArray(columnString(stmt, 5))

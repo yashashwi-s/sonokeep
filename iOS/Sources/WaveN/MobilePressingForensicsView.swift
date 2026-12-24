@@ -123,7 +123,7 @@ public struct MobilePressingForensicsView: View {
             title: String(localized: "BIT COMPARATOR"),
             trailing: alignOffset ? String(localized: "FFT ALIGN") : String(localized: "OFFSET 0"),
             infoTitle: String(localized: "Bit-Exact PCM Comparator"),
-            infoMessage: String(localized: "Decodes two local tracks to canonical stereo PCM and compares them bit-for-bit across FLAC, ALAC, WAV, AIFF, WavPack, APE, and DSD, with optional FFT integer-lag alignment.")
+            infoMessage: String(localized: "Decodes two songs and compares every sample, also between formats such as FLAC and WAV. 32-bit whole-number files are compared at 24 bits, DSD after conversion to PCM. FFT Align looks for a shift between the two.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 trackSlotButton(slot: .a, track: trackA)
@@ -176,28 +176,36 @@ public struct MobilePressingForensicsView: View {
     }
 
     private func compareResultCard(_ result: BinaryPCMCompareResult) -> some View {
+        // Every sample both have is the same, but one is shifted or longer.
+        let isSameAudio = result.formatMismatchReason == nil && result.comparedFrames > 0 && result.differingSamples == 0
         let verdictColor: Color = {
             if result.isBitExact { return palette.celadonHigh.color }
-            if result.isWithinTolerance { return palette.prussian.color }
+            if isSameAudio || result.isWithinTolerance { return palette.prussian.color }
             return palette.oxblood.color
         }()
         let verdictBadge: String = {
             let suffix = result.wasTruncated ? " · " + String(localized: "PARTIAL") : ""
-            if result.isBitExact { return String(localized: "BIT-EXACT") + suffix }
-            if result.isWithinTolerance { return String(localized: "WITHIN TOLERANCE") + suffix }
+            if result.formatMismatchReason != nil { return String(localized: "NOT COMPARED") }
+            if result.isBitExact || isSameAudio { return String(localized: "BIT-EXACT") + suffix }
+            if result.isWithinTolerance { return String(localized: "NEARLY THE SAME") + suffix }
             return String(localized: "DIFFERENT") + suffix
         }()
         let verdictIcon: String = {
             if result.isBitExact { return "checkmark.seal.fill" }
-            if result.isWithinTolerance { return "checkmark.circle.fill" }
+            if isSameAudio || result.isWithinTolerance { return "checkmark.circle.fill" }
             return "exclamationmark.triangle.fill"
         }()
         let verdictTitle: String = {
             if result.isBitExact {
-                return result.wasTruncated ? String(localized: "Bit-Exact Match (Truncated Window)") : String(localized: "Bit-Exact Decoded PCM Match")
+                return String(localized: "Bit-Exact Decoded PCM Match")
+            }
+            if isSameAudio {
+                return result.offsetFrames != 0
+                    ? String(localized: "BIT-EXACT MATCH (OFFSET ALIGNED)")
+                    : String(localized: "BIT-EXACT MATCH (LENGTH DIFFERS)")
             }
             if result.isWithinTolerance {
-                return result.wasTruncated ? String(localized: "Within 24-Bit Tolerance (Truncated Window)") : String(localized: "Match Within 24-Bit Tolerance")
+                return String(localized: "Nearly the same: no difference above −120 dBFS")
             }
             return result.formatMismatchReason ?? String(localized: "Sample Differences Detected")
         }()
@@ -217,7 +225,7 @@ public struct MobilePressingForensicsView: View {
                 }
 
                 if result.wasTruncated {
-                    Text("Only the first 10 minutes were compared in detail. The whole song was still checked for an exact match.")
+                    Text("One of the files could not be read to the end, so only a part was compared.")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk.color)
                 }
@@ -226,7 +234,8 @@ public struct MobilePressingForensicsView: View {
                     metricRow("Compared Frames", value: result.comparedFrames.formatted())
                     metricRow("Sample Offset", value: String(localized: "\(String(format: "%+d", result.offsetFrames)) frames (\(shownNumber("%+.2f", offsetMs)) ms)"))
                     metricRow("Differing Samples", value: result.differingSamples.formatted())
-                    metricRow("Max Sample Delta", value: shownNumber("%.6g (%.1f dB)", result.maxSampleDelta, result.maxDeltaDB))
+                    metricRow("Max Sample Delta", value: result.formatMismatchReason != nil ? "—" : result.maxSampleDelta > 0
+                        ? shownNumber("%.6g (%.1f dBFS)", result.maxSampleDelta, result.maxDeltaDB) : "0")
                     metricRow("Stream A / B", value: String(localized: "\(Int(result.sampleRateA)) Hz \(result.channelsA)ch · \(Int(result.sampleRateB)) Hz \(result.channelsB)ch"))
                 }
 

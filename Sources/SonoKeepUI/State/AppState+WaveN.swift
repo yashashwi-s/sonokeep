@@ -1027,10 +1027,19 @@ public extension AppState {
         do {
             let text = try TextEncodingDetector.text(of: url)
             let baseName = url.deletingPathExtension().lastPathComponent
-            _ = importEqualizerAPOText(text, defaultName: baseName)
+            showEqualizerFileWarnings(importEqualizerAPOText(text, defaultName: baseName))
         } catch {
             showToast(String(localized: "EqualizerAPO Import Failed"), detail: error.plainText, isError: true)
         }
+    }
+
+    /// Names what an equalizer file asked for and did not get. A toast is gone before four lines are read.
+    func showEqualizerFileWarnings(_ parsed: EqualizerAPOParsedProfile) {
+        guard !parsed.warnings.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "EqualizerAPO Import")
+        alert.informativeText = parsed.warningText
+        alert.runModal()
     }
 
     public func previewEarMatchProbe() async {

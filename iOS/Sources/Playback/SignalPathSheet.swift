@@ -53,7 +53,7 @@ public struct SignalPathSheet: View {
                         Text("Hardware & Output")
                         MobileInfoPopoverButton(
                             title: String(localized: "USB-C DAC Sample Rate"),
-                            message: String(localized: "With a USB-C DAC, SonoKeep asks iOS to match the source rate up to 192 kHz. The DAC and iOS determine the actual output rate shown above.")
+                            message: String(localized: "With a USB-C DAC, SonoKeep asks iOS for the sample rate of the song. The DAC and iOS decide the rate really used, shown above.")
                         )
                     }
                 }

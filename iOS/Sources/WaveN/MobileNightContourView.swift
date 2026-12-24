@@ -193,12 +193,12 @@ public struct MobileNightContourView: View {
                         }
                         GridRow {
                             telemetryCell(
-                                label: String(localized: "80 Hz SHELF"),
+                                label: String(localized: "BASS AT 80 Hz"),
                                 value: Self.number("+%.2f dB", settings.computedBassBoostDb),
                                 accent: settings.computedBassBoostDb > 0.01 ? cautionAlertColor : palette.secondaryInk.color
                             )
                             telemetryCell(
-                                label: String(localized: "10 kHz SHELF"),
+                                label: String(localized: "TREBLE AT 10 kHz"),
                                 value: Self.number("+%.2f dB", settings.computedTrebleBoostDb),
                                 accent: settings.computedTrebleBoostDb > 0.01 ? palette.prussian.color : palette.secondaryInk.color
                             )
@@ -217,12 +217,12 @@ public struct MobileNightContourView: View {
                             accent: palette.secondaryInk.color
                         )
                         telemetryCell(
-                            label: String(localized: "80 Hz SHELF"),
+                            label: String(localized: "BASS AT 80 Hz"),
                             value: Self.number("+%.2f dB", settings.computedBassBoostDb),
                             accent: settings.computedBassBoostDb > 0.01 ? cautionAlertColor : palette.secondaryInk.color
                         )
                         telemetryCell(
-                            label: String(localized: "10 kHz SHELF"),
+                            label: String(localized: "TREBLE AT 10 kHz"),
                             value: Self.number("+%.2f dB", settings.computedTrebleBoostDb),
                             accent: settings.computedTrebleBoostDb > 0.01 ? palette.prussian.color : palette.secondaryInk.color
                         )
@@ -481,7 +481,7 @@ public struct MobileNightContourView: View {
             title: String(localized: "HEARING DOSE"),
             trailing: Self.dayText(record.dayKey),
             infoTitle: String(localized: "Daily Hearing Dose"),
-            infoMessage: String(localized: "Estimates cumulative on-device exposure using NIOSH REL (85 dB · 8h/day, 3 dB exchange rate) and WHO-ITU safe listening (80 dB · 40h/wk).")
+            infoMessage: String(localized: "An estimate of how much of a safe day’s listening you have used. 100% is the limit; for WHO that is one seventh of a week. It is worked out from the Reference SPL you set, the volume, and how loud the song is. Nothing is measured, so it is only as good as that level. Not medical advice.")
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
@@ -493,7 +493,7 @@ public struct MobileNightContourView: View {
                     telemetryCell(
                         label: String(localized: "EQ. LEVEL (Leq)"),
                         value: record.listeningSeconds > 0
-                            ? Self.number("%.1f dB(A)", record.estimatedEquivalentSPLdB)
+                            ? Self.number("%.1f dB", record.estimatedEquivalentSPLdB)
                             : "—",
                         accent: palette.primaryInk.color
                     )
@@ -622,7 +622,7 @@ public struct MobileNightContourView: View {
         }()
         let statusTag = percent >= 100.0
             ? String(localized: "LIMIT")
-            : (percent >= 75.0 ? String(localized: "CAUTION") : String(localized: "SAFE"))
+            : (percent >= 75.0 ? String(localized: "CAUTION") : String(localized: "BELOW LIMIT"))
 
         return VStack(alignment: .leading, spacing: 5) {
             HStack {

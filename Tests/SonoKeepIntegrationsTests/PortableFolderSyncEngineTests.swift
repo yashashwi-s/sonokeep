@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import os
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepIntegrations
@@ -99,8 +100,12 @@ final class PortableFolderSyncEngineTests: XCTestCase {
         // Third sync removing t2: prunes ONLY t2 while leaving MyPhotos/vacation.jpg untouched
         let plan3 = engine.planSync(profile: profile, tracks: [t1], playlists: [PortablePlaylistExportSpec(name: "Road Trip", trackIDs: [t1.id])], destinationURL: dstDir)
         XCTAssertEqual(plan3.removeCount, 1)
-        let report3 = try await engine.executeSync(plan: plan3, profile: profile, destinationURL: dstDir)
+        let steps = OSAllocatedUnfairLock(initialState: [String]())
+        let report3 = try await engine.executeSync(plan: plan3, profile: profile, destinationURL: dstDir) { done, total, _ in
+            steps.withLock { $0.append("\(done) of \(total)") }
+        }
         XCTAssertEqual(report3.removedCount, 1)
+        XCTAssertEqual(steps.withLock { $0 }, ["1 of 2", "2 of 2"], "a song that stays as it is, is no step")
         XCTAssertTrue(FileManager.default.fileExists(atPath: userPhoto.path), "Unrelated user files must NEVER be pruned.")
         XCTAssertFalse(FileManager.default.fileExists(atPath: dstDir.appendingPathComponent("Music/Miles/Sessions/02 Dusk.wav").path))
     }

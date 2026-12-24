@@ -2270,6 +2270,100 @@
         }
       }
     },
+    "%@ LU louder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU lauter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU louder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU más alta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU plus fort"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU大きい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU 더 큼"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "响 %@ LU"
+          }
+        }
+      }
+    },
+    "%@ LU quieter": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU leiser"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU quieter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU más baja"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU moins fort"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU小さい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU 더 작음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻 %@ LU"
+          }
+        }
+      }
+    },
     "%@ Missing Album Artist": {
       "extractionState": "manual",
       "localizations": {
@@ -23173,49 +23267,49 @@
         }
       }
     },
-    "0 VU = −18 dBFS RMS · sine reference": {
+    "0 VU = −18 dBFS RMS · sine with −15 dBFS peaks": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · Sinus-Referenz"
+            "value": "0 VU = −18 dBFS RMS · Sinus mit −15 dBFS Spitze"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · sine reference"
+            "value": "0 VU = −18 dBFS RMS · sine with −15 dBFS peaks"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · referencia sinusoidal"
+            "value": "0 VU = −18 dBFS RMS · onda sinusoidal con picos de −15 dBFS"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · référence sinusoïdale"
+            "value": "0 VU = −18 dBFS RMS · sinusoïde avec crêtes à −15 dBFS"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · 正弦波基準"
+            "value": "0 VU = −18 dBFS RMS · ピーク−15 dBFSの正弦波"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · 사인파 기준"
+            "value": "0 VU = −18 dBFS RMS · 피크 −15 dBFS 사인파"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · 正弦波参考"
+            "value": "0 VU = −18 dBFS RMS · 峰值 −15 dBFS 的正弦波"
           }
         }
       }
@@ -27850,49 +27944,49 @@
         }
       }
     },
-    "10 KHZ TREBLE": {
+    "TREBLE AT 10 kHz": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "HÖHEN 10 KHZ"
+            "value": "HÖHEN BEI 10 kHz"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "10 KHZ TREBLE"
+            "value": "TREBLE AT 10 kHz"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "AGUDOS 10 KHZ"
+            "value": "AGUDOS A 10 kHz"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "AIGUS 10 KHZ"
+            "value": "AIGUS À 10 kHz"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "10 KHZ 高音"
+            "value": "10 kHzの高音"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "10 KHZ 고음"
+            "value": "10 kHz 고음"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "10 KHZ 高音"
+            "value": "10 kHz 高音"
           }
         }
       }
@@ -30152,49 +30246,49 @@
         }
       }
     },
-    "80 HZ BASS": {
+    "BASS AT 80 Hz": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "BASS 80 HZ"
+            "value": "BASS BEI 80 Hz"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "80 HZ BASS"
+            "value": "BASS AT 80 Hz"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "GRAVES 80 HZ"
+            "value": "GRAVES A 80 Hz"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "GRAVES 80 HZ"
+            "value": "GRAVES À 80 Hz"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "80 HZ 低音"
+            "value": "80 Hzの低音"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "80 HZ 저음"
+            "value": "80 Hz 저음"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "80 HZ 低音"
+            "value": "80 Hz 低音"
           }
         }
       }
@@ -97567,6 +97661,147 @@
         }
       }
     },
+    "Edition B is %@ LU louder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe B ist %@ LU lauter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edition B is %@ LU louder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La edición B suena %@ LU más alta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’édition B est plus forte de %@ LU"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エディションBは%@ LU大きい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에디션 B가 %@ LU 더 큼"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本 B 响 %@ LU"
+          }
+        }
+      }
+    },
+    "Edition B is %@ LU quieter": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe B ist %@ LU leiser"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edition B is %@ LU quieter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La edición B suena %@ LU más baja"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’édition B est moins forte de %@ LU"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エディションBは%@ LU小さい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에디션 B가 %@ LU 더 작음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本 B 轻 %@ LU"
+          }
+        }
+      }
+    },
+    "Every sample is the same. 32-bit whole-number files are compared at 24 bits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Sample ist gleich. Dateien mit 32 Bit als Ganzzahl werden mit 24 Bit verglichen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every sample is the same. 32-bit whole-number files are compared at 24 bits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas las muestras son iguales. Los archivos de 32 bits enteros se comparan a 24 bits."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque échantillon est identique. Les fichiers 32 bits entiers sont comparés sur 24 bits."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのサンプルが同じです。32ビット整数のファイルは24ビットで比較します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 샘플이 같습니다. 32비트 정수 파일은 24비트로 비교합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个采样都相同。32 位整数文件按 24 位比较。"
+          }
+        }
+      }
+    },
     "Decoded canonical PCM streams match identically within 24-bit precision.": {
       "extractionState": "manual",
       "localizations": {
@@ -162275,6 +162510,53 @@
         }
       }
     },
+    "Left out, because it cannot be used here: “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weggelassen, weil es hier nicht verwendet werden kann: „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left out, because it cannot be used here: “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitió porque no se puede usar aquí: «%@»"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignoré, car inutilisable ici : « %@ »"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここでは使えないため省きました：“%@”"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 쓸 수 없어 제외함: “%@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已略过，因为此处无法使用：“%@”"
+          }
+        }
+      }
+    },
     "Left Rail": {
       "extractionState": "manual",
       "localizations": {
@@ -169889,53 +170171,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无损"
-          }
-        }
-      }
-    },
-    "Lossless (> 320)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verlustfrei (> 320)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lossless (> 320)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin pérdida (> 320)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sans perte (> 320)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ロスレス（> 320）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "무손실(> 320)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无损（> 320）"
           }
         }
       }
@@ -194526,6 +194761,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有艺人。"
+          }
+        }
+      }
+    },
+    "No clear difference measured, probably the same master": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein deutlicher Unterschied gemessen, wahrscheinlich dasselbe Master"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No clear difference measured, probably the same master"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se mide ninguna diferencia clara, probablemente sea el mismo máster"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune différence nette mesurée, probablement le même master"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "はっきりした差は計測されません。おそらく同じマスターです"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뚜렷한 차이가 측정되지 않았습니다. 같은 마스터일 가능성이 높습니다"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未测得明显差异，可能是同一母带"
           }
         }
       }
@@ -263837,6 +264119,53 @@
         }
       }
     },
+    "Compare two versions at the same loudness without knowing which one plays": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwei Versionen bei gleicher Lautheit vergleichen, ohne zu wissen, welche spielt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare two versions at the same loudness without knowing which one plays"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compara dos versiones con la misma sonoridad sin saber cuál suena"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparez deux versions à sonie égale sans savoir laquelle joue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2つのバージョンを、どちらが再生中か知らずに同じ音量で比較"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어느 쪽이 재생 중인지 모른 채 두 버전을 같은 음량으로 비교"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在不知道播放的是哪一个的情况下，以相同响度比较两个版本"
+          }
+        }
+      }
+    },
     "Scientifically compare two audio files with ReplayGain loudness matching & p-value report": {
       "extractionState": "manual",
       "localizations": {
@@ -301868,6 +302197,194 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件数据似乎已损坏，无法读取。"
+          }
+        }
+      }
+    },
+    "The file has %lld filters. Only the first %lld are used.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei hat %lld Filter. Nur die ersten %lld werden verwendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has %lld filters. Only the first %lld are used."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo tiene %lld filtros. Solo se usan los primeros %lld."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier contient %lld filtres. Seuls les %lld premiers sont utilisés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルにはフィルタが%lld個あります。最初の%lld個だけを使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일에 필터가 %lld개 있습니다. 처음 %lld개만 사용합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中有 %lld 个滤波器，仅使用前 %lld 个。"
+          }
+        }
+      }
+    },
+    "The file has different settings for left and right. The equalizer treats both sides alike and uses the ones for the left.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei hat verschiedene Einstellungen für links und rechts. Der Equalizer behandelt beide Seiten gleich und verwendet die für links."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has different settings for left and right. The equalizer treats both sides alike and uses the ones for the left."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo tiene ajustes distintos para izquierda y derecha. El ecualizador trata ambos lados por igual y usa los de la izquierda."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier contient des réglages différents pour la gauche et la droite. L’égaliseur traite les deux côtés de la même façon et utilise ceux de gauche."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルには左右で異なる設定があります。イコライザは両側を同じに扱うため、左側の設定を使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일의 왼쪽과 오른쪽 설정이 다릅니다. 이퀄라이저는 양쪽을 똑같이 처리하므로 왼쪽 설정을 사용합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中左右声道的设置不同。均衡器对两侧作相同处理，因此使用左侧的设置。"
+          }
+        }
+      }
+    },
+    "The file has different settings for left and right. The equalizer treats both sides alike and uses the ones for the right.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei hat verschiedene Einstellungen für links und rechts. Der Equalizer behandelt beide Seiten gleich und verwendet die für rechts."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has different settings for left and right. The equalizer treats both sides alike and uses the ones for the right."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo tiene ajustes distintos para izquierda y derecha. El ecualizador trata ambos lados por igual y usa los de la derecha."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier contient des réglages différents pour la gauche et la droite. L’égaliseur traite les deux côtés de la même façon et utilise ceux de droite."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルには左右で異なる設定があります。イコライザは両側を同じに扱うため、右側の設定を使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일의 왼쪽과 오른쪽 설정이 다릅니다. 이퀄라이저는 양쪽을 똑같이 처리하므로 오른쪽 설정을 사용합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中左右声道的设置不同。均衡器对两侧作相同处理，因此使用右侧的设置。"
+          }
+        }
+      }
+    },
+    "The file has settings for several devices. Only those for “%@” are used.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei hat Einstellungen für mehrere Geräte. Verwendet werden nur die für „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has settings for several devices. Only those for “%@” are used."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo tiene ajustes para varios dispositivos. Solo se usan los de «%@»."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier contient des réglages pour plusieurs appareils. Seuls ceux de « %@ » sont utilisés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルには複数の機器の設定があります。“%@”の設定だけを使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일에 여러 기기의 설정이 있습니다. “%@”의 설정만 사용합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中有多个设备的设置，仅使用“%@”的设置。"
           }
         }
       }
@@ -343335,6 +343852,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” · %@"
+          }
+        }
+      }
+    },
+    "“%@”: %@ is out of range, %@ is used.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“: %@ liegt außerhalb des möglichen Bereichs, verwendet wird %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”: %@ is out of range, %@ is used."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@»: %@ está fuera del margen posible; se usa %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » : %@ est hors limites, %@ est utilisé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”：%@は範囲外のため、%@を使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”: %@은(는) 범위를 벗어나 %@을(를) 사용합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”：%@ 超出范围，改用 %@。"
           }
         }
       }

@@ -437,7 +437,7 @@ public struct MobileMasteringAtlasView: View {
             } else if summary.points.isEmpty {
                 emptyPlotText(
                     "No Measured Albums Yet",
-                    "Tap Measure Missing above to calculate streaming DR14 values on device and chart your library’s dynamic range across release years."
+                    "Tap Measure Missing above to measure the dynamic range (DR) of your songs and see it by release year."
                 )
             } else {
                 emptyPlotText("No Release Years", "The chart needs the year of an album. Your measured albums have none in their tags.")

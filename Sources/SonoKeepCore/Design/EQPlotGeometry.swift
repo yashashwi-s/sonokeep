@@ -27,6 +27,15 @@ public struct EQResponseSnapshot: Sendable, Equatable {
         self.revision = revision
     }
 
+    /// The curve at the measured point nearest to `hz`. The points end below 20 kHz when the sample rate is low, so a
+    /// place on the 20 Hz to 20 kHz axis is not an index.
+    public func magnitudeDb(nearestToFrequencyHz hz: Double) -> Double? {
+        let above = frequenciesHz.firstIndex { $0 >= hz } ?? frequenciesHz.count
+        let nearest = [above - 1, above].filter(frequenciesHz.indices.contains)
+            .min { abs(frequenciesHz[$0] - hz) < abs(frequenciesHz[$1] - hz) }
+        return nearest.flatMap { magnitudeDb.indices.contains($0) ? magnitudeDb[$0] : nil }
+    }
+
     public static func flat(sampleRate: Double = 48_000.0, sampleCount: Int = 256, revision: UInt64 = 0) -> EQResponseSnapshot {
         let freqs = EQPlotGeometry.logarithmicFrequencies(count: sampleCount, sampleRate: sampleRate)
         return EQResponseSnapshot(
@@ -390,26 +399,40 @@ public enum EQPlotGeometry: Sendable {
         return total
     }
 
-    /// Gains for peaking `bands` whose summed response passes through `targetsDb` at each band's own frequency.
+    /// Gains for `bands` whose summed response passes through `targetsDb` at `frequencies`, one for each band.
     /// Neighbouring bands overlap, so giving every band the wanted gain adds up to about twice the wanted curve.
     public static func gainsMatchingCurve(
         bands: [EQBand],
         targetsDb: [Double],
+        at frequencies: [Double],
         sampleRate: Double = 48_000.0
     ) -> [Double] {
-        guard bands.count == targetsDb.count, !bands.isEmpty else { return targetsDb }
+        guard bands.count == targetsDb.count, bands.count == frequencies.count, !bands.isEmpty else { return targetsDb }
+        // How much each band moves each point when it is raised by 1 dB; close to proportional for larger gains.
+        let reach = frequencies.map { hz in
+            bands.map { band in
+                var band = band
+                band.gainDb = 1.0
+                return magnitudeDB(for: band, at: hz, sampleRate: sampleRate)
+            }
+        }
+        let overlap = reach.map { max(1.0, $0.reduce(0, +)) }
         var fitted = bands
         for i in fitted.indices {
-            fitted[i].gainDb = 1.0
+            fitted[i].gainDb = 0.0
             fitted[i].isEnabled = true
         }
-        let overlap = bands.map { max(1.0, combinedMagnitudeDB(bands: fitted, at: $0.frequencyHz, sampleRate: sampleRate)) }
-        for i in fitted.indices { fitted[i].gainDb = 0.0 }
-        for _ in 0..<8 {
-            let reached = bands.map { combinedMagnitudeDB(bands: fitted, at: $0.frequencyHz, sampleRate: sampleRate) }
-            for i in fitted.indices {
-                fitted[i].gainDb = max(-24.0, min(24.0, fitted[i].gainDb + (targetsDb[i] - reached[i]) / overlap[i]))
+        for _ in 0..<3 {
+            var missing = targetsDb
+            for i in missing.indices {
+                missing[i] -= combinedMagnitudeDB(bands: fitted, at: frequencies[i], sampleRate: sampleRate)
             }
+            var change = [Double](repeating: 0.0, count: bands.count)
+            for _ in 0..<20 {
+                let reached = reach.map { row in zip(row, change).reduce(0.0) { $0 + $1.0 * $1.1 } }
+                for i in change.indices { change[i] += (missing[i] - reached[i]) / overlap[i] }
+            }
+            for i in fitted.indices { fitted[i].gainDb = max(-24.0, min(24.0, fitted[i].gainDb + change[i])) }
         }
         return fitted.map(\.gainDb)
     }

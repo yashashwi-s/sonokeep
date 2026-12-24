@@ -668,6 +668,9 @@ public final class ConvolutionEngine: @unchecked Sendable {
             nextKernel = nil
         }
         kernelSampleRate = targetSampleRate
+        // Switching the normalization or the music's sample rate changes both for a file that is already loaded.
+        loadedInfo?.normalizationGainLinear = normGain
+        loadedInfo?.targetSampleRate = targetSampleRate
         updateActiveFlagLocked()
         os_unfair_lock_unlock(&lock)
         withExtendedLifetime(previous) {}

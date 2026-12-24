@@ -198,6 +198,13 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// Whether the songs overlap in what was read last. The ear is behind by what waits in the ring buffer.
+    var isCrossfading: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return crossfadeActive
+    }
+
     public var isLoopActive: Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -502,7 +509,9 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     crossfadeFramesElapsed += Int64(blendCount)
                 }
 
-                if readP < targetBlendFrames || crossfadeFramesElapsed >= crossfadeFramesTotal {
+                // A file can be shorter than it says. Then the next song still finishes its own fade: made the current one
+                // now, it would jump to its full level.
+                if (readP < targetBlendFrames && readN < targetBlendFrames) || crossfadeFramesElapsed >= crossfadeFramesTotal {
                     let oldDecoder = primaryDecoder
                     let oldRelease = primaryAccessRelease
                     let finished = primaryTrack
@@ -787,6 +796,10 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     let sleepFadeRequested = CompatAtomicBool(false)
     let sleepFadeTotalFrames = CompatAtomicUInt64(0)
 
+    // Where the latest crossfade begins and ends in the ring, `.max` while unknown (written by the decoder)
+    private let crossfadeFromFrame = CompatAtomicUInt64(.max)
+    private let crossfadeToFrame = CompatAtomicUInt64(.max)
+
     // Audio-thread-exclusive state (never accessed concurrently)
     private var completedEventSentForGeneration: UInt64 = 0
     private var smoothMuteGain: Float = 0.0
@@ -903,10 +916,31 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         sleepFadeTotalFrames.store(0, ordering: .releasing)
     }
 
+    var isSleepFading: Bool { sleepFadeTotalFrames.load(ordering: .acquiring) != 0 }
+
+    /// Called by the decoder after every block it has read, with the place of that block in the ring.
+    func noteCrossfade(isRunning: Bool, blockStart: UInt64, blockFrames: Int) {
+        let isNoted = crossfadeFromFrame.load(ordering: .relaxed) != .max && crossfadeToFrame.load(ordering: .relaxed) == .max
+        if isRunning, !isNoted {
+            crossfadeToFrame.store(.max, ordering: .releasing)
+            crossfadeFromFrame.store(blockStart, ordering: .releasing)
+        } else if !isRunning, isNoted {
+            crossfadeToFrame.store(blockStart &+ UInt64(max(0, blockFrames)), ordering: .releasing)
+        }
+    }
+
+    /// Whether the overlap of two songs is what is heard now.
+    var isCrossfadeAudible: Bool {
+        let heard = renderedRingFrame.load(ordering: .acquiring)
+        return heard >= crossfadeFromFrame.load(ordering: .acquiring) && heard < crossfadeToFrame.load(ordering: .acquiring)
+    }
+
     func resetForNewStream(generation: UInt64, originRingFrame: UInt64, baseSeconds: Double) {
         activeGeneration.store(generation, ordering: .releasing)
         decoderFinishedFlag.store(false, ordering: .releasing)
         readFailedFlag.store(false, ordering: .releasing)
+        crossfadeFromFrame.store(.max, ordering: .releasing)
+        crossfadeToFrame.store(.max, ordering: .releasing)
         cancelSleepFade()
         setSegmentTiming(originRingFrame: originRingFrame, baseSeconds: baseSeconds)
         renderedRingFrame.store(originRingFrame, ordering: .releasing)
@@ -1314,6 +1348,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     public var onStreamCompleted: (() -> Void)?
     public var onPrivateAuditionStreamCompleted: (() -> Void)?
     public var onSleepFadeFinished: (() -> Void)?
+    /// A crossfade or the sleep timer has begun or stopped changing the sound.
+    public var onRunningFadesChanged: (() -> Void)?
+    private var shownFades: [Bool] = [false, false]
     public var onRouteChanged: ((AudioOutputRouteKind, String) -> Void)?
     public var onRouteChangedWithReason: ((AudioOutputRouteKind, String, AVAudioSession.RouteChangeReason?) -> Void)?
     public var onHeadphonesUnplugged: (() -> Void)?
@@ -3087,6 +3124,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         } else if abs(playbackRate - 1.0) >= 0.001 {
             labels.append(String(localized: "Speed \(shownNumber("%.4g", playbackRate))×"))
         }
+        if !isPrivateAuditionActive, let ctx = renderContext {
+            if ctx.isCrossfadeAudible {
+                labels.append(String(localized: "Crossfade"))
+            }
+            if ctx.isSleepFading {
+                labels.append(String(localized: "Sleep Timer"))
+            }
+        }
         return labels
     }
 
@@ -3473,6 +3518,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     guard cancelGen.load(ordering: .acquiring) == generation else {
                         break
                     }
+
+                    context.noteCrossfade(isRunning: stream.isCrossfading, blockStart: writeOriginFrame, blockFrames: result.frames)
 
                     let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
                     let currentPitch = speedPitchFlag.load(ordering: .acquiring)
@@ -4113,6 +4160,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         pollTimer = nil
     }
 
+    private func updateShownFades(_ context: MobileAudioRenderContext) {
+        let fades = [context.isCrossfadeAudible, context.isSleepFading]
+        guard fades != shownFades else { return }
+        shownFades = fades
+        refreshFormatSnapshotDSPStages()
+        onRunningFadesChanged?()
+    }
+
     private func drainRenderEventsAndUpdateProgress() {
         if privatePCMSource.consumeNaturalCompletion() {
             benchProbe.stopListening()
@@ -4174,6 +4229,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 stopPollTimer()
                 status = .paused
                 resetClippingCounter()
+                updateShownFades(ctx)
                 onSleepFadeFinished?()
                 return
             case .practiceWrap:
@@ -4189,6 +4245,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 refreshFormatSnapshotDSPStages()
             }
         }
+
+        updateShownFades(ctx)
 
         if status == .playing {
             refreshClippingMetrics()

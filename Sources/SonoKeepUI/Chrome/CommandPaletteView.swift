@@ -640,7 +640,7 @@ public struct CommandPaletteView: View {
             item: CommandPaletteItem(
                 id: "cmd-open-abx-comparator",
                 title: String(localized: "Double-Blind ABX Comparator"),
-                subtitle: String(localized: "Scientifically compare two audio files with ReplayGain loudness matching & p-value report"),
+                subtitle: String(localized: "Compare two versions at the same loudness without knowing which one plays"),
                 category: String(localized: "Audio"),
                 systemImage: "ear.and.waveform"
             ),
