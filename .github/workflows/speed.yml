@@ -1,0 +1,21 @@
+name: Speed
+on:
+  push:
+    branches: ["check/speed"]
+permissions:
+  contents: read
+concurrency:
+  group: speed-last
+  cancel-in-progress: true
+jobs:
+  speed:
+    runs-on: macos-26
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sysctl -n machdep.cpu.brand_string hw.memsize
+          swift build -c release --build-tests > build.log 2>&1; r=$?
+          grep -E "error:|Build complete" build.log | sort -u | head -40; exit $r
+      - run: SONOKEEP_RUN_500K_BENCHMARK=1 swift test -c release --skip-build --filter Scale500kTests 2>&1 | grep -v "^\[" | tail -60; SONOKEEP_RUN_500K_BENCHMARK=1 swift test -c release --skip-build --filter Scale500kTests 2>&1 | grep -E "IDS|Cold Open|p50|p95|phys_footprint|Insert|error"
+      - run: swift test -c release --skip-build --filter Scale200kBenchmarkTests 2>&1 | tail -30

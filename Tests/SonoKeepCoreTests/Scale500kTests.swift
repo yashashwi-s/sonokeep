@@ -345,6 +345,13 @@ final class Scale500kTests: XCTestCase {
             "Expected steady phys_footprint < 250 MiB at 500k tracks, got \(String(format: "%.2f", mem.physFootprintMiB)) MiB"
         )
 
+        for q in ["virtual:decade:1970s", "virtual:decade:1970s Jazz", "Composition", "genre:Jazz year:>1980"] {
+            for round in 0..<3 {
+                let t0 = CFAbsoluteTimeGetCurrent()
+                let ids = try await db.searchTrackIDs(query: q)
+                print("[IDS] \(q) round \(round): \(ids.count) songs \(String(format: "%.0f", (CFAbsoluteTimeGetCurrent() - t0) * 1000)) ms")
+            }
+        }
         await db.close()
     }
 }
