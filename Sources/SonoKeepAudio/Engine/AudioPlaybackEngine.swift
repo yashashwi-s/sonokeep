@@ -5334,36 +5334,33 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     let targetRate: Double = (spdSnap.bypassed || isDoPNow) ? 1.0 : spdSnap.rate
                     let targetPreserve = spdSnap.preservePitch
 
-                    let mustStayUntouched = spdSnap.bypassed || isDoPNow
-                    if abs(targetRate - appliedRate) > 0.0005 || targetPreserve != appliedPreservePitch
-                        || (mustStayUntouched && !speedDSP.isIdentity) {
-                        // What the time-scaler still holds is played first, at normal speed and with its own marker.
-                        // Tape-style speed glides instead; `offset` keeps the time shown right in both cases.
-                        let (drained, offset) = speedDSP.change(
-                            rate: targetRate, preservePitch: targetPreserve, immediately: mustStayUntouched,
-                            outLeft: &speedOutL, outRight: &speedOutR
-                        )
-                        if drained > 0 {
-                            let drainRingFrame = ring.currentWriteFrame
-                            rState.enqueueLoopWrapMarker(
-                                ringFrame: drainRingFrame,
-                                targetSeconds: mediaSecondsCursor,
-                                generation: generation,
-                                isDoP: isDoPNow,
-                                mediaSpeedRate: 1.0
-                            )
-                            var writtenDrained = 0
-                            speedOutL.withUnsafeBufferPointer { lPtr in
-                                speedOutR.withUnsafeBufferPointer { rPtr in
-                                    writtenDrained = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: drained)
+                    if abs(targetRate - appliedRate) > 0.0005 || targetPreserve != appliedPreservePitch {
+                        // Drain any buffered time-scaler samples BEFORE switching rate/mode so re-entering
+                        // altered speed never replays stale audio and transition markers match emitted ring frames.
+                        if speedDSP.bufferedInputFrameCount > 0 {
+                            let drained = speedDSP.flush(outLeft: &speedOutL, outRight: &speedOutR)
+                            if drained > 0 {
+                                let drainRingFrame = ring.currentWriteFrame
+                                rState.enqueueLoopWrapMarker(
+                                    ringFrame: drainRingFrame,
+                                    targetSeconds: mediaSecondsCursor,
+                                    generation: generation,
+                                    isDoP: isDoPNow,
+                                    mediaSpeedRate: 1.0
+                                )
+                                var writtenDrained = 0
+                                speedOutL.withUnsafeBufferPointer { lPtr in
+                                    speedOutR.withUnsafeBufferPointer { rPtr in
+                                        writtenDrained = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: drained)
+                                    }
                                 }
+                                mediaSecondsCursor += Double(writtenDrained) / max(1.0, sampleRate)
                             }
-                            mediaSecondsCursor += Double(writtenDrained) / max(1.0, sampleRate)
                         }
 
                         appliedRate = targetRate
                         appliedPreservePitch = targetPreserve
-                        mediaSecondsCursor += offset / max(1.0, sampleRate)
+                        speedDSP.configure(rate: appliedRate, preservePitch: appliedPreservePitch, sampleRate: sampleRate)
                         let transitionRingFrame = ring.currentWriteFrame
                         rState.enqueueLoopWrapMarker(
                             ringFrame: transitionRingFrame,
@@ -5408,7 +5405,6 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                             leftBuf.withUnsafeBufferPointer { lPtr in
                                 rightBuf.withUnsafeBufferPointer { rPtr in
                                     writtenToRing = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: produced)
-                                    speedDSP.remember(lPtr.baseAddress!, rPtr.baseAddress!, frames: produced)
                                 }
                             }
                             mediaSecondsCursor += Double(writtenToRing) / max(1.0, sampleRate)
