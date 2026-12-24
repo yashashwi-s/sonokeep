@@ -132,7 +132,8 @@ public struct MobileYearsAndFormatsView: View {
                         ProgressView("Filtering…")
                     }
                 } else {
-                    ContentUnavailableView("No Music Yet", systemImage: "music.note.list")
+                    ContentUnavailableView("No Music Yet", systemImage: "music.note.list",
+                                           description: Text("Songs you sync or import will appear here."))
                 }
             } else {
                 ProgressView("Reading collection…")
@@ -379,7 +380,7 @@ public struct MobileBookmarksHubView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(group.track == nil || playback == nil)
-                            .swipeActions {
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button("Delete", role: .destructive) {
                                     Task {
                                         do {

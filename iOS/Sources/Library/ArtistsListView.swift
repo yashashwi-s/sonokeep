@@ -83,7 +83,9 @@ public struct ArtistsListView: View {
                     HStack(spacing: 0) {
                         ScrollView {
                             LazyVGrid(columns: iPadColumns, spacing: 24) {
-                                ForEach(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
+                                ForEach(NumberedRows(store.artists)) { row in
+                                    let index = row.index
+                                    let artist = row.item
                                     NavigationLink {
                                         ArtistDetailView(artistKey: artist.id, store: store)
                                     } label: {
@@ -154,7 +156,9 @@ public struct ArtistsListView: View {
             } else {
                 ScrollViewReader { proxy in
                     HStack(spacing: showsRail ? -MobileDesignTokens.railOverlap : 0) {
-                        List(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
+                        List(NumberedRows(store.artists)) { row in
+                            let index = row.index
+                            let artist = row.item
                             NavigationLink {
                                 ArtistDetailView(artistKey: artist.id, store: store)
                             } label: {
