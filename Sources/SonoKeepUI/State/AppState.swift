@@ -884,6 +884,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     // MARK: - Isolated High-Frequency & Bounded Cache Subsystems
     public let playbackProgress: PlaybackProgressState
+    /// Long work in progress. Ask `musicRoot` for it: the first window's one holds the work of all windows.
+    let runningWork = RunningWork()
     public let artworkCache: ArtworkImageCache
     @Published public var artworkCacheRevision: Int = 0
     public let reviewPromptManager: ReviewPromptManager
@@ -6984,16 +6986,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isMacAppStore: Bool,
         streamingConfig: ScanStreamingConfiguration
     ) async {
-        guard FolderWatcher.isSourceOnline(source) else {
+        isScanning = true
+        scanStatusText = String(localized: "Scanning \(source.name)…")
+        let work = runningWork.begin(String(localized: "Scanning \(source.name)…"))
+        defer {
+            endScanStatus()
+            runningWork.end(work)
+        }
+        // A sleeping drive answers only after some seconds, so the window does not wait for it.
+        guard await Task.detached(priority: .userInitiated, operation: { FolderWatcher.isSourceOnline(source) }).value else {
             try? await database.markSourceOffline(sourceID: source.id, isOffline: true)
             sources = (try? await database.fetchSources()) ?? sources
             await reloadTracksFromDatabase()
             showToast(String(localized: "Drive Disconnected"), detail: String(localized: "\(source.name) tracks marked offline (not deleted)"))
             return
         }
-        isScanning = true
-        scanStatusText = String(localized: "Scanning \(source.name)…")
-        defer { endScanStatus() }
 
         let db = self.database
         let policy = self.preferences.tagWritePolicy
@@ -7008,11 +7015,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         do {
             try await db.markSourceOffline(sourceID: source.id, isOffline: false)
             let manifest = try await db.fetchScanManifest(sourceID: source.id)
-            let discovery = try await FolderWatcher.scanSourceDetailed(source, isMacAppStore: isMacAppStore)
+            let discovery = try await FolderWatcher.scanSourceDetailed(
+                source, isMacAppStore: isMacAppStore, onFound: { found in
+                    work.set(done: found)
+                    try work.throwIfStopped()
+                }
+            )
             let urls = discovery.supportedURLs
+            work.set(done: 0, total: urls.count)
             let skippedWMACount = discovery.skippedWMACount
 
-            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int, disconnectedMidScan: Bool, replacedTrackIDs: Set<UUID>, movedFiles: Bool) in
+            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int, disconnectedMidScan: Bool, replacedTrackIDs: Set<UUID>, movedFiles: Bool, filesRead: Int, stopped: Bool) in
                 let fm = FileManager.default
                 var manifestByKey: [String: [TrackScanFingerprint]] = [:]
                 manifestByKey.reserveCapacity(manifest.count)
@@ -7030,6 +7043,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var skippedUnchangedCount = 0
                 var foundCanonicalPaths = Set<String>()
                 var disconnectedMidScan = false
+                // What was read until then stays, and the next scan goes on from there.
+                var stopped = false
+                var filesRead = 0
                 // Rows for a file that another row now stands for (old ID → remaining ID).
                 var replacedRows: [UUID: UUID] = [:]
                 // "Organize by pattern" moves not yet in the undo history.
@@ -7158,6 +7174,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let audioURLs = urls.filter { $0.pathExtension.lowercased() != "cue" }
 
                 for (cueIdx, cueURL) in cueURLs.enumerated() {
+                    if work.stopRequested {
+                        stopped = true
+                        break
+                    }
+                    filesRead = cueIdx + 1
+                    work.set(done: filesRead)
                     if cueIdx % 25 == 0 && !FolderWatcher.isSourceOnline(source) {
                         disconnectedMidScan = true
                         break
@@ -7272,17 +7294,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
                 // Pass 2: Standalone audio files (manifest O(1) unchanged skips + progressive streaming batches)
                 for (idx, url) in audioURLs.enumerated() {
-                    if disconnectedMidScan { break }
-                    if idx % 25 == 0 {
-                        if !FolderWatcher.isSourceOnline(source) {
-                            disconnectedMidScan = true
-                            break
-                        }
-                        let progressText = String(localized: "Scanning \(source.name) (\(idx)/\(audioURLs.count))...")
-                        await MainActor.run { [weak self] in
-                            self?.scanStatusText = progressText
-                        }
+                    if disconnectedMidScan || stopped { break }
+                    if work.stopRequested {
+                        stopped = true
+                        break
                     }
+                    if idx % 25 == 0, !FolderWatcher.isSourceOnline(source) {
+                        disconnectedMidScan = true
+                        break
+                    }
+                    filesRead = cueURLs.count + idx + 1
+                    work.set(done: filesRead)
                     let stdURL = url.standardizedFileURL
                     let pathKey = CanonicalPath.key(stdURL.path)
                     if cueBackingAudioKeys.contains(pathKey) {
@@ -7435,7 +7457,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 // unplugged mid-scan never erroneously marks existing tracks offline.
                 let sourceStillOnline = !disconnectedMidScan && FolderWatcher.isSourceOnline(source)
                 var markedOfflineCount = 0
-                if sourceStillOnline {
+                if sourceStillOnline, !stopped {
                     // Mark previously indexed tracks in this source whose files were removed on disk as offline
                     var missingIDs = Array(unlistedCueRowIDs.subtracting(replacedRows.keys))
                     for (manifestPath, fps) in manifest {
@@ -7465,7 +7487,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                 }
 
-                return (importedCount, skippedUnchangedCount, markedOfflineCount, !sourceStillOnline, Set(replacedRows.keys), movedFiles)
+                return (importedCount, skippedUnchangedCount, markedOfflineCount, !sourceStillOnline, Set(replacedRows.keys), movedFiles, filesRead, stopped)
             }.value
 
             if !scanSummary.replacedTrackIDs.isEmpty {
@@ -7495,7 +7517,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             // The source's settings may have changed while the scan was running.
             var updatedSource = (try? await database.fetchSource(id: source.id)) ?? source
-            updatedSource.lastScanDate = Date()
+            if !scanSummary.stopped { updatedSource.lastScanDate = Date() }
             updatedSource.isOnline = true
             try await database.upsertSource(updatedSource)
             self.sources = try await database.fetchSources()
@@ -7519,7 +7541,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 _ = presentStartingViewPickerIfNeeded()
             }
 
-            if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
+            if scanSummary.stopped {
+                sourceIDsToRescan.remove(source.id)
+                showToast(
+                    String(localized: "Scan Stopped"),
+                    detail: String(localized: "\(scanSummary.filesRead.formatted()) of \(countText(urls.count, "file")) checked. Scan again to add the rest."),
+                    durationSeconds: 6.0
+                )
+            } else if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
                 if totalScanned > 0 {
                     showToast(
                         String(localized: "Scan Complete"),
@@ -7532,7 +7561,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             } else {
                 showToast(String(localized: "Scan Complete"), detail: String(localized: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name)"))
             }
-            if !isSampleLibrarySource(updatedSource) {
+            if !isSampleLibrarySource(updatedSource), !scanSummary.stopped {
                 reviewPromptManager.recordRealLibraryImportCompleted(
                     nonSampleTrackCount: nonSampleTrackCount,
                     canPresentPrompt: canPresentReviewPrompt
@@ -7540,6 +7569,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             } else {
                 reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
             }
+        } catch let error where error is CancellationError && work.stopRequested {
+            // Stopped while the folder was still being listed: nothing has changed yet.
+            sourceIDsToRescan.remove(source.id)
+            showToast(String(localized: "Scan Stopped"), detail: String(localized: "Nothing in your library was changed."))
         } catch {
             if !FolderWatcher.isSourceOnline(source) {
                 var offlineSource = source

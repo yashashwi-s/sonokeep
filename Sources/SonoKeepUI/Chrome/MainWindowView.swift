@@ -153,6 +153,7 @@ public struct MainWindowView: View {
                     mainContentArea
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                RunningWorkStrip(work: appState.musicRoot.runningWork)
             }
             .background(palette.background)
             .frame(minWidth: 420)
@@ -453,6 +454,7 @@ public struct MainWindowView: View {
             }
             }
             .padding(.bottom, bottomDockHeight + 12)
+            .modifier(AboveRunningWork(work: appState.musicRoot.runningWork))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.lastBookmarkConfirmation?.id)
         }
@@ -787,9 +789,7 @@ public struct MainWindowView: View {
     }
 
     private var navigationSubtitleText: String {
-        if appState.isScanning {
-            return appState.scanStatusText.isEmpty ? String(localized: "Scanning…") : appState.scanStatusText
-        }
+        // A scan and other long work show themselves at the bottom of the page, so the counts stay readable here.
         // When the optional footer Status Bar is enabled, avoid duplicating track/album counts in the toolbar subtitle.
         if appState.studioWorkspace.showStatusBar && appState.destination != .inbox {
             return ""
