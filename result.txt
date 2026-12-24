@@ -1,0 +1,10 @@
+iphone: build failure, tests skipped
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileListRowTests.swift:64:35: error: cannot find 'Track' in scope
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileListRowTests.swift:64:78: error: cannot infer contextual base in reference to member 'wav'
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileListRowTests.swift:65:20: error: generic parameter 'Item' could not be inferred
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileListRowTests.swift:67:33: error: cannot infer key path type from context; consider explicitly specifying a root type
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileListRowTests.swift:68:33: error: cannot infer key path type from context; consider explicitly specifying a root type
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileListRowTests.swift:68:50: error: cannot infer key path type from context; consider explicitly specifying a root type
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileListRowTests.swift:70:23: error: generic parameter 'Item' could not be inferred
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileListRowTests.swift:70:36: error: cannot call value of non-function type '[Any]'
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileListRowTests.swift:70:37: error: cannot find 'Track' in scope
