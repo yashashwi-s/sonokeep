@@ -1168,6 +1168,11 @@ public final class EqualizerDSP: @unchecked Sendable {
 
     /// Computes combined magnitude response in dB across preamp, graphic EQ, parametric bands, and headphone profile.
     public func combinedMagnitudeResponseDb(atFrequencyHz freq: Double) -> Double {
+        combinedMagnitudeResponseDb(atFrequenciesHz: [freq])[0]
+    }
+
+    /// The whole curve at once: every filter is designed one time, not again for each point.
+    public func combinedMagnitudeResponseDb(atFrequenciesHz frequencies: [Double]) -> [Double] {
         os_unfair_lock_lock(&configLock)
         let sr = _sampleRate
         let enabled = _isEnabled
@@ -1177,50 +1182,35 @@ public final class EqualizerDSP: @unchecked Sendable {
         let profile = _headphoneProfile
         os_unfair_lock_unlock(&configLock)
 
-        var totalDb = 0.0
+        var baseDb = 0.0
+        var filters: [BiquadCoefficients] = []
 
         if enabled {
-            totalDb += preamp
-            for i in 0..<min(10, graphic.count) {
-                let gain = graphic[i]
-                if abs(gain) > 1e-4 {
-                    let coeffs = BiquadCoefficients.design(
-                        type: .peaking,
-                        frequencyHz: EQPreset.graphicFrequenciesHz[i],
-                        sampleRate: sr,
-                        gainDb: gain,
-                        q: Self.graphicBandQ
-                    )
-                    totalDb += coeffs.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr)
-                }
-            }
-            for band in parametric where band.isEnabled {
-                let coeffs = BiquadCoefficients.design(
-                    type: band.filterType,
-                    frequencyHz: band.frequencyHz,
+            baseDb += preamp
+            for i in 0..<min(10, graphic.count) where abs(graphic[i]) > 1e-4 {
+                filters.append(BiquadCoefficients.design(
+                    type: .peaking,
+                    frequencyHz: EQPreset.graphicFrequenciesHz[i],
                     sampleRate: sr,
-                    gainDb: band.gainDb,
-                    q: band.q
-                )
-                totalDb += coeffs.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr)
+                    gainDb: graphic[i],
+                    q: Self.graphicBandQ
+                ))
             }
         }
-
-        if let profile {
-            totalDb += profile.preampDb
-            for band in profile.bands where band.isEnabled {
-                let coeffs = BiquadCoefficients.design(
-                    type: band.filterType,
-                    frequencyHz: band.frequencyHz,
-                    sampleRate: sr,
-                    gainDb: band.gainDb,
-                    q: band.q
-                )
-                totalDb += coeffs.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr)
-            }
+        if let profile { baseDb += profile.preampDb }
+        for band in (enabled ? parametric : []) + (profile?.bands ?? []) where band.isEnabled {
+            filters.append(BiquadCoefficients.design(
+                type: band.filterType,
+                frequencyHz: band.frequencyHz,
+                sampleRate: sr,
+                gainDb: band.gainDb,
+                q: band.q
+            ))
         }
 
-        return totalDb
+        return frequencies.map { freq in
+            filters.reduce(baseDb) { $0 + $1.magnitudeResponseDb(atFrequencyHz: freq, sampleRate: sr) }
+        }
     }
 
     /// Generates logarithmically spaced plot frequencies from `minHz` to `maxHz` (20 Hz–20 kHz default).

@@ -438,12 +438,12 @@ public struct Wave4DSPLabView: View {
 
         var curve = Path()
         let bypassedOrBlind = isProtectedOrBlind
+        let response = bypassedOrBlind ? [] : appState.playbackEngine.equalizer.combinedMagnitudeResponseDb(
+            atFrequenciesHz: (0...samples).map { pow(10.0, minLog + Double($0) / Double(samples) * (maxLog - minLog)) }
+        )
         for i in 0...samples {
             let t = Double(i) / Double(samples)
-            let freq = pow(10.0, minLog + t * (maxLog - minLog))
-            let db: Double = bypassedOrBlind
-                ? 0.0
-                : max(-18.0, min(18.0, appState.playbackEngine.equalizer.combinedMagnitudeResponseDb(atFrequencyHz: freq)))
+            let db: Double = bypassedOrBlind ? 0.0 : max(-18.0, min(18.0, response[i]))
             let x = padX + CGFloat(t) * plotW
             let y = padY + CGFloat((18.0 - db) / 36.0) * plotH
             if i == 0 {
