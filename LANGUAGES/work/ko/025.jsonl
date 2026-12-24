@@ -1,0 +1,43 @@
+{"id": "eb17a2ad", "form": "", "new": "“%@” 안전하게 추출", "why": "name in quotes like elsewhere"}
+{"id": "285edad3", "form": "", "new": "· 여유 공간 %@", "why": "free space, clearer"}
+{"id": "eb2b60c8", "form": "", "new": "바뀐 항목 계산 중…", "why": "incremental plan is jargon"}
+{"id": "3365a83b", "form": "", "new": "대상 드라이브의 여유 공간이 부족하여 선택한 항목을 모두 담을 수 없습니다.", "why": "natural"}
+{"id": "c6479b20", "form": "", "new": "상대 경로로 된 .m3u8 플레이리스트를 내보내고, 동기화한 파일을 기억해 두었다가 다음부터는 바뀐 파일만 복사합니다.", "why": "natural"}
+{"id": "7903007f", "form": "", "new": "대상 드라이브나 폴더를 선택하면 무엇이 바뀌는지 미리 볼 수 있습니다.", "why": "plain words"}
+{"id": "e8f3d46f", "form": "", "new": "바뀐 파일만 이 드라이브나 폴더로 동기화", "why": "plain words"}
+{"id": "c6fcc79c", "form": "", "new": "변환 규칙", "why": "same verb as in the plan"}
+{"id": "457695c7", "form": "", "new": "FAT32에서 쓸 수 있는 파일 이름(예약 문자 제거, 경로 길이 제한)", "why": "natural"}
+{"id": "febac012", "form": "", "new": "Rockbox 및 휴대용 플레이어용 앨범 커버 cover.jpg 저장", "why": "complete"}
+{"id": "3a9fe822", "form": "", "new": "선택을 해제하면 SonoKeep이 이전에 동기화한 파일 제거(드라이브의 다른 파일은 건드리지 않음)", "why": "particle"}
+{"id": "9204a579", "form": "", "new": "Android 컴패니언 동기화는 출시 예정입니다. Android SD 카드나 폴더는 지금도 위에서 동기화할 수 있습니다.", "why": "one name"}
+{"id": "39b8a4da", "form": "", "new": "“%@” 추출됨", "why": "name in quotes"}
+{"id": "aa352510", "form": "", "new": "이제 안전하게 분리할 수 있습니다.", "why": "natural for a drive"}
+{"id": "10409c0d", "form": "", "new": "플레이리스트를 하나 이상 선택하거나 ‘전체 라이브러리 동기화’를 켜세요.", "why": "option name marked"}
+{"id": "db6c6bbb", "form": "", "new": "대상 드라이브나 폴더의 연결이 끊겨 있습니다. 다시 연결하세요.", "why": "says what to do"}
+{"id": "17893ea3", "form": "", "new": "완료했지만 문제가 있음: %@", "why": "no doubled particle"}
+{"id": "03d1adc1", "form": "", "new": "휴대 기기 동기화를 완료했지만 문제가 있음: %@", "why": "no doubled particle"}
+{"id": "4f0b67bc", "form": "", "new": "동기화됨: %@", "why": "natural"}
+{"id": "3830eeab", "form": "", "new": "로컬 Wi-Fi로 iPhone이나 iPad의 SonoKeep과 직접 동기화하거나 휴대용 드라이브 또는 폴더를 선택하세요. Android 컴패니언 동기화는 출시 예정입니다.", "why": "one name"}
+{"id": "9e2ba0d6", "form": "", "new": "iPhone과 iPad를 위한 암호화된 로컬 Wi-Fi 동기화입니다. 동기화할 범위를 고를 수 있고, 원하면 AAC 256으로 변환합니다.", "why": "natural"}
+{"id": "84cf2d42", "form": "", "new": "“%@” 페어링을 해제하시겠습니까?", "why": "same words as the button"}
+{"id": "76a7631a", "form": "", "new": "Mac 키체인에서 페어링 키를 제거합니다. 이미 기기에 동기화한 음악은 삭제되지 않습니다.", "why": "natural"}
+{"id": "2db71c44", "form": "", "new": "로컬 Wi-Fi 또는 기기 간 직접 Wi-Fi로 암호화하여 전송합니다. 클라우드 계정이 필요 없습니다.", "why": "natural"}
+{"id": "a7669ae5", "form": "", "new": "기기 저장 공간이 가득 찼습니다. 공간을 %@ 더 확보하거나 동기화 범위를 줄이세요.", "why": "says what to do"}
+{"id": "2d911ce1", "form": "", "new": "“%@”에 동기화하는 중", "why": "name in quotes"}
+{"id": "f317476f", "form": "", "new": "용량 제한", "why": "natural"}
+{"id": "e76f62cb", "form": "", "new": "이 기기에는 무손실을 AAC 256으로 변환하여 담기", "why": "natural"}
+{"id": "ccd63259", "form": "", "new": "‘라이브러리 전용’이 켜져 있습니다. iPhone이나 iPad에서 편집한 태그는 SonoKeep에만 반영되며 디스크의 오디오 파일은 바뀌지 않습니다.", "why": "option name marked"}
+{"id": "c336967f", "form": "", "new": "‘안전한 태그 쓰기’가 켜져 있습니다. iPhone이나 iPad에서 편집한 태그를 파일에 안전하게 쓰고 실행 취소용 스냅샷을 남깁니다.", "why": "atomic is jargon"}
+{"id": "fef588ad", "form": "", "new": "위에서 iPhone이나 iPad를 페어링하면 앨범, 아티스트, 플레이리스트, 스마트 플레이리스트, 용량 제한, AAC 256 옵션을 선택할 수 있습니다.", "why": "one name"}
+{"id": "35b91334", "form": "", "new": "동기화 범위 유형", "why": "natural"}
+{"id": "704d53c1", "form": "", "new": "많이 재생한 항목 수", "why": "natural"}
+{"id": "5c13b326", "form": "", "new": "많이 재생한 %lld곡", "why": "says what top means"}
+{"id": "77b993c1", "form": "", "new": "추출하기 전에 동기화가 끝날 때까지 기다리거나 취소하세요.", "why": "one style / word list"}
+{"id": "6974bdfe", "form": "", "new": "휴대용 플레이어, SD 카드, USB 드라이브, 차량용 드라이브, Rockbox iPod을 연결하거나 원하는 폴더를 선택하세요.", "why": "one style / word list"}
+{"id": "25b3d67e", "form": "", "new": "아직 만든 플레이리스트가 없습니다. 플레이리스트를 만들거나 ‘전체 라이브러리 동기화’를 켜세요.", "why": "one style / word list"}
+{"id": "50d7bebb", "form": "", "new": "드라이브를 추출할 수 없습니다. 사용 중인 파일이 없는지 확인하세요.", "why": "one style / word list"}
+{"id": "909e4cc4", "form": "", "new": "먼저 대상 드라이브 또는 폴더를 선택하세요.", "why": "one style / word list"}
+{"id": "bb3d91fa", "form": "", "new": "동기화하기 전에 라이브러리에 트랙을 추가하세요.", "why": "one style / word list"}
+{"id": "980dae02", "form": "", "new": "휴대용 플레이어, SD 카드, USB 드라이브, 차량용 드라이브, Rockbox iPod 또는 동기화 폴더를 선택하세요.", "why": "one style / word list"}
+{"id": "fc79bc4d", "form": "", "new": "잠시 후 다시 동기화해 보세요.", "why": "one style / word list"}
+{"id": "4617e0aa", "form": "", "new": "iPhone이나 iPad에서 SonoKeep을 열고 ‘Mac에서’(또는 설정 → Mac 동기화 → Mac과 페어링)를 선택한 다음 이 코드를 입력하세요.", "why": "one style / word list"}

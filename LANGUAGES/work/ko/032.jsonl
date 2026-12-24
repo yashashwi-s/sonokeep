@@ -32,3 +32,6 @@
 {"id": "a23cfc86", "form": "", "new": "절삭 알루미늄 조그 디스크, %1$@, %2$@", "why": "same word as the badge"}
 {"id": "f5b102ac", "form": "", "new": "이 트랙에는 가사가 없습니다", "why": "natural"}
 {"id": "eccb6f2f", "form": "", "new": "하모닉 다이얼 · CAMELOT 표기", "why": "tuning means the notation here"}
+{"id": "72f27d0c", "form": "", "new": "더블 블라인드 ABX 세션 중에는 신호 경로가 숨겨집니다", "why": "one style / word list"}
+{"id": "973931fb", "form": "", "new": "더블 블라인드 ABX 세션 중에는 이퀄라이저가 잠깁니다.", "why": "one style / word list"}
+{"id": "0983df4c", "form": "", "new": "일시 정지 페이드", "why": "one style / word list"}

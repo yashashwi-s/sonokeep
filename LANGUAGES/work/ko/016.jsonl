@@ -58,3 +58,6 @@
 {"id": "53d4f69a", "form": "", "new": "두 쪽", "why": "same as the other button"}
 {"id": "3b131835", "form": "", "new": "이 앨범 폴더에서 PDF 북클릿이나 아트워크 이미지를 찾지 못했습니다.", "why": "natural"}
 {"id": "de421403", "form": "", "new": "맞춤", "why": "short state"}
+{"id": "f0268092", "form": "", "new": "읽기 전용 모드이므로 “%@”의 가사 파일을 쓰지 않았습니다", "why": "one style / word list"}
+{"id": "3ba952a4", "form": "", "new": "“%@” 패턴과 일치하는 항목 없음", "why": "one style / word list"}
+{"id": "cafd8d14", "form": "", "new": "페어링 코드가 만료되었습니다. Mac에서 새 6자리 코드를 생성하세요.", "why": "one style / word list"}

@@ -60,3 +60,10 @@
 {"id": "e6078dff", "form": "", "new": "Mac 동기화 범위에서 제외됨(%lld)", "why": "one name"}
 {"id": "802c9cf1", "form": "", "new": "SonoKeep은 노래를 자동으로 제거하지 않습니다. 이 기기의 공간을 확보하려면 직접 확인하세요.", "why": "remove, not delete"}
 {"id": "d480af72", "form": "", "new": "6자리 코드로 한 번만 페어링하면 Wi-Fi를 통해 무손실 음악, 플레이리스트, 별점, 재생 횟수를 직접 동기화할 수 있습니다.", "why": "lighter"}
+{"id": "eb635624", "form": "", "new": "정사각형 아트워크와 형식 정보", "why": "one style / word list"}
+{"id": "49f1d9db", "form": "", "new": "작은 아트워크와 정리된 형식 정보", "why": "one style / word list"}
+{"id": "578d185d", "form": "", "new": "현재 Studio Pass 정보를 사용할 수 없습니다. App Store 연결을 확인하고 다시 시도하세요.", "why": "one style / word list"}
+{"id": "3950689f", "form": "", "new": "현재 Studio Pass를 구입할 수 없습니다. App Store 연결을 확인하고 다시 시도하세요.", "why": "one style / word list"}
+{"id": "ba029f4d", "form": "", "new": "App Store에서 구매를 확인할 수 없습니다.", "why": "one style / word list"}
+{"id": "62e6449a", "form": "", "new": "Studio Pass 구매를 복원했습니다.", "why": "one style / word list"}
+{"id": "6f12f83d", "form": "", "new": "이 Apple 계정에서 이전 Studio Pass 구매 내역을 찾을 수 없습니다.", "why": "one style / word list"}

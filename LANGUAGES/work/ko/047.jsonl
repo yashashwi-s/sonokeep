@@ -1,11 +1,9 @@
 {"id": "ce15e394", "form": "", "new": "원래 재생으로 돌아가기", "why": "says what is restored"}
-{"id": "4eb3bae5", "form": "", "new": "크레딧", "why": "same as the English", "app": "iPhone"}
-{"id": "e90afb64", "form": "", "new": "도착 크레딧", "why": "same in both apps"}
+{"id": "e90afb64", "form": "", "new": "도착 크레딧", "why": "same in both apps", "app": "Mac"}
 {"id": "2bb61889", "form": "", "new": "연결 찾기", "why": "trace is literal"}
 {"id": "d58c6a04", "form": "", "new": "같은 트랙만", "why": "same in both apps", "app": "iPhone"}
 {"id": "be9cad07", "form": "", "new": "같은 음반사", "why": "word list"}
-{"id": "2138a91d", "form": "", "new": "경로 목록", "why": "same in both apps"}
-{"id": "63e286a7", "form": "", "new": "검색 계속", "why": "said paused before", "app": "iPhone"}
+{"id": "2138a91d", "form": "", "new": "경로 목록", "why": "same in both apps", "app": "Mac"}
 {"id": "ce0cbd76", "form": "", "new": "색인된 크레딧에서 연결을 찾지 못했습니다.", "why": "natural"}
 {"id": "40b38854", "form": "", "new": "연결 따라가기", "why": "same in both apps"}
 {"id": "931f4fa0", "form": "", "new": "같은 트랙", "why": "same in both apps", "app": "iPhone"}
@@ -49,3 +47,6 @@
 {"id": "411d1064", "form": "", "new": "최대 저음(80 Hz)", "why": "no space before bracket"}
 {"id": "749176c3", "form": "", "new": "최대 고음(10 kHz)", "why": "no space before bracket"}
 {"id": "6ade0461", "form": "", "new": "LUFS는 트랙이 전체적으로 얼마나 크게 들리는지 나타냅니다. 0에 가까울수록 소리가 큽니다.", "why": "natural"}
+{"id": "df840a5c", "form": "", "new": "플레이리스트로 저장", "why": "one style / word list", "app": "Mac"}
+{"id": "9461be2d", "form": "", "new": "플레이리스트 이름", "why": "one style / word list"}
+{"id": "5e3205ae", "form": "", "new": "AutoEQ, Squiglink 또는 Peace EQ의 Preamp 및 Filter(또는 GraphicEQ) 줄을 붙여넣으세요.", "why": "one style / word list"}

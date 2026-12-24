@@ -37,3 +37,5 @@
 {"id": "626a89a8", "form": "set.1", "new": "${applicationName}에서 현재 노래에 별점 주기", "why": "one name"}
 {"id": "c2415194", "form": "set.0", "new": "${applicationName}에서 다음 트랙으로 이동", "why": "natural phrase to say"}
 {"id": "a719ec71", "form": "set.1", "new": "${applicationName}에서 새 음악 수신함 보기", "why": "inbox was missing"}
+{"id": "7f323f04", "form": "", "new": "북클릿 위치", "why": "one style / word list"}
+{"id": "39668c8d", "form": "", "new": "이름이 “%@”인 플레이리스트가 없습니다.", "why": "one style / word list"}

@@ -38,3 +38,14 @@
 {"id": "408222be", "form": "", "new": "선택한 항목이 라이브러리와 플레이리스트에서 제거됩니다. 오디오 파일은 디스크에 그대로 남습니다.", "why": "natural"}
 {"id": "3ee47c47", "form": "", "new": "%@ 라이브러리로 복원됨", "why": "natural"}
 {"id": "2a5a6eae", "form": "", "new": "트랙 가져옴", "why": "message, not a heading"}
+{"id": "5e991f02", "form": "", "new": "다른 명령 이름을 입력하거나 ‘전체’로 전환하세요.", "why": "one style / word list"}
+{"id": "d8c3e4e6", "form": "", "new": "보조 키(⌘, ⌥, ⌃ 또는 ⇧)를 하나 이상 포함하거나 기능 키(F1~F12)를 누르세요.", "why": "one style / word list"}
+{"id": "0f02f09c", "form": "", "new": "“%@” 복제", "why": "one style / word list"}
+{"id": "783f40fa", "form": "", "new": "SonoKeep library.sqlite 데이터베이스가 있는 폴더를 선택하세요.", "why": "one style / word list"}
+{"id": "8bc0b714", "form": "", "new": "먼저 트랙을 선택하세요.", "why": "one style / word list"}
+{"id": "2e01d7a1", "form": "", "new": "소닉 벡터 분석 중(0/%lld)…", "why": "one style / word list"}
+{"id": "5be5c8cd", "form": "", "new": "소닉 벡터 분석 중(%lld/%lld)…", "why": "one style / word list"}
+{"id": "9d455b99", "form": "", "new": "이 백업은 손상되었거나 SonoKeep 라이브러리가 아닙니다. 다른 백업을 선택하세요.", "why": "one style / word list"}
+{"id": "9df44a4c", "form": "", "new": "OpenSubsonic 서버 중단됨", "why": "one style / word list"}
+{"id": "31d68e11", "form": "", "new": "포트 %@. 같은 네트워크에서 Symfonium, Tempo, Feishin 같은 Subsonic 앱을 연결하세요.", "why": "one style / word list"}
+{"id": "dbee549c", "form": "", "new": "“%@”의 노래가 라이브러리에 하나도 없습니다. 먼저 노래를 추가한 다음 플레이리스트를 다시 가져오세요.", "why": "one style / word list"}

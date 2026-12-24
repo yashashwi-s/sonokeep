@@ -54,3 +54,13 @@
 {"id": "509dda03", "form": "", "new": "사용 중인 서비스", "why": "natural"}
 {"id": "a669e9f8", "form": "", "new": "기본적으로 꺼져 있으며, 켜기 전에는 네트워크 트래픽이 발생하지 않습니다. 서비스를 켜고 저장하면 대기 중인 기록을 포함해 노래 제목, 아티스트, 앨범, 감상 시각이 해당 서비스로 전송됩니다.", "why": "natural"}
 {"id": "51275b5d", "form": "", "new": "사용자 지정 ListenBrainz 서버를 사용하려면 토큰보다 HTTPS 기본 URL을 먼저 입력하세요.", "why": "natural"}
+{"id": "950ec34a", "form": "", "new": "백그라운드 라우드니스 스캔 중단", "why": "one style / word list"}
+{"id": "f4463782", "form": "", "new": "위로 쓸어올려 대기열 미리보기", "why": "one style / word list"}
+{"id": "51d11db8", "form": "", "new": "지원되는 형식", "why": "one style / word list"}
+{"id": "6b1f4cab", "form": "", "new": "지원되는 오디오 형식", "why": "one style / word list"}
+{"id": "f0f98911", "form": "", "new": "프리앰프(태그 없는 노래)", "why": "one style / word list"}
+{"id": "f7ff95a5", "form": "", "new": "무음 트리머(무음 구간 건너뛰기)", "why": "one style / word list"}
+{"id": "dafa39ef", "form": "", "new": "파일 앱 또는 외장 드라이브에서 연결된 폴더를 다시 스캔합니다. 새 폴더를 가져오거나 Wi-Fi 전송을 시작하려면 사이드바에서 ‘음악 추가’를 사용하세요.", "why": "one style / word list"}
+{"id": "50e37d8d", "form": "", "new": "잠금 화면에서 트랙 제목 가리기", "why": "one style / word list"}
+{"id": "2c3a95e0", "form": "", "new": "기본 탭으로 재설정", "why": "one style / word list"}
+{"id": "23011ea7", "form": "", "new": "스크로블링(선택 사항)", "why": "one style / word list"}

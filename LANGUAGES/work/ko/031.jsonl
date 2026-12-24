@@ -27,3 +27,8 @@
 {"id": "f67d3487", "form": "", "new": "%@ · 프리앰프 %@ · 파라메트릭 밴드 %lld개", "why": "noun before number"}
 {"id": "986929d9", "form": "", "new": "목표 라우드니스 기준", "why": "one name for the target"}
 {"id": "4bdd3d17", "form": "", "new": "최근 3초의 라우드니스입니다.", "why": "shorter"}
+{"id": "e625bbc3", "form": "", "new": "DSD: DAC에서 음량을 조절하세요", "why": "one style / word list"}
+{"id": "27c275f2", "form": "", "new": "이 출력은 macOS에서 음소거되어 있습니다. 클릭하여 해제하세요.", "why": "one style / word list"}
+{"id": "fbf89df3", "form": "", "new": "활성: DAC에서 음량을 조절하세요.", "why": "one style / word list"}
+{"id": "b3a1670c", "form": "", "new": "브랜드나 모델 번호로 검색하거나 EqualizerAPO .txt 파일을 가져와 보세요.", "why": "one style / word list"}
+{"id": "fe0b0d61", "form": "", "new": "I 재설정", "why": "one style / word list"}

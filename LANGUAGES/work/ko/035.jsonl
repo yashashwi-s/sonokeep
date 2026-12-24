@@ -45,3 +45,6 @@
 {"id": "799d41bb", "form": "", "new": "사용자 지정 필드 규칙에 사용할 필드 키를 입력하세요.", "why": "natural"}
 {"id": "c4cf0001", "form": "", "new": "%@ 값에 올바른 숫자를 입력하세요.", "why": "natural"}
 {"id": "136c5855", "form": "", "new": "%@ 최댓값에 올바른 숫자를 입력하세요.", "why": "natural"}
+{"id": "75871867", "form": "", "new": "플레이리스트 이름을 입력하세요.", "why": "one style / word list"}
+{"id": "91e1deb9", "form": "", "new": "%@ 규칙의 잘못된 정규식을 수정하세요.", "why": "one style / word list"}
+{"id": "010fbd01", "form": "", "new": "%@ 범위의 최솟값과 최댓값을 모두 입력하세요.", "why": "one style / word list"}

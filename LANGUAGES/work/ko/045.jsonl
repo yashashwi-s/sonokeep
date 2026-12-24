@@ -42,3 +42,9 @@
 {"id": "7a146e5b", "form": "", "new": "A–B 반복: A 설정/B 설정/지우기", "why": "one dash, no spaces"}
 {"id": "5c368c1b", "form": "", "new": "라이브러리 화면으로 이동", "why": "view means screen here"}
 {"id": "801c712b", "form": "", "new": "선택한 트랙을 목록에서 바로 편집", "why": "clearer"}
+{"id": "b496b673", "form": "", "new": "재생 컨트롤: %@", "why": "one style / word list"}
+{"id": "12fc16c0", "form": "", "new": "재생 컨트롤 높이: %@", "why": "one style / word list"}
+{"id": "81a104d8", "form": "", "new": "재생 컨트롤 정보: %@", "why": "one style / word list"}
+{"id": "00284f1d", "form": "", "new": "재생 컨트롤 버튼", "why": "one style / word list"}
+{"id": "8eb310ab", "form": "", "new": "사용자 지정 필드", "why": "one style / word list"}
+{"id": "d5de8006", "form": "", "new": "구분자 “%@”", "why": "one style / word list"}

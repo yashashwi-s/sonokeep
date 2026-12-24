@@ -50,3 +50,13 @@
 {"id": "7788819e", "form": "", "new": "로그인 정보나 추가 매개변수 없이 ListenBrainz 서버의 HTTPS 주소만 입력하세요.", "why": "plain words"}
 {"id": "79ef30cb", "form": "", "new": "무대 스타일", "why": "word list"}
 {"id": "78100f10", "form": "", "new": "Last.fm API 키, API 시크릿, 세션 키를 입력하세요.", "why": "same as the field on Mac"}
+{"id": "e1cc9437", "form": "", "new": "통합 라우드니스 재설정", "why": "one style / word list"}
+{"id": "91ecc310", "form": "", "new": "중단(%lld/%lld)", "why": "one style / word list"}
+{"id": "d0593f1c", "form": "", "new": "출력 스펙트럼 · 일시 정지", "why": "one style / word list"}
+{"id": "a72045c5", "form": "", "new": "저장된 대기열을 불러올 수 없습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "0866d71e", "form": "", "new": "이 대기열을 불러올 수 없습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "e269868d", "form": "", "new": "대상 대기열이 변경되었습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "d997d76c", "form": "", "new": "“%@”에 노래를 추가할 수 없습니다.", "why": "one style / word list"}
+{"id": "cebce3e6", "form": "", "new": "이 대기열의 이름을 변경할 수 없습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "04d3a7fb", "form": "", "new": "이 노래는 아직 iCloud에 있어 지금 다운로드하고 있습니다. 잠시 후 다시 시도하세요.", "why": "one style / word list"}
+{"id": "9eedb606", "form": "", "new": "전송에 실패했습니다. 연결과 자격 증명을 확인하세요. 감상 기록은 대기열에 남아 있습니다.", "why": "one style / word list"}

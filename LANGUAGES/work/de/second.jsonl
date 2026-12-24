@@ -1,0 +1,11 @@
+{"id": "9a7d6e97", "form": "", "verdict": "better", "new": "A–B-Schleife aufheben", "why": "en dash as in word list and the other loop texts"}
+{"id": "3400f741", "form": "", "verdict": "better", "new": "Blendet das SonoKeep-Fenster oder einen Bereich aus jeder App heraus ein oder aus", "why": "'aus jeder App ein' misreads; 'heraus' needed"}
+{"id": "106316a5", "form": "", "verdict": "better", "new": "Nicht bei Automatik", "why": "'Auto überspringen' reads as skip the car"}
+{"id": "ae025ce3", "form": "", "verdict": "better", "new": "Hi-Res in ALAC 16/44,1 umwandeln", "why": "decimal comma as in all other texts"}
+{"id": "45985ffe", "form": "", "verdict": "better", "new": "Weitere Wiedergabefunktionen (Tempo, Lesezeichen, Automatik)", "why": "word list: Automatik, not Automation"}
+{"id": "b2e3a16c", "form": "", "verdict": "better", "new": "Wie SonoKeep Dateien standardmäßig nur liest und jede von dir erlaubte Tag-Änderung mit Schnappschüssen absichert.", "why": "'freiwillige Änderung' is a literal opt-in, unnatural"}
+{"id": "60b0de2e", "form": "", "verdict": "better", "new": "„In den Papierkorb legen“ widerrufen", "why": "unquoted command name garbles the sentence"}
+{"id": "97509e80", "form": "", "verdict": "better", "new": "Diese Archivausgabe konnte nicht vorbereitet werden", "why": "sheet is called Archivausgabe, not Edition"}
+{"id": "f95ed86e", "form": "", "verdict": "better", "new": "Schaltet Zufallswiedergabe, Überblendung, „Stille kürzen“ und Wiederholung aus und erfasst Albumseiten sowie „Vollständig gehört“.", "why": "setting name needs quotes, else a stray verb"}
+{"id": "a5b4f192", "form": "", "verdict": "better", "new": "Importiere einen Titel oder spiele einen ab, um Randnotizen mit Zeitmarke festzuhalten.", "why": "broken grammar: 'Importiere oder spiele … ab'"}
+{"id": "644e4491", "form": "", "verdict": "better", "new": "Jetzt läuft: %@ von %@, wird abgespielt", "why": "state reads wrong as a noun; pairs with 'pausiert'"}

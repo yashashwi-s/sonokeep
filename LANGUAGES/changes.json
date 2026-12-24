@@ -1004,7 +1004,7 @@
   "language": "de",
   "form": "",
   "old": "Auto auslassen",
-  "new": "Auto überspringen",
+  "new": "Nicht bei Automatik",
   "why": "same verb as the full command"
  },
  {
@@ -1013,7 +1013,7 @@
   "language": "de",
   "form": "",
   "old": "Auto auslassen",
-  "new": "Auto überspringen",
+  "new": "Nicht bei Automatik",
   "why": "same verb as the full command"
  },
  {
@@ -1112,7 +1112,7 @@
   "language": "de",
   "form": "",
   "old": "Blendet das SonoKeep-Fenster oder -Panel aus jeder App ein oder aus",
-  "new": "Blendet das SonoKeep-Fenster oder einen Bereich aus jeder App ein oder aus",
+  "new": "Blendet das SonoKeep-Fenster oder einen Bereich aus jeder App heraus ein oder aus",
   "why": "word list: Bereich"
  },
  {
@@ -1121,7 +1121,7 @@
   "language": "de",
   "form": "",
   "old": "Blendet das SonoKeep-Fenster oder -Panel aus jeder App ein oder aus",
-  "new": "Blendet das SonoKeep-Fenster oder einen Bereich aus jeder App ein oder aus",
+  "new": "Blendet das SonoKeep-Fenster oder einen Bereich aus jeder App heraus ein oder aus",
   "why": "word list: Bereich"
  },
  {
@@ -1769,7 +1769,7 @@
   "language": "de",
   "form": "",
   "old": "Hi-Res auf 16/44.1 ALAC heruntersampeln",
-  "new": "Hi-Res in ALAC 16/44.1 umwandeln",
+  "new": "Hi-Res in ALAC 16/44,1 umwandeln",
   "why": "“heruntersampeln” is jargon; same verb as beside it"
  },
  {
@@ -2795,7 +2795,7 @@
   "language": "de",
   "form": "",
   "old": "A-B-Schleife löschen",
-  "new": "A-B-Schleife aufheben",
+  "new": "A–B-Schleife aufheben",
   "why": "word list; nothing saved is deleted"
  },
  {
@@ -4172,7 +4172,7 @@
   "language": "de",
   "form": "",
   "old": "Weitere Wiedergabesteuerungen (Tempo, Lesezeichen, Automation)",
-  "new": "Weitere Wiedergabefunktionen (Tempo, Lesezeichen, Automation)",
+  "new": "Weitere Wiedergabefunktionen (Tempo, Lesezeichen, Automatik)",
   "why": "Wiedergabesteuerungen is no usual plural"
  },
  {
@@ -5270,7 +5270,7 @@
   "language": "de",
   "form": "",
   "old": "Wie SonoKeep Dateien standardmäßig nur liest und jede freiwillige Tag-Änderung mit Rücksetz-Snapshots absichert.",
-  "new": "Wie SonoKeep Dateien standardmäßig nur liest und jede freiwillige Tag-Änderung mit Schnappschüssen absichert.",
+  "new": "Wie SonoKeep Dateien standardmäßig nur liest und jede von dir erlaubte Tag-Änderung mit Schnappschüssen absichert.",
   "why": "one name: Schnappschuss"
  },
  {
@@ -5828,7 +5828,7 @@
   "language": "de",
   "form": "",
   "old": "Bewegen in den Papierkorb rückgängig machen",
-  "new": "In den Papierkorb legen widerrufen",
+  "new": "„In den Papierkorb legen“ widerrufen",
   "why": "word list: widerrufen, legen"
  },
  {
@@ -6422,7 +6422,7 @@
   "language": "de",
   "form": "",
   "old": "Diese Ausgabe konnte nicht vorbereitet werden",
-  "new": "Diese Edition konnte nicht vorbereitet werden",
+  "new": "Diese Archivausgabe konnte nicht vorbereitet werden",
   "why": "same word as in the text above it"
  },
  {
@@ -6944,7 +6944,7 @@
   "language": "de",
   "form": "",
   "old": "Deaktiviert Zufallswiedergabe, Überblendung, Stille-Trimmer und Wiederholung und erfasst Albumseiten sowie „Vollständig gehört“.",
-  "new": "Schaltet Zufallswiedergabe, Überblendung, Stille kürzen und Wiederholung aus und erfasst Albumseiten sowie „Vollständig gehört“.",
+  "new": "Schaltet Zufallswiedergabe, Überblendung, „Stille kürzen“ und Wiederholung aus und erfasst Albumseiten sowie „Vollständig gehört“.",
   "why": "same name as the switch"
  },
  {
@@ -8537,7 +8537,7 @@
   "language": "de",
   "form": "",
   "old": "Importiere oder spiele einen Titel ab, um zeitcodierte Hörmarginalien zu verankern.",
-  "new": "Importiere oder spiele einen Titel ab, um Randnotizen mit Zeitmarke festzuhalten.",
+  "new": "Importiere einen Titel oder spiele einen ab, um Randnotizen mit Zeitmarke festzuhalten.",
   "why": "“zeitcodierte Hörmarginalien verankern” is unreadable"
  },
  {
@@ -8861,7 +8861,7 @@
   "language": "de",
   "form": "",
   "old": "Aktueller Titel: %@ von %@, Wiedergabe",
-  "new": "Jetzt läuft: %@ von %@, Wiedergabe",
+  "new": "Jetzt läuft: %@ von %@, wird abgespielt",
   "why": "word list: Jetzt läuft"
  },
  {
@@ -9295,6 +9295,60 @@
   "old": "Reise-Tresor",
   "new": "Reisetresor",
   "why": "one spelling: Reisetresor"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose %lld more albums to complete this edition.",
+  "language": "de",
+  "form": "plural.one",
+  "old": "Wähle noch %lld Album, um diese Edition zu vervollständigen.",
+  "new": "Wähle noch %lld Album, um diese Archivausgabe zu vervollständigen.",
+  "why": "the page is called Archivausgabe"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose %lld more albums to complete this edition.",
+  "language": "de",
+  "form": "plural.other",
+  "old": "Wähle noch %lld Alben, um diese Edition zu vervollständigen.",
+  "new": "Wähle noch %lld Alben, um diese Archivausgabe zu vervollständigen.",
+  "why": "the page is called Archivausgabe"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A-B Loop",
+  "language": "de",
+  "form": "",
+  "old": "A-B-Schleife",
+  "new": "A–B-Schleife",
+  "why": "one spelling, en dash"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop start at current playhead",
+  "language": "de",
+  "form": "",
+  "old": "Beginn der A-B-Schleife an der aktuellen Position setzen",
+  "new": "Beginn der A–B-Schleife an der aktuellen Position setzen",
+  "why": "one spelling, en dash"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop end at current playhead",
+  "language": "de",
+  "form": "",
+  "old": "Ende der A-B-Schleife an der aktuellen Position setzen",
+  "new": "Ende der A–B-Schleife an der aktuellen Position setzen",
+  "why": "one spelling, en dash"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove active A-B loop points",
+  "language": "de",
+  "form": "",
+  "old": "Aktive A-B-Schleifenpunkte entfernen",
+  "new": "Aktive A–B-Schleifenpunkte entfernen",
+  "why": "one spelling, en dash"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -67042,6 +67096,60 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Command Palette…",
+  "language": "ko",
+  "form": "",
+  "old": "명령어 팔레트…",
+  "new": "명령 팔레트…",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Formats & Hi-Res",
+  "language": "ko",
+  "form": "",
+  "old": "포맷 및 고해상도",
+  "new": "형식 및 고해상도",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Formats & Hi-Res",
+  "language": "ko",
+  "form": "",
+  "old": "포맷 및 고해상도",
+  "new": "형식 및 고해상도",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Play & Shuffle",
+  "language": "ko",
+  "form": "",
+  "old": "재생 및 임의 재생",
+  "new": "재생 및 셔플",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Cancel Sleep Timer",
+  "language": "ko",
+  "form": "",
+  "old": "잠자기 타이머 취소",
+  "new": "취침 타이머 취소",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A-B Loop",
+  "language": "ko",
+  "form": "",
+  "old": "A-B 구간 반복",
+  "new": "A–B 반복",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Night Contour & Clip Guard…",
   "language": "ko",
   "form": "",
@@ -67633,6 +67741,24 @@
   "old": "이 기기로 소리를 보낼 수 없습니다. 연결을 해제했다가 다시 연결한 다음 다시 시도하십시오.",
   "new": "이 기기로 소리를 보낼 수 없습니다. 연결을 해제했다가 다시 연결한 다음 한 번 더 시도하세요.",
   "why": "not twice the same word"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "CUE Sheet Editor & Format Converter",
+  "language": "ko",
+  "form": "",
+  "old": "CUE 시트 편집기 및 포맷 변환기",
+  "new": "CUE 시트 편집기 및 형식 변환기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Only stereo effect Audio Units (aufx/aumf) can be inserted in the playback chain.",
+  "language": "ko",
+  "form": "",
+  "old": "스테레오 이펙트 Audio Unit(aufx/aumf)만 재생 체인에 삽입할 수 있습니다.",
+  "new": "스테레오 효과 Audio Unit(aufx/aumf)만 재생 체인에 삽입할 수 있습니다.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -68247,6 +68373,24 @@
   "why": "plain words"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "WMA files can’t be played here. Convert the song to another format first.",
+  "language": "ko",
+  "form": "",
+  "old": "WMA 파일은 여기에서 재생할 수 없습니다. 먼저 노래를 다른 포맷으로 변환하세요.",
+  "new": "WMA 파일은 여기에서 재생할 수 없습니다. 먼저 노래를 다른 형식으로 변환하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "WMA files can’t be played here. Convert the song to another format first.",
+  "language": "ko",
+  "form": "",
+  "old": "WMA 파일은 여기에서 재생할 수 없습니다. 먼저 노래를 다른 포맷으로 변환하세요.",
+  "new": "WMA 파일은 여기에서 재생할 수 없습니다. 먼저 노래를 다른 형식으로 변환하세요.",
+  "why": "one style / word list"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Mobile audio render context failed to initialize.",
   "language": "ko",
@@ -68378,8 +68522,8 @@
   "language": "ko",
   "form": "",
   "old": "전곡 감상 인덱스",
-  "new": "전곡 감상 색인",
-  "why": "one word for index"
+  "new": "전곡 감상 기록",
+  "why": "one name"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -69076,6 +69220,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sage Listening Room",
+  "language": "ko",
+  "form": "",
+  "old": "세이지 감상실",
+  "new": "세이지 리스닝 룸",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Sage Listening Room",
+  "language": "ko",
+  "form": "",
+  "old": "세이지 감상실",
+  "new": "세이지 리스닝 룸",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Album Stage",
   "language": "ko",
   "form": "",
@@ -69811,6 +69973,96 @@
   "old": "완전한 검정 바탕에 고대비 제어 버튼(무료)",
   "new": "완전한 검은색 바탕과 고대비 컨트롤(무료)",
   "why": "one word for controls"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top Transport Placement",
+  "language": "ko",
+  "form": "",
+  "old": "재생 제어기 상단 배치",
+  "new": "재생 컨트롤 상단 배치",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Top Transport Placement",
+  "language": "ko",
+  "form": "",
+  "old": "재생 제어기 상단 배치",
+  "new": "재생 컨트롤 상단 배치",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Transport Metadata Template",
+  "language": "ko",
+  "form": "",
+  "old": "재생 제어 메타데이터 템플릿",
+  "new": "재생 컨트롤 메타데이터 템플릿",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Transport Metadata Template",
+  "language": "ko",
+  "form": "",
+  "old": "재생 제어 메타데이터 템플릿",
+  "new": "재생 컨트롤 메타데이터 템플릿",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid field '%@': %@",
+  "language": "ko",
+  "form": "",
+  "old": "잘못된 필드 '%@': %@",
+  "new": "잘못된 필드 “%@”: %@",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Invalid field '%@': %@",
+  "language": "ko",
+  "form": "",
+  "old": "잘못된 필드 '%@': %@",
+  "new": "잘못된 필드 “%@”: %@",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enter six sRGB hex digits.",
+  "language": "ko",
+  "form": "",
+  "old": "sRGB 16진수 6자리를 입력하십시오.",
+  "new": "sRGB 16진수 6자리를 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enter six sRGB hex digits.",
+  "language": "ko",
+  "form": "",
+  "old": "sRGB 16진수 6자리를 입력하십시오.",
+  "new": "sRGB 16진수 6자리를 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Duplicate module '%@' in panel slot.",
+  "language": "ko",
+  "form": "",
+  "old": "패널 슬롯에 '%@' 모듈이 중복되었습니다.",
+  "new": "패널 슬롯에 “%@” 모듈이 중복되었습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Duplicate module '%@' in panel slot.",
+  "language": "ko",
+  "form": "",
+  "old": "패널 슬롯에 '%@' 모듈이 중복되었습니다.",
+  "new": "패널 슬롯에 “%@” 모듈이 중복되었습니다.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -70534,6 +70786,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Unsupported separator '%@'.",
+  "language": "ko",
+  "form": "",
+  "old": "지원하지 않는 구분 기호 '%@'입니다.",
+  "new": "지원하지 않는 구분 기호 “%@”입니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Unsupported separator '%@'.",
+  "language": "ko",
+  "form": "",
+  "old": "지원하지 않는 구분 기호 '%@'입니다.",
+  "new": "지원하지 않는 구분 기호 “%@”입니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select at least one track to export a Digital Mixtape.",
+  "language": "ko",
+  "form": "",
+  "old": "디지털 믹스테이프를 내보내려면 트랙을 하나 이상 선택하십시오.",
+  "new": "디지털 믹스테이프를 내보내려면 트랙을 하나 이상 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Select at least one track to export a Digital Mixtape.",
+  "language": "ko",
+  "form": "",
+  "old": "디지털 믹스테이프를 내보내려면 트랙을 하나 이상 선택하십시오.",
+  "new": "디지털 믹스테이프를 내보내려면 트랙을 하나 이상 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Listening Modes",
   "language": "ko",
   "form": "",
@@ -71161,6 +71449,24 @@
   "old": "품질",
   "new": "음질",
   "why": "quality of sound"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Customisation Studio",
+  "language": "ko",
+  "form": "",
+  "old": "커스터마이즈 스튜디오 열기",
+  "new": "사용자화 스튜디오 열기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Open Customisation Studio",
+  "language": "ko",
+  "form": "",
+  "old": "커스터마이즈 스튜디오 열기",
+  "new": "사용자화 스튜디오 열기",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -72277,6 +72583,42 @@
   "old": "여정 시작",
   "new": "저니 출발",
   "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Add at least one source with weight above 0%.",
+  "language": "ko",
+  "form": "",
+  "old": "비중이 0%보다 큰 소스를 하나 이상 추가하십시오.",
+  "new": "비중이 0%보다 큰 소스를 하나 이상 추가하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Add at least one source with weight above 0%.",
+  "language": "ko",
+  "form": "",
+  "old": "비중이 0%보다 큰 소스를 하나 이상 추가하십시오.",
+  "new": "비중이 0%보다 큰 소스를 하나 이상 추가하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "\"%@\" has no eligible tracks under current rules.",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’에는 현재 규칙에 맞는 트랙이 없습니다.",
+  "new": "“%@”에는 현재 규칙에 맞는 트랙이 없습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "\"%@\" has no eligible tracks under current rules.",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’에는 현재 규칙에 맞는 트랙이 없습니다.",
+  "new": "“%@”에는 현재 규칙에 맞는 트랙이 없습니다.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -73036,6 +73378,240 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sonic Mix",
+  "language": "ko",
+  "form": "",
+  "old": "Sonic 믹스",
+  "new": "소닉 믹스",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Sonic Mix",
+  "language": "ko",
+  "form": "",
+  "old": "Sonic 믹스",
+  "new": "소닉 믹스",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The service is busy. Wait a moment, then try again.",
+  "language": "ko",
+  "form": "",
+  "old": "서비스가 혼잡합니다. 잠시 후 다시 시도하십시오.",
+  "new": "서비스가 혼잡합니다. 잠시 후 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The service is busy. Wait a moment, then try again.",
+  "language": "ko",
+  "form": "",
+  "old": "서비스가 혼잡합니다. 잠시 후 다시 시도하십시오.",
+  "new": "서비스가 혼잡합니다. 잠시 후 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The service has a problem right now. Try again later.",
+  "language": "ko",
+  "form": "",
+  "old": "현재 서비스에 문제가 있습니다. 나중에 다시 시도하십시오.",
+  "new": "현재 서비스에 문제가 있습니다. 나중에 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The service has a problem right now. Try again later.",
+  "language": "ko",
+  "form": "",
+  "old": "현재 서비스에 문제가 있습니다. 나중에 다시 시도하십시오.",
+  "new": "현재 서비스에 문제가 있습니다. 나중에 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The service couldn't be reached. Check your internet connection, then try again.",
+  "language": "ko",
+  "form": "",
+  "old": "서비스에 연결할 수 없습니다. 인터넷 연결을 확인한 다음 다시 시도하십시오.",
+  "new": "서비스에 연결할 수 없습니다. 인터넷 연결을 확인한 다음 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The service couldn't be reached. Check your internet connection, then try again.",
+  "language": "ko",
+  "form": "",
+  "old": "서비스에 연결할 수 없습니다. 인터넷 연결을 확인한 다음 다시 시도하십시오.",
+  "new": "서비스에 연결할 수 없습니다. 인터넷 연결을 확인한 다음 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The audio file couldn't be found. Check that its folder or drive is available.",
+  "language": "ko",
+  "form": "",
+  "old": "오디오 파일을 찾을 수 없습니다. 해당 폴더나 드라이브를 사용할 수 있는지 확인하십시오.",
+  "new": "오디오 파일을 찾을 수 없습니다. 해당 폴더나 드라이브를 사용할 수 있는지 확인하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The audio file couldn't be found. Check that its folder or drive is available.",
+  "language": "ko",
+  "form": "",
+  "old": "오디오 파일을 찾을 수 없습니다. 해당 폴더나 드라이브를 사용할 수 있는지 확인하십시오.",
+  "new": "오디오 파일을 찾을 수 없습니다. 해당 폴더나 드라이브를 사용할 수 있는지 확인하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This audio format isn't supported.",
+  "language": "ko",
+  "form": "",
+  "old": "지원되지 않는 오디오 포맷입니다.",
+  "new": "지원되지 않는 오디오 형식입니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This audio format isn't supported.",
+  "language": "ko",
+  "form": "",
+  "old": "지원되지 않는 오디오 포맷입니다.",
+  "new": "지원되지 않는 오디오 형식입니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Couldn't save tags to this file. Check file permissions and available storage.",
+  "language": "ko",
+  "form": "",
+  "old": "이 파일에 태그를 저장할 수 없습니다. 파일 권한과 남은 저장 공간을 확인하십시오.",
+  "new": "이 파일에 태그를 저장할 수 없습니다. 파일 권한과 남은 저장 공간을 확인하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't save tags to this file. Check file permissions and available storage.",
+  "language": "ko",
+  "form": "",
+  "old": "이 파일에 태그를 저장할 수 없습니다. 파일 권한과 남은 저장 공간을 확인하십시오.",
+  "new": "이 파일에 태그를 저장할 수 없습니다. 파일 권한과 남은 저장 공간을 확인하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Your library is busy right now. Try again in a moment.",
+  "language": "ko",
+  "form": "",
+  "old": "지금 라이브러리가 사용 중입니다. 잠시 후 다시 시도하십시오.",
+  "new": "지금 라이브러리가 사용 중입니다. 잠시 후 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your library is busy right now. Try again in a moment.",
+  "language": "ko",
+  "form": "",
+  "old": "지금 라이브러리가 사용 중입니다. 잠시 후 다시 시도하십시오.",
+  "new": "지금 라이브러리가 사용 중입니다. 잠시 후 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Playback couldn't start on the current audio output. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "현재 오디오 출력에서 재생을 시작할 수 없습니다. 다시 시도하십시오.",
+  "new": "현재 오디오 출력에서 재생을 시작할 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Playback couldn't start on the current audio output. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "현재 오디오 출력에서 재생을 시작할 수 없습니다. 다시 시도하십시오.",
+  "new": "현재 오디오 출력에서 재생을 시작할 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The connection timed out. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "연결 시간이 초과되었습니다. 다시 시도하십시오.",
+  "new": "연결 시간이 초과되었습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The connection timed out. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "연결 시간이 초과되었습니다. 다시 시도하십시오.",
+  "new": "연결 시간이 초과되었습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Couldn't reach the other device. Check that both devices are on the same Wi-Fi network.",
+  "language": "ko",
+  "form": "",
+  "old": "다른 기기에 연결할 수 없습니다. 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하십시오.",
+  "new": "다른 기기에 연결할 수 없습니다. 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't reach the other device. Check that both devices are on the same Wi-Fi network.",
+  "language": "ko",
+  "form": "",
+  "old": "다른 기기에 연결할 수 없습니다. 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하십시오.",
+  "new": "다른 기기에 연결할 수 없습니다. 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Couldn't connect over the local network. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "로컬 네트워크로 연결할 수 없습니다. 다시 시도하십시오.",
+  "new": "로컬 네트워크로 연결할 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't connect over the local network. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "로컬 네트워크로 연결할 수 없습니다. 다시 시도하십시오.",
+  "new": "로컬 네트워크로 연결할 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Something went wrong. Please try again.",
+  "language": "ko",
+  "form": "",
+  "old": "문제가 발생했습니다. 다시 시도하십시오.",
+  "new": "문제가 발생했습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Something went wrong. Please try again.",
+  "language": "ko",
+  "form": "",
+  "old": "문제가 발생했습니다. 다시 시도하십시오.",
+  "new": "문제가 발생했습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Failed encoding ripped CD track: %@",
   "language": "ko",
   "form": "",
@@ -73438,6 +74014,33 @@
   "old": "${applicationName}에서 새 음악 보기",
   "new": "${applicationName}에서 새 음악 수신함 보기",
   "why": "inbox was missing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Booklet Anchor",
+  "language": "ko",
+  "form": "",
+  "old": "책자 위치",
+  "new": "북클릿 위치",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Booklet Anchor",
+  "language": "ko",
+  "form": "",
+  "old": "책자 위치",
+  "new": "북클릿 위치",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "There is no playlist named “%@”.",
+  "language": "ko",
+  "form": "",
+  "old": "이름이 ‘%@’인 플레이리스트가 없습니다.",
+  "new": "이름이 “%@”인 플레이리스트가 없습니다.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/AppShortcuts.xcstrings",
@@ -75439,6 +76042,132 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Re-rip or replace damaged files from backup.",
+  "language": "ko",
+  "form": "",
+  "old": "손상된 파일은 다시 리핑하거나 백업에서 교체하십시오.",
+  "new": "손상된 파일은 다시 리핑하거나 백업에서 교체하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Re-rip or replace damaged files from backup.",
+  "language": "ko",
+  "form": "",
+  "old": "손상된 파일은 다시 리핑하거나 백업에서 교체하십시오.",
+  "new": "손상된 파일은 다시 리핑하거나 백업에서 교체하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Infer consensus Album Artist per album or assign 'Various Artists' for multi-artist albums.",
+  "language": "ko",
+  "form": "",
+  "old": "앨범별로 공통 앨범 아티스트를 추정하거나, 여러 아티스트의 앨범에는 'Various Artists'를 지정합니다.",
+  "new": "앨범별로 공통 앨범 아티스트를 추정하거나, 여러 아티스트의 앨범에는 ‘Various Artists’를 지정합니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Infer consensus Album Artist per album or assign 'Various Artists' for multi-artist albums.",
+  "language": "ko",
+  "form": "",
+  "old": "앨범별로 공통 앨범 아티스트를 추정하거나, 여러 아티스트의 앨범에는 'Various Artists'를 지정합니다.",
+  "new": "앨범별로 공통 앨범 아티스트를 추정하거나, 여러 아티스트의 앨범에는 ‘Various Artists’를 지정합니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Track Numbering Issue in '%@' (Disc %lld)",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’의 트랙 번호 문제(디스크 %lld)",
+  "new": "“%@”의 트랙 번호 문제(디스크 %lld)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Track Numbering Issue in '%@' (Disc %lld)",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’의 트랙 번호 문제(디스크 %lld)",
+  "new": "“%@”의 트랙 번호 문제(디스크 %lld)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This foobar2000 playlist is damaged. Save it again in foobar2000, then import it.",
+  "language": "ko",
+  "form": "",
+  "old": "이 foobar2000 플레이리스트가 손상되었습니다. foobar2000에서 다시 저장한 다음 가져오십시오.",
+  "new": "이 foobar2000 플레이리스트가 손상되었습니다. foobar2000에서 다시 저장한 다음 가져오세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This foobar2000 playlist is damaged. Save it again in foobar2000, then import it.",
+  "language": "ko",
+  "form": "",
+  "old": "이 foobar2000 플레이리스트가 손상되었습니다. foobar2000에서 다시 저장한 다음 가져오십시오.",
+  "new": "이 foobar2000 플레이리스트가 손상되었습니다. foobar2000에서 다시 저장한 다음 가져오세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Songs from CUE sheets that aren't in your library: %lld. Add their folder to SonoKeep, then import the playlist again.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리에 없는 CUE 시트의 노래: %lld곡. 해당 폴더를 SonoKeep에 추가한 다음 플레이리스트를 다시 가져오십시오.",
+  "new": "라이브러리에 없는 CUE 시트의 노래: %lld곡. 해당 폴더를 SonoKeep에 추가한 다음 플레이리스트를 다시 가져오세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Songs from CUE sheets that aren't in your library: %lld. Add their folder to SonoKeep, then import the playlist again.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리에 없는 CUE 시트의 노래: %lld곡. 해당 폴더를 SonoKeep에 추가한 다음 플레이리스트를 다시 가져오십시오.",
+  "new": "라이브러리에 없는 CUE 시트의 노래: %lld곡. 해당 폴더를 SonoKeep에 추가한 다음 플레이리스트를 다시 가져오세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "ZIP CRC-32 mismatch for '%@' (expected %@, got %@)",
+  "language": "ko",
+  "form": "",
+  "old": "'%1$@'의 ZIP CRC-32 불일치(예상 %2$@, 실제 %3$@)",
+  "new": "“%1$@”의 ZIP CRC-32 불일치(예상 %2$@, 실제 %3$@)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "ZIP CRC-32 mismatch for '%@' (expected %@, got %@)",
+  "language": "ko",
+  "form": "",
+  "old": "'%1$@'의 ZIP CRC-32 불일치(예상 %2$@, 실제 %3$@)",
+  "new": "“%1$@”의 ZIP CRC-32 불일치(예상 %2$@, 실제 %3$@)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "ZIP entry escapes destination directory: '%@'",
+  "language": "ko",
+  "form": "",
+  "old": "ZIP 항목이 대상 디렉터리를 벗어남: '%@'",
+  "new": "ZIP 항목이 대상 디렉터리를 벗어남: “%@”",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "ZIP entry escapes destination directory: '%@'",
+  "language": "ko",
+  "form": "",
+  "old": "ZIP 항목이 대상 디렉터리를 벗어남: '%@'",
+  "new": "ZIP 항목이 대상 디렉터리를 벗어남: “%@”",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Inbox filing transaction %@ not found or already undone",
   "language": "ko",
   "form": "",
@@ -75857,8 +76586,8 @@
   "language": "ko",
   "form": "",
   "old": "뒷표지",
-  "new": "뒤표지",
-  "why": "correct spelling"
+  "new": "커버 뒷면",
+  "why": "same shape as front cover"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -75866,8 +76595,8 @@
   "language": "ko",
   "form": "",
   "old": "뒷표지",
-  "new": "뒤표지",
-  "why": "correct spelling"
+  "new": "커버 뒷면",
+  "why": "same shape as front cover"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -76492,6 +77221,60 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Refused writing lyrics sidecar for '%@' while in read-only mode",
+  "language": "ko",
+  "form": "",
+  "old": "읽기 전용 모드이므로 '%@'의 가사 파일을 쓰지 않았습니다",
+  "new": "읽기 전용 모드이므로 “%@”의 가사 파일을 쓰지 않았습니다",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Refused writing lyrics sidecar for '%@' while in read-only mode",
+  "language": "ko",
+  "form": "",
+  "old": "읽기 전용 모드이므로 '%@'의 가사 파일을 쓰지 않았습니다",
+  "new": "읽기 전용 모드이므로 “%@”의 가사 파일을 쓰지 않았습니다",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No pattern match for '%@'",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’ 패턴과 일치하는 항목 없음",
+  "new": "“%@” 패턴과 일치하는 항목 없음",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No pattern match for '%@'",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’ 패턴과 일치하는 항목 없음",
+  "new": "“%@” 패턴과 일치하는 항목 없음",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pairing code expired. Generate a new 6-digit code on your Mac.",
+  "language": "ko",
+  "form": "",
+  "old": "페어링 코드가 만료되었습니다. Mac에서 새 6자리 코드를 생성하십시오.",
+  "new": "페어링 코드가 만료되었습니다. Mac에서 새 6자리 코드를 생성하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Pairing code expired. Generate a new 6-digit code on your Mac.",
+  "language": "ko",
+  "form": "",
+  "old": "페어링 코드가 만료되었습니다. Mac에서 새 6자리 코드를 생성하십시오.",
+  "new": "페어링 코드가 만료되었습니다. Mac에서 새 6자리 코드를 생성하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Grid",
   "language": "ko",
   "form": "",
@@ -76804,6 +77587,60 @@
   "old": "%@개 악장",
   "new": "악장 %@개",
   "why": "noun before number"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Hide On This Day for today",
+  "language": "ko",
+  "form": "",
+  "old": "오늘은 '과거의 오늘' 숨기기",
+  "new": "오늘은 ‘과거의 오늘’ 가리기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Songs without an album tag are in All Tracks. Add an album name in the Inspector to see them here.",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 태그가 없는 노래는 '모든 트랙'에 있습니다. 인스펙터에서 앨범 이름을 추가하면 여기에 표시됩니다.",
+  "new": "앨범 태그가 없는 노래는 ‘모든 트랙’에 있습니다. 인스펙터에서 앨범 이름을 추가하면 여기에 표시됩니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Close Album Details",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 세부사항 닫기",
+  "new": "앨범 세부 정보 닫기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Close album details",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 세부사항 닫기",
+  "new": "앨범 세부 정보 닫기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Details · up to three",
+  "language": "ko",
+  "form": "",
+  "old": "세부사항 · 최대 3개",
+  "new": "세부 정보 · 최대 3개",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No Artist Page for “%@”",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’의 아티스트 페이지 없음",
+  "new": "“%@”의 아티스트 페이지 없음",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -77302,6 +78139,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select a Folder",
+  "language": "ko",
+  "form": "",
+  "old": "폴더를 선택하십시오",
+  "new": "폴더를 선택하세요",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Reset",
+  "language": "ko",
+  "form": "",
+  "old": "초기화",
+  "new": "재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset",
+  "language": "ko",
+  "form": "",
+  "old": "초기화",
+  "new": "재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Add tracks to your library first.",
+  "language": "ko",
+  "form": "",
+  "old": "먼저 라이브러리에 트랙을 추가하십시오.",
+  "new": "먼저 라이브러리에 트랙을 추가하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Unscanned",
   "language": "ko",
   "form": "",
@@ -77614,6 +78487,15 @@
   "old": "대기열 미리보기",
   "new": "미리보기를 대기열에 추가",
   "why": "queue is the verb"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Skipped in Shuffle and Auto-DJ. You can still play this track manually.",
+  "language": "ko",
+  "form": "",
+  "old": "임의 재생과 Auto-DJ에서 건너뜁니다. 직접 재생할 수는 있습니다.",
+  "new": "셔플과 Auto-DJ에서 건너뜁니다. 직접 재생할 수는 있습니다.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -78082,6 +78964,42 @@
   "old": "현재 보기의 무작위 앨범으로 앨범 세션 시작",
   "new": "현재 화면에서 무작위로 고른 앨범으로 앨범 감상 시작",
   "why": "view means screen here"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.title",
+  "language": "ko",
+  "form": "",
+  "old": "감상실",
+  "new": "리스닝 룸",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.title",
+  "language": "ko",
+  "form": "",
+  "old": "감상실",
+  "new": "리스닝 룸",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Double-Blind ABX Comparator",
+  "language": "ko",
+  "form": "",
+  "old": "이중 맹검 ABX 비교기",
+  "new": "더블 블라인드 ABX 비교기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Double-Blind ABX Comparator",
+  "language": "ko",
+  "form": "",
+  "old": "이중 맹검 ABX 비교기",
+  "new": "더블 블라인드 ABX 비교기",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -78571,6 +79489,78 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop start at current playhead",
+  "language": "ko",
+  "form": "",
+  "old": "현재 재생 위치를 A-B 반복 시작으로 표시",
+  "new": "현재 재생 위치를 A–B 반복 시작으로 표시",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop end at current playhead",
+  "language": "ko",
+  "form": "",
+  "old": "현재 재생 위치를 A-B 반복 끝으로 표시",
+  "new": "현재 재생 위치를 A–B 반복 끝으로 표시",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear A-B Loop",
+  "language": "ko",
+  "form": "",
+  "old": "A-B 반복 지우기",
+  "new": "A–B 반복 지우기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Any Format",
+  "language": "ko",
+  "form": "",
+  "old": "모든 포맷",
+  "new": "모든 형식",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Exclude Format (NOT)",
+  "language": "ko",
+  "form": "",
+  "old": "포맷 제외(NOT)",
+  "new": "형식 제외(NOT)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Format (%lld)",
+  "language": "ko",
+  "form": "",
+  "old": "포맷(%lld)",
+  "new": "형식(%lld)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "SonoKeep reads your files in place. Drop folders or audio files here, or add a watched folder.",
+  "language": "ko",
+  "form": "",
+  "old": "SonoKeep은 파일을 원래 위치에서 읽습니다. 폴더나 오디오 파일을 여기에 놓거나 감시 폴더를 추가하십시오.",
+  "new": "SonoKeep은 파일을 원래 위치에서 읽습니다. 폴더나 오디오 파일을 여기에 놓거나 감시 폴더를 추가하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose another backup in Settings ▸ Library & Backups.",
+  "language": "ko",
+  "form": "",
+  "old": "설정 ▸ 라이브러리 및 백업에서 다른 백업을 선택하십시오.",
+  "new": "설정 ▸ 라이브러리 및 백업에서 다른 백업을 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "waveM.flight.atlas",
   "language": "ko",
   "form": "",
@@ -78877,6 +79867,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turn on Safe Tag Writing in Settings ▸ General.",
+  "language": "ko",
+  "form": "",
+  "old": "설정 ▸ 일반에서 안전한 태그 쓰기를 켜십시오.",
+  "new": "설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio Details & Signal Path",
+  "language": "ko",
+  "form": "",
+  "old": "오디오 세부사항 및 신호 경로",
+  "new": "오디오 세부 정보 및 신호 경로",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio details and signal path",
+  "language": "ko",
+  "form": "",
+  "old": "오디오 세부사항 및 신호 경로",
+  "new": "오디오 세부 정보 및 신호 경로",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio Details",
+  "language": "ko",
+  "form": "",
+  "old": "오디오 세부사항",
+  "new": "오디오 세부 정보",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Non-Destructive (keep files where they are)",
   "language": "ko",
   "form": "",
@@ -79144,6 +80170,60 @@
   "old": "섹션과 항목을 보거나 가리거나 드래그해 순서를 바꿀 수 있습니다. 단축키와 명령어 팔레트는 항상 작동합니다.",
   "new": "섹션과 항목을 보거나 가리고, 드래그하여 순서를 바꿀 수 있습니다. 단축키와 명령 팔레트는 항상 작동합니다.",
   "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Delete Layout “%@”?",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’ 레이아웃을 삭제하시겠습니까?",
+  "new": "“%@” 레이아웃을 삭제하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose one or more music folders so SonoKeep can read and play your local audio files.",
+  "language": "ko",
+  "form": "",
+  "old": "SonoKeep이 로컬 오디오 파일을 읽고 재생할 수 있도록 음악 폴더를 하나 이상 선택하십시오.",
+  "new": "SonoKeep이 로컬 오디오 파일을 읽고 재생할 수 있도록 음악 폴더를 하나 이상 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sample rate",
+  "language": "ko",
+  "form": "",
+  "old": "샘플률",
+  "new": "샘플 레이트",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Play a track",
+  "language": "ko",
+  "form": "",
+  "old": "트랙을 재생하십시오",
+  "new": "트랙을 재생하세요",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select a track",
+  "language": "ko",
+  "form": "",
+  "old": "트랙을 선택하십시오",
+  "new": "트랙을 선택하세요",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear Stop After This Track",
+  "language": "ko",
+  "form": "",
+  "old": "'이 트랙 후 정지' 해제",
+  "new": "‘이 트랙 후 정지’ 해제",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -79423,6 +80503,1419 @@
   "old": "이 동기화는 더 이상 선택되지 않은 %1$@을(를) “%2$@”에서 제거합니다. SonoKeep이 동기화하지 않은 파일은 건드리지 않습니다.",
   "new": "동기화하면 더 이상 선택하지 않은 항목(%1$@)이 “%2$@”에서 제거됩니다. SonoKeep이 동기화하지 않은 파일은 그대로 둡니다.",
   "why": "no doubled particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Delete Playlist “%@”?",
+  "language": "ko",
+  "form": "",
+  "old": "“%@” 플레이리스트를 삭제할까요?",
+  "new": "“%@” 플레이리스트를 삭제하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Delete Smart Playlist “%@”?",
+  "language": "ko",
+  "form": "",
+  "old": "“%@” 스마트 플레이리스트를 삭제할까요?",
+  "new": "“%@” 스마트 플레이리스트를 삭제하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Delete Folder “%@”?",
+  "language": "ko",
+  "form": "",
+  "old": "“%@” 폴더를 삭제할까요?",
+  "new": "“%@” 폴더를 삭제하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Hide “%@” Section",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’ 섹션 가리기",
+  "new": "“%@” 섹션 가리기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Check the spelling or try a new search.",
+  "language": "ko",
+  "form": "",
+  "old": "맞춤법을 확인하거나 새로 검색하십시오.",
+  "new": "맞춤법을 확인하거나 새로 검색하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove Unselected Files from Drive?",
+  "language": "ko",
+  "form": "",
+  "old": "선택하지 않은 파일을 드라이브에서 제거하겠습니까?",
+  "new": "선택하지 않은 파일을 드라이브에서 제거하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pair your iPhone or iPad over Wi-Fi, or connect a portable player, SD card, USB drive, car drive, or Rockbox iPod.",
+  "language": "ko",
+  "form": "",
+  "old": "Wi-Fi로 iPhone이나 iPad를 페어링하거나 휴대용 플레이어, SD 카드, USB 드라이브, 차량용 드라이브, Rockbox iPod을 연결하십시오.",
+  "new": "Wi-Fi로 iPhone이나 iPad를 페어링하거나 휴대용 플레이어, SD 카드, USB 드라이브, 차량용 드라이브, Rockbox iPod을 연결하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Safely eject %@",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 안전하게 추출",
+  "new": "“%@” 안전하게 추출",
+  "why": "name in quotes like elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "· %@ free",
+  "language": "ko",
+  "form": "",
+  "old": "· %@ 사용 가능",
+  "new": "· 여유 공간 %@",
+  "why": "free space, clearer"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Calculating incremental sync plan…",
+  "language": "ko",
+  "form": "",
+  "old": "증분 동기화 계획 계산 중…",
+  "new": "바뀐 항목 계산 중…",
+  "why": "incremental plan is jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Not enough free space on destination drive for this selection.",
+  "language": "ko",
+  "form": "",
+  "old": "선택한 항목을 담기에 대상 드라이브의 여유 공간이 부족합니다.",
+  "new": "대상 드라이브의 여유 공간이 부족하여 선택한 항목을 모두 담을 수 없습니다.",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Exports relative .m3u8 playlists and remembers synced files so future syncs only copy changes.",
+  "language": "ko",
+  "form": "",
+  "old": "상대 경로 .m3u8 플레이리스트를 내보내고 동기화한 파일을 기억하여 다음부터는 변경사항만 복사합니다.",
+  "new": "상대 경로로 된 .m3u8 플레이리스트를 내보내고, 동기화한 파일을 기억해 두었다가 다음부터는 바뀐 파일만 복사합니다.",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose a destination drive or folder to preview incremental sync changes.",
+  "language": "ko",
+  "form": "",
+  "old": "대상 드라이브나 폴더를 선택하면 증분 동기화 변경사항을 미리 볼 수 있습니다.",
+  "new": "대상 드라이브나 폴더를 선택하면 무엇이 바뀌는지 미리 볼 수 있습니다.",
+  "why": "plain words"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Start incremental sync to this drive or folder",
+  "language": "ko",
+  "form": "",
+  "old": "이 드라이브 또는 폴더로 증분 동기화 시작",
+  "new": "바뀐 파일만 이 드라이브나 폴더로 동기화",
+  "why": "plain words"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Transcoding rule",
+  "language": "ko",
+  "form": "",
+  "old": "트랜스코딩 규칙",
+  "new": "변환 규칙",
+  "why": "same verb as in the plan"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "FAT32-safe filenames (strip reserved characters, cap path length)",
+  "language": "ko",
+  "form": "",
+  "old": "FAT32 호환 파일 이름(예약 문자 제거, 경로 길이 제한)",
+  "new": "FAT32에서 쓸 수 있는 파일 이름(예약 문자 제거, 경로 길이 제한)",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Write album cover.jpg for Rockbox and portable players",
+  "language": "ko",
+  "form": "",
+  "old": "Rockbox 및 휴대용 플레이어용 앨범 cover.jpg 기록",
+  "new": "Rockbox 및 휴대용 플레이어용 앨범 커버 cover.jpg 저장",
+  "why": "complete"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove files previously synced by SonoKeep when unselected (never touches other drive files)",
+  "language": "ko",
+  "form": "",
+  "old": "선택 해제하면 SonoKeep이 이전에 동기화한 파일 제거(드라이브의 다른 파일은 건드리지 않음)",
+  "new": "선택을 해제하면 SonoKeep이 이전에 동기화한 파일 제거(드라이브의 다른 파일은 건드리지 않음)",
+  "why": "particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Android companion sync: Coming soon. Sync any Android SD card or folder above today.",
+  "language": "ko",
+  "form": "",
+  "old": "Android 동반 앱 동기화는 출시 예정입니다. Android SD 카드나 폴더는 지금도 위에서 동기화할 수 있습니다.",
+  "new": "Android 컴패니언 동기화는 출시 예정입니다. Android SD 카드나 폴더는 지금도 위에서 동기화할 수 있습니다.",
+  "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Ejected %@",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 추출됨",
+  "new": "“%@” 추출됨",
+  "why": "name in quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Safe to disconnect.",
+  "language": "ko",
+  "form": "",
+  "old": "안전하게 연결을 해제할 수 있습니다.",
+  "new": "이제 안전하게 분리할 수 있습니다.",
+  "why": "natural for a drive"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select at least one playlist or enable Sync entire library.",
+  "language": "ko",
+  "form": "",
+  "old": "플레이리스트를 하나 이상 선택하거나 전체 라이브러리 동기화를 켜십시오.",
+  "new": "플레이리스트를 하나 이상 선택하거나 ‘전체 라이브러리 동기화’를 켜세요.",
+  "why": "option name marked"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Destination drive or folder is currently disconnected.",
+  "language": "ko",
+  "form": "",
+  "old": "대상 드라이브 또는 폴더의 연결이 현재 끊겨 있습니다.",
+  "new": "대상 드라이브나 폴더의 연결이 끊겨 있습니다. 다시 연결하세요.",
+  "why": "says what to do"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Finished with %@",
+  "language": "ko",
+  "form": "",
+  "old": "%@와(과) 함께 완료",
+  "new": "완료했지만 문제가 있음: %@",
+  "why": "no doubled particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Portable Sync Finished with %@",
+  "language": "ko",
+  "form": "",
+  "old": "휴대 기기 동기화가 %@와(과) 함께 완료됨",
+  "new": "휴대 기기 동기화를 완료했지만 문제가 있음: %@",
+  "why": "no doubled particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Synced %@",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 동기화됨",
+  "new": "동기화됨: %@",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sync directly with SonoKeep on your iPhone or iPad over local Wi-Fi, or choose a portable drive or folder. Android companion sync is coming soon.",
+  "language": "ko",
+  "form": "",
+  "old": "로컬 Wi-Fi로 iPhone이나 iPad의 SonoKeep과 직접 동기화하거나 휴대용 드라이브 또는 폴더를 선택하십시오. Android 동반 앱 동기화는 출시 예정입니다.",
+  "new": "로컬 Wi-Fi로 iPhone이나 iPad의 SonoKeep과 직접 동기화하거나 휴대용 드라이브 또는 폴더를 선택하세요. Android 컴패니언 동기화는 출시 예정입니다.",
+  "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Encrypted local Wi-Fi sync for iPhone and iPad with selective scope and optional AAC 256.",
+  "language": "ko",
+  "form": "",
+  "old": "iPhone과 iPad용 암호화된 로컬 Wi-Fi 동기화. 범위를 선택할 수 있고 AAC 256을 옵션으로 지원합니다.",
+  "new": "iPhone과 iPad를 위한 암호화된 로컬 Wi-Fi 동기화입니다. 동기화할 범위를 고를 수 있고, 원하면 AAC 256으로 변환합니다.",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Unpair %@?",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 연결을 해제할까요?",
+  "new": "“%@” 페어링을 해제하시겠습니까?",
+  "why": "same words as the button"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Unpair %@?",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 연결을 해제할까요?",
+  "new": "“%@” 페어링을 해제하시겠습니까?",
+  "why": "same words as the button"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This removes the pairing key from your Mac Keychain. Music already synced to your device is not deleted.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac 키체인에서 페어링 키가 제거됩니다. 이미 기기에 동기화한 음악은 삭제되지 않습니다.",
+  "new": "Mac 키체인에서 페어링 키를 제거합니다. 이미 기기에 동기화한 음악은 삭제되지 않습니다.",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Encrypted directly over local Wi-Fi or peer-to-peer Wi-Fi. No cloud account required.",
+  "language": "ko",
+  "form": "",
+  "old": "로컬 Wi-Fi 또는 피어 투 피어 Wi-Fi로 직접 암호화하여 전송합니다. 클라우드 계정이 필요 없습니다.",
+  "new": "로컬 Wi-Fi 또는 기기 간 직접 Wi-Fi로 암호화하여 전송합니다. 클라우드 계정이 필요 없습니다.",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Device storage is full. Need %@ more space or a smaller sync scope.",
+  "language": "ko",
+  "form": "",
+  "old": "기기 저장 공간이 가득 찼습니다. %@의 공간이 더 필요하거나 동기화 범위를 줄여야 합니다.",
+  "new": "기기 저장 공간이 가득 찼습니다. 공간을 %@ 더 확보하거나 동기화 범위를 줄이세요.",
+  "why": "says what to do"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Syncing to %@",
+  "language": "ko",
+  "form": "",
+  "old": "%@에 동기화 중",
+  "new": "“%@”에 동기화하는 중",
+  "why": "name in quotes"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Space limit",
+  "language": "ko",
+  "form": "",
+  "old": "공간 제한",
+  "new": "용량 제한",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Convert lossless to AAC 256 for this device",
+  "language": "ko",
+  "form": "",
+  "old": "이 기기용으로 무손실을 AAC 256으로 변환",
+  "new": "이 기기에는 무손실을 AAC 256으로 변환하여 담기",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library Only is active: tag edits from your iPhone or iPad update SonoKeep only and never modify audio files on disk.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리 전용이 켜져 있습니다. iPhone이나 iPad에서 편집한 태그는 SonoKeep에만 반영되며 디스크의 오디오 파일은 수정되지 않습니다.",
+  "new": "‘라이브러리 전용’이 켜져 있습니다. iPhone이나 iPad에서 편집한 태그는 SonoKeep에만 반영되며 디스크의 오디오 파일은 바뀌지 않습니다.",
+  "why": "option name marked"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Safe Tag Writing is active: tag edits from your iPhone or iPad write atomically with undo snapshots.",
+  "language": "ko",
+  "form": "",
+  "old": "안전한 태그 쓰기가 켜져 있습니다. iPhone이나 iPad에서 편집한 태그는 실행 취소용 스냅샷과 함께 원자적으로 기록됩니다.",
+  "new": "‘안전한 태그 쓰기’가 켜져 있습니다. iPhone이나 iPad에서 편집한 태그를 파일에 안전하게 쓰고 실행 취소용 스냅샷을 남깁니다.",
+  "why": "atomic is jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pair an iPhone or iPad above to choose albums, artists, playlists, smart playlists, space limits, and AAC 256 options.",
+  "language": "ko",
+  "form": "",
+  "old": "위에서 iPhone이나 iPad를 페어링하면 앨범, 아티스트, 플레이리스트, 스마트 플레이리스트, 공간 제한, AAC 256 옵션을 선택할 수 있습니다.",
+  "new": "위에서 iPhone이나 iPad를 페어링하면 앨범, 아티스트, 플레이리스트, 스마트 플레이리스트, 용량 제한, AAC 256 옵션을 선택할 수 있습니다.",
+  "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Scope category",
+  "language": "ko",
+  "form": "",
+  "old": "범위 카테고리",
+  "new": "동기화 범위 유형",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Most Played count",
+  "language": "ko",
+  "form": "",
+  "old": "가장 많이 재생한 항목 수",
+  "new": "많이 재생한 항목 수",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top %lld tracks",
+  "language": "ko",
+  "form": "",
+  "old": "상위 %lld곡",
+  "new": "많이 재생한 %lld곡",
+  "why": "says what top means"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Wait for sync to finish or cancel before ejecting.",
+  "language": "ko",
+  "form": "",
+  "old": "추출하기 전에 동기화가 끝날 때까지 기다리거나 취소하십시오.",
+  "new": "추출하기 전에 동기화가 끝날 때까지 기다리거나 취소하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Plug in a portable player, SD card, USB drive, car drive, or Rockbox iPod, or choose any folder.",
+  "language": "ko",
+  "form": "",
+  "old": "휴대용 플레이어, SD 카드, USB 드라이브, 차량용 드라이브, Rockbox iPod을 연결하거나 원하는 폴더를 선택하십시오.",
+  "new": "휴대용 플레이어, SD 카드, USB 드라이브, 차량용 드라이브, Rockbox iPod을 연결하거나 원하는 폴더를 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No playlists created yet. Create a playlist or enable Sync entire library.",
+  "language": "ko",
+  "form": "",
+  "old": "아직 만든 플레이리스트가 없습니다. 플레이리스트를 만들거나 ‘전체 라이브러리 동기화’를 켜십시오.",
+  "new": "아직 만든 플레이리스트가 없습니다. 플레이리스트를 만들거나 ‘전체 라이브러리 동기화’를 켜세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not eject drive. Make sure no files are in use.",
+  "language": "ko",
+  "form": "",
+  "old": "드라이브를 추출할 수 없습니다. 사용 중인 파일이 없는지 확인하십시오.",
+  "new": "드라이브를 추출할 수 없습니다. 사용 중인 파일이 없는지 확인하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose a destination drive or folder first.",
+  "language": "ko",
+  "form": "",
+  "old": "먼저 대상 드라이브 또는 폴더를 선택하십시오.",
+  "new": "먼저 대상 드라이브 또는 폴더를 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Add tracks to your library before syncing.",
+  "language": "ko",
+  "form": "",
+  "old": "동기화하기 전에 라이브러리에 트랙을 추가하십시오.",
+  "new": "동기화하기 전에 라이브러리에 트랙을 추가하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose a portable player, SD card, USB drive, car drive, Rockbox iPod, or sync folder.",
+  "language": "ko",
+  "form": "",
+  "old": "휴대용 플레이어, SD 카드, USB 드라이브, 차량용 드라이브, Rockbox iPod 또는 동기화 폴더를 선택하십시오.",
+  "new": "휴대용 플레이어, SD 카드, USB 드라이브, 차량용 드라이브, Rockbox iPod 또는 동기화 폴더를 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Try the sync again in a moment.",
+  "language": "ko",
+  "form": "",
+  "old": "잠시 후 다시 동기화해 보십시오.",
+  "new": "잠시 후 다시 동기화해 보세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open SonoKeep on your iPhone or iPad, choose From Your Mac (or Settings → Mac Sync → Pair with Mac), and enter this code.",
+  "language": "ko",
+  "form": "",
+  "old": "iPhone이나 iPad에서 SonoKeep을 열고 ‘Mac에서’(또는 설정 → Mac 동기화 → Mac과 페어링)를 선택한 다음 이 코드를 입력하십시오.",
+  "new": "iPhone이나 iPad에서 SonoKeep을 열고 ‘Mac에서’(또는 설정 → Mac 동기화 → Mac과 페어링)를 선택한 다음 이 코드를 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Recently Added count",
+  "language": "ko",
+  "form": "",
+  "old": "최근 추가 항목 수",
+  "new": "최근 추가한 항목 수",
+  "why": "same"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Latest %lld tracks",
+  "language": "ko",
+  "form": "",
+  "old": "최신 %lld곡",
+  "new": "최근 추가한 %lld곡",
+  "why": "latest means recently added"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Travel Vault Budget Planner",
+  "language": "ko",
+  "form": "",
+  "old": "여행용 저장 공간 플래너",
+  "new": "여행 보관함 용량 플래너",
+  "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Favorites Lossless, the Rest Smaller",
+  "language": "ko",
+  "form": "",
+  "old": "즐겨찾기는 무손실, 나머지는 작게",
+  "new": "즐겨찾기는 무손실로, 나머지는 작게",
+  "why": "complete"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Works out what would fit on a device if your favorite albums stay lossless and everything else is made smaller. It is only a calculation and does not change what is synced.",
+  "language": "ko",
+  "form": "",
+  "old": "즐겨 듣는 앨범은 무손실로 두고 나머지를 작게 만들면 기기에 얼마나 들어가는지 계산합니다. 계산일 뿐이며 동기화되는 내용은 바뀌지 않습니다.",
+  "new": "즐겨찾는 앨범은 무손실로 두고 나머지를 작게 만들면 기기에 얼마나 들어가는지 계산합니다. 계산일 뿐이며 동기화되는 내용은 바뀌지 않습니다.",
+  "why": "one word for favorites"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Travel Vault Planner",
+  "language": "ko",
+  "form": "",
+  "old": "여행 보관함 플래너 활성화",
+  "new": "여행 보관함 플래너 사용",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Travel Vault Budget Planner",
+  "language": "ko",
+  "form": "",
+  "old": "여행 보관함 용량 플래너 활성화",
+  "new": "여행 보관함 용량 플래너 사용",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Target Storage Cap",
+  "language": "ko",
+  "form": "",
+  "old": "목표 저장 용량 한도",
+  "new": "목표 용량",
+  "why": "shorter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Travel Vault storage budget in gigabytes",
+  "language": "ko",
+  "form": "",
+  "old": "여행 보관함 저장 용량 한도(기가바이트)",
+  "new": "여행 보관함 용량 한도(기가바이트)",
+  "why": "shorter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pinned Lossless",
+  "language": "ko",
+  "form": "",
+  "old": "고정된 무손실",
+  "new": "무손실로 고정",
+  "why": "natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Pinned Lossless",
+  "language": "ko",
+  "form": "",
+  "old": "고정된 무손실",
+  "new": "무손실로 고정",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Fits (%@ / %lld GB)",
+  "language": "ko",
+  "form": "",
+  "old": "수용 가능(%@ / %lld GB)",
+  "new": "들어감(%@ / %lld GB)",
+  "why": "plain word"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pin Lossless Albums (%lld pinned)",
+  "language": "ko",
+  "form": "",
+  "old": "무손실 앨범 고정(%lld개 고정됨)",
+  "new": "무손실로 둘 앨범 고정(%lld개 고정됨)",
+  "why": "the album is kept lossless"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Showing %lld of %lld albums — filter to search all.",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 %2$lld개 중 %1$lld개 표시 — 필터링하면 전체를 검색합니다.",
+  "new": "앨범 %2$lld개 중 %1$lld개 표시됨. 필터링하면 전체에서 검색합니다.",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@: %@ will be replaced with _",
+  "language": "ko",
+  "form": "",
+  "old": "%@: %@은(는) _(으)로 바뀝니다",
+  "new": "%@: %@ 문자가 _ 기호로 바뀝니다",
+  "why": "no doubled particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@: path is %lld characters (limit %lld)",
+  "language": "ko",
+  "form": "",
+  "old": "%1$@: 경로가 %2$lld자임(한도 %3$lld)",
+  "new": "%1$@: 경로 길이 %2$lld자(한도 %3$lld자)",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "COLLISION",
+  "language": "ko",
+  "form": "",
+  "old": "충돌",
+  "new": "이름 충돌",
+  "why": "clearer"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "SANITIZED",
+  "language": "ko",
+  "form": "",
+  "old": "정리됨",
+  "new": "문자 바뀜",
+  "why": "means replaced characters, not filed"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Restored %@ back to Inbox.",
+  "language": "ko",
+  "form": "",
+  "old": "%@을(를) 수신함으로 복원했습니다.",
+  "new": "수신함으로 복원함: %@",
+  "why": "no doubled particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "New downloads land here for review before joining your library.",
+  "language": "ko",
+  "form": "",
+  "old": "새로 다운로드한 항목은 라이브러리에 추가하기 전에 여기에서 검토합니다.",
+  "new": "새로 다운로드한 항목이 여기에 모입니다. 라이브러리에 추가하기 전에 검토하세요.",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ · Extract & Stage",
+  "language": "ko",
+  "form": "",
+  "old": "%@ · 압축 풀고 대기",
+  "new": "%@ · 압축을 풀고 대기시키기",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File %@ into Library",
+  "language": "ko",
+  "form": "",
+  "old": "%@을(를) 라이브러리에 정리",
+  "new": "“%@” 앨범을 라이브러리로 정리",
+  "why": "no doubled particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turn on Safe Tag Writing in Settings ▸ General to file into Library",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리에 정리하려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜십시오",
+  "new": "라이브러리로 정리하려면 설정 ▸ 일반에서 ‘안전한 태그 쓰기’를 켜세요",
+  "why": "particle, option name marked"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inspect Tags",
+  "language": "ko",
+  "form": "",
+  "old": "태그 검사",
+  "new": "태그 살펴보기",
+  "why": "not a check"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tags incomplete",
+  "language": "ko",
+  "form": "",
+  "old": "태그 불완전",
+  "new": "태그 일부 누락",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tags complete",
+  "language": "ko",
+  "form": "",
+  "old": "태그 완전함",
+  "new": "태그 모두 있음",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Art",
+  "language": "ko",
+  "form": "",
+  "old": "아트",
+  "new": "아트워크",
+  "why": "word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inspect Spectrogram",
+  "language": "ko",
+  "form": "",
+  "old": "스펙트로그램 검사",
+  "new": "스펙트로그램 살펴보기",
+  "why": "not a check"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inspect spectrogram for %@",
+  "language": "ko",
+  "form": "",
+  "old": "%@의 스펙트로그램 검사",
+  "new": "“%@” 스펙트로그램 살펴보기",
+  "why": "not a check"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "SUGGESTED TAG FIXES (OPTIONAL)",
+  "language": "ko",
+  "form": "",
+  "old": "추천 태그 수정(선택 사항)",
+  "new": "추천 태그 수정 사항(선택 사항)",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Accept Tag Fixes",
+  "language": "ko",
+  "form": "",
+  "old": "태그 수정 적용",
+  "new": "수정 사항 적용",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File 1 Album into Library",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 1개를 라이브러리에 정리",
+  "new": "앨범 1개를 라이브러리로 정리",
+  "why": "particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File %lld Albums into Library",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 %lld개를 라이브러리에 정리",
+  "new": "앨범 %lld개를 라이브러리로 정리",
+  "why": "particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library Only mode active",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리 전용 모드 켜짐",
+  "new": "‘라이브러리 전용’ 켜짐",
+  "why": "option name marked"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Switch from Library Only in Settings to move files into your library.",
+  "language": "ko",
+  "form": "",
+  "old": "파일을 라이브러리로 이동하려면 설정에서 라이브러리 전용을 끄십시오.",
+  "new": "파일을 라이브러리로 이동하려면 설정에서 ‘라이브러리 전용’을 끄세요.",
+  "why": "option name marked"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File selected albums into your library",
+  "language": "ko",
+  "form": "",
+  "old": "선택한 앨범을 라이브러리에 정리",
+  "new": "선택한 앨범을 라이브러리로 정리",
+  "why": "particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose download or rip folders to stage in Inbox before filing into your library.",
+  "language": "ko",
+  "form": "",
+  "old": "다운로드 또는 추출 폴더를 선택하면 라이브러리에 정리하기 전에 수신함에 대기시킵니다.",
+  "new": "다운로드 폴더나 리핑 폴더를 선택하세요. 새 파일이 라이브러리로 정리되기 전에 수신함에 모입니다.",
+  "why": "rip is not extract"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No watch folders configured yet.",
+  "language": "ko",
+  "form": "",
+  "old": "설정된 감시 폴더가 아직 없습니다.",
+  "new": "아직 설정된 감시 폴더가 없습니다.",
+  "why": "word order"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not extract %@.",
+  "language": "ko",
+  "form": "",
+  "old": "%@의 압축을 풀 수 없습니다.",
+  "new": "압축을 풀 수 없음: %@",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library Only mode is active. Switch from Library Only in Settings to move files into your library.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리 전용 모드가 켜져 있습니다. 파일을 라이브러리로 이동하려면 설정에서 이 모드를 끄십시오.",
+  "new": "‘라이브러리 전용’이 켜져 있습니다. 파일을 라이브러리로 이동하려면 설정에서 끄세요.",
+  "why": "option name marked"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File Albums into Library",
+  "language": "ko",
+  "form": "",
+  "old": "앨범을 라이브러리에 정리",
+  "new": "앨범을 라이브러리로 정리",
+  "why": "particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filed %@ → %@",
+  "language": "ko",
+  "form": "",
+  "old": "%1$@ 정리됨 → %2$@",
+  "new": "정리됨: %1$@ → %2$@",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filed %lld albums into Library",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 %lld개를 라이브러리에 정리함",
+  "new": "앨범 %lld개를 라이브러리로 정리함",
+  "why": "particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not file albums into your library.",
+  "language": "ko",
+  "form": "",
+  "old": "앨범을 라이브러리에 정리할 수 없습니다.",
+  "new": "앨범을 라이브러리로 정리할 수 없습니다.",
+  "why": "particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Applied suggested tag fixes to %@.",
+  "language": "ko",
+  "form": "",
+  "old": "%@에 추천 태그 수정을 적용했습니다.",
+  "new": "추천 태그 수정 사항 적용됨: %@",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Visible artwork may include artist names even when captions are hidden.",
+  "language": "ko",
+  "form": "",
+  "old": "캡션을 숨겨도 보이는 아트워크에 아티스트 이름이 포함될 수 있습니다.",
+  "new": "캡션을 가려도 아트워크 자체에 아티스트 이름이 보일 수 있습니다.",
+  "why": "natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Visible artwork may include artist names even when captions are hidden.",
+  "language": "ko",
+  "form": "",
+  "old": "캡션을 숨겨도 보이는 아트워크에 아티스트 이름이 포함될 수 있습니다.",
+  "new": "캡션을 가려도 아트워크 자체에 아티스트 이름이 보일 수 있습니다.",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Numbered index",
+  "language": "ko",
+  "form": "",
+  "old": "번호 인덱스",
+  "new": "번호가 있는 목록",
+  "why": "natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Numbered index",
+  "language": "ko",
+  "form": "",
+  "old": "번호 인덱스",
+  "new": "번호가 있는 목록",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Starts with your top albums from %@. Add more from your library.",
+  "language": "ko",
+  "form": "",
+  "old": "%@의 인기 앨범으로 시작합니다. 라이브러리에서 더 추가하십시오.",
+  "new": "%@ 많이 들은 앨범으로 시작합니다. 라이브러리에서 더 추가하세요.",
+  "why": "top is most played"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Export in Standard",
+  "language": "ko",
+  "form": "",
+  "old": "표준으로 내보내기",
+  "new": "표준 스타일로 내보내기",
+  "why": "complete"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Export in Standard",
+  "language": "ko",
+  "form": "",
+  "old": "표준으로 내보내기",
+  "new": "표준 스타일로 내보내기",
+  "why": "complete"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No Clear Result",
+  "language": "ko",
+  "form": "",
+  "old": "명확한 결과 없음",
+  "new": "판정 불가",
+  "why": "one word"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Insights Section",
+  "language": "ko",
+  "form": "",
+  "old": "분석 섹션",
+  "new": "인사이트 섹션",
+  "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Collection Insights",
+  "language": "ko",
+  "form": "",
+  "old": "컬렉션 분석",
+  "new": "컬렉션 인사이트",
+  "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Add tracks to your library to inspect collection metrics.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리에 트랙을 추가하면 컬렉션 지표를 확인할 수 있습니다.",
+  "new": "라이브러리에 트랙을 추가하면 컬렉션의 통계를 볼 수 있습니다.",
+  "why": "plain words"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ · click any bar or choose Filter to open a filtered tab",
+  "language": "ko",
+  "form": "",
+  "old": "%@ · 막대를 클릭하거나 필터를 선택하면 필터링된 탭이 열립니다",
+  "new": "%@ · 막대를 클릭하거나 ‘필터’를 선택하면 필터링된 탭이 열립니다",
+  "why": "button name marked"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ in library",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리에 %@",
+  "new": "라이브러리: %@",
+  "why": "complete"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "1 format",
+  "language": "ko",
+  "form": "",
+  "old": "1개 포맷",
+  "new": "형식 1개",
+  "why": "noun before number"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ characters that will be sanitized.",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 정리될 문자가 있습니다.",
+  "new": "%@ 바뀌는 문자가 있습니다.",
+  "why": "two halves make one sentence"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "1 path contains",
+  "language": "ko",
+  "form": "",
+  "old": "경로 1개에 포함",
+  "new": "경로 1개에",
+  "why": "two halves make one sentence"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "1 path exceeds",
+  "language": "ko",
+  "form": "",
+  "old": "경로 1개가 초과",
+  "new": "경로 1개가",
+  "why": "two halves make one sentence"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Hide Before → After",
+  "language": "ko",
+  "form": "",
+  "old": "변경 전 → 후 숨기기",
+  "new": "변경 전 → 후 가리기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Title (optional)",
+  "language": "ko",
+  "form": "",
+  "old": "제목 (선택 사항)",
+  "new": "제목(선택 사항)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Title (optional)",
+  "language": "ko",
+  "form": "",
+  "old": "제목 (선택 사항)",
+  "new": "제목(선택 사항)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Format: %@",
+  "language": "ko",
+  "form": "",
+  "old": "포맷: %@",
+  "new": "형식: %@",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top format: %@ with %@.",
+  "language": "ko",
+  "form": "",
+  "old": "가장 많은 포맷: %@(%@)",
+  "new": "가장 많은 형식: %@(%@).",
+  "why": "same as English"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Resolution breakdown",
+  "language": "ko",
+  "form": "",
+  "old": "해상도 분석",
+  "new": "해상도별 분포",
+  "why": "breakdown is not analysis"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Spectral integrity breakdown",
+  "language": "ko",
+  "form": "",
+  "old": "스펙트럼 무결성 분석",
+  "new": "스펙트럼 무결성별 분포",
+  "why": "breakdown is not analysis"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ measured",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 측정됨",
+  "new": "측정함: %@",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Dynamic range is the gap between the loudest and the average parts of a recording. Low numbers mean heavily compressed music.",
+  "language": "ko",
+  "form": "",
+  "old": "다이내믹 레인지는 녹음에서 가장 큰 부분과 평균 부분의 차이입니다. 숫자가 낮으면 심하게 압축된 음악입니다.",
+  "new": "다이내믹 레인지는 녹음에서 가장 큰 소리와 평균 소리의 차이입니다. 숫자가 낮으면 음량이 많이 압축된 음악입니다.",
+  "why": "clearer"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Dynamic range (DR) is the gap between the loudest and the average parts of a recording. Low numbers mean heavily compressed music.",
+  "language": "ko",
+  "form": "",
+  "old": "다이내믹 레인지(DR)는 녹음에서 가장 큰 부분과 평균적인 부분의 차이입니다. 숫자가 낮으면 심하게 압축된 음악입니다.",
+  "new": "다이내믹 레인지(DR)는 녹음에서 가장 큰 소리와 평균 소리의 차이입니다. 숫자가 낮으면 음량이 많이 압축된 음악입니다.",
+  "why": "clearer"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ detected",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 감지됨",
+  "new": "발견됨: %@",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ suspect files",
+  "language": "ko",
+  "form": "",
+  "old": "의심 파일 %@개",
+  "new": "의심스러운 파일 %@개",
+  "why": "one phrase"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "1 suspect file",
+  "language": "ko",
+  "form": "",
+  "old": "의심 파일 1개",
+  "new": "의심스러운 파일 1개",
+  "why": "one phrase"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "0 suspect files in %lld checked",
+  "language": "ko",
+  "form": "",
+  "old": "확인한 %lld개 중 의심 파일 0개",
+  "new": "검사한 %lld개 중 의심스러운 파일 0개",
+  "why": "one phrase"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Not checked yet",
+  "language": "ko",
+  "form": "",
+  "old": "아직 확인 안 함",
+  "new": "아직 검사 안 함",
+  "why": "one word for check"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Scan %lld Unscanned",
+  "language": "ko",
+  "form": "",
+  "old": "스캔 안 된 %lld개 스캔",
+  "new": "스캔하지 않은 %lld개 스캔",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": " · %@ free",
+  "language": "ko",
+  "form": "",
+  "old": " · %@ 여유",
+  "new": " · 여유 공간 %@",
+  "why": "one wording"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filter library by storage format",
+  "language": "ko",
+  "form": "",
+  "old": "저장 포맷으로 라이브러리 필터링",
+  "new": "형식별 저장 공간으로 라이브러리 필터링",
+  "why": "storage format is not a save format"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Total library size %@%@.",
+  "language": "ko",
+  "form": "",
+  "old": "총 라이브러리 크기: %@%@.",
+  "new": "라이브러리 전체 크기: %@%@.",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top %lld in library",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리 상위 %lld",
+  "new": "라이브러리 상위 %lld명",
+  "why": "counter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open top artist in library",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리에서 상위 아티스트 열기",
+  "new": "상위 아티스트를 라이브러리에서 열기",
+  "why": "clearer"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audition Edition Rocker",
+  "language": "ko",
+  "form": "",
+  "old": "에디션 청음 토글 스위치",
+  "new": "에디션 청음 전환 스위치",
+  "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Switching to Edition %@",
+  "language": "ko",
+  "form": "",
+  "old": "에디션 %@(으)로 전환 중",
+  "new": "에디션 전환 중: %@",
+  "why": "no doubled particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A ▼ above · B ▲ below",
+  "language": "ko",
+  "form": "",
+  "old": "A ▼ 위 · B ▲ 아래",
+  "new": "A ▼ 위쪽 · B ▲ 아래쪽",
+  "why": "clearer"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness-normalized difference B minus A across 31 ISO bands; spectral tilt %@ dB per octave.",
+  "language": "ko",
+  "form": "",
+  "old": "31개 ISO 대역의 라우드니스 정규화 차이(B − A). 스펙트럼 기울기 옥타브당 %@ dB.",
+  "new": "31개 ISO 밴드의 라우드니스 정규화 차이(B − A). 스펙트럼 기울기 옥타브당 %@ dB.",
+  "why": "word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clipped runs (≥3 samples at 0 dBFS): A %@ · B %@",
+  "language": "ko",
+  "form": "",
+  "old": "클리핑 구간(0 dBFS 샘플 3개 이상): A %@ · B %@",
+  "new": "클리핑 구간(0 dBFS인 샘플이 3개 이상 연속): A %@ · B %@",
+  "why": "run means consecutive"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Face: %@",
+  "language": "ko",
+  "form": "",
+  "old": "눈금: %@",
+  "new": "눈금판: %@",
+  "why": "face of a meter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Ruler Face",
+  "language": "ko",
+  "form": "",
+  "old": "계기판 스타일",
+  "new": "눈금판 스타일",
+  "why": "one word"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Dynamics ruler face",
+  "language": "ko",
+  "form": "",
+  "old": "다이내믹스 눈금 스타일",
+  "new": "다이내믹스 눈금판 스타일",
+  "why": "one word"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library Tracks",
+  "language": "ko",
+  "form": "",
+  "old": "보관함 트랙",
+  "new": "라이브러리 트랙",
+  "why": "word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Library Tracks",
+  "language": "ko",
+  "form": "",
+  "old": "보관함 트랙",
+  "new": "라이브러리 트랙",
+  "why": "word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loudness match: %@  ·  Keys: A / B / Tab / Space",
+  "language": "ko",
+  "form": "",
+  "old": "라우드니스 매칭: %@  ·  키: A / B / Tab / 스페이스",
+  "new": "라우드니스 맞춤: %@  ·  키: A / B / Tab / 스페이스 바",
+  "why": "one word"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Measuring BS.1770-4 loudness, 1/3-octave LTAS & 100 Hz alignment envelope…",
+  "language": "ko",
+  "form": "",
+  "old": "BS.1770-4 라우드니스, 1/3 옥타브 LTAS 및 100 Hz 정렬 엔벨로프 측정 중…",
+  "new": "BS.1770-4 라우드니스, 1/3옥타브 LTAS 및 100 Hz 정렬 엔벨로프 측정 중…",
+  "why": "spacing as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ · %@ · every track ≥90%% in order, zero skips",
+  "language": "ko",
+  "form": "",
+  "old": "%@ · %@ · 모든 트랙 순서대로 90%% 이상, 건너뛰기 없음",
+  "new": "%@ · %@ · 모든 트랙을 순서대로 90%% 이상 감상, 건너뛰기 없음",
+  "why": "complete phrase"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Heard in Full index year",
+  "language": "ko",
+  "form": "",
+  "old": "전곡 감상 색인 연도",
+  "new": "전곡 감상 기록 연도",
+  "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No albums heard in full in %@. Start an Album Session from any album to keep a quiet record.",
+  "language": "ko",
+  "form": "",
+  "old": "%@년에 처음부터 끝까지 들은 앨범이 없습니다. 아무 앨범에서나 앨범 세션을 시작하면 조용히 기록이 남습니다.",
+  "new": "%@년에 처음부터 끝까지 들은 앨범이 없습니다. 아무 앨범에서나 ‘앨범 감상’을 시작하면 기록이 남습니다.",
+  "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Export Heard in Full Index",
+  "language": "ko",
+  "form": "",
+  "old": "전곡 감상 색인 내보내기",
+  "new": "전곡 감상 기록 내보내기",
+  "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not render PNG image.",
+  "language": "ko",
+  "form": "",
+  "old": "PNG 이미지를 렌더링할 수 없습니다.",
+  "new": "PNG 이미지를 만들 수 없습니다.",
+  "why": "plain word"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Heard in Full Index Exported",
+  "language": "ko",
+  "form": "",
+  "old": "전곡 감상 색인을 내보냄",
+  "new": "전곡 감상 기록을 내보냄",
+  "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Measure Missing (1 track)",
+  "language": "ko",
+  "form": "",
+  "old": "누락 항목 측정(1곡)",
+  "new": "측정 안 된 트랙 측정(1곡)",
+  "why": "missing means not measured"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Measure Missing (%lld tracks)",
+  "language": "ko",
+  "form": "",
+  "old": "누락 항목 측정(%lld곡)",
+  "new": "측정 안 된 트랙 측정(%lld곡)",
+  "why": "missing means not measured"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Click any dot to open album",
+  "language": "ko",
+  "form": "",
+  "old": "점을 클릭하여 앨범 열기",
+  "new": "점을 클릭하면 앨범이 열립니다",
+  "why": "hint as sentence"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filter library by audio format",
+  "language": "ko",
+  "form": "",
+  "old": "오디오 포맷으로 라이브러리 필터링",
+  "new": "오디오 형식으로 라이브러리 필터링",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select two editions of a recording to run a BS.1770-4 master diff.",
+  "language": "ko",
+  "form": "",
+  "old": "BS.1770-4 마스터 비교를 실행하려면 한 녹음의 에디션 두 개를 선택하십시오.",
+  "new": "BS.1770-4 마스터 비교를 실행하려면 한 녹음의 에디션 두 개를 선택하세요.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -79831,6 +82324,60 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Share Year in Review card",
+  "language": "ko",
+  "form": "",
+  "old": "연간 결산 카드 공유",
+  "new": "연말 결산 카드 공유",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Save Year in Review Card",
+  "language": "ko",
+  "form": "",
+  "old": "연간 결산 카드 저장",
+  "new": "연말 결산 카드 저장",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not save Year in Review card.",
+  "language": "ko",
+  "form": "",
+  "old": "연간 결산 카드를 저장할 수 없습니다.",
+  "new": "연말 결산 카드를 저장할 수 없습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Your audio files on disk were not modified. Turn on Safe Tag Writing if you also want edits written into your files.",
+  "language": "ko",
+  "form": "",
+  "old": "디스크의 오디오 파일은 수정되지 않았습니다. 파일에도 편집 내용을 기록하려면 안전한 태그 쓰기를 켜십시오.",
+  "new": "디스크의 오디오 파일은 수정되지 않았습니다. 파일에도 편집 내용을 기록하려면 안전한 태그 쓰기를 켜세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turn on Safe Tag Writing in Settings ▸ General",
+  "language": "ko",
+  "form": "",
+  "old": "설정 ▸ 일반에서 안전한 태그 쓰기를 켜십시오",
+  "new": "설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library Only mode: turn on Safe Tag Writing in Settings ▸ General to edit embedded artwork.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리 전용 모드: 내장 아트워크를 편집하려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜십시오.",
+  "new": "라이브러리 전용 모드: 내장 아트워크를 편집하려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "This will remove %@ from %lld selected tracks.",
   "language": "ko",
   "form": "",
@@ -80107,6 +82654,42 @@
   "old": "가사 붙여넣기 / 입력",
   "new": "가사 붙여넣기/입력",
   "why": "no spaces around slash"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This also removes the acquisition details from this Mac.",
+  "language": "ko",
+  "form": "",
+  "old": "이 Mac에서 구입 정보도 함께 제거됩니다.",
+  "new": "이 Mac에서 구매 정보도 함께 제거됩니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Play this track first before stamping timestamps",
+  "language": "ko",
+  "form": "",
+  "old": "타임스탬프를 기록하기 전에 먼저 이 트랙을 재생하십시오",
+  "new": "타임스탬프를 기록하기 전에 먼저 이 트랙을 재생하세요",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Click Play Track above, then press T in rhythm to stamp each highlighted line.",
+  "language": "ko",
+  "form": "",
+  "old": "위의 트랙 재생을 클릭한 다음 박자에 맞춰 T를 눌러 강조된 줄마다 시간을 기록하십시오.",
+  "new": "위의 트랙 재생을 클릭한 다음 박자에 맞춰 T를 눌러 강조된 줄마다 시간을 기록하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Press T while playing to stamp each highlighted line. Saves sidecar .lrc without modifying audio bytes.",
+  "language": "ko",
+  "form": "",
+  "old": "재생 중 T를 눌러 강조된 줄마다 시간을 기록하십시오. 오디오 데이터는 수정하지 않고 .lrc 파일을 저장합니다.",
+  "new": "재생 중 T를 눌러 강조된 줄마다 시간을 기록하세요. 오디오 데이터는 수정하지 않고 .lrc 파일을 저장합니다.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -80479,6 +83062,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Add at least one timestamp before saving.",
+  "language": "ko",
+  "form": "",
+  "old": "저장하기 전에 타임스탬프를 하나 이상 추가하십시오.",
+  "new": "저장하기 전에 타임스탬프를 하나 이상 추가하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Spectrogram canvas for %@, sample rate %@, %lld reference lines",
+  "language": "ko",
+  "form": "",
+  "old": "%@의 스펙트로그램, 샘플률 %@, 기준선 %lld개",
+  "new": "%@의 스펙트로그램, 샘플 레이트 %@, 기준선 %lld개",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Play X or Y first.",
+  "language": "ko",
+  "form": "",
+  "old": "먼저 X 또는 Y를 재생하십시오.",
+  "new": "먼저 X 또는 Y를 재생하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Search all %lld tracks by title, artist, album, or format…",
+  "language": "ko",
+  "form": "",
+  "old": "전체 %lld곡을 제목, 아티스트, 앨범, 포맷으로 검색…",
+  "new": "전체 %lld곡을 제목, 아티스트, 앨범, 형식으로 검색…",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Showing first %lld of %@ tracks — type to search your entire library.",
   "language": "ko",
   "form": "",
@@ -80746,6 +83365,60 @@
   "old": "최근 3초 동안의 라우드니스입니다.",
   "new": "최근 3초의 라우드니스입니다.",
   "why": "shorter"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "DSD: set the volume on your DAC",
+  "language": "ko",
+  "form": "",
+  "old": "DSD: DAC에서 음량을 조절하십시오",
+  "new": "DSD: DAC에서 음량을 조절하세요",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This output is muted in macOS. Click to unmute it.",
+  "language": "ko",
+  "form": "",
+  "old": "이 출력은 macOS에서 음소거되어 있습니다. 클릭하여 해제하십시오.",
+  "new": "이 출력은 macOS에서 음소거되어 있습니다. 클릭하여 해제하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Active: set the volume on your DAC.",
+  "language": "ko",
+  "form": "",
+  "old": "활성: DAC에서 음량을 조절하십시오.",
+  "new": "활성: DAC에서 음량을 조절하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Try searching by brand or model number, or import a custom EqualizerAPO .txt file.",
+  "language": "ko",
+  "form": "",
+  "old": "브랜드나 모델 번호로 검색하거나 EqualizerAPO .txt 파일을 가져와 보십시오.",
+  "new": "브랜드나 모델 번호로 검색하거나 EqualizerAPO .txt 파일을 가져와 보세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Reset I",
+  "language": "ko",
+  "form": "",
+  "old": "I 초기화",
+  "new": "I 재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset I",
+  "language": "ko",
+  "form": "",
+  "old": "I 초기화",
+  "new": "I 재설정",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -81055,6 +83728,33 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Signal path hidden while Double-Blind ABX session is active",
+  "language": "ko",
+  "form": "",
+  "old": "이중 블라인드 ABX 세션 중에는 신호 경로가 숨겨집니다",
+  "new": "더블 블라인드 ABX 세션 중에는 신호 경로가 숨겨집니다",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Equalizer is locked during an active Double-Blind ABX session.",
+  "language": "ko",
+  "form": "",
+  "old": "이중 맹검 ABX 세션 중에는 이퀄라이저가 잠깁니다.",
+  "new": "더블 블라인드 ABX 세션 중에는 이퀄라이저가 잠깁니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pause Fade",
+  "language": "ko",
+  "form": "",
+  "old": "일시정지 페이드",
+  "new": "일시 정지 페이드",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Resume Sync",
   "language": "ko",
   "form": "",
@@ -81268,6 +83968,87 @@
   "old": "연습 및 A–B 반복",
   "new": "연습용 A–B 반복",
   "why": "same as twin label"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loading track",
+  "language": "ko",
+  "form": "",
+  "old": "트랙 로드 중",
+  "new": "트랙 불러오는 중",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loading",
+  "language": "ko",
+  "form": "",
+  "old": "로드 중",
+  "new": "불러오는 중",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "SonoKeep · Double-Blind ABX",
+  "language": "ko",
+  "form": "",
+  "old": "SonoKeep · 이중 맹검 ABX",
+  "new": "SonoKeep · 더블 블라인드 ABX",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Source format, bitrate, and sample rate stay concealed while a Double-Blind ABX session is active.",
+  "language": "ko",
+  "form": "",
+  "old": "이중 맹검 ABX 세션이 진행되는 동안에는 소스 포맷, 비트 전송률, 샘플률이 가려집니다.",
+  "new": "더블 블라인드 ABX 세션이 진행되는 동안에는 소스 형식, 비트 전송률, 샘플 레이트가 가려집니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Start playback to inspect Source, Decoder, ReplayGain, DSP, Sample Rate, and Output.",
+  "language": "ko",
+  "form": "",
+  "old": "재생을 시작하면 소스, 디코더, ReplayGain, DSP, 샘플률, 출력을 확인할 수 있습니다.",
+  "new": "재생을 시작하면 소스, 디코더, ReplayGain, DSP, 샘플 레이트, 출력을 확인할 수 있습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Close Theater",
+  "language": "ko",
+  "form": "",
+  "old": "극장 모드 닫기",
+  "new": "시어터 모드 닫기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Expand Theater Mode to full window",
+  "language": "ko",
+  "form": "",
+  "old": "극장 모드를 전체 윈도우로 확장",
+  "new": "시어터 모드를 전체 윈도우로 확장",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Exit Theater",
+  "language": "ko",
+  "form": "",
+  "old": "극장 모드 종료",
+  "new": "시어터 모드 종료",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Double-Blind ABX Session",
+  "language": "ko",
+  "form": "",
+  "old": "이중 맹검 ABX 세션",
+  "new": "더블 블라인드 ABX 세션",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -81655,6 +84436,123 @@
   "old": "‘장르에 맡기기’로 설정하지 않으면 출력 기기 프로필이 장르 규칙보다 우선합니다.",
   "new": "‘장르에 따름’으로 설정하지 않으면 출력 기기 프로필이 장르 규칙보다 우선합니다.",
   "why": "setting has another name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Armed: Stop After Current Track. Click to cancel.",
+  "language": "ko",
+  "form": "",
+  "old": "설정됨: 현재 트랙 후 정지. 취소하려면 클릭하십시오.",
+  "new": "설정됨: 현재 트랙 후 정지. 취소하려면 클릭하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Armed: Stop After Current Album. Click to cancel.",
+  "language": "ko",
+  "form": "",
+  "old": "설정됨: 현재 앨범 후 정지. 취소하려면 클릭하십시오.",
+  "new": "설정됨: 현재 앨범 후 정지. 취소하려면 클릭하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Per-track queue stop fence armed. Click to clear.",
+  "language": "ko",
+  "form": "",
+  "old": "이 트랙에 정지 지점이 설정되었습니다. 지우려면 클릭하십시오.",
+  "new": "이 트랙에 정지 지점이 설정되었습니다. 지우려면 클릭하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Playback Speed %@. Click to adjust or reset.",
+  "language": "ko",
+  "form": "",
+  "old": "재생 속도 %@. 조절하거나 재설정하려면 클릭하십시오.",
+  "new": "재생 속도 %@. 조절하거나 재설정하려면 클릭하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear A-B loop",
+  "language": "ko",
+  "form": "",
+  "old": "A-B 반복 지우기",
+  "new": "A–B 반복 지우기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Signal path hidden during Double-Blind ABX (⌥⌘O)",
+  "language": "ko",
+  "form": "",
+  "old": "이중 맹검 ABX 중에는 신호 경로가 가려집니다(⌥⌘O)",
+  "new": "더블 블라인드 ABX 중에는 신호 경로가 가려집니다(⌥⌘O)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Loading Track",
+  "language": "ko",
+  "form": "",
+  "old": "트랙 로드 중",
+  "new": "트랙 불러오는 중",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Click to toggle remaining vs total duration",
+  "language": "ko",
+  "form": "",
+  "old": "남은 시간과 전체 길이를 전환하려면 클릭하십시오",
+  "new": "남은 시간과 전체 길이를 전환하려면 클릭하세요",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ effects",
+  "language": "ko",
+  "form": "",
+  "old": "이펙트 %@개",
+  "new": "효과 %@개",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "1 effect",
+  "language": "ko",
+  "form": "",
+  "old": "이펙트 1개",
+  "new": "효과 1개",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select a stereo macOS Audio Unit effect (AUv2 or AUv3) to append to the chain.",
+  "language": "ko",
+  "form": "",
+  "old": "체인에 추가할 macOS 스테레오 Audio Unit 효과(AUv2 또는 AUv3)를 선택하십시오.",
+  "new": "체인에 추가할 macOS 스테레오 Audio Unit 효과(AUv2 또는 AUv3)를 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Connect an audio output device to assign a device EQ profile.",
+  "language": "ko",
+  "form": "",
+  "old": "EQ 프로필을 지정하려면 오디오 출력 기기를 연결하십시오.",
+  "new": "EQ 프로필을 지정하려면 오디오 출력 기기를 연결하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "For multi-genre tracks, the first matching enabled rule in visible order wins. Drag rows to reorder priority.",
+  "language": "ko",
+  "form": "",
+  "old": "장르가 여러 개인 트랙은 표시 순서상 처음 일치하는 활성 규칙이 적용됩니다. 행을 드래그하여 우선순위를 바꾸십시오.",
+  "new": "장르가 여러 개인 트랙은 표시 순서상 처음 일치하는 활성 규칙이 적용됩니다. 행을 드래그하여 우선순위를 바꾸세요.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -82117,6 +85015,33 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enter a playlist name.",
+  "language": "ko",
+  "form": "",
+  "old": "플레이리스트 이름을 입력하십시오.",
+  "new": "플레이리스트 이름을 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Fix invalid regular expression in %@ rule.",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 규칙의 잘못된 정규식을 수정하십시오.",
+  "new": "%@ 규칙의 잘못된 정규식을 수정하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enter both minimum and maximum values for %@ range.",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 범위의 최솟값과 최댓값을 모두 입력하십시오.",
+  "new": "%@ 범위의 최솟값과 최댓값을 모두 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Keep whole albums together",
   "language": "ko",
   "form": "",
@@ -82447,6 +85372,69 @@
   "old": "로컬 재생 기록, 별점, 감상 날짜를 바탕으로 직접 선곡합니다.",
   "new": "로컬 재생 기록, 별점, 감상 날짜를 바탕으로 곡을 고릅니다.",
   "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Discard Unsaved Changes?",
+  "language": "ko",
+  "form": "",
+  "old": "저장하지 않은 변경사항을 폐기하겠습니까?",
+  "new": "저장하지 않은 변경 사항을 폐기하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Your edits to this smart playlist have not been saved.",
+  "language": "ko",
+  "form": "",
+  "old": "이 스마트 플레이리스트의 변경사항이 저장되지 않았습니다.",
+  "new": "이 스마트 플레이리스트의 변경 사항이 저장되지 않았습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Ratings & Stats",
+  "language": "ko",
+  "form": "",
+  "old": "평점 및 통계",
+  "new": "별점 및 통계",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Custom field key",
+  "language": "ko",
+  "form": "",
+  "old": "사용자 필드 키",
+  "new": "사용자 지정 필드 키",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose existing custom field key",
+  "language": "ko",
+  "form": "",
+  "old": "기존 사용자 필드 키 선택",
+  "new": "기존 사용자 지정 필드 키 선택",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Unrated (0★)",
+  "language": "ko",
+  "form": "",
+  "old": "평점 없음(0★)",
+  "new": "별점 없음(0★)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "On-device Sonic vector mode activates automatically at 10,000+ analyzed tracks.",
+  "language": "ko",
+  "form": "",
+  "old": "분석된 트랙이 10,000개 이상이면 기기 내 Sonic 벡터 모드가 자동으로 켜집니다.",
+  "new": "분석된 트랙이 10,000개 이상이면 기기 내 소닉 벡터 모드가 자동으로 켜집니다.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -82855,6 +85843,60 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "On-Device Sonic Radio",
+  "language": "ko",
+  "form": "",
+  "old": "기기 내 사운드 라디오",
+  "new": "기기 내 소닉 라디오",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Showing the first %lld of %@ tracks. Search to find others.",
+  "language": "ko",
+  "form": "",
+  "old": "트랙 %2$@개 중 처음 %1$lld개를 표시합니다. 다른 트랙은 검색해서 찾으십시오.",
+  "new": "트랙 %2$@개 중 처음 %1$lld개를 표시합니다. 다른 트랙은 검색해서 찾으세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Running on port %@. Connect a Subsonic app such as Symfonium, Tempo, or Feishin on the same network.",
+  "language": "ko",
+  "form": "",
+  "old": "포트 %@에서 실행 중입니다. 같은 네트워크에서 Symfonium, Tempo, Feishin 같은 Subsonic 앱을 연결하십시오.",
+  "new": "포트 %@에서 실행 중입니다. 같은 네트워크에서 Symfonium, Tempo, Feishin 같은 Subsonic 앱을 연결하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Stop Server",
+  "language": "ko",
+  "form": "",
+  "old": "서버 중지",
+  "new": "서버 중단",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enter a valid TCP port between 1024 and 65535.",
+  "language": "ko",
+  "form": "",
+  "old": "1024에서 65535 사이의 유효한 TCP 포트를 입력하십시오.",
+  "new": "1024에서 65535 사이의 유효한 TCP 포트를 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Edits stay in SonoKeep. Choose Safe Tag Writing to save changes to the original audio files.",
+  "language": "ko",
+  "form": "",
+  "old": "편집 내용은 SonoKeep에만 저장됩니다. 원본 오디오 파일에 저장하려면 안전한 태그 쓰기를 선택하십시오.",
+  "new": "편집 내용은 SonoKeep에만 저장됩니다. 원본 오디오 파일에 저장하려면 안전한 태그 쓰기를 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Albums below this pixel dimension are flagged in Library Health.",
   "language": "ko",
   "form": "",
@@ -83176,6 +86218,78 @@
   "old": "ListenBrainz 전송 활성화",
   "new": "ListenBrainz 전송 켜기",
   "why": "same as the switch"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Delete Layout \"%@\"?",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’ 레이아웃을 삭제하시겠습니까?",
+  "new": "“%@” 레이아웃을 삭제하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove Source \"%@\"?",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’ 소스를 제거하시겠습니까?",
+  "new": "“%@” 소스를 제거하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Reconnect this folder before scanning",
+  "language": "ko",
+  "form": "",
+  "old": "스캔하기 전에 이 폴더를 다시 연결하십시오",
+  "new": "스캔하기 전에 이 폴더를 다시 연결하세요",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enter a folder pattern before files can be organized.",
+  "language": "ko",
+  "form": "",
+  "old": "파일을 정리하려면 먼저 폴더 패턴을 입력하십시오.",
+  "new": "파일을 정리하려면 먼저 폴더 패턴을 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Reconnect \"%@\"",
+  "language": "ko",
+  "form": "",
+  "old": "'%@' 다시 연결",
+  "new": "“%@” 다시 연결",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Optional. All 12 built-in formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE) decode natively in-process without FFmpeg. Choose a user-installed ffmpeg binary (such as /opt/homebrew/bin/ffmpeg) only if you need legacy formats like WMA or external format conversions.",
+  "language": "ko",
+  "form": "",
+  "old": "선택 사항입니다. 내장된 12가지 형식(FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE)은 FFmpeg 없이 앱에서 바로 디코딩됩니다. WMA 같은 구형 형식이나 외부 형식 변환이 필요한 경우에만 직접 설치한 ffmpeg 바이너리(예: /opt/homebrew/bin/ffmpeg)를 선택하십시오.",
+  "new": "선택 사항입니다. 내장된 12가지 형식(FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE)은 FFmpeg 없이 앱에서 바로 디코딩됩니다. WMA 같은 구형 형식이나 외부 형식 변환이 필요한 경우에만 직접 설치한 ffmpeg 바이너리(예: /opt/homebrew/bin/ffmpeg)를 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Cleared custom FFmpeg bookmark.",
+  "language": "ko",
+  "form": "",
+  "old": "사용자 지정 FFmpeg 책갈피를 지웠습니다.",
+  "new": "사용자 지정 FFmpeg 북마크를 지웠습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "After approving in your browser, paste the token from the redirect URL.",
+  "language": "ko",
+  "form": "",
+  "old": "브라우저에서 승인한 후 리디렉션 URL의 토큰을 붙여넣으십시오.",
+  "new": "브라우저에서 승인한 후 리디렉션 URL의 토큰을 붙여넣으세요.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -83899,6 +87013,105 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Try a different command name or switch to All.",
+  "language": "ko",
+  "form": "",
+  "old": "다른 명령 이름을 입력하거나 ‘전체’로 전환하십시오.",
+  "new": "다른 명령 이름을 입력하거나 ‘전체’로 전환하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Include at least one modifier key (⌘, ⌥, ⌃, or ⇧) or press a function key (F1 to F12).",
+  "language": "ko",
+  "form": "",
+  "old": "보조 키(⌘, ⌥, ⌃ 또는 ⇧)를 하나 이상 포함하거나 기능 키(F1~F12)를 누르십시오.",
+  "new": "보조 키(⌘, ⌥, ⌃ 또는 ⇧)를 하나 이상 포함하거나 기능 키(F1~F12)를 누르세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Duplicate \"%@\"",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’ 복제",
+  "new": "“%@” 복제",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose a folder containing a SonoKeep library.sqlite database.",
+  "language": "ko",
+  "form": "",
+  "old": "SonoKeep library.sqlite 데이터베이스가 있는 폴더를 선택하십시오.",
+  "new": "SonoKeep library.sqlite 데이터베이스가 있는 폴더를 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select a track first.",
+  "language": "ko",
+  "form": "",
+  "old": "먼저 트랙을 선택하십시오.",
+  "new": "먼저 트랙을 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Analyzing sonic vectors (0/%lld)…",
+  "language": "ko",
+  "form": "",
+  "old": "사운드 벡터 분석 중(0/%lld)…",
+  "new": "소닉 벡터 분석 중(0/%lld)…",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Analyzing sonic vectors (%lld/%lld)…",
+  "language": "ko",
+  "form": "",
+  "old": "사운드 벡터 분석 중(%lld/%lld)…",
+  "new": "소닉 벡터 분석 중(%lld/%lld)…",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This backup is damaged or isn’t a SonoKeep library. Choose another one.",
+  "language": "ko",
+  "form": "",
+  "old": "이 백업은 손상되었거나 SonoKeep 라이브러리가 아닙니다. 다른 백업을 선택하십시오.",
+  "new": "이 백업은 손상되었거나 SonoKeep 라이브러리가 아닙니다. 다른 백업을 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "OpenSubsonic Server Stopped",
+  "language": "ko",
+  "form": "",
+  "old": "OpenSubsonic 서버 중지됨",
+  "new": "OpenSubsonic 서버 중단됨",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Port %@. Connect a Subsonic app such as Symfonium, Tempo, or Feishin on the same network.",
+  "language": "ko",
+  "form": "",
+  "old": "포트 %@. 같은 네트워크에서 Symfonium, Tempo, Feishin 같은 Subsonic 앱을 연결하십시오.",
+  "new": "포트 %@. 같은 네트워크에서 Symfonium, Tempo, Feishin 같은 Subsonic 앱을 연결하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "None of the songs in “%@” are in your library. Add them first, then import the playlist again.",
+  "language": "ko",
+  "form": "",
+  "old": "“%@”의 노래가 라이브러리에 하나도 없습니다. 먼저 노래를 추가한 다음 플레이리스트를 다시 가져오십시오.",
+  "new": "“%@”의 노래가 라이브러리에 하나도 없습니다. 먼저 노래를 추가한 다음 플레이리스트를 다시 가져오세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reset Appearance",
   "language": "ko",
   "form": "",
@@ -84193,6 +87406,33 @@
   "old": "음향 분석 중",
   "new": "소닉 분석 중",
   "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose a .sksetup file to restore layouts, themes, smart playlists, virtual tags, and shortcuts.",
+  "language": "ko",
+  "form": "",
+  "old": "레이아웃, 테마, 스마트 플레이리스트, 가상 태그 및 단축키를 복원할 .sksetup 파일을 선택하십시오.",
+  "new": "레이아웃, 테마, 스마트 플레이리스트, 가상 태그 및 단축키를 복원할 .sksetup 파일을 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose a .sktheme skin file to apply or preview.",
+  "language": "ko",
+  "form": "",
+  "old": "적용하거나 미리 볼 .sktheme 스킨 파일을 선택하십시오.",
+  "new": "적용하거나 미리 볼 .sktheme 스킨 파일을 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Track file location changed since Raw Tags inspection; reload Raw Tags before writing.",
+  "language": "ko",
+  "form": "",
+  "old": "원본 태그를 확인한 후 파일 위치가 변경되었습니다. 쓰기 전에 원본 태그를 다시 불러오십시오.",
+  "new": "원본 태그를 확인한 후 파일 위치가 변경되었습니다. 쓰기 전에 원본 태그를 다시 불러오세요.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -84571,6 +87811,96 @@
   "old": "로컬 Wi-Fi에서 %@ 대기 중입니다.",
   "new": "로컬 Wi-Fi에서 %@ 기기를 기다리는 중입니다.",
   "why": "natural"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리 전용 모드가 켜져 있습니다. 설정 ▸ 일반에서 안전한 태그 쓰기를 켜십시오.",
+  "new": "라이브러리 전용 모드가 켜져 있습니다. 설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select a mono or stereo WAV, AIFF, or CAF impulse response (REW, AutoEQ Convolution, or room correction).",
+  "language": "ko",
+  "form": "",
+  "old": "모노 또는 스테레오 WAV, AIFF, CAF 임펄스 응답을 선택하십시오(REW, AutoEQ Convolution 또는 룸 보정).",
+  "new": "모노 또는 스테레오 WAV, AIFF, CAF 임펄스 응답을 선택하세요(REW, AutoEQ Convolution 또는 룸 보정).",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Finish the ABX test first.",
+  "language": "ko",
+  "form": "",
+  "old": "먼저 ABX 테스트를 끝내십시오.",
+  "new": "먼저 ABX 테스트를 끝내세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select a second edition to compare.",
+  "language": "ko",
+  "form": "",
+  "old": "비교할 두 번째 에디션을 선택하십시오.",
+  "new": "비교할 두 번째 에디션을 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turn record over",
+  "language": "ko",
+  "form": "",
+  "old": "레코드를 뒤집으십시오",
+  "new": "레코드를 뒤집으세요",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Artist – Title [Format · DR]",
+  "language": "ko",
+  "form": "",
+  "old": "아티스트 – 제목 [포맷 · DR]",
+  "new": "아티스트 – 제목 [형식 · DR]",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mac switched libraries; retry sync against the active library.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac에서 라이브러리를 전환했습니다. 활성 라이브러리로 다시 동기화하십시오.",
+  "new": "Mac에서 라이브러리를 전환했습니다. 활성 라이브러리로 다시 동기화하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mac switched libraries; retry Studio Link control against the active library.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac에서 라이브러리를 전환했습니다. 활성 라이브러리에서 Studio Link 제어를 다시 시도하십시오.",
+  "new": "Mac에서 라이브러리를 전환했습니다. 활성 라이브러리에서 Studio Link 제어를 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mac switched libraries; reconnect Studio Link meters to the active library.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac에서 라이브러리를 전환했습니다. Studio Link 미터를 활성 라이브러리에 다시 연결하십시오.",
+  "new": "Mac에서 라이브러리를 전환했습니다. Studio Link 미터를 활성 라이브러리에 다시 연결하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pairing stopped",
+  "language": "ko",
+  "form": "",
+  "old": "페어링 중지됨",
+  "new": "페어링 중단됨",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -85006,6 +88336,69 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select or Play a Track",
+  "language": "ko",
+  "form": "",
+  "old": "트랙을 선택하거나 재생하십시오",
+  "new": "트랙을 선택하거나 재생하세요",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A-B Loop Cleared",
+  "language": "ko",
+  "form": "",
+  "old": "A-B 구간 반복 지움",
+  "new": "A–B 반복 지움",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enter an album or artist name to search Cover Art Archive.",
+  "language": "ko",
+  "form": "",
+  "old": "Cover Art Archive를 검색하려면 앨범 또는 아티스트 이름을 입력하십시오.",
+  "new": "Cover Art Archive를 검색하려면 앨범 또는 아티스트 이름을 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No matching covers found on Cover Art Archive. Try adjusting the query or choosing a local image.",
+  "language": "ko",
+  "form": "",
+  "old": "Cover Art Archive에서 일치하는 커버를 찾지 못했습니다. 검색어를 바꾸거나 로컬 이미지를 선택해 보십시오.",
+  "new": "Cover Art Archive에서 일치하는 커버를 찾지 못했습니다. 검색어를 바꾸거나 로컬 이미지를 선택해 보세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select a cover match to apply.",
+  "language": "ko",
+  "form": "",
+  "old": "적용할 커버를 선택하십시오.",
+  "new": "적용할 커버를 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Customisation Studio",
+  "language": "ko",
+  "form": "",
+  "old": "커스터마이즈 스튜디오",
+  "new": "사용자화 스튜디오",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Customisation Studio",
+  "language": "ko",
+  "form": "",
+  "old": "커스터마이즈 스튜디오",
+  "new": "사용자화 스튜디오",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Profile name (e.g. Late Night Vinyl)",
   "language": "ko",
   "form": "",
@@ -85336,6 +88729,87 @@
   "old": "전체 분위기 적용 범위",
   "new": "전체 분위기로 적용 범위 확대",
   "why": "says what it does"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Keep or revert your active preview before saving or deleting a profile.",
+  "language": "ko",
+  "form": "",
+  "old": "프로필을 저장하거나 삭제하기 전에 현재 미리보기를 유지하거나 되돌리십시오.",
+  "new": "프로필을 저장하거나 삭제하기 전에 현재 미리보기를 유지하거나 되돌리세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Delete Profile?",
+  "language": "ko",
+  "form": "",
+  "old": "프로필을 삭제하겠습니까?",
+  "new": "프로필을 삭제하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Transport · %lld pt",
+  "language": "ko",
+  "form": "",
+  "old": "재생 제어 · %lld pt",
+  "new": "재생 컨트롤 · %lld pt",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Transport placement",
+  "language": "ko",
+  "form": "",
+  "old": "재생 제어기 위치",
+  "new": "재생 컨트롤 위치",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Studio Pass · Live Preview",
+  "language": "ko",
+  "form": "",
+  "old": "Studio Pass · 실시간 미리 보기",
+  "new": "Studio Pass · 실시간 미리보기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Reset Look",
+  "language": "ko",
+  "form": "",
+  "old": "스타일 초기화",
+  "new": "스타일 재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset Look",
+  "language": "ko",
+  "form": "",
+  "old": "스타일 초기화",
+  "new": "스타일 재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No free changes to keep separately",
+  "language": "ko",
+  "form": "",
+  "old": "따로 유지할 무료 변경사항 없음",
+  "new": "따로 유지할 무료 변경 사항 없음",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Transport",
+  "language": "ko",
+  "form": "",
+  "old": "재생 제어기",
+  "new": "재생 컨트롤",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -85762,6 +89236,60 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Transport: %@",
+  "language": "ko",
+  "form": "",
+  "old": "재생 제어기: %@",
+  "new": "재생 컨트롤: %@",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Transport height: %@",
+  "language": "ko",
+  "form": "",
+  "old": "재생 제어기 높이: %@",
+  "new": "재생 컨트롤 높이: %@",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Transport metadata: %@",
+  "language": "ko",
+  "form": "",
+  "old": "재생 제어기 정보: %@",
+  "new": "재생 컨트롤 정보: %@",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Transport controls",
+  "language": "ko",
+  "form": "",
+  "old": "재생 제어 버튼",
+  "new": "재생 컨트롤 버튼",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Custom Fields",
+  "language": "ko",
+  "form": "",
+  "old": "사용자 필드",
+  "new": "사용자 지정 필드",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Separator '%@'",
+  "language": "ko",
+  "form": "",
+  "old": "구분자 ‘%@’",
+  "new": "구분자 “%@”",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Click the + button at the bottom of the sidebar or choose File ▸ Add Music Folder… (⇧⌘O). SonoKeep reads the tags into its own library and never moves or changes your files by default.",
   "language": "ko",
   "form": "",
@@ -86023,15 +89551,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "waveM.bench.pcm",
-  "language": "ko",
-  "form": "",
-  "old": "EQ, 효과 및 음량 적용 후 사운드",
-  "new": "EQ, 효과, 음량 적용 후의 소리",
-  "why": "no jargon on iPhone"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "waveM.bench.gap",
   "language": "ko",
   "form": "",
@@ -86065,15 +89584,6 @@
   "old": "크로스피드만 · 분리 재생",
   "new": "크로스피드만 · 따로 재생",
   "why": "natural"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "waveM.bench.bypass",
-  "language": "ko",
-  "form": "",
-  "old": "다른 미리 듣기가 진행 중입니다. 중지한 후 다시 시도하세요.",
-  "new": "다른 비공개 감상이 진행 중입니다. 정지한 후 다시 시도하세요.",
-  "why": "iPhone text said something else"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -86155,15 +89665,6 @@
   "old": "재생 복원",
   "new": "원래 재생으로 돌아가기",
   "why": "says what is restored"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "waveM.lines.to",
-  "language": "ko",
-  "form": "",
-  "old": "대상 크레딧",
-  "new": "도착 크레딧",
-  "why": "same in both apps"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -86617,6 +90118,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.map.name",
+  "language": "ko",
+  "form": "",
+  "old": "재생목록 이름",
+  "new": "플레이리스트 이름",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Paste Preamp and Filter (or GraphicEQ) lines from AutoEQ, Squiglink, or Peace EQ.",
+  "language": "ko",
+  "form": "",
+  "old": "AutoEQ, Squiglink 또는 Peace EQ의 Preamp 및 Filter(또는 GraphicEQ) 줄을 붙여넣으십시오.",
+  "new": "AutoEQ, Squiglink 또는 Peace EQ의 Preamp 및 Filter(또는 GraphicEQ) 줄을 붙여넣으세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Turns this output down by up to 24 dB, on top of the volume slider. Useful when earphones or an amplifier are too loud even at low volume. In Exclusive Mode it works too, but the output is then no longer bit-perfect. Not used for DSD over PCM.",
   "language": "ko",
   "form": "",
@@ -87049,6 +90568,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Showing %lld of %@ tracks. Select others in the library first, or use Choose File.",
+  "language": "ko",
+  "form": "",
+  "old": "트랙 %2$@개 중 %1$lld개 표시 중. 먼저 라이브러리에서 다른 트랙을 선택하거나 ‘파일 선택’을 사용하십시오.",
+  "new": "트랙 %2$@개 중 %1$lld개 표시 중. 먼저 라이브러리에서 다른 트랙을 선택하거나 ‘파일 선택’을 사용하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select one or more tracks to search MusicBrainz, Discogs, or AcoustID.",
+  "language": "ko",
+  "form": "",
+  "old": "MusicBrainz, Discogs 또는 AcoustID에서 검색할 트랙을 하나 이상 선택하십시오.",
+  "new": "MusicBrainz, Discogs 또는 AcoustID에서 검색할 트랙을 하나 이상 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Couldn't look up this track. Try again.",
   "language": "ko",
   "form": "",
@@ -87352,6 +90889,114 @@
   "old": "단독(일치 없음)",
   "new": "일치하는 앨범 없음",
   "why": "clearer"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enter an AcoustID API key to enable fingerprint lookup.",
+  "language": "ko",
+  "form": "",
+  "old": "지문 조회를 사용하려면 AcoustID API 키를 입력하십시오.",
+  "new": "지문 조회를 사용하려면 AcoustID API 키를 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No candidates returned. Refine the manual query or enable additional sources.",
+  "language": "ko",
+  "form": "",
+  "old": "후보가 없습니다. 수동 검색어를 다듬거나 다른 소스를 활성화하십시오.",
+  "new": "후보가 없습니다. 수동 검색어를 다듬거나 다른 소스를 활성화하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Format Converter",
+  "language": "ko",
+  "form": "",
+  "old": "포맷 변환기",
+  "new": "형식 변환기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "CUE sheet or format converter mode",
+  "language": "ko",
+  "form": "",
+  "old": "CUE 시트 또는 포맷 변환기 모드",
+  "new": "CUE 시트 또는 형식 변환기 모드",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turn on Safe Tag Writing in Settings ▸ General to overwrite existing .cue files, or use Save As….",
+  "language": "ko",
+  "form": "",
+  "old": "기존 .cue 파일을 덮어쓰려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜거나 ‘다른 이름으로 저장…’을 사용하십시오.",
+  "new": "기존 .cue 파일을 덮어쓰려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜거나 ‘다른 이름으로 저장…’을 사용하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library Only mode: turn on Safe Tag Writing in Settings ▸ General to overwrite existing .cue files, or use Save As….",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리 전용 모드: 기존 .cue 파일을 덮어쓰려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜거나 ‘다른 이름으로 저장…’을 사용하십시오.",
+  "new": "라이브러리 전용 모드: 기존 .cue 파일을 덮어쓰려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜거나 ‘다른 이름으로 저장…’을 사용하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open a .cue file or click Add Track.",
+  "language": "ko",
+  "form": "",
+  "old": ".cue 파일을 열거나 ‘트랙 추가’를 클릭하십시오.",
+  "new": ".cue 파일을 열거나 ‘트랙 추가’를 클릭하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sample Rate:",
+  "language": "ko",
+  "form": "",
+  "old": "샘플률:",
+  "new": "샘플 레이트:",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Library Only mode: turn on Safe Tag Writing in Settings ▸ General to overwrite existing .cue files.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리 전용 모드: 기존 .cue 파일을 덮어쓰려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜십시오.",
+  "new": "라이브러리 전용 모드: 기존 .cue 파일을 덮어쓰려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Physical Shelf & Discogs Import",
+  "language": "ko",
+  "form": "",
+  "old": "실물 음반 서가 및 Discogs 가져오기",
+  "new": "실물 음반 선반 및 Discogs 가져오기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Export Shelf CSV…",
+  "language": "ko",
+  "form": "",
+  "old": "서가 CSV 내보내기…",
+  "new": "선반 CSV 내보내기…",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Export Shelf JSON…",
+  "language": "ko",
+  "form": "",
+  "old": "서가 JSON 내보내기…",
+  "new": "선반 JSON 내보내기…",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -87778,6 +91423,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Press ⌘Z to undo.",
+  "language": "ko",
+  "form": "",
+  "old": "실행 취소하려면 ⌘Z를 누르십시오.",
+  "new": "실행 취소하려면 ⌘Z를 누르세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clean Genre '%@'",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’ 장르 정리",
+  "new": "“%@” 장르 정리",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Save Missing Albums Checklist (.md)…",
   "language": "ko",
   "form": "",
@@ -88090,6 +91753,15 @@
   "old": "높은 값 유지",
   "new": "더 큰 값 유지",
   "why": "same as in other sheet"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "None of the songs in “%@” are in your library, so no playlist was made. Add the songs first, then import the playlist again.",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’의 노래가 라이브러리에 하나도 없어 플레이리스트를 만들지 않았습니다. 먼저 노래를 추가한 다음 플레이리스트를 다시 가져오십시오.",
+  "new": "“%@”의 노래가 라이브러리에 하나도 없어 플레이리스트를 만들지 않았습니다. 먼저 노래를 추가한 다음 플레이리스트를 다시 가져오세요.",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -88543,6 +92215,33 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turn on Safe Tag Writing in Settings ▸ General to also embed covers into audio files.",
+  "language": "ko",
+  "form": "",
+  "old": "커버를 오디오 파일에도 내장하려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜십시오.",
+  "new": "커버를 오디오 파일에도 내장하려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Delete Action Group?",
+  "language": "ko",
+  "form": "",
+  "old": "동작 그룹을 삭제하겠습니까?",
+  "new": "동작 그룹을 삭제하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rename & Move Files?",
+  "language": "ko",
+  "form": "",
+  "old": "파일의 이름을 변경하고 이동하겠습니까?",
+  "new": "파일의 이름을 변경하고 이동하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Move and rename %@ under \"%@\"? A snapshot will be recorded so you can undo from Snapshots.",
   "language": "ko",
   "form": "",
@@ -88891,6 +92590,24 @@
   "old": "편집 전 스냅샷과 일치",
   "new": "편집 전 스냅샷과 일치함",
   "why": "complete"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Collapse snapshot details",
+  "language": "ko",
+  "form": "",
+  "old": "스냅샷 세부사항 접기",
+  "new": "스냅샷 세부 정보 접기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Expand snapshot details",
+  "language": "ko",
+  "form": "",
+  "old": "스냅샷 세부사항 펼치기",
+  "new": "스냅샷 세부 정보 펼치기",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -89361,6 +93078,69 @@
   "why": "title form"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Review Changes (%lld)…",
+  "language": "ko",
+  "form": "",
+  "old": "변경사항 검토(%lld)…",
+  "new": "변경 사항 검토(%lld)…",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Review Raw Tag Changes",
+  "language": "ko",
+  "form": "",
+  "old": "원본 태그 변경사항 검토",
+  "new": "원본 태그 변경 사항 검토",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Write Changes",
+  "language": "ko",
+  "form": "",
+  "old": "변경사항 쓰기",
+  "new": "변경 사항 쓰기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No changes detected.",
+  "language": "ko",
+  "form": "",
+  "old": "감지된 변경사항이 없습니다.",
+  "new": "감지된 변경 사항이 없습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Keep this open until all files are copied.",
+  "language": "ko",
+  "form": "",
+  "old": "모든 파일이 복사될 때까지 이 화면을 열어 두십시오.",
+  "new": "모든 파일이 복사될 때까지 이 화면을 열어 두세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't open the selected files. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "선택한 파일을 열 수 없습니다. 다시 시도하십시오.",
+  "new": "선택한 파일을 열 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "SonoKeep couldn't open your library database, so imports and edits are paused to protect your existing music.",
+  "language": "ko",
+  "form": "",
+  "old": "SonoKeep이 라이브러리 데이터베이스를 열 수 없어 기존 음악을 보호하기 위해 가져오기와 편집이 일시 중지되었습니다.",
+  "new": "SonoKeep이 라이브러리 데이터베이스를 열 수 없어 기존 음악을 보호하기 위해 가져오기와 편집이 일시 정지되었습니다.",
+  "why": "one style / word list"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Play your entire local library shuffled",
   "language": "ko",
@@ -89591,8 +93371,8 @@
   "language": "ko",
   "form": "",
   "old": "다이내믹 눈금",
-  "new": "다이내믹 눈금자",
-  "why": "ruler"
+  "new": "다이내믹스 눈금",
+  "why": "one name"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -89611,15 +93391,6 @@
   "old": "음량을 맞춘 1/3 옥타브 스펙트럼 차이, 20Hz~20kHz, %@",
   "new": "라우드니스를 맞춘 1/3 옥타브 스펙트럼 차이, 20Hz~20kHz, %@",
   "why": "right term"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "One-Third Octave Spectral Delta",
-  "language": "ko",
-  "form": "",
-  "old": "1/3옥타브 스펙트럼 차이",
-  "new": "1/3 옥타브 스펙트럼 차이",
-  "why": "spacing"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -89836,6 +93607,24 @@
   "old": "아티스트 수",
   "new": "들은 아티스트 수",
   "why": "clearer"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Preview unavailable",
+  "language": "ko",
+  "form": "",
+  "old": "미리 보기를 사용할 수 없음",
+  "new": "미리보기를 사용할 수 없음",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset alignment nudge",
+  "language": "ko",
+  "form": "",
+  "old": "정렬 미세 조정 초기화",
+  "new": "정렬 미세 조정 재설정",
+  "why": "one style / word list"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -90304,6 +94093,24 @@
   "old": "%2$lld곡 중 %1$lld번째 다운로드 중",
   "new": "노래 %2$lld곡 중 %1$lld번째 다운로드 중",
   "why": "noun was missing"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Formats",
+  "language": "ko",
+  "form": "",
+  "old": "포맷",
+  "new": "형식",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Hide Track Titles",
+  "language": "ko",
+  "form": "",
+  "old": "트랙 제목 숨기기",
+  "new": "트랙 제목 가리기",
+  "why": "one style / word list"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -90892,6 +94699,51 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset Home to default layout?",
+  "language": "ko",
+  "form": "",
+  "old": "홈을 기본 레이아웃으로 초기화하시겠습니까?",
+  "new": "홈을 기본 레이아웃으로 재설정하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset to Default Layout",
+  "language": "ko",
+  "form": "",
+  "old": "기본 레이아웃으로 초기화",
+  "new": "기본 레이아웃으로 재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Hide If Empty",
+  "language": "ko",
+  "form": "",
+  "old": "비어 있으면 숨기기",
+  "new": "비어 있으면 가리기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Saved “%@”",
+  "language": "ko",
+  "form": "",
+  "old": "‘%@’ 저장됨",
+  "new": "“%@” 저장됨",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Delete \"%@\"",
+  "language": "ko",
+  "form": "",
+  "old": "\"%@\" 삭제",
+  "new": "“%@” 삭제",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Only local, non-DRM songs downloaded to this device can be imported from the Music app. Apple Music streaming tracks and DRM-protected purchases are skipped.",
   "language": "ko",
   "form": "",
@@ -91195,6 +95047,51 @@
   "old": "이 기기에 %@에 필요한 저장 공간이 부족합니다(1GB는 남겨 둠).",
   "new": "이 기기의 저장 공간이 부족하여 %@ 파일을 저장할 수 없습니다(1GB는 비워 둠).",
   "why": "natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Media library access is turned off. Enable Media and Apple Music access in Settings to import local songs.",
+  "language": "ko",
+  "form": "",
+  "old": "미디어 보관함 접근이 꺼져 있습니다. 로컬 노래를 가져오려면 설정에서 미디어 및 Apple Music 접근을 켜십시오.",
+  "new": "미디어 보관함 접근이 꺼져 있습니다. 로컬 노래를 가져오려면 설정에서 미디어 및 Apple Music 접근을 켜세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Unsupported Format",
+  "language": "ko",
+  "form": "",
+  "old": "지원되지 않는 포맷",
+  "new": "지원되지 않는 형식",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Stopping",
+  "language": "ko",
+  "form": "",
+  "old": "중지하는 중",
+  "new": "중단하는 중",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Songs were added, but album details couldn’t be updated.",
+  "language": "ko",
+  "form": "",
+  "old": "노래는 추가되었지만 앨범 세부사항을 업데이트할 수 없습니다.",
+  "new": "노래는 추가되었지만 앨범 세부 정보를 업데이트할 수 없습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Upload interrupted for %@ (%lld of %lld bytes received). Re-upload to import.",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 업로드가 중단되었습니다(%lld/%lld바이트 수신). 가져오려면 다시 업로드하십시오.",
+  "new": "%@ 업로드가 중단되었습니다(%lld/%lld바이트 수신). 가져오려면 다시 업로드하세요.",
+  "why": "one style / word list"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -91557,6 +95454,15 @@
   "why": "word list"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Transfer server is stopped.",
+  "language": "ko",
+  "form": "",
+  "old": "전송 서버가 중지되었습니다.",
+  "new": "전송 서버가 중단되었습니다.",
+  "why": "one style / word list"
+ },
+ {
   "file": "iOS/Sources/Resources/AppShortcuts.xcstrings",
   "key": "Toggle EQ in ${applicationName}",
   "language": "ko",
@@ -91670,8 +95576,8 @@
   "language": "ko",
   "form": "",
   "old": "레코드 숍, Bandcamp, 선물...",
-  "new": "음반 가게, Bandcamp, 선물...",
-  "why": "same as Mac"
+  "new": "음반 가게, Bandcamp, 선물…",
+  "why": "one ellipsis sign"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -91688,8 +95594,8 @@
   "language": "ko",
   "form": "",
   "old": "라이너 노트, 프레싱 정보, 감상 메모...",
-  "new": "라이너 노트, 프레싱 정보, 추억...",
-  "why": "natural"
+  "new": "라이너 노트, 프레싱 정보, 추억…",
+  "why": "one ellipsis sign"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -91706,8 +95612,8 @@
   "language": "ko",
   "form": "",
   "old": "이 작업은 이 기기에서 입수 정보도 함께 제거합니다.",
-  "new": "이 기기에서 구입 정보도 함께 제거됩니다.",
-  "why": "same as Mac"
+  "new": "이 기기에서 구매 정보도 함께 제거됩니다.",
+  "why": "same as on the Mac"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -91897,6 +95803,60 @@
   "old": "탐색 및 스트림",
   "new": "탐색 및 스트리밍",
   "why": "natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Please try again.",
+  "language": "ko",
+  "form": "",
+  "old": "다시 시도하십시오.",
+  "new": "다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't load your library. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리를 불러올 수 없습니다. 다시 시도하십시오.",
+  "new": "라이브러리를 불러올 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't delete this saved queue. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "이 저장된 대기열을 삭제할 수 없습니다. 다시 시도하십시오.",
+  "new": "이 저장된 대기열을 삭제할 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't update loved status. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "좋아요 상태를 업데이트할 수 없습니다. 다시 시도하십시오.",
+  "new": "좋아요 상태를 업데이트할 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't update the rating. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "별점을 업데이트할 수 없습니다. 다시 시도하십시오.",
+  "new": "별점을 업데이트할 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Years & Formats",
+  "language": "ko",
+  "form": "",
+  "old": "연도 및 포맷",
+  "new": "연도 및 형식",
+  "why": "one style / word list"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -92347,6 +96307,87 @@
   "old": "이미 “%1$@”에 있음: %2$@",
   "new": "“%1$@”에 이미 있음: %2$@",
   "why": "natural order"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loading Physical Shelf…",
+  "language": "ko",
+  "form": "",
+  "old": "실물 음반 서가 불러오는 중…",
+  "new": "실물 음반 선반 불러오는 중…",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Physical shelf actions",
+  "language": "ko",
+  "form": "",
+  "old": "실물 음반 서가 작업",
+  "new": "실물 음반 선반 작업",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Catalogue Number (e.g. SK-001)",
+  "language": "ko",
+  "form": "",
+  "old": "카탈로그 번호 (예: SK-001)",
+  "new": "카탈로그 번호(예: SK-001)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Storage Location (e.g. Shelf B2)",
+  "language": "ko",
+  "form": "",
+  "old": "보관 위치 (예: 선반 B2)",
+  "new": "보관 위치(예: 선반 B2)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Sample Rates",
+  "language": "ko",
+  "form": "",
+  "old": "샘플률",
+  "new": "샘플 레이트",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Description (optional)",
+  "language": "ko",
+  "form": "",
+  "old": "설명 (선택 사항)",
+  "new": "설명(선택 사항)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Delete Playlist?",
+  "language": "ko",
+  "form": "",
+  "old": "플레이리스트를 삭제할까요?",
+  "new": "플레이리스트를 삭제하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Delete Smart Playlist?",
+  "language": "ko",
+  "form": "",
+  "old": "스마트 플레이리스트를 삭제할까요?",
+  "new": "스마트 플레이리스트를 삭제하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't save playlist details",
+  "language": "ko",
+  "form": "",
+  "old": "플레이리스트 세부사항을 저장할 수 없음",
+  "new": "플레이리스트 세부 정보를 저장할 수 없음",
+  "why": "one style / word list"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -92818,6 +96859,24 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Group rules to combine all and any conditions. Swipe left to remove a rule or group.",
+  "language": "ko",
+  "form": "",
+  "old": "규칙을 그룹화하여 '모두 일치'와 '하나 이상 일치' 조건을 조합하세요. 규칙이나 그룹을 제거하려면 왼쪽으로 쓸어넘기세요.",
+  "new": "규칙을 그룹화하여 ‘모두 일치’와 ‘하나 이상 일치’ 조건을 조합하세요. 규칙이나 그룹을 제거하려면 왼쪽으로 쓸어넘기세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Set loop point %@",
+  "language": "ko",
+  "form": "",
+  "old": "루프 지점 %@ 설정",
+  "new": "반복 지점 %@ 설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Audition A, B, hidden X, and complementary Y with isolated private playback. Output sample rate and telemetry stay locked, and trial identities remain strictly sealed until the session finishes.",
   "language": "ko",
   "form": "",
@@ -93286,6 +97345,105 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset Integrated Loudness",
+  "language": "ko",
+  "form": "",
+  "old": "통합 라우드니스 초기화",
+  "new": "통합 라우드니스 재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Stop (%lld/%lld)",
+  "language": "ko",
+  "form": "",
+  "old": "중지(%lld/%lld)",
+  "new": "중단(%lld/%lld)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Output spectrum · Paused",
+  "language": "ko",
+  "form": "",
+  "old": "출력 스펙트럼 · 일시정지",
+  "new": "출력 스펙트럼 · 일시 정지",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Output spectrum · Paused",
+  "language": "ko",
+  "form": "",
+  "old": "출력 스펙트럼 · 일시정지",
+  "new": "출력 스펙트럼 · 일시 정지",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t load saved queues. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "저장된 대기열을 불러올 수 없습니다. 다시 시도하십시오.",
+  "new": "저장된 대기열을 불러올 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't load this queue. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "이 대기열을 불러올 수 없습니다. 다시 시도하십시오.",
+  "new": "이 대기열을 불러올 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The destination queue changed. Please try again.",
+  "language": "ko",
+  "form": "",
+  "old": "대상 대기열이 변경되었습니다. 다시 시도하십시오.",
+  "new": "대상 대기열이 변경되었습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't add song to \"%@\".",
+  "language": "ko",
+  "form": "",
+  "old": "'%@'에 노래를 추가할 수 없습니다.",
+  "new": "“%@”에 노래를 추가할 수 없습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t rename this queue. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "이 대기열의 이름을 변경할 수 없습니다. 다시 시도하십시오.",
+  "new": "이 대기열의 이름을 변경할 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This song is still in iCloud. It is being downloaded now. Try again in a moment.",
+  "language": "ko",
+  "form": "",
+  "old": "이 노래는 아직 iCloud에 있어 지금 다운로드하고 있습니다. 잠시 후 다시 시도하십시오.",
+  "new": "이 노래는 아직 iCloud에 있어 지금 다운로드하고 있습니다. 잠시 후 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Submission failed. Check your connection and credentials. Listens remain queued.",
+  "language": "ko",
+  "form": "",
+  "old": "전송에 실패했습니다. 연결과 자격 증명을 확인하십시오. 감상 기록은 대기열에 남아 있습니다.",
+  "new": "전송에 실패했습니다. 연결과 자격 증명을 확인하세요. 감상 기록은 대기열에 남아 있습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Opens Harmonic Dial",
   "language": "ko",
   "form": "",
@@ -93727,6 +97885,42 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The Listening Room",
+  "language": "ko",
+  "form": "",
+  "old": "감상실",
+  "new": "리스닝 룸",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Hide lyrics",
+  "language": "ko",
+  "form": "",
+  "old": "가사 숨기기",
+  "new": "가사 가리기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "None (Flat)",
+  "language": "ko",
+  "form": "",
+  "old": "없음 (플랫)",
+  "new": "없음(플랫)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset Tone Console",
+  "language": "ko",
+  "form": "",
+  "old": "톤 콘솔 초기화",
+  "new": "톤 콘솔 재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Apply %@ Headroom Trim",
   "language": "ko",
   "form": "",
@@ -94075,6 +98269,105 @@
   "old": "Mac용 SonoKeep의 설정 ▸ 통합에서 원격 제어를 켜세요. 이 연결은 암호화되지 않으므로 신뢰할 수 있는 Wi-Fi에서만 사용하거나 위의 Studio Link를 사용하세요. 연결 해제를 탭할 때까지 연결이 유지됩니다.",
   "new": "Mac의 SonoKeep에서 설정 ▸ 연동을 열고 ‘원격 제어’를 켜세요. 이 연결은 암호화되지 않으므로 신뢰할 수 있는 Wi-Fi에서만 사용하거나 위의 Studio Link를 사용하세요. ‘연결 해제’를 탭할 때까지 연결이 유지됩니다.",
   "why": "name of the settings page"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t save the playlist. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "플레이리스트를 저장할 수 없습니다. 다시 시도하십시오.",
+  "new": "플레이리스트를 저장할 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "USB-C DAC Sample Rate",
+  "language": "ko",
+  "form": "",
+  "old": "USB-C DAC 샘플레이트",
+  "new": "USB-C DAC 샘플 레이트",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t access the saved token. Unlock your device and reopen Mac Remote.",
+  "language": "ko",
+  "form": "",
+  "old": "저장된 토큰에 접근할 수 없습니다. 기기의 잠금을 해제하고 Mac 원격 제어를 다시 여십시오.",
+  "new": "저장된 토큰에 접근할 수 없습니다. 기기의 잠금을 해제하고 Mac 원격 제어를 다시 여세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t remove the saved token. Unlock your device and try Forget Mac again.",
+  "language": "ko",
+  "form": "",
+  "old": "저장된 토큰을 제거할 수 없습니다. 기기의 잠금을 해제하고 Mac 등록 해제를 다시 시도하십시오.",
+  "new": "저장된 토큰을 제거할 수 없습니다. 기기의 잠금을 해제하고 Mac 등록 해제를 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn’t resolve this Mac. Enter its address manually.",
+  "language": "ko",
+  "form": "",
+  "old": "이 Mac의 주소를 확인할 수 없습니다. 주소를 직접 입력하십시오.",
+  "new": "이 Mac의 주소를 확인할 수 없습니다. 주소를 직접 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enter a local hostname or IP address and a port between 1 and 65535.",
+  "language": "ko",
+  "form": "",
+  "old": "로컬 호스트 이름 또는 IP 주소와 1~65535 사이의 포트를 입력하십시오.",
+  "new": "로컬 호스트 이름 또는 IP 주소와 1~65535 사이의 포트를 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enter the pairing token shown on your Mac.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac에 표시된 페어링 토큰을 입력하십시오.",
+  "new": "Mac에 표시된 페어링 토큰을 입력하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Could not reach your Mac. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "Mac에 연결할 수 없습니다. 다시 시도하십시오.",
+  "new": "Mac에 연결할 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Invalid pairing token. Check the token in Mac Settings.",
+  "language": "ko",
+  "form": "",
+  "old": "잘못된 페어링 토큰입니다. Mac 설정에서 토큰을 확인하십시오.",
+  "new": "잘못된 페어링 토큰입니다. Mac 설정에서 토큰을 확인하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Port (default 45340)",
+  "language": "ko",
+  "form": "",
+  "old": "포트 (기본값 45340)",
+  "new": "포트(기본값 45340)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Hide pairing token",
+  "language": "ko",
+  "form": "",
+  "old": "페어링 토큰 숨기기",
+  "new": "페어링 토큰 가리기",
+  "why": "one style / word list"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -94543,6 +98836,15 @@
   "old": "백그라운드에서 분석 중",
   "new": "백그라운드에서 스캔 중",
   "why": "same verb as English"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Keep or revert your preview before saving, duplicating, or deleting a profile.",
+  "language": "ko",
+  "form": "",
+  "old": "프로필을 저장, 복제 또는 삭제하기 전에 미리 보기를 유지하거나 되돌리세요.",
+  "new": "프로필을 저장, 복제 또는 삭제하기 전에 미리보기를 유지하거나 되돌리세요.",
+  "why": "one style / word list"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -95047,6 +99349,96 @@
   "old": "사용자 지정 ListenBrainz 서버를 사용하는 경우 토큰을 입력하기 전에 HTTPS 기본 URL을 먼저 입력하세요.",
   "new": "사용자 지정 ListenBrainz 서버를 사용하려면 토큰보다 HTTPS 기본 URL을 먼저 입력하세요.",
   "why": "natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Stop background loudness scan",
+  "language": "ko",
+  "form": "",
+  "old": "백그라운드 라우드니스 스캔 중지",
+  "new": "백그라운드 라우드니스 스캔 중단",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Swipe Up to Peek Queue",
+  "language": "ko",
+  "form": "",
+  "old": "위로 쓸어올려 대기열 미리 보기",
+  "new": "위로 쓸어올려 대기열 미리보기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Supported Formats",
+  "language": "ko",
+  "form": "",
+  "old": "지원되는 포맷",
+  "new": "지원되는 형식",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Supported Audio Formats",
+  "language": "ko",
+  "form": "",
+  "old": "지원되는 오디오 포맷",
+  "new": "지원되는 오디오 형식",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Preamp (Untagged Songs)",
+  "language": "ko",
+  "form": "",
+  "old": "프리앰프 (태그 없는 노래)",
+  "new": "프리앰프(태그 없는 노래)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Silence Trimmer (Skip Dead Air)",
+  "language": "ko",
+  "form": "",
+  "old": "무음 트리머 (무음 구간 건너뛰기)",
+  "new": "무음 트리머(무음 구간 건너뛰기)",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Rescan linked folders from Files or external drives. Use Add Music in the sidebar to import new folders or start Wi-Fi transfer.",
+  "language": "ko",
+  "form": "",
+  "old": "파일 앱 또는 외장 드라이브에서 연결된 폴더를 다시 스캔합니다. 새 폴더를 가져오거나 Wi-Fi 전송을 시작하려면 사이드바에서 '음악 추가'를 사용하세요.",
+  "new": "파일 앱 또는 외장 드라이브에서 연결된 폴더를 다시 스캔합니다. 새 폴더를 가져오거나 Wi-Fi 전송을 시작하려면 사이드바에서 ‘음악 추가’를 사용하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Hide Track Title on Lock Screen",
+  "language": "ko",
+  "form": "",
+  "old": "잠금 화면에서 트랙 제목 숨기기",
+  "new": "잠금 화면에서 트랙 제목 가리기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset Default Tabs",
+  "language": "ko",
+  "form": "",
+  "old": "기본 탭으로 초기화",
+  "new": "기본 탭으로 재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Scrobbling (Optional)",
+  "language": "ko",
+  "form": "",
+  "old": "스크로블링 (선택 사항)",
+  "new": "스크로블링(선택 사항)",
+  "why": "one style / word list"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -95608,6 +100000,69 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Balanced square artwork and format details",
+  "language": "ko",
+  "form": "",
+  "old": "정사각형 아트워크와 포맷 정보",
+  "new": "정사각형 아트워크와 형식 정보",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Compact artwork with a structured format readout",
+  "language": "ko",
+  "form": "",
+  "old": "작은 아트워크와 정리된 포맷 정보",
+  "new": "작은 아트워크와 정리된 형식 정보",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Studio Pass details are currently unavailable. Check your App Store connection and try again.",
+  "language": "ko",
+  "form": "",
+  "old": "현재 Studio Pass 정보를 사용할 수 없습니다. App Store 연결을 확인하고 다시 시도하십시오.",
+  "new": "현재 Studio Pass 정보를 사용할 수 없습니다. App Store 연결을 확인하고 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Studio Pass purchase is currently unavailable. Check your App Store connection and try again.",
+  "language": "ko",
+  "form": "",
+  "old": "현재 Studio Pass를 구입할 수 없습니다. App Store 연결을 확인하고 다시 시도하십시오.",
+  "new": "지금은 Studio Pass를 구매할 수 없습니다. App Store 연결을 확인하고 다시 시도하세요.",
+  "why": "one word for purchase"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Purchase could not be verified with the App Store.",
+  "language": "ko",
+  "form": "",
+  "old": "App Store에서 구입을 확인할 수 없습니다.",
+  "new": "App Store에서 구매를 확인할 수 없습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Studio Pass purchase restored.",
+  "language": "ko",
+  "form": "",
+  "old": "Studio Pass 구입을 복원했습니다.",
+  "new": "Studio Pass 구매를 복원했습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No previous Studio Pass purchase was found for this Apple Account.",
+  "language": "ko",
+  "form": "",
+  "old": "이 Apple 계정에서 이전 Studio Pass 구입 내역을 찾을 수 없습니다.",
+  "new": "이 Apple 계정에서 이전 Studio Pass 구매 내역을 찾을 수 없습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Keep screen awake while syncing",
   "language": "ko",
   "form": "",
@@ -95658,15 +100113,6 @@
   "form": "",
   "old": "Mac을 계속 찾는 중입니다. 문제 해결 옵션을 사용할 수 있습니다.",
   "new": "아직 Mac을 찾는 중입니다. 문제 해결 방법을 볼 수 있습니다.",
-  "why": "natural"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Looking for Your Mac",
-  "language": "ko",
-  "form": "",
-  "old": "Mac 검색 중",
-  "new": "Mac 찾는 중",
   "why": "natural"
  },
  {
@@ -95882,8 +100328,8 @@
   "language": "ko",
   "form": "",
   "old": "최다 재생 표시 개수",
-  "new": "가장 많이 재생한 노래 수",
-  "why": "says what is counted"
+  "new": "많이 재생한 노래 수",
+  "why": "same shape as on the Mac"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -95919,15 +100365,6 @@
   "form": "",
   "old": "최대 용량",
   "new": "최대 공간",
-  "why": "one name"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Space Limit",
-  "language": "ko",
-  "form": "",
-  "old": "용량 제한",
-  "new": "공간 제한",
   "why": "one name"
  },
  {
@@ -96091,6 +100528,24 @@
   "old": "%@의 변경 사항 검토",
   "new": "변경 사항 검토: %@",
   "why": "fits any name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Could not pair with this Mac. Check the 6-digit code and try again.",
+  "language": "ko",
+  "form": "",
+  "old": "이 Mac과 페어링할 수 없습니다. 6자리 코드를 확인한 후 다시 시도하십시오.",
+  "new": "이 Mac과 페어링할 수 없습니다. 6자리 코드를 확인한 후 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audio Format",
+  "language": "ko",
+  "form": "",
+  "old": "오디오 포맷",
+  "new": "오디오 형식",
+  "why": "one style / word list"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -96571,6 +101026,33 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't save your tag edits. Try again.",
+  "language": "ko",
+  "form": "",
+  "old": "태그 편집 내용을 저장할 수 없습니다. 다시 시도하십시오.",
+  "new": "태그 편집 내용을 저장할 수 없습니다. 다시 시도하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Stopped. No tags were changed.",
+  "language": "ko",
+  "form": "",
+  "old": "중지했습니다. 변경된 태그가 없습니다.",
+  "new": "중단했습니다. 변경된 태그가 없습니다.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Preview EqualizerAPO .txt",
+  "language": "ko",
+  "form": "",
+  "old": "EqualizerAPO .txt 미리 보기",
+  "new": "EqualizerAPO .txt 미리보기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "FINE VOLUME TRIM",
   "language": "ko",
   "form": "",
@@ -97045,6 +101527,33 @@
   "old": "지금 재생 중 화면",
   "new": "‘지금 재생 중’ 화면",
   "why": "view name marked"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset Counter",
+  "language": "ko",
+  "form": "",
+  "old": "카운터 초기화",
+  "new": "카운터 재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset Today",
+  "language": "ko",
+  "form": "",
+  "old": "오늘 기록 초기화",
+  "new": "오늘 기록 재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset today's hearing dose?",
+  "language": "ko",
+  "form": "",
+  "old": "오늘 청취량을 초기화하시겠습니까?",
+  "new": "오늘 청취량을 재설정하시겠습니까?",
+  "why": "one style / word list"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -97684,6 +102193,42 @@
   "old": "디스크 %1$lld에 1부터 %2$lld까지 번호를 자동으로 매기고 총 트랙 수를 설정합니다.",
   "new": "디스크 %1$lld의 트랙에 1부터 %2$lld까지 번호를 매기고 총 트랙 수를 설정합니다.",
   "why": "natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Hide Listening Inspector",
+  "language": "ko",
+  "form": "",
+  "old": "감상 인스펙터 숨기기",
+  "new": "감상 인스펙터 가리기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Hide Mini Player",
+  "language": "ko",
+  "form": "",
+  "old": "미니 플레이어 숨기기",
+  "new": "미니 플레이어 가리기",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ paths contain",
+  "language": "ko",
+  "form": "",
+  "old": "경로 %@개에 포함",
+  "new": "경로 %@개에",
+  "why": "two halves make one sentence"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ paths exceed",
+  "language": "ko",
+  "form": "",
+  "old": "경로 %@개가 초과",
+  "new": "경로 %@개가",
+  "why": "two halves make one sentence"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -98343,6 +102888,258 @@
   "why": "pairs with side by side"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose a destination folder or USB drive for the Companion sync package.",
+  "language": "ko",
+  "form": "",
+  "old": "컴패니언 동기화 패키지를 저장할 폴더 또는 USB 드라이브를 선택하십시오.",
+  "new": "컴패니언 동기화 패키지를 저장할 폴더 또는 USB 드라이브를 선택하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Couldn't connect over the local network. Make sure both devices are on the same Wi-Fi network.",
+  "language": "ko",
+  "form": "",
+  "old": "로컬 네트워크로 연결할 수 없습니다. 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하십시오.",
+  "new": "로컬 네트워크로 연결할 수 없습니다. 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Couldn't connect over the local network. Make sure both devices are on the same Wi-Fi network.",
+  "language": "ko",
+  "form": "",
+  "old": "로컬 네트워크로 연결할 수 없습니다. 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하십시오.",
+  "new": "로컬 네트워크로 연결할 수 없습니다. 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Reference Lab",
+  "language": "ko",
+  "form": "",
+  "old": "레퍼런스 랩",
+  "new": "기준 랩",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reference Lab",
+  "language": "ko",
+  "form": "",
+  "old": "레퍼런스 랩",
+  "new": "기준 랩",
+  "why": "one style / word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Remove %lld %@?",
+  "language": "ko",
+  "form": "",
+  "old": "노래 %1$lld곡을 제거할까요?",
+  "new": "노래 %1$lld곡을 제거하시겠습니까?",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Showing first %lld of %@ tracks — search to narrow.",
+  "language": "ko",
+  "form": "",
+  "old": "트랙 %2$@개 중 처음 %1$lld개 표시 — 검색하여 좁히십시오.",
+  "new": "트랙 %2$@개 중 처음 %1$lld개 표시 — 검색하여 좁히세요.",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "SONOKEEP · HEARD IN FULL INDEX · %@ · COMPUTED ON DEVICE",
+  "language": "ko",
+  "form": "",
+  "old": "SONOKEEP · 전곡 감상 색인 · %@ · 기기에서 계산",
+  "new": "SONOKEEP · 전곡 감상 기록 · %@ · 이 기기에서 계산",
+  "why": "one name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "SONOKEEP · HEARD IN FULL INDEX · %@ · COMPUTED ON DEVICE",
+  "language": "ko",
+  "form": "",
+  "old": "SONOKEEP · 전곡 감상 색인 · %@ · 기기에서 계산",
+  "new": "SONOKEEP · 전곡 감상 기록 · %@ · 이 기기에서 계산",
+  "why": "one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Stage",
+  "language": "ko",
+  "form": "",
+  "old": "스테이지",
+  "new": "무대",
+  "why": "word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Stage",
+  "language": "ko",
+  "form": "",
+  "old": "스테이지",
+  "new": "무대",
+  "why": "word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid AutoEQ File",
+  "language": "ko",
+  "form": "",
+  "old": "유효하지 않은 AutoEQ 파일",
+  "new": "올바르지 않은 AutoEQ 파일",
+  "why": "word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Top Artists",
+  "language": "ko",
+  "form": "",
+  "old": "인기 아티스트",
+  "new": "상위 아티스트",
+  "why": "the list sorts by plays or tracks"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Top Artists",
+  "language": "ko",
+  "form": "",
+  "old": "인기 아티스트",
+  "new": "상위 아티스트",
+  "why": "the list sorts by plays or tracks"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Albums (%lld)",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 (%lld)",
+  "new": "앨범(%lld)",
+  "why": "same shape as smart playlists"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Albums (%lld)",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 (%lld)",
+  "new": "앨범(%lld)",
+  "why": "same shape as smart playlists"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Artists (%lld)",
+  "language": "ko",
+  "form": "",
+  "old": "아티스트 (%lld)",
+  "new": "아티스트(%lld)",
+  "why": "same shape as smart playlists"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Artists (%lld)",
+  "language": "ko",
+  "form": "",
+  "old": "아티스트 (%lld)",
+  "new": "아티스트(%lld)",
+  "why": "same shape as smart playlists"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Playlists (%lld)",
+  "language": "ko",
+  "form": "",
+  "old": "플레이리스트 (%lld)",
+  "new": "플레이리스트(%lld)",
+  "why": "same shape as smart playlists"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Playlists (%lld)",
+  "language": "ko",
+  "form": "",
+  "old": "플레이리스트 (%lld)",
+  "new": "플레이리스트(%lld)",
+  "why": "same shape as smart playlists"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.add",
+  "language": "ko",
+  "form": "",
+  "old": "내 음악 추가",
+  "new": "음악 추가",
+  "why": "same as its twin"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.add",
+  "language": "ko",
+  "form": "",
+  "old": "내 음악 추가",
+  "new": "음악 추가",
+  "why": "same as its twin"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Total size",
+  "language": "ko",
+  "form": "",
+  "old": "전체 크기",
+  "new": "총 크기",
+  "why": "one wording"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Toggle EQ bypass in SonoKeep",
+  "language": "ko",
+  "form": "",
+  "old": "SonoKeep EQ 바이패스 전환",
+  "new": "SonoKeep에서 EQ 바이패스 전환",
+  "why": "one wording"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Scanning %@ (%lld/%lld)...",
+  "language": "ko",
+  "form": "",
+  "old": "%@ 스캔 중(%lld/%lld)...",
+  "new": "%@ 스캔 중(%lld/%lld)…",
+  "why": "one ellipsis sign"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loading albums...",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 불러오는 중...",
+  "new": "앨범 불러오는 중…",
+  "why": "one ellipsis sign"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Checking matches...",
+  "language": "ko",
+  "form": "",
+  "old": "일치 항목 확인 중...",
+  "new": "일치 항목 확인 중…",
+  "why": "one ellipsis sign"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loading songs...",
+  "language": "ko",
+  "form": "",
+  "old": "노래 불러오는 중...",
+  "new": "노래 불러오는 중…",
+  "why": "one ellipsis sign"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Record Sleeve",
   "language": "ko",
@@ -98406,6 +103203,15 @@
   "why": "lyrics timing, not device sync"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Physical Shelf",
+  "language": "ko",
+  "form": "",
+  "old": "실물 음반 서가",
+  "new": "실물 음반 선반",
+  "why": "one style / word list"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Stopped",
   "language": "ko",
@@ -98413,6 +103219,24 @@
   "old": "중지됨",
   "new": "정지됨",
   "why": "word list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Reset Layout",
+  "language": "ko",
+  "form": "",
+  "old": "레이아웃 초기화",
+  "new": "레이아웃 재설정",
+  "why": "one style / word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Studio Pass Preview",
+  "language": "ko",
+  "form": "",
+  "old": "Studio Pass 미리 보기",
+  "new": "Studio Pass 미리보기",
+  "why": "one style / word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -98433,6 +103257,33 @@
   "why": "natural"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.bench.pcm",
+  "language": "ko",
+  "form": "",
+  "old": "EQ, 효과 및 음량 적용 후 사운드",
+  "new": "EQ, 효과, 음량 적용 후의 소리",
+  "why": "no jargon on iPhone"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.bench.bypass",
+  "language": "ko",
+  "form": "",
+  "old": "다른 미리 듣기가 진행 중입니다. 중지한 후 다시 시도하세요.",
+  "new": "다른 비공개 감상이 진행 중입니다. 정지한 후 다시 시도하세요.",
+  "why": "iPhone text said something else"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.lines.to",
+  "language": "ko",
+  "form": "",
+  "old": "대상 크레딧",
+  "new": "도착 크레딧",
+  "why": "same in both apps"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "waveM.lines.strict",
   "language": "ko",
@@ -98449,6 +103300,15 @@
   "old": "같은 곡",
   "new": "같은 트랙",
   "why": "same in both apps"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.map.save",
+  "language": "ko",
+  "form": "",
+  "old": "재생목록으로 저장",
+  "new": "플레이리스트로 저장",
+  "why": "one style / word list"
  },
  {
   "file": "iOS/Sources/Resources/InfoPlist.xcstrings",
@@ -98485,6 +103345,24 @@
   "old": "기기에 이 녹음이 없습니다.",
   "new": "이 선택 항목을 사용할 수 없습니다.",
   "why": "said something else"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.keep",
+  "language": "ko",
+  "form": "",
+  "old": "이 앨범 3개를 보관함에 추가",
+  "new": "이 앨범 3장을 라이브러리에 추가",
+  "why": "word list, counter"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.count",
+  "language": "ko",
+  "form": "",
+  "old": "샘플 앨범 3개 · 7곡 · 오프라인",
+  "new": "샘플 앨범 3장 · 7곡 · 오프라인",
+  "why": "same as on the Mac"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

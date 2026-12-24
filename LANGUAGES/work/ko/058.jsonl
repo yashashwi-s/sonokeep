@@ -32,3 +32,8 @@
 {"id": "6eac97f3", "form": "", "new": "잘못된 PIN을 너무 많이 입력했습니다. %lld초 후에 다시 시도하세요.", "why": "natural"}
 {"id": "114999e4", "form": "", "new": "이 기기의 저장 공간이 부족합니다(SonoKeep은 최소 1GB를 비워 둡니다).", "why": "one spelling"}
 {"id": "0a0110a5", "form": "", "new": "이 기기의 저장 공간이 부족하여 %@ 파일을 저장할 수 없습니다(1GB는 비워 둠).", "why": "natural"}
+{"id": "6490f745", "form": "", "new": "미디어 보관함 접근이 꺼져 있습니다. 로컬 노래를 가져오려면 설정에서 미디어 및 Apple Music 접근을 켜세요.", "why": "one style / word list"}
+{"id": "4e30cc18", "form": "", "new": "지원되지 않는 형식", "why": "one style / word list"}
+{"id": "cb37b033", "form": "", "new": "중단하는 중", "why": "one style / word list"}
+{"id": "284dcc7b", "form": "", "new": "노래는 추가되었지만 앨범 세부 정보를 업데이트할 수 없습니다.", "why": "one style / word list"}
+{"id": "2fd3e7af", "form": "", "new": "%@ 업로드가 중단되었습니다(%lld/%lld바이트 수신). 가져오려면 다시 업로드하세요.", "why": "one style / word list"}

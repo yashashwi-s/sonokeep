@@ -36,3 +36,8 @@
 {"id": "fd78fb92", "form": "", "new": "이 파일들은 샘플 레이트가 다릅니다. 일부 DAC는 샘플 레이트가 바뀔 때 딸깍 소리가 나거나 잠시 멈춰서 정답이 드러날 수 있습니다.", "why": "full term"}
 {"id": "97443225", "form": "", "new": "추측 = %@", "why": "guess, not choice"}
 {"id": "75bcf8a3", "form": "", "new": "ABX 보고서 내보냄", "why": "same shape as others"}
+{"id": "ae290b9b", "form": "", "new": "저장하기 전에 타임스탬프를 하나 이상 추가하세요.", "why": "one style / word list"}
+{"id": "db4df2ef", "form": "", "new": "실물 음반 선반", "why": "one style / word list", "app": "Mac"}
+{"id": "c9c8f229", "form": "", "new": "%@의 스펙트로그램, 샘플 레이트 %@, 기준선 %lld개", "why": "one style / word list"}
+{"id": "d0f23738", "form": "", "new": "먼저 X 또는 Y를 재생하세요.", "why": "one style / word list"}
+{"id": "84cc639b", "form": "", "new": "전체 %lld곡을 제목, 아티스트, 앨범, 형식으로 검색…", "why": "one style / word list"}

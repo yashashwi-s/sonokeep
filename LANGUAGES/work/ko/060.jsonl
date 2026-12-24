@@ -35,3 +35,9 @@
 {"id": "87cecb4d", "form": "", "new": "이 플레이리스트의 노래가 변경되었습니다. 플레이리스트를 다시 연 다음 시도하세요.", "why": "natural"}
 {"id": "74435d7f", "form": "", "new": "무손실 FLAC 및 엄선한 방송", "why": "natural"}
 {"id": "395a8e13", "form": "", "new": "탐색 및 스트리밍", "why": "natural"}
+{"id": "2e30ac19", "form": "", "new": "다시 시도하세요.", "why": "one style / word list"}
+{"id": "f6938143", "form": "", "new": "라이브러리를 불러올 수 없습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "d56a8cd3", "form": "", "new": "이 저장된 대기열을 삭제할 수 없습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "97030367", "form": "", "new": "좋아요 상태를 업데이트할 수 없습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "20758129", "form": "", "new": "별점을 업데이트할 수 없습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "783400f3", "form": "", "new": "연도 및 형식", "why": "one style / word list"}

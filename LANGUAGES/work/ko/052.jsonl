@@ -48,3 +48,6 @@
 {"id": "d9d60834", "form": "", "new": "엔 대시(–)", "why": "correct name"}
 {"id": "b2bf994e", "form": "", "new": "엠 대시(—)", "why": "correct name"}
 {"id": "2e967769", "form": "", "new": "“%@” 그룹을 삭제하시겠습니까? 저장한 파이프라인이 SonoKeep에서 제거됩니다.", "why": "no doubled particle"}
+{"id": "b5cf3c39", "form": "", "new": "커버를 오디오 파일에도 내장하려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요.", "why": "one style / word list"}
+{"id": "ac826cb4", "form": "", "new": "동작 그룹을 삭제하시겠습니까?", "why": "one style / word list"}
+{"id": "702f674c", "form": "", "new": "파일의 이름을 변경하고 이동하시겠습니까?", "why": "one style / word list"}

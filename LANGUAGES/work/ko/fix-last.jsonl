@@ -1,0 +1,27 @@
+{"id": "6ed98e10", "form": "", "new": "전곡 감상 기록", "why": "one name"}
+{"id": "3be8630d", "form": "", "new": "SONOKEEP · 전곡 감상 기록 · %@ · 이 기기에서 계산", "why": "one name"}
+{"id": "c1a79424", "form": "", "new": "커버 뒷면", "why": "same shape as front cover"}
+{"id": "3cae994a", "form": "", "new": "무대", "why": "word list"}
+{"id": "72b3b76f", "form": "", "new": "올바르지 않은 AutoEQ 파일", "why": "word list"}
+{"id": "22ec4eb0", "form": "", "new": "상위 아티스트", "why": "the list sorts by plays or tracks"}
+{"id": "3950689f", "form": "", "new": "지금은 Studio Pass를 구매할 수 없습니다. App Store 연결을 확인하고 다시 시도하세요.", "why": "one word for purchase"}
+{"id": "2d966b17", "form": "", "new": "이 기기에서 구매 정보도 함께 제거됩니다.", "why": "same as on the Mac"}
+{"id": "f121ff66", "form": "", "new": "앨범(%lld)", "why": "same shape as smart playlists"}
+{"id": "35d25755", "form": "", "new": "아티스트(%lld)", "why": "same shape as smart playlists"}
+{"id": "7906f2b1", "form": "", "new": "플레이리스트(%lld)", "why": "same shape as smart playlists"}
+{"id": "a75b9661", "form": "", "new": "이 앨범 3장을 라이브러리에 추가", "why": "word list, counter", "app": "iPhone"}
+{"id": "5b1f79ef", "form": "", "new": "음악 추가", "why": "same as its twin"}
+{"id": "893486f6", "form": "", "new": "다이내믹스 눈금", "why": "one name"}
+{"id": "3e43bc92", "form": "", "new": "1/3옥타브 스펙트럼 차이", "why": "spacing"}
+{"id": "bc344572", "form": "", "new": "많이 재생한 노래 수", "why": "same shape as on the Mac"}
+{"id": "65b0e751", "form": "", "new": "용량 제한", "why": "one name"}
+{"id": "9c7940eb", "form": "", "new": "Mac 검색 중", "why": "one wording"}
+{"id": "3c8e0b5a", "form": "", "new": "총 크기", "why": "one wording"}
+{"id": "c09eaa59", "form": "", "new": "SonoKeep에서 EQ 바이패스 전환", "why": "one wording"}
+{"id": "f75adfbd", "form": "", "new": "%@ 스캔 중(%lld/%lld)…", "why": "one ellipsis sign"}
+{"id": "62c66049", "form": "", "new": "음반 가게, Bandcamp, 선물…", "why": "one ellipsis sign"}
+{"id": "d2a2eb44", "form": "", "new": "라이너 노트, 프레싱 정보, 추억…", "why": "one ellipsis sign"}
+{"id": "6a986c11", "form": "", "new": "앨범 불러오는 중…", "why": "one ellipsis sign"}
+{"id": "703ac634", "form": "", "new": "일치 항목 확인 중…", "why": "one ellipsis sign"}
+{"id": "a695db2a", "form": "", "new": "노래 불러오는 중…", "why": "one ellipsis sign"}
+{"id": "d936b60e", "form": "", "new": "샘플 앨범 3장 · 7곡 · 오프라인", "why": "same as on the Mac", "app": "iPhone"}

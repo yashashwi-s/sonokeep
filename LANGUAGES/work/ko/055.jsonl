@@ -49,3 +49,5 @@
 {"id": "8a837851", "form": "", "new": "감상 기록을 읽을 수 없습니다. %@", "why": "local is not needed"}
 {"id": "bc1ee54f", "form": "", "new": "끝까지 재생한 횟수", "why": "clearer"}
 {"id": "5c57a1c3", "form": "", "new": "들은 아티스트 수", "why": "clearer"}
+{"id": "d527d425", "form": "", "new": "미리보기를 사용할 수 없음", "why": "one style / word list"}
+{"id": "ec460a49", "form": "", "new": "정렬 미세 조정 재설정", "why": "one style / word list"}

@@ -41,3 +41,9 @@
 {"id": "05be3aff", "form": "", "new": "클릭하여 선택하거나 이미지 파일을 끌어다 놓거나 ⌘V를 눌러 아트워크를 붙여넣으세요", "why": "parallel verbs"}
 {"id": "82f4344d", "form": "", "new": "아트워크 이미지 내장 또는 대치", "why": "same as the button"}
 {"id": "52ee90e8", "form": "", "new": "커버 아트를 미리 보고 SonoKeep에만 저장(파일은 그대로 둠)", "why": "shorter"}
+{"id": "e8ee37f6", "form": "", "new": "연말 결산 카드 공유", "why": "one style / word list"}
+{"id": "c386f553", "form": "", "new": "연말 결산 카드 저장", "why": "one style / word list"}
+{"id": "821ad746", "form": "", "new": "연말 결산 카드를 저장할 수 없습니다.", "why": "one style / word list"}
+{"id": "37620a82", "form": "", "new": "디스크의 오디오 파일은 수정되지 않았습니다. 파일에도 편집 내용을 기록하려면 안전한 태그 쓰기를 켜세요.", "why": "one style / word list"}
+{"id": "7b54ad9c", "form": "", "new": "설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요", "why": "one style / word list"}
+{"id": "6aa3e963", "form": "", "new": "라이브러리 전용 모드: 내장 아트워크를 편집하려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요.", "why": "one style / word list"}

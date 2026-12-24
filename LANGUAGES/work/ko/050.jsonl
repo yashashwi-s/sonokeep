@@ -45,3 +45,5 @@
 {"id": "99abd2df", "form": "", "new": "스트리밍 플레이리스트 매칭(Spotify CSV/M3U8)", "why": "natural"}
 {"id": "081b8ee5", "form": "", "new": "Exportify/TuneMyMusic CSV, M3U8 또는 ‘아티스트 - 제목’ 형식의 목록을 로컬 라이브러리와 비교합니다.", "why": "no spaces around slash"}
 {"id": "f62f67a0", "form": "", "new": "노래 %2$lld곡 중 %1$lld곡이 라이브러리와 일치", "why": "natural"}
+{"id": "d4aa0dc1", "form": "", "new": "실행 취소하려면 ⌘Z를 누르세요.", "why": "one style / word list"}
+{"id": "eddbaa26", "form": "", "new": "“%@” 장르 정리", "why": "one style / word list"}

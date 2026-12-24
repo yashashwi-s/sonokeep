@@ -50,3 +50,5 @@
 {"id": "d557322e", "form": "", "new": "Navidrome, Jellyfin, Gonic 및 다른 Subsonic 서버에서 작동합니다. ‘저장’을 탭하면 암호가 키체인에 저장됩니다.", "why": "button marked"}
 {"id": "4e6f47eb", "form": "", "new": "재생하며 저장하는 음악의 최대 공간", "why": "clearer"}
 {"id": "8f96ef68", "form": "", "new": "노래 %2$lld곡 중 %1$lld번째 다운로드 중", "why": "noun was missing"}
+{"id": "1a25e70d", "form": "", "new": "형식", "why": "one style / word list"}
+{"id": "ea8022ba", "form": "", "new": "트랙 제목 가리기", "why": "one style / word list"}

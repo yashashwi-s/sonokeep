@@ -24,3 +24,8 @@
 {"id": "837010dd", "form": "", "new": "반복 구간 A 지점 설정([)", "why": "no space before bracket"}
 {"id": "fd6e9dd4", "form": "", "new": "반복 구간 B 지점 설정(])", "why": "no space before bracket"}
 {"id": "76a81c4c", "form": "", "new": "반복 구간 지우기(\\)", "why": "no space before bracket"}
+{"id": "c0cf3d29", "form": "", "new": "명령 팔레트…", "why": "one style / word list"}
+{"id": "ee33f53e", "form": "", "new": "형식 및 고해상도", "why": "one style / word list"}
+{"id": "d6d6e61b", "form": "", "new": "재생 및 셔플", "why": "one style / word list"}
+{"id": "390c4b6b", "form": "", "new": "취침 타이머 취소", "why": "one style / word list"}
+{"id": "7ff5c296", "form": "", "new": "A–B 반복", "why": "one style / word list"}

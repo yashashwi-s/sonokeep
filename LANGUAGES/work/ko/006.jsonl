@@ -40,3 +40,8 @@
 {"id": "d046e721", "form": "", "new": "무광 LP 슬리브의 접힌 책등과 살짝 보이는 음반", "why": "one word for sleeve"}
 {"id": "b7fba15c", "form": "", "new": "OLED 완전한 검은색", "why": "translated"}
 {"id": "4c9524d0", "form": "", "new": "완전한 검은색 바탕과 고대비 컨트롤(무료)", "why": "one word for controls"}
+{"id": "94fa07b1", "form": "", "new": "재생 컨트롤 상단 배치", "why": "one style / word list"}
+{"id": "9cf993f5", "form": "", "new": "재생 컨트롤 메타데이터 템플릿", "why": "one style / word list"}
+{"id": "2734e3ad", "form": "", "new": "잘못된 필드 “%@”: %@", "why": "one style / word list"}
+{"id": "644b2dae", "form": "", "new": "sRGB 16진수 6자리를 입력하세요.", "why": "one style / word list"}
+{"id": "073f471f", "form": "", "new": "패널 슬롯에 “%@” 모듈이 중복되었습니다.", "why": "one style / word list"}

@@ -50,3 +50,10 @@
 {"id": "91ceb7ef", "form": "", "new": "감상하면서 좋아요를 누르면 여기에서 바로 찾을 수 있습니다.", "why": "natural"}
 {"id": "7a5c0537", "form": "", "new": "탭하여 듣기", "why": "natural"}
 {"id": "212eea50", "form": "", "new": "아직 음악이 없음", "why": "title form"}
+{"id": "5c609a29", "form": "", "new": "변경 사항 검토(%lld)…", "why": "one style / word list"}
+{"id": "0e4172cb", "form": "", "new": "원본 태그 변경 사항 검토", "why": "one style / word list"}
+{"id": "faa1360b", "form": "", "new": "변경 사항 쓰기", "why": "one style / word list"}
+{"id": "c9ac87a1", "form": "", "new": "감지된 변경 사항이 없습니다.", "why": "one style / word list"}
+{"id": "d58e87e6", "form": "", "new": "모든 파일이 복사될 때까지 이 화면을 열어 두세요.", "why": "one style / word list"}
+{"id": "00d4dffd", "form": "", "new": "선택한 파일을 열 수 없습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "80737b51", "form": "", "new": "SonoKeep이 라이브러리 데이터베이스를 열 수 없어 기존 음악을 보호하기 위해 가져오기와 편집이 일시 정지되었습니다.", "why": "one style / word list"}

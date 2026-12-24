@@ -1,0 +1,39 @@
+{"id": "fadd7f7d", "form": "", "new": "가장 많은 형식: %@(%@).", "why": "same as English"}
+{"id": "a5337a3b", "form": "", "new": "해상도별 분포", "why": "breakdown is not analysis"}
+{"id": "c1a0c280", "form": "", "new": "스펙트럼 무결성별 분포", "why": "breakdown is not analysis"}
+{"id": "cb47a2cf", "form": "", "new": "측정함: %@", "why": "natural"}
+{"id": "527980d8", "form": "", "new": "다이내믹 레인지는 녹음에서 가장 큰 소리와 평균 소리의 차이입니다. 숫자가 낮으면 음량이 많이 압축된 음악입니다.", "why": "clearer"}
+{"id": "07ada6e7", "form": "", "new": "다이내믹 레인지(DR)는 녹음에서 가장 큰 소리와 평균 소리의 차이입니다. 숫자가 낮으면 음량이 많이 압축된 음악입니다.", "why": "clearer"}
+{"id": "84ac1753", "form": "", "new": "발견됨: %@", "why": "natural"}
+{"id": "7ae126d5", "form": "", "new": "의심스러운 파일 %@개", "why": "one phrase"}
+{"id": "9a4392c1", "form": "", "new": "의심스러운 파일 1개", "why": "one phrase"}
+{"id": "7f6ea685", "form": "", "new": "검사한 %lld개 중 의심스러운 파일 0개", "why": "one phrase"}
+{"id": "5604037f", "form": "", "new": "아직 검사 안 함", "why": "one word for check"}
+{"id": "88b6f8de", "form": "", "new": "스캔하지 않은 %lld개 스캔", "why": "natural"}
+{"id": "597ca6c5", "form": "", "new": " · 여유 공간 %@", "why": "one wording"}
+{"id": "667ad24d", "form": "", "new": "형식별 저장 공간으로 라이브러리 필터링", "why": "storage format is not a save format"}
+{"id": "28710764", "form": "", "new": "라이브러리 전체 크기: %@%@.", "why": "natural"}
+{"id": "18304701", "form": "", "new": "라이브러리 상위 %lld명", "why": "counter"}
+{"id": "800ec9d8", "form": "", "new": "상위 아티스트를 라이브러리에서 열기", "why": "clearer"}
+{"id": "4a745d3a", "form": "", "new": "에디션 청음 전환 스위치", "why": "natural"}
+{"id": "868c52ee", "form": "", "new": "에디션 전환 중: %@", "why": "no doubled particle"}
+{"id": "b811751c", "form": "", "new": "A ▼ 위쪽 · B ▲ 아래쪽", "why": "clearer"}
+{"id": "d039547f", "form": "", "new": "31개 ISO 밴드의 라우드니스 정규화 차이(B − A). 스펙트럼 기울기 옥타브당 %@ dB.", "why": "word list"}
+{"id": "93280718", "form": "", "new": "클리핑 구간(0 dBFS인 샘플이 3개 이상 연속): A %@ · B %@", "why": "run means consecutive"}
+{"id": "c05baf8c", "form": "", "new": "눈금판: %@", "why": "face of a meter"}
+{"id": "f1df31d4", "form": "", "new": "눈금판 스타일", "why": "one word"}
+{"id": "3f5f8bc1", "form": "", "new": "다이내믹스 눈금판 스타일", "why": "one word"}
+{"id": "1c16552d", "form": "", "new": "라이브러리 트랙", "why": "word list"}
+{"id": "3f85d2c0", "form": "", "new": "라우드니스 맞춤: %@  ·  키: A / B / Tab / 스페이스 바", "why": "one word"}
+{"id": "d6c0949c", "form": "", "new": "BS.1770-4 라우드니스, 1/3옥타브 LTAS 및 100 Hz 정렬 엔벨로프 측정 중…", "why": "spacing as elsewhere"}
+{"id": "8979b85c", "form": "", "new": "%@ · %@ · 모든 트랙을 순서대로 90%% 이상 감상, 건너뛰기 없음", "why": "complete phrase"}
+{"id": "fe47ccc6", "form": "", "new": "전곡 감상 기록 연도", "why": "one name"}
+{"id": "5ac8c469", "form": "", "new": "%@년에 처음부터 끝까지 들은 앨범이 없습니다. 아무 앨범에서나 ‘앨범 감상’을 시작하면 기록이 남습니다.", "why": "one name"}
+{"id": "0c407237", "form": "", "new": "전곡 감상 기록 내보내기", "why": "one name"}
+{"id": "fee04887", "form": "", "new": "PNG 이미지를 만들 수 없습니다.", "why": "plain word"}
+{"id": "ccec0432", "form": "", "new": "전곡 감상 기록을 내보냄", "why": "one name"}
+{"id": "19df7b21", "form": "", "new": "측정 안 된 트랙 측정(1곡)", "why": "missing means not measured"}
+{"id": "f6b0b5d8", "form": "", "new": "측정 안 된 트랙 측정(%lld곡)", "why": "missing means not measured"}
+{"id": "680c2358", "form": "", "new": "점을 클릭하면 앨범이 열립니다", "why": "hint as sentence"}
+{"id": "24a8c7d3", "form": "", "new": "오디오 형식으로 라이브러리 필터링", "why": "one style / word list"}
+{"id": "cd3dfb7d", "form": "", "new": "BS.1770-4 마스터 비교를 실행하려면 한 녹음의 에디션 두 개를 선택하세요.", "why": "one style / word list"}

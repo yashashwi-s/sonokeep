@@ -28,3 +28,9 @@
 {"id": "26c6f217", "form": "", "new": "MP3나 AAC처럼 용량을 줄이기 위해 소리의 일부를 버리는 형식입니다.", "why": "plain words"}
 {"id": "6a4b109e", "form": "", "new": "무결성: 판정 불가, 스펙트로그램 확인 필요", "why": "one word"}
 {"id": "2feda86e", "form": "", "new": "섹션과 항목을 보거나 가리고, 드래그하여 순서를 바꿀 수 있습니다. 단축키와 명령 팔레트는 항상 작동합니다.", "why": "natural"}
+{"id": "49151d4b", "form": "", "new": "“%@” 레이아웃을 삭제하시겠습니까?", "why": "one style / word list"}
+{"id": "75109035", "form": "", "new": "SonoKeep이 로컬 오디오 파일을 읽고 재생할 수 있도록 음악 폴더를 하나 이상 선택하세요.", "why": "one style / word list"}
+{"id": "8acba36e", "form": "", "new": "샘플 레이트", "why": "one style / word list"}
+{"id": "c44a3031", "form": "", "new": "트랙을 재생하세요", "why": "one style / word list"}
+{"id": "a93194b1", "form": "", "new": "트랙을 선택하세요", "why": "one style / word list"}
+{"id": "404ef639", "form": "", "new": "‘이 트랙 후 정지’ 해제", "why": "one style / word list"}

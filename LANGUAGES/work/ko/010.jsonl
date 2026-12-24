@@ -29,3 +29,5 @@
 {"id": "dc1552c9", "form": "", "new": "매끄러움", "why": "same as in the queue strip"}
 {"id": "99770647", "form": "", "new": "출발 및 도착", "why": "natural"}
 {"id": "1f0dc67f", "form": "", "new": "저니 출발", "why": "one name"}
+{"id": "f937919b", "form": "", "new": "비중이 0%보다 큰 소스를 하나 이상 추가하세요.", "why": "one style / word list"}
+{"id": "d3c3b855", "form": "", "new": "“%@”에는 현재 규칙에 맞는 트랙이 없습니다.", "why": "one style / word list"}

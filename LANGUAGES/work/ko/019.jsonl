@@ -32,3 +32,4 @@
 {"id": "11404fea", "form": "", "new": "소스나 Auto-DJ 규칙을 조정하면 트랙을 미리 볼 수 있습니다.", "why": "natural"}
 {"id": "0c3a545c", "form": "", "new": "현재 별점, 최근 재생, 아티스트 간격 규칙에 맞는 트랙이 라이브러리에 없습니다.", "why": "natural"}
 {"id": "dba4672f", "form": "", "new": "미리보기를 대기열에 추가", "why": "queue is the verb"}
+{"id": "de28de8d", "form": "", "new": "셔플과 Auto-DJ에서 건너뜁니다. 직접 재생할 수는 있습니다.", "why": "one style / word list"}

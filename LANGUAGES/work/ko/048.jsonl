@@ -44,3 +44,5 @@
 {"id": "d1cc9992", "form": "", "new": "파일에 커버 아트 내장", "why": "word list"}
 {"id": "7fed086d", "form": "", "new": "적용할 때 파일에 커버 아트 내장", "why": "word list"}
 {"id": "22ff89e5", "form": "", "new": "라이브러리 전용 모드: 태그는 라이브러리에만 저장됩니다. 커버를 내장하려면 안전한 태그 쓰기를 켜야 합니다.", "why": "word list"}
+{"id": "951b79d2", "form": "", "new": "트랙 %2$@개 중 %1$lld개 표시 중. 먼저 라이브러리에서 다른 트랙을 선택하거나 ‘파일 선택’을 사용하세요.", "why": "one style / word list"}
+{"id": "03c75910", "form": "", "new": "MusicBrainz, Discogs 또는 AcoustID에서 검색할 트랙을 하나 이상 선택하세요.", "why": "one style / word list"}

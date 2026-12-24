@@ -62,3 +62,8 @@
 {"id": "f27b1c5a", "form": "", "new": "이 다운로드를 재생합니다", "why": "hint as sentence"}
 {"id": "baad27c7", "form": "", "new": "이 노래부터 재생합니다", "why": "hint as sentence"}
 {"id": "028f9b84", "form": "", "new": "플레이리스트를 사용할 수 없음 · 다시 연결하거나 제거하세요", "why": "natural"}
+{"id": "0940cd45", "form": "", "new": "홈을 기본 레이아웃으로 재설정하시겠습니까?", "why": "one style / word list"}
+{"id": "2f338517", "form": "", "new": "기본 레이아웃으로 재설정", "why": "one style / word list"}
+{"id": "e63a0962", "form": "", "new": "비어 있으면 가리기", "why": "one style / word list"}
+{"id": "2a98ac29", "form": "", "new": "“%@” 저장됨", "why": "one style / word list"}
+{"id": "4cdf3451", "form": "", "new": "“%@” 삭제", "why": "one style / word list"}

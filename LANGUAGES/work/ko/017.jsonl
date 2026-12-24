@@ -29,3 +29,9 @@
 {"id": "ef8e4f45", "form": "", "new": "악장 %@개", "why": "noun before number"}
 {"id": "cec364b2", "form": "", "new": "악장 1개", "why": "noun before number"}
 {"id": "6f309a46", "form": "", "new": "악장 %@개", "why": "noun before number"}
+{"id": "db5725eb", "form": "", "new": "오늘은 ‘과거의 오늘’ 가리기", "why": "one style / word list"}
+{"id": "f441c048", "form": "", "new": "앨범 태그가 없는 노래는 ‘모든 트랙’에 있습니다. 인스펙터에서 앨범 이름을 추가하면 여기에 표시됩니다.", "why": "one style / word list"}
+{"id": "7245b2ce", "form": "", "new": "앨범 세부 정보 닫기", "why": "one style / word list"}
+{"id": "9a45ed74", "form": "", "new": "앨범 세부 정보 닫기", "why": "one style / word list"}
+{"id": "af856ed2", "form": "", "new": "세부 정보 · 최대 3개", "why": "one style / word list"}
+{"id": "4916d59f", "form": "", "new": "“%@”의 아티스트 페이지 없음", "why": "one style / word list"}

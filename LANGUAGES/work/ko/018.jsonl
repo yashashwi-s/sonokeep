@@ -44,3 +44,6 @@
 {"id": "5e01aa6d", "form": "", "new": "앨범 감상으로 재생", "why": "session is literal"}
 {"id": "64a63dd1", "form": "", "new": "슬리브 뒷면 인쇄 스타일", "why": "same in both apps"}
 {"id": "d970e45a", "form": "", "new": "사용할 수 있는 트랙 없음", "why": "natural"}
+{"id": "c2182fd2", "form": "", "new": "폴더를 선택하세요", "why": "one style / word list"}
+{"id": "bf3970c6", "form": "", "new": "재설정", "why": "one style / word list"}
+{"id": "01ec77f7", "form": "", "new": "먼저 라이브러리에 트랙을 추가하세요.", "why": "one style / word list"}

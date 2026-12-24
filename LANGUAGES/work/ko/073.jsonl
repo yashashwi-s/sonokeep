@@ -65,3 +65,8 @@
 {"id": "f6dfaed8", "form": "", "new": "트랙과 선택한 구간을 확인하세요.", "why": "one word for track"}
 {"id": "25426576", "form": "", "new": "이 선택 항목을 사용할 수 없습니다.", "why": "said something else", "app": "iPhone"}
 {"id": "8d2ac570", "form": "", "new": "위아래로 보기", "why": "pairs with side by side"}
+{"id": "93a93f21", "form": "", "new": "컴패니언 동기화 패키지를 저장할 폴더 또는 USB 드라이브를 선택하세요.", "why": "one style / word list"}
+{"id": "31eb762c", "form": "", "new": "로컬 네트워크로 연결할 수 없습니다. 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하세요.", "why": "one style / word list"}
+{"id": "f76d17bc", "form": "", "new": "기준 랩", "why": "one style / word list"}
+{"id": "05eede6a", "form": "", "new": "노래 %1$lld곡을 제거하시겠습니까?", "why": "one style / word list"}
+{"id": "925ee182", "form": "", "new": "트랙 %2$@개 중 처음 %1$lld개 표시 — 검색하여 좁히세요.", "why": "one style / word list"}

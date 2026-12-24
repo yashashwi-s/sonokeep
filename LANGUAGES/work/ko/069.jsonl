@@ -52,3 +52,5 @@
 {"id": "23c0c63b", "form": "", "new": "대치할 가사를 입력하거나 ‘기존 유지’를 선택하세요. ‘지우기’를 선택해야만 가사가 제거됩니다.", "why": "names of the options"}
 {"id": "c9501a5d", "form": "", "new": "가져온 파일은 이 편집 화면의 싱크 가사를 대치합니다. ‘지금 재생 중’에서는 싱크 가사가 먼저 표시됩니다.", "why": "natural"}
 {"id": "3cf37e6f", "form": "", "new": "변경 사항 검토: %@", "why": "fits any name"}
+{"id": "b6ce08e8", "form": "", "new": "이 Mac과 페어링할 수 없습니다. 6자리 코드를 확인한 후 다시 시도하세요.", "why": "one style / word list"}
+{"id": "14ff4039", "form": "", "new": "오디오 형식", "why": "one style / word list"}

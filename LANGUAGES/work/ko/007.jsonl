@@ -42,3 +42,5 @@
 {"id": "f160c5ea", "form": "", "new": "파일을 텍스트로 읽을 수 없습니다(UTF-8 CSV 필요).", "why": "natural"}
 {"id": "38f98a11", "form": "", "new": "노트", "why": "same as the field"}
 {"id": "989dc140", "form": "", "new": "없음", "why": "shorter"}
+{"id": "ba392cc1", "form": "", "new": "지원하지 않는 구분 기호 “%@”입니다.", "why": "one style / word list"}
+{"id": "6d219bae", "form": "", "new": "디지털 믹스테이프를 내보내려면 트랙을 하나 이상 선택하세요.", "why": "one style / word list"}

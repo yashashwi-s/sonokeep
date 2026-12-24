@@ -48,3 +48,12 @@
 {"id": "bcd2330b", "form": "", "new": "라이브러리의 노래와 일치하도록 스마트 플레이리스트 규칙을 바꿔 보세요.", "why": "natural"}
 {"id": "7a240016", "form": "", "new": "노래를 다시 추가하시겠습니까?", "why": "one form of question"}
 {"id": "1e917114", "form": "", "new": "“%1$@”에 이미 있음: %2$@", "why": "natural order"}
+{"id": "4590823b", "form": "", "new": "실물 음반 선반 불러오는 중…", "why": "one style / word list"}
+{"id": "e448ee19", "form": "", "new": "실물 음반 선반 작업", "why": "one style / word list"}
+{"id": "9561652f", "form": "", "new": "카탈로그 번호(예: SK-001)", "why": "one style / word list"}
+{"id": "e53b3c64", "form": "", "new": "보관 위치(예: 선반 B2)", "why": "one style / word list"}
+{"id": "b6ee891e", "form": "", "new": "샘플 레이트", "why": "one style / word list"}
+{"id": "314b95b5", "form": "", "new": "설명(선택 사항)", "why": "one style / word list"}
+{"id": "24b0867b", "form": "", "new": "플레이리스트를 삭제하시겠습니까?", "why": "one style / word list"}
+{"id": "0e944d87", "form": "", "new": "스마트 플레이리스트를 삭제하시겠습니까?", "why": "one style / word list"}
+{"id": "4fb5a3c9", "form": "", "new": "플레이리스트 세부 정보를 저장할 수 없음", "why": "one style / word list"}

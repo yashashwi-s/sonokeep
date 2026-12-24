@@ -1,0 +1,61 @@
+{"id": "e84da696", "form": "", "new": "최근 추가한 항목 수", "why": "same"}
+{"id": "7142273b", "form": "", "new": "최근 추가한 %lld곡", "why": "latest means recently added"}
+{"id": "5945d02b", "form": "", "new": "여행 보관함 용량 플래너", "why": "one name"}
+{"id": "2d8959fa", "form": "", "new": "즐겨찾기는 무손실로, 나머지는 작게", "why": "complete"}
+{"id": "46adaa38", "form": "", "new": "즐겨찾는 앨범은 무손실로 두고 나머지를 작게 만들면 기기에 얼마나 들어가는지 계산합니다. 계산일 뿐이며 동기화되는 내용은 바뀌지 않습니다.", "why": "one word for favorites"}
+{"id": "4ab28cb5", "form": "", "new": "여행 보관함 플래너 사용", "why": "natural"}
+{"id": "c6e4f18f", "form": "", "new": "여행 보관함 용량 플래너 사용", "why": "natural"}
+{"id": "53ce1982", "form": "", "new": "목표 용량", "why": "shorter"}
+{"id": "cb66293a", "form": "", "new": "여행 보관함 용량 한도(기가바이트)", "why": "shorter"}
+{"id": "3ee0426e", "form": "", "new": "무손실로 고정", "why": "natural"}
+{"id": "24f8ffcc", "form": "", "new": "들어감(%@ / %lld GB)", "why": "plain word"}
+{"id": "abebba2e", "form": "", "new": "무손실로 둘 앨범 고정(%lld개 고정됨)", "why": "the album is kept lossless"}
+{"id": "f8a7ab57", "form": "", "new": "앨범 %2$lld개 중 %1$lld개 표시됨. 필터링하면 전체에서 검색합니다.", "why": "natural"}
+{"id": "36206346", "form": "", "new": "%@: %@ 문자가 _ 기호로 바뀝니다", "why": "no doubled particle"}
+{"id": "6141d706", "form": "", "new": "%1$@: 경로 길이 %2$lld자(한도 %3$lld자)", "why": "natural"}
+{"id": "a65da946", "form": "", "new": "이름 충돌", "why": "clearer"}
+{"id": "8162dda4", "form": "", "new": "문자 바뀜", "why": "means replaced characters, not filed"}
+{"id": "7110f181", "form": "", "new": "수신함으로 복원함: %@", "why": "no doubled particle"}
+{"id": "9780d7e6", "form": "", "new": "새로 다운로드한 항목이 여기에 모입니다. 라이브러리에 추가하기 전에 검토하세요.", "why": "natural"}
+{"id": "fbe1e3d0", "form": "", "new": "%@ · 압축을 풀고 대기시키기", "why": "natural"}
+{"id": "728d0ab1", "form": "", "new": "“%@” 앨범을 라이브러리로 정리", "why": "no doubled particle"}
+{"id": "f40a639d", "form": "", "new": "라이브러리로 정리하려면 설정 ▸ 일반에서 ‘안전한 태그 쓰기’를 켜세요", "why": "particle, option name marked"}
+{"id": "4a185dcd", "form": "", "new": "태그 살펴보기", "why": "not a check"}
+{"id": "b5746ce1", "form": "", "new": "태그 일부 누락", "why": "natural"}
+{"id": "bc059b5a", "form": "", "new": "태그 모두 있음", "why": "natural"}
+{"id": "0e7b00e0", "form": "", "new": "아트워크", "why": "word list"}
+{"id": "18a40768", "form": "", "new": "스펙트로그램 살펴보기", "why": "not a check"}
+{"id": "345bac1a", "form": "", "new": "“%@” 스펙트로그램 살펴보기", "why": "not a check"}
+{"id": "55f2e132", "form": "", "new": "추천 태그 수정 사항(선택 사항)", "why": "natural"}
+{"id": "a13500f8", "form": "", "new": "수정 사항 적용", "why": "natural"}
+{"id": "62fbd973", "form": "", "new": "앨범 1개를 라이브러리로 정리", "why": "particle"}
+{"id": "9995d9c6", "form": "", "new": "앨범 %lld개를 라이브러리로 정리", "why": "particle"}
+{"id": "eb2db58b", "form": "", "new": "‘라이브러리 전용’ 켜짐", "why": "option name marked"}
+{"id": "aa323afc", "form": "", "new": "파일을 라이브러리로 이동하려면 설정에서 ‘라이브러리 전용’을 끄세요.", "why": "option name marked"}
+{"id": "afde392b", "form": "", "new": "선택한 앨범을 라이브러리로 정리", "why": "particle"}
+{"id": "61346c30", "form": "", "new": "다운로드 폴더나 리핑 폴더를 선택하세요. 새 파일이 라이브러리로 정리되기 전에 수신함에 모입니다.", "why": "rip is not extract"}
+{"id": "c85ae117", "form": "", "new": "아직 설정된 감시 폴더가 없습니다.", "why": "word order"}
+{"id": "9e14f3ce", "form": "", "new": "압축을 풀 수 없음: %@", "why": "natural"}
+{"id": "c5242d79", "form": "", "new": "‘라이브러리 전용’이 켜져 있습니다. 파일을 라이브러리로 이동하려면 설정에서 끄세요.", "why": "option name marked"}
+{"id": "c601b6dc", "form": "", "new": "앨범을 라이브러리로 정리", "why": "particle"}
+{"id": "556cde27", "form": "", "new": "정리됨: %1$@ → %2$@", "why": "natural"}
+{"id": "548cc2bc", "form": "", "new": "앨범 %lld개를 라이브러리로 정리함", "why": "particle"}
+{"id": "b440e5a7", "form": "", "new": "앨범을 라이브러리로 정리할 수 없습니다.", "why": "particle"}
+{"id": "2bb90efe", "form": "", "new": "추천 태그 수정 사항 적용됨: %@", "why": "natural"}
+{"id": "303e1b3f", "form": "", "new": "캡션을 가려도 아트워크 자체에 아티스트 이름이 보일 수 있습니다.", "why": "natural"}
+{"id": "4c2656c3", "form": "", "new": "번호가 있는 목록", "why": "natural"}
+{"id": "be7ca134", "form": "", "new": "%@ 많이 들은 앨범으로 시작합니다. 라이브러리에서 더 추가하세요.", "why": "top is most played"}
+{"id": "87b0677b", "form": "", "new": "표준 스타일로 내보내기", "why": "complete"}
+{"id": "52dcd87e", "form": "", "new": "판정 불가", "why": "one word"}
+{"id": "d7ceddae", "form": "", "new": "인사이트 섹션", "why": "one name"}
+{"id": "ac3529dd", "form": "", "new": "컬렉션 인사이트", "why": "one name"}
+{"id": "d96cf3f9", "form": "", "new": "라이브러리에 트랙을 추가하면 컬렉션의 통계를 볼 수 있습니다.", "why": "plain words"}
+{"id": "1579ffc6", "form": "", "new": "%@ · 막대를 클릭하거나 ‘필터’를 선택하면 필터링된 탭이 열립니다", "why": "button name marked"}
+{"id": "91dcd25e", "form": "", "new": "라이브러리: %@", "why": "complete"}
+{"id": "9be2af24", "form": "", "new": "형식 1개", "why": "noun before number"}
+{"id": "c2e7d587", "form": "", "new": "%@ 바뀌는 문자가 있습니다.", "why": "two halves make one sentence"}
+{"id": "f521f80a", "form": "", "new": "경로 1개에", "why": "two halves make one sentence"}
+{"id": "a1c456fa", "form": "", "new": "경로 1개가", "why": "two halves make one sentence"}
+{"id": "e0d60005", "form": "", "new": "변경 전 → 후 가리기", "why": "one style / word list"}
+{"id": "cd38cc5f", "form": "", "new": "제목(선택 사항)", "why": "one style / word list"}
+{"id": "e1f1acb0", "form": "", "new": "형식: %@", "why": "one style / word list"}

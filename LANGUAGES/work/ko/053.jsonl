@@ -37,3 +37,5 @@
 {"id": "b83ae63f", "form": "", "new": "스냅샷 및 변경 기록(%lld)", "why": "transactions is jargon"}
 {"id": "677280d0", "form": "", "new": "저장된 스냅샷이 아직 없습니다.", "why": "natural"}
 {"id": "110adcef", "form": "", "new": "편집 전 스냅샷과 일치함", "why": "complete"}
+{"id": "8bf82fc3", "form": "", "new": "스냅샷 세부 정보 접기", "why": "one style / word list"}
+{"id": "6f0928d9", "form": "", "new": "스냅샷 세부 정보 펼치기", "why": "one style / word list"}

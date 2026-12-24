@@ -31,3 +31,15 @@
 {"id": "751c673c", "form": "", "new": "손을 떼면 Discogs CSV를 가져옵니다", "why": "natural"}
 {"id": "933e0685", "form": "", "new": "가져온 에디션 수", "why": "natural"}
 {"id": "81a5b9ab", "form": "", "new": "일치하는 앨범 없음", "why": "clearer"}
+{"id": "e7040e1a", "form": "", "new": "지문 조회를 사용하려면 AcoustID API 키를 입력하세요.", "why": "one style / word list"}
+{"id": "2481de08", "form": "", "new": "후보가 없습니다. 수동 검색어를 다듬거나 다른 소스를 활성화하세요.", "why": "one style / word list"}
+{"id": "cace80a3", "form": "", "new": "형식 변환기", "why": "one style / word list"}
+{"id": "e104bba4", "form": "", "new": "CUE 시트 또는 형식 변환기 모드", "why": "one style / word list"}
+{"id": "fbf0bab0", "form": "", "new": "기존 .cue 파일을 덮어쓰려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜거나 ‘다른 이름으로 저장…’을 사용하세요.", "why": "one style / word list"}
+{"id": "c5506243", "form": "", "new": "라이브러리 전용 모드: 기존 .cue 파일을 덮어쓰려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜거나 ‘다른 이름으로 저장…’을 사용하세요.", "why": "one style / word list"}
+{"id": "9c700bd5", "form": "", "new": ".cue 파일을 열거나 ‘트랙 추가’를 클릭하세요.", "why": "one style / word list"}
+{"id": "c41dd1a7", "form": "", "new": "샘플 레이트:", "why": "one style / word list"}
+{"id": "bc4e6209", "form": "", "new": "라이브러리 전용 모드: 기존 .cue 파일을 덮어쓰려면 설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요.", "why": "one style / word list"}
+{"id": "64ad4df5", "form": "", "new": "실물 음반 선반 및 Discogs 가져오기", "why": "one style / word list"}
+{"id": "96d7aa66", "form": "", "new": "선반 CSV 내보내기…", "why": "one style / word list"}
+{"id": "06e836b0", "form": "", "new": "선반 JSON 내보내기…", "why": "one style / word list"}

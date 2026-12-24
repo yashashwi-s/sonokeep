@@ -30,3 +30,12 @@
 {"id": "221e914f", "form": "", "new": "스타일", "why": "look, not appearance"}
 {"id": "595f7d22", "form": "", "new": "기본 구성", "why": "translated"}
 {"id": "5ad87306", "form": "", "new": "전체 분위기로 적용 범위 확대", "why": "says what it does"}
+{"id": "ef53509b", "form": "", "new": "프로필을 저장하거나 삭제하기 전에 현재 미리보기를 유지하거나 되돌리세요.", "why": "one style / word list"}
+{"id": "c33447b3", "form": "", "new": "프로필을 삭제하시겠습니까?", "why": "one style / word list"}
+{"id": "a2cda8ee", "form": "", "new": "재생 컨트롤 · %lld pt", "why": "one style / word list"}
+{"id": "3958b62b", "form": "", "new": "재생 컨트롤 위치", "why": "one style / word list"}
+{"id": "5567abe4", "form": "", "new": "Studio Pass · 실시간 미리보기", "why": "one style / word list"}
+{"id": "2cf77b2e", "form": "", "new": "Studio Pass 미리보기", "why": "one style / word list", "app": "Mac"}
+{"id": "d63f6b4c", "form": "", "new": "스타일 재설정", "why": "one style / word list"}
+{"id": "61146669", "form": "", "new": "따로 유지할 무료 변경 사항 없음", "why": "one style / word list"}
+{"id": "dfdc802f", "form": "", "new": "재생 컨트롤", "why": "one style / word list"}

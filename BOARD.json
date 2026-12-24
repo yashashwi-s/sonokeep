@@ -1,21 +1,21 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:51:42Z",
- "now": "Korean is being read. The other five languages are read once and wait for their second reader.",
+ "updated": "2026-12-24T14:54:10Z",
+ "now": "All six languages are read once, German twice. The second readers of French and Japanese are at work.",
  "limits": {
-  "at": "2026-12-24T14:51:42Z",
-  "window": 84,
+  "at": "2026-12-24T14:54:10Z",
+  "window": 85,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 24
+  "week": 25
  },
  "cards": [
   {
    "id": "LANG-1",
    "title": "German reads as if written in German",
    "type": "polish",
-   "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 887 corrected. Before and after: „Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round); „Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“; „Verbinden…“ → „Verbindung wird hergestellt …“; „Rip-Log“ → „Rip-Protokoll“; „Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“.",
-   "updated": "2026-12-24T14:14:22Z",
+   "status": "done",
+   "note": "100 % of the about 9,870 texts are read, 893 corrected. A second reader went through the new texts. Before and after: „Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round); „Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“; „Verbinden…“ → „Verbindung wird hergestellt …“; „Rip-Log“ → „Rip-Protokoll“; „Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“.",
+   "updated": "2026-12-24T14:54:10Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -58,8 +58,8 @@
    "title": "Korean reads as if written in Korean",
    "type": "polish",
    "status": "doing",
-   "note": "96 % of the about 9,870 texts are read, 2957 corrected.",
-   "updated": "2026-12-24T14:51:42Z",
+   "note": "100 % of the about 9,870 texts are read, 3433 corrected.",
+   "updated": "2026-12-24T14:54:10Z",
    "commits": [],
    "media": [],
    "comments": []

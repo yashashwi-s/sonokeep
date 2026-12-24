@@ -51,3 +51,6 @@
 {"id": "3b2b2865", "form": "", "new": "추정 음압", "why": "same word"}
 {"id": "b411176b", "form": "", "new": "기준보다 낮음", "why": "below, not at"}
 {"id": "cb19b9f6", "form": "", "new": "기기의 음량 버튼을 따라 자동으로 바뀌므로 청취량 계산과 항상 일치합니다.", "why": "natural"}
+{"id": "cffc8fd5", "form": "", "new": "태그 편집 내용을 저장할 수 없습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "6a628b7e", "form": "", "new": "중단했습니다. 변경된 태그가 없습니다.", "why": "one style / word list"}
+{"id": "3644b843", "form": "", "new": "EqualizerAPO .txt 미리보기", "why": "one style / word list"}

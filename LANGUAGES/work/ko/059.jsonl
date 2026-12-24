@@ -38,3 +38,4 @@
 {"id": "91f00b5d", "form": "", "new": "SonoKeep의 이퀄라이저 바이패스를 전환했습니다.", "why": "bypass was missing"}
 {"id": "a58f8151", "form": "", "new": "SonoKeep에서 재생 중인 노래의 제목, 아티스트, 앨범, 형식, 재생 위치를 알려 줍니다.", "why": "natural"}
 {"id": "ec11ed90", "form": "set.1", "new": "${applicationName}에서 현재 노래 좋아요", "why": "word list"}
+{"id": "2e83a0c8", "form": "", "new": "전송 서버가 중단되었습니다.", "why": "one style / word list"}

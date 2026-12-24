@@ -1,11 +1,9 @@
 {"id": "34b8f8cd", "form": "", "new": "마스터링 아틀라스", "why": "one name"}
-{"id": "8103052c", "form": "", "new": "오픈 릴", "why": "same as the English", "app": "iPhone"}
 {"id": "aafea6d8", "form": "", "new": "하모닉 다이얼", "why": "one name"}
 {"id": "8b70b762", "form": "", "new": "같은 녹음, 두 가지 마스터. 음량을 맞춰 비교해 보세요.", "why": "same in both apps"}
-{"id": "a75b9661", "form": "", "new": "앨범 3장 저장", "why": "same in both apps"}
+{"id": "a75b9661", "form": "", "new": "앨범 3장 저장", "why": "same in both apps", "app": "Mac"}
 {"id": "15d11b01", "form": "", "new": "사운드", "why": "same in both apps"}
 {"id": "2b4b0623", "form": "", "new": "바이패스", "why": "word list"}
-{"id": "22e4f4e3", "form": "", "new": "현재 조성으로 돌아가기", "why": "said something else", "app": "iPhone"}
 {"id": "e874a4e3", "form": "", "new": "태그 값", "why": "complete phrase"}
 {"id": "8a667f1e", "form": "", "new": "필드를 지정한 구문 검색", "why": "natural"}
 {"id": "48cd46e6", "form": "", "new": "오디오 및 메타데이터 조건", "why": "flag is jargon"}
@@ -30,3 +28,7 @@
 {"id": "0c575865", "form": "", "new": "좋아요 표시한 트랙", "why": "one name"}
 {"id": "71bdc72d", "form": "", "new": "1:1 원본", "why": "translated"}
 {"id": "4531c5c4", "form": "", "new": "없음(손실 압축)", "why": "word list"}
+{"id": "3937ae0a", "form": "", "new": "설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요.", "why": "one style / word list"}
+{"id": "d852ea19", "form": "", "new": "오디오 세부 정보 및 신호 경로", "why": "one style / word list"}
+{"id": "702fc187", "form": "", "new": "오디오 세부 정보 및 신호 경로", "why": "one style / word list"}
+{"id": "e113fffd", "form": "", "new": "오디오 세부 정보", "why": "one style / word list"}

@@ -28,3 +28,7 @@
 {"id": "53966b56", "form": "", "new": "100ms 앞당기기", "why": "says the direction"}
 {"id": "b2251f3f", "form": "", "new": "100ms 늦추기", "why": "says the direction"}
 {"id": "54389ac3", "form": "", "new": "가사 붙여넣기/입력", "why": "no spaces around slash"}
+{"id": "b80f7c6c", "form": "", "new": "이 Mac에서 구매 정보도 함께 제거됩니다.", "why": "one style / word list"}
+{"id": "b62790cc", "form": "", "new": "타임스탬프를 기록하기 전에 먼저 이 트랙을 재생하세요", "why": "one style / word list"}
+{"id": "6ed50f77", "form": "", "new": "위의 트랙 재생을 클릭한 다음 박자에 맞춰 T를 눌러 강조된 줄마다 시간을 기록하세요.", "why": "one style / word list"}
+{"id": "75992995", "form": "", "new": "재생 중 T를 눌러 강조된 줄마다 시간을 기록하세요. 오디오 데이터는 수정하지 않고 .lrc 파일을 저장합니다.", "why": "one style / word list"}

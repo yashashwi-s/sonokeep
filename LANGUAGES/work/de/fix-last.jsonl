@@ -1,0 +1,6 @@
+{"id": "00221f5f", "form": "plural.one", "new": "Wähle noch %lld Album, um diese Archivausgabe zu vervollständigen.", "why": "the page is called Archivausgabe"}
+{"id": "00221f5f", "form": "plural.other", "new": "Wähle noch %lld Alben, um diese Archivausgabe zu vervollständigen.", "why": "the page is called Archivausgabe"}
+{"id": "7ff5c296", "new": "A–B-Schleife", "why": "one spelling, en dash"}
+{"id": "dbb58fc0", "new": "Beginn der A–B-Schleife an der aktuellen Position setzen", "why": "one spelling, en dash"}
+{"id": "5c08f430", "new": "Ende der A–B-Schleife an der aktuellen Position setzen", "why": "one spelling, en dash"}
+{"id": "2186db23", "new": "Aktive A–B-Schleifenpunkte entfernen", "why": "one spelling, en dash"}

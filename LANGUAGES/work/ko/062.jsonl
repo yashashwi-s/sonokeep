@@ -49,3 +49,5 @@
 {"id": "c3ed1d1d", "form": "", "new": "기존 .lrc 파일을 대치하시겠습니까?", "why": "word list"}
 {"id": "a61d6c2d", "form": "", "new": "가사 대치", "why": "word list"}
 {"id": "6ab7c92d", "form": "", "new": "이전 줄이 지난 다음 시간을 기록하거나, 이전 줄의 시간 기록을 취소하세요.", "why": "clearer"}
+{"id": "664db832", "form": "", "new": "규칙을 그룹화하여 ‘모두 일치’와 ‘하나 이상 일치’ 조건을 조합하세요. 규칙이나 그룹을 제거하려면 왼쪽으로 쓸어넘기세요.", "why": "one style / word list"}
+{"id": "f86e8b6a", "form": "", "new": "반복 지점 %@ 설정", "why": "one style / word list"}

@@ -6,6 +6,7 @@ How sure: **Apple** = seen in German text of Apple's support pages (24 December 
 
 | English | German | How sure, why | Not |
 |---|---|---|---|
+| edition (of an album) | Ausgabe | own; the page is Ausgabenvergleich, the printed one Archivausgabe. The place shows that no sound output is meant | Edition |
 | library | Mediathek | Apple | Bibliothek, Library |
 | track, song | Titel | Apple („Titel in der App Musik überblenden“) | Song, Track, Lied, Stück (Stück only for a classical work's part) |
 | album | Album | known | Platte (only in playful texts) |

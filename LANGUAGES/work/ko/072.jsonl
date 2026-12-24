@@ -68,3 +68,7 @@
 {"id": "e6eab383", "form": "", "new": "추가됨: %@. 업데이트됨: %@. 직접 선택한 항목은 유지됨: %@.", "why": "no doubled particles"}
 {"id": "37359234", "form": "", "new": "그룹 %1$lld개 · 보관하지 않을 사본 %3$lld개(%4$@)", "why": "same as twin"}
 {"id": "58b7893b", "form": "", "new": "디스크 %1$lld의 트랙에 1부터 %2$lld까지 번호를 매기고 총 트랙 수를 설정합니다.", "why": "natural"}
+{"id": "5385b7a3", "form": "", "new": "감상 인스펙터 가리기", "why": "one style / word list"}
+{"id": "786407f3", "form": "", "new": "미니 플레이어 가리기", "why": "one style / word list"}
+{"id": "ca672449", "form": "", "new": "경로 %@개에", "why": "two halves make one sentence"}
+{"id": "14f924f7", "form": "", "new": "경로 %@개가", "why": "two halves make one sentence"}

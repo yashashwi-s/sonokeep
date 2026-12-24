@@ -26,13 +26,12 @@
 {"id": "59d78341", "form": "", "new": "기준선", "why": "flat reference, not a plane"}
 {"id": "8df0c239", "form": "", "new": "블라인드 테스트 중에는 가려집니다", "why": "word list"}
 {"id": "cd4702ca", "form": "", "new": "이 Mac에서 트랙을 재생하면 소리의 스펙트럼이 여기에 표시됩니다", "why": "natural", "app": "Mac"}
-{"id": "cd4702ca", "form": "", "new": "이 기기에서 트랙을 재생하면 소리가 여기에 표시됩니다", "why": "same as the English", "app": "iPhone"}
-{"id": "db947e44", "form": "", "new": "EQ, 효과, 음량 적용 후의 소리", "why": "no jargon on iPhone"}
+{"id": "db947e44", "form": "", "new": "EQ, 효과, 음량 적용 후의 소리", "why": "no jargon on iPhone", "app": "Mac"}
 {"id": "a05abf95", "form": "", "new": "캡처 중단됨", "why": "same in both apps"}
-{"id": "8fb15b17", "form": "", "new": "캡처 구간", "why": "same in both apps"}
+{"id": "8fb15b17", "form": "", "new": "캡처 구간", "why": "same in both apps", "app": "Mac"}
 {"id": "97369e8f", "form": "", "new": "핀", "why": "pin with a number"}
 {"id": "f33ed864", "form": "", "new": "크로스피드만 · 따로 재생", "why": "natural"}
-{"id": "c3010314", "form": "", "new": "다른 비공개 감상이 진행 중입니다. 정지한 후 다시 시도하세요.", "why": "iPhone text said something else"}
+{"id": "c3010314", "form": "", "new": "다른 비공개 감상이 진행 중입니다. 정지한 후 다시 시도하세요.", "why": "iPhone text said something else", "app": "Mac"}
 {"id": "07471b60", "form": "", "new": "비트 퍼펙트 또는 DSD 출력에서는 사용할 수 없습니다. 오디오 설정에서 해당 옵션을 끈 후 다시 시도하세요.", "why": "object was missing"}
 {"id": "529b1ea8", "form": "", "new": "펼침 재킷 열기", "why": "same in both apps"}
 {"id": "a079f575", "form": "", "new": "펼침 재킷 닫기", "why": "same in both apps"}

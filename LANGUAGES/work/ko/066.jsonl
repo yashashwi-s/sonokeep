@@ -50,3 +50,4 @@
 {"id": "ee8d73e9", "form": "", "new": "용도별 서체 · Studio Pass", "why": "natural"}
 {"id": "0ff65064", "form": "", "new": "%2$lld개 중 %1$lld개 스캔 중", "why": "same verb as English"}
 {"id": "d8b352c3", "form": "", "new": "백그라운드에서 스캔 중", "why": "same verb as English"}
+{"id": "f0b21efd", "form": "", "new": "프로필을 저장, 복제 또는 삭제하기 전에 미리보기를 유지하거나 되돌리세요.", "why": "one style / word list"}

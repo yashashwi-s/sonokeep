@@ -41,3 +41,16 @@
 {"id": "8fc0576b", "form": "", "new": "이 사운드 맵 데이터는 현재 버전과 맞지 않습니다.", "why": "plain words"}
 {"id": "2c3b5a43", "form": "", "new": "다이내믹 레인지(DR)", "why": "no space before bracket"}
 {"id": "089f441b", "form": "", "new": "디코딩 정상. %@ 이후 파일이 바뀌지 않았습니다.", "why": "natural"}
+{"id": "ae70c296", "form": "", "new": "소닉 믹스", "why": "one style / word list"}
+{"id": "dc16be7c", "form": "", "new": "서비스가 혼잡합니다. 잠시 후 다시 시도하세요.", "why": "one style / word list"}
+{"id": "f2e6c8b4", "form": "", "new": "현재 서비스에 문제가 있습니다. 나중에 다시 시도하세요.", "why": "one style / word list"}
+{"id": "a61cdabd", "form": "", "new": "서비스에 연결할 수 없습니다. 인터넷 연결을 확인한 다음 다시 시도하세요.", "why": "one style / word list"}
+{"id": "7fdceb4e", "form": "", "new": "오디오 파일을 찾을 수 없습니다. 해당 폴더나 드라이브를 사용할 수 있는지 확인하세요.", "why": "one style / word list"}
+{"id": "dc8662dd", "form": "", "new": "지원되지 않는 오디오 형식입니다.", "why": "one style / word list"}
+{"id": "171aaff9", "form": "", "new": "이 파일에 태그를 저장할 수 없습니다. 파일 권한과 남은 저장 공간을 확인하세요.", "why": "one style / word list"}
+{"id": "135ea24e", "form": "", "new": "지금 라이브러리가 사용 중입니다. 잠시 후 다시 시도하세요.", "why": "one style / word list"}
+{"id": "74dc93d7", "form": "", "new": "현재 오디오 출력에서 재생을 시작할 수 없습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "0c185e29", "form": "", "new": "연결 시간이 초과되었습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "d762d964", "form": "", "new": "다른 기기에 연결할 수 없습니다. 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하세요.", "why": "one style / word list"}
+{"id": "0cdb62d6", "form": "", "new": "로컬 네트워크로 연결할 수 없습니다. 다시 시도하세요.", "why": "one style / word list"}
+{"id": "3a462263", "form": "", "new": "문제가 발생했습니다. 다시 시도하세요.", "why": "one style / word list"}

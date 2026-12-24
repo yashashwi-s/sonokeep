@@ -40,3 +40,13 @@
 {"id": "2f6ef40e", "form": "", "new": "잘못된 코드를 너무 많이 입력하여 페어링이 중단되었습니다. 새 코드를 받으려면 다시 시작하세요.", "why": "natural"}
 {"id": "48548ace", "form": "", "new": "잘못된 코드를 너무 많이 입력했습니다.", "why": "natural"}
 {"id": "43617725", "form": "", "new": "로컬 Wi-Fi에서 %@ 기기를 기다리는 중입니다.", "why": "natural"}
+{"id": "c3fc7d91", "form": "", "new": "라이브러리 전용 모드가 켜져 있습니다. 설정 ▸ 일반에서 안전한 태그 쓰기를 켜세요.", "why": "one style / word list"}
+{"id": "ca519169", "form": "", "new": "모노 또는 스테레오 WAV, AIFF, CAF 임펄스 응답을 선택하세요(REW, AutoEQ Convolution 또는 룸 보정).", "why": "one style / word list"}
+{"id": "64f40f09", "form": "", "new": "먼저 ABX 테스트를 끝내세요.", "why": "one style / word list"}
+{"id": "f5294638", "form": "", "new": "비교할 두 번째 에디션을 선택하세요.", "why": "one style / word list"}
+{"id": "cd3ea2e2", "form": "", "new": "레코드를 뒤집으세요", "why": "one style / word list"}
+{"id": "10ebda23", "form": "", "new": "아티스트 – 제목 [형식 · DR]", "why": "one style / word list"}
+{"id": "c4e00593", "form": "", "new": "Mac에서 라이브러리를 전환했습니다. 활성 라이브러리로 다시 동기화하세요.", "why": "one style / word list"}
+{"id": "299d7b88", "form": "", "new": "Mac에서 라이브러리를 전환했습니다. 활성 라이브러리에서 Studio Link 제어를 다시 시도하세요.", "why": "one style / word list"}
+{"id": "b329a9be", "form": "", "new": "Mac에서 라이브러리를 전환했습니다. Studio Link 미터를 활성 라이브러리에 다시 연결하세요.", "why": "one style / word list"}
+{"id": "88dce537", "form": "", "new": "페어링 중단됨", "why": "one style / word list"}

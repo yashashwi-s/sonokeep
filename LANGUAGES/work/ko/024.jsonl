@@ -29,3 +29,10 @@
 {"id": "77db9dd4", "form": "", "new": "앨범을 전송할 준비를 할 수 없습니다.", "why": "natural"}
 {"id": "16700ec3", "form": "", "new": "Android로 앨범을 바로 보내는 기능과 컴패니언 동기화는 곧 제공됩니다. 그때까지는 ‘휴대 기기 및 폴더 동기화’로 Android SD 카드나 폴더를 동기화하세요.", "why": "natural"}
 {"id": "af4e6652", "form": "", "new": "동기화하면 더 이상 선택하지 않은 항목(%1$@)이 “%2$@”에서 제거됩니다. SonoKeep이 동기화하지 않은 파일은 그대로 둡니다.", "why": "no doubled particle"}
+{"id": "6ae8a0a2", "form": "", "new": "“%@” 플레이리스트를 삭제하시겠습니까?", "why": "one style / word list"}
+{"id": "a9d5c90b", "form": "", "new": "“%@” 스마트 플레이리스트를 삭제하시겠습니까?", "why": "one style / word list"}
+{"id": "068573db", "form": "", "new": "“%@” 폴더를 삭제하시겠습니까?", "why": "one style / word list"}
+{"id": "03e7c4cf", "form": "", "new": "“%@” 섹션 가리기", "why": "one style / word list"}
+{"id": "cad7d653", "form": "", "new": "맞춤법을 확인하거나 새로 검색하세요.", "why": "one style / word list"}
+{"id": "d4f7a93e", "form": "", "new": "선택하지 않은 파일을 드라이브에서 제거하시겠습니까?", "why": "one style / word list"}
+{"id": "cc101efa", "form": "", "new": "Wi-Fi로 iPhone이나 iPad를 페어링하거나 휴대용 플레이어, SD 카드, USB 드라이브, 차량용 드라이브, Rockbox iPod을 연결하세요.", "why": "one style / word list"}
