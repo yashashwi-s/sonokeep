@@ -36,8 +36,8 @@ jobs:
         with: { ref: "${{ inputs.commit }}" }
       - id: key
         run: |
-          echo "ios=clips-ios-$(git ls-files -s Sources Package.swift iOS/Sources iOS/Widgets iOS/ShareExtension iOS/project.yml | shasum | cut -c1-24)" >> "$GITHUB_OUTPUT"
-          echo "mac=clips-app-$(git ls-files -s Sources Package.swift Packaging scripts/package-app.sh | shasum | cut -c1-24)" >> "$GITHUB_OUTPUT"
+          echo "ios=clips-ios-$(cat Clips/app-version)" >> "$GITHUB_OUTPUT"
+          echo "mac=clips-app-$(cat Clips/app-version)" >> "$GITHUB_OUTPUT"
           grep -qx across record-ipad-now.txt && echo "across=yes" >> "$GITHUB_OUTPUT" || true
       - id: ios
         uses: actions/cache/restore@v4
@@ -55,6 +55,7 @@ jobs:
         run: |
           mkdir -p clips-app/ios
           if [ -f clips-app/ios.zip ]; then ditto -x -k clips-app/ios.zip clips-app/ios; exit 0; fi
+          version=$(cat Clips/app-version); git fetch -q --depth 1 origin "$version"; git checkout -q "$version" -- Sources Package.swift Packaging scripts/package-app.sh iOS
           Clips/ipad/app.sh clips-app/ios
           ditto -c -k --keepParent clips-app/ios/SonoKeep.app clips-app/ios.zip
       - if: steps.ios.outputs.cache-hit != 'true'
@@ -64,6 +65,7 @@ jobs:
         if: steps.key.outputs.across == 'yes'
         run: |
           if [ -f clips-app/app.zip ]; then ditto -x -k clips-app/app.zip clips-app; exit 0; fi
+          version=$(cat Clips/app-version); git fetch -q --depth 1 origin "$version"; git checkout -q "$version" -- Sources Package.swift Packaging scripts/package-app.sh iOS
           ARCHS=arm64 scripts/package-app.sh release > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
           ditto dist/SonoKeep.app clips-app/SonoKeep.app
       - name: Record

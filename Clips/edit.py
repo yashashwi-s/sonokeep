@@ -28,7 +28,7 @@ wide = int(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams",
 scale = wide / cut["points"]
 parts = [(when(a), when(b)) for a, b in cut["parts"]]
 FADE = .3
-font = cut.get("font") or next(f for f in ("/System/Library/Fonts/SFNS.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf") if os.path.exists(f))
+font = cut.get("font") or next(f for f in ("/System/Library/Fonts/SFNS.ttf", "/usr/share/fonts/opentype/inter/Inter-Medium.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf") if os.path.exists(f))
 
 
 def make(name, crop, w, h, captions, rate):
