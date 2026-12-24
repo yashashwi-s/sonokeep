@@ -147,6 +147,22 @@ private enum IntentFuzzyRanking {
     }
 }
 
+/// Siri knows only the names suggested here, and an app can teach it at most a thousand phrases. A name counts once for
+/// every phrase it is part of, up to three in some languages. Of a bigger library, the names played most are taken.
+enum SiriNameBudget {
+    static let albums = 120
+    static let artists = 120
+    static let playlists = 60
+
+    /// Keeps the order of `all`.
+    static func names<T>(from all: [T], limit: Int, plays: (T) -> Int) -> [T] {
+        guard all.count > limit else { return all }
+        let counts = all.map(plays)
+        let ranked = all.indices.sorted { counts[$0] == counts[$1] ? $0 < $1 : counts[$0] > counts[$1] }
+        return ranked.prefix(limit).sorted().map { all[$0] }
+    }
+}
+
 // MARK: - Album Entity & Query
 
 public struct AlbumAppEntity: AppEntity, Sendable, Hashable {
@@ -161,6 +177,7 @@ public struct AlbumAppEntity: AppEntity, Sendable, Hashable {
     public let artist: String
     public let trackCount: Int
     public let year: Int?
+    var plays = 0
 
     public init(id: String, title: String, artist: String, trackCount: Int, year: Int? = nil) {
         self.id = id
@@ -174,6 +191,7 @@ public struct AlbumAppEntity: AppEntity, Sendable, Hashable {
         self.init(
             id: album.id, title: album.title, artist: album.albumArtist, trackCount: album.trackCount, year: album.year
         )
+        plays = album.tracks.reduce(0) { $0 + $1.playCount }
     }
 
     public var displayRepresentation: DisplayRepresentation {
@@ -220,7 +238,7 @@ public struct AlbumEntityQuery: EnumerableEntityQuery, EntityStringQuery, Sendab
 
     public func suggestedEntities() async throws -> [AlbumAppEntity] {
         let all = try await loadAlbums()
-        return Array(all.prefix(25))
+        return SiriNameBudget.names(from: all, limit: SiriNameBudget.albums, plays: \.plays)
     }
 
     private func loadAlbums() async throws -> [AlbumAppEntity] {
@@ -287,7 +305,7 @@ public struct PlaylistEntityQuery: EnumerableEntityQuery, EntityStringQuery, Sen
 
     public func suggestedEntities() async throws -> [PlaylistAppEntity] {
         let all = try await loadPlaylists()
-        return Array(all.prefix(25))
+        return Array(all.prefix(SiriNameBudget.playlists))
     }
 
     private func loadPlaylists() async throws -> [PlaylistAppEntity] {
@@ -330,6 +348,7 @@ public struct ArtistAppEntity: AppEntity, Sendable, Hashable {
     public let name: String
     public let trackCount: Int
     public let albumCount: Int
+    var plays = 0
 
     public init(id: String, name: String, trackCount: Int, albumCount: Int) {
         self.id = id
@@ -374,30 +393,34 @@ public struct ArtistEntityQuery: EnumerableEntityQuery, EntityStringQuery, Senda
 
     public func suggestedEntities() async throws -> [ArtistAppEntity] {
         let all = try await loadArtists()
-        return Array(all.prefix(25))
+        return SiriNameBudget.names(from: all, limit: SiriNameBudget.artists, plays: \.plays)
     }
 
     private func loadArtists() async throws -> [ArtistAppEntity] {
         let albums = try await currentAlbums()
 
-        var byKey: [String: (name: String, tracks: Int, albums: Int)] = [:]
+        var byKey: [String: (name: String, tracks: Int, albums: Int, plays: Int)] = [:]
         for album in albums {
             let key = AlbumGrouper.normalizeGroupingToken(album.artist)
             guard !key.isEmpty else { continue }
             if let existing = byKey[key] {
-                byKey[key] = (existing.name, existing.tracks + album.trackCount, existing.albums + 1)
+                byKey[key] = (
+                    existing.name, existing.tracks + album.trackCount, existing.albums + 1, existing.plays + album.plays
+                )
             } else {
-                byKey[key] = (album.artist, album.trackCount, 1)
+                byKey[key] = (album.artist, album.trackCount, 1, album.plays)
             }
         }
 
-        return byKey.map { key, value in
-            ArtistAppEntity(
+        return byKey.map { key, value -> ArtistAppEntity in
+            var artist = ArtistAppEntity(
                 id: key,
                 name: value.name,
                 trackCount: value.tracks,
                 albumCount: value.albums
             )
+            artist.plays = value.plays
+            return artist
         }.sorted {
             $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }

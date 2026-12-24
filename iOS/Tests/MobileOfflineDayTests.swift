@@ -161,4 +161,46 @@ final class MobileOfflineDayTests: XCTestCase {
         XCTAssertEqual(MobileRemoteControlClient.pollPause(afterMisses: 9), .seconds(1.5), "A short gap is over at once")
         XCTAssertEqual(MobileRemoteControlClient.pollPause(afterMisses: 10), .seconds(15))
     }
+
+    // MARK: - Siri
+
+    /// Siri knew only the first 25 albums by name. "Play Kind of Blue in SonoKeep" failed in any bigger library.
+    func testSiriLearnsTheMostPlayedNamesOfABigLibrary() {
+        let albums = (0..<300).map { number -> AlbumAppEntity in
+            var album = AlbumAppEntity(id: "\(number)", title: "Album \(number)", artist: "Artist", trackCount: 1)
+            album.plays = number == 299 ? 5 : 0
+            return album
+        }
+        let names = SiriNameBudget.names(from: albums, limit: SiriNameBudget.albums, plays: \.plays).map(\.id)
+        XCTAssertEqual(names.count, 120)
+        XCTAssertEqual(names.last, "299")
+        XCTAssertEqual(names.first, "0")
+        XCTAssertEqual(SiriNameBudget.names(from: Array(albums.prefix(30)), limit: 120, plays: \.plays).count, 30)
+    }
+
+    /// Above a thousand phrases in one language, Siri leaves some out.
+    func testSiriPhrasesStayBelowTheLimit() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Resources/AppShortcuts.xcstrings")
+        guard let data = try? Data(contentsOf: file) else { throw XCTSkip("The sources are not on this machine") }
+        let catalog = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let entries = try XCTUnwrap(catalog["strings"] as? [String: [String: Any]])
+        let sizes = [
+            "${album}": SiriNameBudget.albums, "${artist}": SiriNameBudget.artists,
+            "${playlist}": SiriNameBudget.playlists, "${savedQueue}": 25
+        ]
+        var totals: [String: Int] = [:]
+        for entry in entries.values {
+            let languages = entry["localizations"] as? [String: [String: Any]] ?? [:]
+            for (language, text) in languages {
+                let phrases = (text["stringSet"] as? [String: Any])?["values"] as? [String] ?? []
+                for phrase in phrases {
+                    let names = sizes.first { phrase.contains($0.key) }?.value ?? 1
+                    totals[language, default: 0] += names
+                }
+            }
+        }
+        XCTAssertEqual(totals.count, 7)
+        XCTAssertLessThan(totals.values.max() ?? 0, 1_000)
+    }
 }
