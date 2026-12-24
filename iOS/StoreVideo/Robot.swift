@@ -111,6 +111,17 @@ final class Robot: XCTestCase {
     /// Moves the finger and notes where it was, so that a cut can show it: touches.tsv has the moment it set off, the
     /// moment it was over, when it left the glass, the size of the screen, and time:x:y for every place.
     private func finger(_ points: [NSValue], _ times: [NSNumber], _ lift: Double, and others: [NSValue]? = nil) -> String? {
+        // A simulator drops moves of less than a point together with their time, and a slow finger becomes a fast one. So only real steps are sent.
+        var points = points, times = times, others = others
+        if points.count > 2 {
+            var keep = [0]
+            func far(_ a: Int, _ b: Int) -> Bool { hypot(points[a].cgPointValue.x - points[b].cgPointValue.x, points[a].cgPointValue.y - points[b].cgPointValue.y) >= 1.2 }
+            for i in 1..<points.count where far(i, keep.last!) || i == points.count - 1 {
+                if times[i].doubleValue - times[keep.last!].doubleValue > 0.2, i - 1 > keep.last! { keep.append(i - 1) }  // a rest ends where it ended
+                keep.append(i)
+            }
+            points = keep.map { points[$0] }; times = keep.map { times[$0] }; others = others.map { o in keep.map { o[$0] } }
+        }
         let start = Date().timeIntervalSince1970
         lastTouch = start
         let failed = Finger.follow(points, and: others, times: times, lift: lift, orientation: XCUIDevice.shared.orientation == .landscapeLeft ? 3 : 1)

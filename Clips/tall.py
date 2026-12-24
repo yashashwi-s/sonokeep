@@ -83,8 +83,9 @@ class Page:
         self.clips = {c["name"]: c for c in json.load(open(folder + "/clips.json"))}
         self.steps = [l.rstrip("\n").split("\t") for l in open(folder + "/steps.tsv")]
         self.touches = []
-        if os.path.exists(folder + "/touches.tsv"):
-            for l in open(folder + "/touches.tsv"):
+        noted = next((folder + f for f in ("/seen.tsv", "/touches.tsv") if os.path.exists(folder + f)), None)
+        if noted:
+            for l in open(noted):
                 start, over, lift, w, h, path = l.rstrip("\n").split("\t")
                 path = [tuple(map(float, p.split(":"))) for p in path.split(" ")]
                 self.touches.append((float(start), float(lift), float(w), float(h), path))
@@ -169,17 +170,19 @@ class Shot:
         p = subprocess.Popen(["ffmpeg", "-v", "fatal", "-i", self.file, "-fps_mode", "passthrough", "-copyts", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, bufsize=2 ** 24)
         times = sorted(float(x) for x in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0", self.file],
                                                        capture_output=True, text=True).stdout.replace(",", "").split())
-        n, at, data = self.w * self.h * 3, -1, None
+        n, at, data, picture = self.w * self.h * 3, -1, None, None
         for t in when:
             i = max(0, bisect.bisect(times, t + 1e-4) - 1)
             while at < i:
                 got = p.stdout.read(n)
                 if len(got) < n:
                     break
-                data, at = got, at + 1
+                data, at, picture = got, at + 1, None
             if data is None:
                 break
-            yield np.frombuffer(data, np.uint8).reshape(self.h, self.w, 3), t
+            if picture is None:
+                picture = np.frombuffer(data, np.uint8).reshape(self.h, self.w, 3)
+            yield picture, t
         p.kill()
 
     def top(self, t):
@@ -194,7 +197,12 @@ class Shot:
     def draw(self, picture, t, moment):
         shown = (H - TOP) * self.w / W
         y = min(self.top(t) * self.h, self.h - shown)
-        img = Image.fromarray(picture).resize((W, H - TOP), Image.LANCZOS, box=(0, y, self.w, y + shown))
+        same = getattr(self, "same", None)           # a page that rests is made smaller only once
+        if same and same[0] is picture and same[1] == y:
+            img = same[2].copy()
+        else:
+            img = Image.fromarray(picture).resize((W, H - TOP), Image.LANCZOS, box=(0, y, self.w, y + shown))
+            self.same = (picture, y, img.copy())
         if self.s.get("finger", True):
             self.finger(img, moment, y)
         return img
@@ -349,7 +357,7 @@ def made(m, length):
     if "curve" in m:                                 # {"page": ..., "clip": ..., "from": mark, "graph": [left, top, width]}
         c = m["curve"]
         shot = Shot(dict(page=c["page"], clip=c["clip"], **{"from": c["from"]}))
-        args = ["eqsound.py", m["song"], m["from"], length, f"{rec}/{c['page']}/touches.tsv", wav, "--zero", shot.zero, "--graph", *c["graph"], "--speed", shot.speed]
+        args = ["eqsound.py", m["song"], m["from"], length, next(f for f in (f"{rec}/{c['page']}/seen.tsv", f"{rec}/{c['page']}/touches.tsv") if os.path.exists(f)), wav, "--zero", shot.zero, "--graph", *c["graph"], "--speed", shot.speed]
     else:
         args = ["jumpsound.py", m["song"], m["from"], length, wav] + [x for j in m.get("jumps", []) for x in ("--jump", *j)]
     subprocess.run([sys.executable, f"{here}/{args[0]}"] + [str(a) for a in args[1:]] + ["--music", music] + (["--loop"] if m.get("round") else []), check=True)

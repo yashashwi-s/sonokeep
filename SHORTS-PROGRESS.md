@@ -16,3 +16,5 @@
   - line and looks: searching for the line takes the robot 4 seconds and more, the page has moved on by then -> touch fixed places instead (the active line and the lines above it stand at known heights), and seek with the slider first.
   - files: the title field did not open the keyboard (see "one song" and "keyboard"). minute: "Open" and what follows did not work in the file picker (see its pictures).
 - Next in the new window: judge curve, wall and stars (critic), send them; mend line, looks, files, minute and record them again.
+- 25 Dec 01:15 IST, new round: the mended pages (line, looks, wall, files, minute) are being recorded (run 51653815796), after them the two files on the Mac (51653820111).
+- Found: the simulator plays slow finger paths faster than asked. Clips/follow.py reads the real way of the finger from the dot on the equalizer (seen.tsv). The robot now leaves out moves of less than a point; tall-curve waits for a new recording with slower drags (not proved yet).
