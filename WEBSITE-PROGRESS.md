@@ -7,6 +7,8 @@ Finished and checked on December 24, 2026: /compare, the sixteen single comparis
 
 A second reading the same evening put stronger reasons first on two pages (Roon, Sonora HiFi) and confirmed six prices by search.
 
+December 25: the two guides that compare players also end with the button to the App Store.
+
 ## Decisions
 - The comparison starts with what SonoKeep does for people who own their files; the questions are asked from their side, in one list.
 - A dash means that nothing was found on the maker's pages. It is explained below each table.

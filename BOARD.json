@@ -1,7 +1,7 @@
 {
  "area": "launch",
- "now": "The new comparison pages are finished and wait for you. The next look at them starts at 00:22.",
- "updated": "2026-12-24T15:50:00Z",
+ "now": "The new comparison pages are finished and wait for your yes (WEB-1).",
+ "updated": "2026-12-24T19:50:35Z",
  "cards": [
   {
    "id": "WEB-1",
@@ -45,8 +45,9 @@
    "title": "The sixteen single comparisons get the same treatment",
    "type": "polish",
    "status": "done",
-   "note": "Each page starts with what a listener who uses that player gains with SonoKeep, says honestly what comes along when moving, and has its own thought. The two guides that compare players follow the same words and use the same table, so they cannot say something different. New pictures for sharing. A second reader checked every statement against its source and the mistakes found were corrected. They go live together with WEB-1.",
+   "note": "Each page starts with what a listener who uses that player gains with SonoKeep, says honestly what comes along when moving, and has its own thought. The two guides that compare players follow the same words and use the same table, so they cannot say something different. New pictures for sharing. A second reader checked every statement against its source and the mistakes found were corrected. New on December 25: both guides now also end with a first step to try and the button to the App Store. They go live together with WEB-1.",
    "commits": [
+    "d65583e",
     "c8785f9",
     "e2e71ee",
     "8b519f2",
@@ -71,6 +72,14 @@
      "caption": "After: the guide for people coming from MusicBee"
     },
     {
+     "file": "WEB-2-after-guide-musicbee-end-phone.png",
+     "caption": "After: the end of the MusicBee guide on the phone"
+    },
+    {
+     "file": "WEB-2-after-guide-four-end-mac.png",
+     "caption": "After: the end of the guide with four players on the Mac"
+    },
+    {
      "file": "WEB-2-after-share.jpg",
      "caption": "After: the picture shown when somebody shares a page"
     },
@@ -84,7 +93,7 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-24T14:49:33Z"
+   "updated": "2026-12-24T19:50:35Z"
   },
   {
    "id": "WEB-3",
@@ -111,9 +120,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T15:46:55Z",
-  "window": 94,
-  "reset": "2026-12-24T18:50:00Z",
-  "week": 26
+  "at": "2026-12-24T19:50:35Z",
+  "window": 71,
+  "reset": "2026-12-24T23:50:00Z",
+  "week": 36
  }
 }
