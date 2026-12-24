@@ -66,11 +66,17 @@
 | d3a892e | phone sync, Mac side: a batch sent twice at once, or the app ending between two steps, counted plays twice; ratings, plays, edits and playlist changes made on the Mac during a push were overwritten | PhonePushTests, lab: failed before, pass now |
 | 0c1218b | phone sync, phone side: the same for what is done on the phone while it takes over the Mac's songs | RandomPhoneSyncTests, lab |
 | 5037f89 | review R-76: iPhone and iPad refused every DSD file (`#if os(iOS)` in `AudioDecoder.openDecoder`) although all pages promise them | own test plays a DSF tone; the file itself is checked in the lab, iPhone check to come |
+| 9225127 | search for text reads only the text columns: no hit 396 -> 79 ms, inside a word 356 -> 92, `title:` 329 -> 39, `searchTracks` without a hit 574 -> 322 (50,000 songs, lab, medians) | 13,836 random searches with the old and the new program: the same answers; 164 more could not be compared, because Foundation on Linux crashes there (NUL signs; not known whether a Mac does) |
+| 10be4a9 | scan manifest 260 -> 207 ms | same output for two libraries, one with many CUE songs |
+| 7c21989 | a file reached through a link was counted and listed twice; the search for files and for duplicates can report numbers and be stopped (`onFound`, `onProgress`) | HonestProgressTests, functions tried in the lab, Mac check to come |
 
-iPhone check of 2680feb: green (speed effect on the iPhone, renamed bookmark). Mac check of 2680feb still running when this was written. Unfinished work: claude/sound-library-wip-library (faster search).
+**Mac and iPhone checks of 2680feb: both green**, so the speed effect, the immediate new speed and the renamed bookmark are proven.
 
 ## Speed, still slow (50,000 songs, lab, ms)
-Loading all songs 750 to 1170; search inside a word or without a hit about 880 (`searchTrackIDs` builds whole songs; an unproven repair lies on claude/sound-library-wip-speed in `unproven/`); classical works 338; scan manifest 366; column browser labels 457; jump to the end by album artist 203; saving 200 scanned songs 208. The search repair in `unproven/` replaces SQLite's own text matching; judged too risky before launch. Reading the tags of a file takes 1 to 3 ms, writing 10 ms (8 MB MP3) to 54 ms (30 MB WAV), nearly all of it copying the file.
+Loading all songs 750 to 1170; a search that mixes text OR other rules still builds every song; classical works 338; scan manifest 366; column browser labels 457; jump to the end by album artist 203; saving 200 scanned songs 208. Reading the tags of a file takes 1 to 3 ms, writing 10 ms (8 MB MP3) to 54 ms (30 MB WAV), nearly all of it copying the file.
+
+## For the pages of the Mac app (claude/mac-app), honest numbers of a scan
+In `AppState.performScan` (lines of this branch): 6996 the number is sent every 25 files, so it ends below the total; 6728 pass `onFound` for "n found so far"; 6882 CUE sheets are not counted; 7021 skipped files with CUE rows are missing from the final total (`skippedUnchangedCount += existingFPs.count`); 6732 a scan cannot be stopped (when it is: write `pendingBatch` and `pendingMoves` first and never go on to "mark missing songs offline"); 6695 two sources share one text. `AudioIntegrityVerifierView.swift:184`: the number can go back, use `max`. `DuplicateQualityMatrixView.swift:1123` can pass `onProgress`.
 
 ## Open: found by reading, not proven
 - Phone sync, proven in the lab, not repaired: a title the Mac writes into the file gets no time (`AppState+TagWritingAndSnapshots.swift:559`), so an older phone edit wins; after a change from library-only to writing files an older phone edit of another field is dropped (`SyncMergeEngine.swift:731`, same rule at 722). Setting the time at line 559 cures the first and makes the second happen after every written edit. It needs a time per field: too risky before launch.

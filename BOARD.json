@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T19:44:52Z",
- "now": "The first repairs of tonight passed the check on the iPhone; the check on the Mac is still running.",
+ "updated": "2026-12-24T19:55:52Z",
+ "now": "Faster search is in. The next check on the Macs decides about the newest repairs.",
  "cards": [
   {
    "id": "SND-1",
@@ -59,15 +59,17 @@
    "id": "SND-5",
    "title": "Speed: scan, search, sort, start of a song, seek, tags, sync",
    "type": "speed",
-   "status": "doing",
-   "note": "With 50,000 songs in the test lab: large smart playlists open 1.5 to 7 times faster (sorted by album artist 3.1 seconds before, 0.4 now), the folder tree and the covers of the column browser 2 to 3 times. Sorting 10,000 songs by album takes 0.08 seconds instead of 0.56, by artist 0.18 instead of 0.70. Still slow: a search that finds nothing (0.9 seconds). Not measured on a real Mac yet.",
-   "updated": "2026-12-24T14:51:10Z",
+   "status": "testing",
+   "note": "With 50,000 songs in the test lab: a search that finds nothing takes 0.08 seconds instead of 0.40, inside a word 0.09 instead of 0.36. Before that: large smart playlists 1.5 to 7 times faster, sorting by album 0.08 seconds instead of 0.56 (10,000 songs). The check of the faster search on a real Mac is still to come; the times are from the lab, not from a Mac.",
+   "updated": "2026-12-24T19:55:52Z",
    "commits": [
     "c133d0b",
     "f889603",
     "0e1c4ef",
     "0f60488",
-    "f045166"
+    "f045166",
+    "9225127",
+    "10be4a9"
    ],
    "media": [],
    "comments": []
@@ -77,10 +79,11 @@
    "title": "Honest progress numbers for scans, imports and sync",
    "type": "polish",
    "status": "testing",
-   "note": "Syncing to a drive counted songs that are already there, so the bar ran to 99 percent and stood still. It now counts only what is left to do. Scans and imports are being looked at.",
-   "updated": "2026-12-24T19:36:49Z",
+   "note": "Syncing to a drive counts only what is left to do. In a scan, files reached through links count once, and looking for duplicates can say how far it is and be stopped. The pages of the Mac app still have to show it; what they need is written down. Check on a real Mac to come.",
+   "updated": "2026-12-24T19:55:52Z",
    "commits": [
-    "752cf1f"
+    "752cf1f",
+    "7c21989"
    ],
    "media": [],
    "comments": []
@@ -155,8 +158,8 @@
    "title": "Changing the playback speed: clicks, late reaction, missing end",
    "type": "bug",
    "status": "testing",
-   "note": "On the Mac a new speed was heard only two to three seconds later, and with the pitch following the speed it clicked. Now it is heard at once, and the next song is shown when it is really heard. On the iPhone the last moment of the last song was missing at another speed. A test changes the speed 1,000 times without a jump; the check on a real Mac is running.",
-   "updated": "2026-12-24T19:36:49Z",
+   "note": "Proved on a real Mac and a simulated iPhone: a new speed is heard at once (before: two to three seconds later), without the clicks, and the iPhone plays the last song to its end. Still to be proved: at another speed the Mac shows the next song exactly when it is heard.",
+   "updated": "2026-12-24T19:55:52Z",
    "commits": [
     "a31ace9",
     "cd39628",
@@ -169,9 +172,9 @@
    "id": "SND-12",
    "title": "A bookmark renamed on the Mac kept its old name on the iPhone",
    "type": "bug",
-   "status": "testing",
-   "note": "The new name now reaches the iPhone with the next sync. Proved in the test lab, the check on a real Mac is running.",
-   "updated": "2026-12-24T19:26:34Z",
+   "status": "done",
+   "note": "The new name now reaches the iPhone with the next sync. Proved on a real Mac and a simulated iPhone.",
+   "updated": "2026-12-24T19:55:52Z",
    "commits": [
     "b9bece3"
    ],
@@ -247,9 +250,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T19:44:52Z",
-  "window": 67,
+  "at": "2026-12-24T19:54:57Z",
+  "window": 75,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 35
+  "week": 36
  }
 }
