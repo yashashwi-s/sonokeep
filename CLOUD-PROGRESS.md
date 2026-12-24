@@ -34,10 +34,15 @@
 | f0bdac6 | phone sync: a half-loaded file longer than the song blocked that song for good; a file cut during the transfer could be asked for without end | own test, check still running when this was written |
 | 14fef86 | inbox: a damaged ZIP with huge sizes crashed the app at every scan of the folder | RandomInboxTests, lab 100,000 damaged archives |
 | 6a7e655 | DSD played as normal sound: a tick (drop to zero, error 0.5 on a tone at half volume) at every join of a continuous album and after every seek | lab: error now exactly 0 for DSF and DFF at all three rates; own test compares every sample; 3,000 damaged DSD files |
+| fd2f07f | other apps on the network (OpenSubsonic): a song from a CUE sheet arrived as the whole album file, so every song started the album | own test compares every sample; check still running when this was written |
+| 8e338f3 | (no bug found) strange names and numbers through mixes, radio, search, insights, albums, database | StrangeSongsTests, lab 600 rounds |
+| (no change) | jumps in Vorbis and WavPack files | lab: 3,000 random jumps, every sample the same as playing through |
 | (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
 | (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
 
 ## Open: found by reading, not proven
+- `AppState.performScan` (UI): two files that swap names while the app is closed (01.mp3 and 02.mp3) also swap ratings, plays and playlist places, because a row is found by its path first. Finding rows by size and time first would touch every scan; not before launch.
+- Phone notes: two bookmarks set on Mac and phone at the same tenth of a second of a song stay different on both sides (`SidecarMergeEngine.merge`). Very rare, nothing is lost.
 - `iOS/Sources/Sync/MobileSyncScheduler.swift` about line 699: when a song's tags change on the Mac, the phone loads the new file and keeps the old one, which nobody sees any more. Retagging a library can fill the phone. Deleting it at once can break the song that is next in the queue (the queue remembers the old path); sweeping the folder later can delete music when paths are out of date after a reinstall. Needs a decision after launch.
 1. (fixed in 178bd82)
 2. (fixed in 4240e1a)
