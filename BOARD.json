@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T15:02:57Z",
- "now": "Waiting for the new usage window at 00:20. Then: second reader for Chinese, clearer English texts, the website.",
+ "updated": "2026-12-24T19:21:38Z",
+ "now": "A second reader goes through the Chinese texts; the newest app texts and the website are read in all six languages.",
  "limits": {
-  "at": "2026-12-24T15:02:57Z",
-  "window": 89,
-  "reset": "2026-12-24T18:50:00Z",
-  "week": 25
+  "at": "2026-12-24T19:20:10Z",
+  "window": 18,
+  "reset": "2026-12-24T23:50:00Z",
+  "week": 29
  },
  "cards": [
   {
