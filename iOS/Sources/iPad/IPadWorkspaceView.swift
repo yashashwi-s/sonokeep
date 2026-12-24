@@ -647,6 +647,7 @@ public struct IPadWorkspaceView<
                             }
                         }
                         .mobilePointerHover(.highlight)
+                        .modifier(SidebarPlaylistMenu(isEmpty: playlist.trackIDs.isEmpty) { $0.tracks(for: playlist) })
                         .mobilePlaylistTrackDropTarget(
                             playlistID: playlist.id,
                             playlistName: playlist.name,
@@ -663,6 +664,7 @@ public struct IPadWorkspaceView<
                                 .lineLimit(1)
                         }
                         .mobilePointerHover(.highlight)
+                        .modifier(SidebarPlaylistMenu { $0.tracks(for: smart) })
                         .accessibilityLabel("\(smart.name) smart playlist")
                     }
                 }
@@ -1100,6 +1102,21 @@ public struct IPadWorkspaceView<
         }
         .padding(.horizontal, 10)
         .background(palette.canvasBackground) // the page starts right below, so a bar material would show as a band
+    }
+}
+
+/// A right-click or long press on a playlist in the sidebar offers the same as on the Playlists page.
+private struct SidebarPlaylistMenu: ViewModifier {
+    var isEmpty = false
+    let songs: @MainActor (MobileLibraryStore) -> [Track]
+    @Environment(\.nowPlayingLibrary) private var library
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            if let library {
+                SongGroupMenuContent(store: library, isEmpty: isEmpty) { songs(library) }
+            }
+        }
     }
 }
 
