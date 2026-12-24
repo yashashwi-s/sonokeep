@@ -230,14 +230,14 @@ final class RandomSearchTests: XCTestCase {
     /// The word index knows only letters and digits. The list must still compare signs and spaces, like every other search.
     func testTheListComparesSignsInASearch() async throws {
         let db = try LibraryDatabase.inMemory()
-        try await db.upsertTracks(["AC/DC Live", "Café", "Love-Blue", "Love Blue"].enumerated().map { index, album in
+        try await db.upsertTracks(["AC/DC Live", "Café", "Love-Blue", "Love Blue", "Blue"].enumerated().map { index, album in
             var track = Track(filePath: "/disk/\(index).x", format: .flac)
             track.title = "Song \(index)"
             track.album = album
             return track
         })
         let store = VirtualizedTrackStore(database: db, pageSize: 50, maxCachedPages: 2)
-        for (query, albums) in [("album:C/", ["AC/DC Live"]), ("album:\"Love Blue\"", ["Love Blue"]), ("love-blue", ["Love-Blue"]), ("album:caf", ["Café"])] {
+        for (query, albums) in [("album:C/", ["AC/DC Live"]), ("album:\"Love Blue\"", ["Love Blue"]), ("love-blue", ["Love-Blue"]), ("album:caf", ["Café"]), ("album:\"Love \"", ["Love Blue"])] {
             let rows = try await store.fetchPage(offset: 0, limit: 10, sort: TrackSortSpec(), query: query, sourceID: nil)
             XCTAssertEqual(rows.map(\.album), albums, query)
         }

@@ -509,8 +509,7 @@ public struct SearchQuery: Sendable, Hashable {
         case .freeText(let raw, _), .textField(_, .contains(let raw)): text = raw
         default: return false
         }
-        let word = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return word.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains) && ftsForTerm(term) != nil
+        return text.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains) && ftsForTerm(term) != nil
     }
 
     private func isTermPureFTSAndSQL(_ term: SearchTerm) -> Bool {
