@@ -1,0 +1,89 @@
+mac: build success, tests failure
+	 Executed 10 tests, with 0 failures (0 unexpected) in 48.904 (48.908) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 1.404 (1.406) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.613 (0.614) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 0.140 (0.142) seconds
+	 Executed 22 tests, with 0 failures (0 unexpected) in 0.241 (0.244) seconds
+	 Executed 23 tests, with 0 failures (0 unexpected) in 6.837 (6.845) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.601 (0.602) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 36.752 (36.753) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.019 (0.020) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.026 (0.026) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.016 (0.017) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.045 (0.046) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.102 (0.104) seconds
+zprobe: error: speed 50000 0: idle (0, 0), albums 257/691, artists 135/219, genres 158/321, folders 122/216, classical 73/145, years 691/755, formats 795/864, home 255/333, recent 341/713
+zprobe: error: speed 50000 10: queue 317/760, eq 1512/1512, insights 342/634, radio 531/745, devices 96/167, health 287/407, duplicates 147/317, workbench 209/295, genre cleanup 464/538, inbox 170/234
+zprobe: error: speed 50000 20: songs 484/892, again albums 420/821, again artists 325/448, again genres 201/201, again folders 998/1499, again classical 125/219, songs again 322/629, sort artist 211/440, sort title 206/420, search 191/464
+zprobe: error: speed 50000 30: search off 312/589, select one 66/66, select all 70/70, inspector 2746/2746, queue panel 269/446, select none 69/69, panel off 109/281, column browser 265/488, column browser off 258/486, dark look 453/453
+zprobe: error: speed 50000 40: large text 215/215, palette 255/255, palette off 114/114, customize 405/405, customize off 197/197, new tab 224/495, scroll 36/63
+zprobe: error: speed 9000 0: idle (0, 0), albums 215/454, artists 381/540, genres 781/1952, folders 303/613, classical 151/185, years 320/363, formats 409/463, home 166/241, recent 284/614
+zprobe: error: speed 9000 10: queue 214/386, eq 1258/1258, insights 380/890, radio 182/273, devices 77/110, health 184/327, duplicates 140/181, workbench 196/237, genre cleanup 214/265, inbox 95/189
+zprobe: error: speed 9000 20: songs 210/389, again albums 205/370, again artists 354/588, again genres 407/822, again folders 352/894, again classical 150/187, songs again 281/338, sort artist 251/513, sort title 249/512, search 223/341
+zprobe: error: speed 9000 30: search off 220/323, select one 70/70, select all 150/150, inspector 735/846, queue panel 177/440, select none 91/91, panel off 127/311, column browser 207/492, column browser off 236/497, dark look 527/527
+zprobe: error: speed 9000 40: large text 289/289, palette 366/366, palette off 86/86, customize 434/434, customize off 166/166, new tab 298/716, scroll 27/27
+
+=== xctest crashed at 2026-12-24 10:16:19.2244 +0000: EXC_CRASH SIGABRT 
+    Reason: Abort trap: 6 {'libsystem_c.dylib': ['abort() called']}
+  Thread 0  com.apple.main-thread  <- crashed
+    libsystem_kernel.dylib       __pthread_kill
+    libsystem_pthread.dylib      pthread_kill
+    libsystem_c.dylib            abort
+    libswift_Concurrency.dylib   swift::swift_Concurrency_fatalErrorv(unsigned int, char const*, char*)
+    libswift_Concurrency.dylib   swift::swift_Concurrency_fatalError(unsigned int, char const*, ...)
+    libswift_Concurrency.dylib   <deduplicated_symbol>
+    libswift_Concurrency.dylib   swift::_swift_task_dealloc_specific(swift::AsyncTask*, void*)
+    XCTestCore                   static XCTSwiftErrorObservation._observeErrors(in:)
+    XCTestCore                   @objc static XCTSwiftErrorObservation._observeErrors(in:)
+    XCTestCore                   +[XCTSwiftErrorObservation observeErrorsInBlock:]
+    XCTestCore                   +[XCTFailableInvocation invokeWithAsynchronousWait:lastObservedErrorIssue:block:]
+    XCTestCore                   +[XCTFailableInvocation invokeInvocation:withTestMethodConvention:lastObservedErrorIssue:]
+    XCTestCore                   +[XCTFailableInvocation invokeInvocation:lastObservedErrorIssue:]
+    XCTestCore                   -[XCTestCase invokeTestMethod:]
+    XCTestCore                   __24-[XCTestCase invokeTest]_block_invoke_4
+    XCTestCore                   -[XCTMemoryChecker _assertInvalidObjectsDeallocatedAfterScope:]
+    XCTestCore                   -[XCTestCase assertInvalidObjectsDeallocatedAfterScope:]
+    XCTestCore                   __24-[XCTestCase invokeTest]_block_invoke.112
+    XCTestCore                   -[XCTestCase(XCTIssueHandling) _caughtUnhandledDeveloperExceptionPermittingControlFlowInterruptions:caughtInterruptionException:whileExecutingBlock:]
+    XCTestCore                   -[XCTestCase invokeTest]
+    XCTestCore                   __26-[XCTestCase performTest:]_block_invoke.170
+    XCTestCore                   -[XCTestCase(XCTIssueHandling) _caughtUnhandledDeveloperExceptionPermittingControlFlowInterruptions:caughtInterruptionException:whileExecutingBlock:]
+    XCTestCore                   __26-[XCTestCase performTest:]_block_invoke.155
+    XCTestCore                   +[XCTContext _runInChildOfContext:forTestCase:markAsReportingBase:block:]
+    XCTestCore                   +[XCTContext runInContextForTestCase:markAsReportingBase:block:]
+    XCTestCore                   -[XCTestCase performTest:]
+    XCTestCore                   -[XCTest runTest]
+    XCTestCore                   -[XCTestSuite runTestBasedOnRepetitionPolicy:testRun:]
+    XCTestCore                   __27-[XCTestSuite performTest:]_block_invoke
+    XCTestCore                   __59-[XCTestSuite _performProtectedSectionForTest:testSection:]_block_invoke
+    XCTestCore                   +[XCTContext _runInChildOfContext:forTestCase:markAsReportingBase:block:]
+    XCTestCore                   +[XCTContext runInContextForTestCase:markAsReportingBase:block:]
+    XCTestCore                   -[XCTestSuite _performProtectedSectionForTest:testSection:]
+    XCTestCore                   -[XCTestSuite performTest:]
+    XCTestCore                   -[XCTest runTest]
+    XCTestCore                   -[XCTestSuite runTestBasedOnRepetitionPolicy:testRun:]
+    XCTestCore                   __27-[XCTestSuite performTest:]_block_invoke
+    XCTestCore                   __59-[XCTestSuite _performProtectedSectionForTest:testSection:]_block_invoke
+    XCTestCore                   +[XCTContext _runInChildOfContext:forTestCase:markAsReportingBase:block:]
+    XCTestCore                   +[XCTContext runInContextForTestCase:markAsReportingBase:block:]
+    XCTestCore                   -[XCTestSuite _performProtectedSectionForTest:testSection:]
+    XCTestCore                   -[XCTestSuite performTest:]
+    XCTestCore                   -[XCTest runTest]
+    XCTestCore                   -[XCTestSuite runTestBasedOnRepetitionPolicy:testRun:]
+    XCTestCore                   __27-[XCTestSuite performTest:]_block_invoke
+    XCTestCore                   __59-[XCTestSuite _performProtectedSectionForTest:testSection:]_block_invoke
+    XCTestCore                   +[XCTContext _runInChildOfContext:forTestCase:markAsReportingBase:block:]
+    XCTestCore                   +[XCTContext runInContextForTestCase:markAsReportingBase:block:]
+    XCTestCore                   -[XCTestSuite _performProtectedSectionForTest:testSection:]
+    XCTestCore                   -[XCTestSuite performTest:]
+    XCTestCore                   -[XCTest runTest]
+    XCTestCore                   __89-[XCTTestRunSession executeTestsWithIdentifiers:skippingTestsWithIdentifiers:completion:]_block_invoke
+    XCTestCore                   +[XCTContext _runInChildOfContext:forTestCase:markAsReportingBase:block:]
+    XCTestCore                   +[XCTContext runInContextForTestCase:markAsReportingBase:block:]
+    XCTestCore                   -[XCTTestRunSession executeTestsWithIdentifiers:skippingTestsWithIdentifiers:completion:]
+    XCTestCore                   __72-[XCTExecutionWorker enqueueTestIdentifiersToRun:testIdentifiersToSkip:]_block_invoke_2
+    XCTestCore                   __XCTAsyncEnumerateWithWaiter_block_invoke
+    XCTestCore                   __XCTAsyncEnumerate_block_invoke.117
+    XCTestCore                   XCTAsyncEnumerateWithWaiter
+    XCTestCore                   __72-[XCTExecutionWorker enqueueTestIdentifiersToRun:testIdentifiersToSkip:]_block_invoke
