@@ -47,6 +47,39 @@ final class LargeLibrarySheetTests: XCTestCase {
         XCTAssertEqual(Set(other.queueManager.queue), Set(songs[5...].map(\.id)))
     }
 
+    /// The empty page of the playlist before must not say "nothing here" about a page that is still being read.
+    func testAPageThatIsStillReadIsNotCalledEmpty() async throws {
+        for threshold in [10, 100_000] {
+            let state = AppState(inMemory: true)
+            state.virtualizationThreshold = threshold
+            await state.ensureBootstrapped()
+            let songs = MacRobot.songs(2_600)
+            try await state.database.upsertTracks(songs)
+            await state.reloadTracksFromDatabase()
+            let empty = ManualPlaylist(name: "Empty"), full = ManualPlaylist(name: "Full", trackIDs: songs.map(\.id))
+            state.manualPlaylists = [empty, full]
+
+            state.destination = .manualPlaylist(empty.id)
+            let emptyIsRead = await eventually { state.isListReady }
+            XCTAssertTrue(emptyIsRead)
+            XCTAssertEqual(state.effectiveDisplayedTrackCount, 0)
+
+            state.destination = .manualPlaylist(full.id)
+            XCTAssertFalse(state.isListReady, "Empty only because it is not read yet")
+            let fullIsRead = await eventually { state.isListReady }
+            XCTAssertTrue(fullIsRead)
+            XCTAssertEqual(state.effectiveDisplayedTrackCount, songs.count)
+
+            // These pages can share one list, which is then not read again.
+            for page in [SidebarDestination.allTracks, .artists, .allTracks, .theater, .albums, .inbox] {
+                state.destination = page
+                if page == .albums { continue }
+                let isRead = await eventually { state.isListReady }
+                XCTAssertTrue(isRead, "\(page), threshold \(threshold)")
+            }
+        }
+    }
+
     func testRecordsAndNotesFindTheirAlbumsInALargeLibrary() async throws {
         let state = AppState(inMemory: true)
         state.virtualizationThreshold = 10

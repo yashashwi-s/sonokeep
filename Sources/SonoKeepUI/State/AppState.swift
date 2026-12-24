@@ -305,6 +305,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if destination != oldValue, !isSwitchingTabs, !isRestoringSessionState,
                listHoldsWholeLibrary, destination.listsWholeLibrary,
                !supportsVirtualizedTableForCurrentDestination, !studioPagesAlbums {
+                listedDestination = destination
                 pruneHiddenSelectionIfTableDestination(visibleTracks: displayedTracks)
             } else {
                 recomputeDisplayedTracks()
@@ -1771,6 +1772,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var needsHealthScanAgain = false
     var outputDiscoveryRefCount: Int = 0
     internal var filterTask: Task<Void, Never>?
+    /// The page the list was last filled for. Until it is the open page, an empty list only means "not read yet".
+    internal private(set) var listedDestination: SidebarDestination?
+    var isListReady: Bool { listedDestination == destination }
 
     // MARK: - Internal Tasks & Callbacks
     public let launchOverrides: LaunchOverrides
@@ -3638,6 +3642,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let effectiveSort = virtualizedActiveSortSpec
             let scopedSourceID = virtualizedActiveSourceID
             let capturedVTags = virtualTags
+            let capturedDest = destination
 
             filterTask = Task(priority: .userInitiated) { [weak self] in
                 do {
@@ -3692,6 +3697,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         }
                         self.cachedDestinationUnfilteredCount = unfilteredTotal
                         self.virtualizedRowCount = total
+                        self.listedDestination = capturedDest
                         self.virtualizedQueryRevision &+= 1
                         self.displayedTracksRevision &+= 1
                         if !self.selectedTrackIDs.isEmpty {
@@ -3703,6 +3709,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                 } catch {
                     // Preserve last known window on cancellation/transient failure
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run { [weak self] in
+                        guard let self, !self.isListReady else { return }
+                        self.listedDestination = capturedDest
+                        self.virtualizedQueryRevision &+= 1
+                    }
                 }
             }
             return
@@ -3719,6 +3731,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 } else {
                     cachedDestinationUnfilteredCount = libraryStats.totalTracks
                 }
+                listedDestination = destination
                 if !displayedTracks.isEmpty {
                     displayedTracksRevision &+= 1
                     displayedTracks = []
@@ -3776,6 +3789,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         guard let self else { return }
                         self.tracksByID = self.tracksByID.merging(byID) { _, fresh in fresh }
                         self.cachedDestinationUnfilteredCount = computed.unfilteredCount
+                        self.listedDestination = capturedDest
                         self.displayedTracksRevision &+= 1
                         self.displayedTracks = computed.tracks
                         self.pruneHiddenSelectionIfTableDestination(visibleTracks: computed.tracks)
@@ -3816,6 +3830,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 sortSpec: sortSpec
             )
             self.cachedDestinationUnfilteredCount = computed.unfilteredCount
+            self.listedDestination = destination
             self.displayedTracksRevision &+= 1
             self.displayedTracks = computed.tracks
             listHoldsWholeLibrary = destination.listsWholeLibrary
@@ -3916,6 +3931,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.cachedDestinationUnfilteredCount = resolvedUnfilteredCount
+                self.listedDestination = capturedDest
                 self.displayedTracksRevision &+= 1
                 self.displayedTracks = computed.tracks
                 self.listHoldsWholeLibrary = capturedDest.listsWholeLibrary

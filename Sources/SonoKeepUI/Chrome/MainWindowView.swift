@@ -1117,7 +1117,7 @@ public struct MainWindowView: View {
                     case .albumTracks: AlbumTracksHybridView()
                     case .tracks:
                         TrackTableView(pendingRevealTrackID: pendingRevealTrackID, onRevealCompleted: { pendingRevealTrackID = nil })
-                        if appState.effectiveDisplayedTrackCount == 0 && !appState.isScanning && !appState.isHydratingLargeLibrary {
+                        if appState.effectiveDisplayedTrackCount == 0 && appState.isListReady && !appState.isScanning && !appState.isHydratingLargeLibrary {
                             emptyTrackTableOverlay
                         }
                     }
