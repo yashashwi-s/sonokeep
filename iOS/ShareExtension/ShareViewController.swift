@@ -450,6 +450,10 @@ final class ShareViewController: UIViewController {
             defer { try? fm.removeItem(at: tempURL) }
 
             try fm.copyItem(at: sourceURL, to: tempURL)
+            // A copy keeps the protection of its original. SonoKeep must be able to read it while the device is locked.
+            try? fm.setAttributes(
+                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: tempURL.path
+            )
             try fm.moveItem(at: tempURL, to: finalURL)
             return .staged
         } catch let error as CocoaError where error.code == .fileWriteOutOfSpace {

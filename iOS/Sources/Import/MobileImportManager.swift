@@ -148,6 +148,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         UnsavedCopies(directory: shareInboxDirectoryURL.deletingLastPathComponent()
             .appendingPathComponent("UnsavedCopies", isDirectory: true))
     }
+    private var linkedCopies: LinkedCopies {
+        LinkedCopies(file: shareInboxDirectoryURL.deletingLastPathComponent().appendingPathComponent("LinkedCopies.json"))
+    }
     /// Tests replace this.
     var downloadFromCloud: @Sendable (URL) async -> Bool = { await MobileImportManager.downloadFromICloud($0) }
     private var hasDarwinShareInboxObserver = false
@@ -486,6 +489,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     let linkResult = linkedFoldersStore.linkFolder(at: rawURL)
                     switch linkResult {
                     case .linked(let record, let resolvedURL):
+                        let known = try? await database.fetchSource(id: record.id)
+                        _ = await follow(record, from: known?.rootPath, in: database)
                         try? await database.upsertSource(record.asLibrarySource())
                         // Choosing the folder again asks for all of its songs, also for those removed from the library.
                         RemovedLinkedSongs.forget(folder: record.id)
@@ -508,6 +513,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         report.stillInCloudCount += folderResult.report.stillInCloudCount
                         report.wasStopped = report.wasStopped || folderResult.report.wasStopped
                         newlyImportedTracks.append(contentsOf: folderResult.tracks)
+                        let found = await findAgain(folderResult.duplicatePaths, in: record, database: database)
+                        report.duplicatesSkipped -= found.count
+                        newlyImportedTracks.append(contentsOf: found)
 
                         let totalInSource = (try? await database.fetchScanManifest(sourceID: record.id).values.reduce(0) { $0 + $1.count }) ?? folderResult.totalKnownTrackCount
                         linkedFoldersStore.updateScanStats(
@@ -662,15 +670,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
             try? await database.markSourceOffline(sourceID: record.id, isOffline: false)
 
-            // The songs keep everything when their folder was renamed or moved. Reading every file again would take hours.
             let newRoot = resolved.record.rootPath
-            if let oldRoot = knownRoots[record.id], oldRoot != newRoot,
-               let moved = try? await database.relocateSource(resolved.record.asLibrarySource(), from: oldRoot) {
-                RemovedLinkedSongs.follow(folder: record.id, from: oldRoot, to: newRoot)
-                NotificationCenter.default.post(name: .sonoKeepMobileFolderDidMove, object: nil,
-                                                userInfo: ["from": oldRoot, "to": newRoot])
-                if moved > 0 { updatedOfflineState = true }
-            }
+            if await follow(resolved.record, from: knownRoots[record.id], in: database) { updatedOfflineState = true }
 
             let existingManifest = (try? await database.fetchScanManifest(sourceID: record.id)) ?? [:]
             let folderResult = await scanDirectory(
@@ -763,8 +764,49 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
     }
 
+    /// The songs keep everything when their folder was renamed or moved. Reading every file again would take hours.
+    /// Returns whether any song has another path now.
+    private func follow(_ folder: LinkedFolderRecord, from oldRoot: String?, in database: LibraryDatabase) async -> Bool {
+        let newRoot = folder.rootPath
+        guard let oldRoot, oldRoot != newRoot,
+              let moved = try? await database.relocateSource(folder.asLibrarySource(), from: oldRoot) else { return false }
+        RemovedLinkedSongs.follow(folder: folder.id, from: oldRoot, to: newRoot)
+        NotificationCenter.default.post(name: .sonoKeepMobileFolderDidMove, object: nil,
+                                        userInfo: ["from": oldRoot, "to": newRoot])
+        return moved > 0
+    }
+
+    /// Songs of the library that were found in a folder the user chose, while their own file can't be found: the drive has
+    /// another path now, and iOS no longer knows it by the old link. They stay the same songs, in the new place.
+    private func findAgain(
+        _ paths: [UUID: String], in folder: LinkedFolderRecord, database: LibraryDatabase
+    ) async -> [Track] {
+        guard !paths.isEmpty, let songs = try? await database.fetchTracks(ids: Array(paths.keys)) else { return [] }
+        var places: [UUID: SongPlace] = [:]
+        for song in songs {
+            guard song.cueTrackNumber == nil, let path = paths[song.id] else { continue }
+            let isLost: Bool
+            if song.filePath == path { isLost = song.isOffline } else { isLost = await hasLostItsFile(song) }
+            if isLost { places[song.id] = SongPlace(path: path, rootPath: folder.rootPath, sourceID: folder.id) }
+        }
+        guard let found = try? await move(Array(places.keys), to: places, in: database) else { return [] }
+        savedTrackIDs.formUnion(found.map(\.id))
+        return found
+    }
+
+    private func hasLostItsFile(_ song: Track) async -> Bool {
+        let folders = linkedFoldersStore
+        let music = musicDirectoryURL
+        return await Task.detached(priority: .userInitiated) {
+            let access = folders.beginSecurityScopedAccess(forFilePath: song.filePath)
+            defer { access?() }
+            let file = MobileTrackPathResolver.resolveFileURL(for: song, musicDirectoryURL: music, linkedFolders: folders)
+            return file == nil && !Self.isOnlyInCloud(URL(fileURLWithPath: song.filePath))
+        }.value
+    }
+
     /// Where the same music was found while the song's own file was missing.
-    private struct SongPlace {
+    private struct SongPlace: Sendable {
         let path: String
         let rootPath: String
         let sourceID: UUID
@@ -781,15 +823,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     /// Songs that can't be found now keep their hearts, ratings, plays and playlists. Returns whether anything changed.
     private func markOffline(_ ids: [UUID], in database: LibraryDatabase) async -> Bool {
-        guard !ids.isEmpty, let found = try? await database.fetchTracks(ids: ids) else { return false }
-        var changed: [Track] = []
-        for var track in found where !track.isOffline {
+        guard !ids.isEmpty else { return false }
+        let changed = try? await database.changeMobileTracks(ids) { track in
+            guard !track.isOffline else { return false }
             track.isOffline = true
-            changed.append(track)
+            return true
         }
-        guard !changed.isEmpty else { return false }
-        try? await database.upsertTracks(changed)
-        return true
+        return changed?.isEmpty == false
     }
 
     /// Every folder was read completely. A song that was moved from one linked folder to another stays the same song.
@@ -797,30 +837,34 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         _ ids: [UUID], otherPlaces: [UUID: SongPlace], database: LibraryDatabase
     ) async {
         let movedIDs = ids.filter { otherPlaces[$0] != nil }
-        if !movedIDs.isEmpty, let found = try? await database.fetchTracks(ids: movedIDs) {
-            var moved: [Track] = []
-            for var track in found {
-                guard let place = otherPlaces[track.id] else { continue }
-                track.filePath = place.path
-                track.sourceID = place.sourceID
-                if place.path.hasPrefix(place.rootPath + "/") {
-                    track.relativePath = String(place.path.dropFirst(place.rootPath.count + 1))
-                }
-                track.isOffline = false
-                moved.append(track)
-            }
-            try? await database.upsertTracks(moved)
-        }
+        _ = try? await move(movedIDs, to: otherPlaces, in: database)
         let goneIDs = ids.filter { otherPlaces[$0] == nil }
         if !goneIDs.isEmpty { try? await database.deleteTracks(ids: goneIDs) }
     }
 
+    private func move(_ ids: [UUID], to places: [UUID: SongPlace], in database: LibraryDatabase) async throws -> [Track] {
+        guard !ids.isEmpty else { return [] }
+        return try await database.changeMobileTracks(ids) { track in
+            guard let place = places[track.id] else { return false }
+            track.filePath = place.path
+            track.sourceID = place.sourceID
+            if place.path.hasPrefix(place.rootPath + "/") {
+                track.relativePath = String(place.path.dropFirst(place.rootPath.count + 1))
+            }
+            track.isOffline = false
+            return true
+        }
+    }
+
     /// Removes a linked folder bookmark and optionally removes its indexed tracks from the library database.
     public func unlinkFolder(id: UUID, removeTracks: Bool = true) async {
-        linkedFoldersStore.remove(id: id)
-        RemovedLinkedSongs.forget(folder: id)
-        linkedFolders = linkedFoldersStore.allRecords()
-        if let database {
+        // After a running scan. It could not save what it found any more, not even the songs of other folders.
+        await runSerializedImport {
+            linkedFoldersStore.remove(id: id)
+            RemovedLinkedSongs.forget(folder: id)
+            linkedCopies.save([:], folder: id)
+            linkedFolders = linkedFoldersStore.allRecords()
+            guard let database else { return }
             try? await database.deleteSource(id: id, deleteTracks: removeTracks)
             if removeTracks {
                 NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
@@ -1039,6 +1083,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 await self?.showProgress(status, step, of: total)
             },
             mayGoOn: { [weak self] in await self?.mayGoOn() ?? false },
+            hasSong: { persistentID in
+                guard let song = MusicAppSongs.song(for: persistentID) else { return false }
+                return (try? await database.fetchTrack(id: song)) != nil
+            },
+            didAdd: { persistentID in
+                if let song = collector.all().last { MusicAppSongs.remember(persistentID, as: song.id) }
+            },
             isAlreadyImported: { exportedURL in
                 let hash = await Task.detached(priority: .userInitiated) {
                     try? SyncSHA256.hashFile(at: exportedURL)
@@ -1420,9 +1471,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 report.duplicatesSkipped += pendingDuplicates
                 for url in pending { try? FileManager.default.removeItem(at: url) }
             } catch {
-                for track in tracks { try? FileManager.default.removeItem(atPath: track.filePath) }
+                let kept = tracks.filter { savedTrackIDs.contains($0.id) }
+                for track in tracks where !savedTrackIDs.contains(track.id) {
+                    try? FileManager.default.removeItem(atPath: track.filePath)
+                }
                 report.failedItems += pending.map { retainForRetry($0, reason: String(localized: "Couldn’t save to the library.")) }
-                tracks.removeAll()
+                tracks = kept
             }
         }
         applyFinishedReport(report, imported: tracks)
@@ -1473,6 +1527,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     ) async -> DirectoryScanResult {
         // Reading the folder, and comparing it with what the library knows, takes seconds for many thousand songs.
         let removedPaths = sourceID.map(RemovedLinkedSongs.paths(inFolder:)) ?? []
+        let copyNotes = linkedCopies
+        let knownCopies: [String: LinkedCopies.Copy] = await Task.detached(priority: .userInitiated) {
+            sourceID.map(copyNotes.copies(inFolder:)) ?? [:]
+        }.value
         let scan: FolderScan = await Task.detached(priority: .userInitiated) {
             LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { scopedRoot in
                 Self.scanFolder(
@@ -1495,6 +1553,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var unreadableNames = Set<String>()
         var unreadableSizes = Set<Int64>()
         var failedDownloads = 0
+        var copies = knownCopies.filter { presentPaths.contains($0.key) }
 
         for (idx, candidate) in candidates.enumerated() {
             guard await mayGoOn() else {
@@ -1535,16 +1594,31 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
             showProgress(String(localized: "Importing \(idx + 1) of \(candidates.count)"), idx, of: candidates.count)
 
-            let outcome: SingleFileImportOutcome = await LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
-                await importSingleFile(
-                    sourceURL: fileURL,
-                    preferredFilename: fileURL.lastPathComponent,
-                    database: database,
-                    inPlace: inPlace,
-                    sourceID: sourceID,
-                    linkedRootURL: linkedRootURL,
-                    seenHashes: &seenHashes
-                )
+            var facts: (size: Int64, modified: Date)?
+            if sourceID != nil {
+                facts = LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in LinkedCopies.facts(fileURL) }
+            }
+            let outcome: SingleFileImportOutcome
+            if let owner = await songWithSameMusic(as: knownCopies[standardizedPath], facts: facts, database: database) {
+                outcome = .duplicate(existing: owner)
+            } else {
+                outcome = await LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
+                    await importSingleFile(
+                        sourceURL: fileURL,
+                        preferredFilename: fileURL.lastPathComponent,
+                        database: database,
+                        inPlace: inPlace,
+                        sourceID: sourceID,
+                        linkedRootURL: linkedRootURL,
+                        seenHashes: &seenHashes
+                    )
+                }
+                copies[standardizedPath] = nil
+                if case .duplicate(let owner) = outcome, let hash = owner.contentSHA256, let facts {
+                    copies[standardizedPath] = LinkedCopies.Copy(
+                        size: facts.size, modified: facts.modified, contentSHA256: hash
+                    )
+                }
             }
             if inPlace, let refreshedID = await refreshKnownTrack(
                 for: outcome, at: fileURL, path: standardizedPath, sourceID: sourceID, linkedRootURL: linkedRootURL,
@@ -1570,6 +1644,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             await saveOnTheWay(tracks, in: database)
         }
 
+        if let sourceID, copies != knownCopies {
+            let found = copies
+            await Task.detached(priority: .utility) { copyNotes.save(found, folder: sourceID) }.value
+        }
+
         // A renamed song that is only in iCloud looks like a new one until it was downloaded.
         let hasUnreadCloudFiles = evictedPaths.contains { existingManifest[$0] == nil && !removedPaths.contains($0) }
         let foundNothing = scan.isEmpty && evictedPaths.isEmpty && !existingManifest.isEmpty
@@ -1586,6 +1665,15 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             unreadableNames: unreadableNames,
             unreadableSizes: unreadableSizes
         )
+    }
+
+    /// The song of the library with the same music as a file that did not change since it was read.
+    private func songWithSameMusic(
+        as copy: LinkedCopies.Copy?, facts: (size: Int64, modified: Date)?, database: LibraryDatabase
+    ) async -> Track? {
+        guard let copy, let facts, facts.size == copy.size,
+              abs(facts.modified.timeIntervalSince(copy.modified)) < 1.5 else { return nil }
+        return try? await database.fetchTrack(contentSHA256: copy.contentSHA256)
     }
 
     /// A folder compared with what the library knows about it.
@@ -1626,7 +1714,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
         var hasDownloads = false
         for url in found.evicted {
-            let path = canonicalPath(url)
+            // The song itself may not exist, only its stand-in. iOS gives such a path another beginning (/private/var
+            // instead of /var) than the library has, so the folder is asked.
+            let path = canonicalPath(url.deletingLastPathComponent()) + "/" + url.lastPathComponent
             scan.evictedPaths.insert(path)
             // A song the library already knows is not downloaded again: iOS may have removed it to make room.
             guard downloadsFromICloud, manifest[path] == nil else { continue }
@@ -1661,31 +1751,40 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         switch outcome {
         case .imported(let fromFile):
             guard priorEntries.count == 1, let prior = priorEntries.first, prior.cueTrackNumber == nil,
-                  let existing = try? await database.fetchTrack(id: prior.id) else { return nil }
-            var updated = fromFile
-            updated.preserveUnrelatedLibraryOverrides(from: existing, clearedOnDiskFields: [])
-            updated.contentSHA256 = fromFile.contentSHA256
-            do { try await database.upsertTracks([updated]) } catch { return nil }
-            return updated.id
+                  let changed = try? await database.changeMobileTracks([prior.id], includeBlobs: true, { existing in
+                      var updated = fromFile
+                      updated.preserveUnrelatedLibraryOverrides(from: existing, clearedOnDiskFields: [])
+                      updated.contentSHA256 = fromFile.contentSHA256
+                      existing = updated
+                      return true
+                  }) else { return nil }
+            return changed.first?.id
 
         case .duplicate(let match):
             guard knownIDs.contains(match.id), match.sourceID == sourceID, match.cueTrackNumber == nil,
-                  var existing = try? await database.fetchTrack(id: match.id) else { return nil }
+                  let existing = try? await database.fetchTrack(id: match.id) else { return nil }
             let priorPath = URL(fileURLWithPath: existing.filePath).resolvingSymlinksInPath().standardizedFileURL.path
             // A second copy of a song that is still in its old place stays a duplicate.
             guard priorPath == path || !presentPaths.contains(priorPath) else { return nil }
-            existing.filePath = path
+            var relativePath: String?
             if let root = linkedRootURL?.resolvingSymlinksInPath().standardizedFileURL.path, path.hasPrefix(root + "/") {
-                existing.relativePath = String(path.dropFirst(root.count + 1))
+                relativePath = String(path.dropFirst(root.count + 1))
             }
+            let newRelativePath = relativePath
             let values = LinkedFoldersStore.withSecurityScopedAccess(to: linkedRootURL ?? fileURL) { _ in
                 try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             }
-            if let size = values?.fileSize { existing.fileSize = Int64(size) }
-            if let modified = values?.contentModificationDate { existing.dateModified = modified }
-            existing.isOffline = false
-            do { try await database.upsertTracks([existing]) } catch { return nil }
-            return existing.id
+            let size = values?.fileSize
+            let modified = values?.contentModificationDate
+            let changed = try? await database.changeMobileTracks([existing.id]) { song in
+                song.filePath = path
+                if let newRelativePath { song.relativePath = newRelativePath }
+                if let size { song.fileSize = Int64(size) }
+                if let modified { song.dateModified = modified }
+                song.isOffline = false
+                return true
+            }
+            return changed?.first?.id
 
         case .refused, .failed:
             return nil
@@ -1774,6 +1873,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         // 3. Content-hash deduplication (by audio bytes, never by filename)
         do {
             if let existing = try await database.fetchTrack(contentSHA256: contentSHA256) {
+                // Songs found in a linked folder are looked at together, in `findAgain`.
+                if sourceID == nil, existing.cueTrackNumber == nil, await hasLostItsFile(existing) {
+                    return await giveFile(
+                        sourceURL, named: preferredFilename, inPlace: inPlace, to: existing, database: database
+                    )
+                }
                 seenHashes.insert(contentSHA256)
                 return .duplicate(existing: existing)
             }
@@ -1909,6 +2014,54 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
     }
 
+    /// The library knows this music, but its file is gone, with a drive for example. The song keeps its heart, plays and
+    /// playlists and gets the file that was added now. "Already in your library" would leave it silent for good.
+    private func giveFile(
+        _ sourceURL: URL, named preferredFilename: String, inPlace: Bool, to song: Track, database: LibraryDatabase
+    ) async -> SingleFileImportOutcome {
+        let musicDir = musicDirectoryURL
+        let copies = unsavedCopies
+        let copied: Result<(file: URL, note: URL?), Error> = await Task.detached(priority: .userInitiated) {
+            Self.withCoordinatedUbiquitousRead(at: sourceURL) { readableURL -> Result<(file: URL, note: URL?), Error> in
+                if inPlace { return .success((readableURL.resolvingSymlinksInPath().standardizedFileURL, nil)) }
+                do {
+                    let copy = try Self.copyIntoMusicDirectory(
+                        sourceURL: readableURL, preferredFilename: preferredFilename,
+                        musicDirectoryURL: musicDir, copies: copies
+                    )
+                    return .success((copy.audioURL, copy.note))
+                } catch {
+                    return .failure(error)
+                }
+            }
+        }.value
+        switch copied {
+        case .failure(let error):
+            return .failed(reason: UserFacingErrorFormatter.format(
+                error, fallback: String(localized: "Could not import this audio file.")
+            ))
+        case .success(let copy):
+            let path = copy.file.path
+            let resolvedPath = copy.file.resolvingSymlinksInPath().standardizedFileURL.path
+            let musicPrefix = musicDir.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+            let changed = try? await database.changeMobileTracks([song.id]) { track in
+                track.filePath = path
+                track.relativePath = resolvedPath.hasPrefix(musicPrefix)
+                    ? String(resolvedPath.dropFirst(musicPrefix.count)) : nil
+                track.sourceID = nil
+                track.isOffline = false
+                return true
+            }
+            guard let found = changed?.first else {
+                // The note stays, so the next start finds the copy.
+                return .failed(reason: String(localized: "Couldn’t save this song to the library."))
+            }
+            if let note = copy.note { copies.remove(note) }
+            savedTrackIDs.insert(found.id)
+            return .imported(found)
+        }
+    }
+
     /// Songs that may belong to the same albums as `imported`. A song or an album at a time (Wi-Fi transfer) reads
     /// only those albums; reading the whole library once per song made long transfers slower with every song.
     nonisolated static func libraryTracks(sharingAlbumsWith imported: [Track], in database: LibraryDatabase) async -> [Track] {
@@ -1936,19 +2089,19 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
         // Songs saved on the way may have been played, rated or removed since. Their row in the library counts.
         let savedIDs = savedTrackIDs.intersection(imported.map(\.id))
-        let saved = savedIDs.isEmpty ? [] : try await database.fetchTracks(ids: Array(savedIDs))
-        var classified = imported.filter { !savedIDs.contains($0.id) }
-        classified += saved.filter { track in
-            guard let releaseType = releaseTypes[track.id] else { return false }
-            return releaseType != track.albumReleaseType
-        }
-        for i in classified.indices {
-            if let releaseType = releaseTypes[classified[i].id] {
-                classified[i].albumReleaseType = releaseType
+        if !savedIDs.isEmpty {
+            try await database.changeMobileTracks(Array(savedIDs)) { track in
+                guard let releaseType = releaseTypes[track.id], releaseType != track.albumReleaseType else { return false }
+                track.albumReleaseType = releaseType
+                return true
             }
         }
-
-        try await database.upsertTracks(classified)
+        // Last, so that an error means that none of these is in the library.
+        var unsaved = imported.filter { !savedIDs.contains($0.id) }
+        for index in unsaved.indices {
+            if let releaseType = releaseTypes[unsaved[index].id] { unsaved[index].albumReleaseType = releaseType }
+        }
+        try await database.upsertTracks(unsaved)
         await forgetNotes(of: imported)
     }
 
@@ -2269,6 +2422,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             if !isCopied { copies.remove(note) }
         }
         try fm.copyItem(at: sourceURL, to: tempCopy)
+        // A copy keeps the protection of its original. A song from Mail could not be read while the device is locked,
+        // and the music would stop there.
+        try? fm.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: tempCopy.path
+        )
 
         var candidate = musicDirectoryURL.appendingPathComponent(safeFileName)
         var counter = 2

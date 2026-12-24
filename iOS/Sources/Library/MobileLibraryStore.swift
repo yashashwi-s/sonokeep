@@ -1105,6 +1105,7 @@ public final class MobileLibraryStore: ObservableObject {
                 self.folders, self.foldersByPath, self.smartPlaylistTracksByID, self.fuzzyIndex
             ] as [Any])
             defer { replaced.letGo() }
+            self.tellPlayerAboutMovedSongs(before: self.tracksByID, now: snapshot.tracks)
             self.objectWillChange.send()
             self.allTracks = snapshot.tracks
             self.tracksByID = snapshot.tracksByID
@@ -2306,6 +2307,21 @@ public final class MobileLibraryStore: ObservableObject {
             onTracksUpdated(updated)
         } else {
             for track in updated { onTrackUpdated?(track) }
+        }
+    }
+
+    /// The queue keeps the path each song had. After its folder or drive got another place, the player would not find it.
+    private func tellPlayerAboutMovedSongs(before: [UUID: Track], now songs: [Track]) {
+        guard !before.isEmpty else { return }
+        Task { [weak self] in
+            let moved = await Task.detached(priority: .userInitiated) {
+                songs.compactMap { song -> UUID? in
+                    guard let old = before[song.id], old.filePath != song.filePath else { return nil }
+                    return song.id
+                }
+            }.value
+            guard let self, !moved.isEmpty else { return }
+            self.tellPlayer(moved.compactMap { self.tracksByID[$0] })
         }
     }
 

@@ -75,12 +75,15 @@ public enum MobileTrackPathResolver {
     /// relocated path different from `track.filePath`.
     public static func resolveFileURL(
         for track: Track,
-        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL
+        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
+        linkedFolders: LinkedFoldersStore = .shared
     ) -> (url: URL, didRelocate: Bool)? {
         let fm = FileManager.default
         if !track.filePath.isEmpty && fm.fileExists(atPath: track.filePath) {
             return (URL(fileURLWithPath: track.filePath), false)
         }
+        // The drive of a linked folder can be unplugged. A file of the same name in the Music folder is another song.
+        if let folder = track.sourceID, linkedFolders.record(id: folder) != nil { return nil }
 
         if let relative = sanitizedRelativePath(track.relativePath) {
             let candidate = musicDirectoryURL.appendingPathComponent(relative)
@@ -104,7 +107,8 @@ public enum MobileTrackPathResolver {
     @discardableResult
     public static func repairRelocatedContainerPaths(
         in database: LibraryDatabase,
-        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL
+        musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
+        linkedFolders: LinkedFoldersStore = .shared
     ) async -> Int {
         let fm = FileManager.default
         let currentMusicRoot = trimmedDirectoryPath(musicDirectoryURL.path)
@@ -112,7 +116,7 @@ public enum MobileTrackPathResolver {
         var repairedCount = 0
 
         if let sources = try? await database.fetchSources() {
-            for var source in sources {
+            for var source in sources where linkedFolders.record(id: source.id) == nil {
                 let oldRoot = trimmedDirectoryPath(source.rootPath)
                 guard !oldRoot.isEmpty, oldRoot != currentMusicRoot else { continue }
                 let looksLikeRelocatedManagedRoot = oldRoot.hasSuffix("/Library/Application Support/SonoKeepMobile/Music")
@@ -139,8 +143,8 @@ public enum MobileTrackPathResolver {
             return repairedCount
         }
 
-        var relocatedTracks: [Track] = []
-        for var track in allTracks {
+        var newPlaces: [UUID: (old: String, path: String)] = [:]
+        for track in allTracks {
             guard !track.filePath.isEmpty, !track.filePath.hasPrefix(currentMusicPrefix) else { continue }
             let looksLikeOldContainerPath = track.filePath.contains("/Containers/Data/Application/")
                 || track.filePath.contains("/Containers/Shared/AppGroup/")
@@ -148,19 +152,26 @@ public enum MobileTrackPathResolver {
             guard looksLikeOldContainerPath || track.relativePath != nil else { continue }
             guard !fm.fileExists(atPath: track.filePath) else { continue }
 
-            if let resolved = resolveFileURL(for: track, musicDirectoryURL: musicDirectoryURL),
+            if let resolved = resolveFileURL(
+                for: track, musicDirectoryURL: musicDirectoryURL, linkedFolders: linkedFolders
+            ),
                resolved.didRelocate {
-                track.filePath = resolved.url.path
-                if (track.relativePath ?? "").isEmpty, resolved.url.path.hasPrefix(currentMusicPrefix) {
-                    track.relativePath = String(resolved.url.path.dropFirst(currentMusicPrefix.count))
-                }
-                relocatedTracks.append(track)
+                newPlaces[track.id] = (track.filePath, resolved.url.path)
             }
         }
 
-        if !relocatedTracks.isEmpty {
-            try? await database.upsertTracks(relocatedTracks)
-            repairedCount += relocatedTracks.count
+        if !newPlaces.isEmpty {
+            // Looking for every file takes a while. A heart or a play made meanwhile stays.
+            let places = newPlaces
+            let changed = try? await database.changeMobileTracks(Array(places.keys)) { track in
+                guard let place = places[track.id], place.old == track.filePath else { return false }
+                track.filePath = place.path
+                if (track.relativePath ?? "").isEmpty, place.path.hasPrefix(currentMusicPrefix) {
+                    track.relativePath = String(place.path.dropFirst(currentMusicPrefix.count))
+                }
+                return true
+            }
+            repairedCount += changed?.count ?? 0
         }
 
         return repairedCount

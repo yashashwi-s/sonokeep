@@ -68,6 +68,23 @@ public struct AppleMusicCandidateDescriptor: Sendable, Hashable {
     }
 }
 
+/// Which song of the library each song of the Music app became. iOS writes a new date into every file it exports, so
+/// the files of a second import never look like those of the first one.
+enum MusicAppSongs {
+    private static let key = "audio.sonokeep.mobile.musicAppSongs.v1"
+
+    static func remember(_ persistentID: UInt64, as song: UUID, defaults: UserDefaults = .standard) {
+        guard persistentID != 0 else { return }
+        var all = defaults.dictionary(forKey: key) ?? [:]
+        all[String(persistentID)] = song.uuidString
+        defaults.set(all, forKey: key)
+    }
+
+    static func song(for persistentID: UInt64, defaults: UserDefaults = .standard) -> UUID? {
+        (defaults.dictionary(forKey: key)?[String(persistentID)] as? String).flatMap(UUID.init(uuidString:))
+    }
+}
+
 public enum AppleMusicSingleImportOutcome: Sendable {
     case imported
     case duplicate
@@ -157,9 +174,14 @@ public struct AppleMusicAppImporter: Sendable {
     }
 
     /// Requests Music library authorization and imports all readable local non-DRM songs via `importExportedFile`.
+    /// - Parameters:
+    ///   - hasSong: says whether the library still has the song with this ID of the Music app.
+    ///   - didAdd: called after a song was saved in the library.
     public func importLocalSongs(
         progress: (@Sendable (_ text: String, _ step: Int, _ total: Int) async -> Void)? = nil,
         mayGoOn: (@Sendable () async -> Bool)? = nil,
+        hasSong: (@Sendable (UInt64) async -> Bool)? = nil,
+        didAdd: (@Sendable (UInt64) async -> Void)? = nil,
         isAlreadyImported: (@Sendable (URL) async -> Bool)? = nil,
         importExportedFile: @Sendable (URL, String) async -> AppleMusicSingleImportOutcome
     ) async -> AppleMusicImportSummary {
@@ -198,6 +220,10 @@ public struct AppleMusicAppImporter: Sendable {
             if let mayGoOn, await !mayGoOn() { break }
             await progress?(String(localized: "Importing \(index + 1) of \(totalEligible) from Music app"), index, totalEligible)
             let mediaItem = eligibleMediaItems.removeValue(forKey: item.persistentID)
+            if let hasSong, await hasSong(item.persistentID) {
+                duplicateCount += 1
+                continue
+            }
             guard let assetURL = item.assetURL else {
                 failedCount += 1
                 continue
@@ -228,6 +254,7 @@ public struct AppleMusicAppImporter: Sendable {
                 switch outcome {
                 case .imported:
                     importedCount += 1
+                    await didAdd?(item.persistentID)
                 case .duplicate:
                     duplicateCount += 1
                 case .refused:
