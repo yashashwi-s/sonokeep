@@ -57,16 +57,20 @@ public struct Wave6DiscoveryLabView: View {
                     Button(MusicSurface.map.musicTitle) { appState.openMusic(.map) }
                     Button(MusicSurface.lines.musicTitle) { appState.openMusic(.lines) }
                 }
-                HStack(alignment: .top, spacing: 18) {
+                EvenColumns(spacing: 18) {
                     dailySpotlightAndMixesCard
                         .frame(maxWidth: .infinity, alignment: .leading)
                     moodQuadrantCard
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                sonicJourneyCard
+                LaterSection(turn: 1) {
+                    VStack(alignment: .leading, spacing: 20) {
+                        sonicJourneyCard
 
-                creditsAndEditionsCard
+                        creditsAndEditionsCard
+                    }
+                }
             }
             .padding(18)
         }
@@ -87,7 +91,8 @@ public struct Wave6DiscoveryLabView: View {
 
     // MARK: - 1. Album of the Day, Time-Travel & Deep Cuts
 
-    private var dailySpotlightAndMixesCard: some View {
+    // The cards are not private, so that ZZZPagePartsTests can measure them one by one.
+    var dailySpotlightAndMixesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Daily Spotlight & Smart Mixes", systemImage: "square.stack")
                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
@@ -159,7 +164,7 @@ public struct Wave6DiscoveryLabView: View {
 
     // MARK: - 2. 2D Mood / Energy × Warmth Pad
 
-    private var moodQuadrantCard: some View {
+    var moodQuadrantCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Mood & Energy Quadrant", systemImage: "circle.grid.cross")
@@ -289,7 +294,7 @@ public struct Wave6DiscoveryLabView: View {
 
     // MARK: - 3. Sonic Journey (A -> B Bridge)
 
-    private var sonicJourneyCard: some View {
+    var sonicJourneyCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Sonic Journey (A → B Musical Bridge)", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
@@ -417,7 +422,7 @@ public struct Wave6DiscoveryLabView: View {
 
     // MARK: - 4. Local Credits Graph & Album Editions Comparator
 
-    private var creditsAndEditionsCard: some View {
+    var creditsAndEditionsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Label("Local Credits & Editions Explorer", systemImage: "network")

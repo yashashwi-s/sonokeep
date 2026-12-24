@@ -106,95 +106,9 @@ public struct InternetRadioTunerView: View {
                 .background(palette.criticalTextColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
 
-            HStack(alignment: .top, spacing: 16) {
-                List {
-                    ForEach(filteredStations) { station in
-                        let isActive = player.activeStation?.id == station.id && (player.isPlaying || player.isBuffering)
-                        HStack(spacing: 10) {
-                            Button {
-                                if isActive {
-                                    appState.stopInternetRadio()
-                                } else {
-                                    appState.playInternetRadioStation(station)
-                                }
-                            } label: {
-                                if isActive && player.isBuffering {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                        .frame(width: 20, height: 20)
-                                } else {
-                                    Image(systemName: isActive ? "stop.circle.fill" : "play.circle.fill")
-                                        .font(.title3)
-                                        .foregroundStyle(isActive ? palette.accent : palette.ink)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(isActive ? "Stop \(station.name)" : "Play \(station.name)")
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(station.name)
-                                    .font(SKTokens.bodyFont(textSize, weight: isActive ? .semibold : .medium))
-                                    .foregroundStyle(isActive ? palette.accent : palette.ink)
-                                Text(station.genre)
-                                    .font(SKTokens.captionFont(textSize))
-                                    .foregroundStyle(palette.secondaryInk)
-                            }
-
-                            Spacer()
-
-                            if let quality = station.qualityLabel {
-                                Text(quality)
-                                    .font(SKTokens.monoCaption(textSize))
-                                    .foregroundStyle(station.isLossless ? palette.accent : palette.secondaryInk)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(palette.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                            }
-
-                            Button {
-                                toggleFavorite(station.id)
-                            } label: {
-                                Image(systemName: station.isFavorite ? "star.fill" : "star")
-                                    .foregroundStyle(station.isFavorite ? Color.yellow : palette.tertiaryInk)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(station.isFavorite ? "Remove \(station.name) from Favorites" : "Add \(station.name) to Favorites")
-                        }
-                        .padding(.vertical, 3)
-                        .contextMenu {
-                            Button(isActive ? "Stop Stream" : "Play Stream") {
-                                if isActive {
-                                    appState.stopInternetRadio()
-                                } else {
-                                    appState.playInternetRadioStation(station)
-                                }
-                            }
-                            Button(station.isFavorite ? "Remove Favorite" : "Add to Favorites") {
-                                toggleFavorite(station.id)
-                            }
-                            Divider()
-                            Button("Edit Station…") {
-                                editingStationID = station.id
-                                newName = station.name
-                                newURL = station.streamURL
-                                newGenre = station.genre
-                                newLossless = station.isLossless
-                                showAddSheet = true
-                            }
-                            Button("Delete Station", role: .destructive) {
-                                if player.activeStation?.id == station.id {
-                                    appState.stopInternetRadio()
-                                }
-                                delete(station)
-                            }
-                        }
-                    }
-                }
-                .listStyle(.inset)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                discoveriesSidebar
-                    .frame(width: 240)
+            // One frame later: by then the stored stations are read, so the list is built once and not twice.
+            LaterSection(turn: 1, fills: true) {
+                stationsAndDiscoveries
             }
         }
         .padding(18)
@@ -211,7 +125,101 @@ public struct InternetRadioTunerView: View {
         }
     }
 
-    private var liveNowPlayingBanner: some View {
+    var stationsAndDiscoveries: some View {
+        HStack(alignment: .top, spacing: 16) {
+            List {
+                ForEach(filteredStations) { station in
+                    let isActive = player.activeStation?.id == station.id && (player.isPlaying || player.isBuffering)
+                    HStack(spacing: 10) {
+                        Button {
+                            if isActive {
+                                appState.stopInternetRadio()
+                            } else {
+                                appState.playInternetRadioStation(station)
+                            }
+                        } label: {
+                            if isActive && player.isBuffering {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .frame(width: 20, height: 20)
+                            } else {
+                                Image(systemName: isActive ? "stop.circle.fill" : "play.circle.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(isActive ? palette.accent : palette.ink)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isActive ? "Stop \(station.name)" : "Play \(station.name)")
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(station.name)
+                                .font(SKTokens.bodyFont(textSize, weight: isActive ? .semibold : .medium))
+                                .foregroundStyle(isActive ? palette.accent : palette.ink)
+                            Text(station.genre)
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.secondaryInk)
+                        }
+
+                        Spacer()
+
+                        if let quality = station.qualityLabel {
+                            Text(quality)
+                                .font(SKTokens.monoCaption(textSize))
+                                .foregroundStyle(station.isLossless ? palette.accent : palette.secondaryInk)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(palette.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        }
+
+                        Button {
+                            toggleFavorite(station.id)
+                        } label: {
+                            Image(systemName: station.isFavorite ? "star.fill" : "star")
+                                .foregroundStyle(station.isFavorite ? Color.yellow : palette.tertiaryInk)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(station.isFavorite ? "Remove \(station.name) from Favorites" : "Add \(station.name) to Favorites")
+                    }
+                    .padding(.vertical, 3)
+                    .contextMenu {
+                        Button(isActive ? "Stop Stream" : "Play Stream") {
+                            if isActive {
+                                appState.stopInternetRadio()
+                            } else {
+                                appState.playInternetRadioStation(station)
+                            }
+                        }
+                        Button(station.isFavorite ? "Remove Favorite" : "Add to Favorites") {
+                            toggleFavorite(station.id)
+                        }
+                        Divider()
+                        Button("Edit Station…") {
+                            editingStationID = station.id
+                            newName = station.name
+                            newURL = station.streamURL
+                            newGenre = station.genre
+                            newLossless = station.isLossless
+                            showAddSheet = true
+                        }
+                        Button("Delete Station", role: .destructive) {
+                            if player.activeStation?.id == station.id {
+                                appState.stopInternetRadio()
+                            }
+                            delete(station)
+                        }
+                    }
+                }
+            }
+            .listStyle(.inset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            discoveriesSidebar
+                .frame(width: 240)
+        }
+    }
+
+    // Not private, so that ZZZPagePartsTests can measure them one by one.
+    var liveNowPlayingBanner: some View {
         let isStreamActive = player.activeStation != nil && (player.isPlaying || player.isBuffering)
         return HStack(spacing: 12) {
             if player.isBuffering {
@@ -293,7 +301,7 @@ public struct InternetRadioTunerView: View {
         )
     }
 
-    private var discoveriesSidebar: some View {
+    var discoveriesSidebar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("HEARD ON RADIO")
@@ -316,7 +324,7 @@ public struct InternetRadioTunerView: View {
                     .padding(.top, 4)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
+                    LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(bookmarks) { bm in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(bm.title)
