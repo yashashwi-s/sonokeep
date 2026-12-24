@@ -14,15 +14,13 @@
 
 For this branch: The iPhone and iPad app.
 
-## State (24 December, second cloud run)
+## State (24 December, third cloud run)
 
-c586ba1 and 88f68ef: the whole app builds, all Mac tests pass; the iPhone tests did not run (a missing import in one test file, added in 649a490: look for its result first).
-GREEN and proven: 8e0e080 and everything in the table below. Everything after it is NOT built yet: look for the check of the newest commit first.
-288e8c4 (song menus, long press) builds; 176 of 177 iPhone tests and all Mac tests pass. The one that failed was impatient, not the app: the scan had started again, measuring took over a minute.
+GREEN and proven: 649a490 (iPhone 280 tests, all Mac tests). That covers everything up to this round.
+Third round (24 December, 19:30): five helpers, saved as claude/iphone-ipad-wip-import, -ipad, -play, -eco, -pages.
 Second run: six subagents wrote (speed, player, iPad and settings, import, library pages, sync and servers), another one read each part and repaired what it found.
 What changed is in BOARD.json, ticket by ticket with commits. Tests: MobileLargeLibraryTests, MobilePlayerPagesTests, MobileIPadAndSettingsTests, MobileCloudImportTests,
 MobileLibraryPagesTests, MobileConnectTests, MobileSongMenuTests, MobileScreenSizeTests.
-If the check is red, first suspects: the TLS errors in MobileConnectTests, the page widths in MobileScreenSizeTests (its rule was never tried), the time limits in MobileLargeLibraryTests.
 Pictures: the store of GitHub's artifacts is blocked by the network settings of this machine, so none can be fetched or sent.
 Decision: the layout of an iPad window changes only after an open sheet is closed, so that no unsaved edit is lost.
 Decision: a full swipe no longer removes a song from a playlist, it takes a tap on Remove, because there is no undo for it.
