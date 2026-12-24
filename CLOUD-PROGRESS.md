@@ -16,8 +16,8 @@ For this branch: The iPhone and iPad app.
 
 ## State (25 December, fourth cloud run, since 00:42)
 
-R-32 (phone's half): 8c96e7e, a song that breaks off keeps its place (MobilePlaybackEdgeTests). R-22: 0fc9ac1, the same rule as bc6df64 on claude/sound-library (MobileSyncedDeletionTests). Both wait for their check.
-Read again by a second helper and repaired: 7b30a77 a281bde ee33a19 37ffb89 35242e3 5f8fb14 (MobileReviewedPlaybackTests, MobileReviewedSyncTests), and f09ea33 (servers, MobileConnectTests). a70b678: MobileToolScreenSizeTests opens player, settings and tools in five sizes. All wait for a check.
+R-32 (phone's half): 8c96e7e, a song that breaks off keeps its place (MobilePlaybackEdgeTests). R-22: 0fc9ac1, the same rule as bc6df64 on claude/sound-library (MobileSyncedDeletionTests). Both are built and tested in f09ea33, with MobileToolScreenSizeTests and the servers.
+Read again by a second helper and repaired: 7b30a77 a281bde ee33a19 37ffb89 35242e3 5f8fb14 (MobileReviewedPlaybackTests, MobileReviewedSyncTests), and f09ea33 (servers, MobileConnectTests). a70b678: MobileToolScreenSizeTests opens player, settings and tools in five sizes. The six wait for a check.
 A reviewer's day (wt4-journey, MobileJourneyTests): 1110b14 8362d8e 8969fff 3f9725a 3d039c8 0f34259 084687f 4cd2c07 eff9804 59987b8 c6fd109, and f2fdb6b. Waits for a check. New rule: never read a song, work, and save it later; use `database.changeMobileTracks(ids) { song in ... }` (SongChanges.swift).
 Still small and open from there: the app killed while sample songs are added leaves WAV files in Music/ListeningRoom-v1; a song deleted while a rescan reads its changed file can come back as a new song.
 Widgets, iPad, touch (wt4-touch, MobileTouchAndWindowsTests): a18f1d7 1465628 90b5192 8427def 0810d6d, and 6f39234 (a repeating passage renews the Live Activity). Waits for a check.
@@ -32,7 +32,7 @@ Syntax check on Linux: `docker run --rm -v "$PWD":/w:ro -w /w swift:6.2-noble sw
 
 ### Third cloud run (24 December)
 
-GREEN on both, everything: 4eb0fda (328 iPhone tests, all Mac tests).
+GREEN on both, everything: f09ea33 (336 iPhone tests, all Mac tests).
 Tests share the settings of the simulator: MobileAuditRegressionTests leaves "Hide Track Title on Lock Screen" on.
 Third round (24 December, 19:30): five helpers, all merged and proven in 0202ee4. Three more helpers (pages2, sync2, stages: MobileStagesTests) and the repairs of R-23 and R-26 came after it and are built and tested in 2f7e83e.
 R-6 of REVIEW.md: confirmed and repaired in b604ea6, together with five more ways to the same loss (MobileScanSafetyTests).

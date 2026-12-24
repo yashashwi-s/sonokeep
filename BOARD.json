@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T19:37:22Z",
- "now": "The iPhone tests of the first repairs are running. All later repairs of the night are written and go into one check after that.",
+ "updated": "2026-12-24T19:45:03Z",
+ "now": "The first repairs are proven: 336 iPhone tests and all Mac tests pass. All later repairs of the night are being built and tested now, in one go.",
  "limits": {
-  "at": "2026-12-24T19:36:52Z",
-  "window": 58,
+  "at": "2026-12-24T19:41:14Z",
+  "window": 62,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 34
+  "week": 35
  },
  "cards": [
   {
@@ -14,14 +14,15 @@
    "title": "Look at every screen in all sizes and languages",
    "type": "test",
    "status": "doing",
-   "note": "Small iPhone, large iPhone, iPad upright and sideways, large text. A test opens every library page in six sizes, in German and Japanese, and passes. Now the other pages are read one by one. Pictures from the simulator can't be fetched from here, so there are none.",
-   "updated": "2026-12-24T14:01:42Z",
+   "note": "Small iPhone, large iPhone, iPad, large text. Two tests open every library page, the player, its sheets, the settings and the tools in up to six sizes, in German and Japanese, and pass. They find pages that are too wide or crash, not texts that are cut off. Pictures from the simulator can't be fetched from here, so there are none.",
+   "updated": "2026-12-24T19:45:03Z",
    "commits": [
     "8ce0c8a",
     "741f392",
     "90741c2",
     "149481f",
-    "4524420"
+    "4524420",
+    "a70b678"
    ],
    "media": [],
    "comments": []
@@ -626,9 +627,9 @@
    "id": "IOS-36",
    "title": "Adding a second music server ends the downloads of the first",
    "type": "bug",
-   "status": "testing",
-   "note": "While an album was still downloading and you added another server, the app asked the new server for the old server's songs. Now the download ends first. Songs that already arrived stay. Written with a test, the check is to come.",
-   "updated": "2026-12-24T19:15:31Z",
+   "status": "done",
+   "note": "While an album was still downloading and you added another server, the app asked the new server for the old server's songs. Now the download ends first. Songs that already arrived stay. Proved: everything was built, all 336 iPhone tests and all Mac tests passed.",
+   "updated": "2026-12-24T19:45:03Z",
    "commits": [
     "f09ea33"
    ],
@@ -639,9 +640,9 @@
    "id": "IOS-37",
    "title": "Player, settings and tools in every size",
    "type": "test",
-   "status": "testing",
-   "note": "A new test opens the player with its styles, its sheets, the settings, the editors and the tools on small and large screens, with the largest text, in German and Japanese. The check is to come.",
-   "updated": "2026-12-24T19:15:31Z",
+   "status": "done",
+   "note": "A new test opens the player with its styles, its sheets, the settings, the editors and the tools on small and large screens, with the largest text, in German and Japanese. Proved: nothing is wider than its screen and nothing crashes; all 336 iPhone tests passed.",
+   "updated": "2026-12-24T19:45:03Z",
    "commits": [
     "a70b678"
    ],
