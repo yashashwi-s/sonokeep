@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T14:11:37Z",
- "now": "The first results of five parallel helpers are put together and built. Then: repair what the check finds.",
+ "updated": "2026-12-24T14:13:47Z",
+ "now": "The work of five parallel helpers is put together and waits for its build on GitHub's Mac.",
  "limits": {
-  "at": "2026-12-24T14:11:24Z",
-  "window": 53,
+  "at": "2026-12-24T14:13:33Z",
+  "window": 56,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 20
+  "week": 21
  },
  "cards": [
   {
@@ -58,9 +58,9 @@
    "id": "MAC-4",
    "title": "Every choice in Customize and Settings has a visible effect",
    "type": "polish",
-   "status": "doing",
-   "note": "Goes through all stored choices: shown at once, kept after a restart, in every window, can be reset.",
-   "updated": "2026-12-24T14:01:23Z",
+   "status": "testing",
+   "note": "All options were gone through. Repaired: Accent Scope did nothing without the Studio Pass; look and setup files forgot some options; layout changes made in a second window were lost; everything in Customize now has a Reset. A test changes about 70 choices one by one and undoes each.",
+   "updated": "2026-12-24T14:13:47Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -98,8 +98,8 @@
    "title": "A clear progress display wherever something takes longer",
    "type": "polish",
    "status": "doing",
-   "note": "Scanning, importing, analysing, copying, exporting, large edits: what is happening, how far it is, a Stop button, and what was done at the end.",
-   "updated": "2026-12-24T14:01:23Z",
+   "note": "Written: a strip at the bottom shows scans, large tag edits, moving files, converting, splitting, syncing and the search for duplicates, with a bar and Stop, also while you are on another page. Still going through the rest.",
+   "updated": "2026-12-24T14:13:47Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -108,9 +108,9 @@
    "id": "MAC-8",
    "title": "Smooth with 50,000 songs",
    "type": "speed",
-   "status": "doing",
-   "note": "Done so far: selecting all songs took 3.6 seconds with 9,000 songs, now 0.15; pages no longer copy the whole library; covers, pickers and previews work in the background. Next: the pages that still take more than half a second.",
-   "updated": "2026-12-24T14:01:23Z",
+   "status": "testing",
+   "note": "Selecting all songs took 3.6 seconds with 9,000 songs, now 0.15. New and not measured yet: long lists are sorted in the background, the equalizer and Customize show their upper part first, Duplicates, Radio, Devices and Tag Workbench no longer go through all songs while drawing.",
+   "updated": "2026-12-24T14:13:47Z",
    "commits": [
     "3806cc4",
     "ff48832",
@@ -277,9 +277,9 @@
    "id": "MAC-22",
    "title": "Nothing cut off or crowded, from the smallest window to a large screen",
    "type": "polish",
-   "status": "doing",
-   "note": "Looks at pictures of all pages and repairs what is wrong.",
-   "updated": "2026-12-24T14:01:23Z",
+   "status": "testing",
+   "note": "The right panel stood outside every window narrower than 1238 points, that is repaired. Switches and menus no longer cut words in German, Spanish, French, Japanese or Korean. Headers fit small windows. Pictures follow.",
+   "updated": "2026-12-24T14:13:47Z",
    "commits": [],
    "media": [],
    "comments": []
