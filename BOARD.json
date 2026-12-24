@@ -1,21 +1,21 @@
 {
  "area": "film",
- "updated": "2026-12-24T16:28:36Z",
- "now": "Films 4 and 5 are finished in both formats. Waiting for your reviews.",
+ "updated": "2026-12-24T19:22:00Z",
+ "now": "Looked at films 4 and 5 again with fresh eyes and repairing three small faults.",
  "limits": {
-  "at": "2026-12-24T16:28:36Z",
-  "window": 98,
-  "reset": "2026-12-24T18:50:00Z",
-  "week": 26
+  "at": "2026-12-24T19:20:36Z",
+  "window": 19,
+  "reset": "2026-12-24T23:50:00Z",
+  "week": 29
  },
  "cards": [
   {
    "id": "FILM-4",
    "title": "The band is the app",
    "type": "film",
-   "status": "done",
-   "note": "Finished in vertical and landscape, 40 seconds, checked picture by picture and for sound levels.\nThe app's own controls play the song: the snare turns the covers, the bass moves the equalizer, the tape keeps the time.\nMusic: Keep the Funk ON.",
-   "updated": "2026-12-24T11:38:16Z",
+   "status": "doing",
+   "note": "Finished in vertical and landscape, 40 seconds, checked picture by picture and for sound levels.\nThe app's own controls play the song: the snare turns the covers, the bass moves the equalizer, the tape keeps the time.\nMusic: Keep the Funk ON.\nBeing repaired now: in the vertical version the last line \"The band is the app.\" touches the screen below it.",
+   "updated": "2026-12-24T19:22:00Z",
    "commits": [],
    "media": [
     {
@@ -33,9 +33,9 @@
    "id": "FILM-5",
    "title": "Side A",
    "type": "film",
-   "status": "done",
-   "note": "A handwritten cassette card unfolds on a table, with pictures of the app stuck in, and turns over to side B, where the player is playing. 44 seconds.\nFinished in vertical and landscape, checked on contact sheets and for sound levels. The frayed rim of the cup in the first vertical version is repaired.\nMusic: Thanks for another day.",
-   "updated": "2026-12-24T16:28:36Z",
+   "status": "doing",
+   "note": "A handwritten cassette card unfolds on a table, with pictures of the app stuck in, and turns over to side B, where the player is playing. 44 seconds.\nFinished in vertical and landscape, checked on contact sheets and for sound levels. The frayed rim of the cup in the first vertical version is repaired.\nMusic: Thanks for another day.\nBeing repaired now: the crossed out word \"nice\" looks underlined, and in landscape one written word runs under the photo.",
+   "updated": "2026-12-24T19:22:00Z",
    "commits": [],
    "media": [
     {
