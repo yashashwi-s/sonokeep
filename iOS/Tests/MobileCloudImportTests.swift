@@ -119,6 +119,43 @@ final class MobileCloudImportTests: XCTestCase {
         XCTAssertEqual(names(in: copies.directory), [])
     }
 
+    @MainActor
+    func testTwoNotesForOneFileDoNotDeleteIt() async throws {
+        try leaveCopyBehind("Once.wav", pitch: 440)
+        copies.name(copies.begin(UUID()), "Once.wav")
+
+        await makeImporter().addCopiesLeftBehind()
+        let count = try await database.fetchTrackCount()
+        XCTAssertEqual(count, 1)
+        XCTAssertEqual(names(in: music), ["Once.wav"], "It is the only copy")
+        XCTAssertEqual(names(in: copies.directory), [])
+    }
+
+    @MainActor
+    func testACopyStaysWhenTheOtherFileHasOtherMusicByNow() async throws {
+        let importer = makeImporter()
+        let original = try writeTone("Kept.wav", pitch: 440, in: folder.appendingPathComponent("Files"))
+        await importer.importFileURLs([original], linkFolderIfPossible: false)
+        try writeTone("Kept.wav", pitch: 660, in: music)
+        try leaveCopyBehind("Kept-2.wav", pitch: 440)
+
+        await importer.addCopiesLeftBehind()
+        XCTAssertEqual(names(in: music), ["Kept-2.wav", "Kept.wav"], "Nothing else has this music any more")
+    }
+
+    @MainActor
+    func testACopyStaysWhenASongStillHasTheOldPathToIt() async throws {
+        let importer = makeImporter()
+        let original = try writeTone("Twin.wav", pitch: 440, in: folder.appendingPathComponent("Files"))
+        await importer.importFileURLs([original], linkFolderIfPossible: false)
+        try leaveCopyBehind("Twin-2.wav", pitch: 440)
+        // Saved before an update of the app gave the Music folder another path.
+        try await database.upsertTrack(Track(filePath: "/before-the-update/Music/Twin-2.wav", title: "Twin"))
+
+        await importer.addCopiesLeftBehind()
+        XCTAssertEqual(names(in: music), ["Twin-2.wav", "Twin.wav"])
+    }
+
     private actor Notes {
         private(set) var names: [String] = []
         func set(_ names: [String]) { self.names = names }
