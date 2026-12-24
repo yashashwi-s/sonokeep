@@ -102,7 +102,7 @@ public enum SKGlobalKeyMonitorPolicy {
         }
         // Track table and sidebar list (NSOutlineView inherits from NSTableView): pressing Spacebar
         // after clicking a playlist or sidebar destination should immediately play/pause.
-        if responder is NSTableView {
+        if responder is NSTableView || responder is SidebarKeyCatcher {
             return true
         }
         if responder is NSControl {

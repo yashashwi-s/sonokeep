@@ -1092,6 +1092,9 @@ internal final class SonoKeepNSTableView: NSTableView {
             return
         }
 
+        // ⇧Tab -> the sidebar, where Tab leads back to the songs
+        if event.keyCode == 48, flags == .shift, SidebarKeyCatcher.inWindow(window)?.takeKeyboard() == true { return }
+
         // Return / Enter -> Play selected track; ⌥Return -> Inline edit selected track
         if event.keyCode == 36 || event.keyCode == 76 {
             if flags.isEmpty {
