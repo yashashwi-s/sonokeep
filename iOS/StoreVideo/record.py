@@ -69,8 +69,7 @@ def look(text):
     skin, scheme, accent = (text.split() + ["vermilion"])[:3]
     assert accent in ("system", "ink", "vermilion", "slateBlue", "forest", "graphite")
     assert skin in ("studio", "paper", "graphite", "mono")
-    value = json.dumps({"look": dict({"skin": skin, "accentSource": {accent: {}} if accent in ("system", "ink") else {"preset": {"_0": accent}}},
-                                 **({"typographyOverride": letters} if letters else {}))}).encode().hex()
+    value = json.dumps({"look": {"skin": skin, "accentSource": {accent: {}} if accent in ("system", "ink") else {"preset": {"_0": accent}}}}).encode().hex()
     open(os.path.join(out, "look"), "w").write("-mobile.studio.preferences.v1 <%s>" % value)  # the robot launches the app with it
     sh("xcrun", "simctl", "ui", U, "appearance", scheme)
     return "ok"
