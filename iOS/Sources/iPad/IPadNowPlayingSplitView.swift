@@ -966,7 +966,15 @@ public struct IPadNowPlayingSplitView<
             break
         case .nextPreviousTrack:
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-            if previous { actions.onPreviousTrack() } else { actions.onNextTrack() }
+            if let controller = playback ?? studio.playback, controller.artworkSwipeNavigatesAlbums {
+                Task {
+                    if previous { await controller.previousAlbum() } else { await controller.nextAlbum() }
+                }
+            } else if previous {
+                actions.onPreviousTrack()
+            } else {
+                actions.onNextTrack()
+            }
         case .playPause:
             actions.onTogglePlayPause()
         case .toggleLyrics:

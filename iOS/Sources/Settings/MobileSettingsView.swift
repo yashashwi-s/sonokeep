@@ -356,27 +356,32 @@ public struct MobileSettingsView: View {
             .accessibilityLabel("Playback settings")
             .accessibilityValue(playbackSummary)
 
-            Picker(
-                selection: Binding(
-                    get: { MobileHapticsPolicy(rawValue: hapticsPolicyRaw) ?? .system },
-                    set: { newPolicy in
-                        hapticsPolicyRaw = newPolicy.rawValue
-                        MobileHaptics.policy = newPolicy
-                        MobileHaptics.selectionConfirmed()
-                    }
-                )
-            ) {
-                Text("System").tag(MobileHapticsPolicy.system)
-                Text("Reduced").tag(MobileHapticsPolicy.reduced)
-                Text("Off").tag(MobileHapticsPolicy.off)
-            } label: {
-                Label("Haptic Feedback", systemImage: "iphone.radiowaves.left.and.right")
-                    .foregroundStyle(palette.primaryInk)
-            }
-            .accessibilityLabel("Haptic feedback")
+            // An iPad cannot vibrate.
+            if UIDevice.current.userInterfaceIdiom != .pad { hapticsPicker }
         } header: {
             Text("General")
         }
+    }
+
+    private var hapticsPicker: some View {
+        Picker(
+            selection: Binding(
+                get: { MobileHapticsPolicy(rawValue: hapticsPolicyRaw) ?? .system },
+                set: { newPolicy in
+                    hapticsPolicyRaw = newPolicy.rawValue
+                    MobileHaptics.policy = newPolicy
+                    MobileHaptics.selectionConfirmed()
+                }
+            )
+        ) {
+            Text("System").tag(MobileHapticsPolicy.system)
+            Text("Reduced").tag(MobileHapticsPolicy.reduced)
+            Text("Off").tag(MobileHapticsPolicy.off)
+        } label: {
+            Label("Haptic Feedback", systemImage: "iphone.radiowaves.left.and.right")
+                .foregroundStyle(palette.primaryInk)
+        }
+        .accessibilityLabel("Haptic feedback")
     }
 
     // MARK: - Section 2: Library & Import

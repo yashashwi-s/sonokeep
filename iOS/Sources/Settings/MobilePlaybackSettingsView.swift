@@ -343,7 +343,10 @@ public struct MobilePlaybackSettingsView: View {
                     Text(action.displayName).tag(action)
                 }
             }
-            Toggle("Swipe Up to Peek Queue", isOn: $gesturePreferences.swipeUpForQueuePeek)
+            // The iPad player always has the queue one tap away and knows no such swipe.
+            if UIDevice.current.userInterfaceIdiom != .pad {
+                Toggle("Swipe Up to Peek Queue", isOn: $gesturePreferences.swipeUpForQueuePeek)
+            }
             if let playback {
                 PlaybackAlbumSwipeToggleRow(controller: playback)
             }
