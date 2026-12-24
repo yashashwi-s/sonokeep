@@ -839,29 +839,30 @@ struct NowPlayingWidgetView: View {
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Quick Access")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(detail)
-
-                quickLinkRow(
-                    title: "Library",
-                    systemImage: "music.note.list",
-                    destination: WidgetDeepLinks.library
-                )
-                quickLinkRow(
-                    title: "Loved",
-                    systemImage: "heart.fill",
-                    destination: WidgetDeepLinks.loved
-                )
-                quickLinkRow(
-                    title: "Recently Added",
-                    systemImage: "clock",
-                    destination: WidgetDeepLinks.recentlyAdded
-                )
+            // On a small iPhone, or with large text, the last row would be cut off.
+            ViewThatFits(in: .vertical) {
+                quickAccess(rows: 3)
+                quickAccess(rows: 2)
+                quickAccess(rows: 1)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func quickAccess(rows: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Quick Access")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(detail)
+
+            quickLinkRow(title: "Library", systemImage: "music.note.list", destination: WidgetDeepLinks.library)
+            if rows > 1 {
+                quickLinkRow(title: "Loved", systemImage: "heart.fill", destination: WidgetDeepLinks.loved)
+            }
+            if rows > 2 {
+                quickLinkRow(title: "Recently Added", systemImage: "clock", destination: WidgetDeepLinks.recentlyAdded)
+            }
+        }
     }
 
     private var extraLargeView: some View {

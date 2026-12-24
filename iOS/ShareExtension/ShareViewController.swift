@@ -28,6 +28,8 @@ final class ShareViewController: UIViewController {
     private let detailLabel = UILabel()
     private let refusalLabel = UILabel()
     private let activityIndicator = UIActivityIndicatorView(style: .medium)
+    private let progressBar = UIProgressView(progressViewStyle: .default)
+    private let progressLabel = UILabel()
     private let doneButton = UIButton(configuration: .filled())
 
     private var hasStartedProcessing = false
@@ -101,11 +103,17 @@ final class ShareViewController: UIViewController {
         activityIndicator.hidesWhenStopped = true
         activityIndicator.startAnimating()
 
-        var buttonConfig = UIButton.Configuration.filled()
-        buttonConfig.title = String(localized: "Done")
+        progressLabel.font = .preferredFont(forTextStyle: .footnote)
+        progressLabel.adjustsFontForContentSizeCategory = true
+        progressLabel.textColor = .secondaryLabel
+        progressBar.isHidden = true
+        progressLabel.isHidden = true
+
+        // Ends the copying while it runs. Files that already arrived stay.
+        var buttonConfig = UIButton.Configuration.gray()
+        buttonConfig.title = String(localized: "Cancel")
         buttonConfig.cornerStyle = .medium
         doneButton.configuration = buttonConfig
-        doneButton.isEnabled = false
         doneButton.addAction(UIAction { [weak self] _ in
             self?.finishExtension()
         }, for: .primaryActionTriggered)
@@ -116,12 +124,15 @@ final class ShareViewController: UIViewController {
             detailLabel,
             refusalLabel,
             activityIndicator,
+            progressBar,
+            progressLabel,
             doneButton
         ])
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = 12
         stack.setCustomSpacing(18, after: activityIndicator)
+        stack.setCustomSpacing(18, after: progressLabel)
         stack.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(stack)
 
@@ -137,6 +148,7 @@ final class ShareViewController: UIViewController {
             stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
             stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20),
 
+            progressBar.widthAnchor.constraint(equalTo: stack.widthAnchor),
             doneButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 140)
         ])
     }
@@ -155,18 +167,41 @@ final class ShareViewController: UIViewController {
             detailLabel.text = String(localized: "SonoKeep couldn’t receive the files. Open SonoKeep and add them from Files.")
             return
         }
+        Self.removeAbandonedCopies(in: inboxDir)
         var outcome = ShareBatchOutcome()
 
-        for provider in providers {
-            guard !Task.isCancelled else { return }
+        for (index, provider) in providers.enumerated() {
+            guard !Task.isCancelled else { break }
+            showProgress(index, of: providers.count)
             await handleItemProvider(provider, inboxDirectory: inboxDir, outcome: &outcome)
         }
 
-        guard !Task.isCancelled else { return }
         if outcome.stagedCount > 0 {
             Self.postShareInboxStagedNotification()
         }
+        guard !Task.isCancelled else { return }
         presentOutcome(outcome)
+    }
+
+    private func showProgress(_ done: Int, of total: Int) {
+        guard total > 1 else { return }
+        activityIndicator.stopAnimating()
+        progressBar.isHidden = false
+        progressLabel.isHidden = false
+        progressBar.setProgress(Float(done) / Float(total), animated: done > 0)
+        progressLabel.text = String(localized: "\(done + 1) of \(total)")
+    }
+
+    /// A copy that was cut off, because iOS ended the extension, would take up space forever.
+    private static func removeAbandonedCopies(in inboxDirectory: URL) {
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(
+            at: inboxDirectory, includingPropertiesForKeys: [.contentModificationDateKey]
+        )) ?? []
+        for file in files where file.pathExtension == "tmp" && file.lastPathComponent.hasPrefix(".") {
+            let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let changed, Date().timeIntervalSince(changed) > 3_600 { try? fm.removeItem(at: file) }
+        }
     }
 
     private static func postShareInboxStagedNotification() {
@@ -461,7 +496,12 @@ final class ShareViewController: UIViewController {
     @MainActor
     private func presentOutcome(_ outcome: ShareBatchOutcome) {
         activityIndicator.stopAnimating()
-        doneButton.isEnabled = true
+        progressBar.isHidden = true
+        progressLabel.isHidden = true
+        var buttonConfig = UIButton.Configuration.filled()
+        buttonConfig.title = String(localized: "Done")
+        buttonConfig.cornerStyle = .medium
+        doneButton.configuration = buttonConfig
 
         let symbolConfig = UIImage.SymbolConfiguration(pointSize: 32, weight: .medium)
         let incomplete = outcome.failedCount > 0 || outcome.refusedCount > 0
