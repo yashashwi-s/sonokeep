@@ -7,10 +7,30 @@ import XCTest
 @MainActor
 final class ZZPictureTests: XCTestCase {
     private func send(_ robot: MacRobot, _ name: String) {
-        guard let bitmap = robot.picture(), let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.3]) else {
+        guard let bitmap = onScreen(robot.window) ?? robot.picture(), let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.3]) else {
             return print("zprobe: error: PIC \(name) none")
         }
         print("zprobe: error: PIC \(name) \(data.base64EncodedString())")
+    }
+
+    /// What the window server shows of the window.
+    private func onScreen(_ window: NSWindow) -> NSBitmapImageRep? {
+        typealias Grab = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        let grab = unsafeBitCast(symbol, to: Grab.self)
+        return grab(.null, 1 << 3, UInt32(window.windowNumber), 1 << 4).map { NSBitmapImageRep(cgImage: $0.takeRetainedValue()) }
+    }
+
+    private func columns(_ robot: MacRobot, _ name: String) {
+        var views = [robot.window.contentView].compactMap { $0 }, found: [String] = []
+        while let view = views.popLast() {
+            if view is NSSplitView || view is NSScrollView {
+                let frame = view.convert(view.bounds, to: nil)
+                found.append("\(type(of: view).description().suffix(24)) \(Int(frame.minX))–\(Int(frame.maxX))")
+            }
+            views += view.subviews
+        }
+        print("zprobe: error: columns \(name): window \(robot.window.frame.size) \(found.joined(separator: ", "))")
     }
 
     func testSmallWindow() async throws {
@@ -35,22 +55,27 @@ final class ZZPictureTests: XCTestCase {
         }
         defer { robot.close() }
         let state = robot.state
+        await robot.show()
         await robot.settle(1)
         send(robot, "songs-small")
+        columns(robot, "songs-small")
         state.setStudioRightPanel(.artworkInspector)
         state.toggleStudioColumnBrowser()
         robot.table?.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
         await robot.settle(1)
         send(robot, "songs-small-panels")
+        columns(robot, "songs-small-panels")
         state.toggleStudioColumnBrowser()
         state.destination = .albums
         await robot.settle(1)
         send(robot, "albums-small-panel")
+        columns(robot, "albums-small-panel")
         state.setStudioRightPanel(.none)
         for (name, page) in [("eq", SidebarDestination.eqAndDSP), ("devices", .devices), ("insights", .insights(.overview)), ("queue", .playQueue), ("home", .home)] {
             state.destination = page
             await robot.settle(1.2)
             send(robot, "\(name)-small")
+            columns(robot, "\(name)-small")
         }
     }
 }
