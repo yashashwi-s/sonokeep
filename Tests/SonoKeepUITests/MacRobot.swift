@@ -82,21 +82,21 @@ final class MacRobot {
     ]
 
     /// Presses one key: "a", "return", "escape", "down" and so on.
-    func press(_ key: String, _ modifiers: NSEvent.ModifierFlags = [], repeats: Bool = false) async {
+    func press(_ key: String, _ modifiers: NSEvent.ModifierFlags = [], repeats: Bool = false, in target: NSWindow? = nil) async {
         let (code, characters) = Self.special[key] ?? (KeyboardLayoutKeys.usCharacters.first { $0.value == key.lowercased() }.map { UInt16($0.key) } ?? 0, key)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(
                 with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                windowNumber: (target ?? window).windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
                 isARepeat: repeats, keyCode: code
             ) else { continue }
-            NSApp.sendEvent(event)
+            if let target { target.sendEvent(event) } else { NSApp.sendEvent(event) }
         }
         await settle(0.12)
     }
 
-    func type(_ text: String) async {
-        for character in text { await press(character == " " ? "space" : String(character)) }
+    func type(_ text: String, in target: NSWindow? = nil) async {
+        for character in text { await press(character == " " ? "space" : String(character), in: target) }
     }
 
     // MARK: Mouse
