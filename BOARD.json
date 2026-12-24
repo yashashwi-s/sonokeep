@@ -1,6 +1,6 @@
 {
  "area": "sound",
- "updated": "2026-12-24T14:11:58Z",
+ "updated": "2026-12-24T14:33:28Z",
  "now": "Testing the sync between Mac and phone with random changes, and measuring the speed of a library with 50,000 songs.",
  "cards": [
   {
@@ -110,13 +110,19 @@
    "id": "SND-9",
    "title": "Sync with lost connection, full disk and wrong clock",
    "type": "test",
-   "status": "doing",
-   "note": "Copying to drives is done: full disks, broken-off copies and damaged lists lose nothing. Now the phone: thousands of random changes on both sides with a connection that breaks.",
-   "updated": "2026-12-24T14:11:58Z",
+   "status": "testing",
+   "note": "Copying to drives is done. The phone: random edits on both sides with lost and doubled messages and wrong clocks found real faults: removed songs, deleted notes and old playlist names could come back, and some tag edits never arrived. All repaired; 500 random rounds pass in the test lab. The proof on a real Mac and a simulated iPhone is still to come.",
+   "updated": "2026-12-24T14:33:28Z",
    "commits": [
     "7bd6206",
     "aea36ed",
-    "f0bdac6"
+    "f0bdac6",
+    "b32e68c",
+    "84535c1",
+    "d3a9ade",
+    "bc6df64",
+    "6254a4d",
+    "b8f2bc1"
    ],
    "media": [],
    "comments": []
@@ -137,9 +143,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T14:11:58Z",
-  "window": 53,
+  "at": "2026-12-24T14:32:53Z",
+  "window": 76,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 20
+  "week": 23
  }
 }
