@@ -1272,6 +1272,9 @@ private struct MobileDeepLinkDestinationView: View {
     let destination: MobileDeepLinkDestination
     @ObservedObject var store: MobileLibraryStore
     @Environment(\.mobileThemePalette) private var palette
+    @State private var tracksToEditTags: [Track]?
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var removal: SongRemoval?
 
     var body: some View {
         switch destination {
@@ -1321,43 +1324,17 @@ private struct MobileDeepLinkDestinationView: View {
 
                 Section {
                     ForEach(NumberedRows(lovedTracks)) { row in
-                        let index = row.index
-                        let track = row.item
-                        Button {
-                            store.play(tracks: lovedTracks, startingAt: index)
-                        } label: {
-                            HStack(spacing: 12) {
-                                MobileArtworkImage(
-                                    artworkHash: track.artworkHash,
-                                    trackFilePath: track.filePath,
-                                    size: 44,
-                                    cornerRadius: 6,
-                                    cache: store.artworkCache
-                                )
-                                .frame(width: 44, height: 44)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(track.displayTitle)
-                                        .font(.body)
-                                        .foregroundStyle(palette.primaryInk)
-                                        .lineLimit(1)
-                                    Text(track.artistDisplay)
-                                        .font(.caption)
-                                        .foregroundStyle(palette.secondaryInk)
-                                        .lineLimit(1)
-                                }
-
-                                Spacer()
-
-                                Text(MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(palette.secondaryInk)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                        MobileRichTrackRow(
+                            track: row.item,
+                            isPlayingThis: store.nowPlayingTrackID == row.item.id,
+                            isPlaybackPlaying: store.isPlaybackPlaying,
+                            store: store,
+                            onPlay: { store.play(tracks: lovedTracks, startingAt: row.index) },
+                            onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+                            onEditTags: { tracksToEditTags = $0 },
+                            onRequestRemoval: { removal = $0 }
+                        )
                         .listRowBackground(palette.canvasBackground)
-                        .mobilePointerHover(.highlight)
                     }
                 }
             }
@@ -1367,6 +1344,26 @@ private struct MobileDeepLinkDestinationView: View {
         .background(palette.canvasBackground)
         .navigationTitle("Loved")
         .iPadNowPlayingToolbarItem()
+        .sheet(isPresented: Binding(
+            get: { tracksToEditTags != nil },
+            set: { if !$0 { tracksToEditTags = nil } }
+        )) {
+            if let chosen = tracksToEditTags {
+                MobileTagEditorSheet(tracks: chosen, store: store)
+                    .mobileSheetTheme()
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { trackIDsToAddToPlaylist != nil },
+            set: { if !$0 { trackIDsToAddToPlaylist = nil } }
+        )) {
+            if let ids = trackIDsToAddToPlaylist {
+                AddToPlaylistSheet(trackIDs: ids, store: store)
+                    .mobileSheetTheme()
+            }
+        }
+        .opensSongPages(store: store)
+        .confirmSongRemoval($removal, store: store)
     }
 
     private var recentlyAddedList: some View {
