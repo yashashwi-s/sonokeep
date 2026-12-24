@@ -393,6 +393,30 @@ final class MobileConnectTests: XCTestCase {
         await session.disconnect()
     }
 
+    /// The remote page has no meters, so nobody noticed that the Mac was gone, and every later press failed.
+    func testStudioLinkNoticesAMacThatIsGone() async throws {
+        let mac = FakeMac()
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let manager = makeManager(database: try LibraryDatabase.inMemory())
+        try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
+        let port = await server.syncPort
+        manager.setDirectEndpoint(try loopback(try XCTUnwrap(port)), forPeerID: mac.serverPeerID)
+        let peer = try XCTUnwrap(manager.pairedPeers.first)
+
+        let console = StudioLinkSessionController()
+        await console.connect(peer: peer, using: manager)
+        XCTAssertTrue(console.connectionState.isConnected)
+
+        await server.stopAll()
+        let ack = await console.sendControl(StudioLinkControlCommand(action: .pause))
+        XCTAssertNil(ack)
+        XCTAssertFalse(console.connectionState.isConnected, "The page offers to connect again")
+        XCTAssertNotNil(console.lastError)
+    }
+
     // MARK: - Music servers
 
     private func makeServerStore() throws -> MobileOpenSubsonicStore {
