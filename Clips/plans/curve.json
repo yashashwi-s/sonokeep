@@ -1,0 +1,11 @@
+{
+ "colour": "navy",
+ "say": [
+  {"from": 0, "to": 7.4, "lines": ["This is where", "the bass lives."]},
+  {"from": 7.4, "to": 99, "lines": ["And this is", "all the shine."]}
+ ],
+ "shots": [{"page": "tall-curve", "clip": "curve", "from": "curve+0.2", "len": 16.55, "view": 0.37}],
+ "loop": 0.3,
+ "music": {"song": 1029, "from": 74.482759, "round": true, "curve": {"page": "tall-curve", "clip": "curve", "from": "curve+0.2", "graph": [36, 458, 368]}},
+ "stills": [0, 3, 6, 9, 12, 15]
+}
