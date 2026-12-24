@@ -1,0 +1,4 @@
+{"text": "CUE Sheet Sub-Track", "new": "CUE 表中的音轨", "why": "CUE 表 in the whole app"}
+{"text": "CUE sub-tracks share a single backing audio file on disk; raw tag editing is disabled to protect the album image.", "new": "CUE 表中的音轨共用一个音频文件。为保护该文件，无法编辑原始标签。", "why": "CUE 表; album image read as picture"}
+{"text": "Read-Only Library Mode is active. Enable Safe Tag Writing in Settings to edit raw frames.", "new": "“仅限资料库”模式已打开。要编辑原始标签，请在“设置”中打开“安全标签写入”。", "why": "name of the mode, quotes, 打开"}
+{"text": "Chained or multiplexed Ogg streams cannot be safely rewritten.", "new": "此 Ogg 文件包含多个流，无法安全地写入标签。", "why": "jargon nobody understands"}

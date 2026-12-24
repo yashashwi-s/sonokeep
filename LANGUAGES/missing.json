@@ -260,7 +260,7 @@
    "de": "Compilation-Markierung",
    "es": "Marca de recopilatorio",
    "fr": "Indicateur de compilation",
-   "ja": "コンピレーションの印",
+   "ja": "コンピレーションフラグ",
    "ko": "컴필레이션 표시",
    "zh-Hans": "合辑标记"
   }
@@ -823,7 +823,7 @@
    "de": "Markierung für lückenlose Wiedergabe",
    "es": "Marca de reproducción sin pausas",
    "fr": "Indicateur de lecture sans blanc",
-   "ja": "ギャップレス再生の印",
+   "ja": "ギャップレス再生フラグ",
    "ko": "갭리스 재생 표시",
    "zh-Hans": "无缝播放标记"
   }
@@ -985,7 +985,7 @@
    "fr": "Piste d’une feuille CUE",
    "ja": "CUEシート内のトラック",
    "ko": "CUE 시트의 트랙",
-   "zh-Hans": "CUE 表单中的音轨"
+   "zh-Hans": "CUE 表中的音轨"
   }
  },
  {
@@ -1003,7 +1003,7 @@
    "de": "Datei nicht verfügbar",
    "es": "Archivo no disponible",
    "fr": "Fichier non disponible",
-   "ja": "ファイルにアクセスできません",
+   "ja": "オフラインのファイル",
    "ko": "사용할 수 없는 파일",
    "zh-Hans": "文件不可用"
   }
@@ -1205,7 +1205,7 @@
    "fr": "Les pistes d’une feuille CUE partagent un seul fichier audio. Pour protéger l’image de l’album, les tags bruts ne sont pas modifiables.",
    "ja": "CUEシートのトラックは1つのオーディオファイルを共有しています。アルバムイメージを保護するため、生タグは編集できません。",
    "ko": "CUE 시트의 트랙은 하나의 오디오 파일을 함께 사용합니다. 공유 파일을 보호하기 위해 원본 태그를 편집할 수 없습니다.",
-   "zh-Hans": "CUE 表单中的音轨共用一个音频文件。为保护专辑映像，无法编辑原始标签。"
+   "zh-Hans": "CUE 表中的音轨共用一个音频文件。为保护该文件，无法编辑原始标签。"
   }
  },
  {
@@ -1283,9 +1283,9 @@
    "de": "Der Modus „Nur Mediathek“ ist aktiviert. Aktiviere „Sicheres Tag-Schreiben“ in den Einstellungen, um Rohtags zu bearbeiten.",
    "es": "El modo Solo biblioteca está activado. Activa la escritura segura de etiquetas en Ajustes para editar las etiquetas sin procesar.",
    "fr": "Le mode bibliothèque en lecture seule est actif. Activez l’écriture sécurisée des tags dans les Réglages pour modifier les tags bruts.",
-   "ja": "ライブラリの読み取り専用モードがオンです。生タグを編集するには、設定で「安全なタグ書き込み」をオンにしてください。",
+   "ja": "「ライブラリのみ」モードがオンです。生タグを編集するには、設定で「安全なタグ書き込み」をオンにしてください。",
    "ko": "라이브러리 전용 모드가 켜져 있습니다. 원본 태그를 편집하려면 설정에서 안전한 태그 쓰기를 켜세요.",
-   "zh-Hans": "资料库处于只读模式。要编辑原始标签，请在设置中开启安全标签写入。"
+   "zh-Hans": "“仅限资料库”模式已打开。要编辑原始标签，请在“设置”中打开“安全标签写入”。"
   }
  },
  {
@@ -3347,9 +3347,9 @@
    "de": "Ogg-Dateien mit mehreren Streams lassen sich nicht sicher ändern.",
    "es": "En los archivos Ogg con varios flujos no se pueden escribir etiquetas de forma segura.",
    "fr": "Les flux Ogg chaînés ou multiplexés ne peuvent pas être réécrits en toute sécurité.",
-   "ja": "連結または多重化されたOggストリームは安全に書き換えることができません。",
+   "ja": "複数のストリームを含むOggファイルには、タグを安全に書き込めません。",
    "ko": "스트림이 여러 개인 Ogg 파일에는 태그를 안전하게 쓸 수 없습니다.",
-   "zh-Hans": "串联或复用的 Ogg 流无法安全地重写。"
+   "zh-Hans": "此 Ogg 文件包含多个流，无法安全地写入标签。"
   }
  },
  {
@@ -3467,7 +3467,7 @@
    "de": "DSD-Dateien (.dsf, .dff) werden auf iPhone und iPad nicht unterstützt. Lass sie auf dem Mac oder konvertiere sie in FLAC/ALAC.",
    "es": "Los archivos DSD (.dsf, .dff) no son compatibles con iPhone y iPad. Déjalos en el Mac o conviértelos a FLAC/ALAC.",
    "fr": "Les fichiers DSD (.dsf, .dff) ne sont pas pris en charge sur iPhone et iPad. Gardez-les sur le Mac ou convertissez-les en FLAC/ALAC.",
-   "ja": "DSDファイル（.dsf、.dff）はiPhoneとiPadでは対応していません。Macに置いておくか、FLAC/ALACに変換してください。",
+   "ja": "iPhoneとiPadはDSDファイル（.dsf、.dff）に対応していません。Macに置いておくか、FLAC/ALACに変換してください。",
    "ko": "DSD 파일(.dsf, .dff)은 iPhone과 iPad에서 지원되지 않습니다. Mac에 두거나 FLAC/ALAC으로 변환하세요.",
    "zh-Hans": "iPhone 和 iPad 不支持 DSD 文件（.dsf、.dff）。请将其保留在 Mac 上，或转换为 FLAC/ALAC。"
   }

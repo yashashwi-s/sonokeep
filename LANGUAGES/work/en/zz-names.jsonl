@@ -1,1 +1,6 @@
 {"id": "41f9f447", "form": "", "new": "If storage is full, free up space in iOS Settings and tap Try Opening Library Again. Your existing library file at %@ has not been modified.", "why": "the button is called Try Opening Library Again", "translations": {}}
+{"id": "087295d1", "form": "", "translations": {"es": "%@ tiene su propio ajuste, así que los cambios aquí solo afectan a este dispositivo. Para compartir un ajuste, elige Usar ajuste global para el dispositivo en Ajustes > Audio."}, "why2": "same name as elsewhere"}
+{"id": "632fa0c1", "form": "", "translations": {"fr": "Tracez une ligne sur la carte sonore pour créer un parcours."}, "why2": "same name as elsewhere"}
+{"id": "5945d02b", "form": "", "translations": {"ja": "持ち出しライブラリの容量プランナー"}, "why2": "same name as elsewhere"}
+{"id": "c6e4f18f", "form": "", "translations": {"ja": "持ち出しライブラリの容量プランナーを有効にする"}, "why2": "same name as elsewhere"}
+{"id": "c6e4f18f", "form": "", "translations": {"fr": "Activer le planificateur d’espace pour le voyage"}, "why2": "same name as elsewhere"}

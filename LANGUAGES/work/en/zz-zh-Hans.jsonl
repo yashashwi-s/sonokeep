@@ -1,0 +1,173 @@
+{"id": "bd0affa6", "form": "", "translations": {"zh-Hans": "无法添加聆听室专辑，因为缺少 ID。"}, "why": "plain word for identifier"}
+{"id": "71200c86", "form": "", "translations": {"zh-Hans": "这一段未能捕获成功。请重试。"}, "why": "stiff: could not reliably capture"}
+{"id": "88be82cf", "form": "", "translations": {"zh-Hans": "已有私密试听正在进行。请稍后重试。"}, "why": "literal: the audition is busy"}
+{"id": "c7501cf6", "form": "", "translations": {"zh-Hans": "检查无损文件的音频是否残缺或损坏，不改动文件"}, "why": "read as: whether files are missing"}
+{"id": "92fd6f73", "form": "", "translations": {"zh-Hans": "版块（3–5）"}, "why": "right dash for a range"}
+{"id": "969e6868", "form": "", "translations": {"zh-Hans": "正在按流派、年代和艺人选曲。声学电台需要 %@ 首已分析的歌曲，种子歌曲也必须已分析。"}, "why": "seed is 种子 in the word list"}
+{"id": "b471df4a", "form": "", "translations": {"zh-Hans": "皮肤更改 · Studio Pass"}, "why": "skin is 皮肤, 外观 is look"}
+{"id": "64b29464", "form": "", "translations": {"zh-Hans": "SonoKeep 不支持此浏览器发送文件的方式。请换用其他浏览器。"}, "why": "receives a way of sending: broken sentence"}
+{"id": "aeca977d", "form": "", "translations": {"zh-Hans": "使用 v:%@ 的智能播放列表和表格列将不再起作用。"}, "why": "read as: no longer apply to this tag"}
+{"id": "7b6e3d90", "form": "", "translations": {"zh-Hans": "存储的队列"}, "why": "saved queue is 存储的队列 in the word list"}
+{"id": "9b6db2ec", "form": "", "translations": {"zh-Hans": "“仅限资料库”模式下无法撤销收件箱归档"}, "why": "the mode is called 仅限资料库"}
+{"id": "8f9dfb77", "form": "", "translations": {"zh-Hans": "信息密集的控制台，显示技术数据和实时音频格式"}, "why": "stiff, two things in one row"}
+{"id": "451ed8b3", "form": "", "translations": {"zh-Hans": "柔和的封面背景，文字清晰易读"}, "why": "odd invented wording"}
+{"id": "ef1f018a", "form": "", "translations": {"zh-Hans": "清理新下载的项目"}, "why": "verb first, as buttons and actions"}
+{"id": "a3d9c8fa", "form": "plural.one", "translations": {"zh-Hans": "资料库中有 %lld 首曲目，因此目前按流派、年代、艺人、作曲家和评分选曲。已分析的曲目达到 10,000 首后，会改为按声音匹配。"}, "why": "jargon metadata similarity"}
+{"id": "a3d9c8fa", "form": "plural.other", "translations": {"zh-Hans": "资料库中有 %lld 首曲目，因此目前按流派、年代、艺人、作曲家和评分选曲。已分析的曲目达到 10,000 首后，会改为按声音匹配。"}, "why": "jargon metadata similarity"}
+{"id": "2e2a0d77", "form": "", "translations": {"zh-Hans": "设备端声学分析进行期间，按标签选曲（已分析 %@ 首，共 %@ 首曲目）。"}, "why": "jargon metadata similarity"}
+{"id": "01ea1350", "form": "", "translations": {"zh-Hans": "技术数据"}, "why": "no longer live in the English"}
+{"id": "9ec036e9", "form": "", "translations": {"zh-Hans": "转换后的文件会覆盖原始文件，因此未存储。"}, "why": "says now what happened; conversion is 转换"}
+{"id": "cd2e87e9", "form": "", "translations": {"zh-Hans": "曲目已离线，因此无法更改其文件。"}, "why": "plainer: file instead of disk"}
+{"id": "dcd00754", "form": "", "translations": {"zh-Hans": "由其他标签计算得出的标签，可用于列和搜索"}, "why": "jargon expression"}
+{"id": "26aea975", "form": "", "translations": {"zh-Hans": "6 段音色调校台、EqualizerAPO .txt 导入导出和试听扫频"}, "why": "jargon transparent, psychoacoustic"}
+{"id": "445f56a4", "form": "", "translations": {"zh-Hans": "将 EqualizerAPO 或 AutoEQ 文本文件载入 SonoKeep 均衡器"}, "why": "jargon parametric filter text"}
+{"id": "a8637b93", "form": "", "translations": {"zh-Hans": "没有已连接的主资料库文件夹。"}, "why": "a folder is connected, not online"}
+{"id": "8979b85c", "form": "", "translations": {"zh-Hans": "%@ · %@ · 按顺序播放，每首至少播放 90%%，中途不跳过"}, "why": "sign and slogan instead of a sentence"}
+{"id": "97f1f6e4", "form": "", "translations": {"zh-Hans": "新自定义字段名称"}, "why": "name instead of key"}
+{"id": "799d41bb", "form": "", "translations": {"zh-Hans": "请为自定义字段规则输入字段名称。"}, "why": "name instead of key"}
+{"id": "b7e56762", "form": "", "translations": {"zh-Hans": "自定义字段名称"}, "why": "name instead of key"}
+{"id": "ed5bf02b", "form": "", "translations": {"zh-Hans": "选择现有的自定义字段"}, "why": "name instead of key"}
+{"id": "64615551", "form": "", "translations": {"zh-Hans": "自定义字段名称…"}, "why": "name instead of key, field not tag"}
+{"id": "302d0618", "form": "", "translations": {"zh-Hans": "名称须为 1–48 个字符，且不含 $ { } < > ; `"}, "why": "name instead of key"}
+{"id": "ca0583c2", "form": "", "translations": {"zh-Hans": "自定义字段名称“%@”无效。"}, "why": "name instead of key"}
+{"id": "62ca0ea0", "form": "", "translations": {"zh-Hans": "将%1$@调整为 %2$@ px"}, "why": "space before the unit"}
+{"id": "faa486a5", "form": "", "translations": {"zh-Hans": "将高亮行设为当前播放时间（T）"}, "why": "clumsy: stamp the timestamp onto the line"}
+{"id": "f1508551", "form": "", "translations": {"zh-Hans": "还没有歌词。"}, "why": "no lyrics, not no lines loaded"}
+{"id": "75992995", "form": "", "translations": {"zh-Hans": "播放时按 T 为每个高亮行打时间戳。.lrc 文件存储在歌曲旁，歌曲本身不会更改。"}, "why": "jargon sidecar"}
+{"id": "9a923ca8", "form": "", "translations": {"zh-Hans": "此音频文件旁已有歌词文件。覆盖会替换其时间戳，不会更改音频文件。"}, "why": "jargon sidecar"}
+{"id": "f9592ac9", "form": "", "translations": {"zh-Hans": "“%2$@”旁边已有名为“%1$@”的歌词文件。"}, "why": "jargon sidecar"}
+{"id": "285f10c4", "form": "", "translations": {"zh-Hans": "歌词为空，无法写入歌词文件"}, "why": "jargon sidecar"}
+{"id": "f3eec431", "form": "", "translations": {"zh-Hans": "无法存储歌词文件。"}, "why": "jargon sidecar"}
+{"id": "e8deea4e", "form": "", "translations": {"zh-Hans": "歌词文件已存储"}, "why": "jargon sidecar"}
+{"id": "dec22b22", "form": "", "translations": {"zh-Hans": "存储 .lrc 文件"}, "why": "jargon sidecar"}
+{"id": "f154602d", "form": "", "translations": {"zh-Hans": "在音频文件旁存储歌词文件"}, "why": "jargon sidecar"}
+{"id": "d817edd1", "form": "", "translations": {"zh-Hans": "已存储同步 .lrc 文件"}, "why": "jargon sidecar"}
+{"id": "1613e142", "form": "", "translations": {"zh-Hans": "点按以标记时间，并为当前曲目存储 .lrc 文件"}, "why": "jargon sidecar"}
+{"id": "2abe090d", "form": "", "translations": {"zh-Hans": "答案已隐藏"}, "why": "hidden, not locked"}
+{"id": "22b31b8c", "form": "", "translations": {"zh-Hans": "DSD 输出（DoP）时无法使用仪表"}, "why": "jargon DoP DSD passthrough"}
+{"id": "c1079255", "form": "", "translations": {"zh-Hans": "当前输出无法使用仪表。"}, "why": "通道 is an audio channel"}
+{"id": "f097f926", "form": "", "translations": {"zh-Hans": "仪表类型"}, "why": "other meaning: type, not mode"}
+{"id": "7238ab26", "form": "", "translations": {"zh-Hans": "用于此设备"}, "why": "jargon bind; button names this device"}
+{"id": "81c213f1", "form": "", "translations": {"zh-Hans": "还没有参量频段。"}, "why": "band is 频段 beside 频段 %lld"}
+{"id": "9589adf1", "form": "", "translations": {"zh-Hans": "选择频段 %lld"}, "why": "band is 频段"}
+{"id": "47ae68f7", "form": "", "translations": {"zh-Hans": "移除频段"}, "why": "band is 频段, remove is 移除"}
+{"id": "422d5564", "form": "", "translations": {"zh-Hans": "连按以添加峰值频段"}, "why": "band is 频段"}
+{"id": "563dc170", "form": "", "translations": {"zh-Hans": "连按可添加频段或重置增益。按住 Shift 键拖移可精细调整。按住 Option 键滚动可调整 Q 值。右键点按可显示频段选项。"}, "why": "band is 频段"}
+{"id": "063421a5", "form": "", "translations": {"zh-Hans": "添加频段以开始。"}, "why": "band is 频段"}
+{"id": "86a59fc5", "form": "", "translations": {"zh-Hans": "请先启用均衡器再调节频段。"}, "why": "band is 频段"}
+{"id": "b643fd5f", "form": "", "translations": {"zh-Hans": "轻点两下可添加频段或归零增益。拖动节点可调节频率与增益，双指开合可调整 Q 值，长按可选择滤波器类型。"}, "why": "band is 频段; pinch goes both ways"}
+{"id": "bcf76211", "form": "", "translations": {"zh-Hans": "此插件没有可在此处更改的设置。"}, "why": "jargon writable Audio Unit parameters"}
+{"id": "ca0c6b8d", "form": "", "translations": {"zh-Hans": "跳过此曲，并减少在“%@”中播放（⌘⌫）"}, "why": "jargon weight; key signs"}
+{"id": "121c71ea", "form": "", "translations": {"zh-Hans": "不要这首：跳过“%@”并减少播放"}, "why": "jargon weight"}
+{"id": "e2e0cab5", "form": "", "translations": {"zh-Hans": "已跳过 %@，以后会减少播放。"}, "why": "jargon weight"}
+{"id": "3c3ffe96", "form": "", "translations": {"zh-Hans": "你的网络上的 OpenSubsonic 服务器"}, "why": "jargon, 本地局域网 says it twice"}
+{"id": "a96ced3b", "form": "", "translations": {"zh-Hans": "请输入 1024 到 65535 之间的端口。"}, "why": "jargon valid TCP port"}
+{"id": "eb40b2cb", "form": "", "translations": {"zh-Hans": "用户名"}, "why": "the field asks for the name"}
+{"id": "a965d68a", "form": "", "translations": {"zh-Hans": "在指针附近显示小巧的“正在播放”卡片（⌥⌘P），正在使用的 App 保持在最前。"}, "why": "jargon steals focus"}
+{"id": "7e20d06c", "form": "", "translations": {"zh-Hans": "可选。全部 12 种内置格式（FLAC、ALAC、MP3、AAC、WAV、AIFF、DSF、DFF、Ogg Vorbis、Opus、WavPack、APE）无需 FFmpeg 即可播放。仅当你需要 WMA 等旧格式，或要转换为其他格式时，才需要选取自行安装的 FFmpeg（如 /opt/homebrew/bin/ffmpeg）。"}, "why": "jargon decoding and binary"}
+{"id": "fbd9afad", "form": "", "translations": {"zh-Hans": "其他 App 的链接即可为曲目评分和控制播放。"}, "why": "jargon automation links"}
+{"id": "70638032", "form": "", "translations": {"zh-Hans": "资料库文件已整理。"}, "why": "jargon compressed storage; same verb as in Help"}
+{"id": "fcf9334c", "form": "", "translations": {"zh-Hans": "将主题、布局、智能播放列表、虚拟标签和快捷键备份或迁移到一个文件中。不包含密码和密钥。"}, "why": "passwords and keys instead of credentials"}
+{"id": "eb20a11f", "form": "", "translations": {"zh-Hans": "存储布局、工作室主题、智能播放列表、虚拟标签和快捷键。不包含密码和密钥。"}, "why": "passwords and keys instead of credentials"}
+{"id": "ed4f1640", "form": "", "translations": {"zh-Hans": "无法将登录信息存储到钥匙串"}, "why": "sign-in details instead of credentials"}
+{"id": "a8ac4328", "form": "", "translations": {"zh-Hans": "无法将登录信息存储到钥匙串。请解锁设备后再试。"}, "why": "sign-in details instead of credentials"}
+{"id": "5a60bcc1", "form": "", "translations": {"zh-Hans": "更改在存储后生效。关闭某项服务会移除其登录信息，待发送的 Scrobble 会保留在此设备上。"}, "why": "sign-in details, scrobbles"}
+{"id": "f5f8a687", "form": "", "translations": {"zh-Hans": "端口与登录"}, "why": "jargon LAN port and credentials"}
+{"id": "82b65bfc", "form": "", "translations": {"zh-Hans": "缺少 Last.fm 登录信息：%@"}, "why": "sign-in details instead of credentials"}
+{"id": "59a98813", "form": "", "translations": {"zh-Hans": "Last.fm 登录信息有未存储的更改"}, "why": "sign-in details instead of credentials"}
+{"id": "2439a368", "form": "", "translations": {"zh-Hans": "遥控端口"}, "why": "jargon TCP"}
+{"id": "d240339c", "form": "", "translations": {"zh-Hans": "按你点按的值筛选当前标签页，其他筛选条件保持不变。"}, "why": "long and technical"}
+{"id": "faa8a599", "form": "", "translations": {"zh-Hans": "在新标签页中打开边栏项目或播放列表。"}, "why": "jargon workspace tab"}
+{"id": "fb135602", "form": "", "translations": {"zh-Hans": "正在端口 %@ 上运行（OpenSubsonic 1.16.1）"}, "why": "jargon listening on LAN port"}
+{"id": "97ba2927", "form": "", "translations": {"zh-Hans": "无法将封面存储到 SonoKeep：%@"}, "why": "jargon cache"}
+{"id": "6ced8a8e", "form": "", "translations": {"zh-Hans": "没有要更改的曲目。"}, "why": "jargon target tracks"}
+{"id": "1c393fce", "form": "", "translations": {"zh-Hans": "在 %@ 找不到要复制的资料库。"}, "why": "jargon source library database"}
+{"id": "c9899b64", "form": "", "translations": {"zh-Hans": "%@ 已被 macOS 或其他 App 占用。原来的快捷键仍然有效。"}, "why": "refuses to register: jargon, too long"}
+{"id": "76e8a754", "form": "", "translations": {"zh-Hans": "此文本中没有 EqualizerAPO 滤波器行。"}, "why": "English word Filter in the sentence"}
+{"id": "a778fbbc", "form": "", "translations": {"zh-Hans": "Mac 已切换资料库。请重试。"}, "why": "says now what one can do"}
+{"id": "dc5606a8", "form": "", "translations": {"zh-Hans": "Mac 已切换资料库。请重试。"}, "why": "says now what one can do"}
+{"id": "c4e00593", "form": "", "translations": {"zh-Hans": "Mac 已切换资料库。请重新同步。"}, "why": "long and technical"}
+{"id": "299d7b88", "form": "", "translations": {"zh-Hans": "Mac 已切换资料库。请重试。"}, "why": "long and technical"}
+{"id": "b329a9be", "form": "", "translations": {"zh-Hans": "Mac 已切换资料库。请重新打开仪表。"}, "why": "jargon reconnect to current library"}
+{"id": "78fe940a", "form": "", "translations": {"zh-Hans": "Mac 已切换资料库。请重试。"}, "why": "long and technical"}
+{"id": "cba7a170", "form": "", "translations": {"zh-Hans": "Mac 已切换资料库。请重新同步。"}, "why": "jargon sidecar"}
+{"id": "d21fa06a", "form": "", "translations": {"zh-Hans": "同步期间 Mac 切换了资料库。请重新同步。"}, "why": "jargon sidecar"}
+{"id": "afab3b45", "form": "", "translations": {"zh-Hans": "%3$@：已更新 %1$lld 首（共 %2$lld 首）。%4$@"}, "why": "jargon index"}
+{"id": "4b52ddf9", "form": "", "translations": {"zh-Hans": "%3$@：已更新 %1$lld 首（共 %2$lld 首）"}, "why": "jargon index"}
+{"id": "38a1e606", "form": "", "translations": {"zh-Hans": "同专辑的其他曲目"}, "why": "other meaning: a track, not a cover"}
+{"id": "3094f043", "form": "", "translations": {"zh-Hans": "分栏浏览器中有未知字段，或检查器多于一个。"}, "why": "says now what is wrong"}
+{"id": "f90e3e24", "form": "", "translations": {"zh-Hans": "添加内置、外置和网络驱动器，还可为新音乐另设收件箱文件夹。"}, "why": "jargon indexing and access rights"}
+{"id": "ad43ff13", "form": "", "translations": {"zh-Hans": "用字段、数值范围、正则表达式以及 AND、OR 和 NOT 搜索大型资料库。"}, "why": "English no longer promises 200,000 tracks"}
+{"id": "b2e3a16c", "form": "", "translations": {"zh-Hans": "SonoKeep 如何默认不改动你的文件，并在你允许的每次标签编辑前存储快照。"}, "why": "jargon read-only, rollback"}
+{"id": "a2127b1e", "form": "", "translations": {"zh-Hans": "用收件箱整理新音乐"}, "why": "jargon workflow"}
+{"id": "47338af0", "form": "", "translations": {"zh-Hans": "如需将标签更改写回 FLAC、MP3、MP4/M4A、Ogg、Opus、WavPack、APE、WAV、AIFF 或 DSF 文件，请在“设置”▸“通用”中打开“安全标签写入”。SonoKeep 会在每次更改前存储快照，方便你恢复。"}, "why": "English dropped the all-or-nothing promise"}
+{"id": "36cdeadd", "form": "", "translations": {"zh-Hans": "将曲目发送到声音地图"}, "why": "no longer related tracks"}
+{"id": "cbb7579f", "form": "", "translations": {"zh-Hans": "添加到队列"}, "why": "button puts the tracks in the queue"}
+{"id": "a6593fe2", "form": "", "translations": {"zh-Hans": "已将批注拷贝为 Markdown"}, "why": "stiff, notes not folio"}
+{"id": "e3fbfe04", "form": "", "translations": {"zh-Hans": "还没有批注"}, "why": "no notes yet, not markers"}
+{"id": "62afa098", "form": "", "translations": {"zh-Hans": "在上方为曲目的某个时间点添加批注。带画册页码的批注还会让已打开的“数字画册”窗口翻到该页。"}, "why": "jargon booklet anchors"}
+{"id": "77cddbbe", "form": "", "translations": {"zh-Hans": "资料库中还没有专辑。"}, "why": "jargon indexed"}
+{"id": "1e9de556", "form": "", "translations": {"zh-Hans": "从头到尾读取文件，找出不完整、损坏或文件头错误的曲目。"}, "why": "jargon decode read-only"}
+{"id": "d8a85c12", "form": "", "translations": {"zh-Hans": "检查只会读取文件，不会更改文件。"}, "why": "slogan: 100% read-only"}
+{"id": "107b19e2", "form": "", "translations": {"zh-Hans": "正在所选来源中搜索…"}, "why": "jargon metadata sources"}
+{"id": "80a1b55a", "form": "", "translations": {"zh-Hans": "搜索后，可能的匹配项会显示在这里。"}, "why": "literal: run search to rank candidates"}
+{"id": "0143a2b3", "form": "", "translations": {"zh-Hans": "更改（已选 %lld/%lld）"}, "why": "jargon field differences"}
+{"id": "02ecf570", "form": "", "translations": {"zh-Hans": "将所选流派合并到“%@”"}, "why": "jargon merge target"}
+{"id": "6d3d2f33", "form": "", "translations": {"zh-Hans": "将所选流派合并到 %@"}, "why": "jargon merge target"}
+{"id": "17d141b8", "form": "", "translations": {"zh-Hans": "要保留的流派"}, "why": "genre to keep, not standard genre"}
+{"id": "8818a1ce", "form": "", "translations": {"zh-Hans": "选择要保留的流派"}, "why": "genre to keep, not standard genre"}
+{"id": "9fc725c8", "form": "", "translations": {"zh-Hans": "原路径："}, "why": "jargon prefix"}
+{"id": "4a09afc6", "form": "", "translations": {"zh-Hans": "新路径："}, "why": "jargon prefix"}
+{"id": "dc778753", "form": "", "translations": {"zh-Hans": "正在比较 %@ 与你的资料库…"}, "why": "long and technical"}
+{"id": "d46839a9", "form": "", "translations": {"zh-Hans": "请在第 1 步选取源文件，以预览更改。"}, "why": "stiff: compare differences in advance"}
+{"id": "798c6226", "form": "", "translations": {"zh-Hans": "此处没有曲目（%@）。"}, "why": "jargon scope"}
+{"id": "3803cf39", "form": "", "translations": {"zh-Hans": "无法整理文件"}, "why": "says now what failed"}
+{"id": "8c1e30a7", "form": "", "translations": {"zh-Hans": "从任意专辑开始一次“专辑聆听”，从头听到尾、中途不跳过，这张专辑就会记录在这里。"}, "why": "flowery: leaves a collector's record"}
+{"id": "1d189906", "form": "", "translations": {"zh-Hans": "资料库中没有归入“%@”的专辑。"}, "why": "albums, not physical records"}
+{"id": "321dbbeb", "form": "", "translations": {"zh-Hans": "为你的唱片、CD、磁带和开盘带建立目录，记录母盘刻号与 Goldmine 品相评级。也可以导入 Discogs 的收藏文件（CSV）。无需账户。"}, "why": "account is 账户 in the word list"}
+{"id": "65356313", "form": "", "translations": {"zh-Hans": "关闭封套"}, "why": "the thing is the sleeve"}
+{"id": "8140fd98", "form": "", "translations": {"zh-Hans": "在当前均衡器之上叠加六个简单的音色控制。你的均衡器设置保持不变，动态余量会自动得到保护。"}, "why": "jargon non-destructive"}
+{"id": "a669e9f8", "form": "", "translations": {"zh-Hans": "默认关闭：打开服务前不会发送任何内容。打开的服务会收到歌曲标题、艺人、专辑和收听时间，包括仍在等待发送的 Scrobble。"}, "why": "jargon network traffic"}
+{"id": "54f764ee", "form": "", "translations": {"zh-Hans": "没有账户、广告和数据分析。在你配对 Mac，或打开 OpenSubsonic 服务器、网络电台或 Scrobble 之前，任何数据都不会离开此设备。"}, "why": "jargon network traffic, said twice"}
+{"id": "c8fdea95", "form": "", "translations": {"zh-Hans": "批注已存储。"}, "why": "the note, not its marker"}
+{"id": "04670e09", "form": "", "translations": {"zh-Hans": "盲测或私密试听期间，听感匹配测试音和输出均衡器的更改会暂停。"}, "why": "stiff: application of the equalizer pauses"}
+{"id": "fa6ddcea", "form": "", "translations": {"zh-Hans": "所有测试音均不超过 −24.0 dBFS，并以 25 ms 淡入淡出，以保护听力和耳机。"}, "why": "jargon raised cosine, drivers"}
+{"id": "dcc3351d", "form": "", "translations": {"zh-Hans": "未为“%@”准备快照（%@）"}, "why": "jargon rollback; snapshot is 快照"}
+{"id": "bac92cbf", "form": "", "translations": {"zh-Hans": "快照“%@”已损坏或来自较新版本。“%@”未作改动。"}, "why": "jargon rollback; snapshot is 快照"}
+{"id": "c512e90e", "form": "", "translations": {"zh-Hans": "无法验证“%@”的快照。文件未作改动。"}, "why": "jargon rollback; snapshot is 快照"}
+{"id": "b97f6be7", "form": "plural.one", "translations": {"zh-Hans": "无法整理文件（%@）。将文件移回时出现 %lld 个错误：%@"}, "why": "files are moved back"}
+{"id": "b97f6be7", "form": "plural.other", "translations": {"zh-Hans": "无法整理文件（%@）。将文件移回时出现 %lld 个错误：%@"}, "why": "files are moved back"}
+{"id": "a48860b6", "form": "", "translations": {"zh-Hans": "“仅限资料库”模式下无法恢复“%@”"}, "why": "the mode is called 仅限资料库"}
+{"id": "51b62abb", "form": "", "translations": {"zh-Hans": "“仅限资料库”模式下无法调整封面大小"}, "why": "the mode is called 仅限资料库"}
+{"id": "ee0e1ef0", "form": "", "translations": {"zh-Hans": "“仅限资料库”模式下无法在“%@”旁存储封面"}, "why": "the mode's name; jargon sidecar"}
+{"id": "eaf19373", "form": "", "translations": {"zh-Hans": "“仅限资料库”模式下无法对“%@”应用永久增益"}, "why": "the mode is called 仅限资料库"}
+{"id": "6df77fa0", "form": "plural.one", "translations": {"zh-Hans": "“仅限资料库”模式下无法归档收件箱中的 %lld 张专辑"}, "why": "the mode is called 仅限资料库"}
+{"id": "6df77fa0", "form": "plural.other", "translations": {"zh-Hans": "“仅限资料库”模式下无法归档收件箱中的 %lld 张专辑"}, "why": "the mode is called 仅限资料库"}
+{"id": "0108c2ac", "form": "plural.one", "translations": {"zh-Hans": "“仅限资料库”模式下无法移动或整理 %lld 个文件"}, "why": "the mode is called 仅限资料库"}
+{"id": "0108c2ac", "form": "plural.other", "translations": {"zh-Hans": "“仅限资料库”模式下无法移动或整理 %lld 个文件"}, "why": "the mode is called 仅限资料库"}
+{"id": "4fd06e26", "form": "plural.one", "translations": {"zh-Hans": "“仅限资料库”模式下无法将 %lld 个重复文件移到废纸篓"}, "why": "the mode is called 仅限资料库"}
+{"id": "4fd06e26", "form": "plural.other", "translations": {"zh-Hans": "“仅限资料库”模式下无法将 %lld 个重复文件移到废纸篓"}, "why": "the mode is called 仅限资料库"}
+{"id": "12119f61", "form": "plural.one", "translations": {"zh-Hans": "“仅限资料库”模式下无法撤销 %lld 项文件移动"}, "why": "the mode is called 仅限资料库"}
+{"id": "12119f61", "form": "plural.other", "translations": {"zh-Hans": "“仅限资料库”模式下无法撤销 %lld 项文件移动"}, "why": "the mode is called 仅限资料库"}
+{"id": "778c3c26", "form": "", "translations": {"zh-Hans": "“仅限资料库”模式下无法撤销收件箱归档"}, "why": "the mode is called 仅限资料库"}
+{"id": "f0268092", "form": "", "translations": {"zh-Hans": "“仅限资料库”模式下无法存储“%@”的歌词文件"}, "why": "the mode's name; jargon sidecar"}
+{"id": "30045ce3", "form": "", "translations": {"zh-Hans": "设备 %@ 不支持独占模式"}, "why": "Hog is gone in the English"}
+{"id": "1c4a6b9e", "form": "", "translations": {"zh-Hans": "另一个 App 正在使用独占模式（PID %@）"}, "why": "Hog and process are jargon"}
+{"id": "a24e78f3", "form": "", "translations": {"zh-Hans": "无法在设备 %@ 上设置独占模式"}, "why": "Hog is gone in the English"}
+{"id": "bdce5828", "form": "", "translations": {"zh-Hans": "无法打开独占模式（OSStatus %@）"}, "why": "Hog is gone in the English"}
+{"id": "f1f33160", "form": "", "translations": {"zh-Hans": "空专辑无法发送到 Brimdrop"}, "why": "stiff: hand over to"}
+{"id": "a81c829d", "form": "", "translations": {"zh-Hans": "ZIP 文件在“%@”处已损坏"}, "why": "jargon data bounds"}
+{"id": "18545a3b", "form": "", "translations": {"zh-Hans": "SonoKeep 绝不发送使用数据，也不会自动上传崩溃报告。"}, "why": "jargon telemetry"}
+{"id": "13b06518", "form": "", "translations": {"zh-Hans": "实体副本：%2$@的《%1$@》"}, "why": "physical copy is 实体副本; no longer card"}
+{"id": "4a757a0f", "form": "", "translations": {"zh-Hans": "清除 A–B 循环"}, "why": "same dash as in the rest"}
+{"id": "6d96e314", "form": "", "translations": {"zh-Hans": "A–B 循环（A：%@，B：%@）。点按即可清除。"}, "why": "same dash as in the rest"}
+{"id": "a1a8d8a7", "form": "", "translations": {"zh-Hans": "A–B 循环已清除"}, "why": "same dash as in the rest"}
+{"id": "7a146e5b", "form": "", "translations": {"zh-Hans": "A–B 循环：设置 A / 设置 B / 清除"}, "why": "same dash as in the rest"}
+{"id": "5c08f430", "form": "", "translations": {"zh-Hans": "在当前播放位置标记 A–B 循环终点"}, "why": "same dash as in the rest"}
+{"id": "dbb58fc0", "form": "", "translations": {"zh-Hans": "在当前播放位置标记 A–B 循环起点"}, "why": "same dash as in the rest"}
+{"id": "2186db23", "form": "", "translations": {"zh-Hans": "清除当前 A–B 循环"}, "why": "same dash; clear is 清除"}
+{"id": "c00da502", "form": "", "translations": {"zh-Hans": "盲测或私密试听期间，DSP 调整会暂停。"}, "why": "stiff, 进行期间 is too much"}
+{"id": "41eca6cc", "form": "", "translations": {"zh-Hans": "运行听感匹配测试音前，请先结束盲测或私密试听。"}, "why": "same name for the test"}
+{"id": "a51495b9", "form": "", "translations": {"zh-Hans": "盲测或私密试听期间，无法更改输出均衡器。"}, "why": "same name for the test"}
+{"id": "c9c8f229", "form": "plural.one", "translations": {"zh-Hans": "%@ 的频谱图，采样率 %@，%lld 条参考线"}, "why": "canvas is a programmer's word"}
+{"id": "c9c8f229", "form": "plural.other", "translations": {"zh-Hans": "%@ 的频谱图，采样率 %@，%lld 条参考线"}, "why": "canvas is a programmer's word"}

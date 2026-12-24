@@ -75702,24 +75702,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
-  "language": "ko",
-  "form": "",
-  "old": "기기 내 Sonic 분석이 끝날 때까지 메타데이터 유사도를 사용합니다(%2$lld곡 중 %1$lld곡 분석됨).",
-  "new": "이 기기에서 소닉 분석이 끝날 때까지 메타데이터 유사도를 사용합니다(%2$lld개 중 %1$lld개 분석됨).",
-  "why": "counter"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
-  "language": "ko",
-  "form": "",
-  "old": "기기 내 Sonic 분석이 끝날 때까지 메타데이터 유사도를 사용합니다(%2$lld곡 중 %1$lld곡 분석됨).",
-  "new": "이 기기에서 소닉 분석이 끝날 때까지 메타데이터 유사도를 사용합니다(%2$lld개 중 %1$lld개 분석됨).",
-  "why": "counter"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Using your local play history, ratings, and release dates to curate this station.",
   "language": "ko",
   "form": "",
@@ -106451,6 +106433,24 @@
   "why": "plural is 음반 %@장"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
+  "language": "ko",
+  "form": "",
+  "old": "기기 내 Sonic 분석이 끝날 때까지 메타데이터 유사도를 사용합니다(%2$lld곡 중 %1$lld곡 분석됨).",
+  "new": "소리 분석이 끝날 때까지 태그를 기준으로 선곡합니다(%2$lld개 중 %1$lld개 분석됨).",
+  "why": "clearer"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
+  "language": "ko",
+  "form": "",
+  "old": "기기 내 Sonic 분석이 끝날 때까지 메타데이터 유사도를 사용합니다(%2$lld곡 중 %1$lld곡 분석됨).",
+  "new": "소리 분석이 끝날 때까지 태그를 기준으로 선곡합니다(%2$lld개 중 %1$lld개 분석됨).",
+  "why": "clearer"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Record Sleeve",
   "language": "ko",
@@ -110323,24 +110323,6 @@
   "new": "由于资料库只有 %lld 首曲目，目前按元数据相似度（流派、年代、艺人、作曲家和评分）选曲。已分析的曲目达到 10,000 首后，会启用声学模式。",
   "why": "one name for Sonic",
   "split": true
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "设备端 Sonic 分析完成前使用元数据相似度（已分析 %1$lld/%2$lld 首）。",
-  "new": "声学分析完成前，按元数据相似度选曲（已分析 %1$lld 首，共 %2$lld 首）。",
-  "why": "one name for Sonic"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "设备端 Sonic 分析完成前使用元数据相似度（已分析 %1$lld/%2$lld 首）。",
-  "new": "声学分析完成前，按元数据相似度选曲（已分析 %1$lld 首，共 %2$lld 首）。",
-  "why": "one name for Sonic"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -129990,6 +129972,24 @@
   "old": "如果储存空间已满，请在 iOS“设置”中释放空间，然后轻点“重试”。现有资料库文件（%@）未被修改。",
   "new": "如果储存空间已满，请在 iOS“设置”中释放空间，然后轻点“再次打开资料库”。现有资料库文件（%@）未被修改。",
   "why": "names the button as the button is called"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "设备端 Sonic 分析完成前使用元数据相似度（已分析 %1$lld/%2$lld 首）。",
+  "new": "声学分析完成前，按标签选曲（已分析 %1$lld 首，共 %2$lld 首）。",
+  "why": "clearer"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "设备端 Sonic 分析完成前使用元数据相似度（已分析 %1$lld/%2$lld 首）。",
+  "new": "声学分析完成前，按标签选曲（已分析 %1$lld 首，共 %2$lld 首）。",
+  "why": "clearer"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

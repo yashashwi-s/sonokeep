@@ -1,0 +1,156 @@
+{"id": "fb02e932", "form": "", "translations": {"ja": "キャプチャした音声が古くなっています。もう一度お試しください。"}, "why": "word list: capture is キャプチャ, 取り込み is ripping"}
+{"id": "71200c86", "form": "", "translations": {"ja": "この部分を正しくキャプチャできませんでした。もう一度お試しください。"}, "why": "word list: capture is キャプチャ, 取り込み is ripping"}
+{"id": "f23dd355", "form": "", "translations": {"ja": "CDから取り込んだトラックを保存できませんでした：%@"}, "why": "word list: CD ripping has トラック"}
+{"id": "43a09d37", "form": "", "translations": {"ja": "「移動ファイルの再リンク」を使うと、移動したファイルを内容、音、タグを手がかりに探せます。"}, "why": "read as: files moved from tags"}
+{"id": "4825090e", "form": "", "translations": {"ja": "%@の曲はオフラインです。削除はされていません。"}, "why": "full stop missing"}
+{"id": "969e6868", "form": "", "translations": {"ja": "ジャンル、年代、アーティストを使用しています。音響ラジオには解析済みの曲が%@曲必要で、起点の曲も解析済みである必要があります。"}, "why": "one name: 起点の曲"}
+{"id": "566655e2", "form": "", "translations": {"ja": "音楽がデバイスの外に出ることはありません。アカウントも広告も不要です。"}, "why": "old text only said it is saved"}
+{"id": "6ebc8e50", "form": "", "translations": {"ja": "大きなアートワーク、ライブ歌詞、オーディオメーターを表示するフルスクリーン画面です。"}, "why": "meters, not measured values"}
+{"id": "0c7490a1", "form": "", "translations": {"ja": "ラウドネスメーター"}, "why": "meters, not measured values"}
+{"id": "7dc57a0a", "form": "", "translations": {"ja": "オーディオメーター"}, "why": "meters, not measured values"}
+{"id": "b947c8d1", "form": "", "translations": {"ja": "再生を開始すると、アートワーク、ライブ歌詞、リアルタイムのオーディオメーターが表示されます。"}, "why": "meters, not measured values"}
+{"id": "9b6db2ec", "form": "", "translations": {"ja": "「ライブラリのみ」モードがオンのため、受信ボックスの整理を取り消せません"}, "why": "mode is called ライブラリのみ"}
+{"id": "778c3c26", "form": "", "translations": {"ja": "「ライブラリのみ」モードがオンのため、受信ボックスの整理を取り消せません"}, "why": "mode is called ライブラリのみ"}
+{"id": "a48860b6", "form": "", "translations": {"ja": "「ライブラリのみ」モードがオンのため、「%@」を復元できません"}, "why": "mode is called ライブラリのみ"}
+{"id": "51b62abb", "form": "", "translations": {"ja": "「ライブラリのみ」モードがオンのため、アートワークのサイズを変更できません"}, "why": "mode is called ライブラリのみ"}
+{"id": "ee0e1ef0", "form": "", "translations": {"ja": "「ライブラリのみ」モードがオンのため、「%@」の隣にアートワークを保存できません"}, "why": "mode is called ライブラリのみ"}
+{"id": "eaf19373", "form": "", "translations": {"ja": "「ライブラリのみ」モードがオンのため、「%@」に恒久ゲインを適用できません"}, "why": "mode is called ライブラリのみ"}
+{"id": "f0268092", "form": "", "translations": {"ja": "「ライブラリのみ」モードがオンのため、「%@」の歌詞ファイルを保存できません"}, "why": "mode is called ライブラリのみ"}
+{"id": "6df77fa0", "form": "plural.other", "translations": {"ja": "「ライブラリのみ」モードがオンのため、受信ボックスのアルバム%lld枚を整理しませんでした"}, "why": "mode is called ライブラリのみ"}
+{"id": "0108c2ac", "form": "plural.other", "translations": {"ja": "「ライブラリのみ」モードがオンのため、%lld個のファイルを移動または整理しませんでした"}, "why": "mode is called ライブラリのみ"}
+{"id": "4fd06e26", "form": "plural.other", "translations": {"ja": "「ライブラリのみ」モードがオンのため、%lld個の重複ファイルをゴミ箱に入れませんでした"}, "why": "mode is called ライブラリのみ"}
+{"id": "12119f61", "form": "plural.other", "translations": {"ja": "「ライブラリのみ」モードがオンのため、%lld件のファイル移動を取り消しませんでした"}, "why": "mode is called ライブラリのみ"}
+{"id": "30045ce3", "form": "", "translations": {"ja": "デバイス%@は排他モードに対応していません"}, "why": "Hog is jargon the English dropped"}
+{"id": "1c4a6b9e", "form": "", "translations": {"ja": "排他モードは別のアプリが使用中です（PID %@）"}, "why": "Hog is jargon the English dropped"}
+{"id": "a24e78f3", "form": "", "translations": {"ja": "デバイス%@では排他モードを設定できません"}, "why": "Hog is jargon the English dropped"}
+{"id": "bdce5828", "form": "", "translations": {"ja": "排他モードをオンにできませんでした（OSStatus %@）"}, "why": "Hog is jargon the English dropped"}
+{"id": "ed4f1640", "form": "", "translations": {"ja": "サインイン情報をキーチェーンに保存できませんでした"}, "why": "one name: サインイン情報"}
+{"id": "a8ac4328", "form": "", "translations": {"ja": "サインイン情報をキーチェーンに保存できませんでした。デバイスのロックを解除して、もう一度お試しください。"}, "why": "one name: サインイン情報"}
+{"id": "f5f8a687", "form": "", "translations": {"ja": "ポートとサインイン情報"}, "why": "one name: サインイン情報"}
+{"id": "82b65bfc", "form": "", "translations": {"ja": "Last.fmのサインイン情報がありません：%@"}, "why": "one name: サインイン情報"}
+{"id": "59a98813", "form": "", "translations": {"ja": "Last.fmのサインイン情報に未保存の変更があります"}, "why": "one name: サインイン情報"}
+{"id": "5a60bcc1", "form": "", "translations": {"ja": "変更は保存時に反映されます。サービスをオフにするとサインイン情報は削除され、未送信のスクロブルはこのデバイスに残ります。"}, "why": "one name: サインイン情報; スクロブル, not 再生履歴"}
+{"id": "81c213f1", "form": "", "translations": {"ja": "パラメトリックバンドはまだありません。"}, "why": "EQ band is バンド, フィルタ was the old English"}
+{"id": "9589adf1", "form": "", "translations": {"ja": "バンド%lldを選択"}, "why": "EQ band is バンド, フィルタ was the old English"}
+{"id": "47ae68f7", "form": "", "translations": {"ja": "バンドを削除"}, "why": "EQ band is バンド, フィルタ was the old English"}
+{"id": "422d5564", "form": "", "translations": {"ja": "ダブルクリックでピーキングバンドを追加"}, "why": "EQ band is バンド, フィルタ was the old English"}
+{"id": "563dc170", "form": "", "translations": {"ja": "ダブルクリックでバンドを追加、またはゲインをリセット。Shiftキー＋ドラッグで微調整。Optionキー＋スクロールでQを調整。右クリックでバンドのオプション。"}, "why": "EQ band is バンド, フィルタ was the old English"}
+{"id": "063421a5", "form": "", "translations": {"ja": "バンドを追加して開始してください。"}, "why": "EQ band is バンド, フィルタ was the old English"}
+{"id": "86a59fc5", "form": "", "translations": {"ja": "バンドを調整するにはイコライザを有効にしてください。"}, "why": "EQ band is バンド, フィルタ was the old English"}
+{"id": "b643fd5f", "form": "", "translations": {"ja": "ダブルタップでバンドを追加、またはゲインを0にします。ノードをドラッグして周波数とゲインを調整、ピンチでQ値を調整、長押しでフィルタの種類を選択できます。"}, "why": "EQ band is バンド, フィルタ was the old English"}
+{"id": "4a757a0f", "form": "", "translations": {"ja": "A–Bループを解除"}, "why": "A–B written as elsewhere"}
+{"id": "6d96e314", "form": "", "translations": {"ja": "A–Bループ（A: %@、B: %@）。クリックで解除。"}, "why": "A–B written as elsewhere"}
+{"id": "a1a8d8a7", "form": "", "translations": {"ja": "A–Bループを解除しました"}, "why": "A–B written as elsewhere"}
+{"id": "7a146e5b", "form": "", "translations": {"ja": "A–Bループ：Aを設定／Bを設定／解除"}, "why": "A–B written as elsewhere"}
+{"id": "5c08f430", "form": "", "translations": {"ja": "現在の再生位置をA–Bループの終了点にする"}, "why": "A–B written as elsewhere"}
+{"id": "dbb58fc0", "form": "", "translations": {"ja": "現在の再生位置をA–Bループの開始点にする"}, "why": "A–B written as elsewhere"}
+{"id": "2186db23", "form": "", "translations": {"ja": "設定中のA–Bループを解除"}, "why": "A–B written as elsewhere"}
+{"id": "97f1f6e4", "form": "", "translations": {"ja": "新しいカスタムフィールドの名前"}, "why": "name, not key"}
+{"id": "799d41bb", "form": "", "translations": {"ja": "カスタムフィールドのルールにはフィールド名を入力してください。"}, "why": "name, not key"}
+{"id": "b7e56762", "form": "", "translations": {"ja": "カスタムフィールド名"}, "why": "name, not key"}
+{"id": "ed5bf02b", "form": "", "translations": {"ja": "既存のカスタムフィールドを選択"}, "why": "name, not key"}
+{"id": "64615551", "form": "", "translations": {"ja": "カスタムフィールド名…"}, "why": "name, not key"}
+{"id": "302d0618", "form": "", "translations": {"ja": "名前は1〜48文字で、$ { } < > ; ` は使えません"}, "why": "name, not key"}
+{"id": "ca0583c2", "form": "", "translations": {"ja": "カスタムフィールド名「%@」は無効です。"}, "why": "name, not key"}
+{"id": "8f9dfb77", "form": "", "translations": {"ja": "技術情報と再生中のフォーマットを表示する、情報量の多いコンソール"}, "why": "technical details, not measured values"}
+{"id": "38864450", "form": "", "translations": {"ja": "アートワークと技術情報が同じ舞台に並ぶスレート色のコンソール"}, "why": "technical details, not measured values"}
+{"id": "0556a018", "form": "", "translations": {"ja": "クリックした曲をすぐに再生し、キューの残りの曲はその後に残します。"}, "why": "今後の曲 was literal"}
+{"id": "a3d9c8fa", "form": "plural.other", "translations": {"ja": "ライブラリが%lld曲のため、ジャンル、年代、アーティスト、作曲家、評価をもとに選びます。サウンドによる選曲は、解析済みの曲が10,000曲になると始まります。"}, "why": "メタデータの近さ is jargon"}
+{"id": "2e2a0d77", "form": "", "translations": {"ja": "デバイス上のサウンド解析が進む間は、タグをもとに選びます（%2$@曲中%1$@曲を解析済み）。"}, "why": "メタデータの近さ is jargon"}
+{"id": "47fbde6d", "form": "", "translations": {"ja": "ペアリングキーが無効です：%@"}, "why": "key is キー everywhere else"}
+{"id": "048dccba", "form": "", "translations": {"ja": "ブックマークはまだありません。再生中に%@を押すと、現在の位置を保存できます。"}, "why": "時間位置 is not natural"}
+{"id": "e5c6745c", "form": "", "translations": {"ja": "ブックマークはまだありません。再生中に「ブックマークを追加」を使うと、現在の位置を保存できます。"}, "why": "時間位置 is not natural"}
+{"id": "445f56a4", "form": "", "translations": {"ja": "EqualizerAPOまたはAutoEQのテキストファイルをSonoKeepのEQに読み込む"}, "why": "jargon the English dropped"}
+{"id": "a004e8d3", "form": "", "translations": {"ja": "%@年のレポートをこのMacで準備中…"}, "why": "ローカルで計算 is jargon"}
+{"id": "9d21073c", "form": "", "translations": {"ja": "このMacで作成した%@×%@ pxのPNG。テキストの要約入り。"}, "why": "ローカルで is jargon"}
+{"id": "f1508551", "form": "", "translations": {"ja": "歌詞はまだありません。"}, "why": "jargon the English dropped"}
+{"id": "22b31b8c", "form": "", "translations": {"ja": "DSD出力（DoP）中はメーターを使用できません"}, "why": "jargon the English dropped"}
+{"id": "f097f926", "form": "", "translations": {"ja": "メーターの種類"}, "why": "解析計器モード is no Japanese"}
+{"id": "1dce5562", "form": "", "translations": {"ja": "このMacにインストールされているステレオエフェクト（Audio Units、AUv2またはAUv3）を追加します。追加するまでは何も変わりません。"}, "why": "jargon the English dropped"}
+{"id": "bcf76211", "form": "", "translations": {"ja": "このプラグインには、ここで変更できる設定がありません。"}, "why": "jargon the English dropped"}
+{"id": "ac9df103", "form": "", "translations": {"ja": "一致する曲を検索中…"}, "why": "評価 also means the star rating"}
+{"id": "3c3ffe96", "form": "", "translations": {"ja": "ローカルネットワークのOpenSubsonicサーバ"}, "why": "ローカルLAN says local twice"}
+{"id": "a96ced3b", "form": "", "translations": {"ja": "1024〜65535のポート番号を入力してください。"}, "why": "jargon the English dropped"}
+{"id": "2439a368", "form": "", "translations": {"ja": "リモートコントロールのポート"}, "why": "jargon the English dropped"}
+{"id": "fb135602", "form": "", "translations": {"ja": "ポート%@で実行中（OpenSubsonic 1.16.1）"}, "why": "待ち受け is jargon"}
+{"id": "eb40b2cb", "form": "", "translations": {"ja": "ユーザ名"}, "why": "the field asks for the name"}
+{"id": "a965d68a", "form": "", "translations": {"ja": "ポインタの近くに小さな「再生中」カードを表示します（⌥⌘P）。使用中のアプリは手前に表示されたままです。"}, "why": "フォーカスを奪う is jargon"}
+{"id": "9ade2502", "form": "", "translations": {"ja": "アートワークがこのサイズより小さいアルバムは、「ライブラリの状態」に表示されます。"}, "why": "said the album is small"}
+{"id": "7e20d06c", "form": "", "translations": {"ja": "任意の設定です。内蔵の12形式（FLAC、ALAC、MP3、AAC、WAV、AIFF、DSF、DFF、Ogg Vorbis、Opus、WavPack、APE）はFFmpegなしで再生できます。WMAなどの古い形式や、ほかの形式への変換が必要な場合にのみ、自分でインストールしたFFmpeg（/opt/homebrew/bin/ffmpegなど）を選択してください。"}, "why": "jargon the English dropped"}
+{"id": "fbd9afad", "form": "", "translations": {"ja": "ほかのアプリのリンクから、曲の評価や再生の操作ができるようになります。"}, "why": "jargon the English dropped"}
+{"id": "70638032", "form": "", "translations": {"ja": "ライブラリのファイルを整理しました。"}, "why": "same word as in the help"}
+{"id": "fcf9334c", "form": "", "translations": {"ja": "テーマ、レイアウト、スマートプレイリスト、仮想タグ、ショートカットを1つのファイルにバックアップまたは移行します。パスワードとキーは含まれません。"}, "why": "plain words, shorter sentence"}
+{"id": "eb20a11f", "form": "", "translations": {"ja": "レイアウト、Studioテーマ、スマートプレイリスト、仮想タグ、ショートカットを保存します。パスワードとキーは含まれません。"}, "why": "plain words as in the pair text"}
+{"id": "d240339c", "form": "", "translations": {"ja": "クリックした値で現在のタブを絞り込みます。ほかのフィルタはそのまま残ります。"}, "why": "jargon the English dropped"}
+{"id": "faa8a599", "form": "", "translations": {"ja": "サイドバーの項目やプレイリストを新しいタブで開きます。"}, "why": "jargon the English dropped"}
+{"id": "b59a8228", "form": "", "translations": {"ja": "スキンを、共有できる.skthemeファイルとして保存します。"}, "why": "community and bundle are gone"}
+{"id": "97ba2927", "form": "", "translations": {"ja": "SonoKeepにアートワークを保存できませんでした：%@"}, "why": "jargon the English dropped"}
+{"id": "e247f8bf", "form": "", "translations": {"ja": "「%@」はこのライブラリにもうありません。"}, "why": "jargon the English dropped"}
+{"id": "1c393fce", "form": "", "translations": {"ja": "コピーするライブラリが%@に見つかりませんでした。"}, "why": "jargon the English dropped"}
+{"id": "c9899b64", "form": "", "translations": {"ja": "%@はmacOSまたは別のアプリがすでに使用しています。以前のショートカットをそのまま使用します。"}, "why": "jargon the English dropped"}
+{"id": "76e8a754", "form": "", "translations": {"ja": "このテキストにはEqualizerAPOのフィルタ行がありません。"}, "why": "jargon the English dropped"}
+{"id": "ac23a4be", "form": "plural.other", "translations": {"ja": "%lld曲（ライブラリには未追加）"}, "why": "一時的な曲 did not explain anything"}
+{"id": "a778fbbc", "form": "", "translations": {"ja": "Macがライブラリを切り替えました。もう一度お試しください。"}, "why": "short, says what to do"}
+{"id": "dc5606a8", "form": "", "translations": {"ja": "Macがライブラリを切り替えました。もう一度お試しください。"}, "why": "short, says what to do"}
+{"id": "299d7b88", "form": "", "translations": {"ja": "Macがライブラリを切り替えました。もう一度お試しください。"}, "why": "short, says what to do"}
+{"id": "78fe940a", "form": "", "translations": {"ja": "Macがライブラリを切り替えました。もう一度お試しください。"}, "why": "short, says what to do"}
+{"id": "c4e00593", "form": "", "translations": {"ja": "Macがライブラリを切り替えました。もう一度同期してください。"}, "why": "short, says what to do"}
+{"id": "cba7a170", "form": "", "translations": {"ja": "Macがライブラリを切り替えました。もう一度同期してください。"}, "why": "short, says what to do"}
+{"id": "b329a9be", "form": "", "translations": {"ja": "Macがライブラリを切り替えました。メーターを開き直してください。"}, "why": "short, says what to do"}
+{"id": "d21fa06a", "form": "", "translations": {"ja": "同期中にMacがライブラリを切り替えました。もう一度同期してください。"}, "why": "short, says what to do"}
+{"id": "2f45bc1c", "form": "", "translations": {"ja": "%@の接続が解除されました。ほかに使用できる出力がありません"}, "why": "dash is not Japanese style"}
+{"id": "3d4f41a2", "form": "", "translations": {"ja": "オーディオ出力の接続が解除されました。ほかに使用できる出力がありません"}, "why": "dash is not Japanese style"}
+{"id": "da0f5d11", "form": "", "translations": {"ja": "ライブラリを読み込めませんでした"}, "why": "error form of the word list"}
+{"id": "874effb6", "form": "", "translations": {"ja": "サンプルライブラリを作成中…"}, "why": "再生できる was a wrong reading"}
+{"id": "afab3b45", "form": "", "translations": {"ja": "%3$@：%1$lld曲を更新（全%2$lld曲）。%4$@"}, "why": "word list: no 索引付け"}
+{"id": "4b52ddf9", "form": "", "translations": {"ja": "%3$@：%1$lld曲を更新（全%2$lld曲）"}, "why": "word list: no 索引付け"}
+{"id": "35f5ba23", "form": "", "translations": {"ja": "アプリのバージョン、macOSのバージョン、アーキテクチャ、ライブラリの件数、ファイル保護モード、オーディオ出力設定だけを含むテキスト形式の技術情報を書き出します。ファイルパス、ファイル名、曲名、アーティスト名、ユーザ名は含まれません。添付する前に内容を確認できます。"}, "why": "ため gave a wrong reason"}
+{"id": "ad43ff13", "form": "", "translations": {"ja": "フィールド、数値範囲、正規表現、AND、OR、NOTを使って、大きなライブラリを検索できます。"}, "why": "other promise in the new English"}
+{"id": "f2506369", "form": "", "translations": {"ja": "SonoKeepのメニューにあるすべてのキーボードショートカットです。"}, "why": "jargon the English dropped"}
+{"id": "3bc91ea7", "form": "", "translations": {"ja": "CUEシートのトラックは、1つのオーディオファイルを共有していることがあります。そのため、タグの編集は常にライブラリ内に保存され、共有ファイルが変更されることはありません。"}, "why": "サブトラック is jargon"}
+{"id": "63e286a7", "form": "", "translations": {"ja": "検索を続ける"}, "why": "button, was twice too long"}
+{"id": "36cdeadd", "form": "", "translations": {"ja": "曲をサウンドマップに送る"}, "why": "関連曲 has another meaning"}
+{"id": "cbb7579f", "form": "", "translations": {"ja": "キューに追加"}, "why": "one name for Add to Queue"}
+{"id": "a6593fe2", "form": "", "translations": {"ja": "注釈をMarkdownとしてコピーしました"}, "why": "notes are 注釈 on this page"}
+{"id": "62afa098", "form": "", "translations": {"ja": "上の曲の好きな位置に注釈を付けられます。ブックレットのページを指定した注釈は、開いているデジタルブックレットのページもめくります。"}, "why": "notes are 注釈 on this page"}
+{"id": "b8d4913f", "form": "", "translations": {"ja": "注釈をMarkdownまたはJSONで共有し、ほかのアプリで読めるようにします。"}, "why": "notes are 注釈 on this page"}
+{"id": "4ffacf60", "form": "", "translations": {"ja": "再生位置ごとの注釈とブックレットのページへのリンク"}, "why": "notes are 注釈 on this page"}
+{"id": "a5b4f192", "form": "", "translations": {"ja": "曲の正確な位置に注釈を付けるには、曲を読み込むか再生してください。"}, "why": "タイムコード is jargon"}
+{"id": "424a6997", "form": "", "translations": {"ja": "再生位置に注釈を追加"}, "why": "タイムコード is jargon"}
+{"id": "77cddbbe", "form": "", "translations": {"ja": "ライブラリにアルバムはまだありません。"}, "why": "索引, 検証, デコード is jargon"}
+{"id": "1e9de556", "form": "", "translations": {"ja": "ファイルを最初から最後まで読み取り、途切れた曲、破損した曲、ヘッダが壊れた曲を見つけます。"}, "why": "索引, 検証, デコード is jargon"}
+{"id": "da96a865", "form": "", "translations": {"ja": "確認したファイルはまだありません。"}, "why": "索引, 検証, デコード is jargon"}
+{"id": "d8a85c12", "form": "", "translations": {"ja": "この確認ではファイルを読み取るだけです。変更は一切しません。"}, "why": "索引, 検証, デコード is jargon"}
+{"id": "107b19e2", "form": "", "translations": {"ja": "選択したソースを検索中…"}, "why": "索引, 検証, デコード is jargon"}
+{"id": "80a1b55a", "form": "", "translations": {"ja": "検索すると候補が表示されます。"}, "why": "照会, 順位付け was stiff"}
+{"id": "95a1507b", "form": "", "translations": {"ja": "CUEシートを読み取れませんでした。"}, "why": "解析 is the sound analysis, here only read"}
+{"id": "f9138c8c", "form": "", "translations": {"ja": "このMac上で読み取ります。インターネット接続は不要です。"}, "why": "解析 is the sound analysis, here only read"}
+{"id": "a709eb56", "form": "", "translations": {"ja": "%@のログ（%@）をこのMacで読み取りました。"}, "why": "解析 is the sound analysis, here only read"}
+{"id": "6187d199", "form": "", "translations": {"ja": "ログ%@を読み取れませんでした。"}, "why": "解析 is the sound analysis, here only read"}
+{"id": "5faa455e", "form": "", "translations": {"ja": "ファイル名からタグを読み取れませんでした。"}, "why": "解析 is the sound analysis, here only read"}
+{"id": "02ecf570", "form": "", "translations": {"ja": "選択したジャンルを「%@」に統合"}, "why": "says what happens, 統合先 was unclear"}
+{"id": "6d3d2f33", "form": "", "translations": {"ja": "選択したジャンルを%@に統合"}, "why": "says what happens, 統合先 was unclear"}
+{"id": "17d141b8", "form": "", "translations": {"ja": "残すジャンル"}, "why": "says what happens, 統合先 was unclear"}
+{"id": "8818a1ce", "form": "", "translations": {"ja": "残すジャンルを選択"}, "why": "says what happens, 統合先 was unclear"}
+{"id": "9fc725c8", "form": "", "translations": {"ja": "以前のパス："}, "why": "接頭部 is jargon"}
+{"id": "4a09afc6", "form": "", "translations": {"ja": "新しいパス："}, "why": "接頭部 is jargon"}
+{"id": "94f300bf", "form": "", "translations": {"ja": "プレイリストを含むLibrary.xml。次回以降の読み込みでは変更点のみ表示"}, "why": "差分比較 said too little"}
+{"id": "dc778753", "form": "", "translations": {"ja": "%@をライブラリと比較中…"}, "why": "jargon the English dropped"}
+{"id": "e56935e4", "form": "plural.other", "translations": {"ja": "%lld曲の新しい曲を追加できます。編集内容との競合はありません。"}, "why": "フィールドの競合 is jargon"}
+{"id": "d2f5b869", "form": "", "translations": {"ja": "ロック済み：手動で追加したアートワークは上書きされません。"}, "why": "常に保証 was odd"}
+{"id": "65cc3c36", "form": "", "translations": {"ja": "アプリを開くと、これらのファイルがSonoKeepのライブラリに追加されます。"}, "why": "登録 did not say where"}
+{"id": "8c1e30a7", "form": "", "translations": {"ja": "どのアルバムからでもアルバムセッションを開始できます。スキップせずに最後まで通して聴くと、ここに記録されます。"}, "why": "アーカイブ記録 was stiff"}
+{"id": "9825be7f", "form": "", "translations": {"ja": "サーバを選択してください。カタログを見る準備ができたら接続します。"}, "why": "ローカルに保存した is gone"}
+{"id": "1d189906", "form": "", "translations": {"ja": "%@に該当するアルバムはライブラリにありません。"}, "why": "albums, not works"}
+{"id": "6da8c5d5", "form": "", "translations": {"ja": "A、B、非公開のX、その反対のYを聴き比べます。テスト中は出力サンプルレートが変わらず、どれがどの曲だったかはテストが終わるまで表示されません。"}, "why": "jargon the English dropped"}
+{"id": "8140fd98", "form": "", "translations": {"ja": "現在のEQに重ねて使う、6つのシンプルな音質調整です。EQの設定はそのまま残り、ヘッドルームは自動で確保されます。"}, "why": "非破壊 is jargon"}
+{"id": "c96cc483", "form": "", "translations": {"ja": "%@の色とフォントを使用"}, "why": "デフォルト said nothing"}
+{"id": "0c4e3cce", "form": "", "translations": {"ja": "USB-C DACのサンプルレートを曲ごとに合わせるようiOSに要求します。DACが対応している場合は最大192 kHzです。"}, "why": "jargon the English dropped"}
+{"id": "a669e9f8", "form": "", "translations": {"ja": "デフォルトではオフで、サービスをオンにするまで何も送信されません。オンにしたサービスには、未送信のスクロブルも含め、曲名、アーティスト、アルバム、再生時刻が送信されます。"}, "why": "サービスを保存 made no sense"}
+{"id": "54f764ee", "form": "", "translations": {"ja": "アカウントも広告も利用状況の解析もありません。Macとペアリングするか、OpenSubsonicサーバ、インターネットラジオ、スクロブルをオンにするまで、このデバイスから何も送信されません。"}, "why": "通信ゼロ, 解析トラッキング read like advertising"}
+{"id": "b515b8f9", "form": "", "translations": {"ja": "Macはロスレスの曲をAAC 256 kbpsに変換したコピーを送ります。元のファイルは変更されません。非可逆ファイルはそのまま送られます。"}, "why": "jargon the English dropped"}
+{"id": "fa6ddcea", "form": "", "translations": {"ja": "耳とヘッドフォンを保護するため、すべてのテスト音は−24.0 dBFS以下に抑えられ、25 msかけてフェードイン、フェードアウトします。"}, "why": "レイズドコサイン is jargon"}
+{"id": "d2687f84", "form": "", "translations": {"ja": "デバイスID「%@」が、ペアリング済みのデバイス「%@」と一致しません。"}, "why": "ペイロード, TLS-PSKピア is programmer talk"}
+{"id": "a81c829d", "form": "", "translations": {"ja": "ZIPファイルが「%@」で破損しています"}, "why": "データ範囲 is programmer talk"}
+{"id": "18545a3b", "form": "", "translations": {"ja": "SonoKeepが使用状況データを送信したり、クラッシュレポートを自動でアップロードしたりすることはありません。"}, "why": "テレメトリ is jargon"}
+{"id": "13b06518", "form": "", "translations": {"ja": "フィジカル盤：%2$@の%1$@"}, "why": "管理カード is gone"}
