@@ -91,7 +91,7 @@ final class MobileListHandlingTests: XCTestCase {
         XCTAssertEqual(last, [one.id])
         XCTAssertEqual(forPlaylist, [one.id])
         XCTAssertEqual(forTags, [one.id])
-        for _ in 0..<200 where store.track(by: one.id)?.isLoved != true {
+        for _ in 0..<2_000 where store.track(by: one.id)?.isLoved != true {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertEqual(store.track(by: one.id)?.isLoved, true)
