@@ -9,7 +9,8 @@
 **REVIEW.md, the Mac's faults R-35 to R-72: all were real, all repaired and read, nothing built yet.** Tags, scans, moves: R-35 to 39, 41, 42, 45, 50, 54, 56, 57, 59, 61, 64, 66 (`TagEditFaultTests`, `FolderFaultTests`). Playback, queue, radio: R-40, 51, 52, 53, 55, 58, 60, 67, 70, 72 (`PlaceInRecordingTests`, `RadioAnswersFirstTests`, `PlaylistUndoWithTwoWindowsTests`, `QueueUndoWithTwoWindowsTests`, `UnsavedEditsQuestionTests`). Only `timeOfTagEdit` (R-45) will meet sound-library's `tagEditTime` when the branches come together.
 If the build fails look first at: `CloseButtonQuestion` (SonoKeepAppMain), `applyQueueEdit`, `secondaryWindowInFront`, `readKeptRowsAgain` (AppState), `restoredInLibrary` and `isLibraryOnly` (undo).
 By hand on a real Mac: red button and Command-W on a second window with unsaved tags; the link to the privacy settings; radio and headphones.
-Open: a preview in Tag Workbench, Genre Cleanup or Library Health saves the rows of preview time (a rating given in between is lost); "Undo Filing" after a library switch; "Close All" with unsaved tags; the "◔ left" badge in large libraries.
+A preview in Tag Workbench, Genre Cleanup or Library Health is applied to the songs as they are now (`ontoRowsNow`), not built yet.
+Open: "Undo Filing" after a library switch; "Close All" with unsaved tags; the "◔ left" badge in large libraries.
 Written, waiting for the checks of fb3e02d and 16dd23f and of the commits after them (nothing here is proved yet):
 - Artists, Genres, Folders at 900 points: the song side has a width of its own (240); the list at the left takes at most 36 % of the page (`ListPaneWidth`).
 - Queue and equalizer: `RowOrStack` instead of `ViewThatFits` with a row and a stack, so each control is built once. `ZZZPagePartsTests` prints what the parts of slow pages cost.

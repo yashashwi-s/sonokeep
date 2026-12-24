@@ -883,6 +883,21 @@ extension AppState {
         return mark
     }
 
+    /// Edits that were worked out some time ago, for a preview, put onto the songs as the library holds them now. Only what the
+    /// preview changed is taken over, so a rating or another edit made since stays. Songs that were removed are left out.
+    func ontoRowsNow(_ edited: [Track], madeFrom base: [Track]) async -> [Track] {
+        guard let rows = try? await database.fetchTracks(ids: edited.map(\.id), includeBlobs: true) else { return edited }
+        return await Task.detached(priority: .userInitiated) {
+            let now = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let old = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            return edited.compactMap { edit in
+                guard let current = now[edit.id] else { return nil }
+                guard let before = old[edit.id] else { return edit }
+                return Self.applyingTagChange(from: before, to: edit, onto: current)
+            }
+        }.value
+    }
+
     /// The time to store with a tag edit, whether it is in the file or only in the library. An edit that came from a phone
     /// brings its own. Without a time, an older edit still waiting on the phone would replace this one at the next sync.
     nonisolated static func timeOfTagEdit(_ edited: Date?, previous: Date?) -> Date {

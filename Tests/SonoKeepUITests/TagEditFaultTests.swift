@@ -28,6 +28,38 @@ final class TagEditFaultTests: XCTestCase {
         return draft
     }
 
+    // MARK: - Previews
+
+    /// A preview can stand there for minutes. What is rated or edited meanwhile stays when it is applied.
+    func testAPreviewAppliedLaterKeepsWhatHappenedSince() async throws {
+        let (state, _) = try await library()
+        let songs = (0..<2).map { Track(filePath: "/Music/\($0).flac", format: .flac, isLossless: true, title: "Song \($0)", genres: ["jazz"]) }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        let before = state.allTracks
+        let edited = before.map { song in
+            var song = song
+            song.genres = ["Jazz"]
+            return song
+        }
+        try await state.database.setRating(trackID: songs[0].id, rating: 80)
+        var renamed = before.first { $0.id == songs[0].id }!
+        renamed.rating = 80
+        renamed.title = "New Title"
+        let isRenamed = await state.commitTagEdits(updatedTracks: [renamed], operationName: "Title")
+        XCTAssertTrue(isRenamed)
+
+        let toSave = await state.ontoRowsNow(edited, madeFrom: before)
+        let isApplied = await state.commitTagEdits(updatedTracks: toSave, operationName: "Genre")
+        XCTAssertTrue(isApplied)
+        let stored = try await state.database.fetchTracks(ids: songs.map(\.id))
+        XCTAssertEqual(stored.count, 2)
+        XCTAssertTrue(stored.allSatisfy { $0.genres == ["Jazz"] })
+        let first = try XCTUnwrap(stored.first { $0.id == songs[0].id })
+        XCTAssertEqual(first.rating, 80)
+        XCTAssertEqual(first.title, "New Title")
+    }
+
     // MARK: - R-50
 
     func testTwoLongEditsInALargeLibraryAreBothKept() async throws {
