@@ -22,6 +22,21 @@ final class WaveKFoundationTests: XCTestCase {
         }
     }
 
+    func testToolPagesTakeThePageColourOfEveryLook() {
+        for skin in StudioSkinID.allCases {
+            for isDark in [false, true] {
+                let page = StudioSurfacePalette.palette(for: skin, isDark: isDark).canvas
+                let palette = WaveKReferencePalette.resolved(isDark: isDark).on(page)
+                XCTAssertEqual(palette.instrumentPaper, page, "\(skin) dark=\(isDark)")
+                XCTAssertEqual(palette.primaryInk, WaveKReferencePalette.resolved(isDark: isDark).primaryInk)
+            }
+        }
+        // A page of someone's own in mid grey, or a dark page under light inks, would hide the inks: keep the paper.
+        for page in ["#8A8A8A", "#101010"] {
+            XCTAssertEqual(WaveKReferencePalette.light.on(StudioSRGB(hex: page)!), .light, page)
+        }
+    }
+
     func testWaveformPresentationIsFreeBackwardCompatibleAndSurvivesDormantMerges() throws {
         // 1. Legacy JSON without waveformPresentation decodes to .monochrome
         let legacyJSON = Data(#"{"schemaVersion":2,"skin":"studio"}"#.utf8)

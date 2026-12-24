@@ -310,13 +310,13 @@ private struct RecordingActions: View {
             Button {
                 store.play(tracks: recording.trackIDs.compactMap { store.track(by: $0) })
             } label: {
-                Label("Play Recording", systemImage: "play.fill").frame(minHeight: 44)
+                Label("Play Recording", systemImage: "play.fill").mobileButtonLabel().frame(minHeight: 44)
             }
             Button {
                 store.addToQueue(recording.trackIDs.compactMap { store.track(by: $0) })
                 MobileHaptics.queueAdded()
             } label: {
-                Label("Queue Recording", systemImage: "text.append").frame(minHeight: 44)
+                Label("Queue Recording", systemImage: "text.append").mobileButtonLabel().frame(minHeight: 44)
             }
         }.font(.subheadline).buttonStyle(.borderless)
     }

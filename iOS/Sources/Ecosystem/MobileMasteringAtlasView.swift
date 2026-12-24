@@ -8,7 +8,7 @@ import SwiftUI
 public struct MobileMasteringAtlasView: View {
     @ObservedObject private var store: MobileLibraryStore
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.mobileThemePalette) private var theme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
@@ -31,9 +31,7 @@ public struct MobileMasteringAtlasView: View {
         self.store = store
     }
 
-    private var palette: WaveKReferencePalette {
-        WaveKReferencePalette.resolved(isDark: colorScheme == .dark)
-    }
+    private var palette: WaveKReferencePalette { theme.instrument }
 
     private var hairline: CGFloat {
         max(0.5, 1.0 / max(1.0, displayScale))

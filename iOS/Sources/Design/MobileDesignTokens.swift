@@ -190,6 +190,8 @@ public struct MobileThemePalette: Sendable, Equatable {
     public let effectiveNowPlayingStyle: NowPlayingStyle
     public let effectiveAppIcon: AlternateAppIcon
     public let increaseContrast: Bool
+    /// Colours of the measuring and tool pages, on the page colour of the chosen look.
+    public let instrument: WaveKReferencePalette
 
     public let accentTint: Color?
     public let buttonTint: Color?
@@ -838,7 +840,8 @@ public enum MobileDesignTokens {
                 freeAccent: cosmetics.freeAccent, supporterAccent: supporterAccent,
                 effectiveNowPlayingStyle: effectiveStage,
                 effectiveAppIcon: effectiveIcon,
-                increaseContrast: flags.increaseContrast, accentTint: roles.foreground.color, buttonTint: roles.fill.color,
+                increaseContrast: flags.increaseContrast,
+                instrument: WaveKReferencePalette.resolved(isDark: resolved.isDark).on(surfaces.canvas), accentTint: roles.foreground.color, buttonTint: roles.fill.color,
                 accentColor: roles.foreground.color, accentButtonFill: roles.fill.color, accentSoftFill: roles.softWash.color,
                 selectionBackground: surfaces.selection.color, selectionBorder: roles.ring.color, preferredColorScheme: scheme,
                 canvasBackground: surfaces.canvas.color, groupedBackground: surfaces.canvas.color, surfaceBackground: surfaces.surface.color,

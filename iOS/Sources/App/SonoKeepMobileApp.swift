@@ -1179,6 +1179,7 @@ private struct MobileDeepLinkDestinationView: View {
                             store.play(tracks: lovedTracks, startingAt: 0)
                         } label: {
                             Label("Play", systemImage: "play.fill")
+                                .mobileButtonLabel()
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -1188,6 +1189,7 @@ private struct MobileDeepLinkDestinationView: View {
                             store.play(tracks: lovedTracks.shuffled(), startingAt: 0)
                         } label: {
                             Label("Shuffle", systemImage: "shuffle")
+                                .mobileButtonLabel()
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)

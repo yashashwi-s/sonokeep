@@ -5,7 +5,7 @@ import SonoKeepMetadata
 struct MobileGatefold: View {
     @ObservedObject var workspace: MobileMusicWorkspace
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.mobileThemePalette) private var theme
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.displayScale) private var scale
     @State private var fraction = 0.0
@@ -17,7 +17,7 @@ struct MobileGatefold: View {
     @State private var practice = false
     @State private var document: AlbumLinerDocument?
     private var store: MobileLibraryStore { workspace.store }
-    private var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+    private var ink: WaveKReferencePalette { theme.instrument }
 
     var body: some View {
         if let selection = workspace.selection, let track = store.track(by: selection.trackID) {

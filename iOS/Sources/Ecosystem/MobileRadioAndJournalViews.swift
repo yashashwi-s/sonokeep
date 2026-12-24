@@ -125,11 +125,11 @@ private struct RadioBrowser: View {
                 // The system can silence a station, for example when headphones are unplugged.
                 if radio.isPlaying || radio.isBuffering {
                     Button { radio.stop() } label: {
-                        Label("Stop", systemImage: "stop.fill").frame(minHeight: 44)
+                        Label("Stop", systemImage: "stop.fill").mobileButtonLabel().frame(minHeight: 44)
                     }
                 } else {
                     Button { radio.play(station: station, pausingLocalPlayback: playback) } label: {
-                        Label("Play", systemImage: "play.fill").frame(minHeight: 44)
+                        Label("Play", systemImage: "play.fill").mobileButtonLabel().frame(minHeight: 44)
                     }
                 }
                 Button {
@@ -139,6 +139,7 @@ private struct RadioBrowser: View {
                 } label: {
                     Label(saved ? "Saved to Heard List" : "Save to Heard List",
                           systemImage: saved ? "bookmark.fill" : "bookmark")
+                        .mobileButtonLabel()
                         .frame(minHeight: 44)
                 }
                 .disabled(saved || !hasTitle)

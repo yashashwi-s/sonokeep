@@ -7,7 +7,7 @@ private typealias MapPoint = SIMD2<Float>
 struct MobileSoundMap: View {
     @ObservedObject var workspace: MobileMusicWorkspace
     let draft: RouteDraft?
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.mobileThemePalette) private var theme
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.scenePhase) private var phase
     @State private var map: SoundMap?
@@ -54,7 +54,7 @@ struct MobileSoundMap: View {
     @State private var auditionGeneration: UInt64 = 0
     @State private var loadTask: Task<Void, Never>?
     @State private var loadGeneration: UInt64 = 0
-    private var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+    private var ink: WaveKReferencePalette { theme.instrument }
     private var ids: [UUID] { slots.compactMap { $0 } }
     private var store: MobileLibraryStore { workspace.store }
 

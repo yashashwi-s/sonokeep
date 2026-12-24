@@ -51,7 +51,7 @@ struct MobileRehearsal: View {
     let track: Track
     let initial: Range<Double>?
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.mobileThemePalette) private var theme
     @Environment(\.scenePhase) private var scenePhase
     @State private var envelope: WaveformEnvelope?
     @State private var a = 0.0
@@ -85,7 +85,7 @@ struct MobileRehearsal: View {
     private enum TimeField: Hashable { case a, b }
     private var duration: Double { max(0,track.effectiveDurationSeconds) }
     private var step: Double { fine ? 0.01 : 0.25 }
-    private var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+    private var ink: WaveKReferencePalette { theme.instrument }
     private var valid: Bool { TrackPracticeLoop.isValidRange(start: a, end: b, trackDuration: duration) }
     private var current: Bool { player.currentTrack?.id == track.id }
     private var value: Double { target == .head ? head : target == .a ? a : b }

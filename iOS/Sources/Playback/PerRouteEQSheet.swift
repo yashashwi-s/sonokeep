@@ -341,6 +341,7 @@ public struct PerRouteEQSheet: View {
                     showingSavePresetAlert = true
                 } label: {
                     Label("Save Preset", systemImage: "square.and.arrow.down")
+                        .mobileButtonLabel()
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.borderless)
@@ -351,6 +352,7 @@ public struct PerRouteEQSheet: View {
                         presetPendingDeletion = activeCustomPreset
                     } label: {
                         Label("Delete", systemImage: "trash")
+                            .mobileButtonLabel()
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.borderless)
@@ -374,6 +376,7 @@ public struct PerRouteEQSheet: View {
                     importingAPO = true
                 } label: {
                     Label("Import APO .txt", systemImage: "doc.badge.plus")
+                        .mobileButtonLabel()
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.borderless)
@@ -385,6 +388,7 @@ public struct PerRouteEQSheet: View {
                     preview: SharePreview("\(exportName).txt")
                 ) {
                     Label("Export .txt", systemImage: "square.and.arrow.up")
+                        .mobileButtonLabel()
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.borderless)

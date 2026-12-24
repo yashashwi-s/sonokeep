@@ -12,7 +12,7 @@ public struct MobileAnnotatedFolioView: View {
     @ObservedObject private var store: MobileLibraryStore
     @ObservedObject private var playback: MobilePlaybackController
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.mobileThemePalette) private var theme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -31,9 +31,7 @@ public struct MobileAnnotatedFolioView: View {
         self.playback = playback
     }
 
-    private var palette: WaveKReferencePalette {
-        WaveKReferencePalette.resolved(isDark: colorScheme == .dark)
-    }
+    private var palette: WaveKReferencePalette { theme.instrument }
 
     private var hairline: CGFloat {
         max(0.5, 1.0 / max(1.0, displayScale))

@@ -39,6 +39,16 @@ public struct WaveKReferencePalette: Sendable, Hashable {
     public static func resolved(isDark: Bool) -> WaveKReferencePalette {
         isDark ? .dark : .light
     }
+
+    /// The same inks on the page colour of the chosen look. Keeps its own paper where one of them would be hard to read.
+    public func on(_ page: StudioSRGB) -> WaveKReferencePalette {
+        let inks = [primaryInk, secondaryInk, terracottaLow, celadonHigh, steelReference, oxblood, prussian]
+        guard inks.allSatisfy({ $0.contrastRatio(against: page) >= 4.5 }) else { return self }
+        return WaveKReferencePalette(
+            instrumentPaper: page, primaryInk: primaryInk, secondaryInk: secondaryInk, terracottaLow: terracottaLow,
+            celadonHigh: celadonHigh, steelReference: steelReference, oxblood: oxblood, prussian: prussian
+        )
+    }
 }
 
 // MARK: - K1 Spectral Waveform Data & Layout Contract

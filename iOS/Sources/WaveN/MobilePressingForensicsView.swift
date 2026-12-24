@@ -17,7 +17,7 @@ public struct MobilePressingForensicsView: View {
     @ObservedObject private var store: MobileLibraryStore
     private let playback: MobilePlaybackController?
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.mobileThemePalette) private var theme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var slotBadgeSize: CGFloat = 30
@@ -45,9 +45,7 @@ public struct MobilePressingForensicsView: View {
         self.playback = playback
     }
 
-    private var palette: WaveKReferencePalette {
-        WaveKReferencePalette.resolved(isDark: colorScheme == .dark)
-    }
+    private var palette: WaveKReferencePalette { theme.instrument }
 
     private var hairline: CGFloat {
         max(0.5, 1.0 / max(1.0, displayScale))

@@ -5,7 +5,7 @@ import SonoKeepAudio
 struct MobileListeningFlightView: View {
     @ObservedObject var room: MobileListeningFlightCoordinator
     let done: () -> Void
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.mobileThemePalette) private var theme
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.scenePhase) private var phase
     @State private var tool: Instrument = .compare
@@ -13,7 +13,7 @@ struct MobileListeningFlightView: View {
     @State private var front = false
     @State private var keeping: Task<Void, Never>?
     @State private var scrub: Double?
-    private var palette: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+    private var palette: WaveKReferencePalette { theme.instrument }
 
     private enum Instrument: String, CaseIterable {
         case compare, waveform, eq, sleeve, reel, atlas, dial

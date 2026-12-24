@@ -4,7 +4,7 @@ import SonoKeepAudio
 
 struct MobileHoldBench: View {
     @ObservedObject var workspace: MobileMusicWorkspace
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.mobileThemePalette) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
     @State private var settings = BenchSettings.default
@@ -30,7 +30,7 @@ struct MobileHoldBench: View {
     @State private var cachedImpulseSampleRate = 0.0
     @State private var cachedImpulse: (direct: [Float], crossed: [Float]) = ([], [])
     private var engine: MobileAudioEngine { workspace.player.engine }
-    private var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+    private var ink: WaveKReferencePalette { theme.instrument }
 
     private struct ProbeSubscriptionKey: Equatable {
         let source: BenchSource

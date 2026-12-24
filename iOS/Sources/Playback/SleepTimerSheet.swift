@@ -93,6 +93,7 @@ public struct SleepTimerSheet: View {
                                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                                 } label: {
                                     Label("+5 min", systemImage: "plus.circle")
+                                        .mobileButtonLabel()
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                                 .buttonStyle(.bordered)
@@ -103,6 +104,7 @@ public struct SleepTimerSheet: View {
                                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                                 } label: {
                                     Label("+10 min", systemImage: "plus.circle")
+                                        .mobileButtonLabel()
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                 }
                                 .buttonStyle(.bordered)

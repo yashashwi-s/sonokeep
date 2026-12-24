@@ -1171,7 +1171,7 @@ private struct EditionComparison: View {
                 Button {
                     store.play(tracks: tracks)
                 } label: {
-                    Label("Play This Edition", systemImage: "play.fill").frame(minHeight: 44)
+                    Label("Play This Edition", systemImage: "play.fill").mobileButtonLabel().frame(minHeight: 44)
                 }
                 .buttonStyle(.borderless)
                 .disabled(tracks.isEmpty)
@@ -1216,7 +1216,7 @@ private struct AlbumBookletButton: View {
         VStack(spacing: 0) {
             if !assets.isEmpty {
                 Button { presented = true } label: {
-                    Label("Booklet", systemImage: "book").frame(minHeight: 44)
+                    Label("Booklet", systemImage: "book").mobileButtonLabel().frame(minHeight: 44)
                 }
                 .buttonStyle(.borderless)
             }

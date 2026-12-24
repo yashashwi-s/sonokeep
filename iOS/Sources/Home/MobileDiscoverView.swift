@@ -343,13 +343,13 @@ public struct MobileDiscoverView: View {
             store.playNext(tracks)
             status = String(localized: "Playing next · \(countText(tracks.count, "track"))")
         } label: {
-            Label("Play Next", systemImage: "text.insert").frame(minHeight: 44)
+            Label("Play Next", systemImage: "text.insert").mobileButtonLabel().frame(minHeight: 44)
         }
         Button {
             store.addToQueue(tracks)
             status = String(localized: "Added \(countText(tracks.count, "track")) to the queue")
         } label: {
-            Label("Add to Queue", systemImage: "text.append").frame(minHeight: 44)
+            Label("Add to Queue", systemImage: "text.append").mobileButtonLabel().frame(minHeight: 44)
         }
     }
 
@@ -364,6 +364,7 @@ public struct MobileDiscoverView: View {
                 }
             } label: {
                 Label(tab == .journey ? "Play Journey" : "Play", systemImage: "play.fill")
+                    .mobileButtonLabel()
                     .frame(maxWidth: .infinity, minHeight: 32)
             }
             .buttonStyle(.borderedProminent)
@@ -377,7 +378,7 @@ public struct MobileDiscoverView: View {
                 tracksPendingPlaylistSave = tracks
                 namingPlaylist = true
             } label: {
-                Label("Save as Playlist", systemImage: "music.note.list").frame(minHeight: 44)
+                Label("Save as Playlist", systemImage: "music.note.list").mobileButtonLabel().frame(minHeight: 44)
             }
         }
         .font(.subheadline.weight(.medium))

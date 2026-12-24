@@ -10,6 +10,7 @@ public struct MobilePhysicalShelfView: View {
     @ObservedObject private var store: MobileLibraryStore
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.mobileThemePalette) private var theme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.mobileStudio) private var studio
@@ -41,7 +42,7 @@ public struct MobilePhysicalShelfView: View {
     }
 
     private var palette: WaveKReferencePalette {
-        WaveKReferencePalette.resolved(isDark: isDarkPaper)
+        studio.value.look.linerTreatment == .standard ? theme.instrument : .resolved(isDark: isDarkPaper)
     }
 
     private var cardStockColor: Color {

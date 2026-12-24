@@ -241,7 +241,7 @@ struct MusicNavigation: View {
     @ObservedObject var workspace: MobileMusicWorkspace
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.mobileThemePalette) private var theme
 
     var body: some View {
         NavigationStack(path: $workspace.path) {
@@ -263,7 +263,7 @@ struct MusicNavigation: View {
     }
 
     private func destination(_ route: WorkspaceRoute) -> some View {
-        let ink = WaveKReferencePalette.resolved(isDark: scheme == .dark)
+        let ink = theme.instrument
         return VStack(alignment: .leading, spacing: 8) {
             if let selection = workspace.selection, let track = workspace.store.track(by: selection.trackID) {
                 Text(track.title).font(.headline)

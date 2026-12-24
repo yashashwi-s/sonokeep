@@ -3,7 +3,7 @@ import SonoKeepCore
 
 struct MobileSessionLines: View {
     @ObservedObject var workspace: MobileMusicWorkspace
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.mobileThemePalette) private var theme
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var names: [CreditID] = []
     @State private var start: CreditID?
@@ -27,7 +27,7 @@ struct MobileSessionLines: View {
     @State private var budget = ThreadQuery.defaultExpansionBudget
     @State private var pins: Set<UUID> = []
     @State private var excluded: Set<UUID> = []
-    private var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+    private var ink: WaveKReferencePalette { theme.instrument }
     private var store: MobileLibraryStore { workspace.store }
     private var query: ThreadQuery? {
         guard let start else { return nil }
