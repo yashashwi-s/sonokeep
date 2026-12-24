@@ -12,6 +12,7 @@ public struct MacSyncDetailView: View {
     @State private var peerPendingUnpair: SyncPeerRecord?
     @State private var pendingRemovalIDs: Set<UUID> = []
     @StateObject private var removal = LibraryChange()
+    @State private var refreshStatus = UIApplication.shared.backgroundRefreshStatus
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -105,6 +106,9 @@ public struct MacSyncDetailView: View {
         }
         .task {
             await syncManager.refreshScopeCatalog()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.backgroundRefreshStatusDidChangeNotification)) { _ in
+            refreshStatus = UIApplication.shared.backgroundRefreshStatus
         }
     }
 
@@ -464,6 +468,15 @@ public struct MacSyncDetailView: View {
                     }
                 )
             )
+
+            if syncManager.scope.allowOvernightChargingTopUp, refreshStatus != .available {
+                Label(
+                    "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.",
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.footnote)
+                .foregroundStyle(palette.cautionColor)
+            }
 
             Toggle("Auto-sync when Mac is in range", isOn: $syncManager.autoSyncEnabled)
         } header: {

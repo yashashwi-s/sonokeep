@@ -29875,6 +29875,52 @@
         }
       }
     },
+    "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Hintergrundaktualisierung ist aus, deshalb läuft der Nacht-Sync nicht. Schalte sie für SonoKeep in der App „Einstellungen“ ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La actualización en segundo plano está desactivada, así que no se puede sincronizar por la noche. Actívala para SonoKeep en la app Ajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「Appのバックグラウンド更新」がオフのため、夜間の同期を実行できません。「設定」アプリでSonoKeepに対してオンにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드 앱 새로 고침이 꺼져 있어 야간 동기화를 실행할 수 없습니다. 설정 앱에서 SonoKeep에 대해 켜세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“后台 App 刷新”已关闭，因此无法在夜间同步。请在“设置”App 中为 SonoKeep 打开它。"
+          }
+        }
+      }
+    },
     "BELOW REF": {
       "extractionState": "manual",
       "localizations": {
