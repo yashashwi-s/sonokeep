@@ -870,6 +870,24 @@ final class MobileImportTests: XCTestCase {
     // MARK: - Test 6: Share Sheet Inbox Ingestion & Apple Music Honest Item Filtering
 
     @MainActor
+    func testSharedFilesWaitWhileTheLibraryCannotBeOpened() async throws {
+        let manager = makeManager()
+        let shared = shareInboxDirURL.appendingPathComponent("a1b2c3d4__Waiting.wav")
+        try writeTaggedWAV(
+            to: shared, frequencyHz: 330, durationSeconds: 0.35, title: "Waiting",
+            artist: "Share Sender", album: "Shared Inbox", trackNumber: 1, trackTotal: 1
+        )
+        manager.acceptsSharedFiles = false
+        await manager.ingestShareExtensionInbox()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: shared.path), "The file waits for the library")
+
+        manager.acceptsSharedFiles = true
+        await manager.ingestShareExtensionInbox()
+        let tracks = try await database.fetchAllTracks()
+        XCTAssertEqual(tracks.map(\.title), ["Waiting"])
+    }
+
+    @MainActor
     func testShareInboxIngestionAndAppleMusicFiltering() async throws {
         let manager = makeManager()
 

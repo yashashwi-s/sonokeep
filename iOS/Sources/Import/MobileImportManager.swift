@@ -157,6 +157,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     public let musicDirectoryURL: URL
     public let artworkCacheDirectoryURL: URL
     public let shareInboxDirectoryURL: URL
+    /// Off while the library can't be opened. Shared files then stay where they are: they would only be added to a
+    /// list in memory, and be missing from the library afterwards.
+    var acceptsSharedFiles = true
     public let linkedFoldersStore: LinkedFoldersStore
 
     private let appleMusicImporter: AppleMusicAppImporter
@@ -1231,6 +1234,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     /// Ingests all audio files queued in `MobileAppGroup.shareInboxDirectoryURL` by `SonoKeepShareExtension`.
     public func ingestShareExtensionInbox() async {
+        guard acceptsSharedFiles else { return }
         await runSerializedImport {
             let files = stagedFiles(in: shareInboxDirectoryURL)
             guard !files.isEmpty else { return }

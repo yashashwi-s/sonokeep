@@ -180,6 +180,7 @@ final class MobileAppContainer: ObservableObject {
                 database: db,
                 linkedFoldersStore: foldersStore
             )
+            importer.acceptsSharedFiles = openFailureMessage == nil
             let sync = MobileSyncManager(
                 database: db,
                 observeAppLifecycle: !isRunningUnitTests,
