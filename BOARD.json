@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T14:33:28Z",
- "now": "Testing the sync between Mac and phone with random changes, and measuring the speed of a library with 50,000 songs.",
+ "updated": "2026-12-24T14:39:24Z",
+ "now": "Making the search in very large libraries faster; the Macs are checking the sync repairs.",
  "cards": [
   {
    "id": "SND-1",
@@ -60,9 +60,14 @@
    "title": "Speed: scan, search, sort, start of a song, seek, tags, sync",
    "type": "speed",
    "status": "doing",
-   "note": "Being measured now with a library of 50,000 songs: opening, searching, sorting, saving. Numbers before and after follow.",
-   "updated": "2026-12-24T14:11:58Z",
-   "commits": [],
+   "note": "With 50,000 songs in the test lab: large smart playlists open 1.5 to 7 times faster (sorted by album artist 3.1 seconds before, 0.4 now), the folder tree and the covers of the column browser 2 to 3 times. Still slow and next: a search that finds nothing (0.9 seconds). Not measured on a real Mac yet.",
+   "updated": "2026-12-24T14:39:24Z",
+   "commits": [
+    "c133d0b",
+    "f889603",
+    "0e1c4ef",
+    "0f60488"
+   ],
    "media": [],
    "comments": []
   },
@@ -143,9 +148,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T14:32:53Z",
-  "window": 76,
+  "at": "2026-12-24T14:39:13Z",
+  "window": 79,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 23
+  "week": 24
  }
 }
