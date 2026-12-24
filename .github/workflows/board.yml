@@ -3,7 +3,7 @@ name: Board
 # Carries comments, pictures and films between the cloud runs and the owner's private board.
 on:
   push:
-    branches: ["claude/**", "!claude/files-*"]
+    branches: ["claude/**"]
   schedule:
     - cron: "7,17,27,37,47,57 * * * *"
   workflow_dispatch:
@@ -25,6 +25,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
       - name: Publish the board if there is a newer version
         env:
           VERCEL_TOKEN: ${{ secrets.BOARD_VERCEL_TOKEN }}

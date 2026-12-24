@@ -29,7 +29,13 @@ done
 printf '%s\n' "$area" > "$work/area"; add "$work/area" area
 echo '{ "git": { "deploymentEnabled": false } }' > "$work/off"; add "$work/off" website/vercel.json
 openssl enc -aes-256-ctr -pbkdf2 -pass "file:$work/1/key" -in "$list" -out "$list.enc"; add "$list.enc" list.enc
-commit=$(git commit-tree "$(git write-tree)" -m "Files for the board")
+plain=$(git write-tree)
+[ -f .github/workflows/board.yml ] && add .github/workflows/board.yml .github/workflows/board.yml  # starts the job at once
+quick=$(git write-tree)
 ref=refs/heads/claude/files-$area-$(date -u +%Y%m%d%H%M%S)-$RANDOM
-for i in 1 2 3; do git push -q origin "$commit:$ref" && { echo "sent $n file(s); the job on GitHub fetches them and then deletes $ref"; exit 0; }; sleep $((i*5)); done
+for tree in "$quick" "$plain" "$plain"; do
+  commit=$(git commit-tree "$tree" -m "Files for the board")
+  git push -q origin "$commit:$ref" && { echo "sent $n file(s); the job on GitHub fetches them and then deletes $ref"; exit 0; }
+  sleep 5
+done
 echo "could not send"; exit 1
