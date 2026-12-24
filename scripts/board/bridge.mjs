@@ -8,7 +8,7 @@ import { join, basename } from "node:path";
 
 const { BOARD_URL, BOARD_KEY, FILES_KEY, REPO = "yashashwi-s/sonokeep", RELEASE = "495869507" } = process.env;
 const work = mkdtempSync(join(tmpdir(), "board-"));
-const git = (...a) => run("git", a, { encoding: "utf8", maxBuffer: 1 << 28 }).trim();
+const git = (...a) => run("git", a, { encoding: "utf8", maxBuffer: 1 << 28, timeout: 240000 }).trim();
 
 export async function api(body) {
   for (let i = 0; ; i++) {
@@ -96,5 +96,7 @@ if (process.argv[1]?.endsWith("bridge.mjs") && process.argv[2] === "sync") {
   const body = JSON.stringify(comments.slice(-150).map(({ title, ...c }) => ({ ...c, about: title })), null, 1);
   const fresh = body !== release.body;
   if (fresh) { writeFileSync(join(work, "body.json"), JSON.stringify({ body })); run("gh", ["api", "-X", "PATCH", `repos/${REPO}/releases/${RELEASE}`, "--input", join(work, "body.json")]); console.log(comments.length, "comments passed on"); }
-  if (fresh || Object.keys(media).length || process.env.HISTORY === "yes") await api({ media, history: history(), ...(fresh ? { fetched: new Date().toISOString() } : {}) });
+  if (fresh || Object.keys(media).length) await api({ media, ...(fresh ? { fetched: new Date().toISOString() } : {}) });
+  // The board reads the newest twenty commits by itself; the older ones come from here, now and then.
+  if (process.env.GITHUB_EVENT_NAME !== "push" && new Date().getMinutes() < 10) { try { await api({ history: history() }); } catch (e) { console.log(`::warning::history: ${e.message.slice(0, 200)}`); } }
 }
