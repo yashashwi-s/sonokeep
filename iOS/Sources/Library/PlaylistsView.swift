@@ -849,7 +849,9 @@ public struct SmartPlaylistDetailView: View {
                         }
                     } else {
                         Section("Matching Songs") {
-                            ForEach(Array(matchedTracks.enumerated()), id: \.element.id) { index, track in
+                            ForEach(NumberedRows(matchedTracks)) { row in
+                                let index = row.index
+                                let track = row.item
                                 MobileRichTrackRow(
                                     track: track,
                                     subtitle: track.artistDisplay,

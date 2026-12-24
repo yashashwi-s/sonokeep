@@ -463,7 +463,9 @@ public struct AlbumsGridView: View {
                         } else {
                             let artSize = cellArtworkPointSize
                             LazyVGrid(columns: gridColumns, spacing: gridSpacing) {
-                                ForEach(Array(items.enumerated()), id: \.element.id) { index, album in
+                                ForEach(NumberedRows(items)) { row in
+                                    let index = row.index
+                                    let album = row.item
                                     albumGridCell(album, artworkSize: artSize)
                                         .id(album.id)
                                         .onAppear {

@@ -315,7 +315,9 @@ public struct MobileYearsAndFormatsView: View {
                         }
                     }
                 } else {
-                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                    ForEach(NumberedRows(tracks)) { row in
+                        let index = row.index
+                        let track = row.item
                         Button { store.play(tracks: tracks, startingAt: index) } label: {
                             resultLabel(track.displayTitle, "\(track.artistDisplay) · \(track.album) · \(track.format.displayName)")
                         }

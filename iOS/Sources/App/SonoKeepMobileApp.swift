@@ -1220,7 +1220,9 @@ private struct MobileDeepLinkDestinationView: View {
                 }
 
                 Section {
-                    ForEach(Array(lovedTracks.enumerated()), id: \.element.id) { index, track in
+                    ForEach(NumberedRows(lovedTracks)) { row in
+                        let index = row.index
+                        let track = row.item
                         Button {
                             store.play(tracks: lovedTracks, startingAt: index)
                         } label: {

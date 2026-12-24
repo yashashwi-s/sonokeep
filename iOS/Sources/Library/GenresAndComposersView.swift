@@ -147,7 +147,9 @@ private struct ComposerWorks: View {
                     }
                     if !untagged.isEmpty {
                         Section {
-                            ForEach(Array(untagged.enumerated()), id: \.element.id) { index, track in
+                            ForEach(NumberedRows(untagged)) { row in
+                                let index = row.index
+                                let track = row.item
                                 Button { store.play(tracks: untagged, startingAt: index) } label: {
                                     Label(track.displayTitle, systemImage: "play.fill").frame(minHeight: 44)
                                 }
@@ -682,7 +684,9 @@ public struct MobileCategoryDetailView: View {
                         .accessibilityAddTraits(.isHeader)
 
                     LazyVStack(spacing: 0) {
-                        ForEach(Array(liveTracks.enumerated()), id: \.element.id) { index, track in
+                        ForEach(NumberedRows(liveTracks)) { row in
+                            let index = row.index
+                            let track = row.item
                             MobileRichTrackRow(
                                 track: track,
                                 subtitle: track.artistDisplay,
@@ -759,7 +763,9 @@ public struct MobileCategoryDetailView: View {
             }
 
             Section("Songs") {
-                ForEach(Array(liveTracks.enumerated()), id: \.element.id) { index, track in
+                ForEach(NumberedRows(liveTracks)) { row in
+                    let index = row.index
+                    let track = row.item
                     MobileRichTrackRow(
                         track: track,
                         subtitle: track.artistDisplay,

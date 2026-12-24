@@ -649,7 +649,9 @@ public struct SongsListView: View {
                                     .listRowBackground(palette.canvasBackground)
                                 }
 
-                                ForEach(Array(items.enumerated()), id: \.element.id) { index, track in
+                                ForEach(NumberedRows(items)) { row in
+                                    let index = row.index
+                                    let track = row.item
                                     songRow(track: track, index: index, list: items)
                                         .listRowInsets(EdgeInsets(top: 8, leading: MobileDesignTokens.libraryMargin,
                                                                   bottom: 8, trailing: MobileDesignTokens.libraryMargin))

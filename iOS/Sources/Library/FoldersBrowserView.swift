@@ -341,7 +341,9 @@ public struct FolderNodeDetailView: View {
 
                     if !current.tracks.isEmpty {
                         Section("Files") {
-                            ForEach(Array(current.tracks.enumerated()), id: \.element.id) { index, track in
+                            ForEach(NumberedRows(current.tracks)) { row in
+                                let index = row.index
+                                let track = row.item
                                 MobileRichTrackRow(
                                     track: track,
                                     subtitle: "\(track.artistDisplay) · \(track.formatBadge)",

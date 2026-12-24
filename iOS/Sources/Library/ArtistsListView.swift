@@ -455,7 +455,9 @@ public struct ArtistDetailView: View {
                         .accessibilityAddTraits(.isHeader)
 
                     LazyVStack(spacing: 0) {
-                        ForEach(Array(artist.tracks.enumerated()), id: \.element.id) { index, track in
+                        ForEach(NumberedRows(artist.tracks)) { row in
+                            let index = row.index
+                            let track = row.item
                             artistTrackRow(index: index, track: track, tracks: artist.tracks)
                                 .padding(.vertical, 6)
                                 .padding(.horizontal, 14)
@@ -533,7 +535,9 @@ public struct ArtistDetailView: View {
             }
 
             Section("Songs") {
-                ForEach(Array(artist.tracks.enumerated()), id: \.element.id) { index, track in
+                ForEach(NumberedRows(artist.tracks)) { row in
+                    let index = row.index
+                    let track = row.item
                     artistTrackRow(index: index, track: track, tracks: artist.tracks)
                 }
             }
