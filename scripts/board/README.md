@@ -10,6 +10,9 @@ The owner follows all work on a board on their phone: tickets in columns, pictur
 - A commit `fix:`, `feat:`, `polish:` or `perf:` that no ticket names shows up as its own ticket. So put its id into `commits` of the ticket it belongs to.
 - Change `BOARD.json` in the same commit as the work, or with `[skip ci]` in the message when it is the only change. It must stay valid JSON: `python3 -m json.tool BOARD.json > /dev/null`.
 
+## The limits
+The owner wants every run to look at the plan's limits every 20 minutes and to pace itself. `scripts/board/limits.sh` prints how much of the 5-hour window and of the week all runs together have used, and what to do: MORE, KEEP, SLOW, WAIT or STOP. Follow it, and look again when it says so. It also prints a line for `BOARD.json` (`"limits": {...}` beside `now`): put the newest one in with every push, the board shows it.
+
 ## Pictures and films
 The owner wants to SEE things: before and after for every visible change, stills and previews of the films as early as possible.
 `scripts/board/send.sh AREA FILE "caption" [FILE "caption" ...]`, then name the file in `media` of the ticket: `{"file": "MAC-9-after.png", "caption": "The search field on Artists"}`. Pictures as PNG or JPEG in full size, films as MP4 (H.264). The board makes small versions by itself.
