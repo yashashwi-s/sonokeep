@@ -1,10 +1,10 @@
 {
  "area": "mac",
- "updated": "2026-12-24T15:03:10Z",
- "now": "All the new work builds. Waits for the check that shows which tests fail.",
+ "updated": "2026-12-24T15:04:32Z",
+ "now": "The 5-hour limit is nearly used up. The check runs on by itself; the work goes on at 00:22 with what it finds.",
  "limits": {
-  "at": "2026-12-24T15:03:10Z",
-  "window": 89,
+  "at": "2026-12-24T15:04:22Z",
+  "window": 90,
   "reset": "2026-12-24T18:50:00Z",
   "week": 25
  },

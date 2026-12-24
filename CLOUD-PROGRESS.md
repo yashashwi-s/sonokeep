@@ -17,6 +17,9 @@ Task text of the routine now names this file, the board and `send.sh` itself, so
   - windows: right panel inside windows below 1238 points, no cut words in switches, headers for small windows (`NarrowWindowTests`, pictures in `ZZPictureTests`).
   - speed: long lists sorted and freed away from the main thread, lower parts of long pages one frame later (`LongListTests`, `ZZZClickSpeedTests`).
 
+- Check of 73f8828 (all helpers together, before `ToolbarName` and R-9 to R-33): builds, runs to the end without a crash, **some tests are red, their names were cut off by `zprobe` lines**. Next: read the result of 1cf712a. German pictures: only `String(localized:)` follows `OtherLanguage`, SwiftUI's own texts stay English.
+- Speed numbers there cannot be compared with the older ones: slower machine, and first visits of a page were counted. `ZZZClickSpeedTests` now measures the second visit.
+
 Open: length of the selected songs (`MainWindowView.swift` ~817); album cards without Add to Playlist, Go to Artist, Finder (`AlbumGridView.swift` ~1759); no numbers or Stop for the health check, trashing duplicates, playlist files, import wizard, library restore; a folder dropped on a playlist goes to the library only (`importDroppedURLs`); launch with a sleeping drive still resolves bookmarks on the main thread; rating a song copies the whole list with 50,000 songs (`applyUpsertedTracks`); grouped tables build all rows on the main thread; the iPhone's look import replaces saved colours (`MobileAppearanceSettingsView.swift:808`).
 
 ## Cloud run 1 (24 December, from 14:36)
