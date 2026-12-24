@@ -1,0 +1,30 @@
+{
+ "area": "film",
+ "updated": "2026-12-24T09:44:08Z",
+ "now": "Building film 2.",
+ "cards": [
+  {
+   "id": "FILM-2",
+   "title": "No letter lost",
+   "type": "film",
+   "status": "doing",
+   "note": "Only letters: messy file names sort themselves into the real library of the app.\nMusic: A Special Feeling. Vertical and landscape.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "FILM-3",
+   "title": "All the way in",
+   "type": "film",
+   "status": "todo",
+   "note": "One endless zoom that loops: covers, album, song, waveform, record groove, iPhone, iPad, Mac and back to the covers.\nMusic: Under the Full Moon. Vertical and landscape.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  }
+ ],
+ "replies": []
+}

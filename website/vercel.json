@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
+  "git": { "deploymentEnabled": { "claude/*": false, "check/*": false, "walk/*": false } },
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [

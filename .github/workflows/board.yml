@@ -1,0 +1,51 @@
+name: Board
+
+# Carries comments, pictures and films between the cloud runs and the owner's private board.
+on:
+  push:
+    branches: ["claude/**", "!claude/files-*"]
+  schedule:
+    - cron: "7,17,27,37,47,57 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: board
+  cancel-in-progress: false
+
+jobs:
+  board:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BOARD_URL: ${{ secrets.BOARD_URL }}
+      BOARD_KEY: ${{ secrets.BOARD_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish the board if there is a newer version
+        env:
+          VERCEL_TOKEN: ${{ secrets.BOARD_VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.BOARD_VERCEL_ORG }}
+          VERCEL_PROJECT_ID: ${{ secrets.BOARD_VERCEL_PROJECT }}
+        run: |
+          # Vercel's free plan takes 100 deployments a day. On 24 December they were used up until the next night.
+          [ "$(date -u +%Y%m%d%H%M)" -ge 202612242134 ] || { echo "too early"; exit 0; }
+          mkdir -p "$RUNNER_TEMP/b" && cd "$RUNNER_TEMP/b"
+          gh release download film-cloud -R "$GITHUB_REPOSITORY" -p board-version.txt || exit 0
+          [ "$(curl -fsm 20 "$BOARD_URL/version.txt")" = "$(cat board-version.txt)" ] && exit 0
+          gh release download film-cloud -R "$GITHUB_REPOSITORY" -p board.tgz && mkdir app && tar -xzf board.tgz -C app && cd app
+          npx --yes vercel@68 deploy --prod --yes --token "$VERCEL_TOKEN" 2>&1 | tail -5 || true
+      - name: Comments, pictures and films
+        env:
+          KEY: ${{ secrets.BOARD_FILES_KEY }}
+          FILES_KEY: ${{ runner.temp }}/files.key
+        run: |
+          curl -fsm 20 -o /dev/null -H "x-board-key: $BOARD_KEY" "$BOARD_URL/api/bridge" || { echo "the board is not online yet"; exit 0; }
+          printf '%s\n' "$KEY" > "$FILES_KEY"
+          if [ -n "$(git ls-remote origin 'refs/heads/claude/files-*')" ]; then
+            command -v ffmpeg > /dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          fi
+          node scripts/board/bridge.mjs sync
