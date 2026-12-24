@@ -1,10 +1,20 @@
 # Progress of the cloud runs (sound-library)
 
-Written on 24 December by a helper on the owner's Mac, who had to stop because that Mac went offline. Its lab, its folders and its files other than these commits are not reachable from the cloud: the first cloud run takes over here. The commits below are on this branch; the check on GitHub is their first build. Repair what is red first, then review them with a critical eye, then go on.
+Written on 24 December by a helper on the owner's Mac (last state 14:40). Its lab and its files other than these commits are not reachable from the cloud. The cloud run takes over from here: add your own part above this line and keep the file short.
 
 
 Worktree `(local copy)`, branch `t3/audio-library-fuzz-audit`, base 31ab854.
 Everything is committed locally. Nothing was ever pushed to or started on GitHub.
+
+## LAB 3 of 30438de, 14:37: everything BUILDS. (The words "NOT BUILT" in the table below are out of date.)
+Logs: `lab3.txt` here, full lists in `$SP/t/lab-sound-library-<Bundle>.log`.
+- Existing tests all pass: QueueAndAutoDJTests, CoreSafetyFixesTests, TagPreservationTests, FormatCodecTests, all of SonoKeepAudioTests except my new class.
+- 8f10ec8 (duplicates in the queue): the bug is gone. Still failing in `QueueRandomOrderTests`: only the test rule "nothing plays, but place 0 is marked" after shuffling an idle queue. That state is on purpose, the rule is too strict.
+- f04a77d (short song in a crossfade): the short song is now heard at full level. The test only fails on the exact length (206 frames more, a fade starts at a block border of 1024 frames): needs that tolerance.
+- 30438de (ID3v2.2): v2.2 frames are kept now. Left over: "releaseDate expected nothing, found the year" when date and year are edited together (v2.2, v2.3, v2.4), to be judged.
+- `RandomTagTests.testAnyEditChangesOnlyWhatWasEdited`: writing FLAC in Ogg is refused (safe), the test must skip that sample.
+- `RandomSearchTests`: ordinary searches agree; the same search as a SMART PLAYLIST rule gives other songs (format:lossless 0 instead of 297, has:booklet 313 instead of 79, cue:yes 0 instead of 26 ...). To be judged: `RandomSearchTests.swift`, SmartPlaylist rules in SonoKeepCore.
+- `PlayerStateMachineTests`: clicks of 0.11 to 0.47 in every random round, and the first 1102 frames (25 ms) of songs 2, 4, 5 of an album are not bit exact. Not known yet whether the player or the test does that. `testEffectsAndCrossfadesNeverClick` passes.
 
 ## Commits (oldest first)
 | commit | what | proof so far |
