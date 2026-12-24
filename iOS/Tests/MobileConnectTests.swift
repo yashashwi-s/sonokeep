@@ -195,6 +195,11 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertNotNil(arrived)
         let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: stagingFolder.path)) ?? []
         XCTAssertEqual(leftovers.filter { $0.hasSuffix(".skpart") }, [])
+        // The state is written away from the main thread, but it is on disk when the sync ends.
+        XCTAssertNotNil(manager.lastSyncReceipt)
+        let reopened = makeManager(database: database)
+        XCTAssertEqual(reopened.lastSyncReceipt?.peerName, mac.serverDisplayName)
+        XCTAssertEqual(reopened.lastSyncReceipt?.pulledAudioTracks, manager.lastSyncReceipt?.pulledAudioTracks)
     }
 
     /// Sync came back by itself seconds after Stop, as soon as the Mac was seen again.
@@ -239,10 +244,20 @@ final class MobileConnectTests: XCTestCase {
             try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: "654321")
             XCTFail("A wrong code must not pair")
         } catch {
-            XCTAssertEqual(error as? MobileSyncClientError, .codeNotAccepted)
+            // How the system reports the refused key differs between versions, so what is said about it is checked below.
+            XCTAssertFalse(error is CancellationError)
         }
         XCTAssertTrue(manager.pairedPeers.isEmpty)
         XCTAssertNotEqual(manager.phase, .pairing)
+
+        let shown = try discovered(mac, port: pairingPort)
+        // Bad record, closed in the middle of the handshake.
+        for status: OSStatus in [-9846, -9806] {
+            let refused = SyncTransferError.connectFailure(.tls(status))
+            XCTAssertEqual(manager.plainPairingError(refused, mac: shown) as? MobileSyncClientError, .codeNotAccepted)
+        }
+        let noConnection = SyncTransferError.connectFailure(.posix(.ECONNREFUSED))
+        XCTAssertEqual(manager.plainPairingError(noConnection, mac: shown) as? SyncTransferError, noConnection)
     }
 
     /// After "Unpair" on the Mac, the phone talked about Wi-Fi instead of pairing again.
@@ -260,9 +275,17 @@ final class MobileConnectTests: XCTestCase {
         let port = try await server.revokePeer("iphone-connect", advertiseBonjour: false)
         manager.setDirectEndpoint(try loopback(port), forPeerID: mac.serverPeerID)
         await manager.syncNow()
-        XCTAssertEqual(
-            manager.phase, .error(MobileSyncClientError.macForgotThisDevice(mac.serverDisplayName).localizedDescription)
-        )
+        // How the system reports the refused key differs between versions, so what is said about it is checked below.
+        guard case .error = manager.phase else { return XCTFail("Expected an error, got \(manager.phase)") }
+
+        let forgotten = MobileSyncClientError.macForgotThisDevice("Mac").localizedDescription
+        let refused = SyncTransferError.connectFailure(.tls(-9858))
+        XCTAssertEqual(manager.plainSyncError(refused, peerName: "Mac"), forgotten)
+        let unauthorized = SyncTransferError.remoteError(SyncErrorMessage(code: .unauthorized, message: "Unknown"))
+        XCTAssertEqual(manager.plainSyncError(unauthorized, peerName: "Mac"), forgotten)
+        // The Mac app was quit or restarted: pairing again would not help.
+        let restarted = SyncTransferError.connectFailure(.tls(-9806))
+        XCTAssertNotEqual(manager.plainSyncError(restarted, peerName: "Mac"), forgotten)
     }
 
     /// Pairing the same Mac again threw away which music to sync.
@@ -291,6 +314,37 @@ final class MobileConnectTests: XCTestCase {
         let running = MobileSyncPhase.syncing(completed: 2, total: 5, bytesPerSecond: 0, currentTrackTitle: nil)
         XCTAssertTrue(running.headline.contains("2"))
         XCTAssertTrue(running.headline.contains("5"))
+    }
+
+    /// Level meters and commands share one connection, and each could get the answer meant for the other.
+    func testAnswersOfOverlappingRequestsAreNotMixedUp() async throws {
+        let mac = FakeMac()
+        let phoneKeys = InMemorySyncPSKStore()
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let paired = try await SyncClientSession.pair(
+            with: try loopback(pairingPort), sixDigitCode: code.code, clientPeerID: "iphone-connect",
+            clientDisplayName: "Test iPhone", clientDeviceModel: "iPhone17,1", pskStore: phoneKeys
+        )
+        let session = SyncClientSession(
+            endpoint: try loopback(paired.syncPort), serverPeerID: paired.peerID, clientPeerID: "iphone-connect",
+            pskStore: phoneKeys
+        )
+        try await session.connect()
+        _ = try await session.hello(SyncHelloMessage(
+            peerID: "iphone-connect", displayName: "Test iPhone", deviceModel: "iPhone17,1"
+        ))
+        // An answer of the other kind throws.
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<60 {
+                group.addTask { _ = try await session.getScope() }
+                group.addTask { _ = try await session.requestStudioLinkMeters() }
+            }
+            try await group.waitForAll()
+        }
+        await session.disconnect()
     }
 
     // MARK: - Music servers

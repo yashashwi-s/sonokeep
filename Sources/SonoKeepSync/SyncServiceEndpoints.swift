@@ -844,8 +844,9 @@ public actor SyncClientSession {
 
         try await framed.start()
         let initFrame = try SyncFrame.json(msgType: .pairInit, body: handshake.makePairInitMessage())
+        // The Mac may first ask its user to allow the keychain.
         let respFrame = try await withTaskCancellationHandler {
-            try await framed.request(initFrame, timeoutSeconds: 30)
+            try await framed.request(initFrame, timeoutSeconds: 120)
         } onCancel: {
             framed.close()
         }
@@ -935,7 +936,7 @@ public actor SyncClientSession {
                 peerAuthProof: proof
             )
         }
-        let resp = try await conn.request(try SyncFrame.json(msgType: .hello, body: outgoing), timeoutSeconds: 30)
+        let resp = try await conn.request(try SyncFrame.json(msgType: .hello, body: outgoing), timeoutSeconds: 120)
         guard resp.header.msgType == .hello else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)
         }
@@ -1011,7 +1012,10 @@ public actor SyncClientSession {
     private func requestChangeLog(_ req: SyncChangeLogRequestMessage) async throws -> SyncChangeLogResponseMessage {
         try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
-        let resp = try await conn.request(try SyncFrame.json(msgType: .changeLogReq, body: req))
+        let resp = try await conn.request(
+            try SyncFrame.json(msgType: .changeLogReq, body: req),
+            timeoutSeconds: SyncFramedConnection.longReplyTimeoutSeconds
+        )
         guard resp.header.msgType == .changeLogResp else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)
         }
@@ -1021,7 +1025,11 @@ public actor SyncClientSession {
     public func pushMutations(_ push: SyncMutationPushMessage) async throws -> SyncMutationAckMessage {
         try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
-        let resp = try await conn.request(try SyncFrame.json(msgType: .mutationPush, body: push))
+        // Tag edits can rewrite many files. Giving up early would send plays again that the Mac is still counting.
+        let resp = try await conn.request(
+            try SyncFrame.json(msgType: .mutationPush, body: push),
+            timeoutSeconds: SyncFramedConnection.longReplyTimeoutSeconds
+        )
         guard resp.header.msgType == .mutationAck else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)
         }
@@ -1225,6 +1233,8 @@ public actor SyncClientSession {
             dataPool = created
             pool = created
         }
+        // Stopped while the connections were being opened: nothing else would end the wait for the first answer.
+        try Task.checkCancellation()
 
         return try await pool.downloadFile(
             contentSHA256: contentSHA256,
