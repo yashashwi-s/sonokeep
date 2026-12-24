@@ -39135,7 +39135,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todas las canciones"
+            "value": "Todas las pistas"
           }
         },
         "fr": {
@@ -39182,7 +39182,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todas las canciones, Recientes, Álbumes, Artistas, Géneros, Clásica"
+            "value": "Todas las pistas, Recientes, Álbumes, Artistas, Géneros, Clásica"
           }
         },
         "fr": {
@@ -46858,7 +46858,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al menos Todas las canciones o Álbumes debe permanecer visible."
+            "value": "Al menos Todas las pistas o Álbumes debe permanecer visible."
           }
         },
         "fr": {
@@ -46905,7 +46905,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al menos Todas las canciones o Álbumes permanece visible."
+            "value": "Al menos Todas las pistas o Álbumes permanece visible."
           }
         },
         "fr": {
@@ -78060,7 +78060,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weiterhören, Zuletzt hinzugefügt, Alben, Favoriten & gespeicherte Warteschlangen"
+            "value": "Weiterhören, Neu hinzugefügt, Alben, Favoriten & gespeicherte Warteschlangen"
           }
         },
         "en": {
@@ -133564,7 +133564,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zu „Zuletzt hinzugefügt“"
+            "value": "Zu „Neu hinzugefügt“"
           }
         },
         "en": {
@@ -133811,7 +133811,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ir a Todas las canciones"
+            "value": "Ir a Todas las pistas"
           }
         },
         "fr": {
@@ -137920,7 +137920,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hi-Res-Audio, Ungespielte Alben, Zuletzt hinzugefügt, Fokus auf Verlustfrei"
+            "value": "Hi-Res-Audio, Ungespielte Alben, Neu hinzugefügt, Fokus auf Verlustfrei"
           }
         },
         "en": {
@@ -231291,7 +231291,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuletzt hinzugefügt"
+            "value": "Neu hinzugefügt"
           }
         },
         "es": {
@@ -231332,7 +231332,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anzahl „Zuletzt hinzugefügt“"
+            "value": "Anzahl „Neu hinzugefügt“"
           }
         },
         "en": {
@@ -273212,7 +273212,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las canciones sin etiqueta de álbum están en Todas las canciones. Añade un nombre de álbum en el inspector para verlas aquí."
+            "value": "Las canciones sin etiqueta de álbum están en Todas las pistas. Añade un nombre de álbum en el inspector para verlas aquí."
           }
         },
         "fr": {
@@ -321315,7 +321315,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jahre & Jahrzehnte"
+            "value": "Jahre & Dekaden"
           }
         },
         "en": {
@@ -321333,7 +321333,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Années et décennies"
+            "value": "Années, décennies"
           }
         },
         "ja": {
