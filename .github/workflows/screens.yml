@@ -8,21 +8,6 @@ concurrency:
   group: screens-last
   cancel-in-progress: true
 jobs:
-  mac:
-    runs-on: macos-26
-    timeout-minutes: 50
-    steps:
-      - uses: actions/checkout@v7
-      - run: |
-          swift build --build-tests > build.log 2>&1; r=$?
-          grep -E "error:|Build complete" build.log | sort -u | head -40; exit $r
-      - run: |
-          N=$(python3 -c "import json;print(*[s['name'] for s in json.load(open('shots/mac.json'))])")
-          for l in en de es fr ja ko zh-Hans; do echo "== $l"; bash shots/mac.sh $l $N; done
-          find out -name '*.png' | wc -l
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: mac, path: out, retention-days: 1 }
   app:
     runs-on: macos-26
     timeout-minutes: 50
