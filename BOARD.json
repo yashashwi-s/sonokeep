@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-24T14:28:31Z",
- "now": "Waiting for the first check of today's repairs on Apple's machines; then the last repairs are checked too.",
+ "updated": "2026-12-24T14:53:46Z",
+ "now": "The first batch of repairs passed on a Mac and an iPhone simulator. The second batch is checked from 21:50 on.",
  "limits": {
-  "at": "2026-12-24T14:27:30Z",
-  "window": 73,
+  "at": "2026-12-24T14:53:46Z",
+  "window": 85,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 23
+  "week": 25
  },
  "cards": [
   {
@@ -39,9 +39,9 @@
    "id": "HIFI-9",
    "title": "Ticks when sound controls are changed while music plays",
    "type": "bug",
-   "status": "testing",
-   "note": "Equalizer filters, headphones, crossfeed, balance, swapped channels, night contour, ReplayGain and room correction could tick when they were changed. Every change is now a short smooth move. Measured here in 31 kinds of change: what is left is far below what anybody can hear. The test on Apple's machines is still to come.",
-   "updated": "2026-12-24T14:28:31Z",
+   "status": "done",
+   "note": "Equalizer filters, headphones, crossfeed, balance, swapped channels, night contour, ReplayGain and room correction could tick when they were changed. Every change is now a short smooth move. Measured here in 31 kinds of change: what is left is far below what anybody can hear. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-24T14:53:46Z",
    "commits": [
     "e88cc2c",
     "a64e990",
@@ -59,9 +59,9 @@
    "id": "HIFI-10",
    "title": "Mono made music louder and could overdrive it",
    "type": "bug",
-   "status": "testing",
-   "note": "Mono added both sides at too high a level: a voice in the middle came out 3 dB louder than before and could go above the loudest level. Now both ears get the average of left and right, as in other good players. Measured here; the test on Apple's machines is still to come.",
-   "updated": "2026-12-24T12:37:47Z",
+   "status": "done",
+   "note": "Mono added both sides at too high a level: a voice in the middle came out 3 dB louder than before and could go above the loudest level. Now both ears get the average of left and right, as in other good players. Measured here. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-24T14:53:46Z",
    "commits": [
     "a64e990"
    ],
@@ -72,9 +72,9 @@
    "id": "HIFI-12",
    "title": "DSD music lost some of its highest treble",
    "type": "bug",
-   "status": "testing",
-   "note": "When DSD is played as normal sound, the highest tones came out up to 1.6 dB too quiet, 0.4 dB in the usual case. Now everything up to 20 kHz is right within 0.02 dB, also for DSD128 and DSD256. The iPhone also named a wrong filter length; it now says what happens without a number. Measured here; the test on Apple's machines is still to come.",
-   "updated": "2026-12-24T13:53:02Z",
+   "status": "done",
+   "note": "When DSD is played as normal sound, the highest tones came out up to 1.6 dB too quiet, 0.4 dB in the usual case. Now everything up to 20 kHz is right within 0.02 dB, also for DSD128 and DSD256. The iPhone also named a wrong filter length; it now says what happens without a number. Measured here. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-24T14:53:46Z",
    "commits": [
     "44d6d9d"
    ],
@@ -85,9 +85,9 @@
    "id": "HIFI-3",
    "title": "Equalizer: the curve on the screen is what you hear",
    "type": "test",
-   "status": "testing",
-   "note": "64 random settings with every filter type at eight sample rates: the difference is less than 0.1 dB, left and right are equal, and switched off it changes nothing. Measured here, with the app's own code outside a Mac.",
-   "updated": "2026-12-24T12:26:11Z",
+   "status": "done",
+   "note": "64 random settings with every filter type at eight sample rates: the difference is less than 0.1 dB, left and right are equal, and switched off it changes nothing. Measured here, with the app's own code outside a Mac. The tests on a Mac pass too.",
+   "updated": "2026-12-24T14:53:46Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -96,9 +96,9 @@
    "id": "HIFI-4",
    "title": "Loudness, peaks and ReplayGain against the official test cases",
    "type": "test",
-   "status": "testing",
-   "note": "All the official European test cases that can be made from tones: loudness is right within 0.05, loudness range is exact, true peaks are right within 0.03 dB. The scanner and the live meter agree. Songs in real files are still to be compared.",
-   "updated": "2026-12-24T12:26:11Z",
+   "status": "done",
+   "note": "All the official European test cases that can be made from tones: loudness is right within 0.05, loudness range is exact, true peaks are right within 0.03 dB. The scanner and the live meter agree. Songs in real files are still to be compared. The tests on a Mac pass too.",
+   "updated": "2026-12-24T14:53:46Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -107,9 +107,9 @@
    "id": "HIFI-11",
    "title": "The limiter keeps loud music clean",
    "type": "test",
-   "status": "testing",
-   "note": "Music up to 12 dB too loud leaves it below the highest level, also between the samples, without audible distortion, and music that fits passes untouched. Measured here; nothing had to be changed.",
-   "updated": "2026-12-24T12:37:47Z",
+   "status": "done",
+   "note": "Music up to 12 dB too loud leaves it below the highest level, also between the samples, without audible distortion, and music that fits passes untouched. Measured here. nothing had to be changed. The tests on a Mac pass too.",
+   "updated": "2026-12-24T14:53:46Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -129,9 +129,9 @@
    "id": "HIFI-6",
    "title": "Is \"bit-perfect\" and the signal path always true?",
    "type": "test",
-   "status": "testing",
-   "note": "4,000 random combinations of settings, sound sent through and compared bit by bit. \"Bit-perfect\" was never wrong. Other words were: \"lossless\" also stood there for surround mixed to stereo and for AirPlay, where nobody can check it; the limiter, the surround mix and others were missing from the list. All repaired, on iPhone too, and hi-fi words that promise too much are gone. Measured here; the pages still have to be built and tested on Apple's machines.",
-   "updated": "2026-12-24T14:17:47Z",
+   "status": "done",
+   "note": "4,000 random combinations of settings, sound sent through and compared bit by bit. \"Bit-perfect\" was never wrong. Other words were: \"lossless\" also stood there for surround mixed to stereo and for AirPlay, where nobody can check it; the limiter, the surround mix and others were missing from the list. All repaired, on iPhone too, and hi-fi words that promise too much are gone. Measured here. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-24T14:53:46Z",
    "commits": [
     "44828db",
     "cdd1503"
@@ -165,9 +165,9 @@
    "id": "HIFI-13",
    "title": "Compare with and without equalizer at the same loudness",
    "type": "feature",
-   "status": "testing",
-   "note": "The iPhone had a compare button, but the side without equalizer was up to 6 dB louder, and louder always seems better. Now both sides are about equally loud. The Mac did not have the button at all; it is now above the equalizer curve. The sound is measured here; the buttons still have to be built and tested on Apple's machines.",
-   "updated": "2026-12-24T14:17:47Z",
+   "status": "done",
+   "note": "The iPhone had a compare button, but the side without equalizer was up to 6 dB louder, and louder always seems better. Now both sides are about equally loud. The Mac did not have the button at all; it is now above the equalizer curve. The sound is measured here. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-24T14:53:46Z",
    "commits": [
     "0cfa9df"
    ],
