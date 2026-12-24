@@ -393,6 +393,7 @@ public struct MobileHarmonicDial: View {
                     }
                     .font(.system(.caption, design: .monospaced, weight: .semibold))
                     .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(dialPrimaryInk.opacity(0.6), lineWidth: hairline))
                 }
                 .buttonStyle(.plain)
@@ -410,6 +411,7 @@ public struct MobileHarmonicDial: View {
                         .font(.system(.caption, design: .monospaced, weight: .semibold))
                         .monospacedDigit()
                         .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.oxblood.color, lineWidth: hairline))
                 }
                 .buttonStyle(.plain)
@@ -421,6 +423,7 @@ public struct MobileHarmonicDial: View {
                         .font(.system(.caption, design: .monospaced, weight: .semibold))
                         .monospacedDigit()
                         .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(dialSecondaryInk.opacity(0.6), lineWidth: hairline))
                 }
                 .buttonStyle(.plain)
@@ -496,6 +499,7 @@ public struct MobileHarmonicDial: View {
                                 Image(systemName: "text.insert")
                                     .font(.subheadline.weight(.semibold))
                                     .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Play \(item.track.displayTitle) next")

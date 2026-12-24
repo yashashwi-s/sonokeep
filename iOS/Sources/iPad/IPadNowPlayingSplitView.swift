@@ -638,6 +638,7 @@ public struct IPadNowPlayingSplitView<
                         .font(.body)
                         .foregroundStyle(palette.accentColor)
                         .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
@@ -657,7 +658,7 @@ public struct IPadNowPlayingSplitView<
                         .font(.subheadline)
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.small)
+                .controlSize(.regular)
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel("Show Library window")
             }
@@ -767,7 +768,7 @@ public struct IPadNowPlayingSplitView<
                             .font(.subheadline)
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .controlSize(.regular)
                     .mobilePointerHover(.highlight)
                     .accessibilityLabel("Open Now Playing in a separate window")
                 }
@@ -1320,6 +1321,7 @@ public struct IPadNowPlayingSplitView<
                     .font(.title3)
                     .foregroundStyle(track.isLoved ? palette.accentColor : palette.secondaryInk)
                     .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                    .contentShape(Rectangle())
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.plain)
@@ -1490,6 +1492,7 @@ public struct IPadNowPlayingSplitView<
                         .font(.title3)
                         .foregroundStyle(track.isLoved ? palette.accentColor : palette.secondaryInk)
                         .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                        .contentShape(Rectangle())
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
@@ -1559,6 +1562,7 @@ public struct IPadNowPlayingSplitView<
                     .font(.body)
                     .foregroundStyle(state.isShuffleEnabled ? palette.accentColor : palette.secondaryInk)
                     .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(state.currentTrack == nil)
@@ -1575,6 +1579,7 @@ public struct IPadNowPlayingSplitView<
                 Image(systemName: "backward.fill")
                     .font(.title2)
                     .frame(minWidth: 48, minHeight: 48)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(state.currentTrack == nil)
@@ -1605,6 +1610,7 @@ public struct IPadNowPlayingSplitView<
                 Image(systemName: "forward.fill")
                     .font(.title2)
                     .frame(minWidth: 48, minHeight: 48)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!state.canSkipForward)
@@ -1620,6 +1626,7 @@ public struct IPadNowPlayingSplitView<
                     .font(.body)
                     .foregroundStyle(state.repeatMode == .off ? palette.secondaryInk : palette.accentColor)
                     .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(state.currentTrack == nil)
@@ -1791,6 +1798,8 @@ private struct IPadSessionSideBadge: View {
                 .frame(minHeight: 32)
                 .background(palette.surfaceBackground, in: Capsule())
                 .overlay(Capsule().stroke(palette.separator, lineWidth: 0.5))
+                .frame(minHeight: MobileDesignTokens.minTapTarget)
+                .contentShape(Rectangle())
             }
             .accessibilityLabel("Active album session, \(glance)")
         }
@@ -2205,7 +2214,7 @@ public struct IPadDefaultSavedQueuesPanel: View {
                             .font(.footnote.weight(.medium))
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .controlSize(.regular)
                     .mobilePointerHover(.highlight)
                 }
             }

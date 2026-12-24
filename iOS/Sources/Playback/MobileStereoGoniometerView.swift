@@ -767,7 +767,8 @@ struct MobileInlineAnalyticalLab: View {
                                             lineWidth: isSelected ? 1.2 : 0.5
                                         )
                                     )
-                                    .contentShape(Capsule())
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
