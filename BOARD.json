@@ -1,21 +1,21 @@
 {
  "area": "film",
- "updated": "2026-12-24T19:22:00Z",
- "now": "Looked at films 4 and 5 again with fresh eyes and repairing three small faults.",
+ "updated": "2026-12-24T19:48:00Z",
+ "now": "Film 4 and the vertical film 5 are repaired; the landscape film 5 is being drawn.",
  "limits": {
-  "at": "2026-12-24T19:20:36Z",
-  "window": 19,
+  "at": "2026-12-24T19:46:47Z",
+  "window": 68,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 29
+  "week": 35
  },
  "cards": [
   {
    "id": "FILM-4",
    "title": "The band is the app",
    "type": "film",
-   "status": "doing",
-   "note": "Finished in vertical and landscape, 40 seconds, checked picture by picture and for sound levels.\nThe app's own controls play the song: the snare turns the covers, the bass moves the equalizer, the tape keeps the time.\nMusic: Keep the Funk ON.\nBeing repaired now: in the vertical version the last line \"The band is the app.\" touches the screen below it.",
-   "updated": "2026-12-24T19:22:00Z",
+   "status": "done",
+   "note": "Finished in vertical and landscape, 40 seconds, checked picture by picture and for sound levels.\nThe app's own controls play the song: the snare turns the covers, the bass moves the equalizer, the tape keeps the time.\nMusic: Keep the Funk ON.\nRepaired on 25 December, vertical only: the last line \"The band is the app.\" no longer touches the screen below it. The rest of the film and the sound are unchanged.",
+   "updated": "2026-12-24T19:48:00Z",
    "commits": [],
    "media": [
     {
@@ -34,8 +34,8 @@
    "title": "Side A",
    "type": "film",
    "status": "doing",
-   "note": "A handwritten cassette card unfolds on a table, with pictures of the app stuck in, and turns over to side B, where the player is playing. 44 seconds.\nFinished in vertical and landscape, checked on contact sheets and for sound levels. The frayed rim of the cup in the first vertical version is repaired.\nMusic: Thanks for another day.\nBeing repaired now: the crossed out word \"nice\" looks underlined, and in landscape one written word runs under the photo.",
-   "updated": "2026-12-24T19:22:00Z",
+   "note": "A handwritten cassette card unfolds on a table, with pictures of the app stuck in, and turns over to side B, where the player is playing. 44 seconds.\nFinished in vertical and landscape, checked on contact sheets and for sound levels. The frayed rim of the cup in the first vertical version is repaired.\nMusic: Thanks for another day.\nVertical, repaired on 25 December: the word \"nice\" is now clearly crossed out; before, it looked underlined. The same in landscape is being drawn now, together with a written line that ran under the photo.",
+   "updated": "2026-12-24T19:48:00Z",
    "commits": [],
    "media": [
     {
