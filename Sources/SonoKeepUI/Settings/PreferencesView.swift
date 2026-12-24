@@ -1236,8 +1236,8 @@ private struct SourcesSettingsPane: View {
             } else {
                 Picker("Music folder", selection: $selectedSourceID) {
                     ForEach(appState.sources) { source in
-                        let suffix = source.isOnline ? "" : " (offline)"
-                        Text(source.name + suffix).tag(Optional(source.id))
+                        Text(verbatim: source.isOnline ? source.name : "\(source.name) (\(String(localized: "Offline")))")
+                            .tag(Optional(source.id))
                     }
                 }
                 .padding(.horizontal, 24)

@@ -6988,7 +6988,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     ) async {
         guard FolderWatcher.isSourceOnline(source) else {
             try? await database.markSourceOffline(sourceID: source.id, isOffline: true)
+            sources = (try? await database.fetchSources()) ?? sources
             await reloadTracksFromDatabase()
+            showToast(String(localized: "Drive Disconnected"), detail: String(localized: "\(source.name) tracks marked offline (not deleted)"))
             return
         }
         isScanning = true
@@ -8058,19 +8060,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         folderWatcher.stopAll()
         let watchGeneration = self.activeLibraryGeneration
         let watchDB = self.database
-        for source in sources where source.watchEnabled {
+        var changed: [(id: UUID, online: Bool)] = []
+        for source in sources {
             let online = FolderWatcher.isSourceOnline(source)
-            if online != source.isOnline {
-                Task { [weak self] in
-                    guard let self,
-                          !self.isSwitchingLibrary,
-                          self.activeLibraryGeneration == watchGeneration,
-                          self.database === watchDB else { return }
-                    try? await watchDB.markSourceOffline(sourceID: source.id, isOffline: !online)
-                }
-            }
-            if online {
+            if online != source.isOnline { changed.append((id: source.id, online: online)) }
+            if online && source.watchEnabled {
                 try? folderWatcher.startWatching(source: source)
+            }
+        }
+        if !changed.isEmpty {
+            Task { [weak self] in
+                await self?.showDrivesAsFound(changed, generation: watchGeneration, database: watchDB)
             }
         }
         watcherTask?.cancel()
@@ -8082,6 +8082,35 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                       self.activeLibraryGeneration == watchGeneration,
                       self.database === watchDB else { break }
                 await self.handleFileWatchEvent(event, expectedGeneration: watchGeneration, targetDatabase: watchDB)
+            }
+        }
+    }
+
+    /// A drive was connected or taken away while SonoKeep was closed, so no mount event told about it.
+    private func showDrivesAsFound(
+        _ changed: [(id: UUID, online: Bool)], generation: UInt64, database db: LibraryDatabase
+    ) async {
+        func isStillBoundLibrary() -> Bool {
+            !isSwitchingLibrary && activeLibraryGeneration == generation && database === db
+        }
+        guard isStillBoundLibrary(), beginWriteOperation() else { return }
+        defer { endWriteOperation() }
+        for source in changed {
+            try? await db.markSourceOffline(sourceID: source.id, isOffline: !source.online)
+            guard isStillBoundLibrary() else { return }
+        }
+        let found = (try? await db.fetchSources()) ?? sources
+        guard isStillBoundLibrary() else { return }
+        sources = found
+        await reloadTracksFromDatabase()
+        // Songs may have been added, changed or deleted while the drive was used elsewhere.
+        let back = Set(changed.filter(\.online).map(\.id))
+        let toScan = found.filter { back.contains($0.id) && $0.watchEnabled }
+        guard !toScan.isEmpty else { return }
+        Task { [weak self] in
+            for source in toScan {
+                guard let self, self.activeLibraryGeneration == generation, self.database === db else { return }
+                await self.scanSource(source)
             }
         }
     }

@@ -608,6 +608,36 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertEqual(state.allTracks.filter { !$0.isOffline }.map(\.title), ["Two"])
     }
 
+    /// No mount event tells about a drive that came or went while SonoKeep was closed.
+    func testADriveMissingOrBackAtLaunchIsShownAsItIs() async throws {
+        try writeSong("1.wav", title: "One")
+        await state.scanSource(source)
+        await state.reloadTracksFromDatabase()
+        defer { state.folderWatcher.stopAll() }
+        let elsewhere = tempDir.appendingPathComponent("Elsewhere", isDirectory: true)
+        try FileManager.default.moveItem(at: musicDir, to: elsewhere)
+        state.startFolderWatchers()
+        await eventually { [self] in state.sources.map(\.isOnline) == [false] && state.allTracks.map(\.isOffline) == [true] }
+        XCTAssertEqual(state.sources.map(\.isOnline), [false])
+        XCTAssertEqual(state.allTracks.map(\.isOffline), [true])
+
+        try FileManager.default.moveItem(at: elsewhere, to: musicDir)
+        state.startFolderWatchers()
+        await eventually { [self] in state.sources.map(\.isOnline) == [true] && state.allTracks.map(\.isOffline) == [false] }
+        XCTAssertEqual(state.sources.map(\.isOnline), [true])
+        XCTAssertEqual(state.allTracks.map(\.isOffline), [false])
+    }
+
+    func testScanningAMissingFolderSaysSo() async throws {
+        try writeSong("1.wav", title: "One")
+        await state.scanSource(source)
+        try FileManager.default.removeItem(at: musicDir)
+        state.toast = nil
+        await state.scanSource(source)
+        XCTAssertEqual(state.sources.map(\.isOnline), [false])
+        XCTAssertEqual(state.toast?.title, "Drive Disconnected")
+    }
+
     func testPlaylistWithoutAnyOfItsSongsIsNotCreated() async throws {
         try writeSong("1.wav", title: "One")
         await state.scanSource(source)
