@@ -1448,10 +1448,12 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         deferredNext = nil
         let oldPrimary = primaryDecoder
         // Carry DoP v1.1 marker alternation (0x05 / 0xFA) cleanly across gapless DSD handoffs
-        if oldPrimary.format.isDoP, nDec.format.isDoP,
-           let prevDSD = oldPrimary as? DSDStreamDecoder,
-           let nextDSD = nDec as? DSDStreamDecoder {
-            nextDSD.setDoPMarkerParity(prevDSD.nextDoPMarkerParity)
+        if let prevDSD = oldPrimary as? DSDStreamDecoder, let nextDSD = nDec as? DSDStreamDecoder {
+            if prevDSD.format.isDoP, nextDSD.format.isDoP {
+                nextDSD.setDoPMarkerParity(prevDSD.nextDoPMarkerParity)
+            } else {
+                nextDSD.continueFilter(after: prevDSD)
+            }
         }
         primaryTrack = nTrack
         primaryDecoder = nDec

@@ -637,6 +637,16 @@ public final class DSDStreamDecoder: PCMStreamDecoder, @unchecked Sendable {
         lock.unlock()
     }
 
+    /// Joins this song to the one that just ended without a gap in the DSD filter.
+    func continueFilter(after previous: DSDStreamDecoder) {
+        guard previous !== self else { return }
+        previous.lock.lock()
+        defer { previous.lock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        dsdDecoder.continueFilter(after: previous.dsdDecoder)
+    }
+
     public func readFrames(
         into interleavedBuffer: UnsafeMutablePointer<Float>,
         maxFrames: Int

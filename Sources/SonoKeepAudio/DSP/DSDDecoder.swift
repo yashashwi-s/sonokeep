@@ -195,7 +195,17 @@ public final class DSDDecoder: @unchecked Sendable {
         dopMarkerParity = parity
     }
 
-    /// Seeks to an output PCM frame index cleanly (resetting FIR delay lines or DoP marker phase).
+    /// Takes over the filter's memory from the song that ends here, as if both were one recording. Without it the
+    /// sound drops to nothing for a few samples at every join of a continuous album. Only right before the first read.
+    public func continueFilter(after previous: DSDDecoder) {
+        guard currentDSDByteIndex == 0, outputMode == previous.outputMode,
+              header.dsdSampleRate == previous.header.dsdSampleRate,
+              firHistory.count == previous.firHistory.count else { return }
+        firHistory = previous.firHistory
+    }
+
+    /// Seeks to an output PCM frame index. The filter starts with the sound just before it, so the first samples are
+    /// the same as when playing straight through. DoP marker phase follows the frame.
     public func seek(toOutputFrame frame: Int64) throws {
         let clamped = max(0, min(frame, totalOutputFrames))
         currentDSDByteIndex = UInt64(clamped) * UInt64(decimationBytesPerFrame)
@@ -205,6 +215,18 @@ public final class DSDDecoder: @unchecked Sendable {
         for ch in 0..<firHistory.count {
             for i in 0..<firHistory[ch].count {
                 firHistory[ch][i] = Self.dsdSilenceByte
+            }
+        }
+        let known = Int(min(UInt64(firByteCount), currentDSDByteIndex))
+        guard known > 0 else { return }
+        ensureScratchChannelBytes(channels: header.channelCount, byteCount: known)
+        // A file that cannot be read is reported by the next read, as always.
+        guard (try? readNormalizedChannelBytes(
+            byteOffset: currentDSDByteIndex - UInt64(known), byteCount: known, into: &scratchChannelBytes
+        )) != nil else { return }
+        for ch in 0..<firHistory.count {
+            for i in 0..<known {
+                firHistory[ch][firByteCount - known + i] = scratchChannelBytes[ch][i]
             }
         }
     }

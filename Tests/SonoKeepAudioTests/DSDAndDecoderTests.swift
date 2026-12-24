@@ -587,4 +587,50 @@ final class DSDAndDecoderTests: XCTestCase {
         var be = value.bigEndian
         withUnsafeBytes(of: &be) { data.append(contentsOf: $0) }
     }
+
+    /// A continuous album cut into two songs must sound exactly like the uncut recording, and so must every seek.
+    /// The sound used to drop to nothing for a few samples each time, half of full scale with this tone.
+    func testDSDSongsJoinAndSeekSampleForSample() throws {
+        let left = modulateSineToDSFBytesLSB(frequencyHz: 400, dsdSampleRate: 2_822_400, byteCount: 40_000)
+        let right = modulateSineToDSFBytesLSB(frequencyHz: 700, dsdSampleRate: 2_822_400, byteCount: 40_000)
+        let cut = 16_666
+        func file(_ name: String, _ range: Range<Int>) throws -> URL {
+            let url = tempDir.appendingPathComponent("\(name).dsf")
+            try writeSyntheticDSF(url: url, leftBytesLSB: Array(left[range]), rightBytesLSB: Array(right[range]))
+            return url
+        }
+        let whole = try file("whole", 0..<40_000), first = try file("first", 0..<cut), second = try file("second", cut..<40_000)
+
+        let decoder = try DSDStreamDecoder(url: whole)
+        let frames = Int(decoder.format.totalFrames)
+        var expected = [Float](repeating: 0, count: frames * 2)
+        XCTAssertEqual(try decoder.readFrames(into: &expected, maxFrames: frames), frames)
+
+        for frame in [1, 5, 8, 4_095, 4_096, 9_999, frames - 40] {
+            try decoder.seek(toFrame: Int64(frame))
+            var part = [Float](repeating: 0, count: 64)
+            XCTAssertEqual(try decoder.readFrames(into: &part, maxFrames: 32), 32)
+            XCTAssertEqual(part, Array(expected[(frame * 2)..<(frame * 2 + 64)]), "seek to \(frame)")
+        }
+
+        func song(_ url: URL) -> Track { Track(filePath: url.path, format: .dsf, sampleRate: 2_822_400, bitDepth: 1, channels: 2, isLossless: true) }
+        let feeder = GaplessStreamFeeder(track: song(first), decoder: try DSDStreamDecoder(url: first), outputSampleRate: 176_400)
+        feeder.setNext(track: song(second), decoder: try DSDStreamDecoder(url: second))
+        var outLeft = [Float](repeating: 0, count: frames), outRight = outLeft
+        var done = 0
+        while done < frames {
+            let read = try outLeft.withUnsafeMutableBufferPointer { l in
+                try outRight.withUnsafeMutableBufferPointer { r in
+                    try feeder.readStereoFrames(left: l.baseAddress! + done, right: r.baseAddress! + done, maxFrames: min(1_000, frames - done)).frames
+                }
+            }
+            if read == 0 { break }
+            done += read
+        }
+        XCTAssertEqual(done, frames)
+        for frame in 0..<frames where outLeft[frame] != expected[frame * 2] || outRight[frame] != expected[frame * 2 + 1] {
+            XCTFail("frame \(frame) (the join is at \(cut / 2)): \(outLeft[frame]) instead of \(expected[frame * 2])")
+            break
+        }
+    }
 }
