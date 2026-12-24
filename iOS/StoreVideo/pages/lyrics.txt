@@ -32,7 +32,7 @@ tree follow
 clip jump
 sleep 1
 mark jump
-? tap~ Tape he made|Side two|Pink cloud over the river
+tap~ Play that part|We never learned|We hummed|Tape he made|Side two|Pink cloud over the river|You kept time|I kept forgetting|I had somewhere|But I missed
 sleep 9
 end
 shot jump

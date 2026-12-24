@@ -62,13 +62,15 @@ end
 clip find
 sleep 0.4
 mark find
-type r
+type b
 sleep 0.1
-type a
+type e
 sleep 0.1
-type i
+type l
 sleep 0.1
-type n
+type o
+sleep 0.1
+type w
 sleep 3
 end
 shot found

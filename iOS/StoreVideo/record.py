@@ -222,6 +222,8 @@ if device == "ipad":
         text = text.replace(phone, pad)
     if "rotate left" not in text:
         text = text.replace("\nlaunch\n", "\nlaunch\nrotate left\nsleep 2\n", 1)
+    # An empty list "Up Next" beside the page tells nothing, so it is put away.
+    text = re.sub(r"\nlaunch\n((?:rotate left\n)?sleep \S+\n)", "\nlaunch\n\\1? tap {Hide Listening Inspector}\nsleep 1\n", text)
     steps = text.splitlines()
 plain = os.path.join(out, "steps.txt")
 which = None

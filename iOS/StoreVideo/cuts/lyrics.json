@@ -60,7 +60,7 @@
    "colour": "sky",
    "arrival": 1,
    "before": 2.4,
-   "much": 3
+   "much": 14
   },
   {
    "clip": "night",
@@ -70,7 +70,7 @@
    "colour": "black",
    "arrival": 1,
    "before": 0.03,
-   "much": 3,
+   "much": 14,
    "fade": 0.5
   }
  ]

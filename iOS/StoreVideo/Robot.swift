@@ -144,6 +144,7 @@ final class Robot: XCTestCase {
             let look = (try? String(contentsOf: out.appendingPathComponent("look"), encoding: .utf8)) ?? ""
             app.launchArguments = arguments + look.split(separator: " ").map(String.init) + rest.split(separator: " ").map(String.init)
             app.launch()
+            defer { Finger.width = min(app.frame.width, app.frame.height) }
             return app.wait(for: .runningForeground, timeout: 60) ? nil : "the app did not open"
         case "quit": app.terminate()
         case "sleep": Thread.sleep(forTimeInterval: (Double(rest) ?? 1) * slow)

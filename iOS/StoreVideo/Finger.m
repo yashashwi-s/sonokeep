@@ -12,14 +12,16 @@
 - (BOOL)synthesizeWithError:(NSError **)error;
 @end
 
+static double width = 0;
+
 @implementation Finger
++ (double)width { return width; }
++ (void)setWidth:(double)value { width = value; }
 + (NSString *)follow:(NSArray<NSValue *> *)points times:(NSArray<NSNumber *> *)times lift:(double)lift orientation:(NSInteger)orientation {
     Class pathClass = NSClassFromString(@"XCPointerEventPath"), recordClass = NSClassFromString(@"XCSynthesizedEventRecord");
     if (!pathClass || !recordClass) return @"this Xcode has no pointer paths";
     // The simulator takes points as if the iPad stood upright, also when it is turned. So they are turned here.
     if (orientation == 3) {
-        CGSize s = UIScreen.mainScreen.bounds.size;
-        double width = MIN(s.width, s.height);
         NSMutableArray *turned = [NSMutableArray array];
         for (NSValue *v in points) [turned addObject:[NSValue valueWithCGPoint:CGPointMake(width - v.CGPointValue.y, v.CGPointValue.x)]];
         points = turned;
