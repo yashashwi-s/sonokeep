@@ -73,4 +73,49 @@ final class RandomInboxTests: XCTestCase {
             XCTAssertEqual(try files(in: home), before, "round \(round): after undo")
         }
     }
+
+    /// Archives with wrong numbers in them, also the large ones of archives above 4 GB, must be refused, never crash.
+    func testDamagedArchivesAreRefused() throws {
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "DamagedZip")
+        defer { try? FileManager.default.removeItem(at: root) }
+        func number(_ value: UInt64, _ bytes: Int) -> Data { Data((0..<bytes).map { UInt8(truncatingIfNeeded: value >> UInt64($0 * 8)) }) }
+        /// One stored file "a.txt" with every size and position in the wide fields.
+        func archive(size: UInt64 = 5, header: UInt64 = 0, directory: UInt64? = nil, directorySize: UInt64? = nil, end: UInt64? = nil) -> Data {
+            let body = Data("hello".utf8), name = Data("a.txt".utf8)
+            let crc = number(UInt64(PureSwiftZipExtractor.crc32(body)), 4)
+            var zip = number(0x04034b50, 4) + Data(count: 10) + crc + number(5, 4) + number(5, 4) + number(5, 2) + number(0, 2) + name + body
+            let start = UInt64(zip.count)
+            let wide = number(1, 2) + number(24, 2) + number(5, 8) + number(size, 8) + number(header, 8)
+            zip += number(0x02014b50, 4) + Data(count: 12) + crc + number(0xFFFF_FFFF, 4) + number(0xFFFF_FFFF, 4) + number(5, 2)
+            zip += number(UInt64(wide.count), 2) + Data(count: 10) + number(0xFFFF_FFFF, 4) + name + wide
+            let wideEnd = UInt64(zip.count)
+            zip += number(0x06064b50, 4) + number(44, 8) + Data(count: 12) + number(1, 8) + number(1, 8)
+            zip += number(directorySize ?? wideEnd - start, 8) + number(directory ?? start, 8)
+            zip += number(0x07064b50, 4) + number(0, 4) + number(end ?? wideEnd, 8) + number(1, 4)
+            zip += number(0x06054b50, 4) + Data(count: 4) + number(0xFFFF, 2) + number(0xFFFF, 2) + number(0xFFFF_FFFF, 4) + number(0xFFFF_FFFF, 4) + number(0, 2)
+            return zip
+        }
+        func extract(_ data: Data, _ name: String) throws -> Int {
+            try PureSwiftZipExtractor.extract(archiveData: data, archiveURL: root.appendingPathComponent("x.zip"), to: root.appendingPathComponent(name)).extractedFiles.count
+        }
+        XCTAssertEqual(try extract(archive(), "good"), 1)
+        let huge = UInt64(Int.max)
+        for value in [huge, huge - 20, huge - 60, .max, 1 << 40] {
+            XCTAssertThrowsError(try extract(archive(size: value), "size"))
+            XCTAssertThrowsError(try extract(archive(header: value), "header"))
+            XCTAssertThrowsError(try extract(archive(directory: value), "directory"))
+            XCTAssertThrowsError(try extract(archive(directorySize: value), "directory size"))
+            XCTAssertThrowsError(try extract(archive(directory: value, directorySize: value), "both"))
+            XCTAssertThrowsError(try extract(archive(end: value), "end"))
+        }
+        let good = archive()
+        var random = RandomTagTests.Random(77)
+        let rounds = ProcessInfo.processInfo.environment["SONOKEEP_INBOX_ROUNDS"].flatMap(Int.init) ?? 300
+        for _ in 0..<rounds {
+            var damaged = good
+            for _ in 0..<(1 + random.below(6)) { damaged[random.below(damaged.count)] = [0, 0xFF, 0x7F, UInt8(random.below(256))][random.below(4)] }
+            if random.chance(20) { damaged = damaged.prefix(random.below(damaged.count)) + damaged.suffix(random.below(120)) }
+            _ = try? extract(Data(damaged), "random")
+        }
+    }
 }

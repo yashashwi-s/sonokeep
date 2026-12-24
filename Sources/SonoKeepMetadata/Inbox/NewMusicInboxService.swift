@@ -119,7 +119,7 @@ public enum PureSwiftZipExtractor {
             if (try? locReader.readUInt32LE()) == 0x07064b50 {
                 _ = try? locReader.readUInt32LE() // diskWithEOCD64
                 if let eocd64Offset = try? locReader.readUInt64LE(),
-                   eocd64Offset <= UInt64(Int.max),
+                   eocd64Offset <= UInt64(data.count),
                    Int(eocd64Offset) + 56 <= data.count {
                     var e64 = BinaryReader(data: data, offset: Int(eocd64Offset))
                     if (try? e64.readUInt32LE()) == 0x06064b50 {
@@ -141,8 +141,9 @@ public enum PureSwiftZipExtractor {
             }
         }
 
-        guard cdOffset <= UInt64(Int.max),
-              cdSize <= UInt64(Int.max),
+        // Compared with the length first, because adding two huge numbers from a damaged archive would crash.
+        guard cdOffset <= UInt64(data.count),
+              cdSize <= UInt64(data.count),
               totalEntries <= 250_000,
               Int(cdOffset) + Int(cdSize) <= data.count else {
             throw SonoKeepError.corruptFile(String(localized: "ZIP Central Directory bounds exceed archive length"))
@@ -230,7 +231,7 @@ public enum PureSwiftZipExtractor {
             }
 
             // 3. Locate compressed payload via Local File Header
-            guard localHeaderOffset <= UInt64(Int.max), Int(localHeaderOffset) + 30 <= data.count else {
+            guard localHeaderOffset <= UInt64(data.count), Int(localHeaderOffset) + 30 <= data.count else {
                 throw SonoKeepError.corruptFile("ZIP local file header offset out of bounds for '\(normalizedRel)'")
             }
             var lhReader = BinaryReader(data: data, offset: Int(localHeaderOffset))
@@ -242,7 +243,7 @@ public enum PureSwiftZipExtractor {
             let lhNameLen = Int(try lhReader.readUInt16LE())
             let lhExtraLen = Int(try lhReader.readUInt16LE())
             let payloadStart = Int(localHeaderOffset) + 30 + lhNameLen + lhExtraLen
-            guard compressedSize <= UInt64(Int.max),
+            guard compressedSize <= UInt64(data.count),
                   payloadStart >= 0,
                   payloadStart + Int(compressedSize) <= data.count else {
                 throw SonoKeepError.corruptFile(String(localized: "ZIP payload bounds invalid for '\(normalizedRel)'"))
