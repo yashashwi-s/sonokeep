@@ -1400,6 +1400,56 @@ final class MobilePlaybackTests: XCTestCase {
         engine.stop()
     }
 
+    /// Says it has `claimed` frames and ends after `real` ones, like an MP3 with a wrong length or a broken download.
+    private final class ShortSong: PCMStreamDecoder, @unchecked Sendable {
+        let format: DecodedAudioFormat
+        let real: Int64
+        let level: Float
+        private(set) var currentFrame: Int64 = 0
+        var isAtEnd: Bool { currentFrame >= real }
+        init(claimed: Int64, real: Int64, level: Float) {
+            format = DecodedAudioFormat(
+                sampleRate: 44_100, channels: 2, bitDepth: 32, totalFrames: claimed, codecName: "Test", decoderName: "Test"
+            )
+            self.real = real
+            self.level = level
+        }
+        func readFrames(into buffer: UnsafeMutablePointer<Float>, maxFrames: Int) throws -> Int {
+            let count = Int(min(Int64(maxFrames), real - currentFrame))
+            for index in 0..<(count * 2) { buffer[index] = level }
+            currentFrame += Int64(count)
+            return count
+        }
+        func seek(toFrame frame: Int64) throws { currentFrame = frame }
+        func close() {}
+    }
+
+    func testTheNextSongRisesEvenlyWhenTheLastOneEndsInsideTheCrossfade() throws {
+        // The fade begins at 26,460 and the first song ends at 30,000, long before the 44,100 it promised.
+        let first = Track(filePath: "/a.mp3", durationSeconds: 1, album: "Album A")
+        let second = Track(filePath: "/b.mp3", durationSeconds: 2, album: "Album B")
+        let feeder = MobileGaplessDecoderStream(
+            track: first, decoder: ShortSong(claimed: 44_100, real: 30_000, level: 0), outputSampleRate: 44_100,
+            crossfadeEnabled: true, crossfadeDurationSeconds: 0.4
+        )
+        feeder.setPreloadedNext(track: second, decoder: ShortSong(claimed: 88_200, real: 88_200, level: 0.5))
+        var left = [Float](repeating: 0, count: 2_048)
+        var right = left
+        var heard: [Float] = []
+        var changes = 0
+        while heard.count < 80_000 {
+            let block = try feeder.readStereoFrames(left: &left, right: &right, maxFrames: 2_048)
+            heard += left.prefix(block.frames)
+            changes += block.transitions.count
+            if block.frames == 0 { break }
+        }
+        XCTAssertGreaterThan(heard.count, 60_000)
+        XCTAssertEqual(changes, 1)
+        let largest = zip(heard, heard.dropFirst()).map { abs($0 - $1) }.max() ?? 1
+        XCTAssertLessThan(largest, 0.001, "the level of the next song jumps")
+        XCTAssertEqual(heard.last ?? 0, 0.5, accuracy: 0.0001)
+    }
+
     @MainActor
     func testTheLastSongIsHeardToItsEndAtAnotherSpeed() async throws {
         let url = tempDir.appendingPathComponent("fastEnd.wav")

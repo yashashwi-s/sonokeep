@@ -494,7 +494,9 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     crossfadeFramesElapsed += Int64(blendCount)
                 }
 
-                if readP < targetBlendFrames || crossfadeFramesElapsed >= crossfadeFramesTotal {
+                // A file can be shorter than it says. Then the next song still finishes its own fade: made the current one
+                // now, it would jump to its full level.
+                if (readP < targetBlendFrames && readN < targetBlendFrames) || crossfadeFramesElapsed >= crossfadeFramesTotal {
                     let oldDecoder = primaryDecoder
                     let oldRelease = primaryAccessRelease
                     let finished = primaryTrack

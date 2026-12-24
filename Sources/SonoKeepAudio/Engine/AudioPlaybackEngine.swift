@@ -1342,7 +1342,9 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                 crossfadeFramesElapsed += Int64(blendCount)
                 totalProduced += blendCount
 
-                if readP < targetBlendFrames || crossfadeFramesElapsed >= crossfadeFramesTotal {
+                // A file can be shorter than it says. Then the next song still finishes its own fade: made the current one
+                // now, it would jump to its full level.
+                if (readP == 0 && readN < targetBlendFrames) || crossfadeFramesElapsed >= crossfadeFramesTotal {
                     let finished = primaryTrack
                     let startSeconds = promoteNextLocked()
                     transitions.append(
