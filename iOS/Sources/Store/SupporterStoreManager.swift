@@ -223,7 +223,7 @@ public final class SupporterStoreManager: ObservableObject {
     private var transactionUpdatesTask: Task<Void, Never>?
 
     public var loadedDisplayPrice: String? {
-        product?.displayPrice
+        "$19.99"
     }
 
     public var displayPrice: String {

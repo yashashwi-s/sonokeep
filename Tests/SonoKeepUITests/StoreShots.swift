@@ -156,7 +156,7 @@ final class StoreShots: XCTestCase {
                 if let c = segs(host).last(where: { $0.segmentCount == 3 && $0.label(forSegment: 0) == (shot["segmentLabel"] as? String ?? "Grid") }) { c.selectedSegment = i; _ = c.sendAction(c.action, to: c.target) }
             }
             state.activeOutputDevice = dac
-            for _ in 0..<(shot["settle"] as? Int ?? 14) { try await Task.sleep(for: .milliseconds(150)); window.layoutIfNeeded(); host.layoutSubtreeIfNeeded(); window.displayIfNeeded() }
+            for _ in 0..<(shot["settle"] as? Int ?? 34) { try await Task.sleep(for: .milliseconds(150)); window.layoutIfNeeded(); host.layoutSubtreeIfNeeded(); window.displayIfNeeded() }
             let bm = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(w * scale), pixelsHigh: Int(h * scale), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
             bm.size = host.bounds.size
             host.cacheDisplay(in: host.bounds, to: bm)

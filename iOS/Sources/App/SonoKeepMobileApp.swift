@@ -41,6 +41,7 @@ final class MobileScenePresentationState: ObservableObject {
     @Published var activeSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var compactNestedSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var isCompactSheetPresented = false
+    init() { FilmControl.shared.scene = self }
     @Published var isPickingFilesForImport = false
     @Published var isPickingFilesInsideCompactSheet = false
 
@@ -1663,6 +1664,7 @@ import Network
     var sheet: String?; var panel: String?; var now: Bool?; var go: String?; var album: String?
     private var last: Data?; private var timer: Timer?
     private var hold: (@MainActor () -> Void)?
+    weak var scene: MobileScenePresentationState?
     weak var container: MobileAppContainer?
     static var root: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
 
@@ -1751,6 +1753,7 @@ import Network
             }
         }
         sheet = o["sheet"] as? String; panel = o["panel"] as? String; now = o["now"] as? Bool; go = o["go"] as? String; album = o["album"] as? String
+        if sheet == "supporter" { scene?.presentUtilitySheet(.supporter) } else if scene?.activeSheet == .supporter { scene?.activeSheet = nil }
         if o["rotate"] != nil {
             for s in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) { s.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { e in print("rotate", e) } }
         }
