@@ -440,6 +440,7 @@ public struct SidebarView: View {
                     closedFolders: $closedFolders,
                     cursor: cursor,
                     onToggled: { f in takeKeyboard(at: .folder(f.id)) },
+                    onPlayFolder: { f, how in Task { await play(f, how) } },
                     onPlay: { playlist in Task { await playManualPlaylist(playlist) } },
                     onRenamePlaylist: { playlist in
                         renameText = playlist.name
@@ -924,6 +925,18 @@ public struct SidebarView: View {
 
     // MARK: - Actions
 
+    /// Every song of the playlists in the folder and in the folders inside it, from top to bottom.
+    private func play(_ folder: PlaylistFolder, _ how: SidebarPlayback) async {
+        let playlists = SidebarPlaylists.allPlaylists(in: folder.id, folders: appState.playlistFolders, playlists: appState.manualPlaylists)
+        let tracks = await appState.resolveFullTracks(ids: playlists.flatMap(\.trackIDs))
+        guard !tracks.isEmpty else { return }
+        switch how {
+        case .now: await appState.playTracks(tracks)
+        case .next: appState.playNext(tracks)
+        case .last: appState.appendToQueue(tracks)
+        }
+    }
+
     private func playManualPlaylist(_ playlist: ManualPlaylist) async {
         let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
         await appState.playTracks(tracks)
@@ -1072,6 +1085,8 @@ public struct SidebarView: View {
 
 // MARK: - Nested Folder & Drop-Enabled Playlist Rows
 
+private enum SidebarPlayback { case now, next, last }
+
 private struct PlaylistFolderDisclosureRow: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -1084,6 +1099,7 @@ private struct PlaylistFolderDisclosureRow: View {
     @Binding var closedFolders: Set<UUID>
     let cursor: SidebarCursor
     let onToggled: (PlaylistFolder) -> Void
+    let onPlayFolder: (PlaylistFolder, SidebarPlayback) -> Void
     let onPlay: (ManualPlaylist) -> Void
     let onRenamePlaylist: (ManualPlaylist) -> Void
     let onExportM3U8: (ManualPlaylist) -> Void
@@ -1097,6 +1113,7 @@ private struct PlaylistFolderDisclosureRow: View {
     var body: some View {
         let childFolders = SidebarPlaylists.folders(in: folder.id, from: allFolders)
         let childPlaylists = SidebarPlaylists.playlists(in: folder.id, from: allPlaylists)
+        let isEmpty = childFolders.isEmpty && childPlaylists.allSatisfy(\.trackIDs.isEmpty)
 
         VStack(alignment: .leading, spacing: 2) {
             Button {
@@ -1131,6 +1148,10 @@ private struct PlaylistFolderDisclosureRow: View {
             .accessibilityLabel("Playlist Folder \(folder.name)")
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             .contextMenu {
+                Button("Play") { onPlayFolder(folder, .now) }.disabled(isEmpty)
+                Button("Play Next") { onPlayFolder(folder, .next) }.disabled(isEmpty)
+                Button("Add to Queue") { onPlayFolder(folder, .last) }.disabled(isEmpty)
+                Divider()
                 Button("New Playlist in Folder") { onCreatePlaylistInFolder(folder) }
                 Button("Rename Folder…") { onRenameFolder(folder) }
                 Divider()
@@ -1148,6 +1169,7 @@ private struct PlaylistFolderDisclosureRow: View {
                             closedFolders: $closedFolders,
                             cursor: cursor,
                             onToggled: onToggled,
+                            onPlayFolder: onPlayFolder,
                             onPlay: onPlay,
                             onRenamePlaylist: onRenamePlaylist,
                             onExportM3U8: onExportM3U8,
@@ -1241,6 +1263,11 @@ private struct ManualPlaylistSidebarRow: View {
             }
             Divider()
             Button("Rename…") { onRename() }
+            Button("Duplicate") {
+                Task {
+                    await appState.createManualPlaylist(name: String(localized: "\(playlist.name) Copy"), folderID: playlist.folderID, trackIDs: playlist.trackIDs)
+                }
+            }
             if !appState.playlistFolders.isEmpty {
                 Menu("Move to Folder") {
                     folderButton(String(localized: "Top Level"), nil)
