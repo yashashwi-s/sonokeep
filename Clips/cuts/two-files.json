@@ -15,11 +15,21 @@
  ],
  "parts": [
   [
-   "first-1.4",
+   "first-3.2",
    "end"
   ]
  ],
  "sound": false,
- "size": 38,
- "caption": []
+ "size": 40,
+ "caption": [
+  {
+   "text": "One song, two FLAC files. The second was made from a 128 kbit/s MP3.",
+   "from": 0,
+   "to": 3.4,
+   "at": [
+    250,
+    900
+   ]
+  }
+ ]
 }

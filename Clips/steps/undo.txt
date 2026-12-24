@@ -29,6 +29,9 @@ column Time
 column Format
 column Rating
 sleep 0.5
+# In the order of the titles the rows stay where they are when the album is corrected.
+click Title
+sleep 1
 key cmd+f
 sleep 0.8
 type tidewater
@@ -75,6 +78,9 @@ wait 8 undo snapshot saved
 point 640 470
 sleep 3
 shot in order
+# The cursor is still in a text field; there the keys would only undo the typing.
+click~ Seven Gulls
+sleep 0.8
 mark undo
 key cmd+z
 wait 8 Snapshot Restored

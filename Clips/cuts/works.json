@@ -1,3 +1,17 @@
-{"number": 8, "points": 1060, "crop": [0, 22, 1060, 596],
- "parts": [["start+0.8", "brahms+3.2"]], "sound": false,
- "caption": []}
+{
+ "number": 8,
+ "points": 1060,
+ "crop": [
+  0,
+  0,
+  1060,
+  596
+ ],
+ "parts": [
+  [
+   "start+0.8",
+   "end"
+  ]
+ ],
+ "sound": false
+}

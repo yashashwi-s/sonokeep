@@ -10,11 +10,14 @@ shot after the first scan
 tree after the first scan
 try~ Not Now
 sleep 1
-window 0 40 1060 640
+window 0 40 1060 596
 key ctrl+cmd+1
 sleep 1.5
 click All Tracks
 sleep 1
+column Genre
+column Format
+column Rating
 menu View > Hide Right Panel
 sleep 1
 key cmd+=
@@ -30,7 +33,7 @@ tree classical
 click All Tracks
 sleep 2
 point 700 420
-record works 0 40 1060 640
+record works 0 40 1060 596
 mark start
 sleep 3.5
 click Classical
@@ -43,10 +46,11 @@ mark second
 click~ Ingrid Solvay Marlowe Chamber Orchestra
 sleep 4
 shot second recording
-mark brahms
-click Johannes Brahms
+mark play
+click Play Work
 sleep 3.5
-shot brahms
+mark end
+shot it plays
 cut
-tree brahms
+tree end
 quit

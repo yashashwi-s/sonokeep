@@ -3,10 +3,10 @@
   crop    [x, y, width, height] in points of the recording: the part of the screen that is shown (16:9)
   square  the same for the square version (1:1), leave it out if there is none
   parts   [[from, to], ...] places in the recording: seconds, or "name of a mark+1.5"
+  keys    [x, y]: the pressed shortcuts are written there for 1.8 seconds, when they were really pressed. Leave it out if they are not needed
   caption [{"text", "from", "to", "at": [x, y]}] small plain lines, seconds of the finished clip, 1.8 seconds or longer
 Parts are joined by a short dissolve only where nothing moves. The speed is never changed and no picture is invented."""
 import json, os, re, subprocess, sys
-from concurrent.futures import ThreadPoolExecutor
 
 clip, folder = sys.argv[1:3]
 here = os.path.dirname(os.path.abspath(__file__))
@@ -59,8 +59,23 @@ def make(name, crop, w, h, captions, rate):
     print(f"{name}.mp4  {length:.1f} s")
 
 
+def shortcuts():
+    """The shortcuts of the recording as captions, at their time in the finished clip."""
+    if "keys" not in cut: return []
+    signs = {"cmd": "Command", "shift": "Shift", "alt": "Option", "ctrl": "Control", "right": "Right arrow", "left": "Left arrow", "return": "Return"}
+    found, before = [], 0.0
+    for i, (a, b) in enumerate(parts):
+        for n in facts["notes"]:
+            if n["kind"] == "key" and a <= n["t"] <= b and "+" in n["text"]:
+                found.append({"text": "  ".join(signs.get(k, k.upper()) for k in n["text"].split("+")), "from": round(before + n["t"] - a, 2), "at": cut["keys"]})
+        before += b - a - FADE
+    for c, after in zip(found, found[1:] + [{"from": 1e9}]):
+        c["to"] = min(c["from"] + 2.2, after["from"] - .05)
+    return found
+
+
 base = f"clip-{cut['number']}-{clip}"
-jobs = [(base, cut["crop"], 1920, 1080, cut.get("caption", []), "12M")]
+jobs = [(base, cut["crop"], 1920, 1080, cut.get("caption", []) + shortcuts(), "12M")]
 if "square" in cut: jobs.append((base + "-square", cut["square"], 1080, 1080, cut.get("caption-square", []), "9M"))
-with ThreadPoolExecutor() as pool: list(pool.map(lambda j: make(*j), jobs))      # the versions at the same time
+for job in jobs: make(*job)      # x264 already uses every core for one version
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{folder}/{base}.mp4", "-vf", "scale=1280:-2", "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", f"{folder}/{base}-preview.mp4"], check=True)

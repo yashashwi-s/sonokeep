@@ -279,6 +279,12 @@ for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separa
     case "try~": _ = press(rest, loose: true)
     case "hover~": fine = press(rest, loose: true, only: true)
     case "double~": fine = press(rest, loose: true, times: 2)
+    case "play": // the row of the list with exactly this title. The search field and the column browser can hold the same words, so the lowest one counts
+        if let row = everything().filter({ role($0) == kAXStaticTextRole && labels($0).contains(rest) }).compactMap({ frame($0) }).max(by: { $0.midY < $1.midY }) {
+            toFront(); click(CGPoint(x: row.minX + min(60, row.width / 2), y: row.midY), times: 2)
+        } else { fine = false }
+    case "open~": // the small triangle at the left of a line
+        if let line = find(rest, loose: true), let box = frame(line) { toFront(); click(CGPoint(x: box.width > 300 ? box.minX + 8 : box.minX - 12, y: box.midY)) } else { fine = false }
     case "right~": fine = press(rest, loose: true, button: .right)
     case "point": if let p = place(rest) { glide(to: p) }
     case "press": if let p = place(rest) { toFront(); click(p) }

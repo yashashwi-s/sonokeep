@@ -1,4 +1,4 @@
-# A point of the equalizer is dragged slowly while a song plays, then the equalizer is switched off and on.
+# A song plays. One point of the equalizer is dragged slowly, then the equalizer is switched off and on.
 launch
 sleep 4
 click~ Choose Folder
@@ -6,10 +6,10 @@ sleep 3
 folder music
 wait 90 Choose Your Starting View
 sleep 20
+shot after the first scan
 try~ Not Now
 sleep 1
-shot after the first scan
-window 0 40 1060 640
+window 0 40 1060 596
 key cmd+=
 sleep 1
 click All Tracks
@@ -17,10 +17,11 @@ sleep 2
 key cmd+f
 sleep 1
 type slow lantern
+sleep 2
+play Slow Lantern
 sleep 1.5
-double~ Slow Lantern
-sleep 1
-key cmd+a
+wait 6 Pause
+shot it plays
 key cmd+f
 sleep 0.3
 key cmd+a
@@ -29,32 +30,33 @@ key escape
 sleep 1
 menu Playback > Sound & DSP > Equalizer & Effects…
 sleep 2
-shot equalizer
-tree equalizer
-try~ Expand
-sleep 1
-tree expanded
 inside 0 0.55 0.46 0 0 Mastering EQ. Output spectrum
+sleep 1
+click Toggle Equalizer
 sleep 1.5
+point 700 560
+sleep 0.5
 shot one point
 tree one point
-record draw-the-sound 0 40 1060 640
+record draw-the-sound 0 40 1060 596
 sleep 1.5
 mark up
-inside 2.5 0.55 0.46 0.55 0.2 Mastering EQ. Output spectrum
-sleep 1
+inside 2.5 0.55 0.46 0.55 0.28 Mastering EQ. Output spectrum
+sleep 1.2
 mark down the scale
-inside 5 0.55 0.2 0.25 0.2 Mastering EQ. Output spectrum
-sleep 1
+inside 6 0.55 0.28 0.25 0.28 Mastering EQ. Output spectrum
+sleep 1.2
 mark up the scale
-inside 7 0.25 0.2 0.88 0.2 Mastering EQ. Output spectrum
+inside 8 0.25 0.28 0.84 0.28 Mastering EQ. Output spectrum
 sleep 1.5
 mark off
-click Equalizer
+click Toggle Equalizer
 sleep 3
 mark on
-click Equalizer
+click Toggle Equalizer
 sleep 3
+mark end
 cut
 shot the end
+tree the end
 quit

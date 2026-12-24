@@ -6,43 +6,43 @@ sleep 3
 folder music
 wait 90 Choose Your Starting View
 sleep 20
+shot after the first scan
 try~ Not Now
 sleep 1
-shot after the first scan
-window 0 40 1060 640
+window 0 40 1060 596
 key cmd+=
 sleep 1
 click All Tracks
 sleep 2
 press 560 420
 sleep 1
-point 1050 670
+point 1050 625
 sleep 1
-record no-mouse 0 40 1060 640
+record no-mouse 0 40 1060 596
+mark start
 sleep 1.5
 key cmd+k
 sleep 1.2
-type slwo lantern
-sleep 1.8
-shot typing mistake
+type slow lan
+sleep 1.6
+shot found
 key return
+sleep 3
+shot it plays
+key cmd+5
+sleep 2.2
+shot five stars
+key cmd+right
 sleep 2.5
-shot after return
 key cmd+k
 sleep 1
-type rate 5
-sleep 1.5
-shot rate
+type albums
+sleep 1.4
 key return
-sleep 1.5
-key cmd+right
-sleep 2
-key ctrl+cmd+3
 sleep 2.5
-shot albums layout
 key ctrl+cmd+4
-sleep 3
+sleep 3.5
+mark end
+shot the end
 cut
-key escape
-sleep 1
 quit

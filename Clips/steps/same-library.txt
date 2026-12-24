@@ -6,10 +6,10 @@ sleep 3
 folder music
 wait 90 Choose Your Starting View
 sleep 20
+shot after the first scan
 try~ Not Now
 sleep 1
-shot after the first scan
-window 0 40 1060 640
+window 0 40 1060 596
 key cmd+=
 sleep 1
 click All Tracks
@@ -17,37 +17,71 @@ sleep 2
 key cmd+f
 sleep 1
 type slow lantern
+sleep 2
+play Slow Lantern
 sleep 1.5
-double~ Slow Lantern
-sleep 1
-key cmd+a
+wait 6 Pause
+shot it plays
 key cmd+f
 sleep 0.3
 key cmd+a
 key delete
 key escape
 sleep 1
-point 900 600
-record same-library 0 40 1060 640
+point 800 500
+record same-library 0 40 1060 596
+mark start
 sleep 2
 mark compact
-menu View > Row Density > Compact
-sleep 2.5
+click~ Themes, Accents
+sleep 0.9
+type row
+sleep 0.3
+key right
+sleep 0.7
+type compact
+sleep 0.7
+key return
+sleep 2
 shot compact
+mark queue
+click~ Themes, Accents
+sleep 0.9
+type right
+sleep 0.3
+key right
+sleep 0.7
+type queue
+sleep 0.7
+key return
+sleep 2
+shot queue
+mark theme
+click~ Themes, Accents
+sleep 0.9
+type theme
+sleep 0.3
+key right
+sleep 0.7
+type graphite
+sleep 0.7
+key return
+sleep 2.5
+shot theme
+point 1040 600
+mark layouts
 key ctrl+cmd+1
-sleep 3
-window 0 40 1059 640
-window 0 40 1060 640
-sleep 1
+sleep 2.8
 shot layout 1
 key ctrl+cmd+2
-sleep 3
+sleep 2.8
 shot layout 2
 key ctrl+cmd+3
-sleep 3
+sleep 2.8
 shot layout 3
 key ctrl+cmd+4
-sleep 3
+sleep 3.5
+mark end
 shot layout 4
 cut
 tree layout 4

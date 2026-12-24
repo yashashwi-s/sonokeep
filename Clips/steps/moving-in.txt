@@ -7,10 +7,9 @@ folder music
 wait 90 Choose Your Starting View
 sleep 20
 shot after the first scan
-tree after the first scan
 try~ Not Now
 sleep 1
-window 0 40 1060 640
+window 0 40 1060 596
 key ctrl+cmd+1
 sleep 1.5
 click All Tracks
@@ -34,7 +33,7 @@ sleep 1.5
 shot before
 tree before
 point 640 440
-record moving-in 0 40 1060 640
+record moving-in 0 40 1060 596
 mark before
 sleep 3.5
 # Cut out: choosing the file. The menu, the first page and the file window show names of other players and the path of this Mac.
@@ -53,7 +52,7 @@ sleep 1.5
 shot changes
 mark changes
 sleep 1.5
-click~ Nevermore
+open~ Nevermore
 sleep 3.5
 shot changes of one song
 click Continue to Options
