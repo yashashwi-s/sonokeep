@@ -9,6 +9,8 @@ A second reading the same evening put stronger reasons first on two pages (Roon,
 
 December 25: the two guides that compare players also end with the button to the App Store.
 
+December 25, second round: the pages speak to people with any kind of music file. Formats are the first reason and the first row; WMA and copy-protected songs are named as exceptions in the explanation.
+
 ## Decisions
 - The comparison starts with what SonoKeep does for people who own their files; the questions are asked from their side, in one list.
 - A dash means that nothing was found on the maker's pages. It is explained below each table.

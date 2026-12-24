@@ -1,15 +1,16 @@
 {
  "area": "launch",
- "now": "Rewriting the comparison pages for everyone with music files, in every format, as you asked.",
- "updated": "2026-12-24T20:50:00Z",
+ "now": "The comparison pages now speak to everyone with music files and wait for your yes (WEB-1).",
+ "updated": "2026-12-24T20:50:44Z",
  "cards": [
   {
    "id": "WEB-1",
    "title": "The compare page makes SonoKeep look as good as it is",
    "type": "polish",
    "status": "you",
-   "note": "Look at the pictures; the pages go live when you say yes. Without an answer nothing changes on the website. New: SonoKeep speaks first and larger, with a real picture of the app and the button to the App Store. Then four reasons, and one list of 17 questions as a listener asks them, strongest first, with short answers. January 18 appears as good news instead of in every line. Several facts in the table that were out of date on the live page are corrected. The website's own checks passed, and phone, keyboard, contrast, light and dark were checked. Not tried: Safari and VoiceOver on a real device.",
+   "note": "Look at the pictures; the pages go live when you say yes. Without an answer nothing changes on the website. New: SonoKeep speaks first and larger, with a real picture of the app and the button to the App Store. New after your comment: the page is for everyone with music files. It starts with old MP3s, iTunes songs, CD rips and hi-res albums, says that you don't need Apple Music or a subscription, and puts the twelve formats first. Then four reasons and one list of 17 questions with short answers. January 18 appears as good news instead of in every line. Several facts in the table that were out of date on the live page are corrected. The website's own checks passed, and phone, keyboard, contrast, light and dark were checked. Not tried: Safari and VoiceOver on a real device.",
    "commits": [
+    "a6a1e97",
     "e2e71ee",
     "8b519f2",
     "ac0f401",
@@ -17,16 +18,20 @@
    ],
    "media": [
     {
-     "file": "WEB-1-after-compare-phone.png",
-     "caption": "After: the compare page on the phone"
+     "file": "WEB-1-all-formats-compare-phone-top.png",
+     "caption": "New: the first screen on the phone, for every kind of music file"
     },
     {
-     "file": "WEB-1-after-compare-mac.png",
-     "caption": "After: the compare page on the Mac"
+     "file": "WEB-1-all-formats-compare-mac-top.png",
+     "caption": "New: the first screen on the Mac"
     },
     {
-     "file": "WEB-1-after-compare-mac-top.png",
-     "caption": "After: the first thing a visitor sees on the Mac"
+     "file": "WEB-1-all-formats-compare-phone.png",
+     "caption": "New: the whole page on the phone"
+    },
+    {
+     "file": "WEB-1-all-formats-compare-mac.png",
+     "caption": "New: the whole page on the Mac"
     },
     {
      "file": "WEB-1-before-compare-phone.png",
@@ -37,16 +42,19 @@
      "caption": "Before: the compare page on the Mac"
     }
    ],
-   "comments": [],
-   "updated": "2026-12-24T14:26:58Z"
+   "comments": [
+    "cmy1zmmlv9fdy"
+   ],
+   "updated": "2026-12-24T20:50:44Z"
   },
   {
    "id": "WEB-2",
    "title": "The sixteen single comparisons get the same treatment",
    "type": "polish",
    "status": "done",
-   "note": "Each page starts with what a listener who uses that player gains with SonoKeep, says honestly what comes along when moving, and has its own thought. The two guides that compare players follow the same words and use the same table, so they cannot say something different. New pictures for sharing. A second reader checked every statement against its source and the mistakes found were corrected. New on December 25: both guides now also end with a first step to try and the button to the App Store. They go live together with WEB-1.",
+   "note": "Each page starts with what a listener who uses that player gains with SonoKeep, says honestly what comes along when moving, and has its own thought. The two guides that compare players follow the same words and use the same table, so they cannot say something different. New pictures for sharing. A second reader checked every statement against its source and the mistakes found were corrected. New on December 25: both guides now also end with a first step to try and the button to the App Store. They go live together with WEB-1. New after your comment on WEB-1: the pages for Apple Music, Audirvana, Colibri, Doppler and Tonal and both guides speak about all formats, not mainly FLAC.",
    "commits": [
+    "a6a1e97",
     "d65583e",
     "c8785f9",
     "e2e71ee",
@@ -55,6 +63,14 @@
     "ad79522"
    ],
    "media": [
+    {
+     "file": "WEB-2-all-formats-apple-music-phone.png",
+     "caption": "New: SonoKeep and Apple Music on the phone"
+    },
+    {
+     "file": "WEB-2-all-formats-apple-music-mac.png",
+     "caption": "New: SonoKeep and Apple Music on the Mac"
+    },
     {
      "file": "WEB-2-after-roon-phone.png",
      "caption": "After: SonoKeep and Roon on the phone"
@@ -93,18 +109,18 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-24T19:50:35Z"
+   "updated": "2026-12-24T20:50:44Z"
   },
   {
    "id": "WEB-3",
    "title": "Sentences on other pages that could be stronger",
    "type": "polish",
    "status": "you",
-   "note": "Nothing on these pages was changed. Say which ones you like. 1) FAQ, streaming. Now: \"No. SonoKeep plays the files you own and does not connect to streaming subscriptions.\" Better: \"SonoKeep plays the files you own: CD rips, downloads and old MP3s. It doesn't connect to Apple Music, Spotify, Qobuz or TIDAL.\" 2) FAQ, moving folders. Now: \"Not unless you say so. SonoKeep reads your folders where they are, in read-only mode by default.\" Better: \"Your folders stay where they are. SonoKeep only reads them until you ask it to file something.\" 3) Home, old playlists. Now: \"What transfers depends on what the other app can export.\" Better: \"It brings everything the other app exports, and you see each change first.\" 4) Home, under the shelf. Now: \"Record Rack and Studio Link are coming January 18, 2027 in version 1.1. The Mac App Store has 1.0 today.\" Better: \"Record Rack and Studio Link arrive January 18, 2027.\" 5) Features, top. Now: \"This page says which feature belongs to which.\" Better: \"Everything here is in the Mac app today unless it says January 18.\" 6) FAQ, DAC. Now: \"SonoKeep uses CoreAudio HAL Exclusive Hog Mode to acquire exclusive ownership of your selected USB DAC\". Better: \"SonoKeep takes the DAC for itself and sets it to the sample rate of each song.\" 7) The FAQ says the download is 17 MB, the changelog says 12 MB. One of them is wrong.",
+   "note": "Nothing on these pages was changed. Say which ones you like. 1) FAQ, streaming. Now: \"No. SonoKeep plays the files you own and does not connect to streaming subscriptions.\" Better: \"SonoKeep plays the files you own: CD rips, downloads and old MP3s. It doesn't connect to Apple Music, Spotify, Qobuz or TIDAL.\" 2) FAQ, moving folders. Now: \"Not unless you say so. SonoKeep reads your folders where they are, in read-only mode by default.\" Better: \"Your folders stay where they are. SonoKeep only reads them until you ask it to file something.\" 3) Home, old playlists. Now: \"What transfers depends on what the other app can export.\" Better: \"It brings everything the other app exports, and you see each change first.\" 4) Home, under the shelf. Now: \"Record Rack and Studio Link are coming January 18, 2027 in version 1.1. The Mac App Store has 1.0 today.\" Better: \"Record Rack and Studio Link arrive January 18, 2027.\" 5) Features, top. Now: \"This page says which feature belongs to which.\" Better: \"Everything here is in the Mac app today unless it says January 18.\" 6) FAQ, DAC. Now: \"SonoKeep uses CoreAudio HAL Exclusive Hog Mode to acquire exclusive ownership of your selected USB DAC\". Better: \"SonoKeep takes the DAC for itself and sets it to the sample rate of each song.\" 7) The FAQ says the download is 17 MB, the changelog says 12 MB. One of them is wrong. 8) Home, list of formats. Now it starts with \"FLAC, ALAC, MP3, AAC\". Better: \"MP3, AAC, ALAC, FLAC\", so that everyone finds their own files first. 9) Home, text for search results. Now: \"Play FLAC, MP3 and hi-res audio\". Better: \"Play MP3, AAC, FLAC and hi-res audio\".",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:26:58Z"
+   "updated": "2026-12-24T20:50:44Z"
   },
   {
    "id": "WEB-4",
@@ -124,11 +140,17 @@
    "text": "Agreed. I am rewriting the pages so they speak to everyone with music of their own, in any format: MP3 and AAC as much as FLAC and hi-res.",
    "status": "doing",
    "at": "2026-12-24T20:50:00Z"
+  },
+  {
+   "to": "cmy1zmmlv9fdy",
+   "text": "The comparison now starts with old MP3s, iTunes songs, CD rips and hi-res albums, and says you don't need Apple Music for them. The page says each file plays as it is, with no conversion and no quality lost that way. I left out \"the best\" because it can't be proved, and the details say that WMA and copy-protected songs don't play.",
+   "status": "done",
+   "at": "2026-12-24T20:50:44Z"
   }
  ],
  "limits": {
-  "at": "2026-12-24T20:46:52Z",
-  "window": 86,
+  "at": "2026-12-24T20:50:44Z",
+  "window": 87,
   "reset": "2026-12-24T23:50:00Z",
   "week": 38
  }
