@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "The recorder for the Mac gets its first try, with clip 1.",
- "updated": "2026-12-24T12:30:13Z",
+ "now": "The recorder and four clips are written; the first recording waits for a free Mac. The work goes on at 19:22, when the new window begins.",
+ "updated": "2026-12-24T12:53:21Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -30,11 +30,11 @@
    "title": "One window, four people: list, columns, lyrics, themes, layouts",
    "type": "film",
    "status": "todo",
-   "note": "Not started.",
+   "note": "The first steps are written and wait for the same recording as clip 1.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T12:53:21Z"
   },
   {
    "id": "CLIP-3",
@@ -52,11 +52,11 @@
    "title": "Draw the sound: a point on the equalizer, and you hear it",
    "type": "film",
    "status": "todo",
-   "note": "Not started.",
+   "note": "The first steps are written and wait for the same recording as clip 1.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T12:53:21Z"
   },
   {
    "id": "CLIP-5",
@@ -74,11 +74,11 @@
    "title": "No mouse: everything by typing",
    "type": "film",
    "status": "todo",
-   "note": "Not started.",
+   "note": "The first steps are written and wait for the same recording as clip 1.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T12:53:21Z"
   },
   {
    "id": "CLIP-7",
@@ -138,9 +138,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T12:30:17Z",
-  "window": 91,
+  "at": "2026-12-24T12:53:11Z",
+  "window": 98,
   "reset": "2026-12-24T13:50:00Z",
-  "week": 12
+  "week": 13
  }
 }
