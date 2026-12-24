@@ -206,6 +206,7 @@ public struct MobileSearchView: View {
         .onSubmit(of: .search) {
             store.recordRecentSearch(trimmedQuery)
         }
+        .modifier(KeepsTypedSearch(text: $query))
         .navigationDestination(item: $albumKeyForNavigation) { albumKey in
             AlbumDetailView(albumID: albumKey, store: store)
         }

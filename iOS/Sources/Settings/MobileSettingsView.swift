@@ -22,6 +22,10 @@ public struct MobileSettingsState: Sendable, Equatable {
     public var lastRefusalMessage: String?
     public var isWiFiTransferRunning: Bool
     public var wifiTransferURL: String?
+    public var hasLinkedFolders: Bool
+    public var canStopImport: Bool
+    /// What the last rescan has to say when it brought nothing in.
+    public var rescanNote: String?
 
     // Mac Sync
     public var syncPhase: MobileSyncPhase
@@ -56,7 +60,10 @@ public struct MobileSettingsState: Sendable, Equatable {
         lastSyncDate: Date? = nil,
         hasSampleMusicImported: Bool = false,
         storageUsage: MobileStorageUsage? = nil,
-        appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+        appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0",
+        hasLinkedFolders: Bool = true,
+        canStopImport: Bool = false,
+        rescanNote: String? = nil
     ) {
         self.entitlement = entitlement
         self.loudnessScanStatus = loudnessScanStatus
@@ -77,6 +84,17 @@ public struct MobileSettingsState: Sendable, Equatable {
         self.hasSampleMusicImported = hasSampleMusicImported
         self.storageUsage = storageUsage
         self.appVersion = appVersion
+        self.hasLinkedFolders = hasLinkedFolders
+        self.canStopImport = canStopImport
+        self.rescanNote = rescanNote
+    }
+
+    /// The import says itself what it brought in. Nothing new, or a drive that is not plugged in, it leaves unsaid.
+    static func rescanNote(saidSomething: Bool, unreachableFolders: [String]) -> String? {
+        if !unreachableFolders.isEmpty {
+            return String(localized: "Not reachable right now: \(unreachableFolders.formatted(.list(type: .and)))")
+        }
+        return saidSomething ? nil : String(localized: "Nothing new in your linked folders.")
     }
 }
 
@@ -92,6 +110,7 @@ public struct MobileSettingsActions {
     public var onOpenAddMusic: () -> Void
     public var onImportFromFiles: () -> Void
     public var onRescanLinkedFolders: () -> Void
+    public var onStopImport: () -> Void
     public var onOpenWiFiTransfer: () -> Void
     public var onImportFromAppleMusic: () -> Void
     public var onImportSampleMusic: () -> Void
@@ -122,7 +141,8 @@ public struct MobileSettingsActions {
         onSyncNow: @escaping () -> Void = {},
         onOpenSyncScope: @escaping () -> Void = {},
         onSyncScopeDidChange: @escaping (SyncScopeConfiguration) -> Void = { _ in },
-        onClearArtworkCache: (() async throws -> Void)? = nil
+        onClearArtworkCache: (() async throws -> Void)? = nil,
+        onStopImport: @escaping () -> Void = {}
     ) {
         self.onOpenSupporter = onOpenSupporter
         self.onSelectAppIcon = onSelectAppIcon
@@ -141,6 +161,7 @@ public struct MobileSettingsActions {
         self.onOpenSyncScope = onOpenSyncScope
         self.onSyncScopeDidChange = onSyncScopeDidChange
         self.onClearArtworkCache = onClearArtworkCache
+        self.onStopImport = onStopImport
     }
 }
 
@@ -356,27 +377,32 @@ public struct MobileSettingsView: View {
             .accessibilityLabel("Playback settings")
             .accessibilityValue(playbackSummary)
 
-            Picker(
-                selection: Binding(
-                    get: { MobileHapticsPolicy(rawValue: hapticsPolicyRaw) ?? .system },
-                    set: { newPolicy in
-                        hapticsPolicyRaw = newPolicy.rawValue
-                        MobileHaptics.policy = newPolicy
-                        MobileHaptics.selectionConfirmed()
-                    }
-                )
-            ) {
-                Text("System").tag(MobileHapticsPolicy.system)
-                Text("Reduced").tag(MobileHapticsPolicy.reduced)
-                Text("Off").tag(MobileHapticsPolicy.off)
-            } label: {
-                Label("Haptic Feedback", systemImage: "iphone.radiowaves.left.and.right")
-                    .foregroundStyle(palette.primaryInk)
-            }
-            .accessibilityLabel("Haptic feedback")
+            // An iPad cannot vibrate.
+            if UIDevice.current.userInterfaceIdiom != .pad { hapticsPicker }
         } header: {
             Text("General")
         }
+    }
+
+    private var hapticsPicker: some View {
+        Picker(
+            selection: Binding(
+                get: { MobileHapticsPolicy(rawValue: hapticsPolicyRaw) ?? .system },
+                set: { newPolicy in
+                    hapticsPolicyRaw = newPolicy.rawValue
+                    MobileHaptics.policy = newPolicy
+                    MobileHaptics.selectionConfirmed()
+                }
+            )
+        ) {
+            Text("System").tag(MobileHapticsPolicy.system)
+            Text("Reduced").tag(MobileHapticsPolicy.reduced)
+            Text("Off").tag(MobileHapticsPolicy.off)
+        } label: {
+            Label("Haptic Feedback", systemImage: "iphone.radiowaves.left.and.right")
+                .foregroundStyle(palette.primaryInk)
+        }
+        .accessibilityLabel("Haptic feedback")
     }
 
     // MARK: - Section 2: Library & Import
@@ -395,20 +421,7 @@ public struct MobileSettingsView: View {
                 .mobilePointerHover(.highlight)
             }
 
-            Button {
-                actions.onRescanLinkedFolders()
-            } label: {
-                HStack {
-                    Label("Rescan Linked Folders", systemImage: "arrow.clockwise")
-                    Spacer()
-                    if state.isImporting {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-                }
-            }
-            .disabled(state.isImporting)
-            .mobilePointerHover(.highlight)
+            rescanRow
 
             if horizontalSizeClass == .compact {
                 Button {
@@ -436,13 +449,42 @@ public struct MobileSettingsView: View {
         }
     }
 
+    private var rescanRow: some View {
+        HStack {
+            Button {
+                actions.onRescanLinkedFolders()
+            } label: {
+                Label("Rescan Linked Folders", systemImage: "arrow.clockwise")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless) // two buttons in one row each need their own touch area
+            .disabled(state.isImporting || !state.hasLinkedFolders)
+            .mobilePointerHover(.highlight)
+
+            if state.isImporting {
+                ProgressView()
+                    .controlSize(.small)
+                if state.canStopImport {
+                    Button("Stop") { actions.onStopImport() }
+                        .buttonStyle(.bordered)
+                        .mobilePointerHover(.highlight)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private var importFooterView: some View {
-        if let refusal = state.lastRefusalMessage, !refusal.isEmpty {
+        if let progress = state.importProgressText, state.isImporting {
+            Text(progress)
+        } else if let note = state.rescanNote {
+            Text(note)
+        } else if let refusal = state.lastRefusalMessage, !refusal.isEmpty {
             Text(refusal)
                 .foregroundStyle(palette.criticalColor)
-        } else if let progress = state.importProgressText, state.isImporting {
-            Text(progress)
+        } else if !state.hasLinkedFolders && (state.lastImportSummary ?? "").isEmpty {
+            Text("No linked folders yet. Link one in Add Music, then you can rescan it here.")
         } else if let summary = state.lastImportSummary, !summary.isEmpty {
             Text(summary)
         } else if horizontalSizeClass == .regular {
@@ -735,13 +777,18 @@ public struct MobileSettingsView: View {
     private var playbackSummary: String {
         var items: [String] = []
         if loudnessLevellingEnabled { items.append(String(localized: "Loudness On")) }
-        if crossfadeEnabled { items.append(String(localized: "Crossfade \(String(format: "%.0f", crossfadeDurationSeconds)) s")) }
+        if crossfadeEnabled { items.append(String(localized: "Crossfade \(Self.crossfadeSeconds(crossfadeDurationSeconds)) s")) }
         let resolvedDeviceName = playback?.telemetry.outputRouteName ?? state.activeRouteName
         let activeEQ = state.perRouteEQ.settings(for: state.activeRouteKind, deviceName: resolvedDeviceName)
         if activeEQ.isEnabled || activeEQ.headphoneProfileID != nil || activeEQ.crossfeedPreset != .off {
             items.append(String(localized: "EQ On"))
         }
         return items.isEmpty ? String(localized: "Standard") : items.joined(separator: " · ")
+    }
+
+    /// The slider moves in half seconds, so 3.5 must not read as 4.
+    static func crossfadeSeconds(_ seconds: Double) -> String {
+        seconds.formatted(.number.precision(.fractionLength(0...1)))
     }
 
     private func macSyncSubtitle(primaryPeer: SyncPeerRecord?) -> String {

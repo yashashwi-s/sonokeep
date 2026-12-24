@@ -257,7 +257,7 @@ private struct NowPlayingStage: View {
                                      initialTab: panel.wrappedValue == .savedQueues ? .savedQueues : .upNext)
                 .presentationDetents([.fraction(0.42), .medium, .large], selection: $queueDetent)
                 .presentationBackground(.regularMaterial)
-                .mobileSheetTheme()
+                .mobileSheetTheme(holdsWindowLayout: false)
         }
         .sheet(isPresented: $showingEQSheet) {
             PerRouteEQSheet(controller: controller)

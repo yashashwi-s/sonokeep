@@ -116227,6 +116227,52 @@
         }
       }
     },
+    "No linked folders yet. Link one in Add Music, then you can rescan it here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine verknüpften Ordner. Verknüpfe einen unter „Musik hinzufügen“, dann kannst du ihn hier neu einlesen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No linked folders yet. Link one in Add Music, then you can rescan it here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay carpetas vinculadas. Vincula una en «Añadir música» y podrás volver a analizarla aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun dossier lié pour l’instant. Liez-en un dans « Ajouter de la musique », puis vous pourrez le réanalyser ici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンク済みフォルダはまだありません。「音楽を追加」でリンクすると、ここで再スキャンできます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 연결된 폴더가 없습니다. 음악 추가에서 폴더를 연결하면 여기에서 다시 스캔할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有关联的文件夹。在“添加音乐”中关联后，你可以在这里重新扫描。"
+          }
+        }
+      }
+    },
     "No listening dose recorded today yet.": {
       "localizations": {
         "de": {
@@ -119950,6 +119996,52 @@
         }
       }
     },
+    "Not reachable right now: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerade nicht erreichbar: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not reachable right now: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No disponible en este momento: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inaccessible pour le moment : %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在アクセスできません: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 접근할 수 없습니다: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前无法访问：%@"
+          }
+        }
+      }
+    },
     "Notch": {
       "extractionState": "manual",
       "localizations": {
@@ -120225,6 +120317,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "SonoKeep 当前未在播放。"
+          }
+        }
+      }
+    },
+    "Nothing new in your linked folders.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts Neues in deinen verknüpften Ordnern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing new in your linked folders."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay nada nuevo en tus carpetas vinculadas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien de nouveau dans vos dossiers liés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンク済みフォルダに新しいものはありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결된 폴더에 새로운 항목이 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关联的文件夹中没有新内容。"
           }
         }
       }
@@ -186233,6 +186371,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "播放列表文件已损坏。已读取条目：%1$lld / %2$lld。"
+          }
+        }
+      }
+    },
+    "The profile also disappears from your paired Mac at the next sync.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Profil verschwindet beim nächsten Sync auch von deinem gekoppelten Mac."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The profile also disappears from your paired Mac at the next sync."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El perfil también desaparecerá de tu Mac enlazado en la próxima sincronización."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le profil disparaîtra aussi de votre Mac jumelé lors de la prochaine synchronisation."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次回の同期時に、ペアリングしたMacからもこのプロファイルが削除されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 동기화 때 페어링된 Mac에서도 프로필이 삭제됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次同步时，你已配对的 Mac 上也会删除此配置。"
           }
         }
       }

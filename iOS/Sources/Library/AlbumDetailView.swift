@@ -102,6 +102,7 @@ public struct AlbumDetailView: View {
             if anchorTrackID == nil { anchorTrackID = store.album(by: albumID)?.tracks.first?.id }
         }
         .iPadNowPlayingToolbarItem()
+        .modifier(KeepsOpenAlbum(albumID: albumID))
         .musicHost()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

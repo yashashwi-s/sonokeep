@@ -1,10 +1,27 @@
 import SwiftUI
 import SonoKeepCore
+import UIKit
+
+/// What the separate player window can ask a library window to do.
+enum MobileLibraryWindowRequest: Equatable, Sendable {
+    case page(IPadSidebarDestination)
+    case album(String)
+    case importFromFiles
+
+    @MainActor func post() {
+        let center = NotificationCenter.default
+        switch self {
+        case .page(let destination): center.post(name: .sonoKeepMobileNavigateSidebarDestination, object: destination)
+        case .album(let id): center.post(name: .sonoKeepMobileNavigateAlbumRoute, object: id)
+        case .importFromFiles: center.post(name: .sonoKeepMobileOpenImportSheet, object: nil)
+        }
+    }
+}
 
 /// Scene-keyed deep-link & cross-window notification router so multiple iPadOS windows never
 /// leave dead handlers on close or hijack newly created `⌘N` windows with stale destinations.
 @MainActor
-private final class MobileDeepLinkSceneRegistry {
+final class MobileDeepLinkSceneRegistry {
     static let shared = MobileDeepLinkSceneRegistry()
 
     private struct Entry {
@@ -16,8 +33,48 @@ private final class MobileDeepLinkSceneRegistry {
 
     private var entries: [Entry] = []
     private var installedOnRouter = false
+    private var sessions: [UUID: UISceneSession] = [:]
+    private var waitingRequest: MobileLibraryWindowRequest?
 
-    private init() {}
+    init() {}
+
+    func setSession(_ session: UISceneSession, for id: UUID) {
+        sessions[id] = session
+    }
+
+    /// iPadOS closes windows in the background without telling them. Their session stays, but has no scene.
+    private func isLive(_ entry: Entry) -> Bool {
+        guard let session = sessions[entry.id] else { return true }
+        return session.scene != nil
+    }
+
+    /// Hands the request to an open library window, or keeps it for the next one that opens.
+    func send(_ request: MobileLibraryWindowRequest) {
+        if entries.contains(where: { isLive($0) }) {
+            request.post()
+        } else {
+            waitingRequest = request
+        }
+    }
+
+    func takeWaitingRequest() -> MobileLibraryWindowRequest? {
+        defer { waitingRequest = nil }
+        return waitingRequest
+    }
+
+    /// Brings the library window that was used last to the front. Without one, `openNew` opens a window.
+    /// `openWindow` alone would add another window every time.
+    func showLibraryWindow(orOpen openNew: () -> Void) {
+        let open = UIApplication.shared.openSessions
+        var windows = entries.sorted { $0.lastActivatedAt > $1.lastActivatedAt }
+        if let preferred = preferredEntry() { windows.insert(preferred, at: 0) }
+        for window in windows {
+            guard let session = sessions[window.id], open.contains(session) else { continue }
+            UIApplication.shared.requestSceneSessionActivation(session, userActivity: nil, options: nil, errorHandler: nil)
+            return
+        }
+        openNew()
+    }
 
     func register(id: UUID, isActive: Bool, handler: @escaping (MobileDeepLinkDestination) -> Void) {
         if let idx = entries.firstIndex(where: { $0.id == id }) {
@@ -40,6 +97,7 @@ private final class MobileDeepLinkSceneRegistry {
 
     func unregister(id: UUID) {
         entries.removeAll { $0.id == id }
+        sessions[id] = nil
         if entries.isEmpty {
             MobileIntentRouter.shared.onOpenDestination = nil
             installedOnRouter = false
@@ -52,10 +110,11 @@ private final class MobileDeepLinkSceneRegistry {
     }
 
     private func preferredEntry() -> Entry? {
-        if let active = entries.filter(\.isActive).max(by: { $0.lastActivatedAt < $1.lastActivatedAt }) {
+        let live = entries.filter { isLive($0) }
+        if let active = live.filter(\.isActive).max(by: { $0.lastActivatedAt < $1.lastActivatedAt }) {
             return active
         }
-        return entries.max(by: { $0.lastActivatedAt < $1.lastActivatedAt })
+        return live.max(by: { $0.lastActivatedAt < $1.lastActivatedAt })
     }
 
     private func installForwarderIfNeeded() {
@@ -63,8 +122,41 @@ private final class MobileDeepLinkSceneRegistry {
         installedOnRouter = true
         MobileIntentRouter.shared.onOpenDestination = { [weak self] destination in
             _ = MobileIntentRouter.shared.consumePendingDestination()
-            self?.preferredEntry()?.handler(destination)
+            guard let self else { return }
+            if let window = self.preferredEntry() {
+                window.handler(destination)
+            } else {
+                // No window is open. Without a handler the router keeps the wish, and the next window takes it.
+                MobileIntentRouter.shared.onOpenDestination = nil
+                self.installedOnRouter = false
+                MobileIntentRouter.shared.openDestination(destination)
+            }
         }
+    }
+}
+
+/// Tells which window a view is in.
+private struct WindowSessionReader: UIViewRepresentable {
+    let onSession: (UISceneSession) -> Void
+
+    final class Probe: UIView {
+        var onSession: ((UISceneSession) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let session = window?.windowScene?.session { onSession?(session) }
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.isUserInteractionEnabled = false
+        probe.onSession = onSession
+        return probe
+    }
+
+    func updateUIView(_ probe: Probe, context: Context) {
+        probe.onSession = onSession
     }
 }
 
@@ -185,7 +277,7 @@ public struct MobileAdaptiveShellView<
     private enum PostNowPlayingAction {
         case palette
         case command(IPadPaletteCommand)
-        case openCompactSettings
+        case openCompactSheet(CompactUtilitySheet)
         case importFromFiles
     }
 
@@ -264,11 +356,18 @@ public struct MobileAdaptiveShellView<
     public var body: some View {
         GeometryReader { proxy in
             let metrics = MobileLayoutMetrics(size: proxy.size)
-            let tier: MobileLayoutTier = UIDevice.current.userInterfaceIdiom == .phone ? .compact : metrics.layoutTier
+            let measured: MobileLayoutTier = UIDevice.current.userInterfaceIdiom == .phone ? .compact : metrics.layoutTier
+            let tier = workspace.tier(measured: measured)
             shell(tier: tier)
                 .environment(workspace)
                 .environment(\.nowPlayingLibrary, library)
                 .environment(\.mobileShellLayoutTier, tier)
+                .background {
+                    WindowSessionReader { session in
+                        MobileDeepLinkSceneRegistry.shared.setSession(session, for: windowRouteID)
+                    }
+                    .accessibilityHidden(true)
+                }
         }
     }
 
@@ -288,6 +387,7 @@ public struct MobileAdaptiveShellView<
 
     private func shell(tier: MobileLayoutTier) -> some View {
         shellWithSheets(tier: tier)
+            .onChange(of: tier, initial: true) { _, shown in workspace.shownTier = shown }
             .onChange(of: sidebarDestination) { _, destination in
                 if case .library(let category) = destination {
                     lastLibraryCategory = category
@@ -309,6 +409,10 @@ public struct MobileAdaptiveShellView<
                 }
                 if let pending = MobileIntentRouter.shared.consumePendingDestination() {
                     handleDeepLink(pending)
+                }
+                if let waiting = MobileDeepLinkSceneRegistry.shared.takeWaitingRequest() {
+                    // This window starts to listen for it only after it has appeared.
+                    Task { @MainActor in waiting.post() }
                 }
             }
             .onChange(of: scenePhase) { _, phase in
@@ -408,6 +512,7 @@ public struct MobileAdaptiveShellView<
         }
         .onChange(of: activeCompactSheet) { _, newSheet in
             onCompactSheetVisibilityChanged?(newSheet != nil)
+            if newSheet == nil && tier == .compact { leaveSheetDestination() }
         }
         .fullScreenCover(
             isPresented: $isPresentingNowPlaying,
@@ -475,8 +580,8 @@ public struct MobileAdaptiveShellView<
                 workspace.paletteVisible = true
             case .command(let command):
                 execute(command, tier: tier)
-            case .openCompactSettings:
-                activeCompactSheet = .settings
+            case .openCompactSheet(let sheet):
+                if tier == .compact { activeCompactSheet = sheet }
             case .importFromFiles:
                 onImportFromFiles()
             }
@@ -492,21 +597,32 @@ public struct MobileAdaptiveShellView<
             if workspace.floatingInspector {
                 presentShellModal(.compactInspector)
             }
+            let openAlbum = workspace.openAlbum.map { IPadAlbumRoute(id: $0.id) }
             selectCompactRoot(for: sidebarDestination)
             switch sidebarDestination {
-            case .settings: activeCompactSheet = .settings
-            case .macSync: activeCompactSheet = .macSync
-            case .importMusic: activeCompactSheet = .importMusic
-            case .home, .search: break
+            case .settings: openSheetAfterPlayer(.settings)
+            case .macSync: openSheetAfterPlayer(.macSync)
+            case .importMusic: openSheetAfterPlayer(.importMusic)
+            case .home, .search:
+                // Home and Search have no path of their own there, so an open album moves to Library.
+                if let openAlbum {
+                    selectedTab = .library
+                    compactSource = nil
+                    compactLibraryPath = NavigationPath([openAlbum])
+                }
             default:
                 if iPadDetailPath.isEmpty {
                     pushCompactSource(sidebarDestination)
+                    if let openAlbum { compactLibraryPath.append(openAlbum) }
                 } else {
                     compactSource = nil
                     compactLibraryPath = iPadDetailPath
                 }
             }
         } else if old == .compact {
+            if case .openCompactSheet(_)? = pendingActionAfterNowPlayingDismiss {
+                pendingActionAfterNowPlayingDismiss = nil // the sidebar still shows that page
+            }
             if isPresentingNowPlaying, let openCompactPanel = compactPanel {
                 nowPlayingPanel = openCompactPanel
             }
@@ -523,11 +639,42 @@ public struct MobileAdaptiveShellView<
                 }
             } else {
                 onCompactSheetVisibilityChanged?(false)
+                if iPadDetailPath.isEmpty, let album = workspace.openAlbum {
+                    iPadDetailPath.append(IPadAlbumRoute(id: album.id))
+                }
             }
             if next == .workstation && workspace.floatingInspector {
                 workspace.inspectorVisible = true
                 workspace.floatingInspector = false
             }
+        }
+    }
+
+    /// No sheet can open above the full-screen player, so it waits until the player is closed.
+    private func openSheetAfterPlayer(_ sheet: CompactUtilitySheet) {
+        if isPresentingNowPlaying {
+            pendingActionAfterNowPlayingDismiss = .openCompactSheet(sheet)
+        } else {
+            activeCompactSheet = sheet
+        }
+    }
+
+    /// A closed Settings, Mac Sync or Add Music sheet must not come back as a page when the window gets wider.
+    private func leaveSheetDestination() {
+        switch sidebarDestination {
+        case .settings, .macSync, .importMusic:
+            sidebarDestination = page(of: compactSelection.wrappedValue)
+        default:
+            break
+        }
+    }
+
+    private func page(of tab: MobileRootTab) -> IPadSidebarDestination {
+        switch tab {
+        case .home: return .home
+        case .search: return .search
+        case .library: return compactSource ?? .library(lastLibraryCategory)
+        default: return .library(tab.category ?? lastLibraryCategory)
         }
     }
 
@@ -540,13 +687,7 @@ public struct MobileAdaptiveShellView<
                 guard tabConfiguration.tabs.contains(tab), tab != selectedTab else { return }
                 selectedTab = tab
                 iPadDetailPath = NavigationPath()
-                switch tab {
-                case .home: sidebarDestination = .home
-                case .library: sidebarDestination = compactSource ?? .library(lastLibraryCategory)
-                case .search: sidebarDestination = .search
-                default:
-                    if let category = tab.category { sidebarDestination = .library(category) }
-                }
+                sidebarDestination = page(of: tab)
             }
         )
     }
@@ -572,6 +713,11 @@ public struct MobileAdaptiveShellView<
         isPresentingNowPlaying = false
         iPadDetailPath = NavigationPath()
         activeCompactSheet = nil
+        // Asking for the page that is already chosen goes back to its first page. Search keeps its results,
+        // except when an album is open above them.
+        if destination == sidebarDestination && (destination != .search || workspace.openAlbum != nil) {
+            workspace.stackResets += 1
+        }
         sidebarDestination = destination
         if destination == .search { onFocusSearch() }
         guard tier == .compact else { return }
@@ -583,6 +729,12 @@ public struct MobileAdaptiveShellView<
         case .home, .search: break
         default: pushCompactSource(destination)
         }
+    }
+
+    /// A page shortcut waits while a sheet is open: the page below would go, and an unsaved tag edit with it.
+    private func navigateFromKeyboard(_ destination: IPadSidebarDestination, tier: MobileLayoutTier) {
+        guard workspace.openSheets.isEmpty else { return }
+        navigate(destination, tier: tier)
     }
 
     private func execute(_ command: IPadPaletteCommand, tier: MobileLayoutTier) {
@@ -988,20 +1140,22 @@ public struct MobileAdaptiveShellView<
                     nowPlayingActions.onSeek(target)
                 }
             },
-            onSelectHome: { navigate(.home, tier: tier) },
+            onSelectHome: { navigateFromKeyboard(.home, tier: tier) },
             onSelectLibrary: {
+                guard workspace.openSheets.isEmpty else { return }
                 navigate(.library(lastLibraryCategory), tier: tier)
                 if tier == .compact {
                     compactSource = nil
                     compactLibraryPath = NavigationPath()
                 }
             },
-            onSelectSearch: { navigate(.search, tier: tier) },
-            onSelectOpenSubsonic: { navigate(.openSubsonic, tier: tier) },
-            onSelectRadio: { navigate(.radio, tier: tier) },
-            onSelectJournal: { navigate(.listeningJournal, tier: tier) },
-            onFocusSearch: { navigate(.search, tier: tier) },
+            onSelectSearch: { navigateFromKeyboard(.search, tier: tier) },
+            onSelectOpenSubsonic: { navigateFromKeyboard(.openSubsonic, tier: tier) },
+            onSelectRadio: { navigateFromKeyboard(.radio, tier: tier) },
+            onSelectJournal: { navigateFromKeyboard(.listeningJournal, tier: tier) },
+            onFocusSearch: { navigateFromKeyboard(.search, tier: tier) },
             onOpenCommandPalette: {
+                guard activeShellModal == .commandPalette || workspace.openSheets.isEmpty else { return }
                 if isPresentingNowPlaying {
                     pendingActionAfterNowPlayingDismiss = .palette
                     isPresentingNowPlaying = false
@@ -1012,7 +1166,10 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onToggleInspector: { execute(.inspector, tier: tier) },
-            onOpenAudioLab: { execute(.audioLab, tier: tier) },
+            onOpenAudioLab: {
+                guard workspace.openSheets.isEmpty else { return }
+                execute(.audioLab, tier: tier)
+            },
             onToggleLove: { execute(.love, tier: tier) },
             onToggleShuffle: { execute(.shuffle, tier: tier) },
             onCycleRepeat: { execute(.repeatMode, tier: tier) },
@@ -1023,6 +1180,7 @@ public struct MobileAdaptiveShellView<
                 openWindow(id: MobileWindowID.nowPlaying)
             },
             onToggleLyrics: {
+                guard workspace.openSheets.isEmpty else { return }
                 if tier == .compact {
                     compactPanel = isPresentingNowPlaying && compactPanel == .lyrics ? nil : .lyrics
                     isPresentingNowPlaying = true
@@ -1034,6 +1192,7 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onToggleQueue: {
+                guard workspace.openSheets.isEmpty else { return }
                 if tier == .compact {
                     compactPanel = isPresentingNowPlaying && compactPanel == .upNext ? nil : .upNext
                     isPresentingNowPlaying = true
@@ -1045,12 +1204,13 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onOpenSettings: {
+                guard workspace.openSheets.isEmpty else { return }
                 if tier != .compact {
                     isPresentingNowPlaying = false
                     iPadDetailPath = NavigationPath()
                     sidebarDestination = .settings
                 } else if isPresentingNowPlaying {
-                    pendingActionAfterNowPlayingDismiss = .openCompactSettings
+                    pendingActionAfterNowPlayingDismiss = .openCompactSheet(.settings)
                     isPresentingNowPlaying = false
                 } else {
                     activeCompactSheet = .settings
@@ -1112,7 +1272,7 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onJumpToPlayingTrack: {
-                guard let track = nowPlayingState.currentTrack else { return }
+                guard workspace.openSheets.isEmpty, let track = nowPlayingState.currentTrack else { return }
                 if isPresentingNowPlaying {
                     nowPlayingPanel = .upNext
                     NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: nil)
