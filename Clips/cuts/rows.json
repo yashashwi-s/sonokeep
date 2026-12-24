@@ -1,0 +1,17 @@
+{
+ "number": 10,
+ "points": 1240,
+ "crop": [
+  0,
+  0,
+  1240,
+  697
+ ],
+ "parts": [
+  [
+   "start+0.4",
+   "end"
+  ]
+ ],
+ "sound": false
+}

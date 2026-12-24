@@ -23,10 +23,12 @@ var pid: pid_t = 0
 var app: AXUIElement { AXUIElementCreateApplication(pid) }
 func alive() -> Bool { pid != 0 && kill(pid, 0) == 0 }
 
+var openedWith: [String] = []   // words after "launch"; the app is opened with them, again after a crash
 func launch() {
     let options = NSWorkspace.OpenConfiguration()
     options.activates = true
     options.createsNewApplicationInstance = true
+    options.arguments = openedWith
     var opened: NSRunningApplication?, problem: Error?, done = false
     NSWorkspace.shared.openApplication(at: appURL, configuration: options) { running, error in opened = running; problem = error; done = true }
     let limit = Date().addingTimeInterval(60)
@@ -258,7 +260,8 @@ for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separa
     let parts = line.split(separator: " ", maxSplits: 1).map(String.init), verb = parts[0], rest = parts.count > 1 ? parts[1] : ""
     var fine = true
     switch verb {
-    case "launch": quit(); launch()
+    case "launch": // the words after it are options of the app. MUSIC stands for the music folder
+        quit(); openedWith = rest.split(separator: " ").map { $0.replacingOccurrences(of: "MUSIC", with: music) }; launch()
     case "quit": quit()
     case "window": // x y width height, in points
         let n = rest.split(separator: " ").compactMap { Double($0) }; var at = CGPoint(x: n[0], y: n[1]), extent = CGSize(width: n[2], height: n[3])

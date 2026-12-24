@@ -1,0 +1,41 @@
+# The same long list, and beside it a Terminal window that counts the row views in the memory of the app (prepare/rows.sh).
+launch --data-dir MUSIC-library --suppress-onboarding
+sleep 5
+window 340 40 900 697
+key cmd+=
+sleep 1
+click All Tracks
+sleep 1
+menu View > Hide Column Browser
+sleep 1
+key ctrl+cmd+s
+sleep 1
+point 800 450
+sleep 4
+shot both windows
+tree both windows
+record rows 0 40 1240 697
+mark start
+sleep 3
+mark scrolling
+scroll 5000 1.0
+sleep 0.4
+scroll 9000 1.1
+sleep 0.3
+scroll 12000 1.2
+sleep 0.3
+scroll 12000 1.2
+sleep 0.3
+scroll 12000 1.2
+sleep 0.3
+scroll 12000 1.2
+sleep 1.5
+scroll -12000 1.2
+sleep 0.3
+scroll -12000 1.2
+sleep 3.5
+mark end
+shot the end
+sleep 0.5
+cut
+quit
