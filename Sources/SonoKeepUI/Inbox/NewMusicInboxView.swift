@@ -726,9 +726,19 @@ public final class InboxSessionStore: ObservableObject {
     public let inboxService: NewMusicInboxService
     @Published public var extractedStagingDirs: [URL] = []
     @Published public var lastFiledGroupsBackup: [InboxAlbumGroup] = []
+    /// The filing these albums belong to.
+    private var lastFiledGroupsFiling: UUID?
     @Published public var restoredGroupsFromUndo: [InboxAlbumGroup] = []
     @Published public var lastUndoRevision: Int = 0
-    @Published public var customDestinationURL: URL?
+    /// The folder chosen for a library without music folders, by the library's own folder.
+    @Published private var customDestinations: [String: URL] = [:]
+
+    /// Stands for one filing in Edit > Undo.
+    private final class FilingMark: NSObject, Sendable {
+        let filing: UUID
+        init(_ filing: UUID) { self.filing = filing }
+    }
+    private let filingMarks = NSHashTable<FilingMark>.weakObjects()
 
     private let bookmarksDefaultsKey = "audio.sonokeep.inboxWatchFolderBookmarks.v1"
 
@@ -739,6 +749,60 @@ public final class InboxSessionStore: ObservableObject {
             .appendingPathComponent("SonoKeep", isDirectory: true)
             .appendingPathComponent("inbox-filing-journal.json")
         self.inboxService = NewMusicInboxService(journalURL: journal)
+    }
+
+    init(inboxService: NewMusicInboxService) {
+        self.inboxService = inboxService
+    }
+
+    private static func key(of appState: AppState) -> String {
+        appState.musicRoot.activeLibraryDirectory.standardizedFileURL.path
+    }
+
+    func customDestination(for appState: AppState) -> URL? { customDestinations[Self.key(of: appState)] }
+
+    func setCustomDestination(_ folder: URL, for appState: AppState) { customDestinations[Self.key(of: appState)] = folder }
+
+    /// Whether something was filed into the library that is open now. Filings of other libraries wait for theirs.
+    func canUndoFiling(in appState: AppState) -> Bool {
+        inboxService.lastFiling(inLibrary: Self.key(of: appState)) != nil
+    }
+
+    /// Moves the albums into the open library and gives Edit > Undo the way back.
+    func file(
+        _ groups: [InboxAlbumGroup], to destination: URL, pattern: String, appState: AppState, undoManager: UndoManager?,
+        onProgress: (@Sendable (_ filed: Int, _ total: Int) throws -> Void)? = nil
+    ) async throws {
+        let service = inboxService, library = Self.key(of: appState), policy = appState.preferences.tagWritePolicy
+        try await appState.musicRoot.fileSongs {
+            try service.fileIntoLibrary(
+                groups: groups,
+                libraryRoot: destination,
+                organizePattern: pattern,
+                includeSidecars: true,
+                removeEmptySourceDirs: true,
+                fat32Safe: true,
+                policy: policy,
+                library: library,
+                onProgress: onProgress
+            ).flatMap(\.filedTracks)
+        }
+        guard Self.key(of: appState) == library, let filing = service.lastFiling(inLibrary: library) else { return }
+        lastFiledGroupsBackup = groups
+        lastFiledGroupsFiling = filing
+        guard let undoManager else { return }
+        // Opening another library empties these.
+        appState.musicRoot.trackRegisteredUndoManager(undoManager)
+        let mark = FilingMark(filing)
+        filingMarks.add(mark)
+        // The undo manager does not keep its target alive; the closure does.
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak appState] _ in
+            guard let self, let appState else { return }
+            Task { @MainActor in
+                _ = await self.undoLastFiling(appState: appState, filing: mark.filing)
+            }
+        }
+        undoManager.setActionName(String(localized: "File Albums into Library"))
     }
 
     public func saveBookmark(for url: URL) {
@@ -788,15 +852,16 @@ public final class InboxSessionStore: ObservableObject {
         return FileManager.default.homeDirectoryForCurrentUser.path
     }
 
+    /// The last filing of the open library, or only `filing` if it is one of that library.
     @discardableResult
-    public func undoLastFiling(appState: AppState) async -> (undoneCount: Int, error: String?) {
+    public func undoLastFiling(appState: AppState, filing: UUID? = nil) async -> (undoneCount: Int, error: String?) {
         guard appState.beginWriteOperation() else {
             return (0, String(localized: "Cannot organize files while a library switch is in progress."))
         }
         defer { appState.endWriteOperation() }
         let resolvedWatch = resolveScopedURLs(for: appState.preferences.inboxWatchFolders)
         let destRoot: URL? = {
-            if let custom = customDestinationURL { return custom }
+            if let custom = customDestination(for: appState) { return custom }
             if let first = appState.sources.first?.rootPath, !first.isEmpty {
                 return URL(fileURLWithPath: first, isDirectory: true)
             }
@@ -810,15 +875,21 @@ public final class InboxSessionStore: ObservableObject {
 
         let service = inboxService
         let policy = appState.preferences.tagWritePolicy
+        let library = Self.key(of: appState)
         do {
             let undone = try await Task.detached(priority: .userInitiated) {
-                try service.undoLastFiling(policy: policy)
+                try service.undoLastFiling(policy: policy, library: library, filing: filing)
             }.value
+            guard !undone.isEmpty else { return (0, nil) }
+            // Otherwise Command-Z would offer this filing again.
+            for mark in filingMarks.allObjects where undone.contains(where: { $0.id == mark.filing }) {
+                for manager in appState.musicRoot.registeredUndoManagers.allObjects { manager.removeAllActions(withTarget: mark) }
+            }
             let undoneTrackIDs = Set(undone.flatMap { $0.filedTracks.map(\.id) })
             if !undoneTrackIDs.isEmpty {
                 await appState.removeTracksFromLibrary(undoneTrackIDs, undoable: false)
             }
-            if !lastFiledGroupsBackup.isEmpty {
+            if !lastFiledGroupsBackup.isEmpty, undone.contains(where: { $0.id == lastFiledGroupsFiling }) {
                 restoredGroupsFromUndo = lastFiledGroupsBackup
                 lastFiledGroupsBackup = []
             } else {
@@ -888,7 +959,7 @@ public struct NewMusicInboxView: View {
     }
 
     private var resolvedLibraryRootURL: URL? {
-        if let custom = sessionStore.customDestinationURL {
+        if let custom = sessionStore.customDestination(for: appState) {
             return custom
         }
         if let first = appState.sources.first?.rootPath, !first.isEmpty {
@@ -1009,6 +1080,10 @@ public struct NewMusicInboxView: View {
         .onChange(of: appState.preferences.organizationRuleTemplate) { _, _ in
             Task { await scanWatchFolders() }
         }
+        .onChange(of: appState.activeLibraryGeneration) { _, _ in
+            // It speaks of the library before, and so does its Undo button.
+            filingToastMessage = nil
+        }
         .onChange(of: sessionStore.lastUndoRevision) { _, _ in
             if !sessionStore.restoredGroupsFromUndo.isEmpty {
                 let restored = sessionStore.restoredGroupsFromUndo
@@ -1043,7 +1118,7 @@ public struct NewMusicInboxView: View {
                 rootDirectory: libraryRootURL,
                 tracks: visibleAlbumGroups.flatMap { $0.tracks.map(\.track) },
                 showApplyControls: true,
-                canUndo: inboxService.undoStackCount > 0,
+                canUndo: sessionStore.canUndoFiling(in: appState),
                 onApply: nil,
                 onUndo: {
                     Task { await undoLastFiling() }
@@ -1639,7 +1714,7 @@ public struct NewMusicInboxView: View {
                     .help("Switch from Library Only in Settings to move files into your library.")
             }
 
-            if inboxService.undoStackCount > 0 {
+            if sessionStore.canUndoFiling(in: appState) {
                 Button("Undo ⌘Z") {
                     Task { await undoLastFiling() }
                 }
@@ -2011,7 +2086,7 @@ public struct NewMusicInboxView: View {
                 return
             }
             sessionStore.saveBookmark(for: picked)
-            sessionStore.customDestinationURL = picked
+            sessionStore.setCustomDestination(picked, for: appState)
             destinationRoot = picked
         }
 
@@ -2027,43 +2102,24 @@ public struct NewMusicInboxView: View {
         defer { isFiling = false }
 
         let pattern = OrganizationRuleEngine.toBackendPattern(appState.preferences.organizationRuleTemplate)
-        let service = inboxService
-        let policy = appState.preferences.tagWritePolicy
         let running = appState.musicRoot.runningWork
         let work = running.begin(String(localized: "Filing albums…"))
         defer { running.end(work) }
 
         do {
-            try await appState.musicRoot.fileSongs {
-                try service.fileIntoLibrary(
-                    groups: ready,
-                    libraryRoot: destinationRoot,
-                    organizePattern: pattern,
-                    includeSidecars: true,
-                    removeEmptySourceDirs: true,
-                    fat32Safe: true,
-                    policy: policy,
-                    onProgress: { filed, total in
-                        try work.throwIfStopped()
-                        work.set(done: filed, total: total)
-                    }
-                ).flatMap(\.filedTracks)
-            }
+            try await sessionStore.file(
+                ready, to: destinationRoot, pattern: pattern, appState: appState, undoManager: undoManager,
+                onProgress: { filed, total in
+                    try work.throwIfStopped()
+                    work.set(done: filed, total: total)
+                }
+            )
 
             let filedIDs = Set(ready.map(\.id))
-            sessionStore.lastFiledGroupsBackup = ready
             albumGroups.removeAll { filedIDs.contains($0.id) }
             selectedGroupIDs.subtract(filedIDs)
             focusedGroupID = visibleAlbumGroups.first?.id
             appState.musicRoot.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
-
-            let capturedAppState = appState
-            undoManager?.registerUndo(withTarget: sessionStore) { target in
-                Task { @MainActor in
-                    _ = await target.undoLastFiling(appState: capturedAppState)
-                }
-            }
-            undoManager?.setActionName(String(localized: "File Albums into Library"))
 
             let toastText: String
             if ready.count == 1, let only = ready.first {

@@ -796,6 +796,8 @@ public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable 
     public var sidecarMoves: [FileMoveRecord]
     public var filedTracks: [Track]
     public var isUndone: Bool
+    /// The folder of the library the album was filed into. Nil in journals of older versions.
+    public var library: String?
 
     public init(
         id: UUID = UUID(),
@@ -806,7 +808,8 @@ public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable 
         trackMoves: [FileMoveRecord] = [],
         sidecarMoves: [FileMoveRecord] = [],
         filedTracks: [Track] = [],
-        isUndone: Bool = false
+        isUndone: Bool = false,
+        library: String? = nil
     ) {
         self.id = id
         self.filedAt = filedAt
@@ -817,6 +820,7 @@ public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable 
         self.sidecarMoves = sidecarMoves
         self.filedTracks = filedTracks
         self.isUndone = isUndone
+        self.library = library
     }
 }
 
@@ -860,6 +864,11 @@ public final class NewMusicInboxService: @unchecked Sendable {
 
     public var undoStackCount: Int {
         stateLock.withLock { $0.batches.count }
+    }
+
+    /// The newest filing of a library that can still be undone, named by its first transaction.
+    public func lastFiling(inLibrary library: String) -> UUID? {
+        stateLock.withLock { state in state.batches.last { $0.first?.library == library }?.first?.id }
     }
 
     public var sessionTransactions: [InboxFilingTransaction] {
@@ -1402,6 +1411,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
         removeEmptySourceDirs: Bool = false,
         fat32Safe: Bool = true,
         policy: TagWritePolicy = .canWriteTags,
+        library: String? = nil,
         onProgress: (@Sendable (_ filed: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> [InboxFilingTransaction] {
         guard policy == .canWriteTags else {
@@ -1471,7 +1481,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     trackMoves: executedTrackMoves,
                     sidecarMoves: executedSidecarMoves,
                     filedTracks: filedTracks,
-                    isUndone: false
+                    isUndone: false,
+                    library: library
                 ))
             }
         } catch {
@@ -1497,9 +1508,6 @@ public final class NewMusicInboxService: @unchecked Sendable {
         return finalTransactions
     }
 
-    /// Undoes the most recent "File into Library" batch in this session, moving every track and sidecar
-    /// back to its original watch/staging location in reverse order.
-    @discardableResult
     /// P1-A: Undoes a list of file moves resiliently, skipping entries already reverted on disk
     /// and collecting any remaining per-file failures instead of wedging the undo stack on the first error.
     private static func undoMovesResiliently(
@@ -1528,13 +1536,23 @@ public final class NewMusicInboxService: @unchecked Sendable {
         return errors
     }
 
-    public func undoLastFiling(policy: TagWritePolicy = .canWriteTags) throws -> [InboxFilingTransaction] {
+    /// Undoes the most recent "File into Library" batch in this session, moving every track and sidecar
+    /// back to its original watch/staging location in reverse order.
+    /// With `library` it is the last one of that library, with `filing` only the one that holds this transaction.
+    @discardableResult
+    public func undoLastFiling(
+        policy: TagWritePolicy = .canWriteTags,
+        library: String? = nil,
+        filing: UUID? = nil
+    ) throws -> [InboxFilingTransaction] {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to undo inbox filing while in read-only mode"))
         }
 
         guard let batch = stateLock.withLock({ state -> [InboxFilingTransaction]? in
-            state.batches.last
+            state.batches.last { batch in
+                (library == nil || batch.first?.library == library) && (filing == nil || batch.contains { $0.id == filing })
+            }
         }) else {
             return []
         }
@@ -1558,15 +1576,10 @@ public final class NewMusicInboxService: @unchecked Sendable {
         }
 
         let undoneIDs = Set(undoneBatch.map(\.id))
-        let allSucceeded = collectedErrors.isEmpty
         stateLock.withLock { state in
-            if allSucceeded {
-                _ = state.batches.popLast()
-            } else if !undoneIDs.isEmpty, var lastBatch = state.batches.popLast() {
-                lastBatch.removeAll { undoneIDs.contains($0.id) }
-                if !lastBatch.isEmpty {
-                    state.batches.append(lastBatch)
-                }
+            if let place = state.batches.firstIndex(where: { filed in filed.contains { undoneIDs.contains($0.id) } }) {
+                state.batches[place].removeAll { undoneIDs.contains($0.id) }
+                if state.batches[place].isEmpty { state.batches.remove(at: place) }
             }
             for idx in state.allTransactions.indices where undoneIDs.contains(state.allTransactions[idx].id) {
                 state.allTransactions[idx].isUndone = true
