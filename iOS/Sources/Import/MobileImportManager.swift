@@ -855,10 +855,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     /// Removes a linked folder bookmark and optionally removes its indexed tracks from the library database.
     public func unlinkFolder(id: UUID, removeTracks: Bool = true) async {
-        linkedFoldersStore.remove(id: id)
-        RemovedLinkedSongs.forget(folder: id)
-        linkedFolders = linkedFoldersStore.allRecords()
-        if let database {
+        // After a running scan. It could not save what it found any more, not even the songs of other folders.
+        await runSerializedImport {
+            linkedFoldersStore.remove(id: id)
+            RemovedLinkedSongs.forget(folder: id)
+            linkedFolders = linkedFoldersStore.allRecords()
+            guard let database else { return }
             try? await database.deleteSource(id: id, deleteTracks: removeTracks)
             if removeTracks {
                 NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)

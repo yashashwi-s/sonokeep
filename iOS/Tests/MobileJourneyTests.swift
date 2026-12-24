@@ -210,4 +210,26 @@ final class MobileJourneyTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
         XCTAssertNotEqual(protection(of: copy), .complete)
     }
+
+    @MainActor
+    func testUnlinkingAFolderDuringAScanLosesNoSongsOfOtherFolders() async throws {
+        let importer = makeImporter()
+        let (drive, _) = try await linkOneRatedSong(with: importer)
+        let other = folder.appendingPathComponent("Other", isDirectory: true)
+        try writeTone("Old.wav", pitch: 600, in: other)
+        await importer.importFileURLs([other], linkFolderIfPossible: true)
+        let first = try XCTUnwrap(importer.linkedFolders.first { $0.displayName == "Music" })
+        // Both folders have something new.
+        for index in 0..<3 { try writeTone("New \(index).wav", pitch: 700 + Double(index) * 40, in: drive) }
+        try writeTone("New.wav", pitch: 900, in: other)
+
+        let scan = Task { await importer.rescanLinkedFoldersNow() }
+        while !importer.isImporting { await Task.yield() }
+        await importer.unlinkFolder(id: first.id)
+        await scan.value
+        let names = try await database.fetchAllTracks().map { URL(fileURLWithPath: $0.filePath).lastPathComponent }
+        XCTAssertEqual(names.sorted(), ["New.wav", "Old.wav"])
+        XCTAssertEqual(importer.lastImportReport?.failedCount, 0)
+        XCTAssertEqual(importer.linkedFolders.map(\.displayName), ["Other"])
+    }
 }

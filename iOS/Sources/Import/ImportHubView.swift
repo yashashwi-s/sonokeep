@@ -276,6 +276,7 @@ public struct ImportHubView: View {
                             } label: {
                                 Label("Unlink Folder", systemImage: "trash")
                             }
+                            .disabled(importManager.isImporting)
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
@@ -283,6 +284,7 @@ public struct ImportHubView: View {
                             } label: {
                                 Label("Unlink", systemImage: "trash")
                             }
+                            .disabled(importManager.isImporting)
                         }
                     }
 
