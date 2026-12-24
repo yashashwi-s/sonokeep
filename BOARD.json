@@ -1,0 +1,36 @@
+{
+ "area": "all",
+ "updated": "2026-12-24T12:13:51Z",
+ "now": "Reading the changes of all runs and checking the first version that has everything together.",
+ "limits": {
+  "at": "2026-12-24T12:13:32Z",
+  "window": 80,
+  "reset": "2026-12-24T13:50:00Z",
+  "week": 11
+ },
+ "cards": [
+  {
+   "id": "ALL-1",
+   "title": "One version of the app with everything together",
+   "type": "test",
+   "status": "testing",
+   "note": "The work on the Mac app, the iPhone and iPad app and the sound is put together for the first time. Nothing got lost on the way. The full check on GitHub's Macs is running; until it is finished, nothing is proved.",
+   "updated": "2026-12-24T12:16:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-2",
+   "title": "Reading every change of the other runs for faults",
+   "type": "test",
+   "status": "doing",
+   "note": "Three readers go through the changes to the Mac app, to the iPhone and iPad app, and to the sound and library. A fault only counts when it is proved.",
+   "updated": "2026-12-24T12:16:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  }
+ ],
+ "replies": []
+}
