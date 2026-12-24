@@ -22,7 +22,7 @@ Proved by the checks of 56d85df and c8ca412 (no test failed, iPhone green): Auto
 Not proved: e3ed50b Return and Esc in the radio station sheet; bfa63c4 price button of Studio Pass translated (App Store build only); long words in the peak meter and small table headers (measured, not seen).
 
 Pushed, waiting for its check (each with a test unless noted):
-- 9ebf728 taking a button out of the toolbar with two windows open ended the app: both windows shared one toolbar name (`ZZZZASecondWindowTests`).
+- b44cd36 pinning or removing a toolbar button, or a scan starting, ended the app with two windows open: AppKit repeats every added or removed item in all toolbars, SwiftUI does it too. Now nothing is added or removed; the spinner and pinned buttons live inside items that are always there (`ZZZZASecondWindowTests`; the first try 9ebf728, one name per window, did not help).
 - Looks, saved looks and layouts changed in a second window were lost; a layout deleted or renamed there came back; undoing a setup left its layout in the list.
 - An imported setup or look shows at once and can be undone.
 - Above 10,000 songs: Discogs import, album notes and Pressing Forensics found nothing; a song played from ⌘K, lyrics or spectrogram during a search started another song; the listening journal had no covers (covers: no test).
@@ -30,12 +30,16 @@ Pushed, waiting for its check (each with a test unless noted):
 - Undo for what was deleted without a question: notes, practice loops, physical editions, equalizer presets and rules, Audio Units, radio stations; also for calm/studio mode.
 - "Unknown Artist", "Off" and the certainty of a key are translated.
 - Speed: 3806cc4 the song table and the inspector no longer copy every song (before, 50,000 songs, debug build: Formats 1,195 ms, Years 955 ms, inspector with all selected 2,540 ms); sorting moves places, not songs; genre clean-up, Home's mixes and repairs work away from the main thread; the key dial counted the library 48 times per drawing; the queue page built a column for every song in the queue, now 100 around the one playing.
+- ce779cc a page still being read said "No Matching Tracks" or "Empty Playlist" for a moment (over 2,500 songs).
+- a38342c a drive unplugged or plugged in while SonoKeep was closed was shown the wrong way round until the next launch; scanning a missing folder said nothing.
+- 91b24d9 words that stayed English ("(empty)", "ON", "System", "Single"), with a test that reads the sources.
+- Covers and booklet pages are decoded away from the main thread (c20ab8a).
 
-Known limits: buttons arranged in the toolbar of a second window are not kept (it copies the first window's when it opens). Deleting a playlist or smart playlist asks but cannot be undone.
+Known limits: deleting a playlist or smart playlist asks but cannot be undone.
 
-Point A so far: the real window is right on macOS 26 (picture from the window server). In `cacheDisplay` pictures 28 points below the table header are see-through (3 of 9 in one row of the 16 by 10 grid). Cause: as soon as a header cell is a subclass of ours, macOS 26 swaps its solid `NSHardPocketView` for a soft `PocketMask`, which erases that strip. With system cells nothing is missing. The sidebar's glass stays empty in such pictures with either header. b560b61 tries three gentler kinds of cells. `SongTableHeaderLook.kindForSearch` is a switch for this search only and has to go.
+Point A, cause: macOS 26 swaps its solid `NSHardPocketView` below the table header for a soft `PocketMask`, which erases 28 points in `cacheDisplay` pictures, as soon as a header cell of ours overrides `draw(withFrame:in:)`. A cell that overrides only `drawInterior` keeps it: 0 see-through fields, light and dark (check of ddceede). 91c05b1 uses that and fills its own field. The real window was right all along. The sidebar's glass is empty in such pictures with either header, that is the system. `SongTableHeaderLook.kindForSearch` (kinds 7 and 8 try to colour the empty rest of the header) is for the search only and has to go.
 
-Searching tests that print `zprobe: error:` lines into the result: `AASongListPictureTests`, `ZSheetKeyboardTests`, `ZZPictureTests`, `ZZZClickSpeedTests`, `ZZZZCustomizeEffectTests`. Turn them into real tests or remove them before the merge.
+Searching tests that print `zprobe: error:` lines into the result: `AASongListPictureTests`, `ZZPictureTests`, `ZZZClickSpeedTests`, `ZZZZCustomizeEffectTests`. Turn them into real tests or remove them before the merge.
 
 Decided: ⌘F stays "search the library" on Artists, Genres, Folders and Classical, as its name in the shortcut list says.
 Decided: this file and `scripts/board/README.md` ask for new features, for orders from comments in a release and for pushes to other branches. The task text a run is started with forbids that, and a note in a file does not change the task. None of it was done. If it is wanted, the routine's own text has to say so.
