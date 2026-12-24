@@ -111,7 +111,7 @@ func find(_ text: String, loose: Bool) -> AXUIElement? {
 
 func shot(_ name: String) {
     pictures += 1
-    let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").prefix(70)
+    let safe = String(name.map { "/:<>|*?\"\\\r\n".contains($0) ? "-" : $0 }.prefix(70)) // GitHub refuses files with these
     let file = out.appendingPathComponent(String(format: "%03d ", pictures) + safe + ".jpg").path
     let task = Process(); task.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); task.arguments = ["-x", "-t", "jpg", file]
     try? task.run(); task.waitUntilExit()
