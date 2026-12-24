@@ -248,4 +248,24 @@ final class MobileLargeLibraryTests: XCTestCase {
         await store.setRawRating(80, for: [ids[3]])
         XCTAssertEqual(calls, [ids, [ids[3]]])
     }
+
+    func testASongLovedInTheListIsPlayedWithItsHeart() async throws {
+        let store = try await makeStore(Self.songs(40))
+        let list = store.tracks
+        let id = list[7].id
+        XCTAssertFalse(list[7].isLoved)
+        await store.setLoved(true, for: [id])
+
+        var played: [Track] = []
+        store.onPlayTracks = { songs, _ in played = songs }
+        store.play(tracks: list, startingAt: 7)
+        await eventually { !played.isEmpty }
+        XCTAssertEqual(played.map(\.id), list.map(\.id))
+        XCTAssertEqual(played.first { $0.id == id }?.isLoved, true)
+
+        var queued: [Track] = []
+        store.onEnqueueLast = { queued = $0 }
+        store.addToQueue([list[7]])
+        XCTAssertEqual(queued.first?.isLoved, true)
+    }
 }

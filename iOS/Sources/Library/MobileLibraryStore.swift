@@ -602,6 +602,8 @@ public final class MobileLibraryStore: ObservableObject {
     private var activeReloadGeneration: UInt64 = 0
     private var libraryChangeReloadTask: Task<Void, Never>?
     private var hasUnseenLibraryChange = false
+    /// Songs with a new heart, rating or volume since the last reload. Lists on screen keep the copy they were made with.
+    private var trackIDsNewerThanLists: Set<UUID> = []
     /// Songs rated, loved or played while a reload was reading the library.
     private var trackIDsPatchedDuringReload: Set<UUID> = []
     private var hasCheckedRelocatedContainerPaths = false
@@ -1094,6 +1096,7 @@ public final class MobileLibraryStore: ObservableObject {
             self.cachedAlbumGridResult = nil
             self.hasCompletedInitialLoad = true
             self.isLoading = false
+            self.trackIDsNewerThanLists.removeAll()
             self.reapplyListeningChanges(changedDuringReload)
             self.publishControlPlaylistsToSharedGroup()
             self.learnSongNames(in: snapshot.tracks)
@@ -2112,9 +2115,16 @@ public final class MobileLibraryStore: ObservableObject {
         guard !tracks.isEmpty else { return }
         let clamped = max(0, min(tracks.count - 1, index))
         guard let handler = onPlayTracks else { return }
+        let songs = upToDate(tracks)
         Task {
-            await handler(tracks, clamped)
+            await handler(songs, clamped)
         }
+    }
+
+    /// The player shows the heart and uses the volume of the copy it is given. Without this, a song loved in the list
+    /// and then played had an empty heart in Now Playing, and the next tap there loved it again.
+    private func upToDate(_ songs: [Track]) -> [Track] {
+        trackIDsNewerThanLists.isEmpty ? songs : replacing(trackIDsNewerThanLists, in: songs)
     }
 
     public func playAlbum(_ album: GroupedAlbum, shuffled: Bool = false) {
@@ -2125,12 +2135,12 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func playNext(_ tracks: [Track]) {
         guard !tracks.isEmpty else { return }
-        onEnqueueNext?(tracks)
+        onEnqueueNext?(upToDate(tracks))
     }
 
     public func addToQueue(_ tracks: [Track]) {
         guard !tracks.isEmpty else { return }
-        onEnqueueLast?(tracks)
+        onEnqueueLast?(upToDate(tracks))
     }
 
     public func activateSavedQueue(_ queue: SavedQueue) {
@@ -2371,7 +2381,13 @@ public final class MobileLibraryStore: ObservableObject {
             let oldRating = updated.rating
             let oldPlayCount = updated.playCount
             let oldLastPlayed = updated.lastPlayed
+            let oldGain = updated.replayGainTrackDb
+            let oldPeak = updated.replayGainTrackPeak
             mutate(&updated)
+            if wasLoved != updated.isLoved || oldRating != updated.rating
+                || oldGain != updated.replayGainTrackDb || oldPeak != updated.replayGainTrackPeak {
+                trackIDsNewerThanLists.insert(id)
+            }
             if wasLoved != updated.isLoved { loveChanged = true }
             if oldRating != updated.rating || oldPlayCount != updated.playCount || oldLastPlayed != updated.lastPlayed {
                 statsChanged = true
@@ -2399,7 +2415,8 @@ public final class MobileLibraryStore: ObservableObject {
         if isLoading { trackIDsPatchedDuringReload.formUnion(touchedTrackIDSet) }
         homeShelfMutationRevision &+= 1
         invalidateHomeShelfCache()
-        cachedSongListResult = nil
+        // The Songs list stays: its query changes when hearts, ratings or plays decide which songs it shows, its rows
+        // ask for the live song, and `upToDate` gives the player the live song too.
         cachedAlbumGridResult = nil
         if loveChanged { lovedVersion &+= 1 }
         if statsChanged { trackStatsVersion &+= 1 }
