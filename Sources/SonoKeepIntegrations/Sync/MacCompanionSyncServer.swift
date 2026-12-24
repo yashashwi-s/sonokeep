@@ -238,6 +238,41 @@ private final class MacServerHandlerBridge: SyncServerHandler, @unchecked Sendab
     }
 }
 
+// MARK: - One After the Other
+
+/// Lets one piece of work through at a time, in the order of arrival. An actor alone does not: it takes the next request
+/// at every `await`.
+private final class SyncTurn: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isBusy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func begin() async {
+        await withCheckedContinuation { continuation in
+            let isFree = lock.withLock { () -> Bool in
+                if isBusy {
+                    waiting.append(continuation)
+                    return false
+                }
+                isBusy = true
+                return true
+            }
+            if isFree { continuation.resume() }
+        }
+    }
+
+    func end() {
+        let next = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            if waiting.isEmpty {
+                isBusy = false
+                return nil
+            }
+            return waiting.removeFirst()
+        }
+        next?.resume()
+    }
+}
+
 // MARK: - MacCompanionSyncServer
 
 /// macOS Wi-Fi Sync server wrapping `SyncServerListener` (`_sonokeep-sync._tcp`, `includePeerToPeer = true`,
@@ -296,6 +331,11 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     private var sha256ToTrackID: [String: UUID] = [:]
     private var fallbackAppliedBatchIDs: [String: Set<UUID>] = [:]
     private var playlistSnapshotsByID: [UUID: SyncPlaylistSnapshot] = [:]
+    /// Changes from phones are applied one push after the other. A push sent again waits for the first and is then known.
+    private let pushTurn = SyncTurn()
+    /// Held while a stored playlist and its snapshot are read or changed together. When one is older than the other,
+    /// what a phone has just added looks like an edit on this Mac.
+    private let playlistTurn = SyncTurn()
     private var completedTrackHashesInBurst: Set<String> = []
     private var throughputSamples: [(timestamp: TimeInterval, bytes: Int64)] = []
     private var idleResetTask: Task<Void, Never>?
@@ -483,10 +523,9 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         peerID: String,
         scope: SyncScopeConfiguration
     ) async throws -> SyncScopeResponseMessage {
-        var peer = try await database.fetchSyncPeer(peerID: peerID)
-            ?? SyncPeerRecord(peerID: peerID, displayName: peerID, scope: scope)
-        peer.scope = scope
-        try await database.upsertSyncPeer(peer)
+        try await database.updateSyncPeer(
+            peerID: peerID, orInsert: SyncPeerRecord(peerID: peerID, displayName: peerID, scope: scope)
+        ) { $0.scope = scope }
         return try await computeScopeResponse(for: scope)
     }
 
@@ -511,19 +550,19 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             if let activeListener = listener, let latestPort = await activeListener.syncPort {
                 syncPort = latestPort
             }
-            let existing = try? await database.fetchSyncPeer(peerID: result.peerID)
-            let record = SyncPeerRecord(
+            let newPeer = SyncPeerRecord(
                 peerID: result.peerID,
                 displayName: result.displayName,
                 deviceModel: result.deviceModel,
-                lastInSeq: existing?.lastInSeq ?? 0,
-                lastOutSeq: existing?.lastOutSeq ?? 0,
-                appliedBatchIDs: existing?.appliedBatchIDs ?? [],
-                scope: existing?.scope ?? defaultScopeForNewPeers,
-                pairedAt: result.pairedAt,
-                lastSyncAt: existing?.lastSyncAt
+                scope: defaultScopeForNewPeers,
+                pairedAt: result.pairedAt
             )
-            try? await database.upsertSyncPeer(record)
+            let saved = try? await database.updateSyncPeer(peerID: result.peerID, orInsert: newPeer) {
+                $0.displayName = result.displayName
+                $0.deviceModel = result.deviceModel
+                $0.pairedAt = result.pairedAt
+            }
+            let record = saved ?? newPeer
             telemetry.lastActivityAt = Date()
             await emitTelemetry()
             await onPeerPaired?(record)
@@ -533,11 +572,12 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     public func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
         let peerID = hello.peerID.isEmpty ? fromPeerID : hello.peerID
         return try await withTrackedSyncActivity(peerID: peerID) {
-            if var peer = try await database.fetchSyncPeer(peerID: peerID) {
-                if !hello.displayName.isEmpty { peer.displayName = hello.displayName }
-                if !hello.deviceModel.isEmpty { peer.deviceModel = hello.deviceModel }
-                peer.lastSyncAt = Date()
-                try? await database.upsertSyncPeer(peer)
+            let peer = try await database.updateSyncPeer(peerID: peerID) {
+                if !hello.displayName.isEmpty { $0.displayName = hello.displayName }
+                if !hello.deviceModel.isEmpty { $0.deviceModel = hello.deviceModel }
+                $0.lastSyncAt = Date()
+            }
+            if let peer {
                 telemetry.activePeerName = peer.displayName
             } else {
                 telemetry.activePeerName = hello.displayName.isEmpty ? peerID : hello.displayName
@@ -594,7 +634,6 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 cursor: cursor,
                 req: req,
                 peerID: fromPeerID,
-                peer: peer,
                 scope: scope,
                 latestSeq: latestSeq
             )
@@ -604,7 +643,6 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             return try await handleIncrementalChangeLog(
                 req: req,
                 peerID: fromPeerID,
-                peer: peer,
                 scope: scope,
                 latestSeq: latestSeq
             )
@@ -618,11 +656,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
 
         let preparedTracks = try await backfillContentHashesAndAlbumArtwork(for: resolved.tracks)
 
-        if var updatedPeer = peer {
-            updatedPeer.lastOutSeq = hasMore ? (entries.last?.seq ?? latestSeq) : latestSeq
-            updatedPeer.lastSyncAt = Date()
-            try? await database.upsertSyncPeer(updatedPeer)
-        }
+        await rememberServed(hasMore ? (entries.last?.seq ?? latestSeq) : latestSeq, toPeerID: fromPeerID)
 
         telemetry.activePeerID = fromPeerID
         telemetry.connectedPeerIDs.insert(fromPeerID)
@@ -633,16 +667,17 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         await emitTelemetry()
 
         let studioPayload = await studioCustomisationProvider?()
+        let served = try await playlistsForServing(resolved.manualPlaylists)
 
         return SyncChangeLogResponseMessage(
             entries: entries,
             latestSeq: latestSeq,
             hasMore: hasMore,
             tracks: preparedTracks,
-            manualPlaylists: resolved.manualPlaylists,
+            manualPlaylists: served.playlists,
             smartPlaylists: resolved.smartPlaylists,
             studioCustomisation: studioPayload,
-            playlistSnapshots: snapshotsForServing(resolved.manualPlaylists)
+            playlistSnapshots: served.snapshots
         )
     }
 
@@ -652,12 +687,12 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         cursor: String,
         req: SyncChangeLogRequestMessage,
         peerID: String,
-        peer: SyncPeerRecord?,
         scope: SyncScopeConfiguration,
         latestSeq: Int64
     ) async throws -> SyncChangeLogResponseMessage {
         let resolved = try await resolveScopedLibrary(scope: scope)
-        let playlistItems = snapshotsForServing(resolved.manualPlaylists)
+        let served = try await playlistsForServing(resolved.manualPlaylists)
+        let playlistItems = served.snapshots
             .map { (key: "0|\($0.playlistID.uuidString)", snapshot: $0) }
             .filter { $0.key > cursor }
             .sorted { $0.key < $1.key }
@@ -671,11 +706,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             let rawEntries = try await database.fetchChangeLog(afterSeq: req.afterSeq, limit: req.limit + 1)
             let hasMore = rawEntries.count > req.limit
             let entries = Array(rawEntries.prefix(req.limit))
-            if var updatedPeer = peer {
-                updatedPeer.lastOutSeq = hasMore ? (entries.last?.seq ?? latestSeq) : latestSeq
-                updatedPeer.lastSyncAt = Date()
-                try? await database.upsertSyncPeer(updatedPeer)
-            }
+            await rememberServed(hasMore ? (entries.last?.seq ?? latestSeq) : latestSeq, toPeerID: peerID)
             telemetry.totalTracks = resolved.tracks.count
             telemetry.completedTracks = 0
             completedTrackHashesInBurst.removeAll()
@@ -683,7 +714,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 entries: entries,
                 latestSeq: latestSeq,
                 hasMore: hasMore,
-                manualPlaylists: resolved.manualPlaylists,
+                manualPlaylists: served.playlists,
                 smartPlaylists: resolved.smartPlaylists,
                 studioCustomisation: await studioCustomisationProvider?()
             )
@@ -755,12 +786,28 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         )
     }
 
-    /// Entry-level snapshots for playlists sent to a phone. Remembering what was sent is what lets a later
-    /// removal on this Mac be told apart from a track the phone added.
-    private func snapshotsForServing(_ playlists: [ManualPlaylist]) -> [SyncPlaylistSnapshot] {
+    /// Notes how far a phone has been told about changes. An unpaired phone is not brought back.
+    private func rememberServed(_ seq: Int64, toPeerID peerID: String) async {
+        _ = try? await database.updateSyncPeer(peerID: peerID) {
+            $0.lastOutSeq = seq
+            $0.lastSyncAt = Date()
+        }
+    }
+
+    /// The playlists sent to a phone, read again together with their entry-level snapshots. Remembering what was sent is
+    /// what lets a later removal on this Mac be told apart from a track the phone added.
+    private func playlistsForServing(
+        _ playlists: [ManualPlaylist]
+    ) async throws -> (playlists: [ManualPlaylist], snapshots: [SyncPlaylistSnapshot]) {
+        guard !playlists.isEmpty else { return ([], []) }
+        await playlistTurn.begin()
+        defer { playlistTurn.end() }
+        let current = try await database.fetchManualPlaylists(ids: playlists.map(\.id))
         var changed = false
-        let snapshots = playlists.map { playlist -> SyncPlaylistSnapshot in
-            let snapshot = buildLocalPlaylistSnapshot(playlistID: playlist.id, existingManual: playlist)
+        let snapshots = current.map { playlist -> SyncPlaylistSnapshot in
+            let snapshot = Self.localPlaylistSnapshot(
+                playlistID: playlist.id, cached: playlistSnapshotsByID[playlist.id], stored: playlist, serverPeerID: serverPeerID
+            )
             if playlistSnapshotsByID[playlist.id] != snapshot {
                 playlistSnapshotsByID[playlist.id] = snapshot
                 changed = true
@@ -768,14 +815,13 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             return snapshot
         }
         if changed { persistPlaylistSnapshots() }
-        return snapshots
+        return (current, snapshots)
     }
 
     /// Fast O(changed) incremental delta path so 1 changed rating in 50,000 tracks responds in milliseconds.
     private func handleIncrementalChangeLog(
         req: SyncChangeLogRequestMessage,
         peerID: String,
-        peer: SyncPeerRecord?,
         scope: SyncScopeConfiguration,
         latestSeq: Int64
     ) async throws -> SyncChangeLogResponseMessage {
@@ -792,11 +838,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             )
         }
 
-        if var updatedPeer = peer {
-            updatedPeer.lastOutSeq = response.hasMore ? (response.entries.last?.seq ?? latestSeq) : latestSeq
-            updatedPeer.lastSyncAt = Date()
-            try? await database.upsertSyncPeer(updatedPeer)
-        }
+        await rememberServed(response.hasMore ? (response.entries.last?.seq ?? latestSeq) : latestSeq, toPeerID: peerID)
 
         telemetry.activePeerID = peerID
         telemetry.connectedPeerIDs.insert(peerID)
@@ -903,23 +945,26 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         }
 
         let studioPayload = await studioCustomisationProvider?()
+        let served = try await playlistsForServing(manualPlaylists)
 
         return SyncChangeLogResponseMessage(
             entries: entries,
             latestSeq: latestSeq,
             hasMore: hasMore,
             tracks: preparedTracks,
-            manualPlaylists: manualPlaylists,
+            manualPlaylists: served.playlists,
             smartPlaylists: smartPlaylists,
             studioCustomisation: studioPayload,
-            playlistSnapshots: snapshotsForServing(manualPlaylists)
+            playlistSnapshots: served.snapshots
         )
     }
 
     public func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
         let peerID = req.originDeviceID.isEmpty ? fromPeerID : req.originDeviceID
         return try await withTrackedSyncActivity(peerID: peerID) {
-            try await handleMutationPushBody(req, fromPeerID: fromPeerID)
+            await pushTurn.begin()
+            defer { pushTurn.end() }
+            return try await handleMutationPushBody(req, fromPeerID: fromPeerID)
         }
     }
 
@@ -946,32 +991,13 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             )
         }
 
-        // Collect all track IDs referenced across play deltas, ratings, loved flags, and tag edits.
-        var affectedTrackIDs = Set<UUID>()
-        for d in req.playDeltas { affectedTrackIDs.insert(d.trackID) }
-        for r in req.ratingUpdates { affectedTrackIDs.insert(r.trackID) }
-        for l in req.lovedUpdates { affectedTrackIDs.insert(l.trackID) }
-        for t in req.tagEdits { affectedTrackIDs.insert(t.trackID) }
-
-        let loadedTracks: [Track]
-        if affectedTrackIDs.isEmpty {
-            loadedTracks = []
-        } else {
-            loadedTracks = try await database.fetchTracks(ids: Array(affectedTrackIDs), includeBlobs: true)
-        }
-        var workingTracks: [UUID: Track] = Dictionary(loadedTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var statsDirtyIDs = Set<UUID>()
-
-        // 1. Play & skip count idempotent delta merge
+        // 1.-3. Plays & skips, ratings and hearts.
         // Plays are the only additive part of a batch, so they get their own marker: if a later step fails and the
         // phone sends the batch again, the plays are not added a second time.
         let playsMarkerID = Self.deterministicID(from: "plays|\(req.batchID.uuidString)")
-        let playsAlreadyCounted = appliedBatchSet.contains(playsMarkerID)
-        var totalPlaysAdded = 0
-        var totalSkipsAdded = 0
-        var appliedCount = 0
-        if !req.playDeltas.isEmpty, !playsAlreadyCounted {
-            let batch = SyncPlayDeltaBatch(
+        var plays: SyncPlayDeltaBatch?
+        if !req.playDeltas.isEmpty, !appliedBatchSet.contains(playsMarkerID) {
+            plays = SyncPlayDeltaBatch(
                 batchID: req.batchID,
                 originDeviceID: peerID,
                 // Bounded, because an absurd count from another device would overflow the addition.
@@ -984,86 +1010,39 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                     )
                 }
             )
-            let outcome = SyncMergeEngine.mergePlayDeltas(
-                tracks: workingTracks,
-                batch: batch,
-                appliedBatchIDs: appliedBatchSet
-            )
-            for (tid, updatedTrack) in outcome.updatedTracks {
-                workingTracks[tid] = updatedTrack
-                statsDirtyIDs.insert(tid)
-            }
-            totalPlaysAdded = outcome.totalPlaysAdded
-            totalSkipsAdded = outcome.totalSkipsAdded
-            appliedCount += outcome.updatedTracks.count
         }
-
-        // 2. Last-Write-Wins rating updates
-        var ratingsUpdated = 0
-        for ratingUpdate in req.ratingUpdates {
-            guard var track = workingTracks[ratingUpdate.trackID] else { continue }
-            let merged = SyncMergeEngine.mergeRating(
-                localRating: track.rating,
-                localUpdatedAt: track.ratingUpdatedAt,
-                localOriginDeviceID: serverPeerID,
-                incoming: ratingUpdate
-            )
-            if merged.didChange {
-                track.rating = merged.rating
-                track.ratingUpdatedAt = merged.updatedAt
-                workingTracks[track.id] = track
-                statsDirtyIDs.insert(track.id)
-                ratingsUpdated += 1
-                appliedCount += 1
-            }
-        }
-
-        // 3. Last-Write-Wins loved updates
-        var lovedUpdated = 0
-        for lovedUpdate in req.lovedUpdates {
-            guard var track = workingTracks[lovedUpdate.trackID] else { continue }
-            let merged = SyncMergeEngine.mergeLoved(
-                localIsLoved: track.isLoved,
-                localUpdatedAt: track.lovedUpdatedAt,
-                localOriginDeviceID: serverPeerID,
-                incoming: lovedUpdate
-            )
-            if merged.didChange {
-                track.isLoved = merged.isLoved
-                track.lovedUpdatedAt = merged.updatedAt
-                workingTracks[track.id] = track
-                statsDirtyIDs.insert(track.id)
-                lovedUpdated += 1
-                appliedCount += 1
-            }
-        }
-
-        // Persist stats/ratings/loved changes cleanly before evaluating tag edits
-        if !statsDirtyIDs.isEmpty {
-            let toPersist = statsDirtyIDs.compactMap { workingTracks[$0] }
-            try await database.upsertTracks(toPersist, originDeviceID: peerID)
-        }
-        if !req.playDeltas.isEmpty, !playsAlreadyCounted {
+        let stats = try await database.applyPushedStats(
+            peerID: peerID,
+            localOriginDeviceID: serverPeerID,
+            plays: plays,
+            playsMarkerID: playsMarkerID,
+            ratingUpdates: req.ratingUpdates,
+            lovedUpdates: req.lovedUpdates
+        )
+        if plays != nil {
             fallbackAppliedBatchIDs[peerID, default: []].insert(playsMarkerID)
-            _ = try? await database.recordAppliedSyncBatch(peerID: peerID, batchID: playsMarkerID)
         }
+        var appliedCount = stats.changedCount
 
         // 4. Operation/entry-level manual playlist merges, deletions, and smart playlist sync
         var playlistsMerged = 0
         if !req.playlistSnapshots.isEmpty {
+            await playlistTurn.begin()
+            defer { playlistTurn.end() }
             for remoteSnap in req.playlistSnapshots {
-                let existingManual = try await database.fetchManualPlaylist(id: remoteSnap.playlistID)
-                let localSnap = buildLocalPlaylistSnapshot(
-                    playlistID: remoteSnap.playlistID,
-                    existingManual: existingManual
-                )
-                let mergedSnap = SyncMergeEngine.mergePlaylist(local: localSnap, remote: remoteSnap)
-
-                var mergedManual = mergedSnap.toManualPlaylist(
-                    dateCreated: existingManual?.dateCreated ?? mergedSnap.metadataUpdatedAt
-                )
-                mergedManual.folderID = existingManual?.folderID
-                try await database.upsertManualPlaylist(mergedManual, originDeviceID: peerID)
+                let cached = playlistSnapshotsByID[remoteSnap.playlistID], serverPeerID = serverPeerID
+                let mergedSnap = try await database.mergeManualPlaylist(
+                    id: remoteSnap.playlistID, originDeviceID: peerID
+                ) { stored -> (playlist: ManualPlaylist, result: SyncPlaylistSnapshot) in
+                    let localSnap = Self.localPlaylistSnapshot(
+                        playlistID: remoteSnap.playlistID, cached: cached, stored: stored, remote: remoteSnap,
+                        serverPeerID: serverPeerID
+                    )
+                    let merged = SyncMergeEngine.mergePlaylist(local: localSnap, remote: remoteSnap)
+                    var playlist = merged.toManualPlaylist(dateCreated: stored?.dateCreated ?? merged.metadataUpdatedAt)
+                    playlist.folderID = stored?.folderID
+                    return (playlist, merged)
+                }
                 playlistSnapshotsByID[mergedSnap.playlistID] = mergedSnap
                 playlistsMerged += 1
                 appliedCount += 1
@@ -1072,6 +1051,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         }
 
         if !req.deletedManualPlaylistIDs.isEmpty {
+            await playlistTurn.begin()
+            defer { playlistTurn.end() }
             let mutatedIDs = Set(req.playlistSnapshots.map(\.playlistID))
             for deletedID in req.deletedManualPlaylistIDs where !mutatedIDs.contains(deletedID) {
                 try await database.deleteManualPlaylist(id: deletedID, originDeviceID: peerID)
@@ -1082,20 +1063,10 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             persistPlaylistSnapshots()
         }
 
-        if !req.smartPlaylists.isEmpty {
-            for remoteSmart in req.smartPlaylists {
-                if let existing = try await database.fetchSmartPlaylist(id: remoteSmart.id) {
-                    if remoteSmart.dateModified >= existing.dateModified {
-                        try await database.upsertSmartPlaylist(remoteSmart, originDeviceID: peerID)
-                        playlistsMerged += 1
-                        appliedCount += 1
-                    }
-                } else {
-                    try await database.upsertSmartPlaylist(remoteSmart, originDeviceID: peerID)
-                    playlistsMerged += 1
-                    appliedCount += 1
-                }
-            }
+        for remoteSmart in req.smartPlaylists {
+            guard try await database.upsertSmartPlaylistUnlessOlder(remoteSmart, originDeviceID: peerID) else { continue }
+            playlistsMerged += 1
+            appliedCount += 1
         }
 
         if !req.deletedSmartPlaylistIDs.isEmpty {
@@ -1130,6 +1101,14 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                         data: artBytes
                     )
                 }
+            }
+            // Read as late as possible, so that what was done on this Mac during the steps above is part of it.
+            var workingTracks = Dictionary(
+                try await database.fetchTracks(ids: Array(Set(req.tagEdits.map(\.trackID))), includeBlobs: true).map { ($0.id, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            var changingEdits: [SyncTrackTagEdit] = []
+            for tagEdit in req.tagEdits {
                 guard let currentTrack = workingTracks[tagEdit.trackID] else { continue }
                 let outcome = SyncMergeEngine.mergeTagEdit(
                     local: currentTrack,
@@ -1144,6 +1123,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                         outcome: outcome,
                         writePolicy: writePolicy
                     ))
+                    changingEdits.append(tagEdit)
                     appliedCount += 1
                 }
             }
@@ -1158,7 +1138,9 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                     } catch {
                         // A file that can't be written now (read-only, offline, disk full) would fail on every
                         // retry too. Keep the edits in the library and report it instead.
-                        try await database.upsertTracks(tagEditItems.map(\.outcome.mergedTrack), originDeviceID: peerID)
+                        try await database.applyPushedTagEdits(
+                            changingEdits, peerID: peerID, localOriginDeviceID: serverPeerID, writePolicy: writePolicy
+                        )
                         tagWriteError = error.localizedDescription
                     }
                 } else {
@@ -1169,7 +1151,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                             && $0.outcome.mergedTrack.cueSheetPath == nil
                             && $0.outcome.mergedTrack.cueTrackNumber == nil
                     }
-                    var finalMergedTracks = tagEditItems.map(\.outcome.mergedTrack)
+                    var newHashes: [UUID: String] = [:]
                     if !diskEligible.isEmpty {
                         let writer = SafeTagWriter(
                             snapshotDirectory: stateDirectory.appendingPathComponent("SyncTagSnapshots", isDirectory: true),
@@ -1189,16 +1171,18 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                         } catch {
                             tagWriteError = error.localizedDescription
                         }
-                        let writtenIDs: Set<UUID> = wroteAudioFilesToDisk ? Set(diskEligible.map(\.outcome.mergedTrack.id)) : []
-                        for idx in finalMergedTracks.indices where writtenIDs.contains(finalMergedTracks[idx].id) {
-                            let url = URL(fileURLWithPath: finalMergedTracks[idx].filePath)
-                            if let newSHA = try? SyncSHA256.hashFile(at: url) {
-                                finalMergedTracks[idx].contentSHA256 = newSHA
-                                sha256ToTrackID[newSHA] = finalMergedTracks[idx].id
+                        if wroteAudioFilesToDisk {
+                            for track in diskEligible.map(\.outcome.mergedTrack) {
+                                guard let hash = try? SyncSHA256.hashFile(at: URL(fileURLWithPath: track.filePath)) else { continue }
+                                newHashes[track.id] = hash
+                                sha256ToTrackID[hash] = track.id
                             }
                         }
                     }
-                    try await database.upsertTracks(finalMergedTracks, originDeviceID: peerID)
+                    try await database.applyPushedTagEdits(
+                        changingEdits, peerID: peerID, localOriginDeviceID: serverPeerID, writePolicy: writePolicy,
+                        contentSHA256ByID: newHashes
+                    )
                 }
             }
         }
@@ -1228,10 +1212,10 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             let summary = MacSyncMutationSummary(
                 peerID: peerID,
                 batchID: req.batchID,
-                playsAdded: totalPlaysAdded,
-                skipsAdded: totalSkipsAdded,
-                ratingsUpdated: ratingsUpdated,
-                lovedUpdated: lovedUpdated,
+                playsAdded: stats.playsAdded,
+                skipsAdded: stats.skipsAdded,
+                ratingsUpdated: stats.ratingsUpdated,
+                lovedUpdated: stats.lovedUpdated,
                 playlistsMerged: playlistsMerged,
                 tagEditsApplied: tagEditItems.count,
                 wroteAudioFilesToDisk: wroteAudioFilesToDisk,
@@ -1752,19 +1736,18 @@ public actor MacCompanionSyncServer: SyncServerHandler {
 
     // MARK: - Playlist Snapshot Helpers
 
-    private func buildLocalPlaylistSnapshot(
+    /// The entries of a playlist as this Mac has it: `cached` from the last sync plus the edits made here since.
+    /// When the Mac quit between saving a phone's songs and saving their entries, those songs have no entry here, but the
+    /// phone sends them again with theirs (`remote`). They must take that one, or the playlist would hold them twice.
+    private static func localPlaylistSnapshot(
         playlistID: UUID,
-        existingManual: ManualPlaylist?
+        cached: SyncPlaylistSnapshot?,
+        stored: ManualPlaylist?,
+        remote: SyncPlaylistSnapshot? = nil,
+        serverPeerID: String
     ) -> SyncPlaylistSnapshot {
-        if let cached = playlistSnapshotsByID[playlistID] {
-            guard let existingManual else { return cached }
-            // Both were equal after the last sync, so any difference is an edit made on this Mac. Comparing the
-            // contents instead of dates also catches it when the phone's clock runs ahead.
-            return cached.reconciled(with: existingManual, originDeviceID: serverPeerID)
-        }
-
-        guard let existingManual else {
-            return SyncPlaylistSnapshot(
+        guard let stored else {
+            return cached ?? SyncPlaylistSnapshot(
                 playlistID: playlistID,
                 name: "",
                 description: "",
@@ -1773,22 +1756,45 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 entries: []
             )
         }
+        var spare: [UUID: [SyncPlaylistEntry]] = [:]
+        if let remote {
+            let known = Set(cached?.entries.map(\.entryID) ?? [])
+            spare = Dictionary(grouping: remote.entries.filter { !$0.isDeleted && !known.contains($0.entryID) }, by: \.trackID)
+        }
 
-        let entries: [SyncPlaylistEntry] = existingManual.trackIDs.enumerated().map { idx, tid in
-            SyncPlaylistEntry(
-                entryID: Self.deterministicEntryID(playlistID: playlistID, trackID: tid, position: idx),
+        if var cached {
+            if !spare.isEmpty {
+                var live = Dictionary(cached.liveTrackIDs.map { ($0, 1) }, uniquingKeysWith: +)
+                for trackID in stored.trackIDs {
+                    if let count = live[trackID], count > 0 {
+                        live[trackID] = count - 1
+                    } else if let entry = spare[trackID]?.popLast() {
+                        cached.entries.append(entry)
+                    }
+                }
+            }
+            // Both were equal after the last sync, so any difference is an edit made on this Mac. Comparing the
+            // contents instead of dates also catches it when the phone's clock runs ahead.
+            return cached.reconciled(with: stored, originDeviceID: serverPeerID)
+        }
+
+        let entries: [SyncPlaylistEntry] = stored.trackIDs.enumerated().map { idx, tid in
+            let ownID = deterministicEntryID(playlistID: playlistID, trackID: tid, position: idx)
+            let isKnownThere = remote?.entries.contains { $0.entryID == ownID } ?? false
+            return SyncPlaylistEntry(
+                entryID: isKnownThere ? ownID : spare[tid]?.popLast()?.entryID ?? ownID,
                 trackID: tid,
                 orderKey: Double(idx + 1) * 1000.0,
-                addedAt: existingManual.dateCreated,
-                updatedAt: existingManual.dateModified,
+                addedAt: stored.dateCreated,
+                updatedAt: stored.dateModified,
                 originDeviceID: serverPeerID
             )
         }
         return SyncPlaylistSnapshot(
             playlistID: playlistID,
-            name: existingManual.name,
-            description: existingManual.description,
-            metadataUpdatedAt: existingManual.dateModified,
+            name: stored.name,
+            description: stored.description,
+            metadataUpdatedAt: stored.dateModified,
             originDeviceID: serverPeerID,
             entries: entries
         )
