@@ -25349,7 +25349,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "편곡"
+            "value": "배치"
           }
         },
         "zh-Hans": {
@@ -42539,7 +42539,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "试听版本 A"
+            "value": "对比版本 A"
           }
         }
       }
@@ -42585,7 +42585,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "试听版本 B"
+            "value": "对比版本 B"
           }
         }
       }
@@ -68061,7 +68061,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gib einen neuen Songtext ein oder wähle „Vorhandene behalten“. Nur „Leeren“ entfernt Songtexte."
+            "value": "Gib einen neuen Songtext ein oder wähle „Vorhandenes beibehalten“. Nur „Leeren“ entfernt Songtexte."
           }
         },
         "en": {
@@ -68073,31 +68073,31 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Introduce la letra de reemplazo o elige Mantener existentes. Solo Borrar elimina la letra."
+            "value": "Introduce la letra de reemplazo o elige Conservar lo existente. Solo Borrar elimina la letra."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saisissez des paroles de remplacement ou choisissez Conserver les valeurs existantes. Seul Effacer supprime les paroles."
+            "value": "Saisissez des paroles de remplacement ou choisissez Conserver l’existant. Seul Effacer supprime les paroles."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "置換する歌詞を入力するか「既存の値を保持」を選択してください。「消去」を選んだ場合のみ歌詞が削除されます。"
+            "value": "置換する歌詞を入力するか「既存のまま」を選択してください。「消去」を選んだ場合のみ歌詞が削除されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대체할 가사를 입력하거나 기존 값 유지를 선택하세요. 지우기를 선택해야만 가사가 제거됩니다."
+            "value": "대체할 가사를 입력하거나 기존 유지를 선택하세요. 지우기를 선택해야만 가사가 제거됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请输入替换歌词或选择“保留现有值”，仅“清除”操作会移除歌词。"
+            "value": "请输入替换歌词或选择“保留现有”，仅“清除”操作会移除歌词。"
           }
         }
       }
@@ -144532,7 +144532,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Mediathek ist schreibgeschützt. Aktiviere „Sicheres Schreiben von Tags“ in den Einstellungen."
+            "value": "Die Mediathek ist schreibgeschützt. Aktiviere „Sicheres Tag-Schreiben“ in den Einstellungen."
           }
         },
         "en": {
@@ -157396,7 +157396,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将播放队列存为歌单…"
+            "value": "将播放队列存为播放列表…"
           }
         }
       }
@@ -175761,7 +175761,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从任意专辑详情页开始一次“专辑聆听”，按原曲序不跳过完整听完，即可在此留下典藏记录。"
+            "value": "从任意专辑详情页开始一次“专辑会话”，按原曲序不跳过完整听完，即可在此留下典藏记录。"
           }
         }
       }
@@ -180632,7 +180632,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "受支持的元数据修改将依据 Mac 端的“仅限资料库”或“安全写入标签”设置同步回你的 Mac。"
+            "value": "受支持的元数据修改将依据 Mac 端的“仅限资料库”或“安全标签写入”设置同步回你的 Mac。"
           }
         }
       }
@@ -185111,7 +185111,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tippe beim Durchlauf auf „Markieren“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Pegel und Q du fein einstellen kannst."
+            "value": "Tippe beim Durchlauf auf „Markierung setzen“, sobald ein Ton stechend klingt (bei In-Ears oft 6–8 kHz). SonoKeep legt dort eine Absenkung an, deren Pegel und Q du fein einstellen kannst."
           }
         },
         "en": {
@@ -185123,13 +185123,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Durante el barrido, toca Marcar cuando un tono suene punzante (a menudo entre 6 y 8 kHz con auriculares internos). SonoKeep crea ahí un recorte cuya ganancia y Q puedes ajustar."
+            "value": "Durante el barrido, toca Colocar marca cuando un tono suene punzante (a menudo entre 6 y 8 kHz con auriculares internos). SonoKeep crea ahí un recorte cuya ganancia y Q puedes ajustar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pendant le balayage, touchez Marquer lorsqu’un son devient perçant (souvent 6 à 8 kHz avec des intra-auriculaires). SonoKeep y crée une atténuation dont vous ajustez le gain et le Q."
+            "value": "Pendant le balayage, touchez Placer un repère lorsqu’un son devient perçant (souvent 6 à 8 kHz avec des intra-auriculaires). SonoKeep y crée une atténuation dont vous ajustez le gain et le Q."
           }
         },
         "ja": {
@@ -185181,19 +185181,19 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "上の「未計測を解析」をタップすると、デバイス上でストリーミングDR14を算出し、ライブラリの年代別ダイナミックレンジをグラフ化します。"
+            "value": "上の「未計測を測定」をタップすると、デバイス上でストリーミングDR14を算出し、ライブラリの年代別ダイナミックレンジをグラフ化します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "위의 '미측정 항목 분석'을 탭하여 기기에서 스트리밍 DR14 값을 계산하고 발매 연도별 라이브러리의 다이내믹 레인지를 차트로 확인하세요."
+            "value": "위의 '미측정 항목 측정'을 탭하여 기기에서 스트리밍 DR14 값을 계산하고 발매 연도별 라이브러리의 다이내믹 레인지를 차트로 확인하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "轻点上方“测算缺失项”在设备端计算流式 DR14 数值，并按发行年份绘制资料库的动态范围图表。"
+            "value": "轻点上方“测量缺失项”在设备端计算流式 DR14 数值，并按发行年份绘制资料库的动态范围图表。"
           }
         }
       }
@@ -209429,7 +209429,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "适用于 Navidrome、Jellyfin、Gonic 及其他 Subsonic 服务器。轻点“存储”后，密码会存入钥匙串。"
+            "value": "适用于 Navidrome、Jellyfin、Gonic 及其他 Subsonic 服务器。轻点“保存”后，密码会存入钥匙串。"
           }
         }
       }
