@@ -118,7 +118,7 @@ struct CustomisationStudioView: View {
             layout.showColumnBrowser = state.studioFilters
             layout.showSidebar = state.studioSidebar
             layout.columns = state.studioDraft?.columns ?? layout.columns
-            let data = try theme ? StudioThemeDocument(name: name, appearance: state.studioAppearance).encodeValidated()
+            let data = try theme ? StudioThemeDocument(name: name, appearance: state.studioAppearance, artworkFrame: state.studioArtworkFrame).encodeValidated()
                 : StudioLayoutDocument(name: name, layout: layout).encodeValidated()
             try data.write(to: url, options: .atomic)
         } catch { self.error = error.plainText }
@@ -134,7 +134,9 @@ struct CustomisationStudioView: View {
             let data = try handle.read(upToCount: max(StudioThemeDocument.maxBytes, StudioLayoutDocument.maxBytes) + 1) ?? Data()
             if url.pathExtension.lowercased() == StudioThemeDocument.kindIdentifier {
                 let document = try StudioThemeDocument.decodeValidated(from: data)
-                state.beginStudioPreview(.init(appearance: document.toAppearancePreferences()))
+                var draft = state.lookDraft(from: document)
+                draft.previewLabel = document.name
+                state.editStudio(draft, preview: true)
                 state.studioTab = .look
             } else {
                 let draft = try Self.makeImportedLayoutDraft(from: data, currentState: state)
