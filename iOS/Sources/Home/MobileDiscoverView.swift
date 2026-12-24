@@ -237,7 +237,7 @@ public struct MobileDiscoverView: View {
 
     @ViewBuilder private var mixControls: some View {
         Picker("Mix", selection: $mix) {
-            ForEach(Mix.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+            ForEach(Mix.allCases, id: \.self) { Text($0.title).tag($0) }
         }
         if mix == .deepCuts {
             Text("Find songs played less often than the rest of their album, based on local play counts.")
@@ -535,6 +535,14 @@ private struct LocalProfiles: Sendable {
 
 private enum Mix: String, CaseIterable, Sendable {
     case deepCuts = "Deep Cuts", track = "Song Radio", artist = "Artist Radio"
+
+    var title: String {
+        switch self {
+        case .deepCuts: String(localized: "Deep Cuts")
+        case .track: String(localized: "Song Radio")
+        case .artist: String(localized: "Artist Radio")
+        }
+    }
 }
 
 private enum DiscoveryRequest: Equatable, Sendable {
@@ -577,7 +585,7 @@ private actor DiscoveryWorker {
                                     items: tracks.map { .init(track: $0, reason: $0.album) })
         case let .radio(_, id, mix):
             guard let seed = available.first(where: { $0.id == id }) else {
-                return DiscoveryPreview(request: request, name: mix.rawValue, items: [])
+                return DiscoveryPreview(request: request, name: mix.title, items: [])
             }
             let eligible = available.filter { !$0.isSkippedInAutomation }
             let eligibleIDs = Set(eligible.lazy.map(\.id))

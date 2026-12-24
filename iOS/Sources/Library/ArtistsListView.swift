@@ -101,7 +101,7 @@ public struct ArtistsListView: View {
                                             .accessibilityHidden(true)
 
                                             VStack(spacing: 2) {
-                                                Text(artist.name)
+                                                Text(artist.name.shownName)
                                                     .font(palette.headingFont(.subheadline, baseSize: 15))
                                                     .foregroundStyle(palette.primaryInk)
                                                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
@@ -174,7 +174,7 @@ public struct ArtistsListView: View {
                                     .frame(width: 46, height: 46)
 
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(artist.name)
+                                        Text(artist.name.shownName)
                                             .font(palette.bodyFont(.body, baseSize: 17))
                                             .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                         Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.tracks.count))")
@@ -440,7 +440,7 @@ public struct ArtistDetailView: View {
                                                 cornerRadius: 8,
                                                 cache: store.artworkCache
                                             )
-                                            Text(album.title)
+                                            Text(album.title.shownName)
                                                 .font(.subheadline.weight(.medium))
                                                 .foregroundStyle(palette.primaryInk)
                                                 .lineLimit(1)
@@ -485,7 +485,7 @@ public struct ArtistDetailView: View {
             .padding(metrics.horizontalMargin)
         }
         .background(palette.canvasBackground)
-        .navigationTitle(artist.name)
+        .navigationTitle(artist.name.shownName)
     }
 
     @ViewBuilder
@@ -539,7 +539,7 @@ public struct ArtistDetailView: View {
                                     .frame(width: 52, height: 52)
 
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(album.title)
+                                        Text(album.title.shownName)
                                             .font(.body)
                                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                         let meta = album.year.map { "\($0) · \(MobileLibraryFormatting.songCountLabel(album.trackCount))" }
@@ -568,7 +568,7 @@ public struct ArtistDetailView: View {
         }
         .listStyle(.insetGrouped)
         .mobileGroupedListSurface()
-        .navigationTitle(artist.name)
+        .navigationTitle(artist.name.shownName)
     }
 
     private nonisolated static func computeTopSongs(from tracks: [Track]) -> [Track] {

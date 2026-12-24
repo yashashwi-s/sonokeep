@@ -310,7 +310,7 @@ public struct MobileYearsAndFormatsView: View {
                         NavigationLink {
                             AlbumDetailView(albumID: album.id, store: store)
                         } label: {
-                            resultLabel(album.title, album.albumArtist)
+                            resultLabel(album.title.shownName, album.albumArtist.shownName)
                         }
                     }
                 } else {

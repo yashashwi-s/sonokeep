@@ -992,6 +992,52 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertEqual(pushed?.liveTrackIDs, [ids[0], ids[1]])
     }
 
+    /// Taken out of the playlist by hand first: deleting the song afterwards does not undo that.
+    func testASongTakenOutOfAPlaylistAndThenDeletedLeavesTheMacsPlaylist() async throws {
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        var songs: [Track] = []
+        for number in 1...3 {
+            let audio = try writeFixtureAudio(name: "List\(number).flac", byteCount: 40_000, seed: UInt8(80 + number))
+            await handler.setFile(sha256: audio.sha256, url: audio.url)
+            songs.append(makeTrack(title: "List \(number)", fileSize: 40_000, contentSHA256: audio.sha256))
+        }
+        let ids = songs.map(\.id)
+        let playlist = ManualPlaylist(name: "Evening", trackIDs: ids)
+        let entries = songs.enumerated().map { index, song in
+            ChangeLogEntry(seq: Int64(index + 1), entityType: .track, entityID: song.id.uuidString, op: .upsert)
+        }
+        await handler.configure(entries: entries, tracks: songs, manualPlaylists: [playlist])
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: InMemorySyncPSKStore())
+        try await manager.pair(
+            with: SyncDiscoveredMac(
+                peerID: handler.serverPeerID, displayName: handler.serverDisplayName,
+                endpoint: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!), txtRecords: ["pair": "1"]
+            ),
+            sixDigitCode: pairSession.code
+        )
+        let syncPort = await server.syncPort
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: try XCTUnwrap(syncPort))!)
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+
+        let fetched = try await db.fetchManualPlaylist(id: playlist.id)
+        var edited = try XCTUnwrap(fetched)
+        edited.trackIDs = [ids[0], ids[2]]
+        edited.dateModified = Date().addingTimeInterval(5)
+        try await db.upsertManualPlaylist(edited)
+        await manager.settlePlaylists(beforeRemoving: [ids[1]])
+        _ = try await db.deleteMobileTracks(ids: [ids[1]], managedDirectory: musicDir)
+        manager.noteTracksRemovedOnDevice([ids[1]])
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+
+        let pushed = await handler.receivedMutations.flatMap(\.playlistSnapshots).last { $0.playlistID == playlist.id }
+        XCTAssertEqual(pushed?.liveTrackIDs, [ids[0], ids[2]])
+    }
+
     func testSongsArePutBackAtTheirOldPlace() {
         let ids = (0..<5).map { _ in UUID() }
         let put = MobileSyncManager.puttingBack

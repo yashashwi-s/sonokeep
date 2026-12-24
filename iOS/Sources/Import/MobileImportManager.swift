@@ -175,6 +175,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private var wifiServer: WiFiBrowserTransferServer?
     private var pendingWiFiServer: WiFiBrowserTransferServer?
     private var wifiServerGeneration: UInt64 = 0
+    /// The windows that show the page of the transfer. An iPad can have several.
+    private var wifiTransferWindows = Set<UUID>()
     internal var onAfterWiFiServerStartAwaitForTesting: (@MainActor () async -> Void)?
 
     private nonisolated static let sidecarImageNames: [String] = [
@@ -647,6 +649,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         // Removed at the end: a song missing in one folder may have been moved to the next one.
         var missingTrackIDs: [UUID] = []
         var otherPlaces: [UUID: SongPlace] = [:]
+        var sawEveryFolder = true
 
         let knownSources = (try? await database.fetchSources()) ?? []
         let knownRoots = Dictionary(knownSources.map { ($0.id, $0.rootPath) }, uniquingKeysWith: { first, _ in first })
@@ -657,18 +660,20 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
             showProgress(String(localized: "Scanning \(record.displayName)"), 0, of: 0)
             guard let resolved = linkedFoldersStore.resolve(record: record) else {
-                try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
+                sawEveryFolder = false
+                if await setSource(record.id, isOffline: true, in: database) { updatedOfflineState = true }
                 linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
                 continue
             }
 
             guard Self.canReadFolder(resolved.url) else {
-                try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
+                sawEveryFolder = false
+                if await setSource(record.id, isOffline: true, in: database) { updatedOfflineState = true }
                 linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
                 continue
             }
 
-            try? await database.markSourceOffline(sourceID: record.id, isOffline: false)
+            if await setSource(record.id, isOffline: false, in: database) { updatedOfflineState = true }
 
             let newRoot = resolved.record.rootPath
             if await follow(resolved.record, from: knownRoots[record.id], in: database) { updatedOfflineState = true }
@@ -699,6 +704,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
             // The drive can be pulled out, or its server go away, in the middle of the scan.
             let isStillThere = Self.canReadFolder(resolved.url)
+            if folderResult.isIncomplete || !isStillThere { sawEveryFolder = false }
 
             // Mark evicted iCloud Drive placeholders (`*.icloud` / `.notDownloaded`) offline instead of
             // deleting them from SQLite so play counts, ratings, playlists, and bookmarks are preserved.
@@ -733,8 +739,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
 
         if !missingTrackIDs.isEmpty {
-            if report.wasStopped {
-                // The folders that were not looked at may have them.
+            if report.wasStopped || !sawEveryFolder {
+                // The folders that were not looked at, or not completely, may have them.
                 if await markOffline(missingTrackIDs, in: database) { updatedOfflineState = true }
             } else {
                 await removeMissingSongs(missingTrackIDs, otherPlaces: otherPlaces, database: database)
@@ -819,6 +825,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 && isDirectory.boolValue
                 && FileManager.default.isReadableFile(atPath: scopedURL.path)
         }
+    }
+
+    /// Marks a whole folder as away or there again. Returns whether that changed any song: the lists on screen were
+    /// loaded before the scan and have to hear about it.
+    private func setSource(_ id: UUID, isOffline: Bool, in database: LibraryDatabase) async -> Bool {
+        let before = (try? await database.fetchLibraryStats())?.offlineTrackCount
+        try? await database.markSourceOffline(sourceID: id, isOffline: isOffline)
+        return (try? await database.fetchLibraryStats())?.offlineTrackCount != before
     }
 
     /// Songs that can't be found now keep their hearts, ratings, plays and playlists. Returns whether anything changed.
@@ -1281,6 +1295,18 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let url = address.webAddress(port: port)
         if wifiTransferURL != url { wifiTransferURL = url }
         if isLocalWiFiAvailable != address.isLocalWiFi { isLocalWiFiAvailable = address.isLocalWiFi }
+    }
+
+    /// A window shows the page of the transfer, or is back on screen with it.
+    func showWiFiTransfer(in window: UUID) {
+        wifiTransferWindows.insert(window)
+    }
+
+    /// The page was closed or its window left the screen. Another window may still wait for an upload, and there is
+    /// only one server for all of them.
+    func hideWiFiTransfer(in window: UUID) {
+        guard wifiTransferWindows.remove(window) != nil, wifiTransferWindows.isEmpty else { return }
+        stopWiFiTransferServer()
     }
 
     public func stopWiFiTransferServer() {

@@ -529,11 +529,11 @@ public struct MobileSearchView: View {
                     .frame(width: 56, height: 56)
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(match.album)
+                        Text(match.album.shownName)
                             .font(.headline)
                             .foregroundStyle(.primary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                        Text("Album · \(match.albumArtist)")
+                        Text("Album · \(match.albumArtist.shownName)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -562,7 +562,7 @@ public struct MobileSearchView: View {
                         .background(Color(uiColor: .tertiarySystemFill), in: Circle())
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(match.name)
+                        Text(match.name.shownName)
                             .font(.headline)
                             .foregroundStyle(.primary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -593,7 +593,7 @@ public struct MobileSearchView: View {
                             .background(Color(uiColor: .tertiarySystemFill), in: Circle())
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(match.name)
+                            Text(match.name.shownName)
                                 .font(.headline)
                                 .foregroundStyle(.primary)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -670,7 +670,7 @@ public struct MobileSearchView: View {
                             .font(.headline)
                             .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                        Text("Song · \(match.artist)")
+                        Text("Song · \(match.artist.shownName)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -721,7 +721,7 @@ public struct MobileSearchView: View {
                                 .font(.headline)
                                 .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                            Text("Lyrics · \(match.artist)")
+                            Text("Lyrics · \(match.artist.shownName)")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -853,11 +853,11 @@ public struct MobileSearchView: View {
                 .frame(width: 46, height: 46)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(match.album)
+                    Text(match.album.shownName)
                         .font(.body)
                         .foregroundStyle(.primary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    Text(match.albumArtist)
+                    Text(match.albumArtist.shownName)
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -880,7 +880,7 @@ public struct MobileSearchView: View {
             ArtistDetailView(artistKey: destinationKey, store: store)
                 .onAppear { store.recordRecentSearch(querySnapshot) }
         } label: {
-            nameRow(match.name, icon: "music.mic", detail: MobileLibraryFormatting.songCountLabel(match.trackCount))
+            nameRow(match.name.shownName, icon: "music.mic", detail: MobileLibraryFormatting.songCountLabel(match.trackCount))
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
@@ -917,7 +917,7 @@ public struct MobileSearchView: View {
                             .font(.body)
                             .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                        Text(match.artist)
+                        Text(match.artist.shownName)
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -977,7 +977,7 @@ public struct MobileSearchView: View {
                 MobileCategoryDetailView(group: composer, store: store)
                     .onAppear { store.recordRecentSearch(querySnapshot) }
             } label: {
-                nameRow(match.name, icon: "music.quarternote.3",
+                nameRow(match.name.shownName, icon: "music.quarternote.3",
                         detail: MobileLibraryFormatting.songCountLabel(match.trackCount))
             }
             .buttonStyle(.plain)
@@ -1048,7 +1048,7 @@ public struct MobileSearchView: View {
             }
             Divider()
             Button(role: .destructive) {
-                pendingRemoval = SongRemoval(album.tracks, album: album.title)
+                pendingRemoval = SongRemoval(album.tracks, album: album.title.shownName)
             } label: {
                 Label("Remove from Device", systemImage: "trash")
             }
