@@ -208,7 +208,7 @@ final class MobileSecondReaderLibraryTests: XCTestCase {
         let german = try XCTUnwrap(Bundle(path: path))
         let words = [
             "Unknown Artist", "Unknown Album", "Unknown Composer", "Song Radio", "Artist Radio",
-            "Seed song", "Seed artist", "Destination song"
+            "Seed song", "Seed artist", "Destination song", "Various Artists"
         ]
         for word in words {
             let translated = german.localizedString(forKey: word, value: nil, table: nil)
