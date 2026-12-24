@@ -2,20 +2,35 @@ name: Film in landscape
 # Draws the film in landscape. Starts only when film-wide-now.txt changes. First line of that file:
 #   draw <width> <fps> <exposures> <crf> <parts> <name of the finished file> <first 8 letters of the source's sha256>
 on:
+  workflow_dispatch:
+    inputs: { commit: { type: string } }
   push:
     branches: [claude/film-wide]
     paths: [film-wide-now.txt]
 permissions:
+  actions: write
   contents: write
 concurrency:
-  group: film-wide
+  group: ${{ github.event_name == 'push' && github.run_id || 'film-wide' }}
   cancel-in-progress: false
 env:
+  COMMIT: ${{ inputs.commit }}
   GH_TOKEN: ${{ github.token }}
   API: repos/${{ github.repository }}/releases
   DRAFT: "495869507"
 jobs:
+  # A push only makes GitHub's bot start the real run. Nobody gets mail when that one fails or a newer one replaces it.
+  start:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: for i in 1 2 3; do gh workflow run film-wide.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f commit="$GITHUB_SHA" && break; sleep 10; done
+
   plan:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     outputs:
       parts: ${{ steps.plan.outputs.parts }}
@@ -23,6 +38,7 @@ jobs:
       hash: ${{ steps.plan.outputs.hash }}
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
       - id: plan
         run: |
           set -euo pipefail
@@ -37,6 +53,7 @@ jobs:
           echo "hash=$H" >> $GITHUB_OUTPUT; echo "args=$w $f $s $c $n $out" >> $GITHUB_OUTPUT
           echo "parts=$(python3 -c "import json;print(json.dumps(list(range($n))))")" >> $GITHUB_OUTPUT
   draw:
+    if: github.event_name != 'push'
     needs: plan
     runs-on: macos-26
     timeout-minutes: 300
@@ -62,6 +79,7 @@ jobs:
           caffeinate film-wide/tools/part.sh $W $FPS $SUB $CRF ${{ matrix.part }} $N $PWD/$P
           curl -sSf -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: video/mp4' --data-binary @$P "https://uploads.github.com/$API/$DRAFT/assets?name=$P" > /dev/null
   join:
+    if: github.event_name != 'push'
     needs: [plan, draw]
     runs-on: ubuntu-latest
     steps:
