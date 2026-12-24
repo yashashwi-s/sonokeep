@@ -494,10 +494,10 @@ private struct ServerSheet: View {
                     } else if let parsed = url, parsed.scheme?.lowercased() == "http" {
                         if MobileOpenSubsonicStore.isLocalNetworkHost(parsed.host) {
                             Label("Unencrypted HTTP is only recommended on a trusted local network. Use HTTPS whenever possible.", systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.cautionInk)
                         } else {
                             Label("Non-local HTTP sends requests unencrypted over the internet and may be blocked by iOS App Transport Security. Switch to HTTPS.", systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.red)
+                                .foregroundStyle(.criticalInk)
                         }
                     } else if editing != nil {
                         Text("Leave the password empty to keep the saved one.")

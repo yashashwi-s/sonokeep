@@ -1214,7 +1214,7 @@ private struct NowPlayingStage: View {
                     .foregroundStyle(palette.playerAccent)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .background(palette.playerAccent.opacity(0.14), in: Capsule())
+                    .background(palette.playerSoftFill, in: Capsule())
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }

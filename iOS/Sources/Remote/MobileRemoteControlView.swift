@@ -244,10 +244,10 @@ public struct MobileRemoteControlView: View {
             }
 
             if let err = client.lastError {
-                Text(err).font(.footnote).foregroundStyle(.red)
+                Text(err).font(.footnote).foregroundStyle(.criticalInk)
             }
             if let message = client.storageMessage {
-                Text(message).font(.footnote).foregroundStyle(.red)
+                Text(message).font(.footnote).foregroundStyle(.criticalInk)
             }
             if client.canForget {
                 Button("Forget Mac", role: .destructive) { confirmingForget = true }
@@ -466,7 +466,7 @@ public struct MobileRemoteControlView: View {
             if let error = studioLink.lastError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.criticalInk)
             }
         }
     }

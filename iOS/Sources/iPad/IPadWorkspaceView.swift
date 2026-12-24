@@ -1189,7 +1189,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
             .padding(.horizontal, metrics.horizontalMargin)
             .padding(.vertical, studio.value.listening.iPadDockHeight == .studio ? 20 : 8)
         }
-        .background(palette.studio.transportBackground.color)
+        .background(palette.transportBackground)
     }
 
     @Environment(\.mobileStudio) private var studio

@@ -706,7 +706,7 @@ public struct PhysicalAccessionCardView: View {
                             .frame(width: 7, height: 7)
                         Text(step.code)
                             .font(.system(size: 8.5, weight: isSelected ? .bold : .regular, design: .monospaced))
-                            .foregroundStyle(isSelected ? palette.primaryInk.color : palette.secondaryInk.color.opacity(0.7))
+                            .foregroundStyle(isSelected ? palette.primaryInk.color : palette.secondaryInk.color)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -819,7 +819,7 @@ public struct PhysicalEditionEditorSheet: View {
                     if let yearError = releaseYearValidationError {
                         Text(yearError)
                             .font(.caption)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.criticalInk)
                     }
                     TextField("Country", text: $country)
                 }

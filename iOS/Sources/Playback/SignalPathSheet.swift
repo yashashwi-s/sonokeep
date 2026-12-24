@@ -4,9 +4,9 @@ import SonoKeepCore
 extension MobileSignalPathVerdict {
     var indicatorColor: Color {
         switch self {
-        case .losslessDirect: .green
-        case .losslessProcessed, .dsdToPCM: .teal
-        case .resampled: .orange
+        case .losslessDirect: MobileDesignTokens.losslessColor
+        case .losslessProcessed, .dsdToPCM: MobileDesignTokens.processedColor
+        case .resampled: MobileDesignTokens.convertedColor
         case .lossyWireless, .lossySource: .secondary
         }
     }
@@ -122,9 +122,9 @@ public struct SignalPathSheet: View {
 
     private func color(for tier: MobileSignalPathStage.QualityTier) -> Color {
         switch tier {
-        case .lossless: .green
-        case .enhanced: .teal
-        case .converted: .orange
+        case .lossless: MobileDesignTokens.losslessColor
+        case .enhanced: MobileDesignTokens.processedColor
+        case .converted: MobileDesignTokens.convertedColor
         case .lossy: .secondary
         }
     }
