@@ -347,4 +347,19 @@ final class MobileLargeLibraryTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertTrue(store.tracks(for: current).contains { $0.id == id }, "An older result must not come back")
     }
+
+    // MARK: - Covers
+
+    func testNamesOfCoverFilesStayTheSame() {
+        XCTAssertEqual(
+            MobileArtworkCache.sha256Hex(Data()), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        )
+        XCTAssertEqual(
+            MobileArtworkCache.sha256Hex(Data("abc".utf8)), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        )
+        let time = seconds {
+            for index in 0..<2_000 { _ = MobileArtworkCache.pathCacheHash(for: "/Music/Artist/Album/\(index).flac") }
+        }
+        note("2,000 cover names: \(time) s")
+    }
 }
