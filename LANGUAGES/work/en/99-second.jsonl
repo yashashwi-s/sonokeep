@@ -28,7 +28,7 @@
 {"id": "4fd06e26", "form": "plural.other", "new": "%lld duplicate files were not moved to the Trash because Library Only mode is on", "why": "one name: Library Only", "translations": {}}
 {"id": "12119f61", "form": "plural.one", "new": "%lld file move was not undone because Library Only mode is on", "why": "one name: Library Only", "translations": {}}
 {"id": "12119f61", "form": "plural.other", "new": "%lld file moves were not undone because Library Only mode is on", "why": "one name: Library Only", "translations": {}}
-{"id": "9b6db2ec", "form": "", "new": "Inbox filing cannot be undone while Library Only mode is on", "why": "one name: Library Only", "translations": {}}
+{"id": "9b6db2ec", "form": "", "new": "Inbox filing cannot be undone while Library Only mode is on", "why": "one name: Library Only", "translations": {"de": "Einsortieren kann im Nur-Lesen-Modus nicht widerrufen werden", "es": "No se puede deshacer el traslado desde Entrada en modo de solo lectura", "fr": "Annulation du classement refusée en lecture seule", "ja": "読み取り専用モードのため、整理を取り消せません", "ko": "읽기 전용 모드에서는 수신함 정리를 실행 취소할 수 없습니다", "zh-Hans": "只读模式下无法撤销收件箱归档"}}
 {"id": "778c3c26", "form": "", "new": "Inbox filing cannot be undone while Library Only mode is on", "why": "one name: Library Only", "translations": {}}
 {"id": "f0268092", "form": "", "new": "The lyrics file for “%@” cannot be saved while Library Only mode is on", "why": "one name: Library Only; “sidecar” is jargon", "translations": {}}
 {"id": "30045ce3", "form": "", "new": "Device %@ does not support Exclusive Mode", "why": "one name: Exclusive Mode", "translations": {}}
@@ -79,30 +79,30 @@
 {"id": "ac0d4a04", "form": "", "new": "Save Current Queue…", "why": "one name: Saved Queue", "translations": {"de": "Aktuelle Warteschlange sichern …", "es": "Guardar cola actual…", "fr": "Enregistrer la file en cours…", "ja": "現在のキューを保存…", "ko": "현재 대기열 저장…", "zh-Hans": "存储当前队列…"}}
 {"id": "b48185f6", "form": "", "new": "Save Queue", "why": "one name: Saved Queue", "translations": {"de": "Warteschlange sichern", "es": "Guardar cola", "fr": "Enregistrer la file", "ja": "キューを保存", "ko": "대기열 저장", "zh-Hans": "存储队列"}}
 {"id": "06ce2cb7", "form": "", "new": "Save Queue", "why": "one name: Saved Queue", "translations": {"de": "Warteschlange sichern", "es": "Guardar cola", "fr": "Enregistrer la file", "ja": "キューを保存", "ko": "대기열 저장", "zh-Hans": "存储队列"}}
-{"id": "2bff9fc7", "form": "", "new": "Queue %@", "why": "one name: Saved Queue", "translations": {"de": "Warteschlange %@", "es": "Cola %@", "fr": "File %@", "ja": "キュー %@", "ko": "대기열 %@", "zh-Hans": "队列 %@"}}
+{"id": "2bff9fc7", "form": "", "new": "Queue %@", "why": "one name: Saved Queue", "translations": {"de": "Warteschlange %@", "es": "Cola %@", "fr": "File d’attente %@", "ja": "キュー %@", "ko": "대기열 %@", "zh-Hans": "队列 %@"}}
 {"id": "28f10908", "form": "", "new": "Queue Name", "why": "one name: Saved Queue", "translations": {"de": "Name der Warteschlange", "es": "Nombre de la cola", "fr": "Nom de la file", "ja": "キュー名", "ko": "대기열 이름", "zh-Hans": "队列名称"}}
 {"id": "5a0d0991", "form": "", "new": "Saved Queues", "why": "one name: Saved Queue", "translations": {"de": "Gespeicherte Warteschlangen", "es": "Colas guardadas", "fr": "Files enregistrées", "ja": "保存済みキュー", "ko": "저장된 대기열", "zh-Hans": "存储的队列"}}
 {"id": "d8d4327e", "form": "", "new": "Saved Queues (%lld)", "why": "one name: Saved Queue", "translations": {"de": "Gespeicherte Warteschlangen (%lld)", "es": "Colas guardadas (%lld)", "fr": "Files enregistrées (%lld)", "ja": "保存済みキュー（%lld）", "ko": "저장된 대기열(%lld)", "zh-Hans": "存储的队列（%lld）"}}
 {"id": "873c60a8", "form": "", "new": "Delete Saved Queue", "why": "one name: Saved Queue", "translations": {"de": "Gespeicherte Warteschlange löschen", "es": "Eliminar cola guardada", "fr": "Supprimer la file enregistrée", "ja": "保存済みキューを削除", "ko": "저장된 대기열 삭제", "zh-Hans": "删除存储的队列"}}
 {"id": "c449de0f", "form": "", "new": "Queue Saved", "why": "one name: Saved Queue", "translations": {"de": "Warteschlange gesichert", "es": "Cola guardada", "fr": "File enregistrée", "ja": "キューを保存しました", "ko": "대기열 저장됨", "zh-Hans": "队列已存储"}}
 {"id": "9de23703", "form": "", "new": "Could Not Save Queue", "why": "one name: Saved Queue", "translations": {"de": "Warteschlange konnte nicht gesichert werden", "es": "No se ha podido guardar la cola", "fr": "Impossible d’enregistrer la file", "ja": "キューを保存できませんでした", "ko": "대기열을 저장할 수 없음", "zh-Hans": "无法存储队列"}}
-{"id": "0ca208e6", "form": "", "new": "Queue Restored", "why": "one name: Saved Queue", "translations": {"de": "Warteschlange wiederhergestellt", "es": "Cola restaurada", "fr": "File restaurée", "ja": "キューを復元しました", "ko": "대기열 복원됨", "zh-Hans": "队列已恢复"}}
+{"id": "0ca208e6", "form": "", "new": "Queue Restored", "why": "one name: Saved Queue", "translations": {"de": "Warteschlange wiederhergestellt", "es": "Cola restaurada", "fr": "File d’attente restaurée", "ja": "キューを復元しました", "ko": "대기열 복원됨", "zh-Hans": "播放队列已恢复"}}
 {"id": "945ae42f", "form": "", "new": "Saved Queue Unavailable", "why": "one name: Saved Queue", "translations": {"de": "Gespeicherte Warteschlange nicht verfügbar", "es": "Cola guardada no disponible", "fr": "File enregistrée indisponible", "ja": "保存済みキューを使用できません", "ko": "저장된 대기열을 사용할 수 없음", "zh-Hans": "存储的队列不可用"}}
 {"id": "86c1eb43", "form": "", "new": "Canceled.", "why": "US spelling: canceled", "translations": {}}
 {"id": "b07784cd", "form": "", "new": "Operation canceled", "why": "US spelling: canceled", "translations": {}}
 {"id": "820e80b2", "form": "", "new": "Portable Sync Canceled", "why": "US spelling: canceled", "translations": {}}
 {"id": "89a61431", "form": "", "new": "Sync canceled", "why": "US spelling: canceled", "translations": {}}
 {"id": "b953bd0d", "form": "", "new": "Sync canceled. Files already synced stay on the device and are skipped next time.", "why": "US spelling: canceled", "translations": {}}
-{"id": "7ff5c296", "form": "", "new": "A–B Loop", "why": "one form: A–B", "translations": {}}
-{"id": "9a7d6e97", "form": "", "new": "Clear A–B Loop", "why": "one form: A–B", "translations": {}}
+{"id": "7ff5c296", "form": "", "new": "A–B Loop", "why": "one form: A–B", "translations": {"de": "A–B-Schleife", "es": "Bucle A–B", "fr": "Boucle A–B", "ja": "A–Bループ", "ko": "A–B 반복", "zh-Hans": "A–B 循环"}}
+{"id": "9a7d6e97", "form": "", "new": "Clear A–B Loop", "why": "one form: A–B", "translations": {"de": "A–B-Schleife aufheben", "es": "Quitar bucle A–B", "fr": "Effacer la boucle A–B", "ja": "A–Bループを解除", "ko": "A–B 반복 지우기", "zh-Hans": "清除 A–B 循环"}}
 {"id": "5c08f430", "form": "", "new": "Set the end of the A–B loop at the current position", "why": "one form: A–B", "translations": {}}
 {"id": "dbb58fc0", "form": "", "new": "Set the start of the A–B loop at the current position", "why": "one form: A–B", "translations": {}}
 {"id": "2186db23", "form": "", "new": "Clear the active A–B loop", "why": "one form: A–B", "translations": {}}
 {"id": "e0ec4acc", "form": "", "new": "Ear-Match Notches Applied", "why": "one form: Ear-Match", "translations": {}}
 {"id": "6221ceca", "form": "", "new": "Ear-Match Probe Unavailable", "why": "one form: Ear-Match", "translations": {}}
-{"id": "5f360f91", "form": "", "new": "Remove band %lld", "why": "one name in the EQ: band", "translations": {}}
+{"id": "5f360f91", "form": "", "new": "Remove band %lld", "why": "one name in the EQ: band", "translations": {"de": "Band %lld entfernen", "es": "Quitar banda %lld", "fr": "Retirer la bande %lld", "ja": "バンド%lldを削除", "ko": "밴드 %lld 제거", "zh-Hans": "移除频段 %lld"}}
 {"id": "063421a5", "form": "", "new": "Add a band to begin.", "why": "one name in the EQ: band", "translations": {}}
-{"id": "126878af", "form": "", "new": "Band %lld", "why": "one name in the EQ: band", "translations": {}}
+{"id": "126878af", "form": "", "new": "Band %lld", "why": "one name in the EQ: band", "translations": {"de": "Band %lld", "es": "Banda %lld", "fr": "Bande %lld", "ja": "バンド%lld", "ko": "밴드 %lld", "zh-Hans": "频段 %lld"}}
 {"id": "86a59fc5", "form": "", "new": "Enable the equalizer to tune bands.", "why": "one name in the EQ: band", "translations": {}}
 {"id": "b643fd5f", "form": "", "new": "Double-tap to add a band or zero its gain. Drag a node to tune frequency and gain, pinch to adjust Q, or press and hold for filter type options.", "why": "one name in the EQ: band", "translations": {}}
 {"id": "438c6790", "form": "", "new": "Go to Inbox, Radio, Insights, Devices", "why": "capitals as in the other Go to commands", "translations": {}}

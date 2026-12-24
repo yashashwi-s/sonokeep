@@ -12,7 +12,7 @@
   "translations": {
    "de": "Aktiviere „Externe Links dürfen etwas ändern“ unter Einstellungen ▸ Integrationen.",
    "es": "Activa «Permitir cambios desde enlaces externos» en Ajustes ▸ Integraciones.",
-   "fr": "Activez « Autoriser les liens externes à faire des modifications » dans Réglages ▸ Intégrations.",
+   "fr": "Activez « Autoriser les liens externes à faire des modifications » dans Réglages ▸ Intégrations.",
    "ja": "設定 ▸ 連携で「外部リンクによる変更を許可」をオンにしてください。",
    "ko": "설정 ▸ 연동에서 ‘외부 링크로 변경 허용’을 켜세요.",
    "zh-Hans": "请在“设置”▸“集成”中打开“允许外部链接进行更改”。"
@@ -502,7 +502,7 @@
   "translations": {
    "de": "Die Alben für den Hörraum konnten nicht hinzugefügt werden, weil ihre Kennung fehlt.",
    "es": "No se han podido añadir los álbumes de la Sala de escucha porque falta su identificador.",
-   "fr": "Impossible d’ajouter les albums du Salon d’écoute : leur identifiant manque.",
+   "fr": "Impossible d’ajouter les albums du Salon d’écoute : leur identifiant manque.",
    "ja": "識別子がないため、リスニングルームのアルバムを追加できませんでした。",
    "ko": "식별자가 없어 리스닝 룸 앨범을 추가할 수 없습니다.",
    "zh-Hans": "无法添加聆听室专辑，因为缺少标识符。"
@@ -525,7 +525,7 @@
   "translations": {
    "de": "Die Alben für den Hörraum konnten nicht hinzugefügt werden, weil die Liste leer ist.",
    "es": "No se han podido añadir los álbumes de la Sala de escucha porque la lista está vacía.",
-   "fr": "Impossible d’ajouter les albums du Salon d’écoute : la liste est vide.",
+   "fr": "Impossible d’ajouter les albums du Salon d’écoute : la liste est vide.",
    "ja": "リストが空のため、リスニングルームのアルバムを追加できませんでした。",
    "ko": "목록이 비어 있어 리스닝 룸 앨범을 추가할 수 없습니다.",
    "zh-Hans": "无法添加聆听室专辑，因为列表为空。"
@@ -548,7 +548,7 @@
   "translations": {
    "de": "Die Alben für den Hörraum konnten nicht hinzugefügt werden, weil „%@“ zweimal in der Liste steht.",
    "es": "No se han podido añadir los álbumes de la Sala de escucha porque «%@» aparece dos veces en la lista.",
-   "fr": "Impossible d’ajouter les albums du Salon d’écoute : « %@ » figure deux fois dans la liste.",
+   "fr": "Impossible d’ajouter les albums du Salon d’écoute : « %@ » figure deux fois dans la liste.",
    "ja": "リストに「%@」が2回あるため、リスニングルームのアルバムを追加できませんでした。",
    "ko": "목록에 “%@” 항목이 두 번 있어 리스닝 룸 앨범을 추가할 수 없습니다.",
    "zh-Hans": "无法添加聆听室专辑，因为“%@”在列表中出现了两次。"
@@ -594,7 +594,7 @@
   "translations": {
    "de": "Der Hörraum-Titel „%@“ konnte nicht überprüft werden. Versuche es erneut.",
    "es": "No se ha podido comprobar la pista «%@» de la Sala de escucha. Inténtalo de nuevo.",
-   "fr": "Impossible de vérifier la piste « %@ » du Salon d’écoute. Réessayez.",
+   "fr": "Impossible de vérifier la piste « %@ » du Salon d’écoute. Réessayez.",
    "ja": "リスニングルームの曲「%@」を確認できませんでした。もう一度お試しください。",
    "ko": "리스닝 룸 트랙 “%@” 항목을 확인할 수 없습니다. 다시 시도하세요.",
    "zh-Hans": "无法检查聆听室曲目“%@”。请重试。"
@@ -812,7 +812,7 @@
   "translations": {
    "de": "Der Wert für „%@“ ist ungültig: %@",
    "es": "El valor de «%@» no es válido: %@",
-   "fr": "La valeur de « %@ » n’est pas valide : %@",
+   "fr": "La valeur de « %@ » n’est pas valide : %@",
    "ja": "「%@」の値が無効です：%@",
    "ko": "“%@”의 값이 올바르지 않습니다: %@",
    "zh-Hans": "“%@”的值无效：%@"
@@ -835,7 +835,7 @@
   "translations": {
    "de": "Die Datei konnte nicht gelesen werden: %@",
    "es": "No se ha podido leer el archivo: %@",
-   "fr": "Impossible de lire le fichier : %@",
+   "fr": "Impossible de lire le fichier : %@",
    "ja": "ファイルを読み込めませんでした：%@",
    "ko": "파일을 읽을 수 없습니다: %@",
    "zh-Hans": "无法读取文件：%@"
@@ -858,7 +858,7 @@
   "translations": {
    "de": "„%@“ ist keine gültige Farbe. Gib sechs Hex-Ziffern ein.",
    "es": "«%@» no es un color válido. Escribe seis dígitos hexadecimales.",
-   "fr": "« %@ » n’est pas une couleur valide. Saisissez six chiffres hexadécimaux.",
+   "fr": "« %@ » n’est pas une couleur valide. Saisissez six chiffres hexadécimaux.",
    "ja": "「%@」は有効な色ではありません。16進数6桁を入力してください。",
    "ko": "“%@”은(는) 올바른 색상이 아닙니다. 16진수 6자리를 입력하세요.",
    "zh-Hans": "“%@”不是有效的颜色。请输入六位十六进制数字。"
@@ -967,7 +967,7 @@
   "translations": {
    "de": "Diese Datei benötigt eine neuere Version von SonoKeep (Dateiversion %lld).",
    "es": "Este archivo requiere una versión más reciente de SonoKeep (versión del archivo: %lld).",
-   "fr": "Ce fichier nécessite une version plus récente de SonoKeep (version du fichier : %lld).",
+   "fr": "Ce fichier nécessite une version plus récente de SonoKeep (version du fichier : %lld).",
    "ja": "このファイルにはより新しいバージョンのSonoKeepが必要です（ファイルバージョン%lld）。",
    "ko": "이 파일을 열려면 최신 버전의 SonoKeep이 필요합니다(파일 버전 %lld).",
    "zh-Hans": "此文件需要更新版本的 SonoKeep（文件版本 %lld）。"
@@ -989,7 +989,7 @@
   "why": "“specification” is jargon",
   "translations": {
    "de": "Das Design in dieser Datei ist ungültig: %@",
-   "fr": "Le thème de ce fichier n’est pas valide : %@",
+   "fr": "Le thème de ce fichier n’est pas valide : %@",
    "ja": "このファイルのテーマは無効です：%@",
    "zh-Hans": "此文件中的主题无效：%@"
   },
@@ -1308,7 +1308,7 @@
   "why": "“in-process legacy hosting” is programmer language",
   "translations": {
    "de": "Älteres AUv2, läuft in SonoKeep; wird bei Fehlern automatisch umgangen",
-   "fr": "Ancien AUv2, exécuté dans SonoKeep ; contourné automatiquement en cas de défaillance",
+   "fr": "Ancien AUv2, exécuté dans SonoKeep ; contourné automatiquement en cas de défaillance",
    "ja": "旧式のAUv2。SonoKeep内で動作し、不具合があれば自動でバイパス",
    "zh-Hans": "旧式 AUv2，在 SonoKeep 内运行；出错时自动旁通"
   },
@@ -1351,8 +1351,8 @@
   "new": "Matches tracks by how they sound (%lld analyzed) and keeps the transitions smooth. Computed 100%% on this device.",
   "why": "“24-dim acoustic vectors” is jargon",
   "translations": {
-   "de": "Stellt Titel nach ihrem Klang zusammen (%lld analysiert) und sorgt für sanfte Übergänge. Zu 100 %% auf diesem Gerät berechnet.",
-   "fr": "Associe les pistes selon leur son (%lld analysées) avec des transitions fluides. Calculé à 100 %% sur cet appareil.",
+   "de": "Stellt Titel nach ihrem Klang zusammen (%lld analysiert) und sorgt für sanfte Übergänge. Zu 100 %% auf diesem Gerät berechnet.",
+   "fr": "Associe les pistes selon leur son (%lld analysées) avec des transitions fluides. Calculé à 100 %% sur cet appareil.",
    "ja": "音の特徴が近い曲を組み合わせ（%lld曲を解析済み）、滑らかにつなぎます。計算は100%%このデバイス上で行います。",
    "ko": "소리가 비슷한 트랙을 찾고(트랙 %lld개 분석됨) 부드럽게 이어지도록 합니다. 모든 계산은 100%% 이 기기에서 합니다.",
    "zh-Hans": "根据声音特征匹配曲目（已分析 %lld 首），过渡平滑。100%% 在此设备上计算。"
@@ -1569,7 +1569,7 @@
   "why": "“CDDA PCM frames” is jargon",
   "translations": {
    "de": "Das Audio der CD konnte nicht gelesen werden: %@",
-   "fr": "Impossible de lire l’audio du CD : %@",
+   "fr": "Impossible de lire l’audio du CD : %@",
    "ja": "CDの音声を読み取れませんでした：%@",
    "ko": "CD의 오디오를 읽을 수 없음: %@",
    "zh-Hans": "无法读取 CD 音频：%@"
@@ -1591,7 +1591,7 @@
   "translations": {
    "de": "Der ausgelesene CD-Titel konnte nicht gesichert werden: %@",
    "es": "No se ha podido guardar la pista extraída del CD: %@",
-   "fr": "Impossible d’enregistrer la piste extraite du CD : %@",
+   "fr": "Impossible d’enregistrer la piste extraite du CD : %@",
    "ja": "取り込んだCDの曲を保存できませんでした：%@",
    "ko": "리핑한 CD 트랙을 저장할 수 없음: %@",
    "zh-Hans": "无法存储抓取的 CD 音轨：%@"
@@ -1649,7 +1649,7 @@
   "translations": {
    "de": "SonoKeep kennt diesen Link nicht: %@",
    "es": "SonoKeep no reconoce este enlace: %@",
-   "fr": "SonoKeep ne reconnaît pas ce lien : %@",
+   "fr": "SonoKeep ne reconnaît pas ce lien : %@",
    "ja": "SonoKeepで開けないリンクです：%@",
    "ko": "SonoKeep이 알 수 없는 링크입니다: %@",
    "zh-Hans": "SonoKeep 无法识别此链接：%@"
@@ -1850,7 +1850,7 @@
   "why": "“parse” is programmer language",
   "translations": {
    "es": "No se ha podido leer la respuesta de OpenSubsonic: %@",
-   "fr": "Impossible de lire la réponse d’OpenSubsonic : %@",
+   "fr": "Impossible de lire la réponse d’OpenSubsonic : %@",
    "ja": "OpenSubsonicの応答を読み取れませんでした：%@",
    "ko": "OpenSubsonic 응답을 읽을 수 없음: %@",
    "zh-Hans": "无法读取 OpenSubsonic 响应：%@"
@@ -1995,7 +1995,7 @@
   "new": "Converted: %@",
   "why": "one name: convert, as in the sync plan",
   "translations": {
-   "fr": "Converti : %@",
+   "fr": "Converti : %@",
    "zh-Hans": "已转换：%@"
   },
   "places": [
@@ -2015,7 +2015,7 @@
   "translations": {
    "de": "Datei mit unsicherem Pfad übersprungen: %@",
    "es": "Se ha omitido un archivo con una ruta no segura: %@",
-   "fr": "Fichier au chemin non sûr ignoré : %@",
+   "fr": "Fichier au chemin non sûr ignoré : %@",
    "ja": "安全でないパスのファイルをスキップしました：%@",
    "ko": "경로가 안전하지 않은 파일을 건너뜀: %@",
    "zh-Hans": "已跳过路径不安全的文件：%@"
@@ -2080,7 +2080,7 @@
   "translations": {
    "de": "Der Schnappschuss von %@ konnte nicht überprüft werden, deshalb wurde nichts geändert.",
    "es": "No se ha podido comprobar la instantánea de %@, así que no se ha cambiado nada.",
-   "fr": "Impossible de vérifier l’instantané de %@ ; rien n’a été modifié.",
+   "fr": "Impossible de vérifier l’instantané de %@ ; rien n’a été modifié.",
    "ja": "%@のスナップショットを確認できなかったため、何も変更していません。",
    "ko": "%@의 스냅샷을 확인할 수 없어 아무것도 변경하지 않았습니다.",
    "zh-Hans": "无法检查 %@ 的快照，因此未做任何更改。"
@@ -2103,7 +2103,7 @@
   "translations": {
    "de": "Der Schnappschuss konnte nicht überprüft werden, deshalb wurde nichts geändert: %@",
    "es": "No se ha podido comprobar la instantánea, así que no se ha cambiado nada: %@",
-   "fr": "Impossible de vérifier l’instantané ; rien n’a été modifié : %@",
+   "fr": "Impossible de vérifier l’instantané ; rien n’a été modifié : %@",
    "ja": "スナップショットを確認できなかったため、何も変更していません：%@",
    "ko": "스냅샷을 확인할 수 없어 아무것도 변경하지 않음: %@",
    "zh-Hans": "无法检查快照，因此未做任何更改：%@"
@@ -2146,8 +2146,8 @@
   "new": "Acoustic fingerprint match (about %lld%% alike, %lld files)",
   "why": "“perceptual similarity” is jargon",
   "translations": {
-   "de": "Übereinstimmender Klang-Fingerabdruck (etwa %lld %% ähnlich, %lld Dateien)",
-   "fr": "Empreinte acoustique correspondante (environ %lld %% de similarité, %lld fichiers)",
+   "de": "Übereinstimmender Klang-Fingerabdruck (etwa %lld %% ähnlich, %lld Dateien)",
+   "fr": "Empreinte acoustique correspondante (environ %lld %% de similarité, %lld fichiers)",
    "ja": "音響フィンガープリントが一致（%2$lld件のファイル、類似度 約%1$lld%%）"
   },
   "places": [
@@ -2365,7 +2365,7 @@
   "why": "“key material” is jargon",
   "translations": {
    "de": "Der Kopplungsschlüssel ist ungültig: %@",
-   "fr": "La clé de jumelage n’est pas valide : %@"
+   "fr": "La clé de jumelage n’est pas valide : %@"
   },
   "places": [
    "Sources/SonoKeepSync/SyncPairingManager.swift:29"
@@ -3244,7 +3244,7 @@
   "translations": {
    "de": "Für deine Mediathek gilt derzeit der Modus „Nur Mediathek“. Änderungen nur in SonoKeep behalten oder „Sicheres Tag-Schreiben“ aktivieren, um auch die Dateien zu aktualisieren? SonoKeep sichert vor jeder Änderung einen Schnappschuss.",
    "es": "Tu biblioteca está en el modo Solo biblioteca. ¿Quieres guardar los cambios solo en SonoKeep o activar la escritura segura de etiquetas para actualizar también los archivos? SonoKeep guarda una instantánea antes de cada cambio.",
-   "fr": "Votre bibliothèque est actuellement en mode Bibliothèque uniquement. Garder les modifications uniquement dans SonoKeep, ou activer l’écriture sécurisée des tags pour mettre aussi à jour les fichiers ? SonoKeep enregistre un instantané avant chaque modification.",
+   "fr": "Votre bibliothèque est actuellement en mode Bibliothèque uniquement. Garder les modifications uniquement dans SonoKeep, ou activer l’écriture sécurisée des tags pour mettre aussi à jour les fichiers ? SonoKeep enregistre un instantané avant chaque modification.",
    "ja": "ライブラリは現在「ライブラリのみ」モードです。編集内容をSonoKeep内だけに保持しますか、それとも「安全なタグ書き込み」をオンにしてファイルも更新しますか？ SonoKeepは変更のたびに事前にスナップショットを保存します。",
    "ko": "라이브러리가 현재 라이브러리 전용 모드입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜고 파일도 업데이트할까요? SonoKeep은 변경하기 전에 항상 스냅샷을 저장합니다.",
    "zh-Hans": "你的资料库目前处于“仅限资料库”模式。要让编辑内容只保留在 SonoKeep 中，还是打开“安全标签写入”来同时更新文件？SonoKeep 会在每次更改前存储快照。"
@@ -3667,7 +3667,7 @@
   "new": "Checking what needs to be copied…",
   "why": "“incremental sync plan” is jargon",
   "translations": {
-   "de": "Es wird geprüft, was kopiert werden muss …",
+   "de": "Es wird geprüft, was kopiert werden muss …",
    "fr": "Recherche des éléments à copier…",
    "ja": "コピーが必要な項目を確認中…",
    "zh-Hans": "正在检查需要拷贝的内容…"
@@ -3764,7 +3764,7 @@
   "why": "“atomically” is programmer language",
   "translations": {
    "de": "Sicheres Tag-Schreiben ist aktiv: Tag-Änderungen vom iPhone oder iPad werden in die Audiodateien geschrieben. Vorher wird ein Schnappschuss gesichert, damit du sie widerrufen kannst.",
-   "fr": "L’écriture sécurisée des tags est active : les modifications faites sur iPhone ou iPad sont écrites dans les fichiers audio. Un instantané est enregistré avant, pour que vous puissiez les annuler."
+   "fr": "L’écriture sécurisée des tags est active : les modifications faites sur iPhone ou iPad sont écrites dans les fichiers audio. Un instantané est enregistré avant, pour que vous puissiez les annuler."
   },
   "places": [
    "Sources/SonoKeepUI/Devices/DevicesSyncHubView.swift:2323"
@@ -3866,7 +3866,7 @@
   "translations": {
    "de": "%@ gefunden. Dateien mit gleichem Namen erhalten am Ende eine Nummer.",
    "es": "Se han encontrado %@. Los archivos con el mismo nombre llevarán un número al final.",
-   "fr": "%@ : les fichiers de même nom reçoivent un numéro à la fin.",
+   "fr": "%@ : les fichiers de même nom reçoivent un numéro à la fin.",
    "ko": "%@ 발견됨. 이름이 같은 파일에는 끝에 숫자가 붙습니다."
   },
   "places": [
@@ -4099,7 +4099,7 @@
   "new": "Measuring loudness and spectrum, and aligning the two editions…",
   "why": "jargon in a progress text",
   "translations": {
-   "de": "Lautheit und Spektrum werden gemessen, beide Ausgaben werden ausgerichtet …",
+   "de": "Lautheit und Spektrum werden gemessen, beide Ausgaben werden ausgerichtet …",
    "es": "Midiendo sonoridad y espectro, y alineando las dos ediciones…",
    "fr": "Mesure de la sonie et du spectre, puis alignement des deux éditions…",
    "ja": "ラウドネスとスペクトルを測定し、2つのエディションの位置を合わせています…",
@@ -4268,12 +4268,12 @@
   "new": "SonoKeep will write tag and artwork edits to your audio files and automatically save a snapshot before every change. You can switch back to Library Only anytime in Settings.",
   "why": "one name: snapshot before tag writing",
   "translations": {
+   "fr": "SonoKeep écrira les modifications de tags et de pochettes dans vos fichiers audio et enregistrera automatiquement un instantané avant chaque changement. Vous pouvez revenir à Bibliothèque uniquement à tout moment dans Réglages.",
+   "zh-Hans": "SonoKeep 会将标签和封面编辑写入你的音频文件，并在每次更改前自动存储快照。你可随时在“设置”中切回“仅限资料库”。",
    "de": "SonoKeep schreibt Tag- und Coveränderungen in deine Audiodateien und sichert vor jeder Änderung automatisch einen Schnappschuss. In den Einstellungen kannst du jederzeit zu „Nur Mediathek“ zurückwechseln.",
    "es": "SonoKeep escribirá los cambios de etiquetas y carátulas en tus archivos de audio y guardará automáticamente una instantánea antes de cada cambio. Puedes volver a Solo biblioteca cuando quieras en Ajustes.",
-   "fr": "SonoKeep écrira les modifications de tags et de pochettes dans vos fichiers audio et enregistrera automatiquement un instantané avant chaque changement. Vous pouvez revenir à Bibliothèque uniquement à tout moment dans Réglages.",
    "ja": "SonoKeepはタグとアートワークの編集をオーディオファイルに書き込み、変更の前に毎回スナップショットを自動で保存します。「ライブラリのみ」には設定でいつでも戻せます。",
-   "ko": "SonoKeep이 태그와 아트워크 편집 내용을 오디오 파일에 기록하고, 변경하기 전마다 스냅샷을 자동으로 저장합니다. 설정에서 언제든지 라이브러리 전용으로 되돌릴 수 있습니다.",
-   "zh-Hans": "SonoKeep 会将标签和封面编辑写入你的音频文件，并在每次更改前自动存储快照。你可随时在“设置”中切回“仅限资料库”。"
+   "ko": "SonoKeep이 태그와 아트워크 편집 내용을 오디오 파일에 기록하고, 변경하기 전마다 스냅샷을 자동으로 저장합니다. 설정에서 언제든지 라이브러리 전용으로 되돌릴 수 있습니다."
   },
   "places": [
    "Sources/SonoKeepUI/Inspector/InspectorDrawerView.swift:700"
@@ -4953,7 +4953,7 @@
   "translations": {
    "de": "%@ hat eine eigene Einstellung, daher wirken Änderungen hier nur auf dieses Gerät. Um eine Einstellung zu teilen, wähle für das Gerät unter Einstellungen ▸ Audio „Globale Einstellung“.",
    "es": "%@ tiene su propio ajuste, así que los cambios aquí solo afectan a este dispositivo. Para compartir un ajuste, elige Usar global para el dispositivo en Ajustes ▸ Audio.",
-   "fr": "%@ a son propre réglage : les changements ici ne concernent que ce périphérique. Pour partager un réglage, choisissez Réglage global pour le périphérique dans Réglages ▸ Audio.",
+   "fr": "%@ a son propre réglage : les changements ici ne concernent que ce périphérique. Pour partager un réglage, choisissez Réglage global pour le périphérique dans Réglages ▸ Audio.",
    "zh-Hans": "%@ 有单独的设置，因此此处的更改只影响该设备。要共用设置，请在“设置”▸“音频”中为该设备选取“使用全局设置”。"
   },
   "places": [
@@ -5260,7 +5260,7 @@
   "translations": {
    "de": "Aktive EQ-Regel: %@",
    "es": "Regla de EQ activa: %@",
-   "fr": "Règle d’EQ active : %@",
+   "fr": "Règle d’EQ active : %@",
    "ja": "有効なEQルール：%@",
    "ko": "활성 EQ 규칙: %@",
    "zh-Hans": "当前均衡器规则：%@"
@@ -6695,7 +6695,7 @@
   "new": "Duplicate Library…",
   "why": "one name: library",
   "translations": {
-   "de": "Mediathek duplizieren …",
+   "de": "Mediathek duplizieren …",
    "es": "Duplicar biblioteca…",
    "fr": "Dupliquer la bibliothèque…",
    "ja": "ライブラリを複製…",
@@ -6716,7 +6716,7 @@
   "new": "Back Up Library…",
   "why": "one name: library",
   "translations": {
-   "de": "Mediathek sichern …",
+   "de": "Mediathek sichern …",
    "es": "Hacer copia de la biblioteca…",
    "fr": "Sauvegarder la bibliothèque…",
    "ja": "ライブラリをバックアップ…",
@@ -6909,7 +6909,7 @@
   "translations": {
    "de": "„%@“ ist offline. Verbinde das Laufwerk wieder.",
    "es": "«%@» no está disponible. Vuelve a conectar su disco.",
-   "fr": "« %@ » est hors ligne. Reconnectez son disque.",
+   "fr": "« %@ » est hors ligne. Reconnectez son disque.",
    "ja": "「%@」はオフラインです。ドライブを再接続してください。",
    "ko": "‘%@’이(가) 오프라인입니다. 드라이브를 다시 연결하세요.",
    "zh-Hans": "“%@”已离线。请重新连接其所在的驱动器。"
@@ -6946,7 +6946,7 @@
   "translations": {
    "de": "Der Titel wurde in dieser Mediathek nicht gefunden: %@",
    "es": "No se ha encontrado la pista en esta biblioteca: %@",
-   "fr": "Piste introuvable dans cette bibliothèque : %@",
+   "fr": "Piste introuvable dans cette bibliothèque : %@",
    "ja": "このライブラリに曲が見つかりませんでした：%@",
    "ko": "이 라이브러리에서 트랙을 찾을 수 없음: %@",
    "zh-Hans": "在此资料库中找不到曲目：%@"
@@ -6968,7 +6968,7 @@
   "translations": {
    "de": "Du hast die Mediathek gewechselt, daher wurden die Rohtags nicht geschrieben. Versuche es erneut.",
    "es": "Has cambiado de biblioteca, así que las etiquetas sin procesar no se han escrito. Inténtalo de nuevo.",
-   "fr": "Vous avez changé de bibliothèque ; les tags bruts n’ont pas été écrits. Réessayez.",
+   "fr": "Vous avez changé de bibliothèque ; les tags bruts n’ont pas été écrits. Réessayez.",
    "ja": "ライブラリが切り替えられたため、生タグは書き込まれませんでした。もう一度お試しください。",
    "ko": "라이브러리를 전환해서 원본 태그를 쓰지 않았습니다. 다시 시도하세요.",
    "zh-Hans": "你切换了资料库，因此未写入原始标签。请重试。"
@@ -9007,7 +9007,7 @@
   "translations": {
    "de": "Tasten: ↑↓ Gruppen · ←→ Kopien · K behalten · ⌘⌫ andere in den Papierkorb",
    "es": "Teclas: ↑↓ grupos · ←→ copias · K conservar · ⌘⌫ las otras a la papelera",
-   "fr": "Touches : ↑↓ groupes · ←→ copies · K garder · ⌘⌫ jeter les autres",
+   "fr": "Touches : ↑↓ groupes · ←→ copies · K garder · ⌘⌫ jeter les autres",
    "ja": "キー：↑↓ グループ · ←→ コピー · K 残す · ⌘⌫ 他をゴミ箱へ",
    "ko": "키: ↑↓ 그룹 · ←→ 사본 · K 보관 · ⌘⌫ 나머지를 휴지통으로 이동",
    "zh-Hans": "按键：↑↓ 切换组 · ←→ 切换副本 · K 保留 · ⌘⌫ 将其余移到废纸篓"
@@ -9370,7 +9370,7 @@
   "new": "Comparing %@ with your library…",
   "why": "jargon \"dry-run diff\"",
   "translations": {
-   "de": "%@ wird mit deiner Mediathek verglichen …",
+   "de": "%@ wird mit deiner Mediathek verglichen …",
    "fr": "Comparaison de %@ avec votre bibliothèque…"
   },
   "places": [
@@ -9691,7 +9691,7 @@
   "new": "Open .log File…",
   "why": "programmer word \"parse\"",
   "translations": {
-   "de": ".log-Datei öffnen …",
+   "de": ".log-Datei öffnen …",
    "es": "Abrir archivo .log…",
    "fr": "Ouvrir un fichier .log…",
    "ja": ".logファイルを開く…",
@@ -9785,7 +9785,7 @@
   "why": "two names: pipeline, action group",
   "translations": {
    "es": "¿Eliminar «%@»? El grupo de acciones guardado se eliminará de SonoKeep.",
-   "fr": "Supprimer « %@ » ? Le groupe d’actions enregistré sera retiré de SonoKeep.",
+   "fr": "Supprimer « %@ » ? Le groupe d’actions enregistré sera retiré de SonoKeep.",
    "ja": "「%@」を削除しますか？保存したアクショングループがSonoKeepから削除されます。",
    "ko": "“%@” 그룹을 삭제하시겠습니까? 저장한 동작 그룹이 SonoKeep에서 제거됩니다.",
    "zh-Hans": "要删除“%@”吗？此操作会从 SonoKeep 中移除已存储的操作组。"
@@ -10067,7 +10067,7 @@
   "translations": {
    "de": "Das Bewegen wurde abgebrochen: %@",
    "es": "Se ha detenido el traslado de archivos: %@",
-   "fr": "Déplacement interrompu : %@",
+   "fr": "Déplacement interrompu : %@",
    "ja": "ファイルの移動を中止しました：%@",
    "ko": "파일 이동이 중단됨: %@",
    "zh-Hans": "移动已停止：%@"
@@ -10176,7 +10176,7 @@
   "new": "Reading raw tags…",
   "why": "jargon \"container bytes\"",
   "translations": {
-   "de": "Roh-Tags werden gelesen …",
+   "de": "Roh-Tags werden gelesen …",
    "es": "Leyendo las etiquetas en bruto…",
    "fr": "Lecture des tags bruts…",
    "ja": "生タグを読み込み中…",
@@ -10198,7 +10198,7 @@
   "new": "Reading raw tags from the file…",
   "why": "jargon \"container frames on disk\"",
   "translations": {
-   "de": "Roh-Tags werden aus der Datei gelesen …",
+   "de": "Roh-Tags werden aus der Datei gelesen …",
    "es": "Leyendo las etiquetas en bruto del archivo…",
    "fr": "Lecture des tags bruts du fichier…",
    "ja": "ファイルから生タグを読み込み中…",
@@ -10385,7 +10385,7 @@
   "new": "Checking the file and preparing a snapshot…",
   "why": "one name: snapshot before tag writing",
   "translations": {
-   "de": "Datei wird geprüft und ein Schnappschuss vorbereitet …",
+   "de": "Datei wird geprüft und ein Schnappschuss vorbereitet …",
    "es": "Comprobando el archivo y preparando una instantánea…",
    "fr": "Vérification du fichier et préparation d’un instantané…",
    "ja": "ファイルを確認し、スナップショットを準備中…",
@@ -10450,11 +10450,11 @@
   "why": "one name: snapshot before tag writing",
   "translations": {
    "de": "Tag-Änderungen nur in der SonoKeep-Mediathek speichern oder in die Audiodateien schreiben, mit automatischen Schnappschüssen.",
-   "es": "Guarda los cambios de etiquetas solo en la biblioteca de SonoKeep o escríbelos en los archivos de audio con instantáneas automáticas.",
    "fr": "Conservez les modifications de tags uniquement dans la bibliothèque SonoKeep, ou écrivez-les dans les fichiers audio avec instantanés automatiques.",
+   "zh-Hans": "标签编辑可以只存储在 SonoKeep 资料库中，也可以写回音频文件并自动存储快照。",
+   "es": "Guarda los cambios de etiquetas solo en la biblioteca de SonoKeep o escríbelos en los archivos de audio con instantáneas automáticas.",
    "ja": "タグの編集をSonoKeepのライブラリ内だけに保存するか、スナップショットを自動で保存してオーディオファイルに書き戻すかを選びます。",
-   "ko": "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 스냅샷을 자동으로 저장하고 오디오 파일에 씁니다.",
-   "zh-Hans": "标签编辑可以只存储在 SonoKeep 资料库中，也可以写回音频文件并自动存储快照。"
+   "ko": "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 스냅샷을 자동으로 저장하고 오디오 파일에 씁니다."
   },
   "places": [
    "Sources/SonoKeepUI/Workbench/WorkbenchSharedComponents.swift:329"
@@ -10472,11 +10472,11 @@
   "why": "one name: snapshot before tag writing",
   "translations": {
    "de": "SonoKeep schreibt künftige Tag-Änderungen in deine Audiodateien. Vor jeder Änderung wird ein Schnappschuss gesichert, damit du sie widerrufen kannst.",
-   "es": "A partir de ahora, SonoKeep escribirá los cambios de etiquetas en tus archivos de audio. Guarda una instantánea antes de cada cambio para que puedas deshacerlo.",
    "fr": "SonoKeep écrira les prochaines modifications de tags dans vos fichiers audio. Un instantané est enregistré avant chaque changement, pour que vous puissiez l’annuler.",
    "ja": "今後のタグ編集は、オーディオファイルにも書き込まれます。変更の前に毎回スナップショットを保存するので、取り消せます。",
-   "ko": "앞으로 태그를 편집하면 오디오 파일에 기록됩니다. 변경하기 전마다 스냅샷을 저장하므로 실행 취소할 수 있습니다.",
-   "zh-Hans": "今后 SonoKeep 会将标签编辑写入你的音频文件。每次更改前都会存储快照，因此你可以撤销。"
+   "zh-Hans": "今后 SonoKeep 会将标签编辑写入你的音频文件。每次更改前都会存储快照，因此你可以撤销。",
+   "es": "A partir de ahora, SonoKeep escribirá los cambios de etiquetas en tus archivos de audio. Guarda una instantánea antes de cada cambio para que puedas deshacerlo.",
+   "ko": "앞으로 태그를 편집하면 오디오 파일에 기록됩니다. 변경하기 전마다 스냅샷을 저장하므로 실행 취소할 수 있습니다."
   },
   "places": [
    "Sources/SonoKeepUI/Workbench/WorkbenchSharedComponents.swift:368"
@@ -10601,7 +10601,7 @@
   "why": "programmer word \"staged\"",
   "translations": {
    "de": "%lld kopiert",
-   "fr": "Copiés : %lld",
+   "fr": "Copiés : %lld",
    "ja": "%lld件コピー済み",
    "ko": "%lld개 복사됨",
    "zh-Hans": "已拷贝 %lld 个"
@@ -10641,11 +10641,11 @@
   "form": "",
   "old": "If storage is full, free up space in iOS Settings and tap Try Again. Your existing library file at %@ has not been modified.",
   "new": "If storage is full, free up space in iOS Settings and tap Try Opening Library Again. Your existing library file at %@ has not been modified.",
-  "why": "named a button that is not there",
+  "why": "the button is called Try Opening Library Again",
   "translations": {
    "de": "Falls der Speicher voll ist, schaffe in den iOS-Einstellungen Platz und tippe auf „Mediathek erneut öffnen“. Deine vorhandene Mediathek-Datei unter %@ wurde nicht verändert.",
    "es": "Si no queda espacio, libera almacenamiento en Ajustes de iOS y toca «Volver a abrir la biblioteca». Tu archivo de biblioteca en %@ no se ha modificado.",
-   "fr": "Si le stockage est plein, libérez de l’espace dans les réglages d’iOS, puis touchez « Réessayer d’ouvrir la bibliothèque ». Votre fichier de bibliothèque (%@) n’a pas été modifié.",
+   "fr": "Si le stockage est plein, libérez de l’espace dans les réglages d’iOS, puis touchez « Réessayer d’ouvrir la bibliothèque ». Votre fichier de bibliothèque (%@) n’a pas été modifié.",
    "zh-Hans": "如果储存空间已满，请在 iOS“设置”中释放空间，然后轻点“再次打开资料库”。现有资料库文件（%@）未被修改。"
   },
   "places": [
@@ -10785,7 +10785,7 @@
   "translations": {
    "de": "Gib die Serveradresse ohne Benutzernamen, Passwort und ohne alles nach ? oder # ein.",
    "es": "Introduce la dirección del servidor sin usuario, sin contraseña y sin nada detrás de ? o #.",
-   "fr": "Saisissez l’adresse du serveur sans nom d’utilisateur, sans mot de passe et sans rien après un ? ou un #.",
+   "fr": "Saisissez l’adresse du serveur sans nom d’utilisateur, sans mot de passe et sans rien après un ? ou un #.",
    "ja": "ユーザ名、パスワード、および「?」や「#」以降を含まないサーバアドレスを入力してください。",
    "zh-Hans": "请输入服务器地址，不要包含用户名、密码，以及 ? 或 # 之后的内容。"
   },
@@ -10822,7 +10822,7 @@
   "why": "jargon \"App Transport Security\"",
   "translations": {
    "de": "Diese Adresse beginnt mit http. Anfragen gehen dann unverschlüsselt durchs Internet, und iOS kann sie blockieren. Nimm eine Adresse, die mit https beginnt.",
-   "fr": "Cette adresse commence par http : les requêtes passent en clair sur Internet et iOS peut les bloquer. Utilisez une adresse commençant par https.",
+   "fr": "Cette adresse commence par http : les requêtes passent en clair sur Internet et iOS peut les bloquer. Utilisez une adresse commençant par https.",
    "ja": "このアドレスはhttpで始まるため、通信が暗号化されずにインターネットを通り、iOSにブロックされる場合があります。httpsで始まるアドレスを使ってください。",
    "zh-Hans": "此地址以 http 开头，请求会以未加密的方式经过互联网，iOS 可能会阻止。请使用以 https 开头的地址。"
   },
@@ -10931,7 +10931,7 @@
   "why": "jargon \"activate playback audio session\"",
   "translations": {
    "de": "Audiowiedergabe konnte nicht gestartet werden: %@",
-   "fr": "Impossible de démarrer la lecture audio : %@",
+   "fr": "Impossible de démarrer la lecture audio : %@",
    "ja": "オーディオの再生を開始できませんでした：%@",
    "zh-Hans": "无法开始播放音频：%@"
   },
@@ -11930,7 +11930,7 @@
   "translations": {
    "de": "Gib eine Adresse des ListenBrainz-Servers ein, die mit https beginnt, ohne Benutzernamen, Passwort und ohne alles nach ? oder #.",
    "es": "Introduce una dirección del servidor ListenBrainz que empiece por https, sin usuario, sin contraseña y sin nada detrás de ? o #.",
-   "fr": "Saisissez une adresse de serveur ListenBrainz commençant par https, sans nom d’utilisateur, sans mot de passe et sans rien après un ? ou un #.",
+   "fr": "Saisissez une adresse de serveur ListenBrainz commençant par https, sans nom d’utilisateur, sans mot de passe et sans rien après un ? ou un #.",
    "ja": "httpsで始まるListenBrainzサーバのアドレスを、ユーザ名、パスワード、および「?」や「#」以降を含めずに入力してください。",
    "zh-Hans": "请输入以 https 开头的 ListenBrainz 服务器地址，不要包含用户名、密码，以及 ? 或 # 之后的内容。"
   },
@@ -12031,7 +12031,7 @@
   "new": "Save Queue…",
   "why": "two names: queue session, saved queue",
   "translations": {
-   "de": "Warteschlange sichern …",
+   "de": "Warteschlange sichern …",
    "es": "Guardar cola…",
    "fr": "Enregistrer la file…",
    "ja": "キューを保存…"
@@ -12526,7 +12526,7 @@
   "why": "programmer word \"trailing\"",
   "translations": {
    "de": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen von rechts den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.",
-   "fr": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage depuis la droite retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
+   "fr": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage depuis la droite retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
   },
   "places": [
    "iOS/Sources/Settings/MobileSettingsView.swift:872"
@@ -13659,7 +13659,14 @@
   "old": "Refused to undo inbox filing transaction while in read-only mode",
   "new": "Inbox filing cannot be undone while Library Only mode is on",
   "why": "one name: Library Only",
-  "translations": {},
+  "translations": {
+   "de": "Einsortieren kann im Nur-Lesen-Modus nicht widerrufen werden",
+   "es": "No se puede deshacer el traslado desde Entrada en modo de solo lectura",
+   "fr": "Annulation du classement refusée en lecture seule",
+   "ja": "読み取り専用モードのため、整理を取り消せません",
+   "ko": "읽기 전용 모드에서는 수신함 정리를 실행 취소할 수 없습니다",
+   "zh-Hans": "只读模式下无法撤销收件箱归档"
+  },
   "places": [
    "Sources/SonoKeepMetadata/Inbox/NewMusicInboxService.swift:1588"
   ]
@@ -14356,7 +14363,7 @@
   "new": "Save Current Queue…",
   "why": "one name: Saved Queue",
   "translations": {
-   "de": "Aktuelle Warteschlange sichern …",
+   "de": "Aktuelle Warteschlange sichern …",
    "es": "Guardar cola actual…",
    "fr": "Enregistrer la file en cours…",
    "ja": "現在のキューを保存…",
@@ -14424,7 +14431,7 @@
   "translations": {
    "de": "Warteschlange %@",
    "es": "Cola %@",
-   "fr": "File %@",
+   "fr": "File d’attente %@",
    "ja": "キュー %@",
    "ko": "대기열 %@",
    "zh-Hans": "队列 %@"
@@ -14579,10 +14586,10 @@
   "translations": {
    "de": "Warteschlange wiederhergestellt",
    "es": "Cola restaurada",
-   "fr": "File restaurée",
+   "fr": "File d’attente restaurée",
    "ja": "キューを復元しました",
    "ko": "대기열 복원됨",
-   "zh-Hans": "队列已恢复"
+   "zh-Hans": "播放队列已恢复"
   },
   "places": [
    "Sources/SonoKeepUI/State/AppState.swift:4911"
@@ -14698,7 +14705,14 @@
   "old": "A-B Loop",
   "new": "A–B Loop",
   "why": "one form: A–B",
-  "translations": {},
+  "translations": {
+   "de": "A–B-Schleife",
+   "es": "Bucle A–B",
+   "fr": "Boucle A–B",
+   "ja": "A–Bループ",
+   "ko": "A–B 반복",
+   "zh-Hans": "A–B 循环"
+  },
   "places": [
    "Sources/SonoKeepApp/SonoKeepAppMain.swift:1650"
   ]
@@ -14713,7 +14727,14 @@
   "old": "Clear A-B Loop",
   "new": "Clear A–B Loop",
   "why": "one form: A–B",
-  "translations": {},
+  "translations": {
+   "de": "A–B-Schleife aufheben",
+   "es": "Quitar bucle A–B",
+   "fr": "Effacer la boucle A–B",
+   "ja": "A–Bループを解除",
+   "ko": "A–B 반복 지우기",
+   "zh-Hans": "清除 A–B 循环"
+  },
   "places": [
    "Sources/SonoKeepUI/Chrome/CommandPaletteView.swift:1548"
   ]
@@ -14803,7 +14824,14 @@
   "old": "Delete filter %lld",
   "new": "Remove band %lld",
   "why": "one name in the EQ: band",
-  "translations": {},
+  "translations": {
+   "de": "Band %lld entfernen",
+   "es": "Quitar banda %lld",
+   "fr": "Retirer la bande %lld",
+   "ja": "バンド%lldを削除",
+   "ko": "밴드 %lld 제거",
+   "zh-Hans": "移除频段 %lld"
+  },
   "places": [
    "iOS/Sources/Playback/MobileMasteringEQDeck.swift:312"
   ]
@@ -14833,7 +14861,14 @@
   "old": "Filter %lld",
   "new": "Band %lld",
   "why": "one name in the EQ: band",
-  "translations": {},
+  "translations": {
+   "de": "Band %lld",
+   "es": "Banda %lld",
+   "fr": "Bande %lld",
+   "ja": "バンド%lld",
+   "ko": "밴드 %lld",
+   "zh-Hans": "频段 %lld"
+  },
   "places": [
    "Sources/SonoKeepUI/Browser/ColumnBrowserView.swift:829",
    "iOS/Sources/Playback/MobileMasteringEQDeck.swift:303"
