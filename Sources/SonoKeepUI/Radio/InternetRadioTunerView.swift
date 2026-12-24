@@ -202,6 +202,9 @@ public struct InternetRadioTunerView: View {
         .onAppear {
             loadPersistedState()
         }
+        .onReceive(NotificationCenter.default.publisher(for: Self.stationsPutBack)) { _ in
+            if let stored = Self.storedStations(in: .standard) { stations = stored }
+        }
         .sheet(isPresented: $showAddSheet) {
             addStationSheet
         }
@@ -439,6 +442,8 @@ public struct InternetRadioTunerView: View {
     private static let stationsKey = "audio.sonokeep.internetRadioStations.v1"
     private static let bookmarksKey = "audio.sonokeep.internetRadioBookmarks.v1"
 
+    private static let stationsPutBack = Notification.Name("audio.sonokeep.radioStationsPutBack")
+
     private static func storedStations(in defaults: UserDefaults) -> [InternetRadioStation]? {
         guard let data = defaults.data(forKey: stationsKey),
               let decoded = try? JSONDecoder().decode([InternetRadioStation].self, from: data),
@@ -466,8 +471,10 @@ public struct InternetRadioTunerView: View {
         guard let place = stations.firstIndex(where: { $0.id == station.id }) else { return }
         stations.remove(at: place)
         persistStations()
+        // This page may be closed by then. The one that is open reads the list again.
         appState.registerCustomisationUndo(actionName: String(localized: "Delete Station")) { _ in
-            stations = Self.putBack(station, at: place)
+            _ = Self.putBack(station, at: place)
+            NotificationCenter.default.post(name: Self.stationsPutBack, object: nil)
         }
     }
 
