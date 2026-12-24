@@ -1,0 +1,125 @@
+import XCTest
+@testable import SonoKeepAudio
+import SonoKeepCore
+@testable import SonoKeepIntegrations
+@testable import SonoKeep
+
+/// Sends ten seconds of silence for every song.
+private final class SilentMusicServer: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "audio/wav"]
+              ) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: silentWave(seconds: 10))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+private func silentWave(seconds: Int) -> Data {
+    let size = seconds * 16_000
+    var file = Data()
+    func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+    func number<T: FixedWidthInteger>(_ value: T) {
+        withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+    }
+    text("RIFF"); number(UInt32(36 + size)); text("WAVE")
+    text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+    number(UInt32(8_000)); number(UInt32(16_000)); number(UInt16(2)); number(UInt16(16))
+    text("data"); number(UInt32(size))
+    file.append(Data(count: size))
+    return file
+}
+
+/// Faults a second reader found in the player.
+@MainActor
+final class MobilePlayerSecondReaderTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepSecondReader-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+        try await super.tearDown()
+    }
+
+    private func newDefaults() throws -> UserDefaults {
+        try XCTUnwrap(UserDefaults(suiteName: "audio.sonokeep.tests.secondreader.\(UUID().uuidString)"))
+    }
+
+    private func makePlayer(database: LibraryDatabase? = nil) throws -> MobilePlaybackController {
+        MobilePlaybackController(
+            database: try database ?? LibraryDatabase(inMemory: true),
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: folder, userDefaults: try newDefaults(), enableSystemIntegration: false
+        )
+    }
+
+    private func writeSong(_ title: String) throws -> Track {
+        let file = folder.appendingPathComponent("\(title).wav")
+        try silentWave(seconds: 60).write(to: file)
+        return Track(filePath: file.path, format: .wav, sampleRate: 8_000, bitDepth: 16, channels: 1,
+                     durationSeconds: 60, title: title, artists: ["Artist"], album: "Album")
+    }
+
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<1_000 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
+
+    // MARK: - Music servers
+
+    /// "Download All" and the pin moved the files of the album that was playing, and the music stopped after the song.
+    func testAnAlbumFromAServerPlaysOnWhileItIsPinnedAndUnpinned() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SilentMusicServer.self]
+        let store = MobileOpenSubsonicStore(
+            userDefaults: try newDefaults(),
+            cacheDirectory: folder.appendingPathComponent("Server", isDirectory: true),
+            urlSession: URLSession(configuration: config), networkClassProvider: { .wifi }
+        )
+        _ = try store.addOrUpdateProfile(
+            name: "Stub", serverURL: "https://music.example.local:4533", username: "listener", password: "secret"
+        )
+        let songs = try ["one", "two", "three"].map { id in
+            let json = #"{"id":"\#(id)","title":"\#(id)","album":"Album","artist":"Artist","duration":10,"suffix":"wav"}"#
+            return try JSONDecoder().decode(OpenSubsonicSong.self, from: Data(json.utf8))
+        }
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await store.playSongs(songs, via: player)
+        let isQueued = await eventually { player.queue.count == 3 }
+        XCTAssertTrue(isQueued)
+        player.pausePlayback()
+
+        func filesAreThere() -> Bool {
+            let paths = player.queue.map(\.filePath) + [player.currentTrack?.filePath ?? ""]
+            return paths.allSatisfy { FileManager.default.fileExists(atPath: $0) }
+        }
+        for song in songs { _ = try await store.pinSong(song) }
+        XCTAssertTrue(player.queue.allSatisfy { $0.filePath.hasPrefix(store.pinnedCacheDirectory.path) })
+        XCTAssertTrue(filesAreThere())
+        await player.nextTrack()
+        XCTAssertEqual(player.currentTrack?.title, "two")
+        XCTAssertNil(player.lastPlaybackError)
+
+        for song in songs { store.unpinSong(song.id) }
+        XCTAssertTrue(filesAreThere())
+        await player.nextTrack()
+        XCTAssertEqual(player.currentTrack?.title, "three")
+        XCTAssertNil(player.lastPlaybackError)
+    }
+}

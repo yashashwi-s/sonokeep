@@ -222,7 +222,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     /// How long the next song of an album waits after the connection was lost. It doubles up to a minute.
     var prefetchRetryPause: Duration = .seconds(5)
     /// Its queue decides which downloaded songs may not be evicted yet.
-    private weak var queueOwner: MobilePlaybackController?
+    /// The player whose queue holds songs from here. It has to hear when one of their files moves.
+    weak var queueOwner: MobilePlaybackController?
     private var snapshotSaveTask: Task<Void, Never>?
     private var snapshotWrites: Task<Void, Never>?
     private var listDownloadTask: Task<Void, Never>?
@@ -1114,7 +1115,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 try? fm.createDirectory(at: rollingCacheDirectory, withIntermediateDirectories: true)
                 let dest = rollingCacheDirectory.appendingPathComponent(existing.lastPathComponent)
                 try? fm.removeItem(at: dest)
-                try? fm.moveItem(at: existing, to: dest)
+                if (try? fm.moveItem(at: existing, to: dest)) != nil {
+                    queueOwner?.songFileDidMove(from: existing.path, to: dest.path)
+                }
             }
         }
         saveOfflineCatalogSnapshot()
@@ -1474,6 +1477,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         }
         if (try? fm.moveItem(at: existingURL, to: dest)) != nil {
             cachedSongPathsByID[songID] = dest.path
+            queueOwner?.songFileDidMove(from: existingURL.path, to: dest.path)
             return dest
         }
         return existingURL

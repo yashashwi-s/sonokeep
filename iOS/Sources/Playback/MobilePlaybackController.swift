@@ -3619,6 +3619,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         queue = next
     }
 
+    /// A download from a server changed its folder. The song that plays goes on, and the queue finds the others again.
+    func songFileDidMove(from oldPath: String, to newPath: String) {
+        if var playing = currentTrack, playing.filePath == oldPath {
+            playing.filePath = newPath
+            currentTrack = playing
+        }
+        let places = queue.indices.filter { queue[$0].filePath == oldPath }
+        guard !places.isEmpty else { return }
+        var next = queue
+        for place in places { next[place].filePath = newPath }
+        queue = next
+        if nextTrackCandidate()?.filePath == newPath { refreshPreloadedNextTrack() }
+    }
+
     // MARK: - Sleep Timer (Presets, Custom Minutes, Stop After N Songs, Extend, Fade-Out)
 
     public func setSleepTimer(minutes: Int?) {
