@@ -15,7 +15,10 @@ if [ -n "${CI:-}" ]; then   # a machine that is thrown away: a new library
 fi
 rm -rf "$out" "$mac"; mkdir -p "$mac"
 sed "s|^folder playlist$|folder $music/Sunday Morning.m3u8|" "$here/mac.txt" > "$mac/steps.txt"
+PERSON_LOG=$mac/log.txt python3 "$root/Clips/ipad/record.py" across clips-app/ios/SonoKeep.app clips-app/songs "$out" & phone=$!
+# The Mac's code is only valid for three minutes. So the hand on the Mac starts when the iPhone is ready and waits for it.
+until grep -qs "shot no mac yet" "$out/steps.tsv"; do kill -0 "$phone" 2>/dev/null || { echo "the iPhone did not start"; exit 1; }; sleep 1; done
 clips-app/person clips-app/SonoKeep.app "$mac/steps.txt" "$mac" "$music" > "$mac/log.txt" 2>&1 & hand=$!
-PERSON_LOG=$mac/log.txt python3 "$root/Clips/ipad/record.py" across clips-app/ios/SonoKeep.app clips-app/songs "$out" || echo "some steps of the iPhone failed, see $out/steps.tsv"
-wait "$hand" || echo "some steps of the Mac failed, see $mac/log.txt"
+wait "$phone" || echo "some steps of the iPhone failed, see steps.tsv"
+wait "$hand" || echo "some steps of the Mac failed, see mac/log.txt"
 rm -f "$mac/tree code.txt"; mv "$mac" "$out/mac"
