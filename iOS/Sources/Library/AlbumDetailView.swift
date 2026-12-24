@@ -43,6 +43,7 @@ public struct AlbumDetailView: View {
     @State private var cachedDiscSections: [DiscSection] = []
     @State private var cachedDiscSectionsKey: String = ""
     @State private var anchorTrackID: UUID?
+    @State private var keyedTrackID: UUID?
 
     public init(albumID: String, store: MobileLibraryStore) {
         self.albumID = albumID
@@ -72,6 +73,10 @@ public struct AlbumDetailView: View {
         return grouped.keys.sorted().map { discNum in
             DiscSection(discNumber: discNum, tracks: grouped[discNum] ?? [])
         }
+    }
+
+    private static func trackIDs(in sections: [DiscSection]) -> [UUID] {
+        sections.flatMap { section in section.tracks.map(\.id) }
     }
 
     public var body: some View {
@@ -254,6 +259,7 @@ public struct AlbumDetailView: View {
                     Section {
                         ForEach(section.tracks) { track in
                             albumTrackRow(track: track, album: album)
+                                .mobileRowKeyChoice(keyedTrackID == track.id)
                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                                 .alignmentGuide(.listRowSeparatorLeading) { _ in 36 } // under every title alike
                         }
@@ -290,6 +296,11 @@ public struct AlbumDetailView: View {
             .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
+        .mobileRowKeys($keyedTrackID, start: store.nowPlayingTrackID, ids: { Self.trackIDs(in: sections) }) { row in
+            let ids = Self.trackIDs(in: sections)
+            guard ids.indices.contains(row), let index = album.tracks.firstIndex(where: { $0.id == ids[row] }) else { return }
+            store.play(tracks: album.tracks, startingAt: index)
+        }
         .scrollContentBackground(.hidden)
         .background {
             // The colour of the cover fades into the page instead of ending in a hard line above the songs.

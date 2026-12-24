@@ -383,6 +383,7 @@ public struct ManualPlaylistDetailView: View {
     @State private var tracksToEditTags: [Track]?
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
+    @State private var keyedEntryID: String?
 
     public init(
         playlistID: UUID,
@@ -401,6 +402,11 @@ public struct ManualPlaylistDetailView: View {
     private func hasRenameEdits(for playlist: ManualPlaylist) -> Bool {
         draftName.trimmingCharacters(in: .whitespacesAndNewlines) != playlist.name
             || draftDescription.trimmingCharacters(in: .whitespacesAndNewlines) != playlist.description
+    }
+
+    /// The arrow keys rest while the order is being changed.
+    private func keyedRows(of entries: [VisiblePlaylistEntry]) -> [String] {
+        isReordering ? [] : entries.map(\.id)
     }
 
     private func edit(_ edit: PlaylistEditQueue.Edit, visibleSlots: [Int], base: [UUID]) {
@@ -425,6 +431,8 @@ public struct ManualPlaylistDetailView: View {
                 }()
                 let playlistTracks = visibleEntries.map(\.track)
                 let visibleSlots = visibleEntries.map(\.slot)
+                let playingID = store.nowPlayingTrackID
+                let playingEntryID: String? = visibleEntries.first(where: { $0.track.id == playingID })?.id
 
                 MobileList {
                     Section {
@@ -536,6 +544,7 @@ public struct ManualPlaylistDetailView: View {
                                             }
                                         }
                                     )
+                                    .mobileRowKeyChoice(keyedEntryID == entry.id)
                                 }
                             }
                             .onDelete { offsets in
@@ -548,6 +557,13 @@ public struct ManualPlaylistDetailView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+                .mobileRowKeys(
+                    $keyedEntryID,
+                    start: playingEntryID,
+                    ids: { keyedRows(of: visibleEntries) }
+                ) { row in
+                    store.play(tracks: playlistTracks, startingAt: row)
+                }
                 .mobileGroupedListSurface()
                 .environment(\.editMode, .constant(isReordering ? .active : .inactive))
                 .navigationTitle(playlist.name)
@@ -730,6 +746,7 @@ public struct SmartPlaylistDetailView: View {
     @State private var tracksToEditTags: [Track]?
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
+    @State private var keyedTrackID: UUID?
 
     public init(playlistID: UUID, store: MobileLibraryStore) {
         self.playlistID = playlistID
@@ -794,11 +811,15 @@ public struct SmartPlaylistDetailView: View {
                                     onEditTags: { tracksToEditTags = $0 },
                                     onRequestRemoval: { removal = $0 }
                                 )
+                                .mobileRowKeyChoice(keyedTrackID == track.id)
                             }
                         }
                     }
                 }
                 .listStyle(.insetGrouped)
+                .mobileRowKeys($keyedTrackID, start: store.nowPlayingTrackID, ids: { matchedTracks.map(\.id) }) { row in
+                    store.play(tracks: matchedTracks, startingAt: row)
+                }
                 .mobileGroupedListSurface()
                 .navigationTitle(playlist.name)
                 .toolbar {
