@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T23:52:15Z",
- "now": "Good morning. Everything of the night passes on the iPhone and the Mac. Now: large libraries and memory on a real phone, and small things that people look for in the first hour.",
+ "updated": "2026-12-24T23:59:42Z",
+ "now": "Four small features are written and go into the next check. The app is still being read for memory and speed with 50,000 songs.",
  "limits": {
-  "at": "2026-12-24T23:51:32Z",
-  "window": 1,
+  "at": "2026-12-24T23:59:18Z",
+  "window": 19,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 40
+  "week": 42
  },
  "cards": [
   {
@@ -888,10 +888,30 @@
    "id": "IOS-54",
    "title": "Small things people look for in the first hour",
    "type": "feature",
-   "status": "doing",
-   "note": "The app is compared with other good players. Only what is small, safe and finished goes in, and only until noon.",
-   "updated": "2026-12-24T23:52:15Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Songs and Albums keep the order you chose. Several marked songs can be played or queued at once. A playlist can be shown by title, artist or album, and its own order stays as it is. With more than eight playlists, the last three you used stand at the top of Add to Playlist. Each can be taken out again on its own. Written with tests, the check is to come.",
+   "updated": "2026-12-24T23:59:42Z",
+   "commits": [
+    "c71500b",
+    "4cb5630",
+    "8ddbe51",
+    "4f31af8"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-55",
+   "title": "Clearer menus and words",
+   "type": "polish",
+   "status": "testing",
+   "note": "The player's menu begins with what you do every day: playlist, heart, stars, album. The measuring tools stand last. An open playlist can be played next or queued. In Folders, Hierarchical and Flat are now called Folder by Folder and All in One List. The check is to come.",
+   "updated": "2026-12-24T23:59:42Z",
+   "commits": [
+    "5a238c1",
+    "47340f5",
+    "cdd8b18"
+   ],
    "media": [],
    "comments": []
   }
