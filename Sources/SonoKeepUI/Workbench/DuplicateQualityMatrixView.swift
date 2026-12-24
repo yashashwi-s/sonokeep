@@ -1190,13 +1190,17 @@ public struct DuplicateQualityMatrixView: View {
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         var holdingCopyByOriginal: [URL: URL] = [:]
         if AppDistribution.isMacAppStore && !urlsToRecycle.isEmpty {
-            try? fm.createDirectory(at: holdingDir, withIntermediateDirectories: true)
-            for orig in urlsToRecycle {
-                let copyURL = holdingDir.appendingPathComponent("\(UUID().uuidString)_\(orig.lastPathComponent)")
-                if (try? fm.copyItem(at: orig, to: copyURL)) != nil {
-                    holdingCopyByOriginal[orig] = copyURL
+            // From another drive this copies whole songs, so not on the main thread.
+            holdingCopyByOriginal = await Task.detached(priority: .userInitiated) {
+                let fm = FileManager.default
+                var copies: [URL: URL] = [:]
+                try? fm.createDirectory(at: holdingDir, withIntermediateDirectories: true)
+                for orig in urlsToRecycle {
+                    let copyURL = holdingDir.appendingPathComponent("\(UUID().uuidString)_\(orig.lastPathComponent)")
+                    if (try? fm.copyItem(at: orig, to: copyURL)) != nil { copies[orig] = copyURL }
                 }
-            }
+                return copies
+            }.value
         }
 
         // Recycle per-URL so partial failures still record every file that succeeded
