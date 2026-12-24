@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T12:31:05Z",
- "now": "Seven faults are written down for the other runs. Waiting for the new five-hour window at 19:20 (Indian time); the first full check is running meanwhile.",
+ "updated": "2026-12-24T13:52:45Z",
+ "now": "A new round: the changes of the last two hours are being read, and the next version with everything together is being prepared.",
  "limits": {
-  "at": "2026-12-24T12:30:55Z",
-  "window": 91,
-  "reset": "2026-12-24T13:50:00Z",
-  "week": 12
+  "at": "2026-12-24T13:51:59Z",
+  "window": 0,
+  "reset": "2026-12-24T18:50:00Z",
+  "week": 13
  },
  "cards": [
   {
@@ -14,8 +14,8 @@
    "title": "One version of the app with everything together",
    "type": "test",
    "status": "testing",
-   "note": "The work on the Mac app, the iPhone and iPad app and the sound is put together for the first time. Nothing got lost on the way. The full check on GitHub's Macs is running; until it is finished, nothing is proved.",
-   "updated": "2026-12-24T12:16:00Z",
+   "note": "The first version with everything together: the iPhone and iPad app builds and all its tests pass. The Mac app builds, but tests fail: the equalizer's Undo (ALL-4, known), two sound tests that have been repaired since, and one crash of a window. The next version contains those repairs.",
+   "updated": "2026-12-24T13:55:00Z",
    "commits": [],
    "media": [],
    "comments": []
