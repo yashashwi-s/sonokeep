@@ -472,6 +472,7 @@ extension AppState {
             return
         }
         await removeTracksInternal(ids, fromManualPlaylist: playlistID, undoManager: initiatingUndo, remaining: remaining)
+        selectedTrackIDs.subtract(ids)
     }
 
     private func removeTracksInternal(
@@ -492,7 +493,6 @@ extension AppState {
             toastDetail: countText(removedCount, "track"),
             undoManager: undoManager
         )
-        selectedTrackIDs.subtract(ids)
     }
 
     /// Removes tracks from SonoKeep's local database and playlists without deleting or modifying files on disk.

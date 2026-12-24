@@ -41,6 +41,20 @@ final class PlaylistUndoWithTwoWindowsTests: XCTestCase {
         XCTAssertTrue(isSaved)
     }
 
+    func testRemovingSongsKeepsTheSelectionOfTheOtherWindow() async throws {
+        let tracks = MacRobot.songs(2)
+        let state = try await library(tracks)
+        await state.createManualPlaylist(name: "Mix", trackIDs: tracks.map(\.id))
+        let playlist = try XCTUnwrap(state.manualPlaylists.first?.id)
+        let second = state.makeSecondaryBrowserState()
+        state.selectedTrackIDs = [tracks[0].id]
+        second.selectedTrackIDs = [tracks[0].id]
+        await second.removeTracks([tracks[0].id], fromManualPlaylist: playlist)
+        XCTAssertEqual(state.manualPlaylists.first?.trackIDs, [tracks[1].id])
+        XCTAssertEqual(state.selectedTrackIDs, [tracks[0].id], "The song is still in the library, and selected there")
+        XCTAssertTrue(second.selectedTrackIDs.isEmpty)
+    }
+
     func testChangesAreTakenBackInTheListAsItIsNow() {
         let (a, b, c, d, e) = (UUID(), UUID(), UUID(), UUID(), UUID())
         func check(_ before: [UUID], _ after: [UUID], _ now: [UUID], _ expected: [UUID], line: UInt = #line) {

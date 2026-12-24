@@ -77601,6 +77601,53 @@
         }
       }
     },
+    "Close this window and discard its unsaved edits?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Fenster schließen und ungesicherte Änderungen darin verwerfen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close this window and discard its unsaved edits?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar esta ventana y descartar sus cambios sin guardar?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer cette fenêtre et abandonner ses modifications non enregistrées ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このウインドウを閉じて、保存していない変更を破棄しますか?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 윈도우를 닫고 저장하지 않은 변경 사항을 버리겠습니까?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭此窗口并放弃其中未存储的更改？"
+          }
+        }
+      }
+    },
     "Close sonic match (%lld%%)": {
       "extractionState": "manual",
       "localizations": {
@@ -234736,49 +234783,49 @@
         }
       }
     },
-    "Quit and discard unsaved tag edits?": {
+    "Quit and discard unsaved edits?": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beenden und ungesicherte Tag-Änderungen verwerfen?"
+            "value": "Beenden und ungesicherte Änderungen verwerfen?"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quit and discard unsaved tag edits?"
+            "value": "Quit and discard unsaved edits?"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Salir y descartar los cambios de etiquetas sin guardar?"
+            "value": "¿Salir y descartar los cambios sin guardar?"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitter et abandonner les modifications de tags non enregistrées ?"
+            "value": "Quitter et abandonner les modifications non enregistrées ?"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "終了して、保存していないタグの変更を破棄しますか?"
+            "value": "終了して、保存していない変更を破棄しますか?"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "종료하고 저장하지 않은 태그 변경 사항을 버리겠습니까?"
+            "value": "종료하고 저장하지 않은 변경 사항을 버리겠습니까?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "退出并放弃未存储的标签更改？"
+            "value": "退出并放弃未存储的更改？"
           }
         }
       }
@@ -330928,49 +330975,49 @@
         }
       }
     },
-    "You have unsaved tag edits in the Inspector or Tag Workbench across open windows. Discard them or cancel to save first.": {
+    "There are unsaved edits in an open window. Discard them or cancel to save first.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In den geöffneten Fenstern gibt es ungesicherte Tag-Änderungen im Inspektor oder in der Tag-Werkbank. Verwirf sie oder brich ab, um zuerst zu sichern."
+            "value": "In einem geöffneten Fenster gibt es ungesicherte Änderungen. Verwirf sie oder brich ab, um zuerst zu sichern."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You have unsaved tag edits in the Inspector or Tag Workbench across open windows. Discard them or cancel to save first."
+            "value": "There are unsaved edits in an open window. Discard them or cancel to save first."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hay cambios de etiquetas sin guardar en el inspector o el banco de etiquetas de las ventanas abiertas. Descártalos o cancela para guardarlos antes."
+            "value": "Hay cambios sin guardar en una ventana abierta. Descártalos o cancela para guardarlos antes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Des modifications de tags non enregistrées se trouvent dans l’inspecteur ou l’atelier de tags de fenêtres ouvertes. Ignorez-les ou annulez pour les enregistrer d’abord."
+            "value": "Une fenêtre ouverte contient des modifications non enregistrées. Abandonnez-les ou annulez pour les enregistrer d’abord."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "開いているウインドウのインスペクタまたはタグワークベンチに、未保存のタグ編集があります。破棄するか、キャンセルして先に保存してください。"
+            "value": "開いているウインドウに保存していない変更があります。破棄するか、キャンセルして先に保存してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "열려 있는 윈도우의 인스펙터 또는 태그 작업대에 저장하지 않은 태그 편집이 있습니다. 폐기하거나 취소한 후 먼저 저장하십시오."
+            "value": "열려 있는 윈도우에 저장하지 않은 변경 사항이 있습니다. 버리거나, 취소한 후 먼저 저장하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开的窗口中，检查器或标签工作台里有未保存的标签编辑。请放弃这些编辑，或取消后先保存。"
+            "value": "有打开的窗口包含未存储的更改。请放弃这些更改，或取消后先存储。"
           }
         }
       }

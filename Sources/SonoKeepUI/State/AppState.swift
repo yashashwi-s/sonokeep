@@ -615,18 +615,33 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Weak registry of live secondary browser window states so prechecks aggregate dirty drafts across ALL windows.
     internal var secondaryWindowStates: NSHashTable<AppState> = .weakObjects()
 
-    /// True if the primary window OR any open secondary browser window has unsaved Inspector, Tag Workbench,
+    /// Tags or lyrics typed in this window and not saved, or an edit that waits for an answer.
+    private var hasUnsavedEditsHere: Bool {
+        hasUnsavedInspectorChanges || hasUnsavedWorkbenchDrafts || pendingFirstTagEditPrompt != nil
+            || inspectorLyricsDraft?.libraryGeneration == activeLibraryGeneration
+    }
+
+    /// The first window keeps what was typed in the inspector while it is closed. Every other window forgets it.
+    public var losesEditsWhenClosed: Bool {
+        isSecondaryWindow ? hasUnsavedEditsHere : hasUnsavedWorkbenchDrafts
+    }
+
+    /// The question before closing the window was answered with yes.
+    public func discardEditsOfClosingWindow() {
+        hasUnsavedWorkbenchDrafts = false
+        guard isSecondaryWindow else { return }
+        hasUnsavedInspectorChanges = false
+        inspectorLyricsDraft = nil
+        discardPendingDeferredEditPrompts()
+    }
+
+    /// True if the primary window OR any open secondary browser window has unsaved Inspector, Tag Workbench, lyrics
     /// or deferred first-edit policy prompt drafts.
     public var hasAnyWindowUnsavedEdits: Bool {
         if let primary = primaryState {
             return primary.hasAnyWindowUnsavedEdits
         }
-        if hasUnsavedInspectorChanges || hasUnsavedWorkbenchDrafts || pendingFirstTagEditPrompt != nil {
-            return true
-        }
-        return secondaryWindowStates.allObjects.contains {
-            $0.hasUnsavedInspectorChanges || $0.hasUnsavedWorkbenchDrafts || $0.pendingFirstTagEditPrompt != nil
-        }
+        return hasUnsavedEditsHere || secondaryWindowStates.allObjects.contains { $0.hasUnsavedEditsHere }
     }
 
     /// The window this state belongs to.
