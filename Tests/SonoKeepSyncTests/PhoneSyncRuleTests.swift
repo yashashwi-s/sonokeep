@@ -1,0 +1,158 @@
+import Foundation
+import XCTest
+@testable import SonoKeepCore
+@testable import SonoKeepSync
+
+/// Single cases found by `RandomPhoneSyncTests`.
+final class PhoneSyncRuleTests: XCTestCase {
+    private let early = Date(timeIntervalSince1970: 1_780_000_000)
+    /// Stored by a device whose clock runs three hours ahead.
+    private let ahead = Date(timeIntervalSince1970: 1_780_010_800)
+
+    func testThePhoneTakesTheMacsRowOnceItHoldsThePhonesOwnEdit() {
+        var phone = Track(filePath: "/a.flac", title: "From the phone")
+        phone.userEditedFields = ["title"]
+        phone.tagsUpdatedAt = early
+        var mac = phone
+        mac.comment = "From the Mac"
+        // The date has lost its last digits on the way.
+        mac.tagsUpdatedAt = early.addingTimeInterval(-0.000_000_3)
+        for (phoneID, macID) in [("A", "B"), ("B", "A")] {
+            let merged = SyncMergeEngine.mergePulledTrack(local: phone, localPeerID: phoneID, remote: mac, remoteOrigin: macID)
+            XCTAssertEqual(merged.comment, "From the Mac")
+            XCTAssertEqual(merged.userEditedFields, [])
+        }
+        mac.tagsUpdatedAt = early.addingTimeInterval(-1)
+        let kept = SyncMergeEngine.mergePulledTrack(local: phone, localPeerID: "A", remote: mac, remoteOrigin: "B")
+        XCTAssertEqual(kept.userEditedFields, ["title"], "an edit that is not on the Mac yet stays")
+    }
+
+    func testANewerTagEditOnTheMacBeatsAnOlderOneFromThePhone() {
+        var mac = Track(filePath: "/a.flac", title: "New on the Mac")
+        mac.userEditedFields = ["title"]
+        mac.tagsUpdatedAt = SyncMergeEngine.tagEditTime(nil, previous: nil, now: ahead)
+        let old = SyncTrackTagEdit(
+            trackID: mac.id, userEditedFields: ["title"], updatedAt: early, originDeviceID: "phone", title: "Old on the phone"
+        )
+        let merged = SyncMergeEngine.mergeTagEdit(local: mac, localOriginDeviceID: "mac", incoming: old, writePolicy: .neverModifyFiles)
+        XCTAssertEqual(merged.mergedTrack.title, "New on the Mac")
+        XCTAssertEqual(SyncMergeEngine.tagEditTime(ahead, previous: early), ahead, "an edit from the phone keeps its time")
+        XCTAssertGreaterThan(SyncMergeEngine.tagEditTime(ahead, previous: ahead, now: early), ahead)
+    }
+
+    func testAnEditToSomethingFromADeviceWithAFastClockCountsAsLater() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let track = UUID()
+        var loop = TrackPracticeLoop(trackID: track, trackPath: "", name: "Old", startSeconds: 1, endSeconds: 9, createdAt: ahead, updatedAt: ahead)
+        var note = TrackMarginalia(trackID: track, timestampSeconds: 1, note: "Old", createdAt: ahead, updatedAt: ahead)
+        var edition = PhysicalEdition(artist: "A", title: "Old", format: .cd, createdAt: ahead, updatedAt: ahead)
+        var queue = SavedQueue(name: "Old", trackIDs: [track], updatedAt: ahead)
+        var smart = SmartPlaylist(name: "Old", dateCreated: ahead, dateModified: ahead)
+        for name in ["Old", "New"] {
+            loop.name = name; note.note = name; edition.title = name; queue.name = name; smart.name = name
+            try await database.upsertPracticeLoop(loop)
+            try await database.upsertTrackMarginalia(note)
+            try await database.savePhysicalEdition(edition, replaceLinks: false, links: [])
+            try await database.upsertSavedQueue(queue)
+            try await database.upsertSmartPlaylist(smart)
+            loop.updatedAt = early; note.updatedAt = early; edition.updatedAt = early; queue.updatedAt = early; smart.dateModified = early
+        }
+        let bundle = try await database.fetchLocalSidecarBundle()
+        XCTAssertGreaterThan(try XCTUnwrap(bundle.practiceLoops.first).updatedAt, ahead)
+        XCTAssertGreaterThan(try XCTUnwrap(bundle.marginalia.first).updatedAt, ahead)
+        XCTAssertGreaterThan(try XCTUnwrap(bundle.physicalEditions.first).updatedAt, ahead)
+        XCTAssertGreaterThan(try XCTUnwrap(bundle.savedQueues.first).updatedAt, ahead)
+        let storedSmart = try await database.fetchSmartPlaylist(id: smart.id)
+        XCTAssertEqual(storedSmart?.name, "New")
+        XCTAssertGreaterThan(try XCTUnwrap(storedSmart).dateModified, ahead)
+
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let notes = LocalAlbumNotesStore(storageURL: file)
+        _ = try await notes.save(albumKey: "k", albumTitle: "T", albumArtist: "A", note: "Old", updatedAt: ahead)
+        let saved = try await notes.save(albumKey: "k", albumTitle: "T", albumArtist: "A", note: "New", updatedAt: early)
+        XCTAssertGreaterThan(try XCTUnwrap(saved).updatedAt, ahead)
+    }
+
+    func testWhatWasDeletedHereDoesNotComeBackFromTheOtherDevice() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let track = UUID()
+        let loop = TrackPracticeLoop(trackID: track, trackPath: "", name: "L", startSeconds: 1, endSeconds: 9, createdAt: ahead, updatedAt: ahead)
+        let note = TrackMarginalia(trackID: track, timestampSeconds: 1, note: "N", createdAt: ahead, updatedAt: ahead)
+        let edition = PhysicalEdition(albumKey: "k", artist: "A", title: "E", format: .cd, createdAt: ahead, updatedAt: ahead)
+        let queue = SavedQueue(name: "Q", trackIDs: [track], updatedAt: ahead)
+        let mark = TrackBookmark(trackID: track, trackPath: "", positionSeconds: 3, name: "B", createdAt: ahead)
+        try await database.upsertPracticeLoop(loop)
+        try await database.upsertTrackMarginalia(note)
+        try await database.upsertPhysicalEdition(edition)
+        try await database.upsertSavedQueue(queue)
+        try await database.upsertBookmark(mark)
+        let other = try await database.fetchLocalSidecarBundle()
+
+        try await database.deletePracticeLoop(id: loop.id, now: early)
+        try await database.deleteTrackMarginalia(id: note.id, now: early)
+        try await database.deletePhysicalEdition(id: edition.id, now: early)
+        try await database.deleteSavedQueue(id: queue.id, now: early)
+        try await database.deleteBookmark(id: mark.id, now: early)
+        let merged = SidecarMergeEngine.merge(local: try await database.fetchLocalSidecarBundle(), incoming: other)
+        XCTAssertTrue(merged.practiceLoops.isEmpty)
+        XCTAssertTrue(merged.marginalia.isEmpty)
+        XCTAssertTrue(merged.physicalEditions.isEmpty)
+        XCTAssertTrue(merged.savedQueues.isEmpty)
+        XCTAssertTrue(merged.bookmarks.isEmpty)
+        XCTAssertEqual(merged.tombstones.count, 5)
+
+        // Put back, for example from an archive, it stays.
+        try await database.upsertPhysicalEdition(edition)
+        let again = SidecarMergeEngine.merge(local: try await database.fetchLocalSidecarBundle(), incoming: merged)
+        XCTAssertEqual(again.physicalEditions.map(\.title), ["E"])
+    }
+
+    private func list(_ songs: [UUID]) -> SyncPlaylistSnapshot {
+        SyncPlaylistSnapshot(
+            playlistID: UUID(), name: "List", metadataUpdatedAt: early, originDeviceID: "mac",
+            entries: songs.enumerated().map {
+                SyncPlaylistEntry(trackID: $1, orderKey: Double($0 + 1) * 1_000, addedAt: early, originDeviceID: "mac")
+            }
+        )
+    }
+
+    private func edit(_ list: SyncPlaylistSnapshot, name: String = "List", _ songs: [UUID], after seconds: Double) -> ManualPlaylist {
+        ManualPlaylist(id: list.playlistID, name: name, trackIDs: songs, dateModified: early.addingTimeInterval(seconds))
+    }
+
+    func testARemovedSongStaysRemovedWhenTheOtherDeviceAddsOneAbove() {
+        let (a, b, c) = (UUID(), UUID(), UUID())
+        let both = list([a, b])
+        let mac = both.reconciled(with: edit(both, [b], after: 10), originDeviceID: "mac")
+        let phone = both.reconciled(with: edit(both, [c, a, b], after: 20), originDeviceID: "phone")
+        let merged = SyncMergeEngine.mergePlaylist(local: mac, remote: phone)
+        XCTAssertEqual(merged.liveTrackIDs, [c, b])
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: phone, remote: mac).liveTrackIDs, [c, b])
+        // An older version decides by time alone, so the removal has to be later than the move.
+        let gone = merged.entries.first { $0.trackID == a }
+        let moved = phone.entries.first { $0.trackID == a }
+        XCTAssertGreaterThan(gone!.effectiveTimestamp, moved!.effectiveTimestamp)
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: merged, remote: phone), merged)
+    }
+
+    func testANewNameSurvivesALaterSongOnTheOtherDevice() {
+        let (a, b) = (UUID(), UUID())
+        let both = list([a])
+        let phone = both.reconciled(with: edit(both, name: "New name", [a], after: 10), originDeviceID: "phone")
+        let mac = both.reconciled(with: edit(both, [a, b], after: 20), originDeviceID: "mac")
+        let merged = SyncMergeEngine.mergePlaylist(local: mac, remote: phone)
+        XCTAssertEqual(merged.name, "New name")
+        XCTAssertEqual(merged.liveTrackIDs, [a, b])
+        XCTAssertEqual(merged.toManualPlaylist().dateModified, early.addingTimeInterval(20))
+    }
+
+    func testDeletingASongFromThePhoneLeavesItInTheMacsPlaylist() {
+        let (a, b, c) = (UUID(), UUID(), UUID())
+        let both = list([a, b])
+        // B was deleted from the phone, then C was added to the playlist there.
+        let phone = both.reconciled(with: edit(both, [a, c], after: 10), originDeviceID: "phone", absentTrackIDs: [b])
+        XCTAssertEqual(Set(SyncMergeEngine.mergePlaylist(local: both, remote: phone).liveTrackIDs), [a, b, c])
+        XCTAssertEqual(both.reconciled(with: edit(both, [a], after: 10), originDeviceID: "phone", absentTrackIDs: [b]), both)
+    }
+}

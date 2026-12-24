@@ -467,6 +467,13 @@ extension LibraryDatabase {
 
     public func upsertSmartPlaylist(_ playlist: SmartPlaylist, originDeviceID: String = "local") throws {
         let handle = try requireHandle()
+        var playlist = playlist
+        // An edit to a playlist from a device whose clock runs ahead still has to count as the later one.
+        if let stored = try fetchSmartPlaylist(id: playlist.id), playlist.dateModified < stored.dateModified {
+            playlist.dateModified = SyncMergeEngine.nextMonotonicTimestamp(
+                after: stored.dateModified, now: playlist.dateModified
+            )
+        }
         let jsonData = try JSONEncoder().encode(playlist)
         let json = String(data: jsonData, encoding: .utf8) ?? "{}"
 
@@ -1718,14 +1725,9 @@ extension LibraryDatabase {
         }
     }
 
-    public func deleteBookmark(id: UUID) throws {
-        let handle = try requireHandle()
-        let stmt = try prepare("DELETE FROM track_bookmarks WHERE id = ?;")
-        defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, id.uuidString)
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
-        }
+    public func deleteBookmark(id: UUID, now: Date = Date()) throws {
+        try deleteForSync(from: "track_bookmarks", id: id.uuidString, kind: SidecarMergeEngine.EntityKind.bookmark,
+                          columns: "created_at, track_id, NULL", now: now)
     }
 
     public func fetchBookmarks(
@@ -1817,7 +1819,7 @@ extension LibraryDatabase {
             name = excluded.name,
             start_seconds = excluded.start_seconds,
             end_seconds = excluded.end_seconds,
-            updated_at = excluded.updated_at;
+            updated_at = \(Self.laterEditTimeSQL("track_practice_loops.updated_at", "excluded.updated_at"));
         """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, loop.id.uuidString)
@@ -1835,14 +1837,9 @@ extension LibraryDatabase {
         }
     }
 
-    public func deletePracticeLoop(id: UUID) throws {
-        let handle = try requireHandle()
-        let stmt = try prepare("DELETE FROM track_practice_loops WHERE id = ?;")
-        defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, id.uuidString)
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
-        }
+    public func deletePracticeLoop(id: UUID, now: Date = Date()) throws {
+        try deleteForSync(from: "track_practice_loops", id: id.uuidString, kind: SidecarMergeEngine.EntityKind.practiceLoop,
+                          columns: "updated_at, track_id, NULL", now: now)
     }
 
     public func fetchPracticeLoops(

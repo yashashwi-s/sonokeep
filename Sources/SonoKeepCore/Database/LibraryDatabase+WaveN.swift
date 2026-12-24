@@ -126,7 +126,7 @@ extension LibraryDatabase {
                 note = excluded.note,
                 category = excluded.category,
                 booklet_page_index = excluded.booklet_page_index,
-                updated_at = excluded.updated_at;
+                updated_at = \(Self.laterEditTimeSQL("track_marginalia.updated_at", "excluded.updated_at"));
             """)
             defer { sqlite3_finalize(stmt) }
             for item in items {
@@ -169,14 +169,9 @@ extension LibraryDatabase {
         return Self.readMarginaliaRows(stmt)
     }
 
-    public func deleteTrackMarginalia(id: UUID) throws {
-        let handle = try requireHandle()
-        let stmt = try prepare("DELETE FROM track_marginalia WHERE id = ?;")
-        defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, id.uuidString)
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SonoKeepError.databaseError(Self.errorMessage(handle))
-        }
+    public func deleteTrackMarginalia(id: UUID, now: Date = Date()) throws {
+        try deleteForSync(from: "track_marginalia", id: id.uuidString, kind: SidecarMergeEngine.EntityKind.marginalia,
+                          columns: "updated_at, track_id, NULL", now: now)
     }
 
     public func deleteAllTrackMarginalia(trackID: UUID) throws {
@@ -475,6 +470,51 @@ extension LibraryDatabase {
     }
 
     // MARK: - Sidecar Tombstones, Durable Play-Event Dedup & Atomic Bundle Apply
+
+    /// Deletes a row together with its tombstone. The tombstone is always later than the row, also when the row comes
+    /// from a device whose clock runs ahead; with an earlier one the next sync would bring the row back.
+    /// `columns` names the time of the last change, the track ID and the album key.
+    func deleteForSync(
+        from table: String, id: String, kind: String, columns: String, now: Date
+    ) throws {
+        let handle = try requireHandle()
+        try withTransaction {
+            let find = try prepare("SELECT \(columns) FROM \(table) WHERE id = ?;")
+            defer { sqlite3_finalize(find) }
+            Self.bindText(find, 1, id)
+            if sqlite3_step(find) == SQLITE_ROW {
+                try upsertSidecarTombstone(SidecarTombstone(
+                    entityKind: kind,
+                    entityID: id,
+                    deletedAt: SyncMergeEngine.nextMonotonicTimestamp(after: Self.columnDate(find, 0), now: now),
+                    trackID: Self.columnOptionalString(find, 1).flatMap(UUID.init(uuidString:)),
+                    albumKey: Self.columnOptionalString(find, 2)
+                ))
+            }
+            let delete = try prepare("DELETE FROM \(table) WHERE id = ?;")
+            defer { sqlite3_finalize(delete) }
+            Self.bindText(delete, 1, id)
+            guard sqlite3_step(delete) == SQLITE_DONE else {
+                throw SonoKeepError.databaseError(Self.errorMessage(handle))
+            }
+        }
+    }
+
+    /// The time to store for a change. Older than the stored one means an edit made here to something that came from a
+    /// device whose clock runs ahead (a sync never writes an older row), so it has to count as the later one.
+    static func laterEditTimeSQL(_ stored: String, _ new: String) -> String {
+        "CASE WHEN \(new) < \(stored) THEN \(stored) + 0.001 ELSE \(new) END"
+    }
+
+    /// `date`, or a moment after the deletion if the same thing was deleted later than that by another device's clock.
+    public func editTime(afterDeletionOf entityID: String, entityKind: String, date: Date = Date()) throws -> Date {
+        let stmt = try prepare("SELECT deleted_at FROM sidecar_tombstones WHERE entity_kind = ? AND entity_id = LOWER(?);")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, SidecarMergeEngine.canonicalEntityKind(entityKind))
+        Self.bindText(stmt, 2, entityID.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return date }
+        return SyncMergeEngine.nextMonotonicTimestamp(after: Self.columnDate(stmt, 0), now: date)
+    }
 
     public func upsertSidecarTombstone(_ tombstone: SidecarTombstone) throws {
         try upsertSidecarTombstones([tombstone])
