@@ -1,18 +1,129 @@
-{"colour": "sky",
+{
+ "colour": "sky",
  "shots": [
-  {"page": "tall-files", "clip": "one", "from": "ready+-4.0", "len": 4.0, "view": 0.32},
-  {"page": "tall-files", "clip": "name", "from": "named+-2.4", "len": 2.4, "view": 0.32},
-  {"page": "tall-files", "clip": "saved", "from": "save", "len": 1.7, "view": 0.32},
-  {"page": "tall-files", "clip": "all", "from": "ready to write+-7.6", "len": 7.6, "fade": 0.5,
-   "view": [[0, 0.32], [1.2, 0.32], [2.0, 0.1], [6.5, 0.1], [7.4, 0.3]]},
-  {"page": "tall-files", "clip": "words", "from": "written+-2.4", "len": 2.4, "view": 0.3},
-  {"page": "tall-files", "clip": "album", "from": "keep", "len": 3.3, "view": [[0, 0.3], [0.5, 0.3], [1.3, 0.08]]}],
+  {
+   "page": "tall-files",
+   "clip": "one",
+   "from": "mess+0.1",
+   "len": 2.2,
+   "view": 0.395
+  },
+  {
+   "page": "tall-files",
+   "clip": "name",
+   "from": "named+-3.0",
+   "len": 3.1,
+   "view": 0.3,
+   "fade": 0.3
+  },
+  {
+   "page": "tall-files",
+   "clip": "saved",
+   "from": "save+0",
+   "len": 2.2,
+   "view": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.9,
+     0.3
+    ],
+    [
+     1.6,
+     0.395
+    ]
+   ],
+   "fade": 0.3
+  },
+  {
+   "page": "tall-files",
+   "clip": "all",
+   "from": "cover+-0.9",
+   "len": 3.2,
+   "view": 0.1,
+   "fade": 0.4
+  },
+  {
+   "page": "tall-files",
+   "clip": "words",
+   "from": "written+-2.5",
+   "len": 2.6,
+   "view": 0.3,
+   "fade": 0.3
+  },
+  {
+   "page": "tall-files",
+   "clip": "album",
+   "from": "keep+0",
+   "len": 4.7,
+   "view": [
+    [
+     0,
+     0.3
+    ],
+    [
+     0.6,
+     0.3
+    ],
+    [
+     1.4,
+     0.1
+    ]
+   ],
+   "fade": 0.3
+  }
+ ],
  "say": [
-  {"from": 0, "to": 3.9, "lines": ["Seven files, no tags,", "one is the final REAL"]},
-  {"from": 4.1, "to": 8.0, "lines": ["It was called final REAL,", "now it is called Warp"]},
-  {"from": 8.3, "to": 10.6, "lines": ["The other six names", "take a minute or so"]},
-  {"from": 10.9, "to": 15.6, "lines": ["Cover and album go once,", "on all seven together"]},
-  {"from": 15.8, "to": 21.4, "lines": ["The same seven files,", "and now an album"]}],
- "loop": 0.4,
- "music": {"song": 853, "from": 0},
- "stills": [0, 2, 5, 7.8, 9, 11, 13, 15, 17, 19, 21]}
+  {
+   "from": 0,
+   "to": 2.1,
+   "lines": [
+    "Seven files, one of",
+    "them the final REAL."
+   ]
+  },
+  {
+   "from": 2.4,
+   "to": 7.2,
+   "lines": [
+    "This one is called",
+    "Warp, it turns out."
+   ]
+  },
+  {
+   "from": 7.5,
+   "to": 13.0,
+   "lines": [
+    "Seven names later:",
+    "one cover for all."
+   ]
+  },
+  {
+   "from": 13.3,
+   "to": 99,
+   "lines": [
+    "And now it is",
+    "an album."
+   ]
+  }
+ ],
+ "loop": 0.5,
+ "music": {
+  "song": 1042,
+  "from": 8.0,
+  "round": true
+ },
+ "stills": [
+  0,
+  1.8,
+  4,
+  6,
+  8,
+  10,
+  12.5,
+  14.5,
+  17
+ ]
+}

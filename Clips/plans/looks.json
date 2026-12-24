@@ -17,7 +17,7 @@
    "from": "look0@+0.4",
    "len": 1.4,
    "colour": "red",
-   "view": 0.11,
+   "view": 0.238,
    "finger": false
   },
   {
@@ -26,7 +26,7 @@
    "from": "look1@+1.4",
    "len": 2,
    "colour": "teal",
-   "view": 0.11,
+   "view": 0.238,
    "finger": false,
    "wipe": 0.8
   },
@@ -36,7 +36,7 @@
    "from": "look2@+3.4",
    "len": 2,
    "colour": "sky",
-   "view": 0.11,
+   "view": 0.238,
    "finger": false,
    "wipe": 0.8
   },
@@ -46,7 +46,7 @@
    "from": "look3@+5.4",
    "len": 2,
    "colour": "navy",
-   "view": 0.11,
+   "view": 0.238,
    "finger": false,
    "wipe": 0.8
   },
@@ -56,7 +56,7 @@
    "from": "look4@+7.4",
    "len": 2,
    "colour": "cream",
-   "view": 0.11,
+   "view": 0.238,
    "finger": false,
    "wipe": 0.8
   },
@@ -66,7 +66,7 @@
    "from": "look5@+9.4",
    "len": 2.6,
    "colour": "green",
-   "view": 0.11,
+   "view": 0.238,
    "finger": false,
    "wipe": 0.8
   }

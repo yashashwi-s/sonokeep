@@ -14,13 +14,9 @@
   {
    "page": "tall-line",
    "clip": "line",
-   "from": "tap1@+-0.8",
+   "from": "tap3@+-0.8",
    "len": 14.7667,
-   "view": 0.278,
-   "fit": [
-    0.814,
-    38
-   ]
+   "view": 0.278
   }
  ],
  "loop": 0.2,

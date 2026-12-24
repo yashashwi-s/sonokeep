@@ -4,59 +4,46 @@
   {
    "page": "tall-stars-live",
    "clip": "stars",
-   "from": "rate2+0.2",
-   "len": 14.0,
-   "view": [
-    [
-     0,
-     0.34
-    ],
-    [
-     2.0,
-     0.34
-    ],
-    [
-     2.6,
-     0.06
-    ],
-    [
-     6.4,
-     0.06
-    ],
-    [
-     7.1,
-     0.34
-    ],
-    [
-     8.9,
-     0.34
-    ],
-    [
-     9.5,
-     0.06
-    ],
-    [
-     13.2,
-     0.06
-    ],
-    [
-     13.9,
-     0.34
-    ]
-   ]
+   "from": "rate2+0.15",
+   "len": 2.6,
+   "view": 0.34
+  },
+  {
+   "page": "tall-stars-live",
+   "clip": "stars",
+   "from": "close2+0.1",
+   "len": 3.2,
+   "view": 0.06,
+   "fade": 0.3
+  },
+  {
+   "page": "tall-stars-live",
+   "clip": "stars",
+   "from": "clear2+0.15",
+   "len": 2.4,
+   "view": 0.34,
+   "fade": 0.3
+  },
+  {
+   "page": "tall-stars-live",
+   "clip": "stars",
+   "from": "away2+0.1",
+   "len": 3.8,
+   "view": 0.06,
+   "fade": 0.3
   }
  ],
  "say": [
   {
    "from": 0,
-   "to": 6.6,
+   "to": 5.7,
    "lines": [
     "This playlist",
     "fills itself."
    ]
   },
   {
-   "from": 6.9,
+   "from": 6.0,
    "to": 99,
    "lines": [
     "No stars,",
@@ -73,13 +60,12 @@
  "stills": [
   0,
   1,
-  2,
-  3,
+  2.2,
+  3.5,
   5,
-  7,
+  6.5,
   8,
-  10,
-  12,
-  13.5
+  9,
+  11
  ]
 }

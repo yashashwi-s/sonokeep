@@ -208,7 +208,9 @@ class Shot:
             img = Image.fromarray(picture).resize((round(W * k), round((H - TOP) * there / shown)), Image.LANCZOS, box=(0, y, self.w, y + there))
             if k != 1:                               # the ground of the page goes on at the sides and below
                 a = np.asarray(img)
-                img = Image.fromarray(np.pad(a, ((0, H - TOP - a.shape[0]), (left, W - left - a.shape[1]), (0, 0)), mode="edge"))
+                a = np.pad(a, ((0, H - TOP - a.shape[0]), (0, 0), (0, 0)), mode="edge")
+                side = lambda n, x: np.broadcast_to(np.median(a[:, x], axis=0).astype(np.uint8), (H - TOP, n, 3))
+                img = Image.fromarray(np.concatenate([side(left, 0), a, side(W - left - a.shape[1], -1)], axis=1))
             self.same = (picture, y, img.copy())
         if self.s.get("finger", True):
             self.finger(img, moment, y, k, left)
