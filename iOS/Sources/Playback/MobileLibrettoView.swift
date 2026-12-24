@@ -54,22 +54,8 @@ struct MobileLibrettoView: View {
                         state = true
                     }
                 )
-                .onChange(of: isDragging) { _, dragging in
-                    guard !lines.isEmpty else { return }
-                    if dragging {
-                        resume?.cancel()
-                        resume = nil
-                        if !manual { manual = true }
-                    } else if manual {
-                        resume?.cancel()
-                        resume = Task { @MainActor in
-                            do { try await Task.sleep(for: .milliseconds(3500)) } catch { return }
-                            guard !isDragging else { return }
-                            manual = false
-                            resume = nil
-                        }
-                    }
-                }
+                .onChange(of: isDragging) { _, dragging in readerScrolls(dragging) }
+                .modifier(NoticesPointerScroll(changed: readerScrolls))
                 .overlay(alignment: .bottom) {
                     if manual {
                         Button {
@@ -101,6 +87,23 @@ struct MobileLibrettoView: View {
             resume?.cancel()
             resume = nil
             manual = false
+        }
+    }
+
+    private func readerScrolls(_ scrolling: Bool) {
+        guard !lines.isEmpty else { return }
+        if scrolling {
+            resume?.cancel()
+            resume = nil
+            if !manual { manual = true }
+        } else if manual {
+            resume?.cancel()
+            resume = Task { @MainActor in
+                do { try await Task.sleep(for: .milliseconds(3500)) } catch { return }
+                guard !isDragging else { return }
+                manual = false
+                resume = nil
+            }
         }
     }
 

@@ -211,24 +211,8 @@ public struct LyricsView: View {
                     state = true
                 }
             )
-            .onChange(of: isTouchDraggingLyrics) { _, dragging in
-                guard !syncedLines.isEmpty else { return }
-                if dragging {
-                    autoResumeFollowTask?.cancel()
-                    autoResumeFollowTask = nil
-                    if !userIsScrollingManually {
-                        userIsScrollingManually = true
-                    }
-                } else if userIsScrollingManually {
-                    autoResumeFollowTask?.cancel()
-                    autoResumeFollowTask = Task { @MainActor in
-                        do { try await Task.sleep(for: .milliseconds(3500)) } catch { return }
-                        guard !isTouchDraggingLyrics else { return }
-                        userIsScrollingManually = false
-                        autoResumeFollowTask = nil
-                    }
-                }
-            }
+            .onChange(of: isTouchDraggingLyrics) { _, dragging in readerScrolls(dragging) }
+            .modifier(NoticesPointerScroll(changed: readerScrolls))
             .overlay(alignment: .bottom) {
                 if userIsScrollingManually {
                     Button {
@@ -271,6 +255,24 @@ public struct LyricsView: View {
             }
             .onChange(of: trackID) { _, _ in
                 proxy.scrollTo(active ?? 0, anchor: .top)
+            }
+        }
+    }
+
+    /// The lines stay where the reader moved them, and follow the song again a moment after the last movement.
+    private func readerScrolls(_ scrolling: Bool) {
+        guard !syncedLines.isEmpty else { return }
+        if scrolling {
+            autoResumeFollowTask?.cancel()
+            autoResumeFollowTask = nil
+            if !userIsScrollingManually { userIsScrollingManually = true }
+        } else if userIsScrollingManually {
+            autoResumeFollowTask?.cancel()
+            autoResumeFollowTask = Task { @MainActor in
+                do { try await Task.sleep(for: .milliseconds(3500)) } catch { return }
+                guard !isTouchDraggingLyrics else { return }
+                userIsScrollingManually = false
+                autoResumeFollowTask = nil
             }
         }
     }
@@ -615,6 +617,25 @@ struct MobileTapToSyncLyricsSheet: View {
             let ticks = Int(clamped: (max(0, clock.currentTime) * 100).rounded())
             Text(String(format: "%d:%02d.%02d", ticks / 6000, ticks / 100 % 60, ticks % 100))
                 .font(.title3.monospacedDigit())
+        }
+    }
+}
+
+/// A trackpad or mouse wheel scrolls without touching the screen, so a drag gesture never hears of it.
+struct NoticesPointerScroll: ViewModifier {
+    let changed: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollPhaseChange { _, phase in
+                switch phase {
+                case .interacting, .decelerating: changed(true)
+                case .idle: changed(false)
+                default: break // the page follows the song by itself, or a finger only rests on it
+                }
+            }
+        } else {
+            content
         }
     }
 }
