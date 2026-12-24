@@ -1,5 +1,7 @@
 # Progress of the cloud runs (mac-app)
 
+**The owner's board (24 December, 15:20): read `scripts/board/README.md` now, then go on.** The owner follows the work on the phone, sees tickets and pictures there and writes comments that come before all other work. Keep `BOARD.json` up to date from now on: the tickets in it are a first draft, correct what is wrong. Send pictures of what you change.
+
 ## Cloud run 1 (24 December, from 14:36)
 Nothing below is proved until a check of a commit that contains it is green; the results belong here.
 - A (see-through song list): `SongListPictureTests` tries twelve kinds of header, with and without the full-size window, and the real window. Not solved yet.

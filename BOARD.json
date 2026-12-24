@@ -1,0 +1,158 @@
+{
+ "area": "mac",
+ "updated": "2026-12-24T09:44:54Z",
+ "now": "Looking for the reason why the song list is empty in pictures on macOS 26, and for choices in Customize that change nothing.",
+ "cards": [
+  {
+   "id": "MAC-1",
+   "title": "Song list and sidebar are empty in pictures on macOS 26",
+   "type": "bug",
+   "status": "doing",
+   "note": "Seen in the App Store pictures in all seven languages, since the table's header got its new look. If the reason isn't found, the header goes back to the system's own.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [
+    {
+     "file": "board-mac-empty-list.png",
+     "caption": "Songs page, 24 December: the list is empty"
+    }
+   ],
+   "comments": []
+  },
+  {
+   "id": "MAC-2",
+   "title": "Typing a song's name stops at the first match",
+   "type": "bug",
+   "status": "todo",
+   "note": "\"track 0012\" stays on the first row, in small and in large libraries. Two tests show it.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-3",
+   "title": "Albums page doesn't react to the arrow keys when the window opens on it",
+   "type": "bug",
+   "status": "todo",
+   "note": "It works after opening and closing the command palette. One test shows it.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-4",
+   "title": "Every choice in Customize has a visible effect",
+   "type": "polish",
+   "status": "doing",
+   "note": "A search goes through all choices and compares pictures before and after.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-5",
+   "title": "Run the new tests for playlist order, queue undo and dragging",
+   "type": "test",
+   "status": "todo",
+   "note": "They were written on 24 December and have never run.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [
+    "6d7dd54"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-6",
+   "title": "Obvious things that are missing",
+   "type": "feature",
+   "status": "todo",
+   "note": "First a list with reasons, then the most useful and smallest ones. New things only until 25 December, noon.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-7",
+   "title": "A clear progress display wherever something takes longer",
+   "type": "polish",
+   "status": "todo",
+   "note": "Scanning, importing, analysing, copying, exporting, large edits: what is happening, how far it is, a Stop button, and what was done at the end.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-8",
+   "title": "Smooth with 50,000 songs",
+   "type": "speed",
+   "status": "todo",
+   "note": "Scrolling, searching, sorting, resizing and changing the look, measured before and after.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-9",
+   "title": "⌘F on Artists, Genres, Folders and Classical uses the page's own search field",
+   "type": "polish",
+   "status": "todo",
+   "note": "Today it leaves the page and goes to All Tracks.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-10",
+   "title": "\"Replace Queue\" can be undone but not redone",
+   "type": "bug",
+   "status": "todo",
+   "note": "",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-11",
+   "title": "Arrow keys in the sidebar",
+   "type": "polish",
+   "status": "todo",
+   "note": "",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-12",
+   "title": "A side panel lights up for dragged songs although it doesn't take them",
+   "type": "bug",
+   "status": "todo",
+   "note": "",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-13",
+   "title": "Return in the name window makes one playlist, never two",
+   "type": "test",
+   "status": "todo",
+   "note": "",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  }
+ ],
+ "replies": []
+}
