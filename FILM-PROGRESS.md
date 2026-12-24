@@ -1,6 +1,6 @@
 # One song, five machines
 
-Working notes for the launch film. The film's source and pictures are not in this repository.
+Working notes for the launch film. The film's source and pictures are not in this repository; they are in the owner's draft release (film-source.tar.gz).
 
 ## The owner's newest wish (24 December, 14:44; newer than the task text)
 - Five films are wanted now, each new and completely different, each in vertical (1080 by 1920) AND landscape (1920 by 1080). This one is film 1. Films 2 and 3 are made on claude/films-b (typography; an endless zoom), films 4 and 5 on claude/films-c (the app's controls as a band; an unfolding cassette inlay card).
@@ -8,5 +8,29 @@ Working notes for the launch film. The film's source and pictures are not in thi
 - File names in the draft release: film-1-vertical.mp4, film-1-landscape.mp4, previews with -preview.
 - music.tar in the draft release holds twelve complete licensed songs (the ones in extra.tar are only 30 seconds long). "Simon Says" and "Disco Ain't Old School" were used in earlier films, better take another one. Write the choice here at once, so that the other films take different ones.
 
+
+## Decisions
+- Landscape: the tower of boxes stands on the left, the words get the wall on the right; the way down is the same, the distances are new.
+- Song: "Funky Martian" (one of the six, full length version from music.tar, jazz funk, 116 bpm). One unbroken stretch, song second 42.41 to 97.4, no edit at all. The drums stop for two seconds and come back at 64.13: that is where SonoKeep starts (film second 21.72). The band's own last chord ends the film. It also fits the songs in the app's pictures (funk, 1976).
+- One tall piece of furniture instead of a long one: the picture is vertical, so time runs from top to bottom. Four wall boxes, one per decade, and below them the sideboard with today's machines. The last picture shows all of it at once.
+- The thread: a copy of the turning record lifts off, sinks to the next shelf and becomes the reel of the cassette, then the CD, then goes into the computer, then into the Mac. The camera follows this disc, it never stops turning. The older machines keep playing, so in the last picture everything turns.
+
+## Storyboard (seconds; one bar is 2.069 s, changes are on bar lines)
+| from | what | words |
+|---|---|---|
+| 0.0 | very close on the turning record, slowly back until the box of 1976 is seen | 1976 / You bought this song. |
+| 6.0 | the copy lifts off and sinks to the next shelf; 7.24 it is the cassette's reel | 1986 / You taped it for the car. |
+| 10.2 | the reel comes out, grows into a disc; 11.38 it lies in the portable player | 1995 / You bought it again. |
+| 14.4 | the disc goes into the beige computer 15.52; a messy folder of files | 2004 / Then it was just a file. |
+| 19.7 | the drums stop, everything holds its breath, the disc sinks to the dark Mac | |
+| 21.72 | the Mac lights up, the full sound, the files become covers | SonoKeep plays the music files you own. |
+| 25.9 | search, letter by letter | Find any song as you type. |
+| 30.0 | equalizer, the curve moves | Shape the sound. |
+| 34.1 | the player takes the shape of the machines: record, cassette, reel, meters | Make it look like yours. |
+| 40.3 | iPhone, close | On your iPhone. |
+| 44.5 | iPad, its cover lights the wall | On your iPad. |
+| 47.6 | far back: all machines, all playing | |
+| 50.7 | end card on the wall above | icon, SonoKeep, The music player for the music you own., Mac, iPhone, iPad |
+
 ## State
-- 24 Dec 2026, run 1: branch started, collecting the material.
+- 24 Dec 2026, run 1: material read, song chosen, sound mix first version (minus 15 LUFS, true peak minus 3 dB).
