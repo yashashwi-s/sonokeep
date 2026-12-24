@@ -54,12 +54,12 @@
    "at": "2026-12-24T19:12:51Z"
   }
  ],
- "now": "The third version is being drawn: 4 of 12 parts are there, the others wait for a free Mac.",
- "updated": "2026-12-24T19:55:23Z",
+ "now": "The third version is being drawn: 5 of 12 parts are there, the others wait for a free Mac.",
+ "updated": "2026-12-24T20:20:59Z",
  "limits": {
-  "at": "2026-12-24T19:55:11Z",
-  "window": 75,
+  "at": "2026-12-24T20:20:53Z",
+  "window": 83,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 36
+  "week": 37
  }
 }
