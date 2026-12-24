@@ -318,17 +318,17 @@ public final class AutoEQCatalog: @unchecked Sendable {
     /// One entry straight from the file. Every line starts with its ID and a tab.
     private static func loadBundledEntry(id: String) -> AutoEQCatalogEntry? {
         guard let text = loadBundledText() else { return nil }
-        let lineStart = Data("\n\(id)\t".utf8)
-        let start: Data.Index
-        if text.starts(with: lineStart.dropFirst()) {
-            start = text.startIndex
-        } else if let found = text.range(of: lineStart) {
-            start = found.lowerBound + 1
-        } else {
-            return nil
+        let lineStart = Array("\n\(id)\t".utf8)
+        let line = text.withUnsafeBytes { bytes -> Data? in
+            guard let base = bytes.baseAddress else { return nil }
+            var start = 0
+            if !bytes.starts(with: lineStart.dropFirst()) {
+                guard let found = memmem(base, bytes.count, lineStart, lineStart.count) else { return nil }
+                start = base.distance(to: UnsafeRawPointer(found)) + 1
+            }
+            return Data(bytes[start...].prefix { $0 != 10 })
         }
-        let end = text[start...].firstIndex(of: 10) ?? text.endIndex
-        return String(data: text[start..<end], encoding: .utf8).flatMap(parseLine)
+        return line.flatMap { String(data: $0, encoding: .utf8) }.flatMap(parseLine)
     }
 
     private static func loadBundledText() -> Data? {
