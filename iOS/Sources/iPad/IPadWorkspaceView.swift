@@ -1563,28 +1563,8 @@ struct IPadListeningInspector: View {
         }
     }
 
-    private struct InspectorQueueEntry: Identifiable {
-        let id: String
-        let index: Int
-        let track: Track
-    }
-
-    private var inspectorQueueEntries: [InspectorQueueEntry] {
-        var counts: [UUID: Int] = [:]
-        counts.reserveCapacity(state.queue.count)
-        return state.queue.enumerated().map { index, track in
-            let occurrence = counts[track.id, default: 0]
-            counts[track.id] = occurrence + 1
-            return InspectorQueueEntry(
-                id: "\(track.id.uuidString)#\(occurrence)",
-                index: index,
-                track: track
-            )
-        }
-    }
-
     private var queue: some View {
-        let entries = inspectorQueueEntries
+        let entries = IPadDefaultUpNextPanel.rows(for: state.queue)
         return VStack(spacing: 0) {
             if !state.savedQueues.isEmpty {
                 Menu {
