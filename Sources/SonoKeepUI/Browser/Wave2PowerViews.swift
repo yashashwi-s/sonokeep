@@ -396,7 +396,7 @@ public struct AutoDJRulesPopoverView: View {
                         ),
                         in: 0...20
                     ) {
-                        Text(rules.artistSeparation == 0 ? "Off" : countText(rules.artistSeparation, "track"))
+                        Text(rules.artistSeparation == 0 ? String(localized: "Off") : countText(rules.artistSeparation, "track"))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .frame(width: 58, alignment: .trailing)
