@@ -72,3 +72,25 @@ enum PlaylistSongOrder {
         return result
     }
 }
+
+/// The playlists songs were added to last. Somebody who fills one playlist song by song finds it at the top.
+enum RecentPlaylists {
+    /// With fewer playlists all of them are in sight anyway.
+    static let shortList = 8
+    static let limit = 3
+    private static let key = "audio.sonokeep.playlist.recentlyUsed.v1"
+
+    static func used(_ playlistID: UUID, defaults: UserDefaults = .standard) {
+        let id = playlistID.uuidString
+        let others = (defaults.stringArray(forKey: key) ?? []).filter { $0 != id }
+        defaults.set(Array(([id] + others).prefix(limit)), forKey: key)
+    }
+
+    /// Newest first, without those that are gone.
+    static func offered(from playlists: [ManualPlaylist], defaults: UserDefaults = .standard) -> [ManualPlaylist] {
+        guard playlists.count > shortList else { return [] }
+        return (defaults.stringArray(forKey: key) ?? []).compactMap { id in
+            playlists.first { $0.id.uuidString == id }
+        }
+    }
+}

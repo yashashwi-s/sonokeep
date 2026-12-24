@@ -1042,6 +1042,8 @@ public struct AddToPlaylistSheet: View {
     @State private var insertPosition: PlaylistInsertPosition = .bottom
     @State private var newPlaylistName = ""
     @State private var repeated: RepeatedSongs?
+    /// Kept from the start, so that no row moves under the finger.
+    @State private var recentIDs: [UUID]
 
     public init(
         trackIDs: [UUID],
@@ -1051,6 +1053,7 @@ public struct AddToPlaylistSheet: View {
         self.trackIDs = trackIDs
         self.store = store
         self.onCompleted = onCompleted
+        _recentIDs = State(initialValue: RecentPlaylists.offered(from: store.manualPlaylists).map(\.id))
     }
 
     public var body: some View {
@@ -1081,29 +1084,16 @@ public struct AddToPlaylistSheet: View {
                     }
                 }
 
+                let recent = recentIDs.compactMap { store.manualPlaylist(by: $0) }
+                if !recent.isEmpty {
+                    Section("Recently Used") {
+                        ForEach(recent) { row($0) }
+                    }
+                }
+
                 if !store.manualPlaylists.isEmpty {
                     Section("Existing Playlists") {
-                        ForEach(store.manualPlaylists) { playlist in
-                            let localCount = store.manualPlaylistSummary(for: playlist).localCount
-                            Button {
-                                choose(playlist)
-                            } label: {
-                                HStack {
-                                    Text(playlist.name)
-                                        .foregroundStyle(Color.primary)
-                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                    Spacer()
-                                    Text(MobileLibraryFormatting.playlistCountSummary(
-                                        localCount: localCount,
-                                        totalCount: playlist.trackIDs.count
-                                    ))
-                                    .font(.caption)
-                                    .foregroundStyle(Color.secondary)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .mobilePointerHover(.highlight)
-                        }
+                        ForEach(store.manualPlaylists) { row($0) }
                     }
                 }
             }
@@ -1122,11 +1112,34 @@ public struct AddToPlaylistSheet: View {
         .interactiveDismissDisabled(change.isWorking)
     }
 
+    private func row(_ playlist: ManualPlaylist) -> some View {
+        let localCount = store.manualPlaylistSummary(for: playlist).localCount
+        return Button {
+            choose(playlist)
+        } label: {
+            HStack {
+                Text(playlist.name)
+                    .foregroundStyle(Color.primary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                Spacer()
+                Text(MobileLibraryFormatting.playlistCountSummary(
+                    localCount: localCount,
+                    totalCount: playlist.trackIDs.count
+                ))
+                .font(.caption)
+                .foregroundStyle(Color.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .mobilePointerHover(.highlight)
+    }
+
     private func createPlaylist() {
         let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         change.perform(String(localized: "Couldn't create this playlist")) {
-            try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
+            let created = try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
+            RecentPlaylists.used(created.id)
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             onCompleted?()
             dismiss()
@@ -1146,6 +1159,7 @@ public struct AddToPlaylistSheet: View {
             try await store.addTracks(
                 trackIDs, toManualPlaylist: playlistID, at: insertPosition, leavingOutExisting: leavingOutExisting
             )
+            RecentPlaylists.used(playlistID)
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             onCompleted?()
             dismiss()

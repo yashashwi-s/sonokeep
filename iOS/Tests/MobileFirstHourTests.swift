@@ -118,4 +118,18 @@ final class MobileFirstHourTests: XCTestCase {
         PlaylistSongOrder.save(nil, for: one, to: defaults)
         XCTAssertNil(PlaylistSongOrder.load(for: one, from: defaults))
     }
+
+    // MARK: - Filling one playlist song by song
+
+    func testThePlaylistsUsedLastComeFirstWhenThereAreMany() {
+        let many = (1...9).map { ManualPlaylist(name: "List \($0)") }
+        XCTAssertTrue(RecentPlaylists.offered(from: many, defaults: defaults).isEmpty)
+        for index in [0, 4, 6, 8, 4] { RecentPlaylists.used(many[index].id, defaults: defaults) }
+        XCTAssertEqual(RecentPlaylists.offered(from: many, defaults: defaults).map(\.name), ["List 5", "List 9", "List 7"])
+
+        let few = Array(many.prefix(8))
+        XCTAssertTrue(RecentPlaylists.offered(from: few, defaults: defaults).isEmpty, "A short list needs no second one")
+        let withoutFive = many.filter { $0.name != "List 5" } + [ManualPlaylist(name: "New")]
+        XCTAssertEqual(RecentPlaylists.offered(from: withoutFive, defaults: defaults).map(\.name), ["List 9", "List 7"])
+    }
 }
