@@ -739,6 +739,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public var onBeforeSwitchTeardownForTesting: (@MainActor () async -> Void)? = nil
     /// Optional deterministic test hook invoked inside `handleFileWatchEvent` after off-main disk parsing and before DB write/UI publish.
     internal var onBeforeFileWatchPublishForTesting: (@MainActor () async -> Void)? = nil
+    /// Optional test hook, called when tags were written, restored or read, before the rows are saved.
+    internal var onBeforeSavingTagsForTesting: (@MainActor () async -> Void)? = nil
     /// Optional test hook, called away from the main thread before the folder of a source is looked for.
     internal var onFolderLookupForTesting: (@Sendable (UUID) -> Void)? = nil
     /// Sources being scanned now. Two scans of one folder would each add the files neither has saved yet.

@@ -531,6 +531,7 @@ extension AppState {
         // - Library-only edits (read-only mode, CUE sub-tracks, or unwritten tracks) record exact changed fields
         //   into `userEditedFields` so rescans and folder-watcher events preserve them.
         // Writing many files takes a while. What was rated, loved or played meanwhile stays, unless this edit is about it.
+        if modifiedDisk { await onBeforeSavingTagsForTesting?() }
         let rowsNow = modifiedDisk ? ((try? await database.fetchTracks(ids: updatedTracks.map(\.id), includeBlobs: false)) ?? []) : []
         let rowsNowByID = Dictionary(rowsNow.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let finalTracks: [Track] = updatedTracks.map { rawUpdated in
@@ -587,6 +588,13 @@ extension AppState {
             return track
         }
         let finalTracksByID = Dictionary(finalTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // The undo compares these with the new rows, so what happened meanwhile must not look like a part of this edit.
+        for index in snapshots.indices {
+            let id = snapshots[index].trackID
+            if let prev = previousTracksByID[id], let now = rowsNowByID[id] {
+                snapshots[index].previousTrack.takeOverWhatHappened(since: prev, now: now)
+            }
+        }
 
         let transaction = TagEditTransaction(
             id: txID,
@@ -1219,5 +1227,20 @@ extension Track {
         if playCount == old.playCount { playCount = now.playCount }
         if skipCount == old.skipCount { skipCount = now.skipCount }
         if lastPlayed == old.lastPlayed { lastPlayed = now.lastPlayed }
+    }
+
+    /// The same for an undo, which is older than anything that happened while it ran: all of that wins.
+    mutating func takeOverWhatHappened(since old: Track, now: Track) {
+        if now.rating != old.rating {
+            rating = now.rating
+            ratingUpdatedAt = now.ratingUpdatedAt
+        }
+        if now.isLoved != old.isLoved {
+            isLoved = now.isLoved
+            lovedUpdatedAt = now.lovedUpdatedAt
+        }
+        if now.playCount != old.playCount { playCount = now.playCount }
+        if now.skipCount != old.skipCount { skipCount = now.skipCount }
+        if now.lastPlayed != old.lastPlayed { lastPlayed = now.lastPlayed }
     }
 }

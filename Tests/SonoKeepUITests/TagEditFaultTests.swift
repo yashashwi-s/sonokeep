@@ -86,4 +86,54 @@ final class TagEditFaultTests: XCTestCase {
         XCTAssertEqual(second.resolvedTrackCache[songs[0].id]?.title, "Edited")
         XCTAssertEqual(second.resolvedSelectedTracks.first?.title, "Edited")
     }
+
+    // MARK: - R-35, R-36, R-37, R-45, R-56
+
+    /// Songs with real files in the library, and Safe Tag Writing turned on.
+    private func written(_ count: Int = 1) async throws -> (state: AppState, songs: [Track], undo: UndoManager) {
+        let (state, folder) = try await library(.canWriteTags)
+        var songs: [Track] = []
+        for number in 0..<count {
+            let url = folder.appendingPathComponent("song\(number).wav")
+            try TestFixtures.writeTaggedWAV(to: url, title: "Old \(number)")
+            songs.append(try MetadataIO.readTrack(at: url, sourceID: nil).0)
+        }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        let undo = UndoManager()
+        state.undoManager = undo
+        return (state, songs, undo)
+    }
+
+    private func row(_ state: AppState, _ song: Track) async throws -> Track? {
+        try await state.database.fetchTracks(ids: [song.id]).first
+    }
+
+    /// Runs `action` once, at the moment between writing the files and saving the rows.
+    private func meanwhile(_ state: AppState, _ action: @escaping @MainActor () async -> Void) {
+        state.onBeforeSavingTagsForTesting = { [weak state] in
+            state?.onBeforeSavingTagsForTesting = nil
+            await action()
+        }
+    }
+
+    func testUndoingATagEditKeepsWhatWasRatedWhileItWasWritten() async throws {
+        let (state, songs, undo) = try await written()
+        var edited = songs[0]
+        edited.title = "New"
+        meanwhile(state) {
+            await state.setTrackRating(trackID: songs[0].id, rating: 80)
+            await state.setTrackLoved(trackID: songs[0].id, isLoved: true)
+        }
+        let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+        XCTAssertTrue(isSaved)
+        XCTAssertEqual(undo.undoActionName, "Title")
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        let isBack = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(isBack)
+        let stored = try await row(state, songs[0])
+        XCTAssertEqual(stored?.title, "Old 0")
+        XCTAssertEqual(stored?.rating, 80)
+        XCTAssertEqual(stored?.isLoved, true)
+    }
 }
