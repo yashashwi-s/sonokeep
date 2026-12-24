@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T14:17:08Z",
- "now": "Five parts wait for a free Mac to be checked. Two helpers read the pages nobody had read yet.",
+ "updated": "2026-12-24T14:22:06Z",
+ "now": "All seven parts are written and put together. The first five are being checked on a Mac now.",
  "limits": {
-  "at": "2026-12-24T14:15:57Z",
-  "window": 59,
+  "at": "2026-12-24T14:21:49Z",
+  "window": 68,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 21
+  "week": 22
  },
  "cards": [
   {
@@ -419,7 +419,8 @@
    "updated": "2026-12-24T14:15:38Z",
    "commits": [
     "16f7560",
-    "e72c82b"
+    "e72c82b",
+    "d4106e6"
    ],
    "media": [],
    "comments": []
@@ -478,6 +479,66 @@
     "f8edc2c",
     "9685a82",
     "bce7764"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-27",
+   "title": "Siri, Mac Remote and Studio Link tell the truth",
+   "type": "bug",
+   "status": "testing",
+   "note": "Siri means the radio while it plays, not the song before it. When the Mac is gone, the remote says so and offers to connect again. A failed handoff no longer stops the music on the Mac. Not built or tested yet.",
+   "updated": "2026-12-24T14:22:06Z",
+   "commits": [
+    "2513942",
+    "f99929a"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-28",
+   "title": "Long queues and big download lists stay quick",
+   "type": "speed",
+   "status": "testing",
+   "note": "The queue page works out its marks away from the screen, so typing and opening stay quick with thousands of songs. Covers are saved once instead of twice. No times were measured. Not built or tested yet.",
+   "updated": "2026-12-24T14:22:06Z",
+   "commits": [
+    "1c7d3b2",
+    "5dec355",
+    "b76ed2f",
+    "ef2cdcf"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-29",
+   "title": "Nothing you made is lost by one tap",
+   "type": "bug",
+   "status": "testing",
+   "note": "Cancel asks before timed lyrics or the answers of a blind test are thrown away. An existing lyrics file is always asked about before it is replaced. A changed sync choice is saved or cancelled, never dropped silently. Not built or tested yet.",
+   "updated": "2026-12-24T14:22:06Z",
+   "commits": [
+    "be7661b",
+    "aed16a9"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-30",
+   "title": "Record rack, Years & Formats and the queue page stay calm",
+   "type": "polish",
+   "status": "testing",
+   "note": "The rack keeps its place while songs arrive, filtering no longer makes the list flicker, and saving a queue as a playlist says so. Not built or tested yet.",
+   "updated": "2026-12-24T14:22:06Z",
+   "commits": [
+    "baefa03",
+    "bc30970",
+    "01f255a",
+    "edebd48"
    ],
    "media": [],
    "comments": []

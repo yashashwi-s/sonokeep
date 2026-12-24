@@ -17,7 +17,7 @@ For this branch: The iPhone and iPad app.
 ## State (24 December, third cloud run)
 
 GREEN and proven: 649a490 (iPhone 280 tests, all Mac tests). That covers everything up to this round.
-Third round (24 December, 19:30): five helpers, all merged (0202ee4), NOT built yet: its check is the first thing to look at. Two more: claude/iphone-ipad-wip-pages2 and -sync2.
+Third round (24 December, 19:30): five helpers, all merged (0202ee4), NOT built yet: its check is the first thing to look at. Two more helpers (pages2, sync2) are merged after it and need a check of their own.
 First suspects if it is red: HomeSongRow.ID, NavigationPath.showing, asksAboutRepeatedSongs with a private method, the radio store in MobileKeyboardCommands, MobilePlaybackEdgeTests (testAnOldReportOfTheFade...), MobileScreenSizeTests.
 R-6 of REVIEW.md: confirmed and repaired in b604ea6, together with five more ways to the same loss (MobileScanSafetyTests).
 SWIFT_VERSION stays 5 in iOS/project.yml: with 6, main-actor closures that system frameworks call on other queues would crash on real devices.
@@ -58,6 +58,9 @@ Decision: a full swipe no longer removes a song from a playlist, it takes a tap 
 - A song taken out of a playlist and then deleted from the phone before the next sync stays in the Mac's playlist (chosen over losing songs).
 - Unsaved scrobbling settings are lost without a question on the way back (MobileSettingsView, MobileScrobblePreferences).
 - A heart or rating that can't be saved shows its reason only on Home and Library (MobileLibraryStore.lastErrorMessage).
+- Importing the same Discogs file again overwrites grades, notes and hand-made links of those copies (DiscogsCollectionCSVImporter.swift:294): needs a decision how to merge.
+- iOS 26: a background task that starts while nothing syncs and an old checkpoint is left waits until iOS ends it (MobileSyncManager, handleContinuedTaskLaunched; a test expects it).
+- The widget's play button starts the last song while the radio plays. Decision: left, because the widget shows that song.
 - A skip during the sleep timer's fade brings full loudness back until the timer ends. Left: whoever skips is awake.
 - No page was seen in a picture yet; contrast of all looks is calculated in MobileLooksTests.
 - Left on purpose: the system's grey for second lines is about 3.4:1 on light pages, red Delete buttons 3.5:1. Replacing the grey (style .secondaryInk) would touch 282 lines in 43 files: after the launch.
