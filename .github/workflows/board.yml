@@ -34,7 +34,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.BOARD_VERCEL_PROJECT }}
         run: |
           # Vercel's free plan takes 100 deployments a day. On 24 December they were used up until the next night.
-          [ "$(date -u +%Y%m%d%H%M)" -ge 202612242134 ] || { echo "too early"; exit 0; }
+          [ "$(date -u +%Y%m%d%H%M)" -ge 202612241933 ] || { echo "too early"; exit 0; }
           mkdir -p "$RUNNER_TEMP/b" && cd "$RUNNER_TEMP/b"
           gh release download film-cloud -R "$GITHUB_REPOSITORY" -p board-version.txt || exit 0
           [ "$(curl -fsm 20 "$BOARD_URL/version.txt")" = "$(cat board-version.txt)" ] && exit 0
