@@ -1683,6 +1683,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         public let queueSnapshot: PlayQueueSnapshot
         public let playbackTimeSeconds: Double
         public let wasPlaying: Bool
+        /// Tells the replacements apart, so that each step back in Edit > Undo brings back its own queue.
+        let mark: QueueEditMark
     }
 
     public struct QueueMutationUndoEntry: Sendable, Equatable {
@@ -4639,17 +4641,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let snapshot = QueueReplacementUndoSnapshot(
             queueSnapshot: previous,
             playbackTimeSeconds: previousTime,
-            wasPlaying: wasPlaying
+            wasPlaying: wasPlaying,
+            mark: QueueEditMark()
         )
         lastReplacedQueueSnapshot = snapshot
-        let undoManager = undoManagerInFront
-        trackRegisteredUndoManager(undoManager)
-        undoManager?.registerUndo(withTarget: self) { target in
-            Task { @MainActor in
-                _ = await target.undoLastQueueReplacement()
-            }
-        }
-        undoManager?.setActionName(String(localized: "Replace Queue"))
+        if let undoManager = undoManagerInFront { registerQueueReplacementUndo(to: snapshot, on: undoManager) }
         showToast(
             String(localized: "Queue Replaced"),
             detail: String(localized: "Previous queue (\(countText(previous.queue.count, "track")))"),
@@ -4661,6 +4657,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Edit > Undo goes back to the queue in `saved`, and Edit > Redo to the one it takes the place of.
+    private func registerQueueReplacementUndo(to saved: QueueReplacementUndoSnapshot, on undoManager: UndoManager) {
+        trackRegisteredUndoManager(undoManager)
+        // The undo manager does not keep its target alive; the closure does.
+        undoManager.registerUndo(withTarget: saved.mark) { [saved, weak self, weak undoManager] _ in
+            guard let self else { return }
+            if self.lastReplacedQueueSnapshot?.mark === saved.mark { self.lastReplacedQueueSnapshot = nil }
+            let now = QueueReplacementUndoSnapshot(
+                queueSnapshot: self.queueManager.snapshot(),
+                playbackTimeSeconds: self.currentTimeSeconds,
+                wasPlaying: self.playbackStatus == .playing,
+                mark: saved.mark
+            )
+            if let undoManager { self.registerQueueReplacementUndo(to: now, on: undoManager) }
+            Task { @MainActor in await self.bringBackQueue(saved) }
+        }
+        undoManager.setActionName(String(localized: "Replace Queue"))
+    }
+
     /// Restores the queue replaced by the most recent `playTrack` or `playTracks` call.
     @discardableResult
     public func undoLastQueueReplacement() async -> Bool {
@@ -4669,6 +4684,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         guard let saved = lastReplacedQueueSnapshot else { return false }
         lastReplacedQueueSnapshot = nil
+        // Used up here, so Edit > Undo goes on with the step before this one.
+        for manager in registeredUndoManagers.allObjects { manager.removeAllActions(withTarget: saved.mark) }
+        await bringBackQueue(saved)
+        return true
+    }
+
+    private func bringBackQueue(_ saved: QueueReplacementUndoSnapshot) async {
         if activeAlbumSessionTracker != nil {
             _ = await endAlbumSession()
         }
@@ -4692,7 +4714,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             preloadNextInEngine()
         }
         showToast(String(localized: "Queue Restored"), detail: countText(saved.queueSnapshot.queue.count, "track"))
-        return true
     }
 
     internal func pushQueueMutationUndo(actionName: String, previous: PlayQueueSnapshot) {

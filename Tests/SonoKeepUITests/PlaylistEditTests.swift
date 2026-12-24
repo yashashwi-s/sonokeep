@@ -48,4 +48,35 @@ final class PlaylistEditTests: XCTestCase {
         XCTAssertTrue(isBack)
         XCTAssertEqual(state.manualPlaylists.first?.name, "From the selection")
     }
+
+    func testEveryReplacedQueueComesBackStepByStep() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepQueues-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let songs = try (0..<6).map { number in
+            let url = folder.appendingPathComponent("\(number).wav")
+            try TestFixtures.writeTaggedWAV(to: url, title: "Song \(number)", durationSeconds: 20)
+            return Track(filePath: url.path, format: .wav, title: "Song \(number)", artists: ["A"], album: "B", durationSeconds: 20)
+        }
+        let state = try await library(songs)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        defer { state.playbackEngine.stop() }
+        func play(_ tracks: ArraySlice<Track>) async {
+            undo.beginUndoGrouping()
+            await state.playTracks(Array(tracks))
+            undo.endUndoGrouping()
+        }
+        await play(songs[0..<2])
+        await play(songs[2..<4])
+        await play(songs[4..<6])
+        let queues = [songs[0..<2], songs[2..<4], songs[4..<6]].map { $0.map(\.id) }
+        XCTAssertEqual(state.queueManager.queue, queues[2])
+        for (step, back) in [(true, 1), (true, 0), (false, 1), (false, 2)] {
+            if step { undo.undo() } else { undo.redo() }
+            let isThere = await eventually { state.queueManager.queue == queues[back] }
+            XCTAssertTrue(isThere, "queue \(back)")
+        }
+    }
 }
