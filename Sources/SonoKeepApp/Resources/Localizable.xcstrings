@@ -279797,6 +279797,53 @@
         }
       }
     },
+    "Songs %@–%@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel %@–%@ von %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs %@–%@ of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canciones %@–%@ de %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morceaux %@–%@ sur %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%3$@曲中%1$@～%2$@曲目"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%3$@곡 중 %1$@–%2$@번째 곡"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %1$@–%2$@ 首，共 %3$@ 首"
+          }
+        }
+      }
+    },
     "Songs from CUE sheets that aren't in your library: %lld. Add their folder to SonoKeep, then import the playlist again.": {
       "extractionState": "manual",
       "localizations": {

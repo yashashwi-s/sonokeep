@@ -446,6 +446,29 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(counts, [HarmonicKey(camelotNumber: 8, isMajor: false): 2])
     }
 
+    func testTheQueuePageOpensQuicklyWithTheWholeLibraryInTheQueue() async throws {
+        XCTAssertEqual(FlowStripView.shownPlaces(count: 0, playing: nil), 0..<0)
+        XCTAssertEqual(FlowStripView.shownPlaces(count: 100, playing: 99), 0..<100)
+        XCTAssertEqual(FlowStripView.shownPlaces(count: 5_000, playing: nil), 0..<100)
+        XCTAssertEqual(FlowStripView.shownPlaces(count: 5_000, playing: 2_000), 1_995..<2_095)
+        XCTAssertEqual(FlowStripView.shownPlaces(count: 5_000, playing: 4_999), 4_900..<5_000)
+
+        let robot = try await MacRobot(tracks: MacRobot.songs(5_000)) { state in
+            state.destination = .allTracks
+            state.queueManager.replaceQueue(state.allTracks.map(\.id), startAt: 20, tracksByID: state.tracksByID)
+            state.syncQueueSnapshot()
+        }
+        defer { robot.close() }
+        XCTAssertEqual(robot.state.queueTrackIDs.count, 5_000)
+        let clock = ContinuousClock()
+        let time = await clock.measure {
+            robot.state.destination = .playQueue
+            await robot.settle(0.3)
+            robot.window.contentView?.layoutSubtreeIfNeeded()
+        }
+        XCTAssertLessThan(time, .seconds(4), "It took 5,000 columns, one for each song")
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")

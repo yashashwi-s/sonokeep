@@ -19,6 +19,7 @@ public struct HarmonicDialView: View {
     @State private var isAnalyzingCurrent: Bool = false
     /// How many songs of the library are in each key. Drawing the dial asks for it 48 times.
     @State private var libraryCounts: [HarmonicKey: Int] = [:]
+    @State private var compatibleQueueCount = 0
 
     public init(
         track: Track? = nil,
@@ -74,15 +75,26 @@ public struct HarmonicDialView: View {
         LibraryCountsKey(revision: appState.libraryDataRevision, songs: appState.allTracks.count, measured: appState.harmonicAnalysesByTrackID.count)
     }
 
-    private var compatibleQueueCount: Int {
+    private struct QueueCountKey: Equatable {
+        let key: HarmonicKey?
+        let queue: [UUID]
+        let library: LibraryCountsKey
+    }
+
+    /// The queue can be the whole library, so it is counted away from the main thread.
+    private func countCompatibleInQueue() async -> Int {
         guard let activeKey else { return 0 }
         let neighbors = activeKey.compatibleNeighbors
-        return appState.queueTrackIDs.reduce(0) { count, id in
-            guard let track = appState.queuedTrack(for: id),
-                  let key = appState.resolvedHarmonicKey(for: track),
-                  neighbors.contains(key) else { return count }
-            return count + 1
-        }
+        let queue = appState.queueTrackIDs, analyses = appState.harmonicAnalysesByTrackID
+        let library = appState.tracksByID, queued = appState.queueTracksByID
+        return await Task.detached(priority: .utility) {
+            queue.reduce(0) { count, id in
+                guard let track = library[id] ?? queued[id],
+                      let key = AppState.effectiveHarmonics(for: track, analysis: analyses[id]).key,
+                      neighbors.contains(key) else { return count }
+                return count + 1
+            }
+        }.value
     }
 
     private var meterFace: StudioMeterFace {
@@ -259,6 +271,10 @@ public struct HarmonicDialView: View {
             guard overrideDistribution == nil else { return }
             let counts = await appState.libraryHarmonicKeyCounts()
             if !Task.isCancelled { libraryCounts = counts }
+        }
+        .task(id: QueueCountKey(key: activeKey, queue: appState.queueTrackIDs, library: libraryCountsKey)) {
+            let count = await countCompatibleInQueue()
+            if !Task.isCancelled { compatibleQueueCount = count }
         }
         .task(id: activeTrack?.id) {
             guard overrideAnalysis == nil, let trackID = activeTrack?.id else { return }
