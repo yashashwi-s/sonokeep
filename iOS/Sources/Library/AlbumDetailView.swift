@@ -33,6 +33,7 @@ public struct AlbumDetailView: View {
     @State private var isEditingAlbumNote: Bool = false
     @State private var navigatedArtistKey: String?
     @State private var physicalEditions: [PhysicalEdition] = []
+    @State private var couldNotReadPhysicalEditions = false
     @State private var editingPhysicalEdition: PhysicalEdition? = nil
     @State private var physicalEditionToDelete: PhysicalEdition? = nil
     @State private var physicalActionError: String? = nil
@@ -101,6 +102,7 @@ public struct AlbumDetailView: View {
         .onAppear {
             if anchorTrackID == nil { anchorTrackID = store.album(by: albumID)?.tracks.first?.id }
         }
+        .opensSongPages(store: store, from: .album(albumID))
         .iPadNowPlayingToolbarItem()
         .modifier(KeepsOpenAlbum(albumID: albumID))
         .environment(\.songPageOpener, nil) // the page below must not answer for this one
@@ -818,7 +820,17 @@ public struct AlbumDetailView: View {
                 .buttonStyle(.plain)
             }
 
-            if physicalEditions.isEmpty {
+            if couldNotReadPhysicalEditions {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Couldn’t read the physical copies of this album.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button("Try Again") {
+                        Task { await reloadPhysicalEditions(for: album) }
+                    }
+                    .buttonStyle(MobileTextButtonStyle())
+                }
+            } else if physicalEditions.isEmpty {
                 Text("No physical LP, CD, cassette, or reel copy linked to this album yet.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -846,15 +858,21 @@ public struct AlbumDetailView: View {
         let keys = canonical == album.id ? [canonical] : [canonical, album.id]
         var seen = Set<UUID>()
         var combined: [PhysicalEdition] = []
-        for key in keys {
-            guard !Task.isCancelled else { return }
-            if let matched = try? await store.database.fetchPhysicalEditions(albumKey: key) {
+        do {
+            for key in keys {
+                guard !Task.isCancelled else { return }
+                let matched = try await store.database.fetchPhysicalEditions(albumKey: key)
                 for edition in matched where seen.insert(edition.id).inserted {
                     combined.append(edition)
                 }
             }
+        } catch {
+            // Not the same as an album without copies.
+            if !Task.isCancelled { couldNotReadPhysicalEditions = true }
+            return
         }
         if !Task.isCancelled {
+            couldNotReadPhysicalEditions = false
             physicalEditions = combined
         }
     }
@@ -1000,6 +1018,12 @@ public struct AlbumDetailView: View {
                 onRequestRemoval: { removal = $0 }
             )
         }
+        .modifier(MobileSongSwipes(
+            track: track,
+            store: store,
+            addToPlaylist: { tracksToAddToPlaylist = $0 },
+            editTags: { tracksToEditTags = $0 }
+        ))
     }
 }
 

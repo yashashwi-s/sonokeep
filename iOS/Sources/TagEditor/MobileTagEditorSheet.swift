@@ -97,6 +97,11 @@ public struct MobileTagEditorSheet: View {
     @State private var showingDiscardConfirmation = false
 
     @State private var isSaving = false
+    @State private var isUndoing = false
+    @State private var saveTask: Task<Void, Never>?
+    @StateObject private var saveProgress = MobileTagProgress()
+    /// The last edit of these songs since the app was opened.
+    @State private var lastEdit: MobileTagEditRecord?
     @State private var errorMessage: String?
     /// Counts up with every error, also when the same one happens twice.
     @State private var errorCount = 0
@@ -251,7 +256,7 @@ public struct MobileTagEditorSheet: View {
                         if !classicalChanges.isEmpty || (isBatchEdit && !clearedFormats.isEmpty) {
                             showingClearConfirmation = true
                         } else {
-                            Task { await saveEdits() }
+                            saveTask = Task { await saveEdits() }
                         }
                     }
                     .fontWeight(.semibold)
@@ -263,7 +268,7 @@ public struct MobileTagEditorSheet: View {
                     ) {
                         Button("Save Changes", role: (clearedFormats.isEmpty && !classicalModes.values.contains(.clear)) ? nil : .destructive) {
                             let confirmed = clearedFormats
-                            Task { await saveEdits(confirmedClear: confirmed) }
+                            saveTask = Task { await saveEdits(confirmedClear: confirmed) }
                         }
                         Button("Keep Editing", role: .cancel) {}
                     } message: {
@@ -306,6 +311,7 @@ public struct MobileTagEditorSheet: View {
                 Task { await loadPickedPhoto(nextItem) }
             }
             .task {
+                lastEdit = store.tagUndo.newestEdit(of: Set(tracks.map(\.id)))
                 await hydrateSingleTrackLyricsIfNeeded()
             }
         }
@@ -325,18 +331,13 @@ public struct MobileTagEditorSheet: View {
                 numberingSection
                 classicalSection
                 lyricsSection
+                undoSection
                 syncPolicyFooterSection
             }
             .disabled(isSaving || readingLRC || isProcessingArtwork)
             .mobileGroupedListSurface()
             .overlay {
-                if isSaving {
-                    MobileLateView {
-                        ProgressView("Saving…")
-                            .padding(16)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-                    }
-                }
+                savingOverlay
             }
             .onChange(of: errorCount) { _, _ in
                 // The message stands at the top. Without this, Save seemed to do nothing further down.
@@ -346,6 +347,59 @@ public struct MobileTagEditorSheet: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var savingOverlay: some View {
+        if isUndoing {
+            MobileLateView {
+                MobileTagProgressCard(progress: store.tagUndo.progress, isUndo: true)
+            }
+        } else if isSaving {
+            MobileLateView {
+                MobileTagProgressCard(progress: saveProgress, onStop: { saveTask?.cancel() })
+            }
+        }
+    }
+
+    /// The offer after saving is gone after a few seconds. Here the last edit can still be taken back.
+    @ViewBuilder
+    private var undoSection: some View {
+        if let lastEdit, !hasUnsavedChanges {
+            Section {
+                Button {
+                    Task { await undoLastEdit(lastEdit) }
+                } label: {
+                    Label("Undo Last Tag Edit", systemImage: "arrow.uturn.backward")
+                        .frame(maxWidth: .infinity, minHeight: MobileDesignTokens.minTapTarget, alignment: .leading)
+                }
+                .mobilePointerHover(.highlight)
+            } footer: {
+                Text("Tags changed: \(MobileLibraryFormatting.songCountLabel(lastEdit.songs.count))")
+            }
+        }
+    }
+
+    private func undoLastEdit(_ edit: MobileTagEditRecord) async {
+        guard !isSaving else { return }
+        errorMessage = nil
+        isSaving = true
+        isUndoing = true
+        defer {
+            isSaving = false
+            isUndoing = false
+        }
+        do {
+            let count = try await store.undoTagEdit(edit)
+            if count > 0 {
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                store.tagUndo.say(String(localized: "Tags restored: \(MobileLibraryFormatting.songCountLabel(count))"))
+            }
+            dismiss()
+        } catch {
+            lastEdit = store.tagUndo.newestEdit(of: Set(tracks.map(\.id)))
+            showError(UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't undo the tag changes")))
         }
     }
 
@@ -1261,10 +1315,12 @@ public struct MobileTagEditorSheet: View {
 
         do {
             let ids = tracks.map(\.id)
-            try await store.applyTagEdits(draft, to: ids)
+            try await store.applyTagEdits(draft, to: ids, progress: saveProgress)
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             onSaved?()
             dismiss()
+        } catch is CancellationError {
+            showError(String(localized: "Stopped. No tags were changed."))
         } catch {
             showError(UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't save your tag edits. Try again.")))
         }

@@ -40,6 +40,10 @@ public struct PlaylistsView: View {
     @State private var newManualName = ""
     @State private var newManualDescription = ""
     @State private var confirmingDiscardNewManual = false
+    /// The new playlist, until its sheet is gone and its page opens.
+    @State private var createdPlaylistID: UUID?
+    @State private var openedPlaylistID: UUID?
+    @FocusState private var isNamingPlaylist: Bool
     @State private var manualPendingDeletion: ManualPlaylist?
     @State private var smartPendingDeletion: SmartPlaylist?
     @State private var importingM3U = false
@@ -234,16 +238,22 @@ public struct PlaylistsView: View {
             }
         }
         .libraryChangeFeedback(change)
-        .sheet(isPresented: $showingNewManualSheet) {
+        .navigationDestination(item: $openedPlaylistID) { ManualPlaylistDetailView(playlistID: $0, store: store) }
+        .sheet(isPresented: $showingNewManualSheet, onDismiss: {
+            openedPlaylistID = createdPlaylistID
+            createdPlaylistID = nil
+        }) {
             NavigationStack {
                 MobileForm {
                     Section("Playlist Details") {
                         TextField("Name", text: $newManualName)
+                            .focused($isNamingPlaylist)
                         TextField("Description (optional)", text: $newManualDescription)
                     }
                 }
                 .mobileGroupedListSurface()
                 .navigationTitle("New Playlist")
+                .onAppear { isNamingPlaylist = true }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -260,7 +270,7 @@ public struct PlaylistsView: View {
                             let name = newManualName
                             let desc = newManualDescription
                             creation.perform(String(localized: "Couldn't create this playlist")) {
-                                try await store.createManualPlaylist(name: name, description: desc)
+                                createdPlaylistID = try await store.createManualPlaylist(name: name, description: desc).id
                                 showingNewManualSheet = false
                             }
                         }
@@ -364,13 +374,6 @@ public struct ManualPlaylistDetailView: View {
         var id: String { "\(track.id.uuidString)#\(occurrence)" }
     }
 
-    private struct PendingReorderOperation {
-        let source: IndexSet
-        let destination: Int
-        let visibleSlots: [Int]
-        let expectedTrackIDs: [UUID]
-    }
-
     public let playlistID: UUID
     public let showsNowPlayingToolbarItem: Bool
     @ObservedObject private var store: MobileLibraryStore
@@ -379,10 +382,7 @@ public struct ManualPlaylistDetailView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var isReordering = false
-    @State private var optimisticTrackIDs: [UUID]?
-    @State private var reorderQueue: [PendingReorderOperation] = []
-    @State private var isDrainingReorders = false
-    @State private var reorderErrorMessage: String?
+    @StateObject private var edits = PlaylistEditQueue()
     @State private var showingAddSongs = false
     @StateObject private var rename = LibraryChange()
     @State private var showingRenameSheet = false
@@ -413,70 +413,14 @@ public struct ManualPlaylistDetailView: View {
             || draftDescription.trimmingCharacters(in: .whitespacesAndNewlines) != playlist.description
     }
 
-    private static func reorderedTrackIDs(
-        _ trackIDs: [UUID],
-        visibleSlots: [Int],
-        from source: IndexSet,
-        to destination: Int
-    ) -> [UUID] {
-        guard visibleSlots.allSatisfy(trackIDs.indices.contains),
-              source.allSatisfy(visibleSlots.indices.contains),
-              (0...visibleSlots.count).contains(destination) else {
-            return trackIDs
-        }
-        var updated = trackIDs
-        var visible = visibleSlots.map { trackIDs[$0] }
-        visible.move(fromOffsets: source, toOffset: destination)
-        for (index, slot) in visibleSlots.enumerated() {
-            updated[slot] = visible[index]
-        }
-        return updated
-    }
-
-    private func enqueueReorder(
-        source: IndexSet,
-        destination: Int,
-        visibleSlots: [Int],
-        baseTrackIDs: [UUID]
-    ) {
-        let nextTrackIDs = Self.reorderedTrackIDs(baseTrackIDs, visibleSlots: visibleSlots, from: source, to: destination)
-        guard nextTrackIDs != baseTrackIDs else { return }
-        optimisticTrackIDs = nextTrackIDs
-        reorderQueue.append(PendingReorderOperation(
-            source: source,
-            destination: destination,
-            visibleSlots: visibleSlots,
-            expectedTrackIDs: baseTrackIDs
-        ))
-        guard !isDrainingReorders else { return }
-        isDrainingReorders = true
-        Task { @MainActor in
-            defer { isDrainingReorders = false }
-            while !reorderQueue.isEmpty {
-                let op = reorderQueue.removeFirst()
-                do {
-                    try await store.moveTracks(
-                        from: op.source,
-                        to: op.destination,
-                        inManualPlaylist: playlistID,
-                        expectedTrackIDs: op.expectedTrackIDs,
-                        visibleSlots: op.visibleSlots
-                    )
-                } catch {
-                    reorderQueue.removeAll()
-                    optimisticTrackIDs = nil
-                    reorderErrorMessage = error.plainText
-                    return
-                }
-            }
-            optimisticTrackIDs = nil
-        }
+    private func edit(_ edit: PlaylistEditQueue.Edit, visibleSlots: [Int], base: [UUID]) {
+        edits.add(edit, visibleSlots: visibleSlots, base: base, playlistID: playlistID, store: store)
     }
 
     public var body: some View {
         Group {
             if let playlist {
-                let activeTrackIDs = optimisticTrackIDs ?? playlist.trackIDs
+                let activeTrackIDs = edits.trackIDs ?? playlist.trackIDs
                 let visibleEntries: [VisiblePlaylistEntry] = {
                     var counts: [UUID: Int] = [:]
                     var entries: [VisiblePlaylistEntry] = []
@@ -595,29 +539,20 @@ public struct ManualPlaylistDetailView: View {
                                         onPlay: { store.play(tracks: playlistTracks, startingAt: index) },
                                         onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                                         onEditTags: { tracksToEditTags = $0 },
-                                        onRequestRemoval: { removal = $0 }
+                                        onRequestRemoval: { removal = $0 },
+                                        onRemoveFromPlaylist: {
+                                            withAnimation {
+                                                edit(.remove(IndexSet(integer: index)), visibleSlots: visibleSlots, base: activeTrackIDs)
+                                            }
+                                        }
                                     )
                                 }
                             }
                             .onDelete { offsets in
-                                guard !isDrainingReorders else { return }
-                                optimisticTrackIDs = nil
-                                change.perform(String(localized: "Couldn't remove these songs")) {
-                                    try await store.removeTracks(
-                                        at: offsets,
-                                        fromManualPlaylist: playlist.id,
-                                        expectedTrackIDs: playlist.trackIDs,
-                                        visibleSlots: visibleSlots
-                                    )
-                                }
+                                edit(.remove(offsets), visibleSlots: visibleSlots, base: activeTrackIDs)
                             }
                             .onMove { source, destination in
-                                enqueueReorder(
-                                    source: source,
-                                    destination: destination,
-                                    visibleSlots: visibleSlots,
-                                    baseTrackIDs: activeTrackIDs
-                                )
+                                edit(.move(source, to: destination), visibleSlots: visibleSlots, base: activeTrackIDs)
                             }
                         }
                     }
@@ -627,15 +562,15 @@ public struct ManualPlaylistDetailView: View {
                 .environment(\.editMode, .constant(isReordering ? .active : .inactive))
                 .navigationTitle(playlist.name)
                 .alert(
-                    "Couldn't Reorder Songs",
+                    edits.failure?.title ?? "",
                     isPresented: Binding(
-                        get: { reorderErrorMessage != nil },
-                        set: { if !$0 { reorderErrorMessage = nil } }
+                        get: { edits.failure != nil },
+                        set: { if !$0 { edits.failure = nil } }
                     )
                 ) {
-                    Button("OK", role: .cancel) { reorderErrorMessage = nil }
+                    Button("OK", role: .cancel) { edits.failure = nil }
                 } message: {
-                    Text(reorderErrorMessage ?? "")
+                    Text(edits.failure?.detail ?? "")
                 }
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarTrailing) {
@@ -969,6 +904,13 @@ public struct AddToPlaylistSheet: View {
 
     @State private var insertPosition: PlaylistInsertPosition = .bottom
     @State private var newPlaylistName = ""
+    @State private var repeated: RepeatedSongs?
+
+    /// A playlist that holds some or all of the chosen songs already.
+    private struct RepeatedSongs {
+        let playlist: ManualPlaylist
+        let count: Int
+    }
 
     public init(
         trackIDs: [UUID],
@@ -1001,16 +943,8 @@ public struct AddToPlaylistSheet: View {
                     createLayout {
                         TextField("Playlist name", text: $newPlaylistName)
                             .submitLabel(.done)
-                        Button("Create") {
-                            let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !name.isEmpty else { return }
-                            change.perform(String(localized: "Couldn't create this playlist")) {
-                                try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
-                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                                onCompleted?()
-                                dismiss()
-                            }
-                        }
+                            .onSubmit { createPlaylist() }
+                        Button("Create") { createPlaylist() }
                         .buttonStyle(MobileTextButtonStyle())
                         .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
@@ -1021,12 +955,7 @@ public struct AddToPlaylistSheet: View {
                         ForEach(store.manualPlaylists) { playlist in
                             let localCount = store.manualPlaylistSummary(for: playlist).localCount
                             Button {
-                                change.perform(String(localized: "Couldn't add these songs")) {
-                                    try await store.addTracks(trackIDs, toManualPlaylist: playlist.id, at: insertPosition)
-                                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                                    onCompleted?()
-                                    dismiss()
-                                }
+                                choose(playlist)
                             } label: {
                                 HStack {
                                     Text(playlist.name)
@@ -1050,6 +979,15 @@ public struct AddToPlaylistSheet: View {
             .mobileGroupedListSurface()
             .navigationTitle("Add \(MobileLibraryFormatting.songCountLabel(trackIDs.count))")
             .navigationBarTitleDisplayMode(.inline)
+            .alert(
+                "Add Songs Again?",
+                isPresented: Binding(get: { repeated != nil }, set: { if !$0 { repeated = nil } }),
+                presenting: repeated
+            ) { found in
+                repeatedSongsButtons(found)
+            } message: { found in
+                Text("Already in “\(found.playlist.name)”: \(MobileLibraryFormatting.songCountLabel(found.count))")
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -1059,6 +997,46 @@ public struct AddToPlaylistSheet: View {
         .mobilePresentationSizingForm()
         .libraryChangeFeedback(change)
         .interactiveDismissDisabled(change.isWorking)
+    }
+
+    private func createPlaylist() {
+        let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        change.perform(String(localized: "Couldn't create this playlist")) {
+            try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            onCompleted?()
+            dismiss()
+        }
+    }
+
+    @ViewBuilder
+    private func repeatedSongsButtons(_ found: RepeatedSongs) -> some View {
+        Button("Add Anyway") { add(to: found.playlist) }
+        if found.count < trackIDs.count {
+            Button("Add Only New Songs") { add(to: found.playlist, leavingOutExisting: true) }
+        }
+        Button("Cancel", role: .cancel) {}
+    }
+
+    private func choose(_ playlist: ManualPlaylist) {
+        let count = store.songsAlready(inManualPlaylist: playlist.id, of: trackIDs)
+        if count > 0 {
+            repeated = RepeatedSongs(playlist: playlist, count: count)
+        } else {
+            add(to: playlist)
+        }
+    }
+
+    private func add(to playlist: ManualPlaylist, leavingOutExisting: Bool = false) {
+        change.perform(String(localized: "Couldn't add these songs")) {
+            try await store.addTracks(
+                trackIDs, toManualPlaylist: playlist.id, at: insertPosition, leavingOutExisting: leavingOutExisting
+            )
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            onCompleted?()
+            dismiss()
+        }
     }
 }
 
@@ -1075,6 +1053,8 @@ private struct PlaylistTrackPickerSheet: View {
     @State private var filterText = ""
     @State private var displayedTracks: [Track] = []
     @State private var hasFilteredOnce = false
+    /// The words the shown songs were searched with.
+    @State private var shownQuery = ""
     @State private var selectedIDs: Set<UUID> = []
     @State private var confirmingDiscard = false
 
@@ -1087,6 +1067,25 @@ private struct PlaylistTrackPickerSheet: View {
         self.existingTrackIDs = existingTrackIDs
         self.onAdd = onAdd
         self._displayedTracks = State(initialValue: store.tracks)
+    }
+
+    /// Only once the list shows what was searched for. Before that, the button would choose the whole library.
+    private var showsSelectAll: Bool {
+        let query = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !query.isEmpty && shownQuery == query && !displayedTracks.isEmpty
+    }
+
+    /// After searching for an album, all of its songs are one tap away. Stays above the keyboard.
+    private var selectAllBar: some View {
+        let allSelected = displayedTracks.allSatisfy { selectedIDs.contains($0.id) }
+        return Button(allSelected ? "Deselect All" : "Select All") {
+            let shown = displayedTracks.map(\.id)
+            if allSelected { selectedIDs.subtract(shown) } else { selectedIDs.formUnion(shown) }
+        }
+        .buttonStyle(MobileTextButtonStyle())
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .background(.bar)
     }
 
     var body: some View {
@@ -1124,6 +1123,9 @@ private struct PlaylistTrackPickerSheet: View {
                 }
             }
             .searchable(text: $filterText, prompt: "Filter songs")
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if showsSelectAll { selectAllBar }
+            }
             .navigationTitle("Add Songs")
             .navigationBarTitleDisplayMode(.inline)
             .task(id: "\(filterText)|\(store.searchIndexVersion)") {
@@ -1135,6 +1137,7 @@ private struct PlaylistTrackPickerSheet: View {
                 let library = store.tracks
                 if query.isEmpty {
                     displayedTracks = library
+                    shownQuery = ""
                     hasFilteredOnce = true
                     return
                 }
@@ -1157,6 +1160,7 @@ private struct PlaylistTrackPickerSheet: View {
                 }
                 if !Task.isCancelled {
                     displayedTracks = computed
+                    shownQuery = query
                     hasFilteredOnce = true
                 }
             }

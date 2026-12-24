@@ -2028,7 +2028,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             var artWidth: Int? = nil
             var artHeight: Int? = nil
             if t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) {
-                if let hash = t.artworkHash, !hash.isEmpty, t.hasFrontCover {
+                if let hash = t.artworkHash, !hash.isEmpty {
                     artHash = hash
                     artRemoved = false
                     let normalizedHash = hash.lowercased()
@@ -2041,7 +2041,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                         artHeight = cached.height
                         attachedArtworkHashes.insert(normalizedHash)
                     }
-                } else {
+                } else if !t.hasFrontCover {
+                    // A song with a cover of unknown content says nothing, so the Mac keeps the one it has.
                     artRemoved = true
                 }
             }
@@ -2353,6 +2354,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if !metadataUpdatesToUpsert.isEmpty {
             var uniqueByID: [UUID: Track] = [:]
             for t in metadataUpdatesToUpsert { uniqueByID[t.id] = t }
+            // The songs were read before every file was looked at. An edit or an undo made since then must not get lost.
+            for current in try await database.fetchTracks(ids: Array(uniqueByID.keys)) {
+                guard var incoming = uniqueByID[current.id] else { continue }
+                MobileSyncScheduler.keepNewerPhoneEdits(from: current, in: &incoming)
+                uniqueByID[current.id] = incoming
+            }
             try await database.upsertTracks(Array(uniqueByID.values), originDeviceID: peer.peerID)
         }
 

@@ -309,6 +309,8 @@ struct MobileTrackActionsMenuContent: View {
     let onAddToPlaylist: ([UUID]) -> Void
     let onEditTags: ([Track]) -> Void
     let onRequestRemoval: (SongRemoval) -> Void
+    /// Set on the page of a playlist.
+    var onRemoveFromPlaylist: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -362,6 +364,11 @@ struct MobileTrackActionsMenuContent: View {
         }
         ShareSongFileButton(track: liveTrack)
         Divider()
+        if let onRemoveFromPlaylist {
+            Button(action: onRemoveFromPlaylist) {
+                Label("Remove from Playlist", systemImage: "minus.circle")
+            }
+        }
         Button(role: .destructive) {
             onRequestRemoval(SongRemoval([liveTrack]))
         } label: {
@@ -434,6 +441,7 @@ struct MobileRichTrackRow: View {
     let onAddToPlaylist: ([UUID]) -> Void
     let onEditTags: ([Track]) -> Void
     let onRequestRemoval: (SongRemoval) -> Void
+    let onRemoveFromPlaylist: (() -> Void)?
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -448,7 +456,8 @@ struct MobileRichTrackRow: View {
         onPlay: @escaping () -> Void,
         onAddToPlaylist: @escaping ([UUID]) -> Void,
         onEditTags: @escaping ([Track]) -> Void,
-        onRequestRemoval: @escaping (SongRemoval) -> Void
+        onRequestRemoval: @escaping (SongRemoval) -> Void,
+        onRemoveFromPlaylist: (() -> Void)? = nil
     ) {
         self.track = track
         self.subtitle = subtitle ?? track.artistDisplay
@@ -460,6 +469,7 @@ struct MobileRichTrackRow: View {
         self.onAddToPlaylist = onAddToPlaylist
         self.onEditTags = onEditTags
         self.onRequestRemoval = onRequestRemoval
+        self.onRemoveFromPlaylist = onRemoveFromPlaylist
     }
 
     var body: some View {
@@ -541,7 +551,8 @@ struct MobileRichTrackRow: View {
                     onPlay: onPlay,
                     onAddToPlaylist: onAddToPlaylist,
                     onEditTags: onEditTags,
-                    onRequestRemoval: onRequestRemoval
+                    onRequestRemoval: onRequestRemoval,
+                    onRemoveFromPlaylist: onRemoveFromPlaylist
                 )
             } label: {
                 Image(systemName: "ellipsis")
@@ -561,8 +572,16 @@ struct MobileRichTrackRow: View {
                 onPlay: onPlay,
                 onAddToPlaylist: onAddToPlaylist,
                 onEditTags: onEditTags,
-                onRequestRemoval: onRequestRemoval
+                onRequestRemoval: onRequestRemoval,
+                onRemoveFromPlaylist: onRemoveFromPlaylist
             )
         }
+        .modifier(MobileSongSwipes(
+            track: track,
+            store: store,
+            addToPlaylist: onAddToPlaylist,
+            editTags: onEditTags,
+            removeFromPlaylist: onRemoveFromPlaylist
+        ))
     }
 }

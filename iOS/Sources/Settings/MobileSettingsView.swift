@@ -869,7 +869,7 @@ private struct NavigationAndGesturesSection: View {
         } header: {
             Text("Navigation & Gestures")
         } footer: {
-            Text("Choose what happens when you swipe a row in Songs. You can also use these actions with VoiceOver.")
+            Text("Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.")
         }
     }
 
