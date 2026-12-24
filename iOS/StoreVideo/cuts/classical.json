@@ -1,20 +1,26 @@
 {
  "colour": "sky",
- "fade": 0.35,
+ "fade": 0.1,
  "music": {
   "song": 889,
   "from": 0.94,
   "out": 2
  },
  "stills": [
-  1,
-  4,
+  0,
+  2.3,
+  2.8,
+  3.5,
+  5,
   7,
+  8,
   9,
+  11,
   12,
-  15,
-  17,
-  20
+  13.5,
+  14.5,
+  16,
+  17.5
  ],
  "shots": [
   {
@@ -29,28 +35,24 @@
    "from": "composers",
    "len": 4,
    "say": "composer",
-   "wait": 1.2,
-   "fade": 0
+   "wait": 0.3,
+   "fade": 0,
+   "then": "work work"
   },
   {
    "clip": "work",
    "from": "work",
    "len": 4,
    "say": "work",
-   "wait": 1
+   "wait": 0.9,
+   "then": "movements movements"
   },
   {
    "clip": "movements",
    "from": "movements",
-   "len": 4,
+   "len": 3,
    "say": "movements",
-   "wait": 0.7
-  },
-  {
-   "clip": "next",
-   "from": "next",
-   "len": 2,
-   "say": "movements"
+   "wait": 0.6
   },
   {
    "clip": "playing",
@@ -59,10 +61,13 @@
    "say": "whole"
   },
   {
-   "clip": "symphony",
-   "from": "symphony",
-   "len": 5,
+   "clip": "gapless",
+   "from": "gapless",
+   "len": 4,
    "say": "whole",
+   "arrival": 1,
+   "before": 1.6,
+   "much": 0.12,
    "fade": 0.15
   }
  ]

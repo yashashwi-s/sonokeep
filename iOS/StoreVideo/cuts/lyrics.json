@@ -1,6 +1,6 @@
 {
  "colour": "sky",
- "fade": 0.35,
+ "fade": 0,
  "music": {
   "song": 1039,
   "from": 2.371,
@@ -9,23 +9,29 @@
  "stills": [
   0,
   2,
-  4,
-  6,
+  5,
+  7,
   8,
-  12,
+  9,
+  11,
+  12.5,
+  14,
+  15,
+  16.5,
   17,
-  20
+  19,
+  21
  ],
  "shots": [
   {
    "clip": "follow",
    "from": "follow",
-   "len": 4.8,
+   "len": 7.2,
    "say": "follow",
    "view": [
-    0,
-    0.292,
-    0.88
+    0.0075,
+    0.108,
+    0.985
    ]
   },
   {
@@ -34,51 +40,38 @@
    "len": 4.8,
    "say": "tap",
    "view": [
-    [
-     0,
-     0.292,
-     0.88
-    ],
-    [
-     0,
-     0,
-     1
-    ]
-   ],
-   "move": [
-    2.4,
-    4.2
+    0.0075,
+    0.108,
+    0.985
    ]
   },
   {
    "clip": "paper",
    "from": "paper",
-   "len": 4.8,
+   "len": 2.4,
    "say": "files",
    "colour": "red"
   },
   {
-   "clip": "dark",
-   "from": "dark",
-   "len": 7.2,
+   "clip": "night",
+   "from": "day",
+   "len": 2.4,
+   "say": "dark",
+   "colour": "sky",
+   "arrival": 1,
+   "before": 2.4,
+   "much": 3
+  },
+  {
+   "clip": "night",
+   "from": "day",
+   "len": 4.8,
    "say": "dark",
    "colour": "black",
-   "view": [
-    [
-     0,
-     0,
-     1
-    ],
-    [
-     0,
-     0.292,
-     0.88
-    ]
-   ],
-   "move": [
-    3,
-    5.5
-   ]
+   "arrival": 1,
+   "before": 0.03,
+   "much": 3,
+   "fade": 0.5
   }
  ]
 }

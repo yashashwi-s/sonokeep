@@ -9,20 +9,26 @@
  "stills": [
   0,
   2,
+  3.8,
   5,
-  7,
-  9.5,
-  12,
+  6.7,
+  8,
+  10,
+  11.5,
+  12.4,
+  13.5,
   15,
-  18
+  16.4,
+  17,
+  19
  ],
  "shots": [
   {
    "clip": "wall",
    "from": "wall",
-   "to": "wall-end",
-   "len": 4.174,
-   "say": "yours"
+   "len": 6.26,
+   "say": "yours",
+   "to": "wall-end"
   },
   {
    "clip": "send",
@@ -31,11 +37,21 @@
    "say": "send",
    "colour": "green",
    "arrival": 1,
-   "before": 0.5,
-   "card": [
+   "before": 0.2,
+   "view": [
+    0.03,
     0.43,
-    1
-   ]
+    0.62
+   ],
+   "nth": 8
+  },
+  {
+   "clip": "open",
+   "from": "open",
+   "len": 2.087,
+   "say": "wall",
+   "colour": "teal",
+   "wait": 0.6
   },
   {
    "clip": "field",
@@ -50,28 +66,20 @@
    "len": 3.374,
    "say": "find",
    "colour": "yellow",
-   "fade": 0.15,
+   "fade": 0.1,
    "speed": 2.2
-  },
-  {
-   "clip": "open",
-   "from": "open",
-   "len": 1.2,
-   "say": "play",
-   "colour": "red"
   },
   {
    "clip": "play",
    "from": "play",
-   "len": 0.8,
+   "len": 0.887,
    "say": "play",
-   "colour": "red",
-   "fade": 0.2
+   "colour": "red"
   },
   {
    "clip": "playing",
    "from": "playing",
-   "len": 4.261,
+   "len": 3.287,
    "say": "play",
    "colour": "red",
    "fade": 0.15

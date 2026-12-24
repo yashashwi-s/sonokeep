@@ -1,0 +1,60 @@
+{
+ "colour": "yellow",
+ "fade": 0.35,
+ "music": {
+  "song": 1029,
+  "from": 0.96,
+  "out": 1.8
+ },
+ "stills": [
+  0,
+  2,
+  3.8,
+  5,
+  6.6,
+  7,
+  8,
+  9.5,
+  11,
+  12.2,
+  13,
+  14,
+  16,
+  18
+ ],
+ "shots": [
+  {
+   "clip": "wall",
+   "from": "wall",
+   "len": 6.192,
+   "say": "sync",
+   "to": "wall-end"
+  },
+  {
+   "clip": "find",
+   "from": "find",
+   "len": 2.064,
+   "say": "find",
+   "wait": 0.5,
+   "fade": 0.1
+  },
+  {
+   "clip": "code",
+   "from": "pair-3.5",
+   "len": 4.128,
+   "say": "code",
+   "speed": 3,
+   "fade": 0.1
+  },
+  {
+   "clip": "arrive",
+   "from": "arrive",
+   "len": 6.192,
+   "say": "arrive",
+   "colour": "green",
+   "arrival": 1,
+   "before": 0.5,
+   "fit": 4.9
+  }
+ ]
+}

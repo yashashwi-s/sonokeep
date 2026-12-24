@@ -11,14 +11,14 @@ clip composers slow
 sleep 0.15
 mark composers
 tap~ Beethoven
-sleep 0.9
+sleep 1.4
 end
 shot works
 clip work slow
 sleep 0.15
 mark work
 tap~ Symphony No. 7
-sleep 0.9
+sleep 1.4
 end
 shot recording
 tree recording
@@ -26,7 +26,7 @@ clip movements slow
 sleep 0.15
 mark movements
 tap~ {%@ movements}
-sleep 0.9
+sleep 1.4
 end
 shot movements
 tree movements
@@ -36,7 +36,7 @@ clip playing slow
 sleep 0.1
 mark open
 tap~ {Now Playing, %@ by %@}
-sleep 0.9
+sleep 1.4
 end
 clip symphony
 sleep 0.5

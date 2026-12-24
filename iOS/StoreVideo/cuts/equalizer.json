@@ -12,16 +12,21 @@
   3,
   5,
   7,
+  8,
   9,
   11,
-  13,
-  15
+  12.5,
+  13.5,
+  15,
+  16.5,
+  18,
+  19.5
  ],
  "shots": [
   {
    "clip": "draw",
    "from": "draw",
-   "len": 4,
+   "len": 6,
    "say": "bands",
    "view": [
     0,
@@ -32,14 +37,25 @@
   {
    "clip": "routes",
    "from": "routes",
-   "len": 4,
-   "say": "every"
+   "len": 2,
+   "say": "every",
+   "wait": 0.6
   },
   {
-   "clip": "preset",
-   "from": "preset",
+   "clip": "airpods",
+   "from": "airpods",
    "len": 4,
-   "say": "preset"
+   "say": "every",
+   "fade": 0.1,
+   "wait": 0.3
+  },
+  {
+   "clip": "presets",
+   "from": "presets",
+   "len": 4,
+   "say": "preset",
+   "wait": 0.3,
+   "fade": 0.1
   },
   {
    "clip": "compare",
@@ -50,7 +66,9 @@
     0,
     0.2,
     1
-   ]
+   ],
+   "wait": 0.4,
+   "fade": 0.1
   }
  ]
 }

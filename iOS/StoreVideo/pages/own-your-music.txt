@@ -47,7 +47,7 @@ clip open slow
 sleep 0.1
 mark open
 tap~ Rain Below
-sleep 0.9
+sleep 1.4
 end
 launch
 sleep 4
@@ -77,7 +77,7 @@ clip result slow
 sleep 0.1
 mark result
 ? tap~ Rain Below
-sleep 0.9
+sleep 1.4
 end
 shot opened
 ? tap~ 3, Below|3、Below|Below the Mountain
@@ -88,7 +88,7 @@ clip play slow
 sleep 0.1
 mark play
 tap~ {Now Playing, %@ by %@}
-sleep 0.9
+sleep 1.4
 end
 clip playing
 sleep 0.5

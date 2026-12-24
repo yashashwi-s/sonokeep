@@ -10,8 +10,12 @@ page, device, lang, rec, store, music, fonts, out = sys.argv[1:9]
 stills = "--stills" in sys.argv
 here = os.path.dirname(os.path.abspath(__file__))
 FPS = 30
-W, H = {"iphone": (886, 1920), "ipad": (1200, 1600)}[device]
-plan = json.load(open(f"{here}/cuts/{page}.json"))
+IPAD = device == "ipad"  # its videos lie on their side like the iPad's pictures in the App Store; otherwise Apple shows them apart from those
+W, H = (1600, 1200) if IPAD else (886, 1920)
+TURN = {"left": 1, "right": 3, "none": 0}[os.environ.get("TURN", "left")]  # simctl records a turned iPad upright: which way it was turned
+plan = json.load(open(f"{here}/cuts/{page}-ipad.json" if IPAD and os.path.exists(f"{here}/cuts/{page}-ipad.json") else f"{here}/cuts/{page}.json"))
+if IPAD:  # "ipad" in a shot: what is different there, null takes the shot out
+    plan["shots"] = [{**{k: v for k, v in s.items() if k not in ("view", "move", "card", "ipad")}, **s.get("ipad", {})} for s in plan["shots"] if s.get("ipad", {}) is not None]
 words = json.load(open(f"{here}/captions.json"))[page]
 colours = {"red": ("#F04E2B", "#1A1712", "#FFF3DC"), "teal": ("#17474B", "#FBF7EC", "#F2795A"), "yellow": ("#F3B52F", "#1A1712", "#FBF7EC"),
            "navy": ("#15224A", "#FBF7EC", "#F2795A"), "sky": ("#BAD6DB", "#1A1712", "#D93F1E"), "green": ("#204534", "#FBF7EC", "#F3B52F"),
@@ -38,17 +42,6 @@ def caption(key):
 SANS = {"ja": "NotoSansJP.ttf", "ko": "NotoSansKR.ttf", "zh-Hans": "NotoSansSC.ttf"}.get(lang, "Inter.ttf")
 SERIF = {"ja": "NotoSerifJP.ttf", "ko": "NotoSerifKR.ttf", "zh-Hans": "NotoSerifSC.ttf"}.get(lang, "InstrumentSerif-Italic.ttf")
 CJK = lang in ("ja", "ko", "zh-Hans")
-U = W / 886 if device == "iphone" else 1.12
-
-
-def font(name, size, weight):
-    f = ImageFont.truetype(os.path.join(fonts, name), size)
-    try:
-        axes = f.get_variation_axes()
-        f.set_variation_by_axes([weight if b"eight" in a["name"] else min(a["maximum"], max(a["minimum"], size)) if b"ptical" in a["name"] else a["default"] for a in axes])
-    except OSError:
-        pass
-    return f
 
 
 def draw_line(text, f, colour, tracking):
@@ -79,20 +72,15 @@ def draw_line(text, f, colour, tracking):
 def caption_image(key, colour):
     _, ink, accent = colours[colour]
     lines = caption(key)
+    if IPAD:
+        return one_line(lines, ink, accent)
     room = W - 2 * MARGIN
     img = Image.new("RGBA", (W, TOP), (0, 0, 0, 0))
-    a, b = (int(88 * U), int(92 * U)) if CJK else (int(92 * U), int(118 * U))
+    a, b = (88, 92) if CJK else (92, 118)
 
     def fitted(text, name, size, weight, colour, tracking):
         while True:
-            f = font(name, size, weight)
-            f._axes = None
-            try:
-                f._axes = [weight if x["name"] and b"eight" in x["name"] else min(x["maximum"], max(x["minimum"], 32)) if b"ptical" in x["name"] else x["default"] for x in f.get_variation_axes()]
-                f.set_variation_by_axes(f._axes)
-            except OSError:
-                pass
-            line = draw_line(text, f, colour, tracking)
+            line = draw_line(text, weighted(name, size, weight), colour, tracking)
             if line[3] <= room:
                 return line
             size -= 2
@@ -101,13 +89,44 @@ def caption_image(key, colour):
     img.alpha_composite(one[0], (MARGIN - one[1], y - one[1] - one[2]))
     if len(lines) > 1 and lines[1]:
         two = fitted(lines[1], SERIF, b, 700, accent, 0 if CJK else -0.02)
-        img.alpha_composite(two[0], (MARGIN - two[1], y + int((112 if CJK else 106) * U) - two[1] - two[2]))
+        img.alpha_composite(two[0], (MARGIN - two[1], y + (112 if CJK else 106) - two[1] - two[2]))
     return img
 
 
-MARGIN = int(58 * U)
-TOP = {"iphone": 410, "ipad": 350}[device]
+def one_line(lines, ink, accent):
+    """The iPad's caption: both parts beside each other, as wide as the screen below."""
+    img = Image.new("RGBA", (W, TOP), (0, 0, 0, 0))
+    size = 74
+    while True:
+        one = draw_line(lines[0], weighted(SANS, size, 700 if CJK else 660), ink, 0 if CJK else -0.028)
+        two = draw_line(lines[1], weighted(SERIF, size if CJK else round(size * 1.27), 700), accent, 0 if CJK else -0.02)
+        gap = 0 if lang in ("ja", "zh-Hans") else size * 0.24
+        if one[3] + gap + two[3] <= W - 2 * MARGIN:
+            break
+        size -= 2
+    y = 116
+    img.alpha_composite(one[0], (MARGIN - one[1], y - one[1] - one[2]))
+    img.alpha_composite(two[0], (round(MARGIN + one[3] + gap) - two[1], y - two[1] - two[2]))
+    return img
+
+
+def weighted(name, size, weight):
+    f = ImageFont.truetype(os.path.join(fonts, name), size)
+    try:
+        f._axes = [weight if b"eight" in x["name"] else min(x["maximum"], max(x["minimum"], 32)) if b"ptical" in x["name"] else x["default"] for x in f.get_variation_axes()]
+        f.set_variation_by_axes(f._axes)
+    except OSError:
+        f._axes = None
+    return f
+
+
+MARGIN = 122 if IPAD else 58
+HIDE = 0.0255 if IPAD else 0  # the iPad's status bar shows a date
+TOP = 162 if IPAD else 410
 clips = {c["name"]: c for c in json.load(open(rec + "/clips.json"))}
+for s in [s for s in plan["shots"] if s["clip"] not in clips]:
+    print(f"NOT RECORDED, left out: {s['clip']}")
+    plan["shots"].remove(s)
 steps = [l.rstrip("\n").split("\t") for l in open(rec + "/steps.tsv")]
 
 
@@ -131,58 +150,95 @@ def part(t, shape):
     return t
 
 
-def glide(path, begin, end, scrolls):
-    """The pictures of scrolls. A slow machine draws late, so they are not chosen by time but by how far the page has moved:
-    for each small step of the robot's finger the recorded picture that shows it. scrolls: (end, part of the screen, steps, shape)."""
-    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height:packet=pts_time", "-of", "json", path],
-                           capture_output=True, text=True).stdout
-    probe = json.loads(probe)
-    W0, H0 = probe["streams"][0]["width"], probe["streams"][0]["height"]
+def look(path):
+    """Width, height and the times of the pictures of a recording, and the filter that turns it upright."""
+    probe = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height:packet=pts_time", "-of", "json", path],
+                                      capture_output=True, text=True).stdout)
+    w, h = probe["streams"][0]["width"], probe["streams"][0]["height"]
     times = np.array(sorted(float(p["pts_time"]) for p in probe["packets"]))
-    w, h = 330, round(330 * H0 / W0 / 2) * 2
-    small = np.frombuffer(subprocess.run(["ffmpeg", "-v", "fatal", "-i", path, "-fps_mode", "passthrough", "-vf", f"scale={w}:{h},format=gray", "-f", "rawvideo", "-"],
-                                         capture_output=True).stdout, np.uint8).reshape(-1, h, w).astype(np.float32)
-    a, b, reach = int(h * 0.24), int(h * 0.76), int(h * 0.12)
+    if IPAD and TURN and h > w:
+        return h, w, times, {1: "transpose=2,", 3: "transpose=1,"}[TURN]
+    return w, h, times, ""
 
-    def step(i):
-        p, q = small[i - 1][a:b, 10:w - 40], small[i][:, 10:w - 40]
-        if np.abs(q[a:b] - p).mean() < 0.03:
-            return 0.0
-        cost = np.array([np.abs(q[a + k:b + k] - p)[::3, ::3].mean() + 0.03 * abs(k) for k in range(-reach, reach + 1)])
-        k = int(np.argmin(cost))
-        part = 0.0
-        if 0 < k < 2 * reach:
-            x, y, z = cost[k - 1:k + 2]
-            part = float(np.clip((x - z) / (2 * (x - 2 * y + z) + 1e-9), -0.5, 0.5))
-        return -(k - reach + part) * H0 / h
-    inside = [i for i in range(1, min(len(small), len(times))) if begin <= times[i] <= end]
-    way = np.cumsum([step(i) for i in inside])
-    if way[-1] < 0:
-        way = -way
-    far = np.maximum.accumulate(way)
-    good = [j for j in range(len(way)) if way[j] >= far[j] - 2]  # a picture that seems to jump back was measured wrong
-    way, inside = way[good], [inside[j] for j in good]
+
+def glide(path, begin, end, scrolls):
+    """The pictures of scrolls. A slow machine draws late and drops pictures, so they are not chosen by time but by how far the
+    page has moved: for each small step of the robot's finger the recorded picture that is nearest to it, and what is missing to
+    the even path (a few pixels) is added by moving the page itself. scrolls: (end, steps, shape)."""
+    W0, H0, times, turn = look(path)
+    w = 880 if IPAD else 660
+    h = round(w * H0 / W0 / 2) * 2
+    a, b, reach = int(h * 0.24), int(h * (0.80 if IPAD else 0.66)), int(h * 0.09)
+    left, right = [int(v * w) for v in plan.get("moves", [0.34, 0.66] if IPAD else [0.03, 0.88])]  # the columns that move with the finger
+    reader = subprocess.Popen(["ffmpeg", "-v", "fatal", "-i", path, "-fps_mode", "passthrough", "-vf", f"{turn}scale={w}:{h},format=gray", "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
+
+    def cost(p, q, k, every):
+        return np.abs(q[a + k:b + k:every, ::every] - p[a:b:every, ::every]).mean()
+
+    before, way, inside, far = None, [], [], 0.0
+    for i in range(len(times)):
+        data = reader.stdout.read(w * h)
+        if len(data) < w * h or times[i] > end:
+            break
+        now = np.frombuffer(data, np.uint8).reshape(h, w)[:, left:right].astype(np.float32)
+        if times[i] < begin:
+            before = now
+            continue
+        if before is not None and np.abs(now[a:b:4, ::4] - before[a:b:4, ::4]).mean() > 0.04:
+            rough = [cost(before, now, k, 6) + 0.02 * abs(k) for k in range(-reach, reach + 1)]
+            k0 = int(np.argmin(rough)) - reach
+            ks = [k for k in range(k0 - 4, k0 + 5) if abs(k) <= reach]
+            fine = [cost(before, now, k, 2) for k in ks]
+            m = int(np.argmin(fine))
+            part_ = 0.0
+            if 0 < m < len(ks) - 1:
+                x, y, z = fine[m - 1:m + 2]
+                part_ = float(np.clip((x - z) / (2 * (x - 2 * y + z) + 1e-9), -0.5, 0.5))
+            far -= (ks[m] + part_) * H0 / h
+        way.append(far)
+        inside.append(i)
+        before = now
+    reader.kill()
+    reader.wait()
+    way = np.array(way)
+    sign = -1 if way[-1] < 0 else 1
+    way = way * sign
     goal, start = [], way[0]
     when = np.array([times[i] for i in inside])
-    for stop, height, count, shape in scrolls:
+    for stop, count, shape in scrolls:
         there = way[max(0, int(np.searchsorted(when, stop)) - 1)]
-        lost = height * H0 - (there - start)  # the first points of the finger do not move the page
-        goal += [start + max(0, height * H0 * part(k / count, shape) - lost) for k in range(1, count + 1)]
+        goal += [start + (there - start) * part(k / count, shape) for k in range(1, count + 1)]
         start = there
-    pick, last = [], 0
-    for g in goal:
-        last = max(last, int(np.argmin(np.abs(way - g))))
-        pick.append(last)
-    off = np.array([way[j] - g for j, g in zip(pick, goal)])
-    print(f"{os.path.basename(path)}: {way[-1] - way[0]:.0f} px, {len(way)} pictures, away from the even path: middle {np.median(np.abs(off)):.0f}, worst {np.abs(off).max():.0f} px")
-    kept = pictures(path, {inside[j] for j in pick}, W0, H0)
-    return [kept[inside[j]] for j in pick]
+    pick = [int(np.argmin(np.abs(way - g))) for g in goal]
+    off = np.array([g - way[j] for j, g in zip(pick, goal)])
+    print(f"{os.path.basename(path)}: {way[-1] - way[0]:.0f} px, {len(way)} pictures, moved to the even path: middle {np.median(np.abs(off)):.1f}, most {np.abs(off).max():.0f} px")
+    kept = pictures(path, {inside[j] for j in pick}, W0, H0, turn)
+    return [moved(kept[inside[j]], o * sign) for j, o in zip(pick, off)]
 
 
-def pictures(path, numbers, w, h):
+def moved(picture, up):
+    """The page moved up by some pixels. The bars above it and the letters at the right edge stand still. Just below the bars the
+    movement grows softly, so that nothing is seen twice or cut."""
+    if abs(up) < 0.2:
+        return picture
+    h, w = picture.shape[:2]
+    top, soft = [v * h for v in plan.get("bars", [0.09, 0.10] if IPAD else [0.12, 0.10])]
+    left, right = [round(v * w) for v in plan.get("page", [0.235, 0.965] if IPAD else [0, 0.925])]
+    y = np.arange(h)
+    t = np.clip((y - top) / soft, 0, 1)
+    rows = np.clip(y + up * t * t * (3 - 2 * t), 0, h - 1)
+    low = np.floor(rows).astype(int)
+    e = (rows - low)[:, None, None].astype(np.float32)
+    page_ = picture[:, left:right].astype(np.float32)
+    out_ = picture.copy()
+    out_[:, left:right] = np.round(page_[low] * (1 - e) + page_[np.minimum(low + 1, h - 1)] * e).astype(np.uint8)
+    return out_
+
+
+def pictures(path, numbers, w, h, turn=""):
     """Only the wanted pictures of a recording, by their number."""
     numbers = sorted(numbers)
-    raw = subprocess.run(["ffmpeg", "-v", "fatal", "-i", path, "-vf", "select='" + "+".join(f"eq(n,{i})" for i in numbers) + "'", "-fps_mode", "passthrough",
+    raw = subprocess.run(["ffmpeg", "-v", "fatal", "-i", path, "-vf", turn + "select='" + "+".join(f"eq(n,{i})" for i in numbers) + "'", "-fps_mode", "passthrough",
                           "-frames:v", str(len(numbers)), "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], capture_output=True).stdout
     return dict(zip(numbers, np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3)))
 
@@ -201,40 +257,58 @@ def recorded(shot):
     at, more = moment(shot["from"])
     begin = max(0, at - clip["start"] + more * speed)
     if "arrival" in shot:
-        begin = change(f"{rec}/{clip['name']}.mov", begin, shot["arrival"]) - shot["before"]
+        found, last, every = changes(f"{rec}/{clip['name']}.mov", begin, shot.get("much", 1.0))
+        first = found[min(shot["arrival"], len(found)) - 1]
+        if "nth" in shot:  # when so many things have arrived already
+            first = [t for t in every if t >= first][:shot["nth"]][-1]
+        if "fit" in shot:  # the machine brings albums in slowly: played so much faster that the last one is there at this second
+            speed = max(1.0, (last - first) / (shot["fit"] - shot["before"]))
+            print(f"{clip['name']}: {len(found)} arrivals, played {speed:.1f} times as fast")
+        begin = max(0, first - shot["before"] * speed)
     n = round(shot["len"] * FPS)
     if "to" in shot:
         last = moment(shot["to"])[0]
-        scrolls = [(float(x[1]) - clip["start"], abs(float(x[3].split()[2]) - float(x[3].split()[3])), int(x[3].split()[4]), x[3].split()[5])
+        scrolls = [(float(x[1]) - clip["start"], int(x[3].split()[4]), x[3].split()[5])
                    for x in steps if x[3].startswith("scroll ") and at <= float(x[0]) and float(x[1]) <= last + 0.01]
         got = glide(f"{rec}/{clip['name']}.mov", begin, last - clip["start"] + 0.5, scrolls)
         return got + [got[-1]] * max(0, n - len(got))
     path = f"{rec}/{clip['name']}.mov"
-    probe = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height:packet=pts_time", "-of", "json", path],
-                                      capture_output=True, text=True).stdout)
-    w, h = probe["streams"][0]["width"], probe["streams"][0]["height"]
-    times = np.array(sorted(float(p["pts_time"]) for p in probe["packets"]))
+    w, h, times, turn = look(path)
     if begin + shot["len"] * speed > clip["end"] - clip["start"] + 0.5 * speed and not clip["slow"]:
         print(f"{shot['clip']}: the recording ends before the shot, the last picture stays")
     # A recording has a picture only where something changed: the one that is on the screen at each moment.
     at = [max(0, int(np.searchsorted(times, begin + k / FPS * speed + 1e-4, "right")) - 1) for k in range(n)]
-    kept = pictures(path, set(at), w, h)
-    return [kept[i] for i in at]
+    kept = pictures(path, set(at), w, h, turn)
+    got = [kept[i] for i in at]
+    if "then" in shot:  # the recording ended while the page was still settling: go over into this moment of another one
+        name, mark = shot["then"].split()
+        c = clips[name]
+        path = f"{rec}/{name}.mov"
+        times = look(path)[2]
+        i = max(0, int(np.searchsorted(times, moment(mark)[0] - c["start"], "right")) - 1)
+        rest = pictures(path, {i}, w, h, turn)[i]
+        first = round(shot.get("at", 0.75) * FPS)
+        for k in range(first, n):
+            e = min(1, (k - first + 1) / 8)
+            got[k] = rest if e == 1 else (got[k] * (1 - e) + rest * e).astype(np.uint8)
+    return got
 
 
-def change(path, begin, number):
-    """When the screen changes for the number-th time after begin, with at least a second of rest before: something arrived."""
-    small = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", "fps=20:start_time=0,scale=110:240,format=gray", "-f", "rawvideo", "-"],
+def changes(path, begin, much=1.0):
+    """When something arrived on the screen after begin: the moments of a change with at least a second of rest before, the last change, and all changes."""
+    small = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", look(path)[3] + "fps=20:start_time=0,scale=110:240,format=gray", "-f", "rawvideo", "-"],
                                          capture_output=True).stdout, np.uint8).reshape(-1, 240, 110)[:, 20:].astype(np.float32)
-    seen, last = 0, -99
+    found, every, last = [], [], -99
     for i in range(1, len(small)):
-        if np.abs(small[i] - small[i - 1]).mean() > 1.0:
+        if np.abs(small[i] - small[i - 1]).mean() > much:
             if i - last > 20 and i / 20 > begin:
-                seen += 1
-                if seen == number:
-                    return i / 20
+                found.append(i / 20)
+            if i - last > 4 and i / 20 > begin:
+                every.append(i / 20)
             last = i
-    sys.exit(f"{path}: no change number {number}")
+    if not found:
+        sys.exit(f"{path}: nothing arrived")
+    return found, last / 20, every
 
 
 def ease(t):
@@ -249,16 +323,17 @@ def screen(picture, shot, t):
         y0, y1 = [v * ph for v in shot["card"]]
         cw = W - 2 * MARGIN
         return Image.fromarray(picture).resize((cw, round((y1 - y0) * cw / pw)), Image.LANCZOS, box=(0, y0, pw, y1))
-    views = shot.get("view") or [0, 0, 1]
-    if device == "ipad":
-        views = shot.get("ipad") or views
+    views = shot.get("view") or [0, HIDE, 1]
     if not isinstance(views[0], list):
         views = [views, views]
     a, b = shot.get("move", [0, shot["len"]])
     e = ease((t - a) / max(0.01, b - a))
     x, y, w = [views[0][i] + (views[1][i] - views[0][i]) * e for i in range(3)]
-    cw, ch = W - 2 * MARGIN, H - TOP
+    cw = W - 2 * MARGIN
+    ch = round(cw * ph * (1 - HIDE) / pw) if IPAD else H - TOP
     box = (x * pw, y * ph, (x + w) * pw, y * ph + w * pw * ch / cw)
+    if box[1] < HIDE * ph:
+        box = (box[0], HIDE * ph, box[2], box[3] + HIDE * ph - box[1])
     if box[3] > ph:
         box = (box[0], box[1] - (box[3] - ph), box[2], ph) if box[1] >= box[3] - ph else (box[0], 0, box[2], ph)
     img = Image.fromarray(picture)
@@ -281,8 +356,8 @@ def rounded(w, h, r):
 def whole(shot, picture, t):
     ground = Image.new("RGB", (W, H), colours[shot["colour"]][0])
     img = screen(picture, shot, t)
-    r = int(62 * U)
-    mask = (card if "card" in shot else rounded)(img.width, img.height, r)
+    r = 62 if "card" in shot else 30 if IPAD else 108  # a whole screen has the corners of the device
+    mask = (card if "card" in shot or IPAD else rounded)(img.width, img.height, r)
     ground.paste(img, (MARGIN, TOP), mask)
     return ground
 

@@ -19,7 +19,7 @@ clip open slow
 sleep 0.1
 mark open
 tap {Equalizer and Audio Lab}
-sleep 0.9
+sleep 1.4
 end
 touch 0.84 0.372
 sleep 1
@@ -98,7 +98,7 @@ mark third
 tap~ {Preset}
 sleep 0.5
 ? tap {Electronic}
-sleep 0.9
+sleep 1.4
 end
 shot presets
 tree presets

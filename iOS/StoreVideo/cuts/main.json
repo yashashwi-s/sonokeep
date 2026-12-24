@@ -7,55 +7,49 @@
   "out": 1.5
  },
  "stills": [
-  0,
+  0.2,
   1,
-  2.5,
+  2,
+  3.5,
   5,
-  7.5,
-  8.6,
+  7,
+  9.5,
   10.5,
-  13.5,
-  15,
+  12.5,
+  14.3,
+  15.5,
   17,
-  19,
-  22,
-  23.5
+  18.5,
+  21
  ],
  "shots": [
   {
    "clip": "in",
    "from": "in",
-   "len": 2,
+   "len": 4,
    "say": "in",
    "arrival": 1,
-   "before": 0.7
-  },
-  {
-   "clip": "in",
-   "from": "in",
-   "len": 2,
-   "say": "in",
-   "arrival": 2,
    "before": 0.5,
-   "fade": 0.2
+   "fit": 3.2
   },
   {
    "clip": "wall",
    "from": "wall",
-   "to": "wall-end",
-   "len": 4,
+   "len": 6,
    "say": "wall",
-   "colour": "teal"
+   "to": "wall-end",
+   "colour": "teal",
+   "wait": 1.3
   },
   {
    "clip": "open",
-   "from": "open+0.05",
+   "from": "open",
    "len": 1.2,
    "say": "play"
   },
   {
    "clip": "play",
-   "from": "play+0.05",
+   "from": "play",
    "len": 0.8,
    "say": "play",
    "fade": 0.2
@@ -63,38 +57,52 @@
   {
    "clip": "playing",
    "from": "playing",
-   "len": 4,
+   "len": 2,
    "say": "play",
    "fade": 0.15
   },
   {
-   "clip": "home",
-   "from": "home",
-   "to": "home-end",
-   "len": 2,
+   "clip": "customize",
+   "from": "customize+0.45",
+   "len": 1.0,
    "say": "home",
    "colour": "cream"
   },
   {
-   "clip": "customize",
-   "from": "customize",
+   "clip": "collector",
+   "from": "collector",
+   "len": 1.0,
+   "say": "home",
+   "colour": "cream",
+   "wait": 0.2,
+   "fade": 0.1
+  },
+  {
+   "clip": "done",
+   "from": "done",
    "len": 2,
    "say": "home",
-   "colour": "cream"
+   "colour": "cream",
+   "wait": 0.2,
+   "fade": 0.1
   },
   {
    "clip": "night",
    "from": "day",
-   "len": 2,
+   "len": 1.4,
    "say": "dark",
-   "colour": "sky"
+   "colour": "sky",
+   "arrival": 1,
+   "before": 1.4
   },
   {
    "clip": "night",
-   "from": "night+0",
-   "len": 4,
+   "from": "day",
+   "len": 2.6,
    "say": "dark",
    "colour": "black",
+   "arrival": 1,
+   "before": 0.03,
    "fade": 0.5
   }
  ]

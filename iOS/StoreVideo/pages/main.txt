@@ -10,8 +10,8 @@ sleep 2
 clip in
 sleep 0.5
 mark in
-mac sharing 0.1 Rain Below&&Pastures|Night Ferry&&Violette|Pink Cloud&&Moon Over|Water Lilies&&Colour Wheel
-sleep 11
+mac sharing 0.05 Rain Below|Pastures|Night Ferry|Violette|Moon Over|Woven|Water Lilies|Colour Wheel|Pink Cloud|Old Road
+sleep 30
 end
 # Everything else, not recorded.
 mac share *
@@ -41,7 +41,7 @@ clip open slow
 sleep 0.15
 mark open
 tap~ Pink Cloud
-sleep 0.9
+sleep 1.4
 end
 shot album
 tap~ 2, Pink Cloud|2、Pink Cloud
@@ -50,7 +50,7 @@ clip play slow
 sleep 0.1
 mark play
 tap~ {Now Playing, %@ by %@}
-sleep 0.9
+sleep 1.4
 end
 clip playing
 sleep 0.5
@@ -83,7 +83,7 @@ clip customize slow
 sleep 0.15
 mark customize
 tap {Customize}
-sleep 0.9
+sleep 1.4
 end
 shot customize
 tree customize
