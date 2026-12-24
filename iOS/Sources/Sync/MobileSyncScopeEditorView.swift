@@ -306,9 +306,14 @@ public struct MobileSyncScopeEditorView: View {
         isSaving = true
         var finalScope = draftScope
         finalScope.spaceLimitBytes = isSpaceLimited ? Int64(spaceLimitGB) * Self.bytesPerGB : nil
-        await syncManager.updateScope(finalScope, forPeerID: peerID)
+        let manager = syncManager
+        let macToTell = await manager.saveScope(finalScope, forPeerID: peerID)
         isSaving = false
         dismiss()
+        // The Mac may be asleep. Nobody has to wait for that.
+        if let macToTell {
+            Task { await manager.sendScope(finalScope, toPeerID: macToTell) }
+        }
     }
 
     private func selectionCountLabel(_ count: Int) -> String {

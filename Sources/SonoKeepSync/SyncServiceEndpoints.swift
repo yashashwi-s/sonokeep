@@ -68,6 +68,8 @@ public final class SyncPeerBrowser: @unchecked Sendable {
     private var continuations: [UUID: AsyncStream<[SyncDiscoveredMac]>.Continuation] = [:]
 
     public var onPeersChanged: (@Sendable ([SyncDiscoveredMac]) -> Void)?
+    /// `true` when the system does not let this app look around the local network, `false` once it does.
+    public var onAccessDenied: (@Sendable (Bool) -> Void)?
 
     public init() {}
 
@@ -110,8 +112,18 @@ public final class SyncPeerBrowser: @unchecked Sendable {
             self?.handleBrowseResults(results)
         }
         nwBrowser.stateUpdateHandler = { [weak self, weak nwBrowser] state in
+            guard let self, let nwBrowser else { return }
+            switch state {
+            case .ready:
+                self.onAccessDenied?(false)
+            case .waiting(let error):
+                // kDNSServiceErr_PolicyDenied: Local Network is turned off for this app in Settings.
+                if case .dns(let code) = error, code == -65570 { self.onAccessDenied?(true) }
+            default:
+                break
+            }
             // A failed browser never recovers, for example after the app was suspended.
-            guard case .failed = state, let self, let nwBrowser else { return }
+            guard case .failed = state else { return }
             self.queue.asyncAfter(deadline: .now() + 1) { [weak self, weak nwBrowser] in
                 guard let self, let nwBrowser, self.lock.withLock({ self.browser === nwBrowser }) else { return }
                 self.start()
@@ -831,8 +843,12 @@ public actor SyncClientSession {
         defer { framed.close() }
 
         try await framed.start()
-        let initMsg = handshake.makePairInitMessage()
-        let respFrame = try await framed.request(try SyncFrame.json(msgType: .pairInit, body: initMsg))
+        let initFrame = try SyncFrame.json(msgType: .pairInit, body: handshake.makePairInitMessage())
+        let respFrame = try await withTaskCancellationHandler {
+            try await framed.request(initFrame, timeoutSeconds: 30)
+        } onCancel: {
+            framed.close()
+        }
         guard respFrame.header.msgType == .pairComplete else {
             throw SyncTransferError.unexpectedResponse(respFrame.header.msgType)
         }
@@ -919,7 +935,7 @@ public actor SyncClientSession {
                 peerAuthProof: proof
             )
         }
-        let resp = try await conn.request(try SyncFrame.json(msgType: .hello, body: outgoing))
+        let resp = try await conn.request(try SyncFrame.json(msgType: .hello, body: outgoing), timeoutSeconds: 30)
         guard resp.header.msgType == .hello else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)
         }
@@ -1061,7 +1077,7 @@ public actor SyncClientSession {
     public func sendStudioLinkControl(_ command: StudioLinkControlCommand) async throws -> StudioLinkMeterPayload {
         try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
-        let resp = try await conn.request(try SyncFrame.json(msgType: .studioLinkControl, body: command))
+        let resp = try await conn.request(try SyncFrame.json(msgType: .studioLinkControl, body: command), timeoutSeconds: 15)
         guard resp.header.msgType == .studioLinkMeters || resp.header.msgType == .studioLinkControl else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)
         }
@@ -1090,7 +1106,7 @@ public actor SyncClientSession {
     public func requestStudioLinkMeters() async throws -> StudioLinkMeterPayload {
         try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
-        let resp = try await conn.request(try SyncFrame(msgType: .studioLinkMeters, payload: Data()))
+        let resp = try await conn.request(try SyncFrame(msgType: .studioLinkMeters, payload: Data()), timeoutSeconds: 15)
         guard resp.header.msgType == .studioLinkMeters else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)
         }
@@ -1100,7 +1116,7 @@ public actor SyncClientSession {
     public func sendStudioLinkHandoff(_ payload: StudioLinkHandoffPayload) async throws -> StudioLinkHandoffPayload {
         try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
-        let resp = try await conn.request(try SyncFrame.json(msgType: .studioLinkHandoff, body: payload))
+        let resp = try await conn.request(try SyncFrame.json(msgType: .studioLinkHandoff, body: payload), timeoutSeconds: 30)
         guard resp.header.msgType == .studioLinkHandoff else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)
         }

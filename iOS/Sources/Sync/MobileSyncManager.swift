@@ -98,6 +98,10 @@ public enum MobileSyncClientError: Error, LocalizedError, Sendable, Equatable {
     case noPairedMac
     case pairedMacNotInRange(String)
     case peerNotFound(String)
+    case codeNotAccepted
+    case macShowsNoCode
+    case macForgotThisDevice(String)
+    case localNetworkOff
 
     public var errorDescription: String? {
         switch self {
@@ -109,6 +113,14 @@ public enum MobileSyncClientError: Error, LocalizedError, Sendable, Equatable {
             return String(localized: "\(name) is not in range. Open SonoKeep on your Mac on the same Wi-Fi network.")
         case .peerNotFound(let peerID):
             return String(localized: "Paired Mac \(peerID) was not found.")
+        case .codeNotAccepted:
+            return String(localized: "Your Mac didn’t accept this code. Check the 6 digits, or show a new code on your Mac.")
+        case .macShowsNoCode:
+            return String(localized: "Your Mac isn’t showing a pairing code. In SonoKeep on your Mac, open Devices and choose Pair iPhone or iPad.")
+        case .macForgotThisDevice(let name):
+            return String(localized: "\(name) no longer knows this device. Pair it again with a new code.")
+        case .localNetworkOff:
+            return String(localized: "SonoKeep can’t look for your Mac because Local Network is off. Turn it on in Settings.")
         }
     }
 }
@@ -257,6 +269,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
     }
     @Published public private(set) var discoveredMacs: [SyncDiscoveredMac] = []
+    /// Local Network is turned off for SonoKeep in Settings, so no Mac can be found.
+    @Published public private(set) var isLocalNetworkOff = false
     @Published public private(set) var pairedPeers: [SyncPeerRecord] = []
     @Published public var scope: SyncScopeConfiguration {
         didSet {
@@ -317,7 +331,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var persistedState: MobilePersistedSyncState
     private var cachedEndpointsByPeerID: [String: NWEndpoint] = [:]
     private var prioritizedTrackIDs: [UUID] = []
+    /// The sync that is running or, after Stop, still ending. The next one waits for it.
     private var activeSyncTask: Task<Void, Never>?
+    private var isStartingSync = false
+    /// Stop means stop: automatic sync waits until the app was closed and opened again, or the choice of music changes.
+    private var stoppedByUser = false
+    /// Pages that show nearby Macs. The search goes on while one of them is open.
+    private var discoveryViewers: Set<String> = []
     private var sidecarSyncTailTask: Task<Void, Never>?
     private var activeSession: SyncClientSession?
     private var activeSyncPeerID: String?
@@ -423,6 +443,23 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
     }
 
+    /// A page that lists Macs has appeared.
+    func beginDiscovery(for viewer: String) {
+        discoveryViewers.insert(viewer)
+        startDiscovery()
+    }
+
+    /// A page that lists Macs has gone. Another page, or automatic sync, may still need the search.
+    func endDiscovery(for viewer: String) {
+        discoveryViewers.remove(viewer)
+        guard discoveryViewers.isEmpty, pairedPeers.isEmpty || !autoSyncEnabled else { return }
+        stopDiscovery()
+    }
+
+    func handleLocalNetworkAccess(denied: Bool) {
+        if isLocalNetworkOff != denied { isLocalNetworkOff = denied }
+    }
+
     public func stopDiscovery() {
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
@@ -465,8 +502,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             throw MobileSyncClientError.invalidSixDigitCode
         }
 
+        // A sync with another Mac goes on while this one is being paired.
         let previousPhase = phase
-        phase = .pairing
+        if !isActivelySyncing { phase = .pairing }
 
         do {
             let pairingEndpoint = Self.resolvePairingEndpoint(for: mac)
@@ -480,7 +518,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             )
 
             // Store paired peer record in SQLite; the 6-digit code is never stored or reused.
-            let initialScope = pairedPeers.isEmpty ? scope : SyncScopeConfiguration()
+            let known = pairedPeers.first { $0.peerID == result.peerID }
+            let initialScope = known?.scope ?? (pairedPeers.isEmpty ? scope : SyncScopeConfiguration())
             let record = SyncPeerRecord(
                 peerID: result.peerID,
                 displayName: result.displayName,
@@ -502,24 +541,46 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 cachedEndpointsByPeerID[result.peerID] = mac.endpoint
             }
 
-            if persistedState.peerMetadata[result.peerID] == nil {
-                persistedState.peerMetadata[result.peerID] = MobilePeerSyncMetadata()
-                savePersistedState()
+            var meta = persistedState.peerMetadata[result.peerID] ?? MobilePeerSyncMetadata()
+            if known != nil {
+                // The Mac starts with an empty choice for a newly paired device. The choice made here stays.
+                meta.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: meta.scopeUpdatedAt)
+                meta.hasUnpushedScopeChange = true
             }
+            persistedState.peerMetadata[result.peerID] = meta
+            savePersistedState()
 
             try await reloadPairedPeers()
-            phase = .idle
+            if case .pairing = phase { phase = .idle }
         } catch {
-            if case .pairing = phase {
-                phase = previousPhase == .searching
-                    ? .searching
-                    : .error(UserFacingErrorFormatter.format(
-                        error,
-                        fallback: String(localized: "Could not pair with this Mac. Try again."),
-                        nearbyDevice: true
-                    ))
+            // The pairing page shows what went wrong. The state here goes back to what it was before.
+            if case .pairing = phase { phase = previousPhase == .pairing ? .idle : previousPhase }
+            if Task.isCancelled { throw CancellationError() }
+            throw plainPairingError(error, mac: mac)
+        }
+    }
+
+    /// The wrong code already fails while the connection is made, which would otherwise read like a Wi-Fi problem.
+    private func plainPairingError(_ error: any Error, mac: SyncDiscoveredMac) -> any Error {
+        if case SyncTransferError.remoteError(let message) = error {
+            switch message.code {
+            case .pairingExpired: return SyncPairingError.expired
+            case .pairingLockedOut: return SyncPairingError.lockedOut
+            case .pairingAlreadyUsed: return SyncPairingError.alreadyConsumed
+            case .pairingInvalidCode: return MobileSyncClientError.codeNotAccepted
+            default: return error
             }
-            throw error
+        }
+        guard let transfer = error as? SyncTransferError else { return error }
+        if transfer.isHandshakeFailure { return MobileSyncClientError.codeNotAccepted }
+        switch transfer {
+        case .connectionClosed, .connectionFailed:
+            if isLocalNetworkOff { return MobileSyncClientError.localNetworkOff }
+            // The Mac announces whether it shows a code, and is still in reach, so Wi-Fi is not the problem.
+            let current = discoveredMacs.first { $0.peerID == mac.peerID }
+            return current?.isPairingOpen == false ? MobileSyncClientError.macShowsNoCode : error
+        default:
+            return error
         }
     }
 
@@ -535,6 +596,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     public func unpair(peerIDString: String) async {
         if activeSyncPeerID == peerIDString {
             cancelSync()
+            // Its last writes would bring the removed Mac back.
+            await activeSyncTask?.value
+            stoppedByUser = false
         }
         try? pskStore.deletePSK(forPeerID: peerIDString)
         try? await database.deleteSyncPeer(peerID: peerIDString)
@@ -552,7 +616,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if pairedPeers.isEmpty {
             await backgroundTasks.updateOvernightTopUpSchedule(enabled: false)
         }
-        phase = .idle
+        if !isActivelySyncing { phase = .idle }
     }
 
     // MARK: - Bidirectional Scope Editing
@@ -571,6 +635,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     }
 
     public func updateScope(_ newScope: SyncScopeConfiguration, forPeerID peerID: String?) async {
+        guard let targetPeerID = await saveScope(newScope, forPeerID: peerID) else { return }
+        await sendScope(newScope, toPeerID: targetPeerID)
+    }
+
+    /// Keeps the choice on this device, which is quick. Returns the Mac that has to be told.
+    func saveScope(_ newScope: SyncScopeConfiguration, forPeerID peerID: String?) async -> String? {
         let targetPeerID = peerID ?? selectedScopePeerID ?? pairedPeers.first?.peerID
         if targetPeerID == nil || targetPeerID == (selectedScopePeerID ?? pairedPeers.first?.peerID) {
             scope = newScope
@@ -579,11 +649,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             phase = .idle
         }
         updateForegroundKeepAwake()
+        stoppedByUser = false
 
         guard let targetPeerID,
               var targetPeer = pairedPeers.first(where: { $0.peerID == targetPeerID }) else {
             await backgroundTasks.updateOvernightTopUpSchedule(enabled: newScope.allowOvernightChargingTopUp)
-            return
+            return nil
         }
 
         let previousAAC = targetPeer.scope.saveSpaceTranscodeAAC256
@@ -600,15 +671,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         try? await reloadPairedPeers()
         savePersistedState()
         await refreshOvernightScheduleFromPairedPeers()
+        return targetPeer.peerID
+    }
 
-        // Push scope immediately to the target paired Mac if reachable while idle.
+    /// Tells the paired Mac right away if it is in reach. Otherwise the next sync does.
+    func sendScope(_ newScope: SyncScopeConfiguration, toPeerID peerID: String) async {
         guard !isActivelySyncing,
-              let endpoint = resolveSyncEndpoint(forPeerID: targetPeer.peerID) else {
+              let endpoint = resolveSyncEndpoint(forPeerID: peerID) else {
             return
         }
         let session = SyncClientSession(
             endpoint: endpoint,
-            serverPeerID: targetPeer.peerID,
+            serverPeerID: peerID,
             clientPeerID: localPeerID,
             pskStore: pskStore
         )
@@ -616,12 +690,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try await session.connect(timeoutSeconds: 8.0)
             defer { Task { await session.disconnect() } }
             let resp = try await session.updateScope(newScope)
-            applyScopeResponse(resp, forPeerID: targetPeer.peerID, markSynced: true)
+            applyScopeResponse(resp, forPeerID: peerID, markSynced: true)
         } catch {
             // Leave `hasUnpushedScopeChange = true` so the next sync pushes this scope via LWW.
         }
         // Choosing different music should fetch it now, not the next time the Mac comes into range.
-        if hasPendingScopeChange(forPeerID: targetPeer.peerID) {
+        if hasPendingScopeChange(forPeerID: peerID) {
             scheduleAutoSyncIfEligible(for: discoveredMacs)
         }
     }
@@ -644,10 +718,19 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     public func syncNow(preferredPeerIDString: String?) async {
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
+        guard let task = await startSync(preferredPeerIDString: preferredPeerIDString) else { return }
+        await task.value
+        if activeSyncTask == task { activeSyncTask = nil }
+    }
 
-        if isActivelySyncing {
-            return
-        }
+    /// Starts one sync at a time: a second request while one is starting or running does nothing, and one right
+    /// after Stop waits until the stopped sync has ended.
+    private func startSync(preferredPeerIDString: String?) async -> Task<Void, Never>? {
+        guard !isActivelySyncing, !isStartingSync else { return nil }
+        isStartingSync = true
+        defer { isStartingSync = false }
+        stoppedByUser = false
+        await activeSyncTask?.value
 
         do {
             try await reloadPairedPeers()
@@ -657,19 +740,21 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 fallback: String(localized: "Could not load paired Macs."),
                 nearbyDevice: true
             ))
-            return
+            return nil
         }
 
         guard let peer = selectTargetPeerForSync(preferredPeerID: preferredPeerIDString) else {
             phase = .error(MobileSyncClientError.noPairedMac.localizedDescription)
-            return
+            return nil
         }
 
         guard let endpoint = resolveSyncEndpoint(forPeerID: peer.peerID) else {
-            phase = .error(MobileSyncClientError.pairedMacNotInRange(peer.displayName).localizedDescription)
-            return
+            let reason: MobileSyncClientError = isLocalNetworkOff ? .localNetworkOff : .pairedMacNotInRange(peer.displayName)
+            phase = .error(reason.localizedDescription)
+            return nil
         }
 
+        phase = .syncing(completed: 0, total: 0, bytesPerSecond: 0, currentTrackTitle: nil)
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
@@ -678,34 +763,47 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     endpoint: endpoint,
                     prioritizedTrackIDs: self.prioritizedTrackIDs
                 )
-            } catch is CancellationError {
-                if !self.isBackgroundExpirationActive {
-                    self.phase = .idle
-                }
             } catch SyncTransferError.storageFull(let required, let available, let shortfall) {
                 let needed = shortfall > 0 ? shortfall : max(1, required - available)
                 self.phase = .storageFull(neededBytes: needed, availableBytes: available)
+            } catch where error is CancellationError || Task.isCancelled {
+                if !self.isBackgroundExpirationActive {
+                    self.phase = .idle
+                }
             } catch {
                 if !self.isBackgroundExpirationActive {
-                    self.phase = .error(UserFacingErrorFormatter.format(
-                        error,
-                        fallback: String(localized: "Could not finish syncing with your Mac. Try again."),
-                        nearbyDevice: true
-                    ))
+                    self.phase = .error(self.plainSyncError(error, peerName: peer.displayName))
                 }
             }
         }
         activeSyncTask = task
-        await task.value
-        activeSyncTask = nil
+        return task
+    }
+
+    private func plainSyncError(_ error: any Error, peerName: String) -> String {
+        var shown = error
+        if let transfer = error as? SyncTransferError, transfer.isRefusedKey {
+            shown = MobileSyncClientError.macForgotThisDevice(peerName)
+        } else if let message = error as? SyncErrorMessage, message.code == .unauthorized {
+            shown = MobileSyncClientError.macForgotThisDevice(peerName)
+        } else if case SyncTransferError.remoteError(let message) = error, message.code == .unauthorized {
+            shown = MobileSyncClientError.macForgotThisDevice(peerName)
+        } else if isLocalNetworkOff, error is SyncTransferError {
+            shown = MobileSyncClientError.localNetworkOff
+        }
+        return UserFacingErrorFormatter.format(
+            shown,
+            fallback: String(localized: "Could not finish syncing with your Mac. Try again."),
+            nearbyDevice: true
+        )
     }
 
     public func cancelSync() {
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
         isBackgroundExpirationActive = false
+        if isActivelySyncing { stoppedByUser = true }
         activeSyncTask?.cancel()
-        activeSyncTask = nil
         if let session = activeSession {
             activeSession = nil
             Task { await session.disconnect() }
@@ -735,6 +833,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         guard var peer = try await database.fetchSyncPeer(peerID: peerID) else {
             throw MobileSyncClientError.peerNotFound(peerID)
         }
+        try Task.checkCancellation()
 
         cachedEndpointsByPeerID[peerID] = endpoint
         activeSyncPeerID = peerID
@@ -852,7 +951,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 onProgress: { [weak self] progress in
                     guard let manager = self else { return }
                     await MainActor.run {
-                        guard !manager.isBackgroundExpirationActive else { return }
+                        // A late report must not bring back the progress bar of a sync that was stopped or has ended.
+                        guard manager.activeSession === session, !manager.isBackgroundExpirationActive else { return }
                         manager.phase = .syncing(
                             completed: progress.completedTracks,
                             total: progress.totalTracks,
@@ -893,7 +993,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 throw CancellationError()
             } catch SyncTransferError.unexpectedResponse(_) {
                 runSidecarWarning = String(localized: "Your music synced, but notes and listening history did not. Update SonoKeep on your Mac to sync those too.")
-            } catch let syncErr as SyncErrorMessage where syncErr.code == .protocolViolation {
+            } catch SyncTransferError.remoteError(let message) where message.code == .protocolViolation {
                 runSidecarWarning = String(localized: "Your music synced, but notes and listening history did not. Update SonoKeep on your Mac to sync those too.")
             } catch {
                 let formatted = UserFacingErrorFormatter.format(
@@ -930,6 +1030,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
             backgroundTasks.checkpointStore.clear()
             activeCheckpoint = nil
+            if execution.failedTracks.isEmpty, execution.tracksOverSpaceLimit.isEmpty {
+                // Everything arrived, so parts of other downloads belong to music that is no longer chosen.
+                scheduler.removeLeftoverParts()
+            }
             lastSyncDate = peer.lastSyncAt
             lastAutoSyncCompletedAtByPeer[peerID] = Date()
             if persistedState.peerMetadata[peerID]?.needsLosslessUpgrade == true {
@@ -987,7 +1091,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 availableBytes: available,
                 shortfallBytes: needed
             )
-        } catch is CancellationError {
+        } catch where error is CancellationError || Task.isCancelled {
+            // Stop closes the connection, so the transfer often ends with a connection error first.
             savePersistedState()
             if isBackgroundExpirationActive {
                 let remaining = activeCheckpoint?.remainingTrackIDs.count ?? 0
@@ -1005,11 +1110,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 throw CancellationError()
             }
             backgroundTasks.finishContinuedTask(success: false)
-            phase = .error(UserFacingErrorFormatter.format(
-                error,
-                fallback: String(localized: "Could not finish syncing with your Mac. Try again."),
-                nearbyDevice: true
-            ))
+            phase = .error(plainSyncError(error, peerName: peer.displayName))
             throw error
         }
     }
@@ -1076,6 +1177,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     public func handleAppDidEnterBackground() {
         guard isAppInForeground else { return }
         isAppInForeground = false
+        stoppedByUser = false
         backgroundTasks.restoreIdleTimer()
 
         if case .syncing = phase {
@@ -1115,7 +1217,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         endLegacyBackgroundTaskIfNeeded()
         updateForegroundKeepAwake()
 
-        if case .searching = phase {
+        if isLocalNetworkOff {
+            startDiscovery()
+        } else if case .searching = phase {
             // A search does not survive the app being suspended, or Local Network being turned on in Settings.
             peerBrowser.start()
         }
@@ -1254,9 +1358,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let albums = try await database.fetchGroupedAlbums(includeOffline: true)
             let manualPlaylists = try await database.fetchManualPlaylists()
             let smartPlaylists = try await database.fetchSmartPlaylists()
-            let artistSet = Set(albums.map(\.albumArtist).filter { !$0.isEmpty })
+            let artists = await Task.detached(priority: .userInitiated) {
+                Set(albums.map(\.albumArtist).filter { !$0.isEmpty })
+                    .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            }.value
             availableAlbumsForScope = albums
-            availableArtistsForScope = artistSet.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            availableArtistsForScope = artists
             availableManualPlaylistsForScope = manualPlaylists
             availableSmartPlaylistsForScope = smartPlaylists
         } catch {
@@ -2119,7 +2226,6 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var localTracksByID: [UUID: Track] = [:]
         localTracksByID.reserveCapacity(localTracks.count)
         for t in localTracks { localTracksByID[t.id] = t }
-        let fm = FileManager.default
 
         var metadataUpdatesToUpsert: [Track] = []
         var tracksNeedingTransfer: [Track] = []
@@ -2139,51 +2245,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             persistedState.peerMetadata[peer.peerID]?.removedOnDeviceTrackIDs = []
         }
         let removedHere = persistedState.peerMetadata[peer.peerID]?.removedOnDeviceTrackIDs ?? []
-        for remoteTrack in remoteTracksByID.values {
-            if removedHere.contains(remoteTrack.id), localTracksByID[remoteTrack.id] == nil { continue }
-            guard SupportedMobileFormats.isSupported(format: remoteTrack.format) else {
-                tracksNeedingTransfer.append(remoteTrack) // Tracked as skipped unsupported in plan
-                continue
-            }
-
-            if let local = localTracksByID[remoteTrack.id] {
-                let merged = mergeRemoteTrackIntoLocal(local: local, remote: remoteTrack, remoteOrigin: peer.peerID)
-                let remoteSHA = (remoteTrack.contentSHA256?.isEmpty == false ? remoteTrack.contentSHA256 : remoteTrack.fileHash)
-                let localSHA = (local.contentSHA256?.isEmpty == false ? local.contentSHA256 : local.fileHash)
-                let transcodeMatches = MobileSyncScheduler.localFileMatchesTranscodePreference(
-                    filePath: local.filePath,
-                    sourceTrack: remoteTrack,
-                    preferAAC256: peer.scope.saveSpaceTranscodeAAC256
-                )
-                let audioAlreadyMatches = (remoteSHA != nil && remoteSHA == localSHA)
-                    && !local.filePath.isEmpty
-                    && fm.fileExists(atPath: local.filePath)
-                    && transcodeMatches
-
-                if audioAlreadyMatches {
-                    // Tag/rating/loved/play-only change: update metadata in DB, NEVER re-download audio!
-                    metadataUpdatesToUpsert.append(merged)
-                    localTracksByID[merged.id] = merged
-                } else {
-                    // Restore source audio format attributes so upgrading from AAC-256 back to lossless
-                    // resolves the true lossless destination extension and records lossless metadata.
-                    var transferTrack = merged
-                    transferTrack.format = remoteTrack.format
-                    transferTrack.codecName = remoteTrack.codecName
-                    transferTrack.isLossless = remoteTrack.isLossless
-                    transferTrack.isHiRes = remoteTrack.isHiRes
-                    transferTrack.bitrateKbps = remoteTrack.bitrateKbps
-                    transferTrack.sampleRate = remoteTrack.sampleRate
-                    transferTrack.bitDepth = remoteTrack.bitDepth
-                    transferTrack.channels = remoteTrack.channels
-                    transferTrack.fileSize = remoteTrack.fileSize
-                    transferTrack.durationSeconds = remoteTrack.durationSeconds
-                    tracksNeedingTransfer.append(transferTrack)
-                }
-            } else {
-                tracksNeedingTransfer.append(remoteTrack)
-            }
-        }
+        let sorted = await Self.sortRemoteTracks(
+            Array(remoteTracksByID.values), localTracksByID: localTracksByID, removedHere: removedHere,
+            preferAAC256: peer.scope.saveSpaceTranscodeAAC256, remoteOrigin: peer.peerID, localPeerID: localPeerID
+        )
+        metadataUpdatesToUpsert = sorted.metadataOnly
+        tracksNeedingTransfer = sorted.needingTransfer
+        for merged in sorted.metadataOnly { localTracksByID[merged.id] = merged }
+        try Task.checkCancellation()
 
         // 2. Apply compact change_log entries (e.g., 1 rating change in 50k tracks, or deletions).
         for entry in allEntries where entry.entityType == .track {
@@ -2544,7 +2613,67 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         savePersistedState()
     }
 
-    private func mergeRemoteTrackIntoLocal(local: Track, remote: Track, remoteOrigin: String) -> Track {
+    /// Splits the Mac's songs into those that only need their tags updated here and those whose file is missing.
+    /// Looks at every file once, so it runs away from the main thread.
+    nonisolated private static func sortRemoteTracks(
+        _ remoteTracks: [Track], localTracksByID: [UUID: Track], removedHere: Set<UUID>,
+        preferAAC256: Bool, remoteOrigin: String, localPeerID: String
+    ) async -> (metadataOnly: [Track], needingTransfer: [Track]) {
+        let fm = FileManager.default
+        var metadataOnly: [Track] = []
+        var needingTransfer: [Track] = []
+        for remoteTrack in remoteTracks {
+            if removedHere.contains(remoteTrack.id), localTracksByID[remoteTrack.id] == nil { continue }
+            guard SupportedMobileFormats.isSupported(format: remoteTrack.format) else {
+                needingTransfer.append(remoteTrack) // Tracked as skipped unsupported in plan
+                continue
+            }
+
+            if let local = localTracksByID[remoteTrack.id] {
+                let merged = mergeRemoteTrackIntoLocal(
+                    local: local, remote: remoteTrack, remoteOrigin: remoteOrigin, localPeerID: localPeerID
+                )
+                let remoteSHA = (remoteTrack.contentSHA256?.isEmpty == false ? remoteTrack.contentSHA256 : remoteTrack.fileHash)
+                let localSHA = (local.contentSHA256?.isEmpty == false ? local.contentSHA256 : local.fileHash)
+                let transcodeMatches = MobileSyncScheduler.localFileMatchesTranscodePreference(
+                    filePath: local.filePath,
+                    sourceTrack: remoteTrack,
+                    preferAAC256: preferAAC256
+                )
+                let audioAlreadyMatches = (remoteSHA != nil && remoteSHA == localSHA)
+                    && !local.filePath.isEmpty
+                    && fm.fileExists(atPath: local.filePath)
+                    && transcodeMatches
+
+                if audioAlreadyMatches {
+                    // Tag/rating/loved/play-only change: update metadata in DB, NEVER re-download audio!
+                    metadataOnly.append(merged)
+                } else {
+                    // Restore source audio format attributes so upgrading from AAC-256 back to lossless
+                    // resolves the true lossless destination extension and records lossless metadata.
+                    var transferTrack = merged
+                    transferTrack.format = remoteTrack.format
+                    transferTrack.codecName = remoteTrack.codecName
+                    transferTrack.isLossless = remoteTrack.isLossless
+                    transferTrack.isHiRes = remoteTrack.isHiRes
+                    transferTrack.bitrateKbps = remoteTrack.bitrateKbps
+                    transferTrack.sampleRate = remoteTrack.sampleRate
+                    transferTrack.bitDepth = remoteTrack.bitDepth
+                    transferTrack.channels = remoteTrack.channels
+                    transferTrack.fileSize = remoteTrack.fileSize
+                    transferTrack.durationSeconds = remoteTrack.durationSeconds
+                    needingTransfer.append(transferTrack)
+                }
+            } else {
+                needingTransfer.append(remoteTrack)
+            }
+        }
+        return (metadataOnly, needingTransfer)
+    }
+
+    nonisolated private static func mergeRemoteTrackIntoLocal(
+        local: Track, remote: Track, remoteOrigin: String, localPeerID: String
+    ) -> Track {
         var merged = local
 
         // Rating LWW
@@ -2680,6 +2809,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         peerBrowser.onPeersChanged = { [weak self] peers in
             Task { @MainActor [weak self] in
                 self?.handleDiscoveredMacsUpdate(peers)
+            }
+        }
+        peerBrowser.onAccessDenied = { [weak self] denied in
+            Task { @MainActor [weak self] in
+                self?.handleLocalNetworkAccess(denied: denied)
             }
         }
     }
@@ -2863,7 +2997,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         scope: SyncScopeConfiguration? = nil
     ) async throws -> (appliedCount: Int, scopedRemote: SKS3SidecarBundle) {
         let local = try await buildLocalSidecarBundle()
-        let resolvedScope = try await resolveSidecarScope(for: scope)
+        let resolvedScope = try await Self.resolveSidecarScope(for: scope, database: database)
         let scopedRemote: SKS3SidecarBundle
         if resolvedScope.isScoped {
             let allowedEntityIDsByKind = SidecarMergeEngine.allowedEntityIDsByKind(
@@ -3038,7 +3172,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
     }
 
-    private func resolveSidecarScope(for scope: SyncScopeConfiguration?) async throws -> ResolvedSidecarScope {
+    /// Reads and sorts every song, so it runs away from the main thread.
+    nonisolated private static func resolveSidecarScope(
+        for scope: SyncScopeConfiguration?, database: LibraryDatabase
+    ) async throws -> ResolvedSidecarScope {
         guard let scope, !(scope.syncEntireLibrary && scope.spaceLimitBytes == nil) else {
             return ResolvedSidecarScope(
                 allowedTrackIDs: nil,
@@ -3188,7 +3325,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         forScope scope: SyncScopeConfiguration?,
         referenceLocalBundle: SKS3SidecarBundle? = nil
     ) async throws -> SKS3SidecarBundle {
-        let resolvedScope = try await resolveSidecarScope(for: scope)
+        let resolvedScope = try await Self.resolveSidecarScope(for: scope, database: database)
         guard resolvedScope.isScoped else {
             return bundle
         }
@@ -3257,8 +3394,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     }
 
     private func scheduleAutoSyncIfEligible(for macs: [SyncDiscoveredMac]) {
-        guard autoSyncEnabled, isAppInForeground else { return }
-        guard !isActivelySyncing else { return }
+        guard autoSyncEnabled, isAppInForeground, !stoppedByUser else { return }
+        guard !isActivelySyncing, !isStartingSync else { return }
         if case .pairing = phase { return }
         if case .storageFull = phase { return }
 
@@ -3281,7 +3418,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         autoSyncDebounceTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: delayNanos)
             guard !Task.isCancelled, let self else { return }
-            guard self.autoSyncEnabled, self.isAppInForeground, !self.isActivelySyncing else { return }
+            guard self.autoSyncEnabled, self.isAppInForeground, !self.isActivelySyncing, !self.stoppedByUser else { return }
             guard self.resolveSyncEndpoint(forPeerID: targetPeerID) != nil else { return }
             await self.syncNow()
         }

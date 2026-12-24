@@ -79,7 +79,7 @@ public struct MobileRemoteControlView: View {
         .onAppear {
             client.startDiscovery()
             client.resumePollingFromBackground()
-            syncManager?.startDiscovery()
+            syncManager?.beginDiscovery(for: "remote")
             if !isDraggingVolume, volumeCommit == nil {
                 draftVolume = Double(client.snapshot.volume)
             }
@@ -90,18 +90,16 @@ public struct MobileRemoteControlView: View {
         .onDisappear {
             // Keep active Mac connection alive across tab navigation; stop Bonjour discovery when off-screen.
             client.stopDiscovery()
-            syncManager?.stopDiscovery()
+            syncManager?.endDiscovery(for: "remote")
             showsToken = false
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 client.startDiscovery()
-                syncManager?.startDiscovery()
                 client.resumePollingFromBackground()
             } else {
                 showsToken = false
                 client.stopDiscovery()
-                syncManager?.stopDiscovery()
                 client.suspendPollingForBackground()
             }
         }
@@ -579,6 +577,13 @@ public struct MobileRemoteControlView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
+                .disabled(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            if client.isSearching {
+                ProgressView("Searching…")
+            } else if client.searchResults.isEmpty, !client.searchedQuery.isEmpty {
+                ContentUnavailableView.search(text: client.searchedQuery)
             }
 
             ForEach(client.searchResults) { item in

@@ -1,4 +1,34 @@
 import AppIntents
+import Foundation
+
+/// Siri only understands "Play Kind of Blue in SonoKeep" when it was told the names. It is told again when the library
+/// has changed and then been quiet for a while, so a long import or sync counts once.
+@MainActor
+final class SiriNames {
+    static let shared = SiriNames()
+
+    private var pending: Task<Void, Never>?
+    private var observer: NSObjectProtocol?
+
+    func keepUpToDate() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: .sonoKeepMobileLibraryDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.tellSiri(after: 30) }
+        }
+        tellSiri(after: 15)
+    }
+
+    private func tellSiri(after seconds: Double) {
+        pending?.cancel()
+        pending = Task(priority: .utility) {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            SonoKeepAppShortcuts.updateAppShortcutParameters()
+        }
+    }
+}
 
 /// Registers Siri and Shortcuts voice phrases for SonoKeep playback actions.
 public struct SonoKeepAppShortcuts: AppShortcutsProvider {
