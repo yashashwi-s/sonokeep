@@ -6784,9 +6784,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         folderWatcher.stopWatching(sourceID: source.id)
         activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
-        let removedTrackIDs: [UUID] = deleteTracks
-            ? allTracks.filter { $0.sourceID == source.id }.map(\.id)
-            : []
+        var removedTrackIDs: [UUID] = []
+        if deleteTracks, isVirtualizedLibraryMode {
+            // A large library does not keep its songs in memory, so ask the database which ones go.
+            let files = (try? await database.fetchScanManifest(sourceID: source.id)) ?? [:]
+            removedTrackIDs = files.values.flatMap { $0.map(\.id) }
+        } else if deleteTracks {
+            removedTrackIDs = allTracks.filter { $0.sourceID == source.id }.map(\.id)
+        }
         try? await database.deleteSource(id: source.id, deleteTracks: deleteTracks)
         if deleteTracks && !removedTrackIDs.isEmpty {
             try? await spotlightIndexer.deleteTracks(ids: removedTrackIDs)
@@ -6796,6 +6801,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if deleteTracks && !removedTrackIDs.isEmpty {
             let stats = try? await database.fetchLibraryStats()
             applyDeletedTrackIDs(Set(removedTrackIDs), refreshedStats: stats)
+            // What is left may be small enough to be kept in memory again.
+            if isVirtualizedLibraryMode { await reloadTracksFromDatabase() }
         } else {
             await reloadTracksFromDatabase()
         }

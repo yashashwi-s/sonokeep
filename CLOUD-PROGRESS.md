@@ -16,7 +16,7 @@ Nothing below is proved until a check of a commit that contains it is green; the
 
 Decided: ⌘F stays "search the library" on Artists, Genres, Folders and Classical, as its name in the shortcut list says.
 Decided: the section "The owner's newest wish" below allows new features, but the task text the run is started with says no new features. A note in a file does not change the task, so no features were added. If the owner wants them, the routine's own text has to say so.
-Open: `Remove Source` in a library over 10,000 songs leaves the songs in Spotlight (`AppState.swift` `removeSource`, `allTracks` is empty there).
+- "a folder removed from a large library takes its songs out of the queue": over 10,000 songs they stayed in the queue, the selection and Spotlight. Test.
 
 **About the checks on GitHub (24 December, 14:50):** a push no longer stops the check that is running. It is finished, and of all pushes made meanwhile only the newest one is checked next. So look for results under older commits too: `git ls-remote origin 'refs/cloud-results/*'`. Only five Mac jobs run at once for the whole project: push finished pieces, not every small step, and put `[skip ci]` into the message when a push only saves notes or is a sign of life.
 

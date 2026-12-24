@@ -115,6 +115,32 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(state.destination, .allTracks)
     }
 
+    func testRemovingAFolderFromALargeLibraryEmptiesTheQueueToo() async throws {
+        let state = AppState(inMemory: true)
+        state.virtualizationThreshold = 3
+        await state.ensureBootstrapped()
+        let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")
+        try await state.database.upsertSource(source)
+        let going = (1...4).map { number in
+            var song = Track(filePath: "/Volumes/Drive/Music/\(number).flac", title: "Going \(number)")
+            song.sourceID = source.id
+            return song
+        }
+        let staying = Track(filePath: "/Music/stays.flac", title: "Stays")
+        try await state.database.upsertTracks(going + [staying])
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        state.queueManager.replaceQueue([going[0].id, staying.id, going[1].id], startAt: 1)
+        state.syncQueueSnapshot()
+        state.selectedTrackIDs = [going[2].id]
+        await state.removeSource(source, deleteTracks: true)
+        XCTAssertEqual(state.queueTrackIDs, [staying.id])
+        XCTAssertTrue(state.selectedTrackIDs.isEmpty)
+        XCTAssertEqual(state.libraryStats.totalTracks, 1)
+        XCTAssertFalse(state.isVirtualizedLibraryMode)
+        XCTAssertEqual(state.allTracks.map(\.id), [staying.id])
+    }
+
     func testADeletedListeningSessionComesBackWithUndo() async throws {
         let (state, songs) = try await makeState(songs: 3)
         let undo = UndoManager()
