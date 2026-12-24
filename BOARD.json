@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T20:30:18Z",
- "now": "The newest texts are read twice too. The corrections lie ready as lists; this round is finished.",
+ "updated": "2026-12-24T21:24:24Z",
+ "now": "Words that belong together are compared once more; the newest corrections still wait for a second reader.",
  "limits": {
-  "at": "2026-12-24T20:30:07Z",
-  "window": 85,
+  "at": "2026-12-24T21:24:09Z",
+  "window": 91,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 38
+  "week": 39
  },
  "cards": [
   {
@@ -115,6 +115,17 @@
    "status": "testing",
    "note": "95 texts were new since the last round. All are read in the six languages, 83 corrected, for example Chinese “声音骤然中断” → “声音骤然截止” (the sound does not break off, its range ends there), French « abandonner » → « ignorer » as on the button, Korean 버리다 → 폐기. A second reader went through them and improved 11. Also found: the work that puts everything together took an earlier state of the corrections, so about 1,200 better texts could no longer get in there. The tool now recognises its own earlier texts and replaces them. Tried on copies of all five branches: no problem found. The combined work itself was not changed from here and has to run the tool once more.",
    "updated": "2026-12-24T20:30:18Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "LANG-11",
+   "title": "The same word on the same screen, and words that mean two things",
+   "type": "polish",
+   "status": "testing",
+   "note": "Compared every text with its twin (with and without dots, a number or “Studio Pass”) and 361 single words with all the places they appear in. 30 texts corrected. Examples: Spanish called the Layout tab of the studio “Páginas” (pages), now “Diseño”; Spanish and Korean called the loudest point of a song “rush hour”, now “Pico” and “피크”; Japanese called the corner for the mini player “再生位置” (time in the song), now “位置”; German „Titel-Radio“ → „Titelradio“; the page for changing a skin now has the same name as the button that opens it. Three English words (Filter, Scan, Match) stand in two places that need two translations; the app has to be changed for them, they are on the list. Tried on copies of all five branches: no problem found. Not done yet: a second reader has not seen these 30.",
+   "updated": "2026-12-24T21:24:24Z",
    "commits": [],
    "media": [],
    "comments": []

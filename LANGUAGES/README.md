@@ -35,3 +35,7 @@ claude/all took a state of changes.json from about 00:50 on 25 December. Run `py
 - `work/variants.json`: where the iPhone branch has another old text already.
 Open: seeing the texts on a real screen; texts added after the commits above (compare ids).
 01:55: 95 texts new since then on mac-app b2b99f5, iphone-ipad 3874171, sound-library 0a1a833, all e2d3add and audiophile 78e4bd6 are read twice (`fix-late.jsonl`, `second-late.jsonl` in `work/<language>/`). At 02:00 no branch had newer texts. The 50 website corrections still fit main and claude/website. The English originals of the 95 new texts were only read beside the translations, not worked through for english.json.
+
+
+03:00: only one text was new on the branches (“Various Artists” on the iPhone, good in all six). Texts that belong together and 361 words used in several places were compared: 30 corrections in `work/<language>/last-zz-pairs.jsonl`. **Open: no second reader has seen these yet** (the limits allowed no new subagents). Three words that need a second key are at the end of `missing.md`.
+Trees in this order: mac-app, iphone-ipad, sound-library, main, audiophile, all. Never claude/all first: it already has our corrections, and merge.py would take them for the old texts.

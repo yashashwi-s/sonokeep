@@ -10,3 +10,4 @@
 {"text": "This library was made by a newer version of SonoKeep. Update SonoKeep to open it. Nothing in it was changed.", "new": "Diese Mediathek wurde mit einer neueren Version von SonoKeep angelegt. Aktualisiere SonoKeep, um sie zu öffnen. An der Mediathek wurde nichts geändert.", "why": "es wurde nichts darin geändert is stiff"}
 {"text": "Chained or multiplexed Ogg streams cannot be safely rewritten.", "new": "Ogg-Dateien mit mehreren Streams lassen sich nicht sicher ändern.", "why": "gemultiplext is jargon, same as twin"}
 {"text": "AAC audio stream in %@ contains no decodable frames.", "new": "Der AAC-Audiostream in %@ enthält nichts, was sich dekodieren lässt.", "why": "grammar: nichts, was"}
+{"text": "Various Artists", "new": "Verschiedene Interpreten", "why": "the fixed name on records and in Apple’s apps; already in the iPhone app"}

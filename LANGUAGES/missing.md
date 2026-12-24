@@ -232,3 +232,12 @@ Here a translated sentence gets an English word, an internal name or a wrong for
 Numbers with a point in every language (German, Spanish and French want a comma): SpectralIntegrityAnalyzer.swift:801–806 and 1048, SonoKeepMetadata/Health/DuplicateQualityRanker.swift:291, SonoKeepCore/Models/Wave2PowerModels.swift:486.
 
 More of the kind “glued together”: SonoKeepUI/Workbench/TagWorkbenchView.swift:474 (“ · Built-in”, “ · Custom”), SonoKeepUI/Workbench/AutoTagWizardView.swift:435 (“ · Dur -”), SonoKeepUI/Player/AirPlayAndVolumeControls.swift:678, iOS/Sources/Remote/StudioLinkConsoleView.swift:1028 (“Mac Output”). One singular sentence for several values: SonoKeepUI/Workbench/LibraryHealthView.swift:671 (folders), SonoKeepUI/Workbench/RipVerificationTabView.swift:128 (“on track 3, 5”).
+
+## One English word in two places that need two translations
+One key can hold only one text. Each of these needs a key of its own in one of the two places (for example with `String(localized: "eq.filter", defaultValue: "Filter")`).
+
+| Word | Place that is right now | Place that is wrong now, and what it should say |
+|---|---|---|
+| Filter (iPhone) | iOS/Sources/Library/SongsListView.swift:820, the list is filtered | iOS/Sources/Playback/PerRouteEQSheet.swift:749, the kind of filter in the equalizer: Filtertyp / Tipo de filtro / Type de filtre / フィルタの種類 / 필터 유형 / 滤波器类型. The Mac's text “Filter Type” has exactly these |
+| Scan | SonoKeepUI/Workbench/LibraryHealthView.swift:123, DuplicateQualityMatrixView.swift:614, a button | SonoKeepMetadata/Media/DigitalBookletDiscovery.swift:39, a scanned page: Scan / Escaneo / Numérisation / スキャン画像 / 스캔 이미지 / 扫描件 |
+| Match | SonoKeepUI/Playlists/SmartPlaylistEditorSheet.swift:521, “Match all of the following rules” | SonoKeepUI/Workbench/LibraryHealthView.swift:745, head of a column: Treffer / Coincidencia / Correspondance / 一致 / 일치 / 匹配 |

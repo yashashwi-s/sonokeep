@@ -2427,13 +2427,16 @@
    }
   ],
   "translations": {
-   "de": "Verschiedene Künstler",
+   "de": "Verschiedene Interpreten",
    "es": "Varios artistas",
    "fr": "Artistes divers",
    "ja": "ヴァリアス・アーティスト",
    "ko": "여러 아티스트",
    "zh-Hans": "群星"
-  }
+  },
+  "key_exists": [
+   "iOS"
+  ]
  },
  {
   "text": "Unknown Artist",
@@ -2757,7 +2760,7 @@
    }
   ],
   "translations": {
-   "de": "Titel-Radio",
+   "de": "Titelradio",
    "es": "Radio de la canción",
    "fr": "Radio du morceau",
    "ja": "曲のラジオ",

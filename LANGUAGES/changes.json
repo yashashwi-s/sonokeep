@@ -15335,6 +15335,66 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Parent Theme Overrides",
+  "language": "de",
+  "form": "",
+  "old": "Übergeordnete Design-Anpassungen",
+  "new": "Skin-Anpassungen",
+  "why": "same screen, same button as the text with Studio Pass"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Parent Theme Overrides",
+  "language": "de",
+  "form": "",
+  "old": "Übergeordnete Design-Anpassungen",
+  "new": "Skin-Anpassungen",
+  "why": "same screen, same button as the text with Studio Pass"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Song Radio",
+  "language": "de",
+  "form": "",
+  "old": "Titel-Radio",
+  "new": "Titelradio",
+  "why": "one word, like Künstlerradio on the Mac"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Artist Radio",
+  "language": "de",
+  "form": "",
+  "old": "Künstler-Radio",
+  "new": "Künstlerradio",
+  "why": "same word as on the Mac"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose Folder…",
+  "language": "de",
+  "form": "",
+  "old": "Ordner wählen …",
+  "new": "Ordner auswählen …",
+  "why": "same as Choose Folder",
+  "earlier": [
+   "Ordner wählen …"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open in Tag Workbench…",
+  "language": "de",
+  "form": "",
+  "old": "In der Tag-Werkbank öffnen …",
+  "new": "In Tag-Werkbank öffnen …",
+  "why": "same as without the dots",
+  "earlier": [
+   "In der Tag-Werkbank öffnen …"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "All %@",
   "language": "de",
   "form": "",
@@ -15350,6 +15410,15 @@
   "old": "Keine Treffer: %@",
   "new": "Kein Bild: %@",
   "why": "empty cover slot, not a search"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open",
+  "language": "de",
+  "form": "",
+  "old": "Öffnen",
+  "new": "Geöffnet",
+  "why": "state read aloud beside Geschlossen"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -16141,15 +16210,6 @@
   "form": "",
   "old": "Regeln bearbeiten …",
   "new": "Regeln bearbeiten …",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Choose Folder…",
-  "language": "de",
-  "form": "",
-  "old": "Ordner wählen …",
-  "new": "Ordner wählen …",
   "why": "typography only"
  },
  {
@@ -17918,15 +17978,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Open in Tag Workbench…",
-  "language": "de",
-  "form": "",
-  "old": "In der Tag-Werkbank öffnen …",
-  "new": "In der Tag-Werkbank öffnen …",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Filter frame ID, meaning, or value…",
   "language": "de",
   "form": "",
@@ -19217,15 +19268,6 @@
   "old": "DSD a PCM, diezmado FIR a %@ / 32 bits flotantes",
   "new": "DSD a PCM, diezmado FIR a %@ / 32 bits en coma flotante",
   "why": "right term"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Float",
-  "language": "es",
-  "form": "",
-  "old": "Flotar",
-  "new": "Coma flotante",
-  "why": "wrong word: \"to float\""
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -24410,24 +24452,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Scan",
-  "language": "es",
-  "form": "",
-  "old": "Analizar",
-  "new": "Escaneado",
-  "why": "a scanned page, not the command"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Scan",
-  "language": "es",
-  "form": "",
-  "old": "Analizar",
-  "new": "Escaneado",
-  "why": "a scanned page, not the command"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Refused to overwrite source file during format conversion: %@",
   "language": "es",
   "form": "",
@@ -24731,15 +24755,6 @@
   "old": "El ID de par de los datos, «%@», no coincide con el par TLS-PSK autenticado «%@».",
   "new": "El dispositivo «%@» no es el que se ha enlazado («%@»).",
   "why": "jargon"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Layout",
-  "language": "es",
-  "form": "",
-  "old": "Disposición",
-  "new": "Páginas",
-  "why": "picker for single page or spread"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -29051,15 +29066,6 @@
   "old": "Saltadas",
   "new": "Omisiones",
   "why": "number of skips"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Peak",
-  "language": "es",
-  "form": "",
-  "old": "Pico",
-  "new": "Hora punta",
-  "why": "the hour of most listening"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -45316,6 +45322,27 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Layout",
+  "language": "es",
+  "form": "",
+  "old": "Disposición",
+  "new": "Diseño",
+  "why": "tab and command group; word list, pages only fit the booklet",
+  "earlier": [
+   "Páginas"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sleep Timer…",
+  "language": "es",
+  "form": "",
+  "old": "Temporizador de reposo…",
+  "new": "Temporizador…",
+  "why": "same menu name as without the dots"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
   "form": "",
@@ -46396,24 +46423,6 @@
   "old": "Lecture",
   "new": "Textes",
   "why": "Lecture reads as playback next to Lecteur"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Parent Theme Overrides",
-  "language": "fr",
-  "form": "",
-  "old": "Substitutions du thème parent",
-  "new": "Remplacements du thème parent",
-  "why": "Overrides are remplacements elsewhere"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Parent Theme Overrides",
-  "language": "fr",
-  "form": "",
-  "old": "Substitutions du thème parent",
-  "new": "Remplacements du thème parent",
-  "why": "Overrides are remplacements elsewhere"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -60048,6 +60057,48 @@
   "why": "clearer: band is 频段; pinch goes both ways"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Parent Theme Overrides",
+  "language": "fr",
+  "form": "",
+  "old": "Substitutions du thème parent",
+  "new": "Changements de l’habillage",
+  "why": "same screen, same button as the text with Studio Pass",
+  "earlier": [
+   "Remplacements du thème parent"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Parent Theme Overrides",
+  "language": "fr",
+  "form": "",
+  "old": "Substitutions du thème parent",
+  "new": "Changements de l’habillage",
+  "why": "same screen, same button as the text with Studio Pass",
+  "earlier": [
+   "Remplacements du thème parent"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose Folder",
+  "language": "fr",
+  "form": "",
+  "old": "Choisir le dossier",
+  "new": "Choisir un dossier",
+  "why": "same as with the dots, no folder known yet"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Choose Folder",
+  "language": "fr",
+  "form": "",
+  "old": "Choisir le dossier",
+  "new": "Choisir un dossier",
+  "why": "same as with the dots, no folder known yet"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Untitled Playlist",
   "language": "fr",
@@ -60088,6 +60139,15 @@
   "earlier": [
    "Aucun élément : %@"
   ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open",
+  "language": "fr",
+  "form": "",
+  "old": "Ouvrir",
+  "new": "Ouvert",
+  "why": "state read aloud beside Fermé"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -87348,6 +87408,87 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Parent Theme Overrides",
+  "language": "ja",
+  "form": "",
+  "old": "親テーマの上書き",
+  "new": "スキンの変更",
+  "why": "same screen, same button as the text with Studio Pass"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Parent Theme Overrides",
+  "language": "ja",
+  "form": "",
+  "old": "親テーマの上書き",
+  "new": "スキンの変更",
+  "why": "same screen, same button as the text with Studio Pass"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Row Density: %@",
+  "language": "ja",
+  "form": "",
+  "old": "行の間隔：%@",
+  "new": "行の密度：%@",
+  "why": "same name as the menu"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Alternating rows: %@",
+  "language": "ja",
+  "form": "",
+  "old": "交互の行：%@",
+  "new": "交互の行背景：%@",
+  "why": "same name as the setting"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Format: %@",
+  "language": "ja",
+  "form": "",
+  "old": "形式：%@",
+  "new": "フォーマット：%@",
+  "why": "same name as the column"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Paper: %@",
+  "language": "ja",
+  "form": "",
+  "old": "用紙：%@",
+  "new": "ペーパー：%@",
+  "why": "same name as the menu beside it"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Position",
+  "language": "ja",
+  "form": "",
+  "old": "再生位置",
+  "new": "位置",
+  "why": "one English word in two places, this fits both: corner of the mini player and time in the song"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Position",
+  "language": "ja",
+  "form": "",
+  "old": "再生位置",
+  "new": "位置",
+  "why": "one English word in two places, this fits both: corner of the mini player and time in the song"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "ABX Comparator…",
+  "language": "ja",
+  "form": "",
+  "old": "ABX比較…",
+  "new": "ABXコンパレータ…",
+  "why": "menu opens the window of this name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Indexing artwork",
   "language": "ja",
   "form": "",
@@ -90381,24 +90522,6 @@
   "old": "설치된 사용자 서체",
   "new": "설치된 사용자 지정 서체",
   "why": "word list"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Parent Theme Overrides",
-  "language": "ko",
-  "form": "",
-  "old": "상위 테마 재정의",
-  "new": "상위 테마 개별 설정",
-  "why": "override is jargon"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Parent Theme Overrides",
-  "language": "ko",
-  "form": "",
-  "old": "상위 테마 재정의",
-  "new": "상위 테마 개별 설정",
-  "why": "override is jargon"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -99854,15 +99977,6 @@
   "why": "state, not a command"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Open",
-  "language": "ko",
-  "form": "",
-  "old": "열기",
-  "new": "열림",
-  "why": "state, not a command"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Column Browser is available in track list views",
   "language": "ko",
@@ -104793,15 +104907,6 @@
   "old": "%@, 키 %@, %@",
   "new": "%@, 조성 %@, %@",
   "why": "one name for key"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Peak",
-  "language": "ko",
-  "form": "",
-  "old": "피크",
-  "new": "최다 시간대",
-  "why": "busiest hour, not a peak level"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -127600,6 +127705,57 @@
   "earlier": [
    "이중 탭하면 필터를 추가하거나 게인을 0으로 되돌립니다. 점을 드래그하면 주파수와 게인을 조절하고, 두 손가락을 모으거나 벌리면 Q를 바꿉니다. 길게 누르면 필터 유형을 고를 수 있습니다."
   ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Parent Theme Overrides",
+  "language": "ko",
+  "form": "",
+  "old": "상위 테마 재정의",
+  "new": "스킨 변경 사항",
+  "why": "same screen, same button as the text with Studio Pass",
+  "earlier": [
+   "상위 테마 개별 설정"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Parent Theme Overrides",
+  "language": "ko",
+  "form": "",
+  "old": "상위 테마 재정의",
+  "new": "스킨 변경 사항",
+  "why": "same screen, same button as the text with Studio Pass",
+  "earlier": [
+   "상위 테마 개별 설정"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Paper: %@",
+  "language": "ko",
+  "form": "",
+  "old": "용지: %@",
+  "new": "페이퍼: %@",
+  "why": "same name as the menu beside it"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "All (%lld)",
+  "language": "ko",
+  "form": "",
+  "old": "모두(%lld)",
+  "new": "전체(%lld)",
+  "why": "same word as All"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "All (%lld)",
+  "language": "ko",
+  "form": "",
+  "old": "모두(%lld)",
+  "new": "전체(%lld)",
+  "why": "same word as All"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -154832,6 +154988,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Parent Theme Overrides",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "父级主题覆盖项",
+  "new": "皮肤更改",
+  "why": "same screen, same button as the text with Studio Pass"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Parent Theme Overrides",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "父级主题覆盖项",
+  "new": "皮肤更改",
+  "why": "same screen, same button as the text with Studio Pass"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Annotated Folio… (%lld)",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "批注图册…（%lld）",
+  "new": "批注册…（%lld）",
+  "why": "word list: one name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Alternating rows: %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "交替行：%@",
+  "new": "交替行底色：%@",
+  "why": "same name as the setting"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Performers",
   "language": "zh-Hans",
   "form": "",
@@ -155156,6 +155348,75 @@
   "old": "要移除%@吗？",
   "new": "要移除 %@吗？",
   "why": "value starts with a number, space"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "打开",
+  "new": "已打开",
+  "why": "state read aloud beside 已关闭"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Float",
+  "language": "es",
+  "form": "",
+  "old": "Coma flotante",
+  "new": "Flotar",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Scan",
+  "language": "es",
+  "form": "",
+  "old": "Escaneado",
+  "new": "Analizar",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Scan",
+  "language": "es",
+  "form": "",
+  "old": "Escaneado",
+  "new": "Analizar",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Peak",
+  "language": "es",
+  "form": "",
+  "old": "Hora punta",
+  "new": "Pico",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Open",
+  "language": "ko",
+  "form": "",
+  "old": "열림",
+  "new": "열기",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Peak",
+  "language": "ko",
+  "form": "",
+  "old": "최다 시간대",
+  "new": "피크",
+  "why": "the earlier correction is taken back",
+  "earlier": []
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
