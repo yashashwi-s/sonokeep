@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-24T20:00:49Z",
- "now": "All repairs of this night are put together and are being checked on Apple's machines.",
+ "updated": "2026-12-24T20:27:00Z",
+ "now": "All repairs of this night wait for a free Apple machine; the check takes up to an hour once it starts.",
  "limits": {
-  "at": "2026-12-24T20:00:33Z",
-  "window": 77,
+  "at": "2026-12-24T20:26:24Z",
+  "window": 83,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 37
+  "week": 38
  },
  "cards": [
   {
