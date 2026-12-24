@@ -34,6 +34,14 @@ public enum AlbumGridQualityFilter: String, CaseIterable, Identifiable, Sendable
 
     public var id: String { rawValue }
 
+    public var title: String {
+        switch self {
+        case .all: return String(localized: "All")
+        case .hiRes: return String(localized: "Hi-Res")
+        case .lossless: return String(localized: "Lossless")
+        }
+    }
+
     public var albumQualityTier: AlbumQualityTier {
         switch self {
         case .all: return .all

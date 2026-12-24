@@ -187,6 +187,25 @@ public extension BrowserPaneField {
         }
     }
 
+    /// The first row of a list: no filter on this field.
+    var allTitle: String {
+        switch self {
+        case .genre: return String(localized: "All genres")
+        case .albumArtist: return String(localized: "All album artists")
+        case .artist: return String(localized: "All artists")
+        case .album: return String(localized: "All albums")
+        case .composer: return String(localized: "All composers")
+        case .work: return String(localized: "All works")
+        case .conductor: return String(localized: "All conductors")
+        case .year: return String(localized: "All years")
+        case .decade: return String(localized: "All decades")
+        case .format: return String(localized: "All formats")
+        case .hiRes: return String(localized: "All qualities")
+        case .recordLabel: return String(localized: "All record labels")
+        case .source: return String(localized: "All sources")
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .genre: return "guitars"

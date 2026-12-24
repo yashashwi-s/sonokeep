@@ -329,7 +329,7 @@ public struct LibraryHealthView: View {
 
             if kindIssues.isEmpty {
                 VStack(spacing: 6) {
-                    Text("No \(kind.displayName.lowercased()) detected.")
+                    Text("No \(midSentence(kind.displayName)) detected.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     if report == nil {

@@ -230,6 +230,7 @@ public struct SignalPathPopoverView: View {
                     Text(nodeStatusTag(for: node))
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.tertiaryInk)
+                        .multilineTextAlignment(.trailing)
                 }
 
                 Text(node.title)

@@ -244,7 +244,7 @@ public struct PhysicalEditionCardView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title.lowercased()) grade")
+        .accessibilityLabel("\(midSentence(title)) grade")
         .accessibilityValue(grade?.displayName ?? String(localized: "Not graded"))
     }
 

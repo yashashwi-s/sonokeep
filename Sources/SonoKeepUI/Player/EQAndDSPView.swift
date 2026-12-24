@@ -728,7 +728,8 @@ public struct EQAndDSPView: View {
                 Text("Preamp")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
-                    .frame(width: 48, alignment: .leading)
+                    .fixedSize()
+                    .frame(minWidth: 48, alignment: .leading)
                     .help("Overall level before the EQ. Lower it when you boost bands, so loud parts do not distort.")
 
                 Slider(
@@ -910,7 +911,7 @@ public struct EQAndDSPView: View {
             }
         )) {
             ForEach(appState.eqPresets) { preset in
-                Text(preset.name).tag(preset.id)
+                Text(preset.id == "custom-live" && preset.name == "Custom" ? String(localized: "Custom") : preset.name).tag(preset.id)
             }
         }
         .labelsHidden()

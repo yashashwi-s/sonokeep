@@ -244,7 +244,7 @@ public struct StatusBarView: View {
         var parts: [String] = []
         switch stats.scope {
         case .selection:
-            parts.append(String(localized: "\(stats.count.formatted()) selected"))
+            parts.append(stats.count == 1 ? String(localized: "1 selected") : String(localized: "\(stats.count.formatted()) selected"))
         case .filtered:
             parts.append(String(localized: "\(stats.count.formatted()) of \(stats.totalLibraryCount.formatted()) tracks"))
         case .library:

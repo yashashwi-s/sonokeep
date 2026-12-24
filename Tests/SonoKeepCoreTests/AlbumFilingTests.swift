@@ -125,6 +125,21 @@ final class AlbumFilingTests: XCTestCase {
         XCTAssertEqual(Array(analyzed.keys), [songs[1].id])
     }
 
+    /// Three movements in twelve minutes are a sonata, not an EP.
+    func testAWorkInMovementsIsAnAlbumHoweverShort() {
+        let plain = (1...4).map { song("\($0)", "Alfred Brendel", "Sonata") }
+        XCTAssertEqual(AlbumGrouper.classifyReleaseType(for: plain), .ep)
+        let sonata = plain.map { track in
+            var track = track
+            track.work = "Piano Sonata No. 14"
+            track.movement = "Movement \(track.title)"
+            return track
+        }
+        XCTAssertEqual(AlbumGrouper.classifyReleaseType(for: sonata), .album)
+        XCTAssertEqual(AlbumGrouper.classifyReleaseType(for: Array(sonata.prefix(3))), .album)
+        XCTAssertEqual(AlbumGrouper.classifyReleaseType(for: Array(sonata.prefix(1))), .single)
+    }
+
     private func song(
         _ path: String, _ artist: String, _ album: String, albumArtist: String? = nil, compilation: Bool = false
     ) -> Track {

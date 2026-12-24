@@ -505,7 +505,12 @@ public enum AlbumGrouper {
             return .album
         }
 
-        // 5. Track count + duration heuristics.
+        // 5. A work in several movements is one album, however short: four tracks don't make a sonata an EP.
+        if tracks.filter({ $0.movement?.isEmpty == false || $0.work?.isEmpty == false }).count >= 2 {
+            return .album
+        }
+
+        // 6. Track count + duration heuristics.
         let count = tracks.count
         let effectiveTotalTracks = max(count, tracks.compactMap(\.trackTotal).max() ?? count)
         if effectiveTotalTracks <= 3 {

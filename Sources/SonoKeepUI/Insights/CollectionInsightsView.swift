@@ -1324,7 +1324,7 @@ public struct CollectionInsightsView: View {
             .frame(minHeight: 220, alignment: .top)
             .accessibilityChartDescriptor(
                 SKBarChartAXDescriptor(
-                    title: String(localized: "Top artists \(artistSortMode.rawValue.lowercased())"),
+                    title: artistSortMode == .byPlays ? String(localized: "Top artists by plays") : String(localized: "Top artists by tracks"),
                     summary: items.first.map { String(localized: "Top artist: \($0.artist).") } ?? String(localized: "No artists."),
                     categoryAxisTitle: String(localized: "Artist"),
                     valueAxisTitle: artistSortMode == .byPlays ? String(localized: "Plays") : String(localized: "Tracks"),

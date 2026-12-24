@@ -974,7 +974,7 @@ public struct AlbumGridView: View {
     private var headerToolbar: some View {
         HStack(spacing: 12) {
             StudioSegmentedControl(
-                options: AlbumGridQualityFilter.allCases.map { ($0, $0.rawValue) },
+                options: AlbumGridQualityFilter.allCases.map { ($0, $0.title) },
                 selection: qualityFilterBinding,
                 equalWidth: false
             )

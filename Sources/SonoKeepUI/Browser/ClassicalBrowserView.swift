@@ -308,8 +308,6 @@ public struct ClassicalBrowserView: View {
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
         let displayTitle = ensembleLine.isEmpty ? (rec.album.isEmpty ? String(localized: "Recording") : rec.album) : ensembleLine
-        let movementWord = rec.movementCount == 1 ? "mvt" : "mvts"
-        let movementWordFull = rec.movementCount == 1 ? "movement" : "movements"
         let rowBg: Color = isSelected ? palette.selectionBackground : palette.background.opacity(0.6)
         let rowBorder: Color = isSelected ? palette.selectionBorder : Color.clear
 
@@ -328,7 +326,7 @@ public struct ClassicalBrowserView: View {
                     .lineLimit(1)
 
                 HStack(spacing: 4) {
-                    Text("\(rec.movementCount) \(movementWord) · \(SonoKeepFormatters.duration(rec.totalDurationSeconds))")
+                    Text("\(countText(rec.movementCount, "mvt")) · \(SonoKeepFormatters.duration(rec.totalDurationSeconds))")
                         .monospacedDigit()
                     if row.isHiRes {
                         Text("· Hi-Res")
@@ -366,7 +364,7 @@ public struct ClassicalBrowserView: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(workName), \(rec.conductor) \(rec.orchestra), \(rec.movementCount) \(movementWordFull)")
+        .accessibilityLabel("\(workName), \(rec.conductor) \(rec.orchestra), \(countText(rec.movementCount, "movement"))")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
         .accessibilityAction {
             selectedRecordingID = row.id
@@ -430,12 +428,13 @@ public struct ClassicalBrowserView: View {
                                 .lineLimit(1)
                         }
 
+                        if !summary.album.isEmpty, summary.album != summary.work {
+                            Text(summary.album)
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                        }
                         HStack(spacing: 5) {
-                            if !summary.album.isEmpty {
-                                Text(summary.album)
-                                    .lineLimit(1)
-                                Text("·")
-                            }
                             Text(countText(activeMovements.count, "movement")).monospacedDigit()
                             Text("·")
                             Text(SonoKeepFormatters.duration(summary.totalDurationSeconds)).monospacedDigit()
@@ -451,45 +450,10 @@ public struct ClassicalBrowserView: View {
                     Spacer(minLength: 0)
                 }
 
-                HStack(spacing: 6) {
-                    Button {
-                        if !activeMovements.isEmpty {
-                            actionTask?.cancel()
-                            let snapshot = activeMovements
-                            actionTask = Task { await appState.playTracks(snapshot) }
-                        } else {
-                            runTracksAction(ids: summary.trackIDs) { await appState.playTracks($0) }
-                        }
-                    } label: {
-                        Label("Play Work", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(palette.buttonTint)
-                    .controlSize(.small)
-
-                    Button {
-                        if !activeMovements.isEmpty {
-                            appState.playNext(activeMovements)
-                        } else {
-                            runTracksAction(ids: summary.trackIDs) { appState.playNext($0) }
-                        }
-                    } label: {
-                        Label("Play Next", systemImage: "text.insert")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                    Button {
-                        if !activeMovements.isEmpty {
-                            appState.appendToQueue(activeMovements)
-                        } else {
-                            runTracksAction(ids: summary.trackIDs) { appState.appendToQueue($0) }
-                        }
-                    } label: {
-                        Label("Queue", systemImage: "text.badge.plus")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                // Long words in some languages: then the two queue buttons show their symbols only.
+                ViewThatFits(in: .horizontal) {
+                    workButtons(summary, wordsForQueue: true).fixedSize()
+                    workButtons(summary, wordsForQueue: false)
                 }
             }
             .padding(12)
@@ -506,6 +470,57 @@ public struct ClassicalBrowserView: View {
                 .padding(8)
             }
             .background(palette.surface)
+        }
+    }
+
+    private func workButtons(_ summary: ClassicalWorkSummary, wordsForQueue: Bool) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                if !activeMovements.isEmpty {
+                    actionTask?.cancel()
+                    let snapshot = activeMovements
+                    actionTask = Task { await appState.playTracks(snapshot) }
+                } else {
+                    runTracksAction(ids: summary.trackIDs) { await appState.playTracks($0) }
+                }
+            } label: {
+                Label("Play Work", systemImage: "play.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(palette.buttonTint)
+            .controlSize(.small)
+
+            Button {
+                if !activeMovements.isEmpty {
+                    appState.playNext(activeMovements)
+                } else {
+                    runTracksAction(ids: summary.trackIDs) { appState.playNext($0) }
+                }
+            } label: {
+                queueLabel("Play Next", "text.insert", words: wordsForQueue)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
+            Button {
+                if !activeMovements.isEmpty {
+                    appState.appendToQueue(activeMovements)
+                } else {
+                    runTracksAction(ids: summary.trackIDs) { appState.appendToQueue($0) }
+                }
+            } label: {
+                queueLabel("Queue", "text.badge.plus", words: wordsForQueue)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+    }
+
+    @ViewBuilder private func queueLabel(_ title: LocalizedStringKey, _ symbol: String, words: Bool) -> some View {
+        if words {
+            Label(title, systemImage: symbol)
+        } else {
+            Label(title, systemImage: symbol).labelStyle(.iconOnly).help(Text(title))
         }
     }
 

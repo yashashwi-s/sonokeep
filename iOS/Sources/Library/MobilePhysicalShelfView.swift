@@ -671,7 +671,7 @@ public struct PhysicalAccessionCardView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label.lowercased()) grade \(grade.displayName)")
+        .accessibilityLabel("\(midSentence(label)) grade \(grade.displayName)")
     }
 }
 

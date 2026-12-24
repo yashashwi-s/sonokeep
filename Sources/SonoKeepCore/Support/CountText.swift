@@ -8,6 +8,11 @@ public func countText(_ count: Int, _ singular: String, plural: String? = nil) -
     return NSLocalizedString(key, comment: "").replacingOccurrences(of: "%@", with: count.formatted())
 }
 
+/// A name inside a sentence: "Add artists…". German writes its nouns with a capital everywhere.
+public func midSentence(_ name: String) -> String {
+    Bundle.main.preferredLocalizations.first?.hasPrefix("de") == true ? name : name.lowercased()
+}
+
 /// "0 bytes", "35.2 MB" — Apple's formatter writes "Zero KB" unless told otherwise.
 public func fileSizeText(_ bytes: Int64) -> String {
     let formatter = ByteCountFormatter()

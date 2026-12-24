@@ -324,7 +324,7 @@ struct RecordRackView: View {
                         select(album)
                         runAction { await model.playAlbum(album, appState: state) }
                     }
-                    Button("Play as Album Session", systemImage: "opticaldisc") {
+                    Button("Album Session", systemImage: "opticaldisc") {
                         select(album)
                         let expectedGeneration = state.waveLLibraryGeneration
                         let expectedDBID = ObjectIdentifier(state.database)
@@ -342,6 +342,7 @@ struct RecordRackView: View {
                             )
                         }
                     }
+                    .help("Play as Album Session")
                     Button("Open Album", systemImage: "rectangle.expand.vertical") { open(album) }
                     Button("Reverse Sleeve", systemImage: "arrow.triangle.2.circlepath") { flip(album) }
                     if let phys = state.physicalEditions(forAlbumKey: album.id).first {

@@ -1084,17 +1084,18 @@ private struct InspectorTagsEditorTab: View {
                 }
 
                 let isWritingToFiles = appState.preferences.tagWritePolicy == .canWriteTags && heldTracks.contains { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
-                let saveDestination = isWritingToFiles ? String(localized: "Files") : String(localized: "Library")
                 Button {
                     Task { await applyEdits() }
                 } label: {
                     if isApplying {
-                        Text("Saving to \(saveDestination)")
+                        Text(isWritingToFiles ? "Saving to Files" : "Saving to Library")
                             .frame(maxWidth: .infinity)
                     } else {
                         Text(dirtyFields.isEmpty
                              ? "No changes"
-                             : (dirtyFields.count == 1 ? "Save 1 Change to \(saveDestination)" : "Save \(dirtyFields.count) Changes to \(saveDestination)"))
+                             : dirtyFields.count == 1
+                             ? (isWritingToFiles ? "Save 1 Change to Files" : "Save 1 Change to Library")
+                             : (isWritingToFiles ? "Save \(dirtyFields.count) Changes to Files" : "Save \(dirtyFields.count) Changes to Library"))
                             .frame(maxWidth: .infinity)
                     }
                 }
@@ -1772,7 +1773,7 @@ private struct MultiValueChipEditor: View {
                                     .foregroundStyle(palette.secondaryInk)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Remove \(val) from \(title.lowercased())")
+                            .accessibilityLabel("Remove \(val) from \(midSentence(title))")
                         }
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -1794,7 +1795,7 @@ private struct MultiValueChipEditor: View {
                     )
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
-                    .accessibilityLabel("Add \(title.lowercased()) to all tracks")
+                    .accessibilityLabel("Add \(midSentence(title)) to all tracks")
                     .onSubmit { addDraft() }
 
                     HStack(spacing: 4) {
@@ -1804,26 +1805,26 @@ private struct MultiValueChipEditor: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(parsedDraftParts.isEmpty)
-                        .help("Add without removing unique \(title.lowercased()) on individual tracks")
+                        .help("Add without removing unique \(midSentence(title)) on individual tracks")
 
                         Button("Replace all") {
                             replaceAllFromDraft()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .help("Replace \(title.lowercased()) across all \(trackCount) selected tracks")
+                        .help("Replace \(midSentence(title)) across all \(trackCount) selected tracks")
                         Spacer(minLength: 0)
                     }
                 }
             } else {
                 HStack(spacing: 4) {
                     TextField(
-                        "Add \(title.lowercased())…",
+                        "Add \(midSentence(title))…",
                         text: $draftInput
                     )
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
-                    .accessibilityLabel("Add \(title.lowercased())")
+                    .accessibilityLabel("Add \(midSentence(title))")
                     .onSubmit { addDraft() }
 
                     Button {
@@ -1835,7 +1836,7 @@ private struct MultiValueChipEditor: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(parsedDraftParts.isEmpty)
-                    .accessibilityLabel("Add \(title.lowercased())")
+                    .accessibilityLabel("Add \(midSentence(title))")
                 }
             }
         }
@@ -2215,8 +2216,8 @@ private struct InspectorArtworkTab: View {
         } message: {
             Text(
                 tracks.count > 1
-                    ? "This will remove \(selectedKind.displayName.lowercased()) from \(tracks.count) selected tracks."
-                    : "This will remove \(selectedKind.displayName.lowercased()) from \"\(primaryTrack.displayTitle)\"."
+                    ? "This will remove \(midSentence(selectedKind.displayName)) from \(tracks.count) selected tracks."
+                    : "This will remove \(midSentence(selectedKind.displayName)) from \"\(primaryTrack.displayTitle)\"."
             )
         }
         .confirmationDialog(
@@ -2521,7 +2522,7 @@ private struct InspectorArtworkTab: View {
             }
 
             guard let item = chosenItem else {
-                statusText = String(localized: "Cover Art Archive has no \(kind.displayName.lowercased()) image for release \(mbid).")
+                statusText = String(localized: "Cover Art Archive has no \(midSentence(kind.displayName)) image for release \(mbid).")
                 return
             }
 

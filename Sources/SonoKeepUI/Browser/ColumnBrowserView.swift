@@ -928,7 +928,7 @@ private struct ColumnBrowserPane: View {
             Text("\(filteredItems.count)")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(palette.secondaryInk)
-                .accessibilityLabel("\(filteredItems.count) \(field.displayName.lowercased()) \(filteredItems.count == 1 ? "item" : "items")")
+                .accessibilityLabel(Text(verbatim: "\(field.displayName), \(countText(filteredItems.count, "item"))"))
         }
         .padding(.horizontal, 8)
         .frame(height: 22)
@@ -1207,7 +1207,7 @@ private struct ColumnBrowserPane: View {
                 RoundedRectangle(cornerRadius: min(6, thumbnailCornerRadius), style: .continuous)
                     .stroke(palette.hairline, lineWidth: 0.75)
             )
-            Text("All \(field.displayName.lowercased())s")
+            Text(verbatim: field.allTitle)
                 .font(SKTokens.bodyFont(textSize, weight: isAllSelected ? .medium : .regular))
                 .foregroundStyle(isAllSelected ? selectedRowForeground : palette.ink)
                 .lineLimit(1)
@@ -1287,7 +1287,7 @@ private struct ColumnBrowserPane: View {
                     .fill(palette.selectionBorder)
                     .frame(width: 3, height: 14)
             }
-            Text(field == .hiRes ? "All qualities" : "All \(field.displayName.lowercased())s").lineLimit(1)
+            Text(verbatim: field.allTitle).lineLimit(1)
                 .font(SKTokens.bodyFont(textSize, weight: isAllSelected ? .medium : .regular))
                 .foregroundStyle(isAllSelected ? selectedRowForeground : palette.ink)
             Spacer(minLength: 2)
