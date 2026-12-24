@@ -1,0 +1,12 @@
+{"id": "6f615055", "form": "", "new": "Gestoppt", "why": "word list: stoppen; angehalten reads as paused"}
+{"id": "c945c993", "form": "", "new": "SonoKeep (Live-Radio): %@", "why": "same spelling as in the player"}
+{"id": "1066091e", "form": "", "new": "Als schwebendes Fenster ablösen", "why": "right verb"}
+{"id": "91bab869", "form": "", "new": "Starte die Wiedergabe, um Quelle, Decoder, ReplayGain, DSP, Abtastrate und Ausgabe zu prüfen.", "why": "word list: Ausgabe"}
+{"id": "3190e71f", "form": "", "new": "TIEFEN %lld %%", "why": "space before the percent sign"}
+{"id": "cf7a7d1b", "form": "", "new": "MITTEN %lld %%", "why": "space before the percent sign"}
+{"id": "7c781a8a", "form": "", "new": "HÖHEN %lld %%", "why": "space before the percent sign"}
+{"id": "5d6d5eed", "form": "", "new": "Songtext-Typografie", "why": "word list: Songtext"}
+{"id": "88dc5a8a", "form": "", "new": "Keine gesicherten Schleifen für diesen Titel.", "why": "same word as the heading"}
+{"id": "da3c70ed", "form": "", "new": "Schleifenpunkt %@ um 0,25 Sekunden früher setzen", "why": "a point in time is not decreased"}
+{"id": "9e65fc52", "form": "", "new": "Schleifenpunkt %@ um 0,25 Sekunden später setzen", "why": "a point in time is not increased"}
+{"id": "9a5cec6a", "form": "", "new": "Es läuft kein Titel", "why": "stiff passive"}

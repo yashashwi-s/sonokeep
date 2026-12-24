@@ -1,21 +1,21 @@
 {
  "area": "all",
- "updated": "2026-12-24T12:26:00Z",
- "now": "Everything is prepared for reading all texts in six languages. The readers start when the next usage window opens at 19:20.",
+ "updated": "2026-12-24T14:00:55Z",
+ "now": "German and French are being read. The other four languages follow as the usage limit allows.",
  "limits": {
-  "at": "2026-12-24T12:25:19Z",
-  "window": 89,
-  "reset": "2026-12-24T13:50:00Z",
-  "week": 12
+  "at": "2026-12-24T14:00:55Z",
+  "window": 21,
+  "reset": "2026-12-24T18:50:00Z",
+  "week": 16
  },
  "cards": [
   {
    "id": "LANG-1",
    "title": "German reads as if written in German",
    "type": "polish",
-   "status": "todo",
-   "note": "All of the about 9,870 texts of the Mac, iPhone and iPad app are laid out for reading, each beside the place where it is shown. The reading itself starts next.",
-   "updated": "2026-12-24T12:24:26Z",
+   "status": "doing",
+   "note": "37 % of the about 9,870 texts are read, 333 corrected.",
+   "updated": "2026-12-24T14:00:55Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -35,9 +35,9 @@
    "id": "LANG-3",
    "title": "French reads as if written in French",
    "type": "polish",
-   "status": "todo",
-   "note": "All of the about 9,870 texts of the Mac, iPhone and iPad app are laid out for reading, each beside the place where it is shown. The reading itself starts next.",
-   "updated": "2026-12-24T12:24:26Z",
+   "status": "doing",
+   "note": "41 % of the about 9,870 texts are read, 267 corrected.",
+   "updated": "2026-12-24T14:00:55Z",
    "commits": [],
    "media": [],
    "comments": []

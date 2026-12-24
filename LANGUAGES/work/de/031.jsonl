@@ -1,0 +1,9 @@
+{"id": "b8bae895", "form": "", "new": "Verbinde in den Ton-Einstellungen von macOS einen AirPlay-Lautsprecher. Er erscheint dann hier als Ausgabegerät.", "why": "word list: Ausgabegerät"}
+{"id": "fa5d5261", "form": "", "new": "Ton-Einstellungen öffnen", "why": "same spelling as the text beside it"}
+{"id": "4080bedb", "form": "", "new": "Andere Apps können dieses Gerät nicht nutzen, während SonoKeep Musik abspielt.", "why": "abspielen needs an object"}
+{"id": "0a95ab80", "form": "", "new": "Lautsprecher im Netzwerk werden gesucht … SonoKeep kann nur auf AirPlay-Lautsprechern abspielen. Andere werden zur Information angezeigt.", "why": "sentence was turned around"}
+{"id": "27c275f2", "form": "", "new": "Dieses Ausgabegerät ist in macOS stumm. Zum Einschalten klicken.", "why": "word list: Ausgabegerät"}
+{"id": "f4f4518b", "form": "", "new": "Die Lautstärke dieses Ausgabegeräts steht in macOS auf null. Zum Aufdrehen klicken.", "why": "word list: Ausgabegerät"}
+{"id": "c1079255", "form": "", "new": "Anzeigen bei der aktuellen Ausgabe nicht verfügbar.", "why": "word list: Ausgabe"}
+{"id": "7312aab7", "form": "", "new": "BS2B-Standard", "why": "hyphen was missing"}
+{"id": "12c5f252", "form": "", "new": "Gerät belegt: Wiedergabe über die gemeinsame Ausgabe.", "why": "same name as in the output popover"}

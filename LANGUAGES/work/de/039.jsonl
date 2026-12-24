@@ -1,0 +1,12 @@
+{"id": "5f0cd899", "form": "", "new": "Die optionale AccurateRip-Überprüfung und die Offline-Prüfung von EAC/XLD-Logs findest du unter „Mediathek-Zustand“.", "why": "must name the page as it is called"}
+{"id": "c344d43c", "form": "", "new": "In „Mediathek-Zustand“ öffnen", "why": "must name the page as it is called"}
+{"id": "ac19ecf7", "form": "", "new": "Scrobble-Warteschlange gesendet", "why": "sent, not thrown away; as the button says"}
+{"id": "f8d2139f", "form": "", "new": "%@ · %@ · Im Arbeitsspeicher", "why": "“Speicher” reads as storage"}
+{"id": "e0bf0ea2", "form": "", "new": "Exportiert Titelmetadaten, Tags mit mehreren Werten, ReplayGain-Werte, Bewertungen, Wiedergaben und lokale Albumnotizen.", "why": "word list: Wiedergaben"}
+{"id": "fcf9334c", "form": "", "new": "Designs, Layouts, intelligente Playlists, virtuelle Tags und Tastaturkurzbefehle in einer Datei ohne Zugangsdaten sichern oder übertragen.", "why": "Kurzbefehle alone is Apple's Shortcuts app"}
+{"id": "4b37d471", "form": "", "new": "Backups sind nicht möglich, solange die Datenbank nur im Arbeitsspeicher liegt.", "why": "clumsy chain of nouns"}
+{"id": "70638032", "form": "", "new": "Mediathek-Datenbank verkleinert.", "why": "compacted, not compressed"}
+{"id": "60c16afd", "form": "", "new": "Keine Nutzungsanalyse", "why": "“no analysis data” is not the meaning"}
+{"id": "fccf6645", "form": "", "new": "Das Kopplungs-Token erscheint hier, sobald die Fernsteuerung aktiv ist.", "why": "spelling and gender as elsewhere"}
+{"id": "400b5dfd", "form": "", "new": "Überwachte Musikordner, Regeln zum Ordnen und Scanfilter.", "why": "sort rules are something else"}
+{"id": "c6aa23c1", "form": "", "new": "App- und globale Tastaturkurzbefehle für Wiedergabe, Bewertungen, Warteschlange und Layouts.", "why": "Kurzbefehle alone is Apple's Shortcuts app"}

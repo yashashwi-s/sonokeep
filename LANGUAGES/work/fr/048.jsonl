@@ -1,0 +1,3 @@
+{"id": "712da35d", "form": "", "new": "Réglage fin du volume", "why": "Volume fin reads as thin volume"}
+{"id": "243cb3fc", "form": "", "new": "S’allume quand l’égaliseur et d’autres effets poussent la musique au-delà du maximum numérique (0 dBFS), ce qui peut donner un son agressif. Le comptage a lieu avant l’intervention du limiteur. Baisser la marge de crête l’évite.", "why": "Same name as the control"}
+{"id": "a9306afd", "form": "", "new": "Titre %lld %% · Artiste %lld %% · Album %lld %%%@%@", "why": "Space before percent sign"}

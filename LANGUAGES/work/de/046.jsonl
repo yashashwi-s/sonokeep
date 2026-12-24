@@ -1,0 +1,16 @@
+{"id": "f19f6a49", "form": "", "new": "Jeder hinzugefügte Ordner wird zu einer Quelle, auf die SonoKeep dauerhaft zugreifen darf. Wird ein externes oder Netzwerklaufwerk getrennt, bleiben seine Titel sichtbar und abgeblendet als „Offline“, bis das Laufwerk zurück ist.", "why": "“sicherheitsbezogenes Lesezeichen” is unreadable jargon"}
+{"id": "47338af0", "form": "", "new": "Aktiviere „Sicheres Tag-Schreiben“ unter Einstellungen ▸ Allgemein, wenn Tag-Änderungen in FLAC-, MP3-, MP4/M4A-, Ogg-, Opus-, WavPack-, APE-, WAV-, AIFF- oder DSF-Dateien geschrieben werden sollen. Jeder Schreibvorgang ist atomar und legt vorher einen kompakten Schnappschuss zum Zurücksetzen an.", "why": "one name: Schnappschuss"}
+{"id": "12cf7f72", "form": "", "new": "Mit ⌘Z widerrufst du die letzten Änderungen an Tags, Bewertungen oder Playlists. Ältere Tag-Vorgänge kannst du jederzeit unter Tag-Werkbank ▸ Schnappschüsse & Widerrufen ansehen und wiederherstellen.", "why": "must name the tab as shown"}
+{"id": "e1b95516", "form": "", "new": "Widerrufen & Schnappschüsse", "why": "one name: Schnappschuss"}
+{"id": "874101f4", "form": "", "new": "SonoKeep indiziert sowohl Album-Abbilder in einer Datei als auch CUE-Sheets mit mehreren Dateien als einzelne virtuelle Titel mit exakten Indexgrenzen.", "why": "word list: indizieren"}
+{"id": "3bc91ea7", "form": "", "new": "Da sich CUE-Titel eine Audiodatei teilen, bleiben Tag-Änderungen an einem CUE-Titel immer in der Mediathek, damit die gemeinsame Datei nie überschrieben wird.", "why": "Untertitel means subtitles"}
+{"id": "ad2b5cd7", "form": "", "new": "CUE-Titel nur in der Mediathek bearbeiten", "why": "Untertitel means subtitles"}
+{"id": "2b4dcbef", "form": "", "new": "Klicke auf „Ausgabe“, um jede aktive Verarbeitungsstufe zu sehen. „Bitperfekt“ leuchtet nur, wenn Exklusivmodus und passendes physisches Format bestätigt sind und EQ und ReplayGain umgangen werden.", "why": "word list: Ausgabe"}
+{"id": "ca051b98", "form": "", "new": "Liner Notes", "why": "word list: Liner Notes"}
+{"id": "9e481ef8", "form": "", "new": "Booklet", "why": "word list: Booklet"}
+{"id": "bda5a022", "form": "", "new": "Kein lokales Booklet gefunden.", "why": "word list: Booklet"}
+{"id": "59d78341", "form": "", "new": "Linear", "why": "the word for a flat EQ"}
+{"id": "a72c174a", "form": "", "new": "Anheften", "why": "same word as the other Pin button"}
+{"id": "2db3a459", "form": "", "new": "Schließe die Lücken, bevor du abspielst oder sicherst.", "why": "telegram style; sichern"}
+{"id": "07471b60", "form": "", "new": "Das funktioniert nicht mit bitperfekter oder DSD-Ausgabe. Schalte sie in den Audioeinstellungen aus und versuche es erneut.", "why": "du form; word list: bitperfekt"}
+{"id": "706a7492", "form": "", "new": "Gesicherte Schleifen", "why": "word list: gesichert"}

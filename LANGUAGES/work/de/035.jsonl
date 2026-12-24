@@ -1,0 +1,10 @@
+{"id": "b13708a6", "form": "", "new": "Faltung aktivieren", "why": "IR is jargon and the double is not needed"}
+{"id": "51dd9e4b", "form": "", "new": "Ausgangspegel", "why": "Trim is no German word"}
+{"id": "59f5cffe", "form": "", "new": "Stille kürzen", "why": "the switch says what it does"}
+{"id": "f3b7afea", "form": "", "new": "%@ aus „Nächste Titel“ entfernen?", "why": "word list: Nächste Titel"}
+{"id": "91aace87", "form": "", "new": "Widerrufen: %@", "why": "word list: widerrufen"}
+{"id": "b969e7da", "form": "", "new": "Warteschlange als Playlist sichern", "why": "word list: sichern"}
+{"id": "b2037bc3", "form": "", "new": "Spitze", "why": "English word in a German label"}
+{"id": "c712f323", "form": "", "new": "Hörtagebuch als CSV exportieren", "why": "one name: Hörtagebuch"}
+{"id": "7dd31bc8", "form": "", "new": "Hörtagebuch exportiert", "why": "one name: Hörtagebuch"}
+{"id": "e0d12a8a", "form": "", "new": "Hörtagebuch als JSON exportieren", "why": "one name: Hörtagebuch"}

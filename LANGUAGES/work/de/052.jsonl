@@ -1,0 +1,12 @@
+{"id": "51164335", "form": "", "new": "Albumcover übernehmen", "why": "Nachbarcover is no word"}
+{"id": "470314f6", "form": "", "new": "Im selben Album wurde kein Titel mit passendem Cover gefunden.", "why": "Nachbartitel is no word"}
+{"id": "883bc0ec", "form": "", "new": "Bilddaten konnten nicht aus den anderen Titeln des Albums gelesen werden.", "why": "Nachbartitel is no word"}
+{"id": "f89df08e", "form": "", "new": "Vorderes Cover aus demselben Album auf %@ kopiert. %@", "why": "Nachbartitel is no word"}
+{"id": "d0397d42", "form": "", "new": "Vorderes Cover aus demselben Album auf %@ kopiert.", "why": "Nachbartitel is no word"}
+{"id": "d3b20436", "form": "", "new": "Cover aus demselben Album auf %@ kopiert", "why": "Nachbartitel is no word"}
+{"id": "5af99273", "form": "", "new": "Prüfung", "why": "foreign word; Prüfung used everywhere else"}
+{"id": "ebd357fb", "form": "", "new": "Keine fehlenden Titel und keine Offline-Titel.", "why": "“offline befindlich” is officialese"}
+{"id": "ae63f678", "form": "", "new": "Sicherheit", "why": "same word as in the tag wizard"}
+{"id": "1c7d04a9", "form": "", "new": "Rip-Protokoll", "why": "logs are Protokolle on this page"}
+{"id": "2e967769", "form": "", "new": "„%@“ löschen? Die gesicherte Aktionsfolge wird aus SonoKeep entfernt.", "why": "pipeline is jargon"}
+{"id": "2e967769", "form": "", "new": "„%@“ löschen? Die gesicherte Aktionsgruppe wird aus SonoKeep entfernt.", "why": "pipeline is jargon"}

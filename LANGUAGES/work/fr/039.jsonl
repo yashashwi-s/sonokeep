@@ -1,0 +1,3 @@
+{"id": "c344d43c", "form": "", "new": "Ouvrir dans État de la bibliothèque", "why": "Page has one name"}
+{"id": "e0bf0ea2", "form": "", "new": "Exporte les métadonnées des pistes, les tags à valeurs multiples, les valeurs ReplayGain, les notes, les nombres d’écoutes et les notes d’album locales.", "why": "Play count has one name"}
+{"id": "73743745", "form": "", "new": "État du serveur SonoKeep Remote : %@", "why": "Distant is wrong, the server is this Mac"}

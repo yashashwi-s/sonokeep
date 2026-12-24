@@ -1,0 +1,13 @@
+{"id": "60b0de2e", "form": "", "new": "Annuler la mise à la corbeille", "why": "Same words as the undo button"}
+{"id": "d7af230a", "form": "plural.one", "new": "%@ · %lld non gardée (%@)", "why": "Copies are feminine; same verb as Gardée"}
+{"id": "d7af230a", "form": "plural.other", "new": "%@ · %lld non gardées (%@)", "why": "Copies are feminine; same verb as Gardée"}
+{"id": "651ecdf8", "form": "", "new": "À GARDER (CONSEILLÉ)", "why": "Stiff noun instead of the verb used around it"}
+{"id": "0a966993", "form": "plural.one", "new": "Aucun groupe de doublons trouvé dans %lld piste.", "why": "Same word as the scan text"}
+{"id": "0a966993", "form": "plural.other", "new": "Aucun groupe de doublons trouvé dans %lld pistes.", "why": "Same word as the scan text"}
+{"id": "726a2daa", "form": "", "new": "Barre verticale (|)", "why": "Sign was missing, others show it"}
+{"id": "9cca4e21", "form": "", "new": "Remplacer les nombres d’écoutes", "why": "Play count has one name"}
+{"id": "3fbf9e77", "form": "", "new": "Lit Library.sqlite en lecture seule (notes, nombres d’écoutes, morceaux aimés, listes de lecture).", "why": "Loved has one name in app"}
+{"id": "5040f767", "form": "", "new": "Écoutes et morceaux aimés Last.fm", "why": "Loved has one name in app"}
+{"id": "5c896fa4", "form": "", "new": "Additionner", "why": "Means adding up, not adding locally"}
+{"id": "e82e9c7a", "form": "", "new": "Affichage des 100 premières pistes associées sur %lld.", "why": "Same word as the counts above"}
+{"id": "b53dd9b7", "form": "", "new": "Vue actuelle (%lld)", "why": "Same menu entry has two names"}

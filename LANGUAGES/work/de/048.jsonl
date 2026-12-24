@@ -1,0 +1,12 @@
+{"id": "712da35d", "form": "", "new": "Lautstärke-Feinabgleich", "why": "“Feine Lautstärke” is no German term"}
+{"id": "62cc7f41", "form": "", "new": "Senkt diese Ausgabe um bis zu 24 dB ab, zusätzlich zum Lautstärkeregler. Nützlich, wenn Ohrhörer oder ein Verstärker selbst bei geringer Lautstärke zu laut sind. Im Exklusivmodus geht das auch, dann ist die Ausgabe aber nicht mehr bitperfekt. Gilt nicht für DSD über PCM.", "why": "word list: Ausgabe"}
+{"id": "5a9076e7", "form": "", "new": "SAMPLES MIT CLIPPING", "why": "half English participle"}
+{"id": "59ade8d7", "form": "", "new": "GEHALTENE SPITZE", "why": "word list: Spitze"}
+{"id": "fbbd35e6", "form": "", "new": "Pegel um %@ dB anpassen", "why": "word order was not German"}
+{"id": "da5b584f", "form": "", "new": "Wird dekodiert & verglichen …", "why": "one spelling: dekodieren"}
+{"id": "8c7859b1", "form": "", "new": "Dekodiertes PCM vergleichen", "why": "one spelling: dekodieren"}
+{"id": "510f2253", "form": "", "new": "MATRIX (AUSLAUFRILLE)", "why": "collectors say Matrix; Matrize is the stamper"}
+{"id": "1e9de556", "form": "", "new": "Dekodiert Dateien, ohne sie zu verändern, und findet abgeschnittene, beschädigte oder am Header defekte Titel in deiner Sammlung.", "why": "schreibgeschützt dekodieren makes no sense"}
+{"id": "b6c3d17b", "form": "", "new": "Suche läuft …", "why": "reads as a command"}
+{"id": "a9306afd", "form": "", "new": "Titel %lld %% · Künstler %lld %% · Album %lld %%%@%@", "why": "space before the percent sign"}
+{"id": "d8a85c12", "form": "", "new": "Zu 100 % nur lesend; Audiodaten und Tags werden nie verändert.", "why": "“läuft schreibgeschützt” makes no sense"}

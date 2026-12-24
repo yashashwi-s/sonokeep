@@ -1,0 +1,13 @@
+{"id": "84b9935b", "form": "", "new": "Im Cover Art Archive gibt es kein Bild (%1$@) für die Veröffentlichung %2$@.", "why": "article was missing, more natural"}
+{"id": "dde88c75", "form": "", "new": "Vom Cover Art Archive laden (%@)", "why": "same wording as the button"}
+{"id": "843bfac2", "form": "", "new": "Das Cover konnte nicht vom Cover Art Archive geladen werden.", "why": "article was missing"}
+{"id": "a8ae9ec5", "form": "", "new": "Songtext im Rhythmus synchronisieren (.lrc-Studio)", "why": "literal, meaning was lost"}
+{"id": "26c1c7c4", "form": "", "new": ".lrc sichern", "why": "word list: sichern"}
+{"id": "4d05cb92", "form": "", "new": "→ Nur Text", "why": "“Einfach” says nothing here"}
+{"id": "0c5e626e", "form": "", "new": "Editor für synchronisierte LRC-Songtexte", "why": "word list: synchronisiert"}
+{"id": "c855db78", "form": "", "new": "Synchronisierten Songtext um 100 Millisekunden vorziehen", "why": "“früher verschieben” is clumsy"}
+{"id": "051eb9c8", "form": "", "new": "Synchronisierten Songtext um 100 Millisekunden nach hinten verschieben", "why": "“später verschieben” means postpone"}
+{"id": "f4e3a7ec", "form": "", "new": "Erworben bei", "why": "stiff heading"}
+{"id": "fcdb11e9", "form": "", "new": "Gesichert", "why": "word list: gesichert"}
+{"id": "53966b56", "form": "", "new": "100 ms früher", "why": "clearer than a signed shift"}
+{"id": "b2251f3f", "form": "", "new": "100 ms später", "why": "clearer than a signed shift"}

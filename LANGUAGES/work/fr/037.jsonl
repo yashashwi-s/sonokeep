@@ -1,0 +1,14 @@
+{"id": "6550aed5", "form": "", "new": "Créez une station continue à partir de votre morceau de départ.", "why": "Seed track has one name"}
+{"id": "e1ffe5bb", "form": "", "new": "Mélange les morceaux de l’artiste de départ et d’artistes proches.", "why": "Seed track has one name"}
+{"id": "8fed064c", "form": "", "new": "Morceaux jamais écoutés de votre bibliothèque, sans morceau de départ.", "why": "Seed track has one name"}
+{"id": "54428d17", "form": "", "new": "Morceau de départ…", "why": "Same as the title of the list"}
+{"id": "aa28c44f", "form": "", "new": "Choisir le morceau de départ du voyage sonore", "why": "Same as the title of the list"}
+{"id": "3971df78", "form": "", "new": "Morceau d’arrivée…", "why": "Same as the title of the list"}
+{"id": "950dc9d3", "form": "", "new": "Choisir le morceau d’arrivée du voyage sonore", "why": "Same as the title of the list"}
+{"id": "ca0c6b8d", "form": "", "new": "Passer ce morceau et le proposer moins souvent dans %@ (Cmd+Suppr)", "why": "Literal; French key name"}
+{"id": "121c71ea", "form": "", "new": "Pas celui-ci : passer %@ et le proposer moins souvent", "why": "Song title stood in the wrong place"}
+{"id": "e2e0cab5", "form": "", "new": "%@ passé, sera proposé moins souvent", "why": "Moins favorisé is literal"}
+{"id": "161958b2", "form": "", "new": "Lire les pépites méconnues des albums", "why": "Deep Cuts has one name"}
+{"id": "c669c648", "form": "", "new": "Fermer le message", "why": "Ignorer is the word for discard"}
+{"id": "609e6bbc", "form": "", "new": "Écrire notes et nombres d’écoutes dans les tags des fichiers audio", "why": "Play count has one name"}
+{"id": "0e5e33e9", "form": "", "new": "Écrire les notes et nombres d’écoutes dans les fichiers audio", "why": "Play count has one name"}

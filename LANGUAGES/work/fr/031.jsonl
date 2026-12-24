@@ -1,0 +1,8 @@
+{"id": "245593c2", "form": "", "new": "AirPlay · rééchantillonné, non bit-perfect", "why": "Pas before an adjective is colloquial"}
+{"id": "8e86278e", "form": "", "new": "Ce périphérique n’a pas de mode exclusif, l’EQ et les autres effets restent donc appliqués.", "why": "Output device is périphérique"}
+{"id": "7edd0b81", "form": "", "new": "Adapte le périphérique à chaque piste. S’applique à partir de la suivante.", "why": "Output device is périphérique"}
+{"id": "661322e9", "form": "", "new": "Actif : les autres apps ne peuvent pas utiliser ce périphérique.", "why": "Output device is périphérique"}
+{"id": "12c5f252", "form": "", "new": "Périphérique occupé : lecture en mode de sortie partagée.", "why": "Output device is périphérique"}
+{"id": "736ff805", "form": "", "new": "Le son de « %@ » est coupé dans macOS", "why": "Same wording as Son coupé"}
+{"id": "27c275f2", "form": "", "new": "Le son de cette sortie est coupé dans macOS. Cliquez pour le réactiver.", "why": "Une sortie muette is not said"}
+{"id": "aff72717", "form": "", "new": "Sonie", "why": "Still English, sonie used elsewhere"}

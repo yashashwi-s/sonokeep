@@ -1,0 +1,19 @@
+{"id": "4fe343f0", "form": "", "new": "Audioausgabe getrennt", "why": "word list: Ausgabe"}
+{"id": "2f45bc1c", "form": "", "new": "%@ getrennt – kein anderes Ausgabegerät verfügbar", "why": "“Ersatzausgang” is no usual word"}
+{"id": "3d4f41a2", "form": "", "new": "Audioausgabe verloren – kein anderes Ausgabegerät verfügbar", "why": "“Ersatzausgang” is no usual word"}
+{"id": "2dd97630", "form": "", "new": "Warteschlange ersetzt", "why": "it is the queue, not a playlist"}
+{"id": "27545920", "form": "", "new": "Warteschlange wiederhergestellt", "why": "it is the queue, not a playlist"}
+{"id": "ca59b1fb", "form": "", "new": "Warteschlange neu ordnen", "why": "same words on Mac and iPhone"}
+{"id": "6cdf0e1f", "form": "", "new": "Gesicherte Warteschlange", "why": "word list: gesichert"}
+{"id": "2521eb92", "form": "", "new": "Wähle einen Titel, um im Songtext-Studio den Songtext zu synchronisieren.", "why": "word list: Songtext"}
+{"id": "a1a8d8a7", "form": "", "new": "A–B-Schleife aufgehoben", "why": "saved loops are not deleted"}
+{"id": "311289ac", "form": "", "new": "Schleife nicht gesichert", "why": "grammar"}
+{"id": "da959851", "form": "", "new": "Nach Muster ordnen (%lld)", "why": "same name as in Settings"}
+{"id": "27376b41", "form": "", "new": "Nach Muster ordnen", "why": "same name as in Settings"}
+{"id": "f75adfbd", "form": "", "new": "%@ wird gescannt (%lld/%lld) …", "why": "real ellipsis with a space"}
+{"id": "1d191759", "form": "", "new": "Die Musik läuft, aber macOS lässt diese Ausgabe stumm.", "why": "word list: Ausgabe"}
+{"id": "1799b6bf", "form": "", "new": "Erscheinungsbild konnte nicht gesichert werden", "why": "same name as in Settings"}
+{"id": "c8ee20ad", "form": "", "new": "Vollbildmodus von macOS", "why": "“systemeigen” is stiff"}
+{"id": "fe66f36b", "form": "", "new": "Kopieren & Sortier-Tags", "why": "it fills sort tags, it does not sort"}
+{"id": "afab3b45", "form": "", "new": "%lld aktualisiert, %lld insgesamt in %@. %@", "why": "“aktualisiert indexiert” is broken German"}
+{"id": "4b52ddf9", "form": "", "new": "%lld aktualisiert, %lld insgesamt in %@", "why": "“aktualisiert indexiert” is broken German"}

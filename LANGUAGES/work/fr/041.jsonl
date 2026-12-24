@@ -1,0 +1,6 @@
+{"id": "7d0bbe05", "form": "", "new": "%@ pistes CUE", "why": "CUE sheets have tracks, used elsewhere"}
+{"id": "e7135060", "form": "", "new": "1 piste CUE", "why": "CUE sheets have tracks, used elsewhere"}
+{"id": "3dc97c70", "form": "", "new": "%@ (CUE, bibliothèque uniquement)", "why": "Read as a CUE library, wrong sense"}
+{"id": "a8c1daf7", "form": "", "new": "CUE, bibliothèque uniquement", "why": "Read as a CUE library, wrong sense"}
+{"id": "d4bc70b2", "form": "", "new": "Modifiez les règles Auto-DJ pour admettre davantage de pistes.", "why": "Élargir les pistes is not French"}
+{"id": "5b271c5c", "form": "", "new": "Signet non enregistré", "why": "Échec du signet is literal"}

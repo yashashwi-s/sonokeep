@@ -1,0 +1,11 @@
+{"id": "8bc32d7e", "form": "", "new": "Enregistrez ou ignorez les modifications de tags avant de changer de bibliothèque.", "why": "One word for discard"}
+{"id": "8cc492da", "form": "", "new": "Écoute rapide en cours", "why": "Aperçu rapide is the name of Quick Peek"}
+{"id": "86a56b03", "form": "", "new": "%lld s par piste · début à %lld %%", "why": "Space before the unit"}
+{"id": "f012472b", "form": "sub.workable.plural.one", "new": "%arg jouable", "why": "Same word as in the flow strip"}
+{"id": "f012472b", "form": "sub.workable.plural.other", "new": "%arg jouables", "why": "Same word as in the flow strip"}
+{"id": "50434915", "form": "", "new": "Infos du morceau copiées", "why": "Same words as the menu item"}
+{"id": "ebff6931", "form": "", "new": "Périphérique de sortie indisponible", "why": "Output device is périphérique"}
+{"id": "1aa66556", "form": "", "new": "Marge de crête appliquée", "why": "Same name as the control"}
+{"id": "e0eb86d6", "form": "", "new": "Marge de crête numérique réglée sur %@ dB", "why": "Same name as the control"}
+{"id": "bd471b2f", "form": "", "new": "Marge de crête et balance neutres rétablies", "why": "Same name as the control"}
+{"id": "c7ae9bce", "form": "", "new": "File d’attente ordonnée par flux", "why": "Same words as the button"}

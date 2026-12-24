@@ -1,0 +1,9 @@
+{"id": "a8c1daf7", "form": "", "new": "CUE: nur Mediathek", "why": "old text meant “only the CUE library”"}
+{"id": "3dc97c70", "form": "", "new": "%@ (CUE: nur Mediathek)", "why": "old text meant “only the CUE library”"}
+{"id": "4fcfc605", "form": "", "new": "Tag-Schreiben fehlgeschlagen", "why": "grammar, name of the function"}
+{"id": "a812b760", "form": "", "new": "%@ aktualisiert (Schnappschuss zum Widerrufen gesichert)", "why": "word list: widerrufen; clumsy compound"}
+{"id": "5f03d2d5", "form": "", "new": "Versuche „Widerrufen“ erneut, wenn der Mediathekwechsel abgeschlossen ist.", "why": "“wiederhole” reads as the Redo command"}
+{"id": "47ec5f34", "form": "", "new": "Bei Automatik erlaubt", "why": "one name for Automation"}
+{"id": "5b271c5c", "form": "", "new": "Lesezeichen nicht gesichert", "why": "says what happened"}
+{"id": "5ee11de5", "form": "", "new": "Der Titel zu diesem Lesezeichen wurde in deiner Mediathek nicht gefunden.", "why": "“markiert” reads as selected"}
+{"id": "361df033", "form": "", "new": "Im Modus „Nur Mediathek“ können keine Rohtags bearbeitet werden.", "why": "must name the mode as in Settings"}

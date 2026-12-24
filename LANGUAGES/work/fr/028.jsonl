@@ -1,0 +1,15 @@
+{"id": "921478f9", "form": "", "new": "Story", "why": "Name of the social format, not a tale"}
+{"id": "52c1ef93", "form": "", "new": "Ignorer", "why": "One word for discard, as Apple"}
+{"id": "b61aed10", "form": "", "new": "Vous avez des modifications de tags non enregistrées. Appliquez-les avant de continuer ou ignorez-les.", "why": "One word for discard"}
+{"id": "adb21572", "form": "", "new": "Des modifications de tags ne sont pas enregistrées. Appliquez-les avant de fermer l’inspecteur ou ignorez-les.", "why": "One word for discard"}
+{"id": "5e859a6a", "form": "", "new": "%lld pistes sélectionnées", "why": "Same word as the other counts"}
+{"id": "a66b0fda", "form": "", "new": "Remplacement sur les %lld pistes", "why": "Same word as the other counts"}
+{"id": "8c8e24a4", "form": "", "new": "Ajouter aux %lld pistes…", "why": "Same word as the other counts"}
+{"id": "52b959d9", "form": "", "new": "Ajouter %@ à toutes les pistes", "why": "Same word on this panel"}
+{"id": "92e22069", "form": "", "new": "Ajouter à toutes", "why": "Agrees with pistes"}
+{"id": "95660dc8", "form": "", "new": "Ajouter sans retirer les valeurs de %@ propres à chaque piste", "why": "Same word on this panel"}
+{"id": "a286564d", "form": "", "new": "Remplacer %@ sur les %lld pistes sélectionnées", "why": "Same word as the other counts"}
+{"id": "9d0ec753", "form": "", "new": "Nº de catalogue", "why": "Same number sign as other fields"}
+{"id": "dfac9e40", "form": "", "new": "Nº de mvt", "why": "Same pattern as Nº de piste"}
+{"id": "9979bc45", "form": "", "new": "Aimer le morceau", "why": "Loved has one name in app"}
+{"id": "9baf157a", "form": "", "new": "Ne plus aimer le morceau", "why": "Loved has one name in app"}

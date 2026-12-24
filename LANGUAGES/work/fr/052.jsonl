@@ -1,0 +1,12 @@
+{"id": "cd6fdea2", "form": "", "new": "État : %lld / 100", "why": "Page is called État de la bibliothèque"}
+{"id": "01287380", "form": "", "new": "Relier les fichiers déplacés", "why": "Relink is relier; reconnect is for drives"}
+{"id": "601d5863", "form": "", "new": "Relier les fichiers", "why": "Relink is relier; reconnect is for drives"}
+{"id": "49e0e82a", "form": "", "new": "Relier la sélection (%lld)", "why": "Relink is relier; reconnect is for drives"}
+{"id": "39646a0f", "form": "", "new": "Sélectionner %@ à relier", "why": "Relink is relier; reconnect is for drives"}
+{"id": "6cba2657", "form": "", "new": "Masquer les pistes concernées", "why": "Same word as the counts on this page"}
+{"id": "8fc8da39", "form": "", "new": "Afficher les pistes concernées", "why": "Same word as the counts on this page"}
+{"id": "a7083d7f", "form": "", "new": "Copier la pochette d’autres pistes de l’album dans SonoKeep uniquement (fichiers intacts)", "why": "Same word as the counts on this page"}
+{"id": "0f49b200", "form": "", "new": "Copier la pochette d’autres pistes de l’album et l’intégrer aux fichiers audio", "why": "Same word as the counts on this page"}
+{"id": "53e770e8", "form": "", "new": "Choisir et prévisualiser une image locale à intégrer dans ces pistes", "why": "Same word as the counts on this page"}
+{"id": "ebd357fb", "form": "", "new": "Aucune piste manquante ou hors ligne.", "why": "Same word as the counts on this page"}
+{"id": "1b2747fb", "form": "", "new": "Piste / chemins", "why": "Same word as the counts on this page"}

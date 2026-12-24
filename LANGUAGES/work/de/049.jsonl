@@ -1,0 +1,8 @@
+{"id": "2e0722ca", "form": "", "new": "Kodierung & Ausgabe", "why": "one spelling: Kodierung"}
+{"id": "bc4e6209", "form": "", "new": "Modus „Nur Mediathek“: Aktiviere unter Einstellungen ▸ Allgemein „Sicheres Tag-Schreiben“, um vorhandene .cue-Dateien zu überschreiben.", "why": "must name the setting as shown"}
+{"id": "a02b52b4", "form": "", "new": "%@ vor dem Abbruch abgeschlossen.", "why": "it was cancelled, not paused"}
+{"id": "515b212e", "form": "", "new": "Aufteilen (%lld)", "why": "Teilen is the Share command"}
+{"id": "64ad4df5", "form": "", "new": "Plattenregal & Discogs-Import", "why": "word list: Plattenregal"}
+{"id": "628db746", "form": "", "new": "Plattenregal als CSV exportieren", "why": "word list: Plattenregal"}
+{"id": "35d9a27d", "form": "", "new": "Plattenregal exportiert", "why": "word list: Plattenregal"}
+{"id": "c326db59", "form": "", "new": "CSV der Discogs-Sammlung wählen", "why": "clumsy compound"}

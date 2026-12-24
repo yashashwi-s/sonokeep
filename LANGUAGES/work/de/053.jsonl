@@ -1,0 +1,17 @@
+{"id": "0bff745a", "form": "", "new": "Lautstärke in den Dateien dauerhaft ändern?", "why": "jargon; says what happens"}
+{"id": "fe5a002f", "form": "", "new": "Kodiert %@ neu, um die Lautstärke dauerhaft anzupassen. Zuvor wird von jeder Originaldatei eine Sicherungskopie erstellt.", "why": "one spelling: kodieren"}
+{"id": "b86b56c7", "form": "", "new": "Kodiert %@ neu, um die Lautstärke dauerhaft anzupassen. Sicherungskopien sind ausgeschaltet. Die Originaldateien werden überschrieben.", "why": "one spelling; same word as the switch"}
+{"id": "80039966", "form": "", "new": "Lautstärke in den Dateien dauerhaft ändern", "why": "“umschreiben” is literal"}
+{"id": "c3c979af", "form": "", "new": "Beim Wechseln der Mediathek kann die Lautstärke in Dateien nicht geändert werden.", "why": "“Audio-Gain neu schreiben” is literal"}
+{"id": "9179d6fc", "form": "", "new": "Presets:", "why": "word list: Preset"}
+{"id": "4da06519", "form": "", "new": "Titel & CDs automatisch nummerieren", "why": "word list: CD"}
+{"id": "e2a31f0d", "form": "", "new": "Ordnen nach Regeln", "why": "word list: ordnen; heavy compound"}
+{"id": "c790e2a0", "form": "", "new": "Regel zum Ordnen angewendet", "why": "word list: ordnen"}
+{"id": "a5c0472d", "form": "", "new": "Dateien geordnet", "why": "word list: ordnen"}
+{"id": "3803cf39", "form": "", "new": "Ordnen fehlgeschlagen", "why": "word list: ordnen"}
+{"id": "a2f43f16", "form": "", "new": "Dateien bewegen", "why": "“Bewegen ausführen” is literal"}
+{"id": "50ec5515", "form": "", "new": "Scanner für Lautheit & Dynamikumfang (-18 LUFS / TT DR14)", "why": "word list; Dynamikumfang as in the hints"}
+{"id": "007069ef", "form": "", "new": "%@ vor dem Abbruch gescannt.", "why": "it was cancelled, not paused"}
+{"id": "f3e50313", "form": "", "new": "%@ vor dem Abbruch angepasst.", "why": "it was cancelled, not paused"}
+{"id": "efbbe546", "form": "", "new": "Alb.-Max.", "why": "no English word; must stay this short"}
+{"id": "47d32738", "form": "", "new": "Probelauf-Vorschau", "why": "same word as in the import"}

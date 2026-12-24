@@ -1,0 +1,11 @@
+{"id": "8d0cc4e4", "form": "", "new": "Supprimer la pochette", "why": "Same verb as the dialog title"}
+{"id": "b55e1fdb", "form": "", "new": "Cela supprimera %@ de %lld pistes sélectionnées.", "why": "Same word as the other counts"}
+{"id": "7c1d7503", "form": "", "new": "Écraser le fichier %@ ?", "why": "File name needs a noun before it"}
+{"id": "b0247ab8", "form": "", "new": "Dimensions inconnues", "why": "Aucune dimension reads as zero size"}
+{"id": "62ca0ea0", "form": "", "new": "Redimensionner %1$@ à %2$@ px", "why": "Space before the unit"}
+{"id": "e308082f", "form": "", "new": "Ignorer les modifications", "why": "One word for discard"}
+{"id": "0f2876cb", "form": "", "new": "Ignorer les repères non enregistrés ?", "why": "One word for discard"}
+{"id": "ed8b3253", "form": "", "new": "Pas de paroles", "why": "Paroles is plural for lyrics"}
+{"id": "3b66c9cc", "form": "", "new": "Paroles introuvables sur LRCLIB.", "why": "Paroles is plural for lyrics"}
+{"id": "fcdb11e9", "form": "", "new": "Enregistré", "why": "Neutral status, not feminine plural"}
+{"id": "b62790cc", "form": "", "new": "Lancez d’abord ce morceau pour horodater ses lignes", "why": "Clumsy, d’abord and avant de doubled"}

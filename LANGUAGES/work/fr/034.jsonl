@@ -1,0 +1,13 @@
+{"id": "fc5d63ae", "form": "", "new": "Pas de pochette pour ce morceau", "why": "Stiff; same word as the player"}
+{"id": "300139e6", "form": "", "new": "Aller au morceau en cours (⌘L)", "why": "Same words as the menu item"}
+{"id": "51a6b1ea", "form": "", "new": "Arrêter la lecture (clic droit pour arrêter après le morceau, après l’album ou en fondu)", "why": "Same words as the menu item"}
+{"id": "0b8d6e06", "form": "", "new": "Activé : arrêt après le morceau en cours. Cliquez pour annuler.", "why": "Same words as the menu item"}
+{"id": "4c222239", "form": "", "new": "Annuler l’arrêt après le morceau en cours", "why": "Same words as the menu item"}
+{"id": "d16a10b8", "form": "", "new": "Chemin du signal masqué pendant l’ABX en double aveugle (⌥⌘O)", "why": "Signal path has one name"}
+{"id": "d67fec9c", "form": "", "new": "Sortie : %@ · Chemin du signal : %@", "why": "Signal path has one name"}
+{"id": "80b1d6a2", "form": "", "new": "Fin du morceau", "why": "Same words as the menu item"}
+{"id": "26dd8b9f", "form": "", "new": "Morc.", "why": "Pst is not understood"}
+{"id": "825a0163", "form": "", "new": "Insérez des effets stéréo AUv2 ou AUv3 installés sur macOS, appliqués de haut en bas. Les modules AUv3 s’exécutent hors processus si possible ; les modules défaillants sont isolés par un contournement automatique.", "why": "Plug-in is called module on this page"}
+{"id": "5176acb4", "form": "", "new": "Chaîne en pause · %@ en mémoire", "why": "Read like a form, not a sentence"}
+{"id": "219e42ed", "form": "", "new": "Bypass général actif · %@ en pause", "why": "Same name as the switch"}
+{"id": "da873cef", "form": "", "new": "Aucune règle de genre configurée. Ajoutez un genre ci-dessous pour changer d’EQ automatiquement selon le morceau.", "why": "Same word as the hint above"}

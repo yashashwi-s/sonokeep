@@ -1,0 +1,16 @@
+{"id": "878c461f", "form": "", "new": "SonoKeep (en lecture) : %1$@%2$@", "why": "Matches en pause"}
+{"id": "bdb735be", "form": "", "new": "SonoKeep (chargement de la radio) : %@", "why": "Technical, long wording for a tooltip"}
+{"id": "1ce412e0", "form": "", "new": "CHARGEMENT", "why": "Far too long for the small label"}
+{"id": "02be6284", "form": "", "new": "SonoKeep · Chargement du morceau…", "why": "Same as the other loading text"}
+{"id": "d6c8334a", "form": "", "new": "Chemin du signal masqué", "why": "Signal path has one name"}
+{"id": "e8758fd2", "form": "", "new": "Chemin du signal audio", "why": "Signal path has one name"}
+{"id": "d89cd155", "form": "", "new": "Chemin du signal : %@. %@", "why": "Signal path has one name"}
+{"id": "88dc5a8a", "form": "", "new": "Aucune boucle enregistrée pour ce morceau.", "why": "Same word as the line above"}
+{"id": "4c5031b1", "form": "", "new": "Entraînement et boucles A–B nommées", "why": "Répétition reads as repeat; same as label"}
+{"id": "a232cea3", "form": "", "new": " · %@ restantes", "why": "Time left is plural elsewhere"}
+{"id": "ba0ebba3", "form": "", "new": "Ouvrir la radio Internet en direct", "why": "Feature is called Radio Internet"}
+{"id": "fa3c8920", "form": "", "new": "Ouvrir la radio Internet en direct pour %@", "why": "Feature is called Radio Internet"}
+{"id": "9a5cec6a", "form": "", "new": "Aucun morceau en cours de lecture", "why": "Same as the other empty text"}
+{"id": "3190e71f", "form": "", "new": "GRAVES %lld %%", "why": "Space before percent sign"}
+{"id": "cf7a7d1b", "form": "", "new": "MÉDIUMS %lld %%", "why": "Space before percent sign"}
+{"id": "7c781a8a", "form": "", "new": "AIGUS %lld %%", "why": "Space before percent sign"}

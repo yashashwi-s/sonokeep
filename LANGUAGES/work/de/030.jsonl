@@ -1,0 +1,16 @@
+{"id": "735d27be", "form": "", "new": "Alle Zeitstempel um %@ s verschoben", "why": "space before the unit"}
+{"id": "a6770626", "form": "", "new": "Clipping", "why": "half English word replaced by the term"}
+{"id": "fdcfbdcc", "form": "", "new": "Das Signal liegt leicht neben der Nulllinie, oft durch eine analoge Überspielung. Meist unbedenklich.", "why": "“Mitte” reads as stereo middle"}
+{"id": "b851b146", "form": "", "new": "Zustand: %@", "why": "“Medium-Zustand” is no German word"}
+{"id": "b28c2561", "form": "", "new": "MATRIX", "why": "collectors say Matrix; Matrize is the stamper"}
+{"id": "b2b66b98", "form": "", "new": "Matrix / Auslaufrille (eine Seite pro Zeile)", "why": "collectors say Matrix; Matrize is the stamper"}
+{"id": "e280d2d8", "form": "", "new": "CD-Rip", "why": "doubled word, word list: CD"}
+{"id": "79bab441", "form": "", "new": "Erworben bei", "why": "same name as in the album notes"}
+{"id": "db4df2ef", "form": "", "new": "Plattenregal", "why": "“Physisches Regal” is literal"}
+{"id": "4bdb2f05", "form": "", "new": "Versatz %@ s · %@ ppm", "why": "a value, not a command"}
+{"id": "22c94ebd", "form": "", "new": "ABX-Blindtest starten", "why": "“Blinden Test” is odd, Blindtest is the word"}
+{"id": "2abe090d", "form": "", "new": "Zuordnung geheim", "why": "locked means hidden here"}
+{"id": "66b9cdf0", "form": "", "new": "Was X ist, bleibt in jedem Durchgang bis zum Ende der Sitzung geheim.", "why": "stiff, unclear"}
+{"id": "5e837d15", "form": "", "new": "Gegenstück zu X", "why": "same words as in the instruction"}
+{"id": "0412094a", "form": "", "new": "Prüfbares ABX-Protokoll exportieren", "why": "same word as the button"}
+{"id": "03224ccf", "form": "", "new": "Spektrum von %@ wird analysiert.", "why": "Spektralintegrität is no usual word"}

@@ -1,0 +1,7 @@
+{"id": "9fab7232", "form": "", "new": "Moniteur de sonie broadcast, cible %@, momentanée %@ LUFS, court terme %@ LUFS, intégrée %@ LUFS, plage de sonie %@ LU, crête vraie gauche %@ dBTP, droite %@ dBTP", "why": "English word, sonie used elsewhere"}
+{"id": "d360bc81", "form": "", "new": "BARRES M · COURBE S (LUFS)", "why": "English word order"}
+{"id": "4cfd9bfa", "form": "", "new": "Crête vraie %@ %@ dBTP", "why": "True peak has one name"}
+{"id": "74376837", "form": "", "new": "Crête vraie %@ %@ dBTP, avertissement", "why": "True peak has one name"}
+{"id": "72f27d0c", "form": "", "new": "Chemin du signal masqué pendant la session ABX en double aveugle", "why": "Signal path has one name"}
+{"id": "087295d1", "form": "", "new": "%@ a son propre réglage : les changements ici ne concernent que ce périphérique. Pour partager un réglage, choisissez Réglage global pour le périphérique dans Réglages > Audio.", "why": "Must quote the real menu label"}
+{"id": "f5b102ac", "form": "", "new": "Pas de paroles pour ce morceau", "why": "Paroles is plural for lyrics"}

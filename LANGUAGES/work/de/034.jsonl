@@ -1,0 +1,17 @@
+{"id": "bd76e356", "form": "", "new": "„Jetzt läuft“ schließen (Esc)", "why": "word list: Apple's name for the view"}
+{"id": "310f185a", "form": "", "new": "„Jetzt läuft“ öffnen", "why": "word list: Apple's name for the view"}
+{"id": "aeffd064", "form": "", "new": "„Jetzt läuft“ für %@ schließen", "why": "word list: Apple's name for the view"}
+{"id": "435f09c5", "form": "", "new": "„Jetzt läuft“ für %@ öffnen", "why": "word list: Apple's name for the view"}
+{"id": "34ad3b83", "form": "", "new": "Warteschlange „Nächste Titel“", "why": "word list: Nächste Titel"}
+{"id": "9f45faaf", "form": "plural.one", "new": "Dadurch wird %lld Titel aus „Nächste Titel“ entfernt.", "why": "word list: Nächste Titel"}
+{"id": "9f45faaf", "form": "plural.other", "new": "Dadurch werden alle %lld Titel aus „Nächste Titel“ entfernt.", "why": "word list: Nächste Titel"}
+{"id": "1182f383", "form": "", "new": "Läuft gerade", "why": "state of the row, not a heading"}
+{"id": "78e6f21d", "form": "", "new": "Ausgabe · %@", "why": "word list: Ausgabe"}
+{"id": "faf0f7ec", "form": "", "new": "Audioausgabe und AirPlay", "why": "word list: Ausgabe"}
+{"id": "5d9cc410", "form": "", "new": "Weitere Wiedergabefunktionen", "why": "Wiedergabesteuerungen is no usual plural"}
+{"id": "45985ffe", "form": "", "new": "Weitere Wiedergabefunktionen (Tempo, Lesezeichen, Automation)", "why": "Wiedergabesteuerungen is no usual plural"}
+{"id": "4a757a0f", "form": "", "new": "A–B-Schleife aufheben", "why": "saved loops are not deleted"}
+{"id": "61f30ca4", "form": "", "new": "A–B-Schleife aufheben", "why": "saved loops are not deleted"}
+{"id": "6d96e314", "form": "", "new": "A–B-Schleife (A: %@, B: %@). Zum Aufheben klicken.", "why": "saved loops are not deleted"}
+{"id": "cfa9e983", "form": "", "new": "Profile für Ausgabegeräte haben Vorrang vor Genre-Regeln, sofern sie nicht auf „Dem Genre überlassen“ gesetzt sind.", "why": "must name the menu item as shown"}
+{"id": "17eccb68", "form": "", "new": "Wird verwendet, wenn keine Geräte- oder Genre-Regel passt. Das automatische Routing überschreibt dieses Preset nie, und die AutoEQ-Kopfhörerkorrektur bleibt immer unabhängig.", "why": "same names as in the headings"}

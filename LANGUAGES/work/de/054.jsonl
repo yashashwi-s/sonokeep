@@ -1,0 +1,14 @@
+{"id": "f551a120", "form": "", "new": "Eigenes Tag", "why": "das Tag, as in the other texts here"}
+{"id": "73e36349", "form": "", "new": "Virtuelles Tag gesichert", "why": "das Tag, as in the other texts here"}
+{"id": "7cb6f174", "form": "", "new": "Virtuelles Tag gelöscht", "why": "das Tag, as in the other texts here"}
+{"id": "4b1ce47c", "form": "", "new": "In dieser Datei wurden keine Rohframes gefunden.", "why": "one spelling: Rohframe"}
+{"id": "59a7d061", "form": "", "new": "Kodierung", "why": "one spelling: Kodierung"}
+{"id": "2c0bb148", "form": "", "new": "Prüfung des Schnappschusses fehlgeschlagen.", "why": "one name: Schnappschuss"}
+{"id": "207431d8", "form": "", "new": "Vorprüfung des Schnappschusses fehlgeschlagen.", "why": "one name: Schnappschuss"}
+{"id": "1ef43ea5", "form": "", "new": "Dateirechte und Schnappschuss werden geprüft …", "why": "one name: Schnappschuss"}
+{"id": "02a676c2", "form": "", "new": "Vorprüfung des Schnappschusses bestanden. Er wird vor dem Ändern der Bytes geschrieben und geprüft; Widerrufen wird vollständig unterstützt.", "why": "one name: Schnappschuss"}
+{"id": "f4e4e62a", "form": "", "new": "Tag-Änderungen nur in der SonoKeep-Mediathek speichern oder in die Audiodateien schreiben, mit automatischem Backup zum Zurücksetzen.", "why": "“Wiederherstellungssicherungen” is a monster word"}
+{"id": "07203b54", "form": "", "new": "SonoKeep schreibt künftige Tag-Änderungen atomar in deine Audiodateien und legt vorher automatisch ein Backup zum Zurücksetzen an.", "why": "“Wiederherstellungssicherungen” is a monster word"}
+{"id": "d9aec779", "form": "", "new": "CD-Anzahl", "why": "word list: CD"}
+{"id": "016cff11", "form": "", "new": "Reiner Songtext", "why": "same word as in the lyrics editor"}
+{"id": "08251d19", "form": "", "new": "Jetzt läuft: %@", "why": "word list: Jetzt läuft"}

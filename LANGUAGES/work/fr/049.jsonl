@@ -1,0 +1,18 @@
+{"id": "2481de08", "form": "", "new": "Aucune proposition. Affinez la recherche manuelle ou activez d’autres sources.", "why": "Candidates are called propositions on this page"}
+{"id": "a853cd18", "form": "", "new": "Aucune pochette trouvée pour cette parution.", "why": "Sortie also means audio output; parution elsewhere"}
+{"id": "b760379e", "form": "", "new": "Ignorer les modifications CUE non enregistrées ?", "why": "One word for discard"}
+{"id": "83e3beea", "form": "", "new": "Ignorer et créer une feuille vierge", "why": "One word for discard, noun missing"}
+{"id": "b8d9b271", "form": "", "new": "Feuille vierge", "why": "Nouveau vierge has no noun"}
+{"id": "fbf0bab0", "form": "", "new": "Activez l’écriture sécurisée des tags dans Réglages ▸ Général pour écraser des fichiers .cue existants, ou utilisez « Enregistrer sous… ».", "why": "Ellipsis followed by a full stop"}
+{"id": "c5506243", "form": "", "new": "Mode Bibliothèque uniquement : activez l’écriture sécurisée des tags dans Réglages ▸ Général pour écraser des fichiers .cue existants, ou utilisez « Enregistrer sous… ».", "why": "Ellipsis followed by a full stop"}
+{"id": "0b2f0b1e", "form": "", "new": "%@ pistes virtuelles", "why": "Called pistes virtuelles in Help"}
+{"id": "6f90261b", "form": "", "new": "1 piste virtuelle", "why": "Called pistes virtuelles in Help"}
+{"id": "ece226e0", "form": "", "new": "Impossible d’importer les pistes virtuelles CUE.", "why": "Called pistes virtuelles in Help"}
+{"id": "08a1a905", "form": "", "new": "Certaines pistes n’ont pas pu être converties.", "why": "Same word as the rest of the page"}
+{"id": "43ab2c5f", "form": "plural.one", "new": "%lld sur %@ convertie en %@.", "why": "Agrees with pistes"}
+{"id": "43ab2c5f", "form": "plural.other", "new": "%lld sur %@ converties en %@.", "why": "Agrees with pistes"}
+{"id": "64ad4df5", "form": "", "new": "Étagère physique et importation Discogs", "why": "One name for the shelf"}
+{"id": "96d7aa66", "form": "", "new": "Exporter l’étagère en CSV…", "why": "One name for the shelf"}
+{"id": "06e836b0", "form": "", "new": "Exporter l’étagère en JSON…", "why": "One name for the shelf"}
+{"id": "831e0f2b", "form": "", "new": "RÉSUMÉ DE L’IMPORTATION", "why": "Import is not the French noun"}
+{"id": "eeca2a4c", "form": "", "new": "Associées par nº de catalogue", "why": "Same number sign as elsewhere"}

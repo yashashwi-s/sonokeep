@@ -1,0 +1,8 @@
+{"id": "ef226875", "form": "", "new": "Mesurer le reste (%lld)", "why": "Manquants reads as missing files"}
+{"id": "2db9950d", "form": "", "new": "Touchez Mesurer le reste ci-dessus pour calculer les valeurs DR14 sur l’appareil et tracer la plage dynamique de votre bibliothèque par année de sortie.", "why": "Quotes the button; en continu was misleading"}
+{"id": "b9054695", "form": "", "new": "En pause en mode économie d’énergie. Désactivez-le pour mesurer les albums restants.", "why": "Manquants reads as missing files"}
+{"id": "405e67a1", "form": "", "new": "Aucune piste PCM locale décodable à mesurer (les pistes hors ligne, endommagées ou DSD sont ignorées).", "why": "Damaged has one word in app"}
+{"id": "4b16c14d", "form": "", "new": "Ordre des albums", "why": "Sorts the albums, not one album"}
+{"id": "f5ac481a", "form": "", "new": "Impossible de joindre ce serveur de musique.", "why": "Same name as in the other errors"}
+{"id": "fb12f4a9", "form": "", "new": "Ce serveur est injoignable. Vérifiez l’adresse, votre réseau et que le serveur est bien allumé.", "why": "Clumsy list of three things"}
+{"id": "9825be7f", "form": "", "new": "Sélectionnez un serveur localement. Connectez-vous quand vous voulez parcourir son catalogue.", "why": "Prêt would only fit men"}

@@ -1,0 +1,15 @@
+{"id": "373e68b2", "form": "", "new": "Rechte Seitenleiste: %@", "why": "same name as in Settings"}
+{"id": "42d06b02", "form": "", "new": "Rechte Seitenleiste ausblenden", "why": "same name as in Settings"}
+{"id": "e6a9b975", "form": "", "new": "Zeitleiste: %@", "why": "wrong: seekbar, not a search field"}
+{"id": "59b14bba", "form": "", "new": "Dunkle Farben", "why": "tokens is developer talk"}
+{"id": "269ab41c", "form": "", "new": "Helle Farben", "why": "tokens is developer talk"}
+{"id": "75afda0f", "form": "", "new": "%lld angepasst", "why": "same word as the reset button"}
+{"id": "b7021ab8", "form": "", "new": "Anpassung für %@ zurücksetzen", "why": "same word as the reset button"}
+{"id": "ac041a64", "form": "", "new": "Skin-Vorlage", "why": "same word as in the hint below"}
+{"id": "35f5ba23", "form": "", "new": "Exportiert eine technische Zusammenfassung als reinen Text. Sie enthält nur App-Version, macOS-Version, Architektur, Mediathek-Zahlen, Dateisicherheitsmodus und Einstellungen der Audioausgabe, aber keine Dateipfade, Dateinamen, Titelnamen, Künstlernamen oder Benutzernamen. Du kannst sie vor dem Anhängen prüfen.", "why": "one endless sentence with a wrong “sodass”"}
+{"id": "f90e3e24", "form": "", "new": "Indiziert interne, externe und Netzwerklaufwerke mit dauerhafter Zugriffserlaubnis und optionalem Eingangsordner.", "why": "“sicherheitsbezogene Lesezeichen” is unreadable jargon"}
+{"id": "b2e3a16c", "form": "", "new": "Wie SonoKeep Dateien standardmäßig nur liest und jede freiwillige Tag-Änderung mit Schnappschüssen absichert.", "why": "one name: Schnappschuss"}
+{"id": "52bc563d", "form": "", "new": "Offline-Ordner neu verbinden, Schnappschüsse wiederherstellen, Datenbank prüfen und den Support kontaktieren.", "why": "one name: Schnappschuss"}
+{"id": "063bf13b", "form": "", "new": "Favorit setzen oder entfernen", "why": "sounded like removing the track"}
+{"id": "7a146e5b", "form": "", "new": "A–B-Schleife: A setzen / B setzen / aufheben", "why": "saved loops are not deleted"}
+{"id": "ea8054a3", "form": "", "new": "Übersicht (Quick Look)", "why": "Apple's German name is Übersicht"}

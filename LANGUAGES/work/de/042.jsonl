@@ -1,0 +1,10 @@
+{"id": "bf35561a", "form": "", "new": "Mediathek gewechselt (alte Anmeldedaten nicht entfernt)", "why": "jargon; says what happened"}
+{"id": "c3fc7d91", "form": "", "new": "Der Modus „Nur Mediathek“ ist aktiviert. Aktiviere „Sicheres Tag-Schreiben“ unter Einstellungen ▸ Allgemein.", "why": "must name the setting as shown"}
+{"id": "7556bfc3", "form": "", "new": "Während eines Mediathekwechsels können keine Dateien geordnet werden.", "why": "files are geordnet elsewhere"}
+{"id": "86a56b03", "form": "", "new": "%lld s pro Titel · Start bei %lld %%", "why": "space before the unit"}
+{"id": "e0eb86d6", "form": "", "new": "Digitaler Headroom auf %@ dB gesetzt", "why": "word list: Headroom"}
+{"id": "c33a1fbf", "form": "", "new": "Randnotiz nicht gesichert", "why": "grammar"}
+{"id": "e9e1e23a", "form": "", "new": "Randnotiz nicht gelöscht", "why": "grammar"}
+{"id": "cba7a170", "form": "", "new": "Der Mac hat die Mediathek gewechselt. Synchronisiere die Begleitdateien erneut mit der aktiven Mediathek.", "why": "no jargon: Begleitdatei"}
+{"id": "d21fa06a", "form": "", "new": "Der Mac hat beim Synchronisieren der Begleitdateien die Mediathek gewechselt. Versuche es erneut mit der aktiven Mediathek.", "why": "no jargon: Begleitdatei"}
+{"id": "c7ae9bce", "form": "", "new": "Warteschlange harmonisch geordnet", "why": "same words as the button"}

@@ -1,0 +1,17 @@
+{"id": "01347c3d", "form": "", "new": "ABX-Blindtest aktiv", "why": "same name as the button"}
+{"id": "9784e88f", "form": "", "new": "Equalizer-Vorverstärkung", "why": "word list: Vorverstärkung"}
+{"id": "15e7f97a", "form": "", "new": "Klicken, um die Vorverstärkung auf 0,0 dB zurückzusetzen", "why": "word list: Vorverstärkung"}
+{"id": "58e46e7f", "form": "", "new": "Vorverstärkung auf 0 Dezibel zurücksetzen", "why": "word list: Vorverstärkung"}
+{"id": "c87b1606", "form": "", "new": "Auf 0 dB setzen", "why": "“Flach zurücksetzen” is literal"}
+{"id": "53779cce", "form": "", "new": "Low-Shelf", "why": "a filter type, not a tone knob"}
+{"id": "e76356dd", "form": "", "new": "High-Shelf", "why": "a filter type, not a tone knob"}
+{"id": "2cb17471", "form": "", "new": "%@ verwenden", "why": "applies the suggested profile, adjusts nothing"}
+{"id": "087295d1", "form": "", "new": "%@ hat eine eigene Einstellung, daher wirken Änderungen hier nur auf dieses Gerät. Um eine Einstellung zu teilen, wähle für das Gerät unter Einstellungen > Audio „Globale Einstellung“.", "why": "must name the menu item as shown"}
+{"id": "9c2a1ad1", "form": "", "new": "Alben lückenlos abspielen", "why": "word list: lückenlos, abspielen"}
+{"id": "c1aa934f", "form": "", "new": "Preset-Name", "why": "word list: Preset"}
+{"id": "0f2bc9bf", "form": "", "new": "Harmonie-Skala. Noch keine Tonart erkannt.", "why": "same name as the heading"}
+{"id": "eccb6f2f", "form": "", "new": "HARMONIE-SKALA · CAMELOT-SYSTEM", "why": "Camelot is no tuning"}
+{"id": "5ad9abea", "form": "", "new": ", Kammerton a bei %@ Hertz", "why": "usual word for reference pitch"}
+{"id": "578fef4c", "form": "", "new": "Die Messung war unsicher (%lld %%), daher wird die in der Datei gespeicherte Tonart angezeigt.", "why": "space before the percent sign"}
+{"id": "a95c0529", "form": "", "new": "ZUM SPULEN PLATTENTELLER DREHEN", "why": "word order, a platter is turned"}
+{"id": "d10fb763", "form": "", "new": "SPULEN AKTIV", "why": "same word as the hint, no English"}

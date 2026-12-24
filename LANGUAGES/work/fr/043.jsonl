@@ -1,0 +1,12 @@
+{"id": "7bff418a", "form": "", "new": "Annulé : %@", "why": "Name of an action, infinitive before annulé fails"}
+{"id": "1fa0f4d6", "form": "", "new": "Rétabli : %@", "why": "Name of an action, infinitive before rétabli fails"}
+{"id": "c9fb92e3", "form": "", "new": "Sera lu ensuite", "why": "Placé à lire ensuite is not French"}
+{"id": "3bae4082", "form": "", "new": "Retirer les morceaux à venir", "why": "One name; songs are not erased"}
+{"id": "2521eb92", "form": "", "new": "Choisissez un morceau pour synchroniser ses paroles dans le studio de paroles.", "why": "Lyrics Studio was still English"}
+{"id": "ad6f59dd", "form": "", "new": "Sélectionnez ou lancez un morceau", "why": "Lisez une piste sounds like reading"}
+{"id": "3a2c79cf", "form": "", "new": "Noter les morceaux", "why": "Plural of Noter le morceau"}
+{"id": "bfe90af4", "form": "", "new": "Aimer les morceaux", "why": "Plural of Aimer le morceau"}
+{"id": "da959851", "form": "", "new": "Organiser par modèle (%lld)", "why": "Same name as in Settings"}
+{"id": "27376b41", "form": "", "new": "Organiser par modèle", "why": "Same name as in Settings"}
+{"id": "f75adfbd", "form": "", "new": "Analyse de %@ (%lld/%lld)…", "why": "Three dots instead of the ellipsis"}
+{"id": "12c6244e", "form": "", "new": "Sonie et DR", "why": "Still English, sonie used elsewhere"}

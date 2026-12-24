@@ -1,0 +1,13 @@
+{"id": "d9d2321d", "form": "", "new": "Aktueller Titel", "why": "“Aktuellen nehmen” has no noun"}
+{"id": "78530d91", "form": "", "new": "Quer durch die Mediathek", "why": "literal, says nothing in German"}
+{"id": "ca0c6b8d", "form": "", "new": "Diesen Titel überspringen und für %@ niedriger gewichten (⌘⌫)", "why": "Mac key signs instead of Cmd+Delete"}
+{"id": "52b9f893", "form": "", "new": "Album des Tages abspielen", "why": "word list: abspielen"}
+{"id": "161958b2", "form": "", "new": "Verborgene Albumschätze abspielen", "why": "same name as in the messages, no English"}
+{"id": "c20d9163", "form": "", "new": "%lld Treffer abspielen", "why": "word list: abspielen"}
+{"id": "cee70780", "form": "", "new": "Klangreise abspielen (%@)", "why": "word list: abspielen; name of the feature"}
+{"id": "609e6bbc", "form": "", "new": "Bewertungen & Wiedergaben in Audiodatei-Tags schreiben", "why": "word list: Wiedergaben"}
+{"id": "0e5e33e9", "form": "", "new": "Bewertungen und Wiedergaben in Audiodateien schreiben", "why": "word list: Wiedergaben"}
+{"id": "12c5427d", "form": "", "new": "Umfang der Oberfläche", "why": "literal, sounds like jargon"}
+{"id": "60324595", "form": "", "new": "Fortschrittsring am Dock-Symbol", "why": "same words as the switch, easier to read"}
+{"id": "6bcf35e8", "form": "", "new": "Kurzansicht am Zeiger", "why": "one name for Quick Peek: Kurzansicht"}
+{"id": "949210fe", "form": "", "new": "Kurzansicht", "why": "one name for Quick Peek: Kurzansicht"}

@@ -1,0 +1,12 @@
+{"id": "9da2cbd9", "form": "", "new": "Bearbeitet (DSP)", "why": "Enhanced is Bearbeitet in the signal path"}
+{"id": "9529bb91", "form": "", "new": "Bearbeitet (Resampling)", "why": "Enhanced is Bearbeitet in the signal path"}
+{"id": "8c43a9aa", "form": "", "new": "Cover & Mediathek-Zustand", "why": "must name the page as it is called"}
+{"id": "9ade2502", "form": "", "new": "Alben unter dieser Pixelgröße werden unter „Mediathek-Zustand“ markiert.", "why": "must name the page as it is called"}
+{"id": "69031e82", "form": "", "new": "Anpassungsstudio öffnen …", "why": "same name as everywhere else"}
+{"id": "0d4a3e3c", "form": "", "new": "Zeigt Auswahl, Filter oder Summen der Mediathek sowie Schalter für Seitenleiste, Auto-DJ, ReplayGain, EQ und die rechte Seitenleiste.", "why": "same name as in Settings"}
+{"id": "3044fc7a", "form": "", "new": "Erweitert · Vorlage & Anpassungen", "why": "same word as the reset button inside"}
+{"id": "96eccabf", "form": "", "new": "Erweitert · Vorlage & Anpassungen · Studio Pass", "why": "same word as the reset button inside"}
+{"id": "a7ed7f23", "form": "", "new": "Zeilenschalter", "why": "Apple's name, used in the help texts"}
+{"id": "dc36242e", "form": "", "new": "Kommentiertes Folio … (%lld)", "why": "one name: Kommentiertes Folio"}
+{"id": "7e20d06c", "form": "", "new": "Optional. Alle 12 integrierten Formate (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE) werden ohne FFmpeg direkt in der App dekodiert. Wähle nur dann ein selbst installiertes ffmpeg-Programm (z. B. /opt/homebrew/bin/ffmpeg), wenn du ältere Formate wie WMA oder externe Formatkonvertierungen brauchst.", "why": "one spelling: dekodieren"}
+{"id": "b0034997", "form": "sub.tags.plural.one", "new": "%arg virtuelles Tag", "why": "das Tag, as in the tag editor"}

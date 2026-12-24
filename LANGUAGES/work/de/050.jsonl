@@ -1,0 +1,13 @@
+{"id": "9db9dae7", "form": "", "new": "Plattenregal als JSON exportieren", "why": "word list: Plattenregal"}
+{"id": "60b0de2e", "form": "", "new": "In den Papierkorb legen widerrufen", "why": "word list: widerrufen, legen"}
+{"id": "a103edb2", "form": "", "new": "Kopie %lld abspielen", "why": "word list: abspielen"}
+{"id": "43de6b1f", "form": "", "new": "Dateien werden in den macOS-Papierkorb gelegt und nie endgültig gelöscht. In der aktuellen Sitzung kannst du dies widerrufen (⌘Z).", "why": "word list: in den Papierkorb legen"}
+{"id": "d11efb1b", "form": "", "new": "Duplikate in den Papierkorb legen", "why": "word list: in den Papierkorb legen"}
+{"id": "2c834336", "form": "", "new": "Lokale Wiedergaben ersetzen?", "why": "word list: Wiedergaben"}
+{"id": "9cca4e21", "form": "", "new": "Wiedergaben ersetzen", "why": "word list: Wiedergaben"}
+{"id": "2d2161c7", "form": "", "new": "Lokale Wiedergaben für %@ durch Last.fm-Werte ersetzen? Höhere lokale Zahlen werden überschrieben.", "why": "word list: Wiedergaben"}
+{"id": "3fbf9e77", "form": "", "new": "Liest Library.sqlite, ohne sie zu ändern (Bewertungen, Wiedergaben, Favoriten, Playlists).", "why": "schreibgeschützt lesen makes no sense"}
+{"id": "19aebf2b", "form": "", "new": "Methode zum Zusammenführen der Wiedergaben", "why": "word list: Wiedergaben"}
+{"id": "e8bc9552", "form": "", "new": "Durch Last.fm-Wert ersetzen", "why": "“Remote” is English jargon"}
+{"id": "5c896fa4", "form": "", "new": "Beide addieren", "why": "literal, meaning was unclear"}
+{"id": "a9643c76", "form": "", "new": "In der App „Musik“: Ablage → Mediathek → Mediathek exportieren …", "why": "Apple's app is called Musik here"}

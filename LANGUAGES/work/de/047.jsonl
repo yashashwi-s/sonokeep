@@ -1,0 +1,15 @@
+{"id": "a8706a3a", "form": "", "new": "Als Playlist sichern", "why": "word list: sichern"}
+{"id": "df840a5c", "form": "", "new": "Als Playlist sichern", "why": "word list: sichern"}
+{"id": "9253e7f3", "form": "", "new": "Kommentiertes Folio schließen", "why": "must name the window as titled"}
+{"id": "e3fbfe04", "form": "", "new": "Keine Randnotizen", "why": "one name: Randnotiz"}
+{"id": "18342d24", "form": "", "new": "APO einsetzen …", "why": "Apple's word for Paste"}
+{"id": "f47a540f", "form": "", "new": "Profil von EqualizerAPO, Peace, AutoEQ oder Squiglink einsetzen", "why": "Apple's word for Paste"}
+{"id": "808c95f4", "form": "", "new": "EqualizerAPO-Profil einsetzen", "why": "Apple's word for Paste"}
+{"id": "5e3205ae", "form": "", "new": "Setze Preamp- und Filter-Zeilen (oder GraphicEQ) aus AutoEQ, Squiglink oder Peace EQ ein.", "why": "Apple's word for Paste"}
+{"id": "fdb011b1", "form": "", "new": "Sechs alltägliche Klangregler. Drücke „Auf EQ anwenden“, um sie zu hören: Jeder fügt deinem EQ einen Filter hinzu, und bei Bedarf wird der Pegel etwas gesenkt, damit Anhebungen nicht verzerren. „Auf 0 dB setzen“ entfernt sie wieder.", "why": "must name the button as shown"}
+{"id": "2316e9e7", "form": "", "new": "55-Hz-Shelf", "why": "same word as Low-Shelf"}
+{"id": "21561b33", "form": "", "new": "14,5-kHz-Shelf", "why": "same word as High-Shelf"}
+{"id": "efef3ed0", "form": "plural.one", "new": "Erkannt: %@ · %lld Band · Vorverstärkung %@", "why": "word list: Vorverstärkung"}
+{"id": "efef3ed0", "form": "plural.other", "new": "Erkannt: %@ · %lld Bänder · Vorverstärkung %@", "why": "word list: Vorverstärkung"}
+{"id": "d9ff95f9", "form": "", "new": "Nachtkontur aktivieren", "why": "one name: Nachtkontur"}
+{"id": "7382c74f", "form": "", "new": "Nachtkontur (gehörrichtiger Lautstärkeausgleich) aktivieren", "why": "one name; plain German term"}

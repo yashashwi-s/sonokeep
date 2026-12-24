@@ -1,0 +1,4 @@
+{"id": "798c6226", "form": "", "new": "Aucune piste à traiter (%@).", "why": "Dans le périmètre is jargon"}
+{"id": "4c98824a", "form": "", "new": "Rapport crête/sonie : la crête la plus haute comparée au niveau perçu de la piste. Une valeur basse indique une forte compression.", "why": "Sound pages say piste"}
+{"id": "9eae8bb1", "form": "", "new": "Niveau sonore perçu de toute la piste. Plus c’est proche de 0, plus c’est fort.", "why": "Sound pages say piste"}
+{"id": "47d32738", "form": "", "new": "Simuler", "why": "Aperçu à blanc is not said"}

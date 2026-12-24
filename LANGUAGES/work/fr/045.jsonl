@@ -1,0 +1,13 @@
+{"id": "373e68b2", "form": "", "new": "Panneau droit : %@", "why": "Panel has one name"}
+{"id": "42d06b02", "form": "", "new": "Masquer le panneau droit", "why": "Panel has one name"}
+{"id": "2f583cce", "form": "", "new": "Afficher ou masquer le panneau droit", "why": "Panel has one name"}
+{"id": "e6a9b975", "form": "", "new": "Barre de progression : %@", "why": "Barre de lecture is the whole transport bar"}
+{"id": "57c5705f", "form": "", "new": "Masquer À suivre dans le mini-lecteur", "why": "Dans, not du, before a fixed name"}
+{"id": "61caf386", "form": "", "new": "À suivre dans le mini-lecteur", "why": "Dans, not du, before a fixed name"}
+{"id": "88dbf34f", "form": "", "new": "Réinitialiser tous les remplacements", "why": "Same word for overrides everywhere"}
+{"id": "59b14bba", "form": "", "new": "Couleurs sombres", "why": "Jetons is programmers’ language"}
+{"id": "269ab41c", "form": "", "new": "Couleurs claires", "why": "Jetons is programmers’ language"}
+{"id": "a1d1be94", "form": "", "new": "Bibliothèque uniquement ou écriture sécurisée des tags", "why": "Must be the real name of the mode"}
+{"id": "0ebe42ab", "form": "", "new": "Morceau suivant / précédent", "why": "Same words as the menu"}
+{"id": "063bf13b", "form": "", "new": "Aimer ou ne plus aimer le morceau", "why": "Loved has one name in app"}
+{"id": "739c32bc", "form": "", "new": "Lire le morceau sélectionné", "why": "Same words as the menu"}

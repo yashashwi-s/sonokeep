@@ -1,0 +1,10 @@
+{"id": "24861520", "form": "", "new": "Portée", "why": "Three words for scope, one now"}
+{"id": "bff1c783", "form": "", "new": "Rétablir la valeur par défaut de %@", "why": "Réinitialiser par défaut is not said"}
+{"id": "54f08e5f", "form": "", "new": "Ouvrir une bibliothèque…", "why": "Une existante hangs without a noun"}
+{"id": "f367f064", "form": "", "new": "· Ouverte le %@", "why": "Article missing before the date"}
+{"id": "06c7a4e8", "form": "sub.count.plural.one", "new": "%arg piste sur %2$lld vérifiée", "why": "Pistes are feminine, noun missing"}
+{"id": "06c7a4e8", "form": "sub.count.plural.other", "new": "%arg pistes sur %2$lld vérifiées", "why": "Pistes are feminine, noun missing"}
+{"id": "c60186bb", "form": "plural.one", "new": "%lld piste vérifiée · %@", "why": "Pistes are feminine, noun missing"}
+{"id": "c60186bb", "form": "plural.other", "new": "%lld pistes vérifiées · %@", "why": "Pistes are feminine, noun missing"}
+{"id": "2bb0f909", "form": "", "new": "Échec du retrait", "why": "Nothing is deleted, songs are only removed"}
+{"id": "fb135602", "form": "", "new": "En service sur le port LAN %@ (OpenSubsonic 1.16.1)", "why": "À l’écoute is the name of Now Playing"}

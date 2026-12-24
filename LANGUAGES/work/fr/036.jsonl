@@ -1,0 +1,5 @@
+{"id": "120c6c80", "form": "", "new": "Correspond à", "why": "Fits the sentence and the table head"}
+{"id": "6836e1fb", "form": "", "new": "Ignorer les modifications non enregistrées ?", "why": "One word for discard"}
+{"id": "87592399", "form": "", "new": "Débit (kbit/s)", "why": "French unit, as in the field hint"}
+{"id": "56aabd08", "form": "", "new": "Est endommagé", "why": "Corrupt has one word in app"}
+{"id": "0bdf3596", "form": "", "new": "Retirer des favoris", "why": "Counterpart of Ajouter aux favoris"}

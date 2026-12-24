@@ -1,0 +1,4 @@
+{"id": "3bf10596", "form": "", "new": "0 en attente · %lld en échec\nImpossible d’accéder au dossier de réception partagé. Ouvrez SonoKeep et importez depuis Fichiers.", "why": "Boîte de réception is for mail"}
+{"id": "7e771433", "form": "", "new": "Nº de mouvement", "why": "Same pattern as Nº de piste"}
+{"id": "60e168b9", "form": "", "new": "SYMPHONIE Nº 9 EN RÉ MINEUR (FEAT. DJ SHADOW)", "why": "Same number sign as elsewhere"}
+{"id": "41f9f447", "form": "", "new": "Si le stockage est plein, libérez de l’espace dans les réglages d’iOS, puis touchez Réessayer. Votre fichier de bibliothèque (%@) n’a pas été modifié.", "why": "Réglages iOS lacked its article"}
