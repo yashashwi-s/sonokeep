@@ -1,0 +1,21 @@
+#!/bin/bash
+# Makes one tall clip: make.sh CLIP [--cut] [--stills]. See README.md.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+clip=$1; shift; again=1; stills=
+for o in "$@"; do case $o in --cut) again=;; --stills) stills=--stills; again=;; *) echo "unknown: $o"; exit 1;; esac; done
+kept=store-videos/kept; rec=store-videos/recordings; mkdir -p "$kept/fonts" "$rec"
+if [ ! -d "$kept/music" ]; then
+  repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner); gh release download film-cloud -R "$repo" -p music.tar -O - | tar xf - -C "$kept"
+fi
+g=https://raw.githubusercontent.com/google/fonts/main/ofl
+[ -f "$kept/fonts/Inter.ttf" ] || curl -fsSL -o "$kept/fonts/Inter.ttf" "$g/inter/Inter%5Bopsz%2Cwght%5D.ttf"
+[ -f "$kept/fonts/InstrumentSerif-Italic.ttf" ] || curl -fsSL -o "$kept/fonts/InstrumentSerif-Italic.ttf" "$g/instrumentserif/InstrumentSerif-Italic.ttf"
+if [ -n "$again" ]; then
+  [ -d walk-app/SonoKeep.app ] || iOS/StoreVideo/app.sh walk-app
+  iOS/StoreVideo/collection.sh store-videos/songs
+  for page in $(python3 -c 'import json,sys; print(*sorted({s["page"] for s in json.load(open(sys.argv[1]))["shots"]}))' "Clips/plans/$clip.json"); do
+    python3 iOS/StoreVideo/record.py "$page" iphone en walk-app/SonoKeep.app store-videos/songs "$rec/$page"
+  done
+fi
+python3 Clips/tall.py "Clips/plans/$clip.json" "$rec" "$kept/music" "$kept/fonts" store-videos/tall $stills

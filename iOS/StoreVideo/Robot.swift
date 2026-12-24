@@ -21,6 +21,7 @@ final class Robot: XCTestCase {
     private let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ROBOT_OUT"] ?? "/tmp/robot")
     private let arguments = (ProcessInfo.processInfo.environment["ROBOT_ARGUMENTS"] ?? "").split(separator: " ").map(String.init)
     private var log = ""
+    private var touches = ""
     private var number = 0
     private var slow = 1.0
 
@@ -101,6 +102,18 @@ final class Robot: XCTestCase {
         CGPoint(x: app.frame.minX + app.frame.width * x, y: app.frame.minY + app.frame.height * y)
     }
 
+    /// Moves the finger and notes where it was, so that a cut can show it: touches.tsv has the moment it set off, the
+    /// moment it was over, when it left the glass, the size of the screen, and time:x:y for every place.
+    private func finger(_ points: [NSValue], _ times: [NSNumber], _ lift: Double) -> String? {
+        let start = Date().timeIntervalSince1970
+        let failed = Finger.follow(points, times: times, lift: lift, orientation: XCUIDevice.shared.orientation == .landscapeLeft ? 3 : 1)
+        let places = zip(times, points).map { String(format: "%.3f:%.1f:%.1f", $0.doubleValue, $1.cgPointValue.x, $1.cgPointValue.y) }
+        touches += String(format: "%.3f\t%.3f\t%.3f\t%.0f\t%.0f\t", start, Date().timeIntervalSince1970, lift, app.frame.width, app.frame.height)
+            + places.joined(separator: " ") + "\n"
+        try? touches.write(to: out.appendingPathComponent("touches.tsv"), atomically: true, encoding: .utf8)
+        return failed
+    }
+
     /// soft: starts and stops like a hand. Otherwise the finger leaves the glass at full speed.
     private func move(_ a: CGPoint, _ b: CGPoint, _ seconds: Double, press: Double = 0.08, rest: Double = 0.12, soft: Bool = true) -> String? {
         let length = seconds * slow, count = max(8, Int(length * 60))
@@ -120,8 +133,7 @@ final class Robot: XCTestCase {
             points.append(NSValue(cgPoint: CGPoint(x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s)))
             times.append(NSNumber(value: before + length * t))
         }
-        return Finger.follow(points, times: times, lift: before + length + (soft ? rest * slow : 0.001),
-                             orientation: XCUIDevice.shared.orientation == .landscapeLeft ? 3 : 1)
+        return finger(points, times, before + length + (soft ? rest * slow : 0.001))
     }
 
     /// Returns what went wrong, or nil.
@@ -145,11 +157,11 @@ final class Robot: XCTestCase {
         case "tap", "tap~":
             guard let found = waitFor(rest, partly: verb == "tap~", seconds: 6) else { return "not on screen" }
             let place = found.frame, middle = CGPoint(x: place.midX, y: place.midY)
-            return Finger.follow([NSValue(cgPoint: middle)], times: [0], lift: 0.07, orientation: XCUIDevice.shared.orientation == .landscapeLeft ? 3 : 1)
+            return finger([NSValue(cgPoint: middle)], [0], 0.07)
         case "touch":
             let n = numbers(rest)
             guard n.count == 2 else { return "bad step" }
-            return Finger.follow([NSValue(cgPoint: point(n[0], n[1]))], times: [0], lift: 0.07, orientation: XCUIDevice.shared.orientation == .landscapeLeft ? 3 : 1)
+            return finger([NSValue(cgPoint: point(n[0], n[1]))], [0], 0.07)
         case "hold":
             let split = rest.split(separator: " ", maxSplits: 1).map(String.init)
             guard split.count == 2, let seconds = Double(split[0]), let found = waitFor(split[1], partly: true, seconds: 6) else { return "not on screen" }
