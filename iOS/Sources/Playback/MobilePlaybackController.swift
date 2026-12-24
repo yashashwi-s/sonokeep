@@ -3790,8 +3790,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if isSleepTimerTimedActive && sleepTimerMonotonicDeadline != nil {
             startTimedSleepTimerTickLoop()
         }
+        // The library lies in a folder shared with the widgets. iOS ends an app that is suspended while it writes there.
+        let time = MobileBackgroundTime("Save")
         Task { @MainActor in
             await persistActiveSavedQueueSnapshotIfNeeded()
+            await waitForPendingQueueWrites()
+            await database?.waitForEarlierWork()
+            time.end()
         }
     }
 
@@ -3855,6 +3860,18 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             return (original, true)
         }
         return (original, false)
+    }
+
+    /// iOS moves songs of a linked iCloud folder back to iCloud when it needs room. Playing one asks for it again.
+    private func missingFileMessage(for track: Track) -> String {
+        let url = URL(fileURLWithPath: track.filePath)
+        let lease = engine.securityScopedAccessResolver?(track.filePath)
+        defer { lease?() }
+        guard MobileImportManager.isOnlyInCloud(url) else {
+            return String(localized: "This song's file can't be found.")
+        }
+        try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        return String(localized: "This song is still in iCloud. It is being downloaded now. Try again in a moment.")
     }
 
     private func sanitizedUserFacingPlaybackError(for error: Error, filePath: String) -> String {
@@ -3934,7 +3951,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             logger.error("Missing audio file at \(track.filePath, privacy: .private) (relative: \(track.relativePath ?? "", privacy: .private))")
             if await skippedToNextSong() { return }
             engine.stop()
-            lastPlaybackError = String(localized: "This song's file can't be found.")
+            lastPlaybackError = missingFileMessage(for: track)
             isPlaying = false
             playbackStatus = .stopped
             MobileHaptics.error()

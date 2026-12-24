@@ -180,6 +180,9 @@ public actor LibraryDatabase {
         queue.sync { closeConnection() }
     }
 
+    /// Returns when the work given to this database before has run.
+    public func waitForEarlierWork() {}
+
     /// Cleanly checkpoints WAL (for file-backed DBs) and closes the SQLite connection.
     public func close() {
         closeConnection()

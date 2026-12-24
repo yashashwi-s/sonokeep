@@ -25,8 +25,13 @@ final class LibraryChange: ObservableObject {
         guard !isWorking else { return }
         isWorking = true
         failure = nil
+        // Leaving the app right after the tap must not stop the change half-way.
+        let time = MobileBackgroundTime("Library change")
         Task {
-            defer { isWorking = false }
+            defer {
+                isWorking = false
+                time.end()
+            }
             do { try await work() }
             catch let error as MusicCleanupError {
                 MobileHaptics.error()
