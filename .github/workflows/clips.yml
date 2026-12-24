@@ -1,21 +1,38 @@
 name: Record clips
 # Records clips of the Mac app. Starts only when record-now.txt changes: one name of a clip in each line. One Mac at a time.
 on:
+  workflow_dispatch:
+    inputs: { commit: { type: string } }
   push:
     branches: [claude/clips]
     paths: [record-now.txt]
 permissions:
+  actions: write
   contents: write
-  actions: read
 concurrency:
-  group: clips
+  group: ${{ github.event_name == 'push' && github.run_id || 'clips' }}
   cancel-in-progress: false
+env:
+  COMMIT: ${{ inputs.commit }}
+
 jobs:
+  # A push only makes GitHub's bot start the real run. Nobody gets mail when that one fails or a newer one replaces it.
+  start:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: for i in 1 2 3; do gh workflow run clips.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f commit="$GITHUB_SHA" && break; sleep 10; done
+
   record:
+    if: github.event_name != 'push'
     runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
       - id: key
         run: echo "key=clips-app-$(git ls-files -s Sources Package.swift Packaging scripts/package-app.sh | shasum | cut -c1-24)" >> "$GITHUB_OUTPUT"
       - id: cache
@@ -50,11 +67,12 @@ jobs:
         with: { name: recordings, path: clips-out, retention-days: 3 }
   send:
     needs: record
-    if: always()
+    if: github.event_name != 'push' && (always())
     runs-on: ubuntu-latest
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
       - run: |
           git config user.name "clips"; git config user.email "actions@users.noreply.github.com"
           gh run download "$GITHUB_RUN_ID" -n recordings -D "$RUNNER_TEMP/r"; cd "$RUNNER_TEMP/r"; list=()
