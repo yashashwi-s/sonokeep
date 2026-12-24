@@ -1679,7 +1679,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     var cachedInboxCountRevision: Int = -1
     var cachedInboxSourceAlbumCountValue: Int = 0
 
+    /// Read from the database while a large library is not in memory. Without it the Classical row and the Inbox number
+    /// would appear only after some page had loaded every song.
+    @Published var sidebarFacts = LibraryDatabase.SidebarFacts()
+
+    private func readSidebarFacts() {
+        let database = database, generation = activeLibraryGeneration
+        let inboxes = sources.filter(\.isInbox).map(\.id)
+        Task { [weak self] in
+            // The first songs of the list go first.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let facts = try? await database.fetchSidebarFacts(inboxSourceIDs: inboxes),
+                  let self, activeLibraryGeneration == generation, sidebarFacts != facts else { return }
+            sidebarFacts = facts
+        }
+    }
+
     public var hasClassicalTracks: Bool {
+        if isVirtualizedLibraryMode, allTracks.isEmpty { return (primaryState ?? self).sidebarFacts.hasClassicalTracks }
         if cachedClassicalCheckRevision != libraryDataRevision {
             cachedClassicalCheckRevision = libraryDataRevision
             cachedHasClassicalTracksValue = allTracks.contains { track in
@@ -3249,6 +3266,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.libraryDataRevision &+= 1
                 await syncSkippedInAutomationCacheFromDB()
                 recomputeDisplayedTracks()
+                readSidebarFacts()
                 refreshResolvedSelectedTracksIfNeeded()
                 scheduleQueueTracksHydration()
                 return
@@ -6127,6 +6145,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Counts distinct albums staged in Inbox sources plus watch-folder albums (Opus Spec §0.1 & §1; O(1) cached per P1-27).
     public var inboxAlbumCount: Int {
+        if isVirtualizedLibraryMode, allTracks.isEmpty {
+            return (primaryState ?? self).sidebarFacts.inboxAlbumCount + inboxWatchAlbumCount
+        }
         if cachedInboxCountRevision != libraryDataRevision {
             cachedInboxCountRevision = libraryDataRevision
             let inboxIDs = Set(sources.filter(\.isInbox).map(\.id))
