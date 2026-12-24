@@ -37,6 +37,8 @@
 | fd2f07f | other apps on the network (OpenSubsonic): a song from a CUE sheet arrived as the whole album file, so every song started the album | own test compares every sample; check still running when this was written |
 | 8e338f3 | (no bug found) strange names and numbers through mixes, radio, search, insights, albums, database | StrangeSongsTests, lab 600 rounds |
 | (no change) | jumps in Vorbis and WavPack files | lab: 3,000 random jumps, every sample the same as playing through |
+| aea36ed | drive sync: when the list of songs on the drive was damaged (drive pulled out too early), the next sync copied every song again as "Song (2)" | RandomDriveSyncTests now damages the list; lab 250 rounds |
+| (no change) | 700 damaged library files opened, read and written | lab: no crash, none lost; 285 refused with a message |
 | (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
 | (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
 
