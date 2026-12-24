@@ -8144,17 +8144,26 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         folderWatcher.stopAll()
         let watchGeneration = self.activeLibraryGeneration
         let watchDB = self.database
-        var changed: [(id: UUID, online: Bool)] = []
-        for source in sources {
-            let online = FolderWatcher.isSourceOnline(source)
-            if online != source.isOnline { changed.append((id: source.id, online: online)) }
-            if online && source.watchEnabled {
-                try? folderWatcher.startWatching(source: source)
+        let known = sources
+        Task { [weak self] in
+            // A sleeping disk or a server that does not answer takes seconds, and the window must not stand still for them.
+            let online = await Task.detached(priority: .userInitiated) {
+                Set(known.filter { FolderWatcher.isSourceOnline($0) }.map(\.id))
+            }.value
+            // Called near the end of a library switch, which must be over first.
+            while self?.isSwitchingLibrary == true { try? await Task.sleep(for: .milliseconds(20)) }
+            guard let self, self.activeLibraryGeneration == watchGeneration, self.database === watchDB else { return }
+            var changed: [(id: UUID, online: Bool)] = []
+            // The folders as they are now: one may have been removed or changed meanwhile.
+            for source in self.sources where known.contains(where: { $0.id == source.id }) {
+                let isOnline = online.contains(source.id)
+                if isOnline != source.isOnline { changed.append((id: source.id, online: isOnline)) }
+                if isOnline && source.watchEnabled {
+                    try? self.folderWatcher.startWatching(source: source)
+                }
             }
-        }
-        if !changed.isEmpty {
-            Task { [weak self] in
-                await self?.showDrivesAsFound(changed, generation: watchGeneration, database: watchDB)
+            if !changed.isEmpty {
+                await self.showDrivesAsFound(changed, generation: watchGeneration, database: watchDB)
             }
         }
         watcherTask?.cancel()
