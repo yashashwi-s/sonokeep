@@ -1,0 +1,37 @@
+{"id": "0edc66f1", "form": "", "new": "Remplacements du thème parent", "why": "same screen says Thème, Thème parent, remplacements", "from": "pairs"}
+{"id": "b471df4a", "form": "", "new": "Remplacements du thème parent · Studio Pass", "why": "same name as the other label", "from": "pairs"}
+{"id": "97443225", "form": "", "new": "Choix = %@", "why": "cut at 84 points; shorter, natural in ABX", "from": "width"}
+{"id": "9c30e503", "form": "", "new": "Regrouper les éditions", "why": "it groups; the hint says Regrouper", "from": "screens"}
+{"id": "82d641f6", "form": "", "new": "Lire le morceau nº %lld des plus écoutés : %@", "why": "word list: not titre phare", "from": "screens"}
+{"id": "b14d4681", "form": "", "new": "Rétablissez les étagères par défaut ou choisissez celles à afficher dans « Personnaliser l’Accueil ».", "why": "button is called Personnaliser l’Accueil", "from": "screens"}
+{"id": "774b4b8f", "form": "", "new": "Toutes les étagères de l’Accueil sont masquées", "why": "Accueil capitalized as elsewhere on the screen", "from": "screens"}
+{"id": "69dc037e", "form": "", "new": "Étagères de l’Accueil", "why": "Accueil capitalized as elsewhere", "from": "screens"}
+{"id": "68c36238", "form": "", "new": "Afficher %@ sur l’Accueil", "why": "Accueil capitalized as elsewhere", "from": "screens"}
+{"id": "c45340f8", "form": "", "new": "Épingler %@ à l’Accueil", "why": "as in Épingler à l’Accueil", "from": "screens"}
+{"id": "8b4d1767", "form": "", "new": "Retirer %@ de l’Accueil", "why": "as in Retirer de l’Accueil", "from": "screens"}
+{"id": "1a6d9eec", "form": "", "new": "Ignoré dans les automatisations", "why": "menu says Ignorer dans les automatisations", "from": "screens"}
+{"id": "47ec5f34", "form": "", "new": "Autorisé dans les automatisations", "why": "same wording as the menu item", "from": "screens"}
+{"id": "7901742e", "form": "", "new": "Réinitialiser « %@ »", "why": "par défaut after réinitialiser is broken French", "from": "screens"}
+{"id": "bf43de33", "form": "", "new": "Dans l’app Musique, choisissez Fichier ▸ Bibliothèque ▸ Exporter la bibliothèque… pour enregistrer Library.xml.", "why": "the Mac app is called Musique in French", "from": "screens"}
+{"id": "de9dc9e8", "form": "", "new": "Pas encore assez d’écoutes pour trouver des pépites cachées.", "why": "section title is Pépites cachées", "from": "screens"}
+{"id": "2f81cf21", "form": "", "new": "Débloquer", "why": "elsewhere Débloquer Studio Pass", "from": "screens"}
+{"id": "1270550f", "form": "", "new": "Apparence uniquement · Achat unique pour Mac, iPhone et iPad (partage familial). Synchronise vos personnalisations en Wi-Fi. La lecture, les outils de bibliothèque, la navigation et la synchronisation restent gratuits.", "why": "same wording as the iPhone purchase page", "from": "screens"}
+{"id": "7b5704d1", "form": "", "new": "Actuel", "why": "column next to Nouveau; library badge; not playback", "from": "screens"}
+{"id": "8a41d07a", "form": "", "new": "Hi-Res sans perte", "why": "word list: sans perte, not lossless", "from": "screens"}
+{"id": "395a8e13", "form": "", "new": "Découverte et flux", "why": "verb plus noun does not work in French", "from": "screens"}
+{"id": "8f0c94bb", "form": "", "new": "Palette de la cascade", "why": "two bare nouns, reads as machine translation", "from": "screens"}
+{"id": "d1226a99", "form": "", "new": "DSD → PCM flottant 32 bits (%@)", "why": "right word order, as in the sibling texts", "from": "screens"}
+{"id": "937083a7", "form": "", "new": "PCM flottant 32 bits natif (%@)", "why": "right word order, as in the sibling texts", "from": "screens"}
+{"id": "26cc91f1", "form": "", "new": "Décodé en %@ / PCM flottant 32 bits", "why": "right word order, as in the sibling texts", "from": "screens"}
+{"id": "08fca9f1", "form": "", "new": "DSD vers PCM, décimation FIR à %@ / flottant 32 bits", "why": "right word order, as in the sibling texts", "from": "screens"}
+{"id": "ad5188cf", "form": "", "new": "EQ paramétrique, 8 850 profils AutoEQ et boucles d’entraînement nommées", "why": "feature is called boucles d’entraînement", "from": "screens"}
+{"id": "1cd9c406", "form": "", "new": "Balayer la pochette à gauche / droite", "why": "read as the left cover", "from": "screens"}
+{"id": "172bb30d", "form": "", "new": "Facettes avec vignettes dans Morceaux", "why": "facets have thumbnails, not the reverse", "from": "screens"}
+{"id": "15119452", "form": "", "new": "restantes", "why": "follows a time; mini player says restantes", "from": "screens"}
+{"id": "578d185d", "form": "", "new": "Les informations sur Studio Pass sont indisponibles. Vérifiez votre connexion à l’App Store et réessayez.", "why": "Studio Pass has no article elsewhere", "from": "screens"}
+{"id": "3950689f", "form": "", "new": "L’achat de Studio Pass est indisponible. Vérifiez votre connexion à l’App Store et réessayez.", "why": "Studio Pass has no article elsewhere", "from": "screens"}
+{"id": "62e6449a", "form": "", "new": "Achat de Studio Pass restauré.", "why": "Studio Pass has no article elsewhere", "from": "screens"}
+{"id": "6f12f83d", "form": "", "new": "Aucun achat antérieur de Studio Pass trouvé pour ce compte Apple.", "why": "Studio Pass has no article elsewhere", "from": "screens"}
+{"id": "a1578ae8", "form": "", "new": "Les icônes d’app alternatives sont incluses dans Studio Pass.", "why": "Studio Pass has no article elsewhere", "from": "screens"}
+{"id": "2264fc88", "form": "", "new": "Annuler", "why": "Rétablir means Redo; two texts say annulez l’aperçu", "from": "screens"}
+{"id": "92238a70", "form": "", "new": "Spectrogramme en cascade", "why": "as in the other text about it", "from": "screens"}

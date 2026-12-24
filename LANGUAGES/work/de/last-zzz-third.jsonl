@@ -1,0 +1,42 @@
+{"id": "1ce00a97", "form": "", "new": "Neu:", "why": "Nachher breaks in a 48 pt frame", "from": "width"}
+{"id": "2936dd07", "form": "", "new": "Alt:", "why": "pair with Neu", "from": "width"}
+{"id": "6679db6d", "form": "", "new": "Nr. %@", "why": "Durchgang breaks in the 68 pt column of the log", "from": "width"}
+{"id": "97443225", "form": "", "new": "Tipp = %@", "why": "fits 84 pt, same word as Tipp abgeben", "from": "width", "app": "Mac"}
+{"id": "e429684c", "form": "", "new": "X = %@", "why": "fits 96 pt, as in the iPhone log", "from": "width"}
+{"id": "c7566bab", "form": "", "new": "SonoKeep liest deine Musikmediathek, um deine Titel, Playlists, Bewertungen und Wiedergaben zu importieren. Das geschieht nur auf deinem Mac.", "why": "word list: Bewertung, Wiedergaben", "from": "screens", "app": "Mac-Info"}
+{"id": "e5c5c7fe", "form": "", "new": "Format %@ ist ausgeschlossen. Klicken, um es wieder einzuschließen.", "why": "hint names the state, not a second command", "from": "screens"}
+{"id": "fba8310b", "form": "", "new": "Die %@er-Jahre sind ausgeschlossen. Klicken, um sie wieder einzuschließen.", "why": "hint names the state, not a second command", "from": "screens"}
+{"id": "3e3e28f6", "form": "", "new": "Genre %@ ist ausgeschlossen. Klicken, um es wieder einzuschließen.", "why": "hint names the state, not a second command", "from": "screens"}
+{"id": "c41b8a01", "form": "", "new": "Andere Library.xml auswählen …", "why": "same verb as button above it", "from": "screens"}
+{"id": "de9dc9e8", "form": "", "new": "Noch nicht genug gehört, um verborgene Perlen zu finden.", "why": "section title says Perlen", "from": "screens"}
+{"id": "e70d3eac", "form": "", "new": "Anspielen (15 s)", "why": "same function is Anspielen in the player bar", "from": "screens"}
+{"id": "5d50f026", "form": "", "new": "Anspielen stoppen", "why": "same function is Anspielen in the player bar", "from": "screens"}
+{"id": "83173eb5", "form": "", "new": "Akustikprofile werden auf diesem Gerät abgeglichen.", "why": "Akustikprofile elsewhere on this screen", "from": "screens"}
+{"id": "c9cc98b3", "form": "", "new": "Nutzt lokale Metadaten wie Genre, Tempo, Ära und Stimmung. Synchronisiere Akustikprofile von deinem Mac für mehr Details.", "why": "Ära elsewhere on this screen", "from": "screens"}
+{"id": "4ad58319", "form": "", "new": "Weiter oben gibt es mehr Energie, weiter rechts einen wärmeren Klang. Treffer basieren auf Tempo, Genres, Stimmungen und Stilen.", "why": "\"Bewege nach oben\" lacks its object", "from": "screens"}
+{"id": "d65eea86", "form": "", "new": "Lesezeichen im aktuellen Titel in SonoKeep setzen", "why": "merken is not bookmark; same as summary", "from": "screens"}
+{"id": "53a25973", "form": "", "new": "Lesezeichen im aktuellen Titel in SonoKeep setzen", "why": "clumsy; same as title", "from": "screens"}
+{"id": "bb5606c1", "form": "", "new": "Umgeht den aktiven Equalizer von SonoKeep oder schaltet ihn wieder ein, für den direkten A/B-Vergleich.", "why": "\"aktiviert den aktiven\" contradicts itself", "from": "screens"}
+{"id": "6db2a6ee", "form": "", "new": "Umgeht den aktiven Equalizer von SonoKeep oder schaltet ihn wieder ein.", "why": "\"aktiviert den aktiven\" contradicts itself", "from": "screens"}
+{"id": "74fdf474", "form": "", "new": "Spielt das Album von Anfang bis Ende und erfasst dabei die Albumseiten.", "why": "Seitenerfassung is stiff, doubled words", "from": "screens"}
+{"id": "4fb5a3c9", "form": "", "new": "Playlist-Details konnten nicht gesichert werden", "why": "spelled Playlist-Details in the title", "from": "screens"}
+{"id": "930e893e", "form": "", "new": "SonoKeep-Songtext-Karte", "why": "spelled Songtext-Karte elsewhere", "from": "screens"}
+{"id": "168905e6", "form": "", "new": "Synchronisierte Zeilen: %lld von %lld", "why": "same screen says synchronisiert", "from": "screens"}
+{"id": "fcdb11e9", "form": "", "new": "Gespeichert", "why": "tab of saved queues, always gespeichert", "from": "screens", "app": "iPhone"}
+{"id": "cbe6d8c3", "form": "", "new": "Analysieren", "why": "loudness section says Analyse", "from": "screens", "app": "iPhone"}
+{"id": "544b3a5e", "form": "", "new": "Keine neu hinzugefügten Alben", "why": "page is called Neu hinzugefügt", "from": "screens"}
+{"id": "0068887e", "form": "", "new": "Abtastratenanpassung für USB-DAC ein", "why": "one spelling", "from": "screens"}
+{"id": "6e27f0a2", "form": "", "new": "Einmalig kaufen · %@", "why": "Mac button says Einmalig kaufen", "from": "screens"}
+{"id": "1af558b7", "form": "", "new": "Archivtinten, flächige Tönung, Typografie-Pakete und Geräteschriften", "why": "setting is called Flächige Tönung", "from": "screens"}
+{"id": "39ba3960", "form": "", "new": "„Editorial“ und „Reines OLED-Schwarz“, inkl. OLED-Widgets", "why": "names of the skins", "from": "screens"}
+{"id": "1bece4cf", "form": "", "new": "Nach Metadaten filtern (Mittelklick) …", "why": "space before the ellipsis", "from": "screens"}
+{"id": "00eeabe4", "form": "", "new": "Automatisch taggen (MusicBrainz / Discogs) …", "why": "space before the ellipsis", "from": "screens"}
+{"id": "2275bbb4", "form": "", "new": "Aus Mediathek entfernen%@ …", "why": "space before the ellipsis", "from": "screens"}
+{"id": "64dceeb5", "form": "", "new": "EqualizerAPO importieren (.txt) …", "why": "space before the ellipsis", "from": "screens"}
+{"id": "0eb3318d", "form": "", "new": "Titel filtern (Top 50) …", "why": "space before the ellipsis", "from": "screens"}
+{"id": "1ba21912", "form": "", "new": "Künstler filtern (Top 50) …", "why": "space before the ellipsis", "from": "screens"}
+{"id": "e27b0b53", "form": "", "new": "Alben filtern (Top 50) …", "why": "space before the ellipsis", "from": "screens"}
+{"id": "301a96e6", "form": "", "new": "Spektrale Integrität wird geprüft (0/%lld) …", "why": "space before the ellipsis", "from": "screens"}
+{"id": "743093f5", "form": "", "new": "Spektrale Integrität wird geprüft (%lld/%lld) …", "why": "space before the ellipsis", "from": "screens"}
+{"id": "5c73aaba", "form": "", "new": "Markdown exportieren (.md) …", "why": "space before the ellipsis", "from": "screens"}
+{"id": "728053fe", "form": "", "new": "JSON exportieren (.json) …", "why": "space before the ellipsis", "from": "screens"}

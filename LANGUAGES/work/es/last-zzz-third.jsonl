@@ -1,0 +1,18 @@
+{"id": "97443225", "form": "", "new": "Resp. = %@", "why": "column of 84 points cut the long word; usual Spanish abbreviation", "from": "width", "app": "Mac"}
+{"id": "1ce00a97", "form": "", "new": "Nuevo:", "why": "Después: breaks inside the word in a 48 point column", "from": "width"}
+{"id": "d6d6e61b", "form": "", "new": "Reproducción aleatoria", "why": "verb joined to adjective is not Spanish", "from": "screens"}
+{"id": "502ca871", "form": "", "new": "%@ %% sin pérdida, %@ %% en alta resolución.", "why": "space before percent sign as everywhere else", "from": "screens"}
+{"id": "96b460fe", "form": "", "new": "%@ %% de velocidad", "why": "space before percent sign as everywhere else", "from": "screens"}
+{"id": "46e9f35d", "form": "", "new": "%@ %% de reproducciones sin pérdida", "why": "space before percent sign as on the same card", "from": "screens"}
+{"id": "6b957cbc", "form": "", "new": "%@ %% Hi-Res", "why": "space before percent sign as on the same card", "from": "screens"}
+{"id": "eea80a13", "form": "", "new": " · %@ %% de minutos bit-perfect", "why": "part of a line that has the space elsewhere", "from": "screens"}
+{"id": "6d6b55bd", "form": "", "new": " · %@ %% bit-perfect", "why": "part of a line that has the space elsewhere", "from": "screens"}
+{"id": "abd9b442", "form": "", "new": "PUREZA  %@ %% sin pérdida · %@ %% Hi-Res real%@ · %@ %% sospechoso", "why": "its twin text has the space before percent", "from": "screens"}
+{"id": "d718cab2", "form": "", "new": "No se han encontrado apps compatibles", "why": "perfect tense like all other messages", "from": "screens"}
+{"id": "5979a0ed", "form": "", "new": "Aleatorio: desactivado", "why": "same wording as the Repeat button beside it", "from": "screens"}
+{"id": "9a0f21f0", "form": "", "new": "Sonando", "why": "state beside En pausa and Detenido, not a noun phrase", "from": "screens"}
+{"id": "dc83c52a", "form": "", "new": "No se han podido quitar estas canciones", "why": "removing from a list is quitar, as the button says", "from": "screens"}
+{"id": "fcdb11e9", "form": "", "new": "Guardadas", "why": "tab for saved queues, feminine", "from": "screens", "app": "iPhone"}
+{"id": "a54080a1", "form": "", "new": "Activa · %lld %@", "why": "describes a queue, feminine", "from": "screens"}
+{"id": "766da62c", "form": "", "new": "Quitar de favoritas", "why": "lower case like the same command elsewhere", "from": "screens"}
+{"id": "6c3bbad7", "form": "", "new": "Excluir reproducidas recientemente", "why": "old text dangled when the value is Off, its default", "from": "screens"}

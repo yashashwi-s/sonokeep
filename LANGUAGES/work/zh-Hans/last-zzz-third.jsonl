@@ -1,0 +1,28 @@
+{"id": "1ce00a97", "form": "", "new": "新值：", "why": "too wide for 48 pt label; shorter pair old/new value", "from": "width"}
+{"id": "2936dd07", "form": "", "new": "旧值：", "why": "too wide for 48 pt label; shorter pair old/new value", "from": "width"}
+{"id": "88dbf34f", "form": "", "new": "重置所有更改", "why": "page is now called 皮肤更改; same word", "from": "pairs"}
+{"id": "3044fc7a", "form": "", "new": "高级 · 皮肤更改", "why": "same editor as Parent Theme Overrides; 父级 is developer jargon", "from": "pairs"}
+{"id": "96eccabf", "form": "", "new": "高级 · 皮肤更改 · Studio Pass", "why": "same editor as Parent Theme Overrides; 父级 is developer jargon", "from": "pairs"}
+{"id": "ac041a64", "form": "", "new": "基础皮肤", "why": "父级 is developer jargon; the line above says based on", "from": "pairs"}
+{"id": "b7021ab8", "form": "", "new": "重置“%@”的更改", "why": "same word as the page name 皮肤更改", "from": "pairs"}
+{"id": "16d22e07", "form": "", "new": "将“%@”重置为皮肤默认颜色", "why": "jargon; resets one color to the skin's own", "from": "pairs"}
+{"id": "75afda0f", "form": "", "new": "已更改 %lld 项", "why": "same word as the page name 皮肤更改", "from": "pairs"}
+{"id": "0fe3a54e", "form": "", "new": "已选 %1$lld 项 · %2$@", "why": "counter missing; the sister text with length has 项", "from": "screens"}
+{"id": "6cdf0e1f", "form": "", "new": "存储的队列", "why": "word list name; next to 存储的队列 in the same Siri action", "from": "screens", "app": "iPhone"}
+{"id": "20c046a3", "form": "", "new": "晚间放松", "why": "runs from 17 to 22 beside the greeting 晚上好; 傍晚 is only dusk", "from": "screens"}
+{"id": "28bda1c1", "form": "", "new": "筛选结果", "why": "default name of a playlist saved from the filter bar, nothing to do with concentration", "from": "screens"}
+{"id": "19441f88", "form": "", "new": "竖屏 1080x1920", "why": "same format is called 竖屏 in the picker and on export", "from": "screens"}
+{"id": "795d1c43", "form": "", "new": "纯净度  无损 %@%% · 高解析度内容 %@%%%@ · 可疑 %@%%", "why": "section is called 纯净度 everywhere else", "from": "screens"}
+{"id": "abd9b442", "form": "", "new": "纯净度  无损 %@%% · 真高解析度 %@%%%@ · 可疑 %@%%", "why": "section is called 纯净度 everywhere else", "from": "screens"}
+{"id": "957db918", "form": "", "new": "星期与时段", "why": "axis shows weekday and hour, not dates", "from": "screens"}
+{"id": "de9dc9e8", "form": "", "new": "播放记录还不够多，暂时无法找出遗珠佳作。", "why": "section title right above is 遗珠佳作", "from": "screens"}
+{"id": "92568a2d", "form": "", "new": "已开始播放“重新发现”合辑", "why": "the button just pressed is called 重新发现", "from": "screens"}
+{"id": "4ad3f668", "form": "", "new": "%@已启用", "why": "placeholder ends in Chinese (2 个输出): no space", "from": "screens"}
+{"id": "67338ef7", "form": "", "new": "此播放列表中未找到有效的电台流媒体 URL。", "why": "same field is called 流媒体 URL in the other error", "from": "screens"}
+{"id": "bac7a52d", "form": "", "new": "待发送", "why": "scrobbles waiting to be sent; settings page says 待发送", "from": "screens"}
+{"id": "0c4b5828", "form": "", "new": "立即发送 Scrobble", "why": "sends the 待发送 ones listed right above; 待处理 was a second name", "from": "screens"}
+{"id": "2e82a34c", "form": "", "new": "高解析度与无损母带", "why": "word list: master = 母带", "from": "screens"}
+{"id": "ef986444", "form": "", "new": "可比特完美播放的 24 位高解析度 PCM 与 DSD 母带", "why": "word list: master = 母带", "from": "screens"}
+{"id": "16b4e0ef", "form": "", "new": "%lld 个无损母带", "why": "word list: master = 母带", "from": "screens"}
+{"id": "45b7b292", "form": "", "new": "无损母带", "why": "word list: master = 母带", "from": "screens"}
+{"id": "85837fa4", "form": "", "new": "源母带", "why": "word list: master = 母带", "from": "screens"}

@@ -1,0 +1,17 @@
+{"id": "0edc66f1", "form": "", "new": "스킨 개별 설정", "why": "same screen and word list call overrides 개별 설정", "from": "pairs"}
+{"id": "b471df4a", "form": "", "new": "스킨 개별 설정 · Studio Pass", "why": "same row as 0edc66f1, one name", "from": "pairs"}
+{"id": "22ec4eb0", "form": "", "new": "많이 들은 아티스트", "why": "next to 많이 들은 앨범 and 많이 들은 트랙", "from": "screens"}
+{"id": "800ec9d8", "form": "", "new": "많이 들은 아티스트를 라이브러리에서 열기", "why": "follows the new title Top Artists", "from": "screens"}
+{"id": "4bc9286c", "form": "", "new": "많이 들은 아티스트 정렬", "why": "follows the new title Top Artists", "from": "screens"}
+{"id": "96c99de2", "form": "", "new": "새로운 탭에서 열기", "why": "word list: tabs are 새로운 탭; sidebar has it", "from": "screens"}
+{"id": "7daeb49f", "form": "", "new": "새로운 작업 공간 탭", "why": "word list: tabs are 새로운 탭", "from": "screens"}
+{"id": "d03dddc2", "form": "", "new": "사이드바 항목을 가운데 클릭하면 새로운 탭에서 열기", "why": "word list: tabs are 새로운 탭", "from": "screens"}
+{"id": "16668891", "form": "", "new": "노래, 갤러리, 집중, 저장된 레이아웃", "why": "the layout itself is named 집중", "from": "screens"}
+{"id": "2b6a2252", "form": "", "new": "현재 노래 후 정지", "why": "iPhone says 노래; its cancel and toast too", "from": "screens", "app": "iPhone"}
+{"id": "ba914a05", "form": "", "new": "이 폴더의 노래가 좋아요, 별점, 재생 횟수와 함께 라이브러리와 플레이리스트에서 제거됩니다. 파일은 폴더에 그대로 남습니다. 폴더 위치만 바뀌었다면 대신 ‘폴더를 원래 위치에 연결’에서 다시 선택하세요. 그러면 모두 유지됩니다.", "why": "the heart is called 좋아요 everywhere", "from": "screens"}
+{"id": "09975f9e", "form": "", "new": "재생이 정지되고 다음 재생 목록이 비워집니다. 노래는 라이브러리에 그대로 남습니다.", "why": "현재 다음 재생 목록 reads as nonsense", "from": "screens"}
+{"id": "74dcabd2", "form": "", "new": "재생 %@회", "why": "literal; the singular is 재생 1회", "from": "screens"}
+{"id": "0068887e", "form": "", "new": "USB DAC 샘플 레이트 맞추기 켬", "why": "switch and other states say 맞추기", "from": "screens"}
+{"id": "d745709c", "form": "", "new": "DSD → 32비트 Float PCM(%@)", "why": "one term for Float in signal path", "from": "screens"}
+{"id": "48618ea1", "form": "", "new": "%@ 32비트 Float PCM으로 반올림(정밀도 24비트)", "why": "one term for Float in signal path", "from": "screens"}
+{"id": "c29a979d", "form": "", "new": "오래된 종이 느낌의 부드러운 라이트 색상", "why": "literal pile of adjectives, light was missing", "from": "screens"}

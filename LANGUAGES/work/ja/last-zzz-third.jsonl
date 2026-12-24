@@ -1,0 +1,29 @@
+{"id": "0edc66f1", "form": "", "new": "スキンのカスタマイズ", "why": "スキンの変更 reads as switching to another skin", "from": "pairs"}
+{"id": "b471df4a", "form": "", "new": "スキンのカスタマイズ · Studio Pass", "why": "same as the unlocked text", "from": "pairs"}
+{"id": "1ce00a97", "form": "", "new": "変更後", "why": "fixed 48 pt column, wraps at larger text; colon not needed", "from": "width"}
+{"id": "2936dd07", "form": "", "new": "変更前", "why": "fixed 48 pt column, wraps at larger text; colon not needed", "from": "width"}
+{"id": "88dbf34f", "form": "", "new": "すべての変更をリセット", "why": "iPhone page speaks of changes, never of 上書き", "from": "screens", "app": "iPhone"}
+{"id": "4952cbbd", "form": "", "new": "開いています", "why": "on the Mac only a state beside 閉じています", "from": "screens", "app": "Mac"}
+{"id": "ac3368ad", "form": "", "new": "時間", "why": "also crossfade and sleep timer length, not only playing time", "from": "screens", "app": "iPhone"}
+{"id": "fede4c00", "form": "", "new": "音質", "why": "value is bit depth and sample rate; 解像度 means an image", "from": "screens", "app": "iPhone"}
+{"id": "28fcc098", "form": "", "new": "歌詞に追従", "why": "wrong particle; elsewhere 〜に追従", "from": "screens"}
+{"id": "765fa2b0", "form": "", "new": "この曲より前", "why": "lists all earlier songs, not only the one just before", "from": "screens"}
+{"id": "3494f3d6", "form": "", "new": "すべての曲をお気に入りから削除", "why": "removes the songs; pair of すべての曲をお気に入りに追加", "from": "screens"}
+{"id": "0ff65064", "form": "", "new": "%lld / %lldをスキャン中", "why": "same screen calls it スキャン", "from": "screens"}
+{"id": "d8b352c3", "form": "", "new": "バックグラウンドでスキャン中", "why": "same screen calls it スキャン", "from": "screens"}
+{"id": "1508b2c0", "form": "", "new": "ReplayGainタグのある曲にはタグの値を使い、残りの曲はこのデバイスがバックグラウンドで測定します。オーディオファイル自体は変更されません。", "why": "デバイス上のバックグラウンド smells of translation", "from": "screens"}
+{"id": "e565912b", "form": "", "new": "到着曲 · %@", "why": "the field is called 到着曲", "from": "screens"}
+{"id": "bac7a52d", "form": "", "new": "未送信", "why": "counts unsent scrobbles, called 未送信 on the page", "from": "screens"}
+{"id": "abd9b442", "form": "", "new": "純度  ロスレス %@%% · 真のハイレゾ %@%%%@ · 疑いあり %@%%", "why": "same line in the other case has 疑いあり", "from": "screens"}
+{"id": "68d23f18", "form": "", "new": "純度  ロスレス %@%% · ハイレゾ %@%% · 疑いあり %@%%", "why": "same line elsewhere has 疑いあり", "from": "screens"}
+{"id": "a54080a1", "form": "", "new": "使用中 · %lld%@", "why": "the queue in use, as on the iPad; not enabled", "from": "screens"}
+{"id": "44be90d9", "form": "", "new": "%@種類のフォーマット", "why": "counter was missing; card is titled フォーマット", "from": "screens"}
+{"id": "9be2af24", "form": "", "new": "1種類のフォーマット", "why": "counter was missing; card is titled フォーマット", "from": "screens"}
+{"id": "5036e78a", "form": "", "new": "%@年のこの日に再生", "why": "value is a bare year", "from": "screens"}
+{"id": "48618ea1", "form": "", "new": "%@の32ビットFloat PCMに丸め（精度24ビット）", "why": "same signal path line has 32ビットFloat", "from": "screens"}
+{"id": "d745709c", "form": "", "new": "DSD → 32ビットFloat PCM（%@）", "why": "same signal path line has 32ビットFloat", "from": "screens"}
+{"id": "0068887e", "form": "", "new": "USB DACのサンプルレート一致：オン", "why": "the off text says 一致", "from": "screens"}
+{"id": "a21e6bb1", "form": "", "new": "平均DR14", "why": "no space, as 平均DR elsewhere", "from": "screens"}
+{"id": "24fef7f0", "form": "", "new": "ロック画面での±N秒スキップ", "why": "no spaces inside Japanese", "from": "screens"}
+{"id": "11efbdf2", "form": "", "new": "試し聴きを停止", "why": "name of a button, not a sentence", "from": "screens"}
+{"id": "6b10c9fe", "form": "", "new": "6バンドのトーンコンソール、EqualizerAPOテキストの読み込みと書き出し、耳の共鳴スイープ", "why": "one name for the Tone Console", "from": "screens"}
