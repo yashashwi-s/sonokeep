@@ -617,9 +617,11 @@ public struct MacHomeView: View {
             Button("Play Next") { appState.playNext(card.tracks) }
             Button("Add to Queue") { appState.appendToQueue(card.tracks) }
             Divider()
-            Button("Go to Artist") {
-                appState.goToArtist(named: card.artist)
-            }
+            AlbumPlacesMenu(
+                album: card.title, artist: card.tracks.first.map { SongPlacesMenu.artist(of: $0) } ?? "", appState: appState
+            ) { card.tracks }
+            Divider()
+            RevealAlbumButton(appState: appState) { card.tracks }
         }
     }
 

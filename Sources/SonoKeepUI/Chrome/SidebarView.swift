@@ -1313,88 +1313,13 @@ private struct ManualPlaylistSidebarRow: View {
     private func handleDrop(providers: [NSItemProvider]) -> Bool {
         guard !providers.isEmpty else { return false }
         let targetPlaylistID = playlist.id
-        let tracksSnapshot = appState.allTracks
-
         Task {
-            var resolvedIDs: [UUID] = []
-            var unmatchedFileURLs: [URL] = []
-            var pathIndex: [String: UUID]?
-
-            for provider in providers {
-                if provider.hasItemConformingToTypeIdentifier(UTType.sonoKeepTrackID.identifier) {
-                    if let str = await loadString(from: provider, typeID: UTType.sonoKeepTrackID.identifier),
-                       let uuid = UUID(uuidString: str.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                        resolvedIDs.append(uuid)
-                        continue
-                    }
-                }
-                if provider.hasItemConformingToTypeIdentifier(UTType.utf8PlainText.identifier) {
-                    if let str = await loadString(from: provider, typeID: UTType.utf8PlainText.identifier) {
-                        if let album = AlbumDragPayload.album(in: str) {
-                            let albumTracks = await appState.fetchTracksForAlbum(album: album.title, albumArtist: album.artist)
-                            resolvedIDs.append(contentsOf: albumTracks.map(\.id))
-                            continue
-                        }
-                        let lines = str.components(separatedBy: .newlines)
-                        var matchedAny = false
-                        for line in lines {
-                            if let uuid = UUID(uuidString: line.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                                resolvedIDs.append(uuid)
-                                matchedAny = true
-                            }
-                        }
-                        if matchedAny { continue }
-                    }
-                }
-                if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-                    if let url = await loadFileURL(from: provider) {
-                        if pathIndex == nil {
-                            pathIndex = Dictionary(
-                                tracksSnapshot.map { (URL(fileURLWithPath: $0.filePath).standardizedFileURL.path.lowercased(), $0.id) },
-                                uniquingKeysWith: { first, _ in first }
-                            )
-                        }
-                        let path = url.standardizedFileURL.path.lowercased()
-                        if let matchID = pathIndex?[path] {
-                            resolvedIDs.append(matchID)
-                        } else {
-                            unmatchedFileURLs.append(url)
-                        }
-                    }
-                }
-            }
-            if !resolvedIDs.isEmpty {
-                await appState.addTracks(resolvedIDs, toManualPlaylist: targetPlaylistID)
-            }
-            if !unmatchedFileURLs.isEmpty {
-                await appState.importDroppedURLs(unmatchedFileURLs, targetPlaylistID: targetPlaylistID)
-            }
+            let dropped = await DroppedSongs(providers, in: appState)
+            if !dropped.songs.isEmpty { await appState.addTracks(dropped.songs, toManualPlaylist: targetPlaylistID) }
+            // All files go the same way, those of songs in the library too, so they keep the order of the drop.
+            if !dropped.files.isEmpty { await appState.importDroppedURLs(dropped.files, targetPlaylistID: targetPlaylistID) }
         }
         return true
-    }
-
-    private func loadString(from provider: NSItemProvider, typeID: String) async -> String? {
-        await withCheckedContinuation { continuation in
-            provider.loadDataRepresentation(forTypeIdentifier: typeID) { data, _ in
-                if let data, let s = String(data: data, encoding: .utf8) {
-                    continuation.resume(returning: s)
-                } else {
-                    continuation.resume(returning: nil)
-                }
-            }
-        }
-    }
-
-    private func loadFileURL(from provider: NSItemProvider) async -> URL? {
-        await withCheckedContinuation { continuation in
-            provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
-                if let data, let url = URL(dataRepresentation: data, relativeTo: nil) {
-                    continuation.resume(returning: url)
-                } else {
-                    continuation.resume(returning: nil)
-                }
-            }
-        }
     }
 }
 

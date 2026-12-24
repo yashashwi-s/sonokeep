@@ -1448,7 +1448,8 @@ public struct AlbumGridView: View {
             },
             onOpenWorkbench: {
                 runGuardedAction { await viewModel.openAlbumInTagWorkbench(album, appState: appState) }
-            }
+            },
+            songs: { await viewModel.loadTracks(for: album, appState: appState) }
         )
         .frame(width: tileWidth, alignment: .topLeading)
     }
@@ -1545,6 +1546,7 @@ private struct AlbumGridCard: View {
     let onFindCover: () -> Void
     let onChooseCover: () -> Void
     let onOpenWorkbench: () -> Void
+    let songs: @MainActor () async -> [Track]
 
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -1802,10 +1804,14 @@ private struct AlbumGridCard: View {
             Button("Add to Queue", action: onQueue)
             Button("Start Auto-DJ Album Radio", action: onAutoDJ)
             Divider()
+            AlbumPlacesMenu(album: album.album, artist: album.albumArtist, appState: state, songs: songs)
+            Divider()
             Button("Find Cover…", action: onFindCover)
             Button("Choose Cover…", action: onChooseCover)
             Divider()
             Button("Open Tracks in Tag Workbench", action: onOpenWorkbench)
+            Divider()
+            RevealAlbumButton(appState: state, songs: songs)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(album.accessibilityLabel(isExpanded: isExpanded))
