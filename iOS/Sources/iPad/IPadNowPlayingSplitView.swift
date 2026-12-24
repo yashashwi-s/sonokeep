@@ -1899,20 +1899,26 @@ public struct IPadDefaultUpNextPanel: View {
         return album.isEmpty ? String(localized: "Queue \(state.savedQueues.count + 1)") : album
     }
 
-    private struct QueueRowEntry: Identifiable {
-        let id: String
+    struct QueueRowEntry: Identifiable {
+        /// Not a text: a queue of 50,000 songs would write 50,000 of them at every change of song.
+        struct ID: Hashable {
+            let track: UUID
+            let occurrence: Int
+        }
+
+        let id: ID
         let index: Int
         let track: Track
     }
 
-    private var queueEntries: [QueueRowEntry] {
+    static func rows(for queue: [Track]) -> [QueueRowEntry] {
         var counts: [UUID: Int] = [:]
-        counts.reserveCapacity(state.queue.count)
-        return state.queue.enumerated().map { index, track in
+        counts.reserveCapacity(queue.count)
+        return queue.enumerated().map { index, track in
             let occurrence = counts[track.id, default: 0]
             counts[track.id] = occurrence + 1
             return QueueRowEntry(
-                id: "\(track.id.uuidString)#\(occurrence)",
+                id: QueueRowEntry.ID(track: track.id, occurrence: occurrence),
                 index: index,
                 track: track
             )
@@ -1920,7 +1926,7 @@ public struct IPadDefaultUpNextPanel: View {
     }
 
     public var body: some View {
-        let entries = queueEntries
+        let entries = Self.rows(for: state.queue)
         VStack(spacing: 0) {
             queueHeader(count: entries.count)
                 .padding(.horizontal, MobileDesignTokens.space16)
