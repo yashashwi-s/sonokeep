@@ -11,6 +11,7 @@ them. Terminal needs Accessibility and Screen Recording in System Settings > Pri
 - `steps/CLIP.txt`: what the person does. `prepare/CLIP.sh`: extra files for this clip.
 - `recorder/`: moves the pointer like a hand, types, and records the screen with the pointer and the sound. `log.txt` says how
   many pictures really changed; nothing is added to make it smoother.
+- `prepare/files.py`: made-up files for undo, works and moving-in. `recorder/finder.swift`: a Finder window beside the app, and fields and columns.
 - `collection.sh`: the made-up collection (silent files, old paintings as covers). `song.py`: our own small piece of music.
 - `edit.py CLIP FOLDER`: the cut. `--record` and `--edit` do only one half.
 - On GitHub: write the name of the clip into `record-now.txt` and push.

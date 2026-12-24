@@ -7,7 +7,7 @@ if [ "$what" != --edit ]; then
   # The app has one library for each user of a Mac. This must never be somebody's real one.
   [ -n "${CI:-}" ] || [ "${CLIPS_FRESH_USER:-}" = yes ] || { echo "Make a new user on this Mac, sign in there, and run: CLIPS_FRESH_USER=yes Clips/make.sh $clip"; exit 1; }
   [ -d clips-app/SonoKeep.app ] || { ARCHS=arm64 scripts/package-app.sh release; mkdir -p clips-app; ditto dist/SonoKeep.app clips-app/SonoKeep.app; }
-  swiftc -O -swift-version 5 Clips/recorder/main.swift Clips/recorder/screen.swift -o clips-app/person
+  swiftc -O -swift-version 5 Clips/recorder/main.swift Clips/recorder/screen.swift Clips/recorder/finder.swift -o clips-app/person
   Clips/collection.sh "$music"
   [ ! -x "Clips/prepare/$clip.sh" ] || "Clips/prepare/$clip.sh" "$music"
   defaults write com.apple.finder CreateDesktop -bool false; killall Finder || true
