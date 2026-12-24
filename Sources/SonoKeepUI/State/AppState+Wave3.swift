@@ -83,6 +83,17 @@ extension AppState {
             return
         }
         closeAudioUnitEditorWindow(slotID: id)
+        if let place = preferences.audioUnitChain.slots.firstIndex(where: { $0.id == id }) {
+            let slot = preferences.audioUnitChain.slots[place]
+            registerCustomisationUndo(actionName: String(localized: "Remove")) { state in
+                guard !state.isABXBlindSessionActive, !state.preferences.audioUnitChain.slots.contains(where: { $0.id == id }) else { return }
+                state.preferences.audioUnitChain.slots.insert(slot, at: min(place, state.preferences.audioUnitChain.slots.count))
+                Task {
+                    await state.syncAudioUnitsFromPreferences(isLaunchRestore: false)
+                    state.savePreferences()
+                }
+            }
+        }
         preferences.audioUnitChain.slots.removeAll { $0.id == id }
         await syncAudioUnitsFromPreferences(isLaunchRestore: false)
         savePreferences()
@@ -487,6 +498,7 @@ extension AppState {
             primary.removeDeviceEQRule(id: id)
             return
         }
+        registerEQRoutingUndo()
         preferences.autoEQRouting.deviceRules.removeAll { $0.id == id }
         recomputeAutoEQRouting()
         savePreferences()
@@ -543,9 +555,20 @@ extension AppState {
             primary.removeGenreEQRule(id: id)
             return
         }
+        registerEQRoutingUndo()
         preferences.autoEQRouting.genreRules.removeAll { $0.id == id }
         recomputeAutoEQRouting()
         savePreferences()
+    }
+
+    private func registerEQRoutingUndo() {
+        let before = preferences.autoEQRouting
+        registerCustomisationUndo(actionName: String(localized: "Remove")) { state in
+            state.registerEQRoutingUndo()
+            state.preferences.autoEQRouting = before
+            state.recomputeAutoEQRouting()
+            state.savePreferences()
+        }
     }
 
     // MARK: - C3: Raw Tag Inspector

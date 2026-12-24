@@ -420,6 +420,22 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(InternetRadioTunerView.putBack(station, at: 0, in: defaults).map(\.id), [station.id], "Only once")
     }
 
+    func testARemovedEqualizerRuleComesBackWithUndo() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        state.addGenreEQRule(genreName: "Jazz", presetID: "flat")
+        let rules = state.preferences.autoEQRouting.genreRules
+        let rule = try XCTUnwrap(rules.first { $0.genreName == "Jazz" })
+        state.removeGenreEQRule(id: rule.id)
+        XCTAssertFalse(state.preferences.autoEQRouting.genreRules.contains { $0.id == rule.id })
+        undo.undo()
+        XCTAssertEqual(state.preferences.autoEQRouting.genreRules, rules)
+        undo.redo()
+        XCTAssertFalse(state.preferences.autoEQRouting.genreRules.contains { $0.id == rule.id })
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")
