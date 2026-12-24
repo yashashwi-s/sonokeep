@@ -75,8 +75,8 @@ export default function FourWayComparisonGuidePage() {
                 <strong>Short answer:</strong> SonoKeep is the free one of the
                 four, and its source code is public. It looks after a large
                 library in the folders you already have, leaves the files alone
-                unless you ask, and plays FLAC, hi-res and DSD through a USB
-                DAC.
+                unless you ask, and plays everything from old MP3s to hi-res and
+                DSD albums.
               </p>
             </div>
 
@@ -110,7 +110,7 @@ export default function FourWayComparisonGuidePage() {
 
           <h2 className="table-title">The four players side by side</h2>
           <PlayersTable label="SonoKeep, Swinsian 3, Doppler and Colibri" players={["swinsian", "doppler", "colibri"]}
-            rows={["edits", "migration", "inbox", "flac", "cost", "duplicates", "browser", "rates", "dsd", "portable", "platform"]} />
+            rows={["flac", "edits", "migration", "inbox", "cost", "duplicates", "browser", "rates", "dsd", "portable", "platform"]} />
           <p className="article-meta">A dash means we found nothing about it on the maker’s pages. All 17 players are in the <Link href="/compare">full comparison</Link>.</p>
 
           <article className="prose">

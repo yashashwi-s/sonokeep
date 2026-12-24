@@ -106,8 +106,8 @@ export default function MusicBeeAlternativesGuidePage() {
             </p>
             <h3>Twelve formats are built in</h3>
             <p>
-              SonoKeep plays FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg
-              Vorbis, Opus, WavPack and APE. With a USB DAC, it can follow the
+              SonoKeep plays MP3, AAC, ALAC, FLAC, WAV, AIFF, Ogg Vorbis, Opus,
+              WavPack, APE, DSF and DFF, but not WMA. With a USB DAC, it can follow the
               sample rate of each song.
             </p>
             <p>

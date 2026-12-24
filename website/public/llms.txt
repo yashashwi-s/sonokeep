@@ -14,8 +14,8 @@
 
 ## Who it suits, and who it doesn't
 
-- Good fit: a collection of ripped CDs, Bandcamp or Qobuz downloads and old MP3s; people coming from MusicBee, foobar2000, Swinsian or iTunes; big libraries; listening through a USB DAC.
-- What it doesn't do: it has no streaming catalog and no multi-room playback, and it doesn't run on Windows, Linux, Android or a macOS older than 14. The iPhone and iPad apps arrive January 18, 2027.
+- Good fit: anyone with music files of their own, in any of 12 formats: MP3s, iTunes purchases without copy protection, ripped CDs, Bandcamp or Qobuz downloads, hi-res albums; people coming from MusicBee, foobar2000, Swinsian or iTunes; big libraries; listening through a USB DAC.
+- What it doesn't do: it doesn't play WMA or copy-protected files, it has no streaming catalog and no multi-room playback, and it doesn't run on Windows, Linux, Android or a macOS older than 14. The iPhone and iPad apps arrive January 18, 2027.
 
 ## What the Mac app does today (1.0)
 
@@ -39,7 +39,7 @@
 
 - [Home](https://sonokeep.com/): what SonoKeep is, with a small web player that plays your own file without uploading it
 - [Features](https://sonokeep.com/features): every feature, marked if it only comes with 1.1
-- [Compare](https://sonokeep.com/compare): SonoKeep next to 16 other music players: files and tags, moving over, new downloads, formats, price and more, with sources
+- [Compare](https://sonokeep.com/compare): SonoKeep next to 16 other music players: formats, files and tags, moving over, new downloads, price and more, with sources
 - [FAQ](https://sonokeep.com/faq): short answers about formats, files, moving over, price and privacy
 - [Support](https://sonokeep.com/support): keyboard shortcuts, fixes and contact
 - [Privacy](https://sonokeep.com/privacy): what goes online, and when
