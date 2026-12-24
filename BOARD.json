@@ -1,7 +1,7 @@
 {
  "area": "launch",
  "now": "The comparison pages now speak to everyone with music files and wait for your yes (WEB-1).",
- "updated": "2026-12-24T23:53:42Z",
+ "updated": "2026-12-24T23:56:03Z",
  "cards": [
   {
    "id": "WEB-1",
@@ -52,8 +52,9 @@
    "title": "The sixteen single comparisons get the same treatment",
    "type": "polish",
    "status": "done",
-   "note": "Each page starts with what a listener who uses that player gains with SonoKeep, says honestly what comes along when moving, and has its own thought. The two guides that compare players follow the same words and use the same table, so they cannot say something different. New pictures for sharing. A second reader checked every statement against its source and the mistakes found were corrected. New on December 25: both guides now also end with a first step to try and the button to the App Store. They go live together with WEB-1. New after your comment on WEB-1: the pages for Apple Music, Audirvana, Colibri, Doppler and Tonal and both guides speak about all formats, not mainly FLAC.",
+   "note": "Each page starts with what a listener who uses that player gains with SonoKeep, says honestly what comes along when moving, and has its own thought. The two guides that compare players follow the same words and use the same table, so they cannot say something different. New pictures for sharing. A second reader checked every statement against its source and the mistakes found were corrected. New on December 25: both guides now also end with a first step to try and the button to the App Store. They go live together with WEB-1. New after your comment on WEB-1: the pages for Apple Music, Audirvana, Colibri, Doppler and Tonal and both guides speak about all formats, not mainly FLAC. New on December 25: the Vespertine page now says in its first sentence that SonoKeep plays your music and is free.",
    "commits": [
+    "3af7da7",
     "a6a1e97",
     "d65583e",
     "c8785f9",
@@ -109,7 +110,7 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-24T20:50:44Z"
+   "updated": "2026-12-24T23:56:03Z"
   },
   {
    "id": "WEB-3",
@@ -149,9 +150,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T23:52:58Z",
-  "window": 5,
+  "at": "2026-12-24T23:55:34Z",
+  "window": 11,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 40
+  "week": 41
  }
 }

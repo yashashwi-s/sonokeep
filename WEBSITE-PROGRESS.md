@@ -15,6 +15,8 @@ December 25, third round: all words read again, nothing to change. typecheck, bu
 
 December 25, fourth round: Roon, Audirvana, Tonal and Melody Haven prices looked up again by search; they fit. The makers' sites still cannot be opened from the cloud. Words unchanged. typecheck, build and verify.mjs pass; 19 pages at four widths show no faults.
 
+December 25, fifth round: a stronger first sentence on the Vespertine page. typecheck, build and verify.mjs pass; 19 pages at four widths, light and dark, show no faults.
+
 ## Decisions
 - The comparison starts with what SonoKeep does for people who own their files; the questions are asked from their side, in one list.
 - A dash means that nothing was found on the maker's pages. It is explained below each table.
