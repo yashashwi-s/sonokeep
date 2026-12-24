@@ -1,0 +1,55 @@
+name: App
+on:
+  push:
+    branches: ["check/app"]
+permissions:
+  contents: read
+concurrency:
+  group: app
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      SONOKEEP_LOCAL_PREVIEW: "1"
+      SONOKEEP_MAC_APP_STORE: "0"
+      ARCHS: arm64
+    steps:
+      - uses: actions/checkout@v7
+      - run: ls -d /Applications/Xcode*.app; xcodebuild -version
+      - run: ./scripts/package-app.sh release > build.log 2>&1 || { grep -E "error|ERROR" build.log | sort -u | head -30; tail -20 build.log; exit 1; }
+      - run: codesign --verify --deep --strict dist/SonoKeep.app && ditto -c -k --keepParent dist/SonoKeep.app SonoKeep.zip && ls -la SonoKeep.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: SonoKeep, path: SonoKeep.zip, retention-days: 1, compression-level: 0 }
+  walk:
+    needs: app
+    strategy:
+      fail-fast: false
+      matrix:
+        steps: [person, menus, pages]
+    name: ${{ matrix.steps }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with: { name: SonoKeep, path: app }
+      - run: |
+          ditto -x -k app/SonoKeep.zip app && ls app
+          python3 -m pip install --quiet --break-system-packages imageio-ffmpeg
+          iOS/Walk/make-music.py "$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" ~/Music/Walk
+          system_profiler SPAudioDataType SPDisplaysDataType | head -60
+          swiftc -O -swift-version 5 scripts/mac-walk/walk.swift -o walk
+      - run: |
+          system_profiler SPAudioDataType | grep -q "Output" || { brew install --cask blackhole-2ch && sudo killall coreaudiod; sleep 5; system_profiler SPAudioDataType | head -30; }
+          mkdir -p walk-out
+          log stream --level error --predicate 'process == "SonoKeep"' > walk-out/app-errors.log 2>&1 &
+          (while sleep 2; do p=$(pgrep -x SonoKeep | head -1); [ -n "$p" ] && ps -o pcpu=,rss=,time= -p "$p" | awk -v t="$(date +%T)" '{ printf "%s %5.1f %% %6.0f MB  %s\n", t, $1, $2/1024, $3 }' >> walk-out/busy.txt; done) &
+          perl -e 'alarm 3000; exec @ARGV' ./walk app/SonoKeep.app scripts/mac-walk/steps/${{ matrix.steps }}.txt walk-out "$HOME/Music/Walk" 2>&1 | tee walk-out/walk.log
+          status=${PIPESTATUS[0]}
+          sleep 5; cp ~/Library/Logs/DiagnosticReports/SonoKeep* walk-out/ 2>/dev/null || true
+          exit $status
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "clicks-${{ matrix.steps }}", path: walk-out, retention-days: 3 }

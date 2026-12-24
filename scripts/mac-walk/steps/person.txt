@@ -1,0 +1,84 @@
+# What a new user does in the first ten minutes
+sleep 4
+shot first start
+tree first start
+click~ Choose Folder
+sleep 3
+shot open panel
+folder music
+sleep 6
+shot after choosing the folder
+wait 60 Low Tide
+sleep 3
+main
+size 1360 860
+sleep 2
+shot library
+tree library
+click~ Songs
+sleep 2
+shot songs
+double~ Harbour
+sleep 3
+shot playing
+tree playing
+key space
+sleep 1
+shot paused
+key space
+key cmd+right
+sleep 2
+shot next song
+click~ Equalizer
+sleep 1
+shot equalizer
+key escape
+key cmd+k
+sleep 1
+type night
+sleep 1
+shot command palette
+key escape
+sleep 1
+key cmd+f
+type tide
+sleep 2
+shot search
+key cmd+a
+key delete
+key escape
+sleep 1
+click~ Albums
+sleep 2
+shot albums
+click~ Night Bus
+sleep 2
+shot album open
+key escape
+key cmd+alt+m
+sleep 3
+shot mini player
+tree mini player
+key cmd+alt+m
+sleep 2
+shot after mini player
+key cmd+,
+sleep 3
+shot settings
+tree settings
+key cmd+w
+sleep 1
+menu View > Theater Mode
+sleep 3
+shot theater
+key escape
+sleep 2
+menu View > Customize…
+sleep 2
+shot studio
+tree studio
+key escape
+sleep 1
+launch
+sleep 4
+shot opened again
