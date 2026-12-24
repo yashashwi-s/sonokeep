@@ -99,7 +99,8 @@ public struct MacSyncDetailView: View {
             syncManager.startDiscovery()
         }
         .onDisappear {
-            syncManager.stopDiscovery()
+            // Automatic sync goes on looking for the paired Mac when this page is closed.
+            if syncManager.pairedPeers.isEmpty || !syncManager.autoSyncEnabled { syncManager.stopDiscovery() }
         }
         .task {
             await syncManager.refreshScopeCatalog()
