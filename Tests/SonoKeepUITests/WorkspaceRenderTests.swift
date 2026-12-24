@@ -83,7 +83,10 @@ final class WorkspaceRenderTests: XCTestCase {
             XCTAssertTrue(png.count > 8_000, "\(name) appears empty")
         }
 
-        try await render(OnboardingSheetView(), "onboarding", 630, 510)
+        if wants("onboarding") { await state.listeningFlight.prepare() }
+        try await render(OnboardingSheetView(), "onboarding", 860, 660)
+        try await render(OnboardingSheetView(), "onboarding_dark", 860, 660, dark: true)
+        try await render(CommandPaletteView(), "palette", 900, 620)
         try await render(MainWindowView(), "empty", 1100, 700)
         await state.loadDemoLibrary()
         if let track = state.allTracks.first {

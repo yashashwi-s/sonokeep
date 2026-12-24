@@ -66,6 +66,8 @@ public struct CommandPaletteView: View {
             baseCandidates = buildCandidates()
             selectedIndex = 0
             isQueryFocused = true
+            // The song table can hold on to the keyboard while the palette appears, so ask once more when it is there.
+            Task { @MainActor in isQueryFocused = true }
             refreshResults(for: query)
             hasLoadedEntries = true
         }
@@ -446,22 +448,6 @@ public struct CommandPaletteView: View {
         let hasSelectionOrTrack = (!appState.selectedTracks.isEmpty || hasCurrentTrack)
         let hasLibraryTracks = !appState.shouldShowEmptyLibrary
 
-        for surface in MusicSurface.allCases {
-            list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-" + surface.rawValue,
-                title: surface.musicTitle, subtitle: "", category: String(localized: "View"), systemImage: "waveform", shortcutHint: nil),
-                score: 0) { appState.openMusic(surface) })
-        }
-        list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-gatefold",
-            title: musicText("deck.gatefold", "Gatefold"), subtitle: MusicSurface.rehearsal.musicTitle,
-            category: String(localized: "View"), systemImage: "book", shortcutHint: nil),score: 0) {
-                appState.openMusic(.rehearsal,gatefold: true)
-        })
-        list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-flight",
-            title: musicText("flight.title", "Listening Room"), subtitle: musicText("flight.count", "3 sample albums · 7 tracks · Offline"),
-            category: String(localized: "View"), systemImage: "headphones", shortcutHint: nil),score: 0) {
-                appState.showsListeningFlight = true
-        })
-
         let destinations: [(SidebarDestination, String, String, String, String?)] = [
             (.home, String(localized: "Home / Listen Now"), String(localized: "Customizable local listening hub, instant mixes & forgotten gems"), "house", nil),
             (.allTracks, String(localized: "All Tracks"), String(localized: "Main track library"), "music.note.list", dynamicShortcutHint(.goToAllTracks)),
@@ -513,6 +499,22 @@ public struct CommandPaletteView: View {
             } else {
                 appState.navigate(to: .devices)
             }
+        })
+
+        for surface in MusicSurface.allCases {
+            list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-" + surface.rawValue,
+                title: surface.musicTitle, subtitle: "", category: String(localized: "View"), systemImage: "waveform", shortcutHint: nil),
+                score: 0) { appState.openMusic(surface) })
+        }
+        list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-gatefold",
+            title: musicText("deck.gatefold", "Gatefold"), subtitle: MusicSurface.rehearsal.musicTitle,
+            category: String(localized: "View"), systemImage: "book", shortcutHint: nil),score: 0) {
+                appState.openMusic(.rehearsal,gatefold: true)
+        })
+        list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-flight",
+            title: musicText("flight.title", "Listening Room"), subtitle: musicText("flight.count", "3 sample albums · 7 tracks · Offline"),
+            category: String(localized: "View"), systemImage: "headphones", shortcutHint: nil),score: 0) {
+                appState.showsListeningFlight = true
         })
 
         list.append(ResolvedEntry(

@@ -43,6 +43,8 @@ public enum OnboardingSetupChoice: String, CaseIterable, Identifiable, Sendable 
 }
 
 public enum OnboardingSetupCopy {
+    public static let welcome = String(localized: "Welcome to SonoKeep")
+    public static let promise = String(localized: "All the music you own, in full quality. It stays on your Mac.")
     public static let title = String(localized: "Where's your music now?")
     public static let appleMusicNotice = String(localized: "Subscription downloads and copy-protected songs can't be played here.")
     public static let readOnlyFooterLine = String(localized: "Your music files stay read-only unless you choose to write tags.")
@@ -70,6 +72,10 @@ public struct OnboardingSheetView: View {
 
     public init() {}
 
+    /// The Listening Room's own terracotta, for the whole window: one colour on the first screen people see.
+    @Environment(\.colorScheme) private var scheme
+    private var warm: StudioSRGB { WaveKReferencePalette.resolved(isDark: scheme == .dark).terracottaLow }
+
     private var hairline: CGFloat {
         SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
     }
@@ -93,12 +99,12 @@ public struct OnboardingSheetView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 24) {
-                        listeningRoom.frame(width: 370)
-                        importChoices.frame(minWidth: 300)
+                VStack(alignment: .leading, spacing: SKTokens.space24) {
+                    headerSection
+                    HStack(alignment: .top, spacing: 28) {
+                        importChoices
+                        listeningRoom.frame(width: 340)
                     }
-                    VStack(spacing: 24) { listeningRoom; importChoices }
                 }
                 .padding(SKTokens.space24)
             }
@@ -106,18 +112,21 @@ public struct OnboardingSheetView: View {
             Divider()
             footerBar
         }
-        .frame(minWidth: 480, idealWidth: 800, minHeight: 440, idealHeight: 574)
+        .frame(width: 860, height: 660)
+        .tint(warm.color)
         .background(palette.background)
     }
 
     private var listeningRoom: some View {
-        ListeningFlightView(model: appState.listeningFlight, add: pickMusicFolderAndScan, kept: completeOnboarding)
+        ListeningFlightView(model: appState.listeningFlight, add: nil, kept: completeOnboarding)
             .disabled(isImportBusy || appState.databaseOpenError != nil)
     }
 
     private var importChoices: some View {
-        VStack(alignment: .leading, spacing: SKTokens.space16) {
-            headerSection
+        VStack(alignment: .leading, spacing: 10) {
+            Text(OnboardingSetupCopy.title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(palette.ink)
             choicesList
             readOnlyFooterNotice
         }.disabled(appState.listeningFlight.phase == .keeping)
@@ -131,12 +140,18 @@ public struct OnboardingSheetView: View {
                 Image(nsImage: appIcon)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 52, height: 52)
                     .accessibilityHidden(true)
             }
-            Text(OnboardingSetupCopy.title)
-                .font(.system(size: textSize.bodyFontSize + 5, weight: .semibold))
-                .foregroundStyle(palette.ink)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(OnboardingSetupCopy.welcome)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(palette.ink)
+                Text(OnboardingSetupCopy.promise)
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Spacer()
         }
     }
@@ -245,8 +260,7 @@ public struct OnboardingSheetView: View {
                     Button(buttonTitle) {
                         Task { await commitAppleMusicImport(preview) }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(palette.buttonTint)
+                    .prominentButton(warm)
                     .controlSize(.small)
                     .disabled(isApplyingAppleMusicImport)
                 }
@@ -318,8 +332,7 @@ public struct OnboardingSheetView: View {
                 Button("Choose Folder…") {
                     pickMusicFolderAndScan()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(palette.buttonTint)
+                .prominentButton(warm)
                 .controlSize(.regular)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isCheckingAppleMusic || isApplyingAppleMusicImport || isLoadingDemo)
