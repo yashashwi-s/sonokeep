@@ -46,6 +46,15 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Converter through ffmpeg | 96 to 44.1 kHz folded 23 kHz back at -20 dB and took 1.3 dB off 20 kHz; no dither at 16 bits; DSD became 16 bits | ffmpeg by hand with the new settings: -124 dB and 0.0 dB | fixed; the whole converter has not run yet, lab and Mac (ccac703) |
 | Blind test statistics, edition alignment, bit comparison | probability equals scipy; alignment within 1 ms; one 24-bit step is found | lab | right; files with 32-bit whole numbers are compared at 24 bits only |
 | Cost of meters and spectrum | 0.5 % of a core at 44.1 kHz, 4 % at 384 kHz | lab | right |
+| Practice speed with changed pitch: noise | 88, 74, 68, 64 dB below a tone of 1, 5, 10, 15 kHz | lab; own test, fails on the old code | fixed: 123, 119, 114, 101 dB; Mac check open. 20 kHz loses 1.2 dB near normal speed |
+| Night Contour "ISO 226:2023" | 2003 formula with wrong 10 kHz values: 2.04 dB instead of 1.20 at 60 phon, 3.90 instead of 2.35 at 40; bass within 0.1 dB | lab; own test, fails on the old code. The 2023 table is from a public implementation, the standard itself was not seen | fixed; Mac check open. The number is the shelf's full gain, labelled so now |
+| Bit comparator | equal files above 10 minutes were never called equal; "24-bit tolerance" is -120 dBFS, about 8 steps | lab; own test, fails on the old code | fixed; Mac check open |
+| Hearing dose (iPhone) | ignored the loudness of the song (-8 LUFS counted 6 dB too low), said "dB(A)" and "SAFE"; NIOSH, WHO and 3 dB exchange are right | read, arithmetic; own test | fixed; iPhone check open. How iOS volume maps to dB is an assumption |
+| iPhone signal path: crossfade, sleep timer | were missing | own tests | built; iPhone check open. The fade at the end of a song by the sleep timer is still not listed |
+| Edition compare, "Lossless (> 320)", low bitrate warning, USB DAC "up to 192 kHz", jog disc, ear test "safe" | not provable or wrong | read; own tests for the logic | fixed or reworded in seven languages; check open |
+| Floating-point files above full scale: converter and permanent gain | clipped (+6 dB tone to FLAC: distortion at -12 dBFS); WavPack became 32-bit float; a song was replaced even if its tags could not be written | ffmpeg by hand, the rest read; own tests | fixed: WAV stays floating point, others are turned down just enough (the listener is not told); Mac check open |
+| Conversion while playing and in the converter with Apple's converter | unknown | RateConversionSoundTests, ConversionSoundTests | Mac check open |
+| Room correction: normalization | 1/sqrt(energy of the louder side), only turns down, the same for both sides, both right within 0.02 dB; the gain shown went stale after a change | lab | fixed, the gain is shown in dB. It does not prevent a narrow boost from clipping, the limiter does |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; lab and Mac (ec9c0e1) |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
@@ -70,11 +79,12 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 
 ## Suspicions from reading, not measured yet
 - 96 kHz copies of radio or early digital recordings may still be called "possibly upsampled".
-- `ReplayGainScanner.applyPermanentGainAdjustment` keeps a file without tags if they cannot be written back (`try?`); tag writing belongs to claude/sound-library.
-- iPhone signal path: a running crossfade and the sleep timer fade are not shown.
-- Words not compared in depth yet: bit comparator, hearing dose, dynamic range, website and press kit.
-- `ReplayGainScanner.applyPermanentGainAdjustment`: raises the level of a file without checking the peak first.
-- Stereo impulse files converted to another sample rate: check the level of the result.
+
+## Faults for other runs
+- claude/sound-library: each song of a gapless album is converted alone when song and output rate differ, so the ends of the filter are lost at the join. In a numpy model (44.1 to 48 kHz, tone at -6 dBFS) this is a tick of about -34 dBFS. Idea: keep one converter while the next song has the same rate. Not measured with Apple's converter.
+- claude/sound-library: an A-B loop with rate conversion throws away what the converter still holds at B, so the loop may end a little early (Mac and iPhone; read, not measured).
+- claude/sound-library: `PortableFolderSyncEngine` tags converted files with `try?`; if that fails the file has no tags and nobody is told.
+- claude/website: src/data/faqs.ts, guides/dsd-dop-mac and guides/bit-perfect-mac say EQ or ReplayGain switches DSD from DoP to PCM. The app never does that; while DoP is on, effects are skipped. "64-bit float PCM pipeline" is wrong too: 32-bit float audio, the equalizer filters calculate in 64 bits.
 
 ## Decisions
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).

@@ -1,10 +1,10 @@
 {
  "area": "sound",
- "updated": "2026-12-24T19:49:32Z",
- "now": "Three parts are being looked at together: importing equalizer files, converting music, and every word about sound.",
+ "updated": "2026-12-24T19:51:08Z",
+ "now": "Conversion, words and drawing are put together. The import of equalizer files is being finished, then all of it goes to Apple's machines for a check.",
  "limits": {
-  "at": "2026-12-24T19:48:36Z",
-  "window": 69,
+  "at": "2026-12-24T19:50:21Z",
+  "window": 71,
   "reset": "2026-12-24T23:50:00Z",
   "week": 36
  },
@@ -118,10 +118,12 @@
    "id": "HIFI-5",
    "title": "Converting sample rates, dither and DSD",
    "type": "test",
-   "status": "doing",
-   "note": "DSD is measured and repaired, see its own ticket. Still to do: converting sample rates and dither.",
-   "updated": "2026-12-24T12:42:15Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Apple's own converter can only be measured on Apple's machines, so tests for it are written now: right level, no false tones, first and last sample there, clean 16 bits. They run with the next check. Found on the way: when songs of a gapless album have to be converted to the rate of the headphones, there is probably a faint tick between them. That belongs to the run that looks after playback and is written down for it.",
+   "updated": "2026-12-24T19:51:08Z",
+   "commits": [
+    "874ec1e"
+   ],
    "media": [],
    "comments": []
   },
@@ -268,6 +270,62 @@
    "updated": "2026-12-24T19:49:32Z",
    "commits": [
     "7babc5f"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-21",
+   "title": "Making songs louder or converting them could cut off peaks",
+   "type": "bug",
+   "status": "testing",
+   "note": "Special studio files (floating point) may hold peaks above the highest level. Converting them or making them louder cut these peaks off. Now they keep them, or are turned down just enough. And if the details of a song cannot be written back, the song now stays as it was. The test on Apple's machines is still to come.",
+   "updated": "2026-12-24T19:51:08Z",
+   "commits": [
+    "937607f",
+    "874ec1e"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-22",
+   "title": "Practice speed added a faint noise",
+   "type": "bug",
+   "status": "testing",
+   "note": "When speed and pitch were changed together for practising, high tones got a faint noise. It is now about 30 times weaker, far below what can be heard. Measured here. The test on Apple's machines is still to come.",
+   "updated": "2026-12-24T19:51:08Z",
+   "commits": [
+    "937607f"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-23",
+   "title": "Night Contour made the treble too strong",
+   "type": "bug",
+   "status": "testing",
+   "note": "It names an official standard for how we hear quiet music, but used an older formula with wrong values for the treble: about 1.6 times too much. Now it follows the 2023 edition. Quiet listening will sound a little softer at the top. Measured here. The test on Apple's machines is still to come.",
+   "updated": "2026-12-24T19:51:08Z",
+   "commits": [
+    "ac0d669"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-24",
+   "title": "Every word about sound compared with what the app does",
+   "type": "polish",
+   "status": "testing",
+   "note": "About 1,900 sentences were read in seven languages. Corrected among others: two equal long songs were never called equal, the hearing estimate on the iPhone ignored how loud a song is, and a \"safe\" level was promised that nobody can promise. The iPhone now also shows a running crossfade and the sleep timer among the things that change the sound. The test on Apple's machines is still to come.",
+   "updated": "2026-12-24T19:51:08Z",
+   "commits": [
+    "da99333",
+    "7f20789",
+    "aa5a84e",
+    "b22fb98"
    ],
    "media": [],
    "comments": []
