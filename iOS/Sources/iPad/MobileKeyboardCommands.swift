@@ -712,14 +712,19 @@ public struct MobileKeyboardCommands: Commands {
             }
             .keyboardShortcut("6", modifiers: .command)
             .disabled(actions?.onSelectJournal == nil)
+        }
 
-            Divider()
-
+        // The system's own menus use Command-F for Find and Command-B, -I and -U for bold, italic and underlined text.
+        // This app has no formatted text, and iPadOS keeps only one menu item for each key.
+        CommandGroup(replacing: .textEditing) {
             Button("Focus Search") {
                 actions?.onFocusSearch?()
             }
             .keyboardShortcut("f", modifiers: .command)
             .disabled(actions?.onFocusSearch == nil)
+        }
+        CommandGroup(replacing: .textFormatting) {
+            EmptyView()
         }
     }
 }
