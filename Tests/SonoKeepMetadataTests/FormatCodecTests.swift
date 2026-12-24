@@ -27,6 +27,30 @@ final class FormatCodecTests: XCTestCase {
         }
     }
 
+    /// A frame this app cannot read stays as it is, together with the note that its bytes are unsynchronised.
+    func testACompressedFrameOfAnUnsynchronisedTagStaysReadable() throws {
+        let secret = Data([0, 0, 0, 9, 0x78, 0xFF, 0x00, 0xE1, 0x33, 0xFF, 0x00, 0x00])
+        func frame(_ id: String, _ flags: UInt8, _ payload: Data) -> Data {
+            Data(id.utf8) + Data([0, 0, 0, UInt8(payload.count), 0, flags]) + payload
+        }
+        // Only the head of the tag says that it is unsynchronised.
+        let body = frame("TIT2", 0, Data([3]) + Data("Old".utf8)) + frame("XYZW", 0x09, secret) + Data(count: 40)
+        let file = Data("ID3".utf8) + Data([4, 0, 0x80, 0, 0, 0, UInt8(body.count)]) + body + Data([0xFF, 0xFB, 0x90, 0x00]) + Data(count: 413)
+        let url = tempDir.appendingPathComponent("unsync.mp3")
+        try file.write(to: url)
+        var track = try MetadataIO.readTrack(at: url).track
+        XCTAssertEqual(track.title, "Old")
+        track.title = "New"
+        track.userEditedFields = ["title"]
+        try MetadataIO.writeUserEdits(of: track, intoCopyAt: url)
+        let written = try Data(contentsOf: url)
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.title, "New")
+        let place = try XCTUnwrap(written.range(of: Data("XYZW".utf8)))
+        XCTAssertEqual(written[5] & 0x80, 0)
+        XCTAssertEqual(Data(written[(place.upperBound + 6)..<(place.upperBound + 6 + secret.count)]), secret)
+        XCTAssertEqual(written[place.upperBound + 5], 0x0B)
+    }
+
     // MARK: - Rich Metadata Round-Trip Assertions
 
     private func assertRichTrackRoundTrip(
