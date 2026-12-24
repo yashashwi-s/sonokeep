@@ -4044,8 +4044,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard queue.indices.contains(currentQueueIndex) else { return }
         /// When music is moving on by itself, a missing, damaged or unsupported song is skipped so the music goes on.
         func skippedToNextSong() async -> Bool {
-            guard autoSkipMissingCount > 0, currentQueueIndex + 1 < queue.count else { return false }
-            currentQueueIndex += 1
+            guard autoSkipMissingCount > 0 else { return false }
+            if currentQueueIndex + 1 < queue.count {
+                currentQueueIndex += 1
+            } else if repeatMode == .all, sleepTimerMode != .endOfQueue {
+                currentQueueIndex = 0
+            } else {
+                return false
+            }
             await startPlayingCurrentQueueIndex(
                 startAtSeconds: 0.0,
                 startPaused: startPaused,
@@ -4581,7 +4587,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
             if currentQueueIndex + 1 < queue.count {
                 currentQueueIndex += 1
-                await advanceAndArmFinalSongIfNeeded(max(0, queue.count - currentQueueIndex - 1))
+                let others = repeatMode == .all ? queue.count - 1 : queue.count - currentQueueIndex - 1
+                await advanceAndArmFinalSongIfNeeded(max(0, others))
                 return
             } else if repeatMode == .all && next.id == queue.first?.id {
                 currentQueueIndex = 0

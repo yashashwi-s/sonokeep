@@ -2269,7 +2269,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         pendingEnginePauseTask = nil
         if isOpeningSong { opensPaused = true }
         guard let ctx = renderContext else {
-            status = .paused
+            // Without a song there is nothing to go on with, and Play has to start one instead.
+            if currentTrack != nil { status = .paused }
             return
         }
         ctx.isPlayingFlag.store(false, ordering: .releasing)
