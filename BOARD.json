@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T19:22:25Z",
- "now": "The first reading of last night's changes found nine faults, all repaired. A check of the earlier repairs is running, these come next.",
+ "updated": "2026-12-24T19:25:29Z",
+ "now": "A reviewer's first day is played through: twelve faults found and repaired. Widgets, iPad pages and touch are being read. A check of the first repairs is running.",
  "limits": {
-  "at": "2026-12-24T19:21:44Z",
-  "window": 20,
+  "at": "2026-12-24T19:24:11Z",
+  "window": 26,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 29
+  "week": 30
  },
  "cards": [
   {
@@ -598,10 +598,14 @@
    "id": "IOS-34",
    "title": "A reviewer's first day, played through step by step",
    "type": "test",
-   "status": "doing",
-   "note": "First start without music, refused permissions, no network, a drive that disappears, the app ended in the middle of something. Faults found on the way get repaired.",
-   "updated": "2026-12-24T19:13:13Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Done, by reading the program step by step. The large faults have tickets of their own. Small ones: a song that iOS moved back to iCloud is recognised, unlinking a folder during a scan loses no songs of other folders, and the question before unlinking says what is lost. Not looked at yet: refused notifications and a whole day without network. The check is to come.",
+   "updated": "2026-12-24T19:25:29Z",
+   "commits": [
+    "084687f",
+    "4cd2c07",
+    "59987b8"
+   ],
    "media": [],
    "comments": []
   },
@@ -666,6 +670,75 @@
    "note": "Looking for buttons that do nothing, gestures that disturb each other and things that go stale.",
    "updated": "2026-12-24T19:22:25Z",
    "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-40",
+   "title": "A drive that comes back: the right song, with everything you gave it",
+   "type": "bug",
+   "status": "testing",
+   "note": "With a drive unplugged, the app could play another song that had the same file name. When the drive came back in another place, its songs stayed silent for good, and adding them again was refused as already there. Now they are the same songs again, with hearts, ratings, plays and playlists, also in the queue. Written with tests, the check is to come.",
+   "updated": "2026-12-24T19:25:29Z",
+   "commits": [
+    "1110b14",
+    "8362d8e",
+    "0f34259",
+    "c6fd109"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-41",
+   "title": "A heart, rating or play given during a long task is kept",
+   "type": "bug",
+   "status": "testing",
+   "note": "While songs were imported, scanned or measured, a heart or rating given at that moment could be overwritten with the old one. A song deleted while the Mastering Atlas measured it came back. Written with tests, the check is to come.",
+   "updated": "2026-12-24T19:25:29Z",
+   "commits": [
+    "8969fff",
+    "f2fdb6b"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-42",
+   "title": "Importing from the Music app twice adds nothing twice",
+   "type": "bug",
+   "status": "testing",
+   "note": "A second import added the whole collection again. The app now remembers which songs it has. Songs imported with an earlier test version are not remembered. The import itself needs a real iPhone to be proved.",
+   "updated": "2026-12-24T19:25:29Z",
+   "commits": [
+    "3f9725a"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-43",
+   "title": "Songs shared from Mail play on while the phone is locked",
+   "type": "bug",
+   "status": "testing",
+   "note": "Such songs kept the lock of the other app, so the music would have stopped with the phone locked. Only a real iPhone can prove it.",
+   "updated": "2026-12-24T19:25:29Z",
+   "commits": [
+    "3d039c8"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-44",
+   "title": "Opening the app no longer reads copied folders again",
+   "type": "speed",
+   "status": "testing",
+   "note": "If a linked folder held songs the library already had, all of them were read again at every start. Now only new or changed files are read. Written with tests, the check is to come.",
+   "updated": "2026-12-24T19:25:29Z",
+   "commits": [
+    "eff9804"
+   ],
    "media": [],
    "comments": []
   }
