@@ -324,7 +324,7 @@ public struct LyricsView: View {
             let sung = word.timestampSeconds <= now
             return acc + Text(word.text)
                 .font(isRegular ? (sung ? .title2.weight(.semibold) : .title2.weight(.regular)) : (sung ? .title3.weight(.semibold) : .title3.weight(.regular)))
-                .foregroundStyle(sung || contrast == .increased ? Color.primary : Color.secondary.opacity(0.65))
+                .foregroundStyle(sung || contrast == .increased ? Color.primary : Color.secondary)
         }
     }
 

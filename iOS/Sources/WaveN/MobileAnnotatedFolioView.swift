@@ -635,6 +635,7 @@ private struct MarginaliaEditorSheet: View {
     let onSave: (TrackMarginalia) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.mobileThemePalette) private var theme
     @State private var timestampSeconds: Double
     @State private var noteText: String
     @State private var category: MarginaliaCategory
@@ -752,10 +753,10 @@ private struct MarginaliaEditorSheet: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(selected ? Color(.systemBackground) : Color.primary)
+                .foregroundStyle(selected ? theme.onFill : theme.primaryInk)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
-                .background(selected ? Color.accentColor : Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+                .background(selected ? theme.accentButtonFill : Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

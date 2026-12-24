@@ -229,7 +229,7 @@ public struct MobileHarmonicDial: View {
                             let ly = center.y + CGFloat(sin(midRad)) * labelR
                             let textColor: Color = isExact
                                 ? dialSurfacePaper
-                                : (isCompatible ? dialPrimaryInk : dialSecondaryInk.opacity(0.72))
+                                : (isCompatible ? dialPrimaryInk : dialSecondaryInk)
                             let label = Text(key.camelotCode)
                                 .font(.system(size: isMajor ? 10.5 : 9.5, weight: isExact ? .bold : .medium, design: .monospaced))
                                 .foregroundStyle(textColor)

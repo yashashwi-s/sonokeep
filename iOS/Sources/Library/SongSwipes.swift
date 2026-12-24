@@ -58,7 +58,7 @@ struct SongSwipeEdge: ViewModifier {
                     Label(action.label(loved: loved),
                           systemImage: action == .toggleLove && loved ? "heart.slash" : action.symbol)
                 }
-                .tint(action == .toggleLove ? Color.pink : (edge == .leading ? Color.indigo : Color.teal))
+                .tint(action == .toggleLove ? Color.pink : (edge == .leading ? Color.indigo : StudioSRGB(r: 18, g: 127, b: 146).color))
                 .accessibilityLabel(action.label(loved: loved))
             }
         }
