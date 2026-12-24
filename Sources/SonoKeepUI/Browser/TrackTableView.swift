@@ -5143,21 +5143,19 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let vTags = virtualTags
                 let store = appState.virtualizedTrackStore
 
-                // Resolve directly from tableView.selectedRowIndexes via store.trackIDs(atRowIndexes:)
-                // which is guaranteed to be in exact screen order and immune to Shift-click races.
-                let resolveTargetIDs: @MainActor () async -> [UUID] = {
-                    if !useSelectedRows {
-                        return [clickedSummary.id]
-                    }
-                    if let ids = try? await store.trackIDs(
+                // Read now, from tableView.selectedRowIndexes via store.trackIDs(atRowIndexes:), in exact screen order and
+                // immune to Shift-click races. A scan can move the rows while the menu is open; the menu keeps its songs.
+                let chosenIDs: Task<[UUID], Never>? = useSelectedRows && targetRowIndexes.count > 1 ? Task {
+                    (try? await store.trackIDs(
                         atRowIndexes: targetRowIndexes,
                         sort: sort,
                         query: query,
                         sourceID: sourceID,
                         virtualTags: vTags
-                    ), !ids.isEmpty {
-                        return ids
-                    }
+                    )) ?? []
+                } : nil
+                let resolveTargetIDs: @MainActor () async -> [UUID] = {
+                    if let ids = await chosenIDs?.value, !ids.isEmpty { return ids }
                     return [clickedSummary.id]
                 }
 
