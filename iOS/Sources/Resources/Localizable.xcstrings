@@ -21609,7 +21609,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모두(%lld)"
+            "value": "전체(%lld)"
           }
         },
         "zh-Hans": {
@@ -25691,7 +25691,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Künstler-Radio"
+            "value": "Künstlerradio"
           }
         },
         "en": {
@@ -37783,7 +37783,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisir le dossier"
+            "value": "Choisir un dossier"
           }
         },
         "ja": {
@@ -124492,7 +124492,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "열림"
+            "value": "열기"
           }
         },
         "zh-Hans": {
@@ -130080,7 +130080,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Übergeordnete Design-Anpassungen"
+            "value": "Skin-Anpassungen"
           }
         },
         "en": {
@@ -130098,25 +130098,25 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remplacements du thème parent"
+            "value": "Changements de l’habillage"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "親テーマの上書き"
+            "value": "スキンの変更"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "상위 테마 개별 설정"
+            "value": "스킨 변경 사항"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "父级主题覆盖项"
+            "value": "皮肤更改"
           }
         }
       }
@@ -139041,7 +139041,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再生位置"
+            "value": "位置"
           }
         },
         "ko": {
@@ -159855,7 +159855,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escaneado"
+            "value": "Analizar"
           }
         },
         "fr": {
@@ -171460,7 +171460,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Titel-Radio"
+            "value": "Titelradio"
           }
         },
         "en": {

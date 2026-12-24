@@ -31721,7 +31721,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ABX比較…"
+            "value": "ABXコンパレータ…"
           }
         },
         "ko": {
@@ -42737,7 +42737,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모두(%lld)"
+            "value": "전체(%lld)"
           }
         },
         "zh-Hans": {
@@ -44745,7 +44745,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "交互の行：%@"
+            "value": "交互の行背景：%@"
           }
         },
         "ko": {
@@ -44757,7 +44757,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "交替行：%@"
+            "value": "交替行底色：%@"
           }
         }
       }
@@ -46213,7 +46213,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "批注图册…（%lld）"
+            "value": "批注册…（%lld）"
           }
         }
       }
@@ -69908,7 +69908,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisir le dossier"
+            "value": "Choisir un dossier"
           }
         },
         "ja": {
@@ -70078,7 +70078,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ordner wählen …"
+            "value": "Ordner auswählen …"
           }
         },
         "en": {
@@ -133268,7 +133268,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coma flotante"
+            "value": "Flotar"
           }
         },
         "fr": {
@@ -135513,7 +135513,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "形式：%@"
+            "value": "フォーマット：%@"
           }
         },
         "ko": {
@@ -162129,7 +162129,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Páginas"
+            "value": "Diseño"
           }
         },
         "fr": {
@@ -205659,7 +205659,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffnen"
+            "value": "Geöffnet"
           }
         },
         "en": {
@@ -205677,7 +205677,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrir"
+            "value": "Ouvert"
           }
         },
         "ja": {
@@ -205695,7 +205695,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开"
+            "value": "已打开"
           }
         }
       }
@@ -208704,7 +208704,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In der Tag-Werkbank öffnen …"
+            "value": "In Tag-Werkbank öffnen …"
           }
         },
         "en": {
@@ -215148,13 +215148,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "用紙：%@"
+            "value": "ペーパー：%@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "용지: %@"
+            "value": "페이퍼: %@"
           }
         },
         "zh-Hans": {
@@ -215406,7 +215406,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Übergeordnete Design-Anpassungen"
+            "value": "Skin-Anpassungen"
           }
         },
         "en": {
@@ -215424,25 +215424,25 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remplacements du thème parent"
+            "value": "Changements de l’habillage"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "親テーマの上書き"
+            "value": "スキンの変更"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "상위 테마 개별 설정"
+            "value": "스킨 변경 사항"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "父级主题覆盖项"
+            "value": "皮肤更改"
           }
         }
       }
@@ -216874,7 +216874,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hora punta"
+            "value": "Pico"
           }
         },
         "fr": {
@@ -216892,7 +216892,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최다 시간대"
+            "value": "피크"
           }
         },
         "zh-Hans": {
@@ -226728,7 +226728,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再生位置"
+            "value": "位置"
           }
         },
         "ko": {
@@ -255292,7 +255292,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "行の間隔：%@"
+            "value": "行の密度：%@"
           }
         },
         "ko": {
@@ -262855,7 +262855,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escaneado"
+            "value": "Analizar"
           }
         },
         "fr": {
@@ -279391,7 +279391,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temporizador de reposo…"
+            "value": "Temporizador…"
           }
         },
         "fr": {
