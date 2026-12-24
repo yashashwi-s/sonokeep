@@ -634,9 +634,7 @@ public struct MobileAdaptiveShellView<
                 }
             }
         } else if old == .compact {
-            if case .openCompactSheet(_)? = pendingActionAfterNowPlayingDismiss {
-                pendingActionAfterNowPlayingDismiss = nil // the sidebar still shows that page
-            }
+            dropWaitingSheet() // the sidebar still shows that page
             if isPresentingNowPlaying, let openCompactPanel = compactPanel {
                 nowPlayingPanel = openCompactPanel
             }
@@ -670,6 +668,13 @@ public struct MobileAdaptiveShellView<
             pendingActionAfterNowPlayingDismiss = .openCompactSheet(sheet)
         } else {
             activeCompactSheet = sheet
+        }
+    }
+
+    /// Going somewhere else also drops the sheet that waited for the player to close.
+    private func dropWaitingSheet() {
+        if case .openCompactSheet(_)? = pendingActionAfterNowPlayingDismiss {
+            pendingActionAfterNowPlayingDismiss = nil
         }
     }
 
@@ -724,6 +729,7 @@ public struct MobileAdaptiveShellView<
     private func navigate(_ destination: IPadSidebarDestination, tier: MobileLayoutTier) {
         workspace.drawerVisible = false
         workspace.floatingInspector = false
+        dropWaitingSheet()
         isPresentingNowPlaying = false
         iPadDetailPath = NavigationPath()
         activeCompactSheet = nil
@@ -807,7 +813,10 @@ public struct MobileAdaptiveShellView<
     private func handleDeepLink(_ destination: MobileDeepLinkDestination) {
         workspace.floatingInspector = false
         workspace.drawerVisible = false
-        if destination != .nowPlaying { compactSource = nil }
+        if destination != .nowPlaying {
+            compactSource = nil
+            dropWaitingSheet()
+        }
         switch destination {
         case .nowPlaying:
             activeCompactSheet = nil
