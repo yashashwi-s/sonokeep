@@ -10,19 +10,19 @@ import {
 } from "@/lib/seo";
 
 export const metadata = buildPageMetadata({
-  title: "SonoKeep Privacy Policy: Offline by Default on Mac",
+  title: "SonoKeep Privacy Policy for Mac, iPhone and iPad",
   description:
     "SonoKeep privacy policy: local SQLite library, zero telemetry, zero accounts, zero third-party SDKs, offline by default with transparent opt-in connected features.",
   ogDescription:
-    "Offline by default on your Mac. Zero telemetry, zero accounts, zero idle network sockets, and transparent opt-in lookups, local-network discovery, and scrobbling.",
+    "Offline by default on Mac, iPhone and iPad. Zero telemetry, zero accounts, zero idle network sockets, and transparent opt-in lookups, local-network discovery, and scrobbling.",
   twitterDescription:
-    "Offline-by-default privacy policy for SonoKeep on macOS 14.0 Sonoma or later (Universal: Apple Silicon & Intel).",
+    "Offline-by-default privacy policy for SonoKeep on Mac, iPhone and iPad.",
   path: "/privacy",
 });
 
 const jsonLd = buildJsonLdGraph({
   path: "/privacy",
-  pageName: "SonoKeep Privacy Policy: Offline by Default on Mac",
+  pageName: "SonoKeep Privacy Policy for Mac, iPhone and iPad",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Privacy", item: `${SITE_URL}/privacy` },
@@ -43,7 +43,7 @@ export default function PrivacyPage() {
           </nav>
           <h1 id="privacy-h1">Your library stays local.</h1>
           <p className="lead">
-            Updated December 21, 2026. SonoKeep is offline by default, collects
+            Updated December 24, 2026. This policy covers SonoKeep for Mac, iPhone and iPad. SonoKeep is offline by default, collects
             no telemetry, ships with zero third-party packages, opens zero idle
             network sockets, and leaves audio files read-only by default.
           </p>
@@ -75,7 +75,7 @@ export default function PrivacyPage() {
                 Your catalog metadata, FTS5 search index, playlists, ratings,
                 play counts, waveform caches, and{" "}
                 <span className="mono">.sktagbak</span> rollback snapshots live
-                inside your Mac&apos;s local app container. Enabling sync copies selected library data to paired devices.
+                inside the app&apos;s own storage on your Mac, iPhone or iPad. Enabling sync copies selected library data to paired devices.
               </p>
             </article>
 
@@ -83,8 +83,22 @@ export default function PrivacyPage() {
               <h3>Read-only file access by default</h3>
               <p>
                 SonoKeep accesses only folders you explicitly grant through
-                macOS security-scoped bookmarks. Files remain read-only unless
+                the system&apos;s own file picker. Files remain read-only unless
                 you explicitly opt into Safe Tag Writing.
+              </p>
+            </article>
+
+            <article className="feature-item" id="iphone-ipad">
+              <h3>What iPhone and iPad ask for</h3>
+              <p>
+                <strong>Local network:</strong> to sync with your Mac, control
+                it, connect to a music server you add, and receive files from a
+                browser on the same Wi-Fi. The browser page needs a PIN shown on
+                your device. <strong>Music library:</strong> only if you choose
+                to import songs you own from the Music app.{" "}
+                <strong>Photos:</strong> only to save a picture you share.
+                SonoKeep never asks for your location, contacts, camera or
+                microphone.
               </p>
             </article>
 
@@ -94,7 +108,7 @@ export default function PrivacyPage() {
                 SonoKeep opens zero idle network sockets and never phones home
                 in the background. Sonic Radio, Collection Insights, Year in
                 Review, spectrogram analysis, the New Music Inbox, and Portable
-                Sync all compute locally on your Mac. Network activity depends on the services, local displays and sync options you enable.
+                Sync all compute locally on your device. Network activity depends on the services, local displays and sync options you enable.
               </p>
             </article>
           </div>
