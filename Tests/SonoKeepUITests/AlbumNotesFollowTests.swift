@@ -1,0 +1,78 @@
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepCore
+@testable import SonoKeepUI
+
+/// Notes are kept under artist and album name. Correcting the name of an album made its note disappear.
+@MainActor
+final class AlbumNotesFollowTests: XCTestCase {
+    private func library() async throws -> (AppState, [Track]) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepNotes-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        state.preferences.tagWritePolicy = .neverModifyFiles
+        let songs = (1...3).map { number in
+            Track(filePath: "/Music/Album/\(number).flac", format: .flac, isLossless: true, title: "Song \(number)",
+                  artists: ["Miles Davis"], album: "Knd of Blue", albumArtists: ["Miles Davis"], trackNumber: number)
+        }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        _ = try await state.albumNotesStore.save(
+            albumKey: LocalAlbumNotesStore.albumKey(for: songs[0]), albumTitle: "Knd of Blue", albumArtist: "Miles Davis",
+            note: "Mono pressing", acquiredNote: "Berlin 2019"
+        )
+        return (state, songs)
+    }
+
+    private func renamed(_ songs: [Track], _ album: String) -> [Track] {
+        songs.map { song in
+            var song = song
+            song.album = album
+            return song
+        }
+    }
+
+    func testTheNoteFollowsTheAlbumAndUndoTakesItBack() async throws {
+        let (state, songs) = try await library()
+        let new = renamed(songs, "Kind of Blue")
+        let done = await state.commitTagEdits(updatedTracks: new, operationName: "Edit Album")
+        XCTAssertTrue(done)
+        let moved = await state.albumNotesStore.note(for: new[0])
+        XCTAssertEqual(moved?.note, "Mono pressing")
+        XCTAssertEqual(moved?.acquiredNote, "Berlin 2019")
+        XCTAssertEqual(moved?.albumTitle, "Kind of Blue")
+        let left = await state.albumNotesStore.note(for: songs[0])
+        XCTAssertNil(left, "one album, one note")
+
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        let undone = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(undone)
+        let back = await state.albumNotesStore.note(for: songs[0])
+        XCTAssertEqual(back?.note, "Mono pressing")
+    }
+
+    func testTheNoteStaysUntilTheLastSongHasTheNewName() async throws {
+        let (state, songs) = try await library()
+        let new = renamed(songs, "Kind of Blue")
+        _ = await state.commitTagEdits(updatedTracks: [new[0], new[1]], operationName: "Edit Album")
+        let stays = await state.albumNotesStore.note(for: songs[2])
+        XCTAssertEqual(stays?.note, "Mono pressing")
+        _ = await state.commitTagEdits(updatedTracks: [new[2]], operationName: "Edit Album")
+        let moved = await state.albumNotesStore.note(for: new[2])
+        XCTAssertEqual(moved?.note, "Mono pressing")
+    }
+
+    func testAnAlbumWithANoteOfItsOwnKeepsIt() async throws {
+        let (state, songs) = try await library()
+        let new = renamed(songs, "Kind of Blue")
+        _ = try await state.albumNotesStore.save(
+            albumKey: LocalAlbumNotesStore.albumKey(for: new[0]), albumTitle: "Kind of Blue", albumArtist: "Miles Davis", note: "The right one"
+        )
+        _ = await state.commitTagEdits(updatedTracks: new, operationName: "Edit Album")
+        let kept = await state.albumNotesStore.note(for: new[0])
+        XCTAssertEqual(kept?.note, "The right one")
+        let old = await state.albumNotesStore.note(for: songs[0])
+        XCTAssertEqual(old?.note, "Mono pressing", "nothing is thrown away")
+    }
+}
