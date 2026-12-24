@@ -482,6 +482,7 @@ public struct MobileAdaptiveShellView<
                 compactPhoneShell
             }
         }
+        .modifier(MobileTagUndoOffer(bottomPadding: 128))
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         .environment(\.openMobileImportHub, {
             if tier != .compact {
@@ -525,6 +526,7 @@ public struct MobileAdaptiveShellView<
                     compactNowPlayingContent($compactPanel)
                 }
             }
+            .modifier(MobileTagUndoOffer(usesWindowUndo: false))
             .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         }
         .onChange(of: tier) { old, next in layoutChanged(from: old, to: next) }

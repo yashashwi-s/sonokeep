@@ -1889,7 +1889,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             var artWidth: Int? = nil
             var artHeight: Int? = nil
             if t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) {
-                if let hash = t.artworkHash, !hash.isEmpty, t.hasFrontCover {
+                if let hash = t.artworkHash, !hash.isEmpty {
                     artHash = hash
                     artRemoved = false
                     let normalizedHash = hash.lowercased()
@@ -1902,7 +1902,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                         artHeight = cached.height
                         attachedArtworkHashes.insert(normalizedHash)
                     }
-                } else {
+                } else if !t.hasFrontCover {
+                    // A song with a cover of unknown content says nothing, so the Mac keeps the one it has.
                     artRemoved = true
                 }
             }

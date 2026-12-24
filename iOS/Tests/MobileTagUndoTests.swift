@@ -1,4 +1,5 @@
 import SonoKeepCore
+import UIKit
 import XCTest
 @testable import SonoKeep
 
@@ -43,6 +44,212 @@ final class MobileTagUndoTests: XCTestCase {
     private func load(_ songs: [Track]) async throws {
         try await database.upsertTracks(songs)
         await store.reload()
+    }
+
+    private func stored(_ id: UUID) async throws -> Track {
+        let row = try await database.fetchTracks(ids: [id], includeBlobs: true).first
+        return try XCTUnwrap(row)
+    }
+
+    private func newestEdit() throws -> MobileTagEditRecord {
+        try XCTUnwrap(store.tagUndo.edits.last)
+    }
+
+    private func pairAMac() async throws {
+        try await database.upsertSyncPeer(SyncPeerRecord(peerID: "mac", displayName: "Mac"))
+    }
+
+    private func picture() throws -> Data {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { context in
+            UIColor.brown.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        }
+        return try XCTUnwrap(image.pngData())
+    }
+
+    // MARK: - Undo
+
+    func testUndoGivesEverySongItsOwnOldTagsBack() async throws {
+        var first = song("One", number: 1, year: 1971)
+        first.lyricsPlain = "Old words"
+        first.artworkHash = "old-cover"
+        first.artworkWidth = 600
+        first.artworkHeight = 500
+        first.hasFrontCover = true
+        first.albumReleaseType = .ep
+        first.userEditedFields = [TrackMetadataField.year.rawValue]
+        let second = song("Two", number: 2)
+        try await load([first, second])
+
+        var draft = MobileTagEditDraft()
+        draft.album = .set("Harbor")
+        draft.year = .set(1999)
+        draft.lyricsPlain = .set("New words")
+        draft.conductors = .set(["Clara"])
+        draft.replacementArtworkData = try picture()
+        try await store.applyTagEdits(draft, to: [first.id, second.id])
+
+        let edited = try await stored(first.id)
+        XCTAssertEqual(edited.album, "Harbor")
+        XCTAssertEqual(edited.lyricsPlain, "New words")
+        XCTAssertNotEqual(edited.artworkHash, "old-cover")
+
+        let count = try await store.undoTagEdit(newestEdit())
+        XCTAssertEqual(count, 2)
+        XCTAssertTrue(store.tagUndo.edits.isEmpty)
+
+        let one = try await stored(first.id)
+        XCTAssertEqual(one.album, "Harbour")
+        XCTAssertEqual(one.year, 1971)
+        XCTAssertEqual(one.lyricsPlain, "Old words")
+        XCTAssertEqual(one.conductors, [])
+        XCTAssertEqual(one.artworkHash, "old-cover")
+        XCTAssertEqual(one.artworkWidth, 600)
+        XCTAssertEqual(one.artworkHeight, 500)
+        XCTAssertTrue(one.hasFrontCover)
+        XCTAssertEqual(one.albumReleaseType, .ep)
+        XCTAssertEqual(one.userEditedFields, [TrackMetadataField.year.rawValue])
+        XCTAssertGreaterThan(try XCTUnwrap(one.tagsUpdatedAt), try XCTUnwrap(edited.tagsUpdatedAt))
+
+        let two = try await stored(second.id)
+        XCTAssertNil(two.year)
+        XCTAssertNil(two.lyricsPlain)
+        XCTAssertNil(two.artworkHash)
+        XCTAssertFalse(two.hasFrontCover)
+        XCTAssertTrue(two.userEditedFields.isEmpty)
+        XCTAssertEqual(store.track(by: second.id)?.album, "Harbour", "The lists show it too")
+    }
+
+    func testUndoLeavesLaterChangesAlone() async throws {
+        let track = song("One", year: 1971)
+        try await load([track])
+        var draft = MobileTagEditDraft()
+        draft.title = .set("Uno")
+        draft.year = .set(1999)
+        try await store.applyTagEdits(draft, to: [track.id])
+        let first = try newestEdit()
+
+        var later = MobileTagEditDraft()
+        later.genres = .set(["Folk"])
+        later.year = .set(2005)
+        try await store.applyTagEdits(later, to: [track.id])
+        await store.setLoved(true, for: [track.id])
+        try await database.recordPlay(trackID: track.id)
+
+        try await store.undoTagEdit(first)
+        let row = try await stored(track.id)
+        XCTAssertEqual(row.title, "One")
+        XCTAssertEqual(row.year, 2005, "This year was set after the edit that is undone")
+        XCTAssertEqual(row.genres, ["Folk"])
+        XCTAssertTrue(row.isLoved)
+        XCTAssertEqual(row.playCount, 1)
+    }
+
+    func testDeletedSongsStayDeleted() async throws {
+        let kept = song("Kept", number: 1), deleted = song("Deleted", number: 2)
+        try await load([kept, deleted])
+        var draft = MobileTagEditDraft()
+        draft.album = .set("Pier")
+        try await store.applyTagEdits(draft, to: [kept.id, deleted.id])
+        try await store.deleteTracks(ids: [deleted.id])
+
+        let count = try await store.undoTagEdit(newestEdit())
+        XCTAssertEqual(count, 1)
+        XCTAssertNil(store.track(by: deleted.id))
+        let rows = try await database.fetchTracks(ids: [deleted.id])
+        XCTAssertTrue(rows.isEmpty)
+    }
+
+    /// The Mac has the edit already. What the phone sends after the undo must win there and clear what was empty before.
+    func testUndoWinsOnTheMac() async throws {
+        let track = song("One")
+        try await load([track])
+        try await pairAMac()
+        var draft = MobileTagEditDraft()
+        draft.title = .set("Uno")
+        draft.year = .set(1999)
+        draft.work = .set("Suite")
+        draft.lyricsPlain = .set("New words")
+        try await store.applyTagEdits(draft, to: [track.id])
+        let onMac = try await stored(track.id)
+        let sequence = try await database.latestChangeLogSeq()
+
+        try await store.undoTagEdit(newestEdit())
+        let row = try await stored(track.id)
+        for field in [TrackMetadataField.title, .year, .work, .lyrics] {
+            XCTAssertTrue(row.userEditedFields.contains(field.rawValue), "The sync sends only marked fields: \(field.rawValue)")
+        }
+
+        let entries = try await database.fetchChangeLog(afterSeq: sequence)
+        let entry = try XCTUnwrap(entries.first { $0.op == .tagEdit })
+        let sent = try JSONDecoder().decode(SyncTrackTagEdit.self, from: Data(entry.payloadJSON.utf8))
+        let merged = SyncMergeEngine.mergeTagEdit(
+            local: onMac, localOriginDeviceID: "mac", incoming: sent, writePolicy: .neverModifyFiles
+        ).mergedTrack
+        XCTAssertEqual(merged.title, "One")
+        XCTAssertNil(merged.year)
+        XCTAssertNil(merged.work)
+        XCTAssertNil(merged.lyricsPlain)
+    }
+
+    func testAnEditIsUndoneOnlyOnce() async throws {
+        let track = song("One")
+        try await load([track])
+        var draft = MobileTagEditDraft()
+        draft.title = .set("Uno")
+        try await store.applyTagEdits(draft, to: [track.id])
+        let edit = try newestEdit()
+        try await store.undoTagEdit(edit)
+        let again = try await store.undoTagEdit(edit)
+        XCTAssertEqual(again, 0)
+    }
+
+    func testManySongsAreRestored() async throws {
+        let songs = (1...1_200).map { song("Song \($0)", number: $0 % 90 + 1, year: 1900 + $0 % 100) }
+        try await load(songs)
+        var draft = MobileTagEditDraft()
+        draft.year = .set(2020)
+        try await store.applyTagEdits(draft, to: songs.map(\.id))
+        XCTAssertTrue(store.tracks.allSatisfy { $0.year == 2020 })
+
+        let count = try await store.undoTagEdit(newestEdit())
+        XCTAssertEqual(count, songs.count)
+        for old in songs { XCTAssertEqual(store.track(by: old.id)?.year, old.year) }
+    }
+
+    // MARK: - Saving
+
+    func testEditingSongsThatAreGoneSaysSo() async throws {
+        var draft = MobileTagEditDraft()
+        draft.title = .set("Nobody")
+        do {
+            try await store.applyTagEdits(draft, to: [UUID()])
+            XCTFail("Saving seemed to work")
+        } catch {
+            XCTAssertEqual(error as? MobileTagEditError, .songsGone)
+        }
+        XCTAssertTrue(store.tagUndo.edits.isEmpty)
+    }
+
+    func testStoppingWhileWritingChangesNothing() async throws {
+        let songs = (1...250).map { song("Song \($0)", number: $0) }
+        try await load(songs)
+        let changed = songs.map { old -> Track in
+            var next = old
+            next.album = "Pier"
+            return next
+        }
+        do {
+            try await database.commitAtomicTagEdits(artwork: nil, tracks: changed, changeLogs: []) { written in
+                if written >= 200 { throw CancellationError() }
+            }
+            XCTFail("Stop was ignored")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+        let rows = try await database.fetchTracks(ids: songs.map(\.id))
+        XCTAssertEqual(rows.count, 250)
+        XCTAssertTrue(rows.allSatisfy { $0.album == "Harbour" })
     }
 
     // MARK: - Playlists and saved queues
