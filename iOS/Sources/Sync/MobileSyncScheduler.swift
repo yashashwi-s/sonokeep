@@ -972,7 +972,8 @@ public final class MobileSyncScheduler: Sendable {
     static func keepNewerPhoneEdits(from existing: Track, in incoming: inout Track) {
         func isNewer(_ mine: Date?, than theirs: Date?) -> Bool {
             guard let mine else { return false }
-            return mine > (theirs ?? .distantPast)
+            // The time of the same edit comes back from the Mac without its last digits. It is not a newer one then.
+            return mine.timeIntervalSince(theirs ?? .distantPast) > 0.000_5
         }
         if isNewer(existing.ratingUpdatedAt, than: incoming.ratingUpdatedAt) {
             incoming.rating = existing.rating

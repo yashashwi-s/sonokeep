@@ -82,6 +82,29 @@ final class MobileReviewedSyncTests: XCTestCase {
         XCTAssertEqual(MobileSyncManager.removedSongs(in: entries, listedByMac: []), [back, gone, goneAgain])
     }
 
+    /// The merge took the Mac's correction, and the step after it put the phone's old title back.
+    func testACorrectionOnTheMacSurvivesTheWholePull() {
+        let time = Date(timeIntervalSince1970: 1_798_000_000.123_456)
+        let title = TrackMetadataField.title.rawValue
+        let local = Track(filePath: "/a.flac", title: "Low Tyde", userEditedFields: [title], tagsUpdatedAt: time)
+        var remote = local
+        remote.title = "Low Tide"
+        remote.tagsUpdatedAt = time.addingTimeInterval(-0.000_2)
+        var pulled = SyncMergeEngine.mergePulledTrack(
+            local: local, localPeerID: "phone", remote: remote, remoteOrigin: "mac"
+        )
+        MobileSyncScheduler.keepNewerPhoneEdits(from: local, in: &pulled)
+        XCTAssertEqual(pulled.title, "Low Tide")
+        XCTAssertTrue(pulled.userEditedFields.isEmpty)
+
+        // An edit made on the phone during the pull stays.
+        var editedAgain = local
+        editedAgain.title = "Low Tides"
+        editedAgain.tagsUpdatedAt = time.addingTimeInterval(1)
+        MobileSyncScheduler.keepNewerPhoneEdits(from: editedAgain, in: &pulled)
+        XCTAssertEqual(pulled.title, "Low Tides")
+    }
+
     /// iOS keeps a suspended app for days, so the night task often runs in the app whose last sync was cut short.
     @MainActor
     func testTheNightTaskRunsAfterASyncThatWasCutShort() async throws {
