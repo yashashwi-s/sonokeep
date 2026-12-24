@@ -2556,11 +2556,24 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
                 }
             } catch {
+                let message = error.localizedDescription
                 Task { @MainActor in
                     if gen == self.currentGeneration {
                         self.isSeeking = false
+                        // Nothing more is decoded. What is left in the buffer is heard, then the song counts as ended.
+                        ctx.decoderFinishedFlag.store(true, ordering: .releasing)
+                        if self.status == .playing {
+                            ctx.isPlayingFlag.store(true, ordering: .releasing)
+                            if self.startAudioEngineIfNeeded() {
+                                self.startPollTimer()
+                            } else {
+                                ctx.isPlayingFlag.store(false, ordering: .releasing)
+                                self.status = .paused
+                                self.stopPollTimer()
+                            }
+                        }
                     }
-                    self.onError?(error.localizedDescription)
+                    self.onError?(message)
                 }
             }
         }
