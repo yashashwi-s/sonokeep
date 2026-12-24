@@ -171,7 +171,9 @@ final class Robot: XCTestCase {
             let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
             guard let pin = texts.first(where: { let d = $0.filter(\.isNumber); return d.count == 6 && !$0.contains("http") }) else { return "no PIN on screen" }
             return ask("upload \(port) \(pin.filter(\.isNumber)) \(rest)")
-        case "type": app.typeText(rest)
+        case "type": // a missing text field would end the whole test
+            guard app.keyboards.firstMatch.waitForExistence(timeout: 5) else { return "no keyboard" }
+            app.typeText(rest)
         case "back":
             let button = app.navigationBars.buttons.firstMatch
             guard button.exists, button.isHittable else { return "no back button" }

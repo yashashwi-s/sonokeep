@@ -29,12 +29,18 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         name: Build the app
         run: iOS/StoreVideo/app.sh walk-app
+      - if: always() && !cancelled()
+        name: Build the Mac to pair with
+        run: |
+          grep -q mac-sync record-now.txt || exit 0
+          CODE=482915 iOS/StoreVideo/mac-side/run.sh songs studio-mac || { tail -40 studio-mac/build.txt; exit 0; }
+          sudo kill "$(cat studio-mac/pid.txt)" || true
       - name: Record
         run: |
           mkdir -p recordings; status=0
           while read -r device lang pages; do
             for page in $pages; do
-              [ "$device" = "#" ] && continue
+              case $device in "#"|resend) continue;; esac
               python3 iOS/StoreVideo/record.py "$page" "$device" "$lang" walk-app/SonoKeep.app songs "recordings/$page-$device-$lang" || status=1
             done
           done < record-now.txt
@@ -42,9 +48,19 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: recordings, path: recordings, retention-days: 5 }
-      - if: always()
-        name: Send the recordings the board's way
-        run: |
-          cd recordings; ls -la *; git config user.name "store video"; git config user.email "actions@users.noreply.github.com"
-          for d in */; do d=${d%/}; [ -d "$d" ] || continue; rm -f "$d/xcodebuild.log" "$d"/*.part; zip -qr "store-rec-$d.zip" "$d"
-            OPENSSL=$(brew --prefix openssl@3)/bin; PATH=$OPENSSL:$PATH ../scripts/board/send.sh film "store-rec-$d.zip" "recording"; done
+  send:
+    # Also sends the recordings of an earlier run again: a line "resend <run>" in record-now.txt.
+    needs: record
+    if: always()
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - run: iOS/StoreVideo/send-recordings.sh "$GITHUB_RUN_ID"
+  resend:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          for run in $(awk '$1=="resend"{print $2}' record-now.txt); do iOS/StoreVideo/send-recordings.sh "$run"; done

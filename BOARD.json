@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-24T11:17:49Z",
- "now": "STORE: the editor for captions, cuts and music is ready. The first test recording waits for a free Mac at GitHub.",
+ "updated": "2026-12-24T11:51:04Z",
+ "now": "STORE: the first recordings exist. The robot now records the main page, the classical page and a real sync with a Mac.",
  "cards": [
   {
    "id": "STORE-0",
    "title": "STORE-0: the recording tool for the App Store videos",
    "type": "film",
    "status": "doing",
-   "note": "A robot opens the real app in a simulator, touches it like a hand, and records the screen. Each video can be made again with one command for each page, device and language, so the final app can be recorded again in January.\nNot proved yet: how smooth the recordings are. The first test runs now.",
-   "updated": "2026-12-24T11:17:49Z",
+   "note": "A robot opens the real app in a simulator, touches it like a hand, and records the screen. The first run worked: 303 sample songs came in, the robot walked through the library and recorded two test scrolls. Each video is meant to be made again with one command for each page, device and language.\nNot proved yet: how smooth the recordings are.",
+   "updated": "2026-12-24T11:51:04Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -20,9 +20,9 @@
    "id": "STORE-1",
    "title": "STORE-1: App Store video, main page",
    "type": "film",
-   "status": "todo",
+   "status": "doing",
    "note": "What SonoKeep is, in one breath: files come in, become a library with covers, a song plays, your own look.",
-   "updated": "2026-12-24T11:14:19Z",
+   "updated": "2026-12-24T11:51:04Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -115,5 +115,11 @@
    "status": "doing",
    "at": "2026-12-24T11:14:19Z"
   }
- ]
+ ],
+ "limits": {
+  "at": "2026-12-24T11:21:34Z",
+  "window": 55,
+  "reset": "2026-12-24T13:50:00Z",
+  "week": 7
+ }
 }

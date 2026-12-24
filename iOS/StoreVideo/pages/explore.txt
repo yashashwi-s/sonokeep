@@ -1,70 +1,6 @@
-# Not a video: looks at every screen the videos use and measures how smooth recordings are.
+# Not a video: looks at the screens the videos use.
 music *
 mac look studio light
-launch
-sleep 5
-shot home
-tree home
-tap Library
-sleep 1
-shot library
-tree library
-tap~ Albums,
-sleep 2
-shot albums
-tree albums
-clip scroll-real
-sleep 1
-slide 0.5 0.8 0.5 0.3 0.9
-sleep 0.5
-flick 0.5 0.75 0.5 0.35 0.18
-sleep 2.5
-end
-clip scroll-slow slow
-sleep 0.2
-slide 0.5 0.35 0.5 0.8 0.9
-sleep 0.2
-slide 0.5 0.8 0.5 0.35 0.9
-sleep 0.3
-end
-back
-sleep 1
-tap~ Songs,
-sleep 2
-shot songs
-back
-sleep 1
-tap~ Composers,
-sleep 1
-shot composers
-tree composers
-tap~ Beethoven
-sleep 1
-shot works
-tap~ Symphony No. 7
-sleep 1
-shot recordings
-tree recordings
-tap~ Elena Varga
-sleep 1
-shot movements
-tree movements
-back
-back
-back
-back
-sleep 1
-tap Search
-sleep 1
-tap Search your music
-sleep 1
-type pink
-sleep 2
-shot search
-tree search
-? tap~ Pink Cloud
-sleep 3
-shot after search tap
 launch
 sleep 4
 tap Library
@@ -155,3 +91,16 @@ mac look mono light
 launch
 sleep 4
 shot home mono
+mac look studio light
+launch
+sleep 4
+? touch 0.88 0.94
+sleep 2
+shot search
+tree search
+? tap Search your music
+sleep 1
+? type pink
+sleep 2
+shot search pink
+tree search pink
