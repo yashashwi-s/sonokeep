@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-24T14:33:37Z",
- "now": "SHORT: a critic has seen the first two clips. The film part is better now; the six looks are recorded again with the words of the song running through them.",
+ "updated": "2026-12-24T15:19:48Z",
+ "now": "SHORT: a Mac is recording seven clips. They are cut by themselves as soon as they arrive; the next look at them is at the latest at 00:22, when the new window opens.",
  "limits": {
-  "at": "2026-12-24T14:32:39Z",
-  "window": 76,
+  "at": "2026-12-24T15:19:37Z",
+  "window": 92,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 23
+  "week": 25
  },
  "cards": [
   {
