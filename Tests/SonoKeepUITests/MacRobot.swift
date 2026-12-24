@@ -81,8 +81,9 @@ final class MacRobot {
         "home": (115, "\u{F729}"), "end": (119, "\u{F72B}")
     ]
 
-    /// Presses one key: "a", "return", "escape", "down" and so on.
-    func press(_ key: String, _ modifiers: NSEvent.ModifierFlags = [], repeats: Bool = false) async {
+    /// Presses one key: "a", "return", "escape", "down" and so on. The app hands plain keys only to a window that is on the
+    /// screen, so they go straight to the window. `throughApp` is for keys that a key monitor or a menu waits for.
+    func press(_ key: String, _ modifiers: NSEvent.ModifierFlags = [], repeats: Bool = false, throughApp: Bool = false) async {
         let (code, characters) = Self.special[key] ?? (KeyboardLayoutKeys.usCharacters.first { $0.value == key.lowercased() }.map { UInt16($0.key) } ?? 0, key)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(
@@ -90,7 +91,7 @@ final class MacRobot {
                 windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
                 isARepeat: repeats, keyCode: code
             ) else { continue }
-            NSApp.sendEvent(event)
+            if throughApp { NSApp.sendEvent(event) } else { window.sendEvent(event) }
         }
         await settle(0.12)
     }
@@ -137,6 +138,8 @@ final class MacRobot {
 
     var table: SonoKeepNSTableView? { views(SonoKeepNSTableView.self).first }
     var isTyping: Bool { window.firstResponder is NSTextView }
+    /// What the field with the keyboard says.
+    var typedText: String? { (window.firstResponder as? NSTextView)?.string }
     var focus: String { window.firstResponder.map { "\(Swift.type(of: $0))" } ?? "nothing" }
 
     func picture() -> NSBitmapImageRep? {

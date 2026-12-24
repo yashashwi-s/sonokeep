@@ -666,7 +666,7 @@ public struct AlbumGridView: View {
             viewModel.setCollapseEditions(collapseEditions)
             viewModel.refresh(appState: appState, query: currentQueryState, debounce: false)
             applyPendingAlbumSelectionIfNeeded()
-            if PageKeyboard.isFree(in: NSApp.keyWindow) { isGridFocused = true }
+            PageKeyboard.giveBack(to: appState)
         }
         .onReceive(NotificationCenter.default.publisher(for: PageKeyboard.albumGridTakesIt)) { note in
             if note.userInfo?["stateID"] as? ObjectIdentifier == ObjectIdentifier(appState) { isGridFocused = true }
