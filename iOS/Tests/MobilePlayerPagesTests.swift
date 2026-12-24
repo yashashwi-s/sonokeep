@@ -245,6 +245,25 @@ final class MobilePlayerPagesTests: XCTestCase {
         XCTAssertNil(EQHandleTouch.index(at: CGPoint(x: 5, y: 86), handles: handles))
         XCTAssertNil(EQHandleTouch.index(at: .zero, handles: []))
     }
+
+    @MainActor
+    func testAnImpulseResponseIsCopiedAndLoadedAndCanBeReplaced() async throws {
+        let name = "Room \(UUID().uuidString)"
+        let file = URL(fileURLWithPath: try writeSong(name).filePath)
+        let player = makePlayer()
+        try await player.loadImpulseResponse(from: file)
+        let path = try XCTUnwrap(player.convolutionSettings.impulseFilePath)
+        let copy = try XCTUnwrap(MobilePlaybackController.resolveImpulseURL(for: path))
+        defer { try? FileManager.default.removeItem(at: copy) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+        XCTAssertEqual(player.loadedImpulseInfo?.frameCount, 96_000)
+        XCTAssertTrue(player.convolutionSettings.isEnabled)
+
+        // The same name a second time replaces the copy and leaves nothing else behind.
+        try await player.loadImpulseResponse(from: file)
+        let names = try FileManager.default.contentsOfDirectory(atPath: copy.deletingLastPathComponent().path)
+        XCTAssertEqual(names.filter { $0.contains(name) }.count, 1)
+    }
 }
 
 private extension LibraryDatabase {

@@ -2873,17 +2873,30 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         // Copy into app-owned ImpulseResponses folder so reloads survive sandbox restarts.
         let irDir = MobileAppGroup.containerURL.appendingPathComponent("ImpulseResponses", isDirectory: true)
-        try FileManager.default.createDirectory(at: irDir, withIntermediateDirectories: true)
         let safeName = url.lastPathComponent.isEmpty ? "impulse.wav" : url.lastPathComponent
         let destURL = irDir.appendingPathComponent(safeName)
-        if url.standardizedFileURL != destURL.standardizedFileURL {
-            if FileManager.default.fileExists(atPath: destURL.path) {
-                try FileManager.default.removeItem(at: destURL)
+        // Copying and converting a long room response takes a while, so neither may hold up the page.
+        let convolution = engine.convolutionEngine
+        convolution.updateSampleRate(engine.configuredSampleRateHz)
+        var info = try await Task.detached(priority: .userInitiated) { () -> LoadedImpulseInfo in
+            let files = FileManager.default
+            try files.createDirectory(at: irDir, withIntermediateDirectories: true)
+            if url.standardizedFileURL != destURL.standardizedFileURL {
+                let fresh = irDir.appendingPathComponent("\(UUID().uuidString)-\(safeName)")
+                defer { try? files.removeItem(at: fresh) }
+                try files.copyItem(at: url, to: fresh)
+                if files.fileExists(atPath: destURL.path) {
+                    _ = try files.replaceItemAt(destURL, withItemAt: fresh)
+                } else {
+                    try files.moveItem(at: fresh, to: destURL)
+                }
             }
-            try FileManager.default.copyItem(at: url, to: destURL)
+            return try convolution.loadImpulseFile(at: destURL)
+        }.value
+        if abs(info.targetSampleRate - engine.configuredSampleRateHz) > 1 {
+            // Music with another sample rate started meanwhile.
+            info = try engine.loadImpulseResponse(at: destURL)
         }
-
-        let info = try engine.loadImpulseResponse(at: destURL)
         loadedImpulseInfo = info
         var updated = convolutionSettings
         updated.isEnabled = true
