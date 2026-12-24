@@ -1,6 +1,6 @@
 {
  "area": "ios",
- "updated": "2026-12-24T11:08:43Z",
+ "updated": "2026-12-24T11:11:58Z",
  "now": "Reading every page for layout, touch, speed and progress faults, several parts at the same time.",
  "cards": [
   {
@@ -40,10 +40,13 @@
    "id": "IOS-4",
    "title": "Obvious things that are missing",
    "type": "feature",
-   "status": "todo",
-   "note": "First a list with reasons, then the most useful and smallest ones. New things only until 25 December, noon.",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "testing",
+   "note": "New in the menu of a song: Go to Album, Go to Artist, Share Song File. New: a long press on an artist, a genre or a playlist plays, shuffles or queues it. Written, not built or tested yet. New things only until 25 December, noon.",
+   "updated": "2026-12-24T11:11:58Z",
+   "commits": [
+    "9e76b39",
+    "a055c24"
+   ],
    "media": [],
    "comments": []
   },

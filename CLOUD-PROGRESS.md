@@ -48,6 +48,10 @@ Since 24 December, 16:30, these wishes are part of the task text itself, so the 
 - Songs copied after the last save and before iOS ends the app stay in the Music folder without a library row (at most 25).
 - Not looked at yet: pictures of the screens in all sizes and languages (D), sheets against scrolling, 50,000 songs (E).
 
+### Missing things, found in the second run (added only when small and safe)
+- Song menus did not lead to the album or the artist, and a song's file could not be shared: added (9e76b39, MobileSongMenuTests).
+- A long press on an artist, genre or playlist did nothing: added Play, Shuffle, Play Next, Add to Queue (no test, menus only).
+
 ### Read and fine
 Route changes, media reset, linked folders and bookmarks, radio (reconnect, calls), Live Activity, widget commands, Shortcuts, Mac Remote,
 Wi-Fi transfer server, privacy manifests, purpose strings, force unwraps and index access in iOS/Sources, scrubber and mini player gestures.
