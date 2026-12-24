@@ -582,6 +582,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// All windows of the app but this one.
+    var otherWindows: [AppState] {
+        let root = primaryState ?? self
+        return ([root] + root.secondaryWindowStates.allObjects).filter { $0 !== self }
+    }
+
     /// Discards any pending deferred first-edit policy prompt or cover preview on this window (C4 library isolation).
     internal func discardPendingDeferredEditPrompts() {
         let completion = pendingFirstTagEditCompletion
@@ -1778,6 +1784,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var pendingSharedNowPlayingSnapshot: SharedNowPlayingSnapshot? = nil
     internal var sharedNowPlayingWriteTask: Task<Void, Never>? = nil
     internal var activeLayoutPersistTask: Task<Void, Never>?
+    internal var savedLayoutsTask: Task<Void, Never>?
+    /// Layouts that came with a setup from Customize. Undoing the setup takes them out of the list again.
+    internal var layoutsMadeByCustomize: Set<UUID> = []
     internal var watcherTask: Task<Void, Never>?
     internal var backupTask: Task<Void, Never>?
     var autoDJTopUpTask: Task<Void, Never>?
@@ -9139,12 +9148,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// A visual change must not reconfigure audio or touch credential storage.
     func saveStudioPreferences() {
         if let primary = primaryState {
-            primary.preferences.studioAppearance = preferences.studioAppearance
-            primary.preferences.studioListening = preferences.studioListening
-            primary.preferences.textSize = preferences.textSize
-            primary.preferences.rowDensity = preferences.rowDensity
-            primary.preferences.themePreset = preferences.themePreset
-            primary.preferences.accentColor = preferences.accentColor
+            // In one go: every change of the first window's preferences comes straight back to this one.
+            var merged = primary.preferences
+            merged.studioAppearance = preferences.studioAppearance
+            merged.studioAppearanceUpdatedAt = preferences.studioAppearanceUpdatedAt
+            merged.studioListening = preferences.studioListening
+            merged.textSize = preferences.textSize
+            merged.rowDensity = preferences.rowDensity
+            merged.themePreset = preferences.themePreset
+            merged.accentColor = preferences.accentColor
+            merged.syncedStudioArtworkFrame = preferences.syncedStudioArtworkFrame
+            merged.syncedStudioWidgetSkin = preferences.syncedStudioWidgetSkin
+            merged.syncedStudioProfiles = preferences.syncedStudioProfiles
+            merged.activeSyncedStudioProfileID = preferences.activeSyncedStudioProfileID
+            merged.deletedSyncedStudioProfileTombstones = preferences.deletedSyncedStudioProfileTombstones
+            primary.preferences = merged
             primary.saveStudioPreferences()
             return
         }

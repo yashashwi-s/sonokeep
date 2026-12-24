@@ -821,6 +821,9 @@ extension AppState {
         if activeLayout.id == updated.id {
             self.activeLayout = updated
         }
+        for window in otherWindows where window.activeLayout.id == updated.id {
+            window.activeLayout.name = trimmed
+        }
         if recordUndo {
             registerCustomisationUndo(actionName: String(localized: "Rename Layout")) { target in
                 Task { await target.renameLayout(id: id, to: previousName, recordUndo: true) }
@@ -872,6 +875,11 @@ extension AppState {
         if wasActive {
             applyBuiltInLayout(.songs, persist: !isSecondaryWindow, recordUndo: false)
         }
+        // A window that still shows the layout would write it back with the next change.
+        let others = otherWindows.filter { $0.activeLayout.id == id }.map { WeakWindow(state: $0) }
+        for window in others.compactMap(\.state) {
+            window.applyBuiltInLayout(.songs, persist: !window.isSecondaryWindow, recordUndo: false)
+        }
         if recordUndo {
             registerCustomisationUndo(actionName: String(localized: "Delete Layout")) { target in
                 Task {
@@ -881,6 +889,9 @@ extension AppState {
                     if let primary = target.primaryState { primary.savedLayouts = reloaded }
                     if wasActive {
                         target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
+                    }
+                    for window in others.compactMap(\.state) {
+                        window.applyLayout(existing, persist: !window.isSecondaryWindow, recordUndo: false)
                     }
                 }
             }
@@ -1312,4 +1323,8 @@ extension AppState {
         updateActiveLayoutColumns(defaults, actionName: String(localized: "Reset Columns"), recordUndo: recordUndo)
     }
 
+}
+
+private struct WeakWindow {
+    weak var state: AppState?
 }

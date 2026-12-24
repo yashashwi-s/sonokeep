@@ -106,6 +106,83 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertTrue(left, "\(other.destination)")
     }
 
+    func testTheLookCanBeChangedInASecondWindow() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        state.hasStudioPassEntitlement = true
+        let other = state.makeSecondaryBrowserState()
+        other.hasStudioPassEntitlement = true
+        other.editDetails {
+            $0.patch.appearance = StudioAppearancePreferences(skin: .graphite, scheme: .dark)
+            $0.text = .large
+            $0.density = .compact
+            $0.syncedArtworkFrame = .keyline
+        }
+        for window in [other, state] {
+            XCTAssertEqual(window.preferences.studioAppearance?.skin, .graphite)
+            XCTAssertEqual(window.preferences.textSize, .large)
+            XCTAssertEqual(window.preferences.rowDensity, .compact)
+            XCTAssertEqual(window.preferences.syncedStudioArtworkFrame, .keyline)
+        }
+        let profile = other.saveCurrentAsSyncedStudioProfile(named: "Evening")
+        XCTAssertEqual(state.preferences.syncedStudioProfiles.map(\.id), [profile.id])
+        XCTAssertEqual(other.preferences.activeSyncedStudioProfileID, profile.id)
+        other.deleteSyncedStudioProfile(id: profile.id)
+        XCTAssertTrue(state.preferences.syncedStudioProfiles.isEmpty)
+        XCTAssertTrue(other.preferences.syncedStudioProfiles.isEmpty)
+    }
+
+    func testALayoutRenamedOrDeletedInAnotherWindowStaysThatWay() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let saved = await state.saveCurrentAsLayout(name: "Desk")
+        let layout = try XCTUnwrap(saved)
+        let other = state.makeSecondaryBrowserState()
+        other.undoManager = undo
+
+        await other.renameLayout(id: layout.id, to: "Table")
+        state.showColumnBrowser.toggle()
+        state.persistActiveLayoutEdits()
+        await state.activeLayoutPersistTask?.value
+        var names = try await state.database.fetchSavedLayouts().map(\.name)
+        XCTAssertTrue(names.contains("Table"), "\(names)")
+        XCTAssertFalse(names.contains("Desk"), "\(names)")
+
+        _ = await other.deleteLayout(id: layout.id)
+        XCTAssertNotEqual(state.activeLayout.id, layout.id)
+        state.persistActiveLayoutEdits()
+        await state.activeLayoutPersistTask?.value
+        names = try await state.database.fetchSavedLayouts().map(\.name)
+        XCTAssertFalse(names.contains("Table"), "\(names)")
+
+        undo.undo()
+        let back = await eventually { state.activeLayout.id == layout.id && other.activeLayout.id == layout.id }
+        XCTAssertTrue(back)
+        XCTAssertTrue(state.savedLayouts.contains { $0.id == layout.id && $0.name == "Table" })
+    }
+
+    func testUndoingASetupTakesItsLayoutOutOfTheList() async throws {
+        let (first, _) = try await makeState(songs: 1)
+        for state in [first, first.makeSecondaryBrowserState()] {
+            let undo = UndoManager()
+            undo.groupsByEvent = false
+            state.undoManager = undo
+            let before = first.savedLayouts.map(\.id)
+            state.trySetup(.minimalHiFiDeck, accent: false, size: true)
+            state.commitStudioPreview()
+            let made = state.activeLayout.id
+            XCTAssertFalse(before.contains(made))
+            let listed = await eventually { first.savedLayouts.contains { $0.id == made } && state.savedLayouts.contains { $0.id == made } }
+            XCTAssertTrue(listed, "second window: \(state.isSecondaryWindow)")
+            undo.undo()
+            let gone = await eventually { first.savedLayouts.map(\.id) == before && state.savedLayouts.map(\.id) == before }
+            XCTAssertTrue(gone, "second window: \(state.isSecondaryWindow)")
+            undo.redo()
+            let again = await eventually { first.savedLayouts.contains { $0.id == made } }
+            XCTAssertTrue(again, "second window: \(state.isSecondaryWindow)")
+        }
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")
