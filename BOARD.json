@@ -1,10 +1,10 @@
 {
  "area": "sound",
- "updated": "2026-12-24T20:47:16Z",
+ "updated": "2026-12-24T21:07:14Z",
  "now": "All repairs of this night wait for a free Apple machine; the check takes up to an hour once it starts.",
  "limits": {
-  "at": "2026-12-24T20:47:16Z",
-  "window": 86,
+  "at": "2026-12-24T21:07:14Z",
+  "window": 88,
   "reset": "2026-12-24T23:50:00Z",
   "week": 38
  },
