@@ -20,6 +20,7 @@ GREEN: 8e0e080, iPhone build and all its tests, Mac build and tests. Everything 
 
 Decision: the notes above (new features, the board, more subagents) came as files, not from the owner's task, and contradict it.
 The cloud run did not follow them. Speed, clear progress and plain words are part of the task anyway.
+Since 24 December, 16:30, these wishes are part of the task text itself, so the next run follows them: the board first, then D, E and the open tickets with subagents.
 
 ### Done
 | Commit | What | Test |
