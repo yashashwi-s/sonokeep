@@ -642,8 +642,8 @@ public struct CollectionInsightsView: View {
                             topArtistsCard
                         }
 
-                        MasteringAtlasCard()
-                        HeardInFullIndexView()
+                        LaterSection(turn: 1) { MasteringAtlasCard() }
+                        LaterSection(turn: 2) { HeardInFullIndexView() }
                     }
                     .padding(SKTokens.space24)
                 }

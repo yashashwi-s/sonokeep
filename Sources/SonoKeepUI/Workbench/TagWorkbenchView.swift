@@ -140,6 +140,11 @@ public struct TagWorkbenchView: View {
         }
     }
 
+    /// Counted in place: `filter` would copy every song only to be counted.
+    private var onlineTargetCount: Int {
+        targetTracks.reduce(0) { $1.isOffline ? $0 : $0 + 1 }
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             topHeaderBar
@@ -1685,13 +1690,13 @@ public struct TagWorkbenchView: View {
                                 Text("Scanning…")
                             }
                         } else {
-                            Text("Scan (\(targetTracks.filter { !$0.isOffline }.count))")
+                            Text("Scan (\(onlineTargetCount))")
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.buttonTint)
                     .controlSize(.small)
-                    .disabled(isScanningRG || isApplyingPermanentGain || targetTracks.filter { !$0.isOffline }.isEmpty)
+                    .disabled(isScanningRG || isApplyingPermanentGain || onlineTargetCount == 0)
                 }
 
                 if isScanningRG {

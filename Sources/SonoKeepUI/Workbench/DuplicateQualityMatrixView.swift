@@ -330,6 +330,24 @@ public final class DuplicateUndoSessionStore: ObservableObject {
     }
 }
 
+/// One drawing of the page asks for the clusters about ten times, and building them for a large library takes a while.
+@MainActor
+final class DuplicateClusterCache {
+    private var groups: [DuplicateGroup] = []
+    private var revision = -1
+    private var songs = -1
+    private var built: [DuplicateMatrixCluster] = []
+
+    func clusters(for groups: [DuplicateGroup], tracksByID: [UUID: Track], revision: Int) -> [DuplicateMatrixCluster] {
+        if revision == self.revision, tracksByID.count == songs, groups == self.groups { return built }
+        built = groups.compactMap { DuplicateQualityMatrixBuilder.buildCluster(group: $0, tracksByID: tracksByID) }
+        self.groups = groups
+        self.revision = revision
+        songs = tracksByID.count
+        return built
+    }
+}
+
 public struct DuplicateQualityMatrixView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.skPalette) private var palette
@@ -359,6 +377,7 @@ public struct DuplicateQualityMatrixView: View {
     @State private var statusBanner: String?
     @State private var errorBanner: String?
     @State private var scanTask: Task<Void, Never>?
+    @State private var clusterCache = DuplicateClusterCache()
 
     private var isLibraryOnly: Bool {
         appState.preferences.tagWritePolicy == .neverModifyFiles
@@ -378,12 +397,7 @@ public struct DuplicateQualityMatrixView: View {
     }
 
     private var clusters: [DuplicateMatrixCluster] {
-        appState.latestDuplicateGroups.compactMap { group in
-            DuplicateQualityMatrixBuilder.buildCluster(
-                group: group,
-                tracksByID: appState.tracksByID
-            )
-        }
+        clusterCache.clusters(for: appState.latestDuplicateGroups, tracksByID: appState.tracksByID, revision: appState.libraryDataRevision)
     }
 
     private func activeKeepTrackID(for cluster: DuplicateMatrixCluster) -> UUID {
