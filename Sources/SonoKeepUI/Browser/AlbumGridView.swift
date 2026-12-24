@@ -2145,11 +2145,9 @@ private struct AlbumInlineDetailPanel: View {
             Button("Play Next") { appState.playNext([track]) }
             Button("Add to Queue") { appState.appendToQueue([track]) }
             Button("Start Radio") { appState.startRadio(from: track) }
-            Button("Show Spectrogram") { appState.openSpectrogram(for: track) }
             Divider()
-            Button(track.isLoved ? "Remove Love" : "Love") {
-                Task { await appState.setTrackLoved(trackID: track.id, isLoved: !track.isLoved) }
-            }
+            SongPlacesMenu(track: track, appState: appState, isOnAlbumPage: true)
+            Divider()
             Menu("Rating") {
                 Button("No Rating") { Task { await appState.setTrackRating(trackID: track.id, rating: 0) } }
                 ForEach(1...5, id: \.self) { stars in
@@ -2158,20 +2156,16 @@ private struct AlbumInlineDetailPanel: View {
                     }
                 }
             }
-            if !appState.manualPlaylists.isEmpty {
-                Menu("Add to Playlist") {
-                    ForEach(appState.manualPlaylists) { playlist in
-                        Button(playlist.name) {
-                            Task { await appState.addTracks([track.id], toManualPlaylist: playlist.id) }
-                        }
-                    }
-                }
+            Button(track.isLoved ? "Unlove" : "Love") {
+                Task { await appState.setTrackLoved(trackID: track.id, isLoved: !track.isLoved) }
             }
+            Divider()
             Button("Get Info") {
                 appState.selectedTrackIDs = [track.id]
                 appState.inspectorTab = .tags
                 appState.showInspector = true
             }
+            Button("Show Spectrogram") { appState.openSpectrogram(for: track) }
             Divider()
             Button("Reveal in Finder") { FinderIntegration.revealInFinder(tracks: [track]) }
                 .disabled(track.isOffline)

@@ -1881,7 +1881,7 @@ private struct QueuePopoverContent: View {
             }
         }
         .contextMenu {
-            Button("Play Track") {
+            Button("Play Now") {
                 Task { await appState.jumpToQueueIndex(idx) }
             }
             if idx > 0 {

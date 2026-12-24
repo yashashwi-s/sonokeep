@@ -747,16 +747,25 @@ public enum TrackContextMenuDescriptor {
         let plural = context.targetCount > 1 ? " (\(context.targetCount))" : ""
         var items: [TrackContextMenuDescriptorItem] = []
 
+        // The same order as in SongPlacesMenu: play, playlists, go to, judge, inspect and edit, the file, remove.
         items.append(.init(action: .play, title: String(localized: "Play\(plural)"), symbolName: "play.fill"))
         items.append(.init(action: .playNext, title: String(localized: "Play Next"), symbolName: "text.insert"))
         items.append(.init(action: .addToQueue, title: String(localized: "Add to Queue"), symbolName: "text.badge.plus"))
+        items.append(.init(action: .startRadio, title: String(localized: "Start Radio"), symbolName: "dot.radiowaves.left.and.right"))
 
         if context.canRestartTrack {
             items.append(.init(action: .restartTrack, title: String(localized: "Restart Track"), symbolName: "backward.end"))
         }
 
-        items.append(.init(action: .startRadio, title: String(localized: "Start Radio"), symbolName: "dot.radiowaves.left.and.right"))
-        items.append(.init(action: .showSpectrogram, title: String(localized: "Show Spectrogram"), symbolName: "waveform.path.ecg"))
+        items.append(.init(action: .separator))
+
+        items.append(.init(action: .addToPlaylist, title: String(localized: "Add to Playlist"), symbolName: "music.note.list"))
+        items.append(.init(action: .showInPlaylists, title: String(localized: "Show in Playlists"), symbolName: "checklist"))
+        if context.manualPlaylistDestinationID != nil {
+            items.append(.init(action: .removeFromPlaylist, title: String(localized: "Remove from Playlist\(plural)"), symbolName: "minus.circle"))
+        }
+
+        items.append(.init(action: .separator))
 
         if !context.primaryAlbum.isEmpty {
             items.append(.init(action: .goToAlbum, title: String(localized: "Go to Album"), symbolName: "square.stack"))
@@ -799,17 +808,9 @@ public enum TrackContextMenuDescriptor {
         }
         items.append(.init(action: .toggleSkipInAutomation, title: skipTitle, symbolName: "nosign"))
 
-        items.append(.init(action: .addToPlaylist, title: String(localized: "Add to Playlist"), symbolName: "music.note.list"))
-        items.append(.init(action: .showInPlaylists, title: String(localized: "Show in Playlists"), symbolName: "checklist"))
-
-        if context.manualPlaylistDestinationID != nil {
-            items.append(.init(action: .removeFromPlaylist, title: String(localized: "Remove from Playlist\(plural)"), symbolName: "minus.circle"))
-        }
-
         items.append(.init(action: .separator))
 
         items.append(.init(action: .getInfo, title: String(localized: "Get Info"), symbolName: "info.circle"))
-
         if context.isSingleNonCUETrack {
             items.append(.init(action: .editInline, title: String(localized: "Edit Inline"), symbolName: "pencil"))
         }
@@ -817,6 +818,7 @@ public enum TrackContextMenuDescriptor {
         items.append(.init(action: .openInTagWorkbench, title: String(localized: "Open in Tag Workbench"), symbolName: "tag"))
         items.append(.init(action: .autoTag, title: String(localized: "Auto-Tag (MusicBrainz / Discogs)…"), symbolName: "magnifyingglass"))
         items.append(.init(action: .reloadTagsFromFile, title: String(localized: "Reload Tags from File"), symbolName: "arrow.clockwise", isEnabled: context.hasOnlineTarget))
+        items.append(.init(action: .showSpectrogram, title: String(localized: "Show Spectrogram"), symbolName: "waveform.path.ecg"))
 
         items.append(.init(action: .separator))
 

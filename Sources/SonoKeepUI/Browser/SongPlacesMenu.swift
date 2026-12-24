@@ -7,7 +7,8 @@ import SonoKeepIntegrations
 struct SongPlacesMenu: View {
     let track: Track
     let appState: AppState
-    var showsAlbum = true
+    /// The album page is the album already, and has more to do with the file.
+    var isOnAlbumPage = false
 
     /// The artist the song list goes to as well.
     static func artist(of track: Track) -> String {
@@ -35,13 +36,16 @@ struct SongPlacesMenu: View {
             }
         }
         Divider()
-        if showsAlbum, !track.album.isEmpty {
+        if !isOnAlbumPage, !track.album.isEmpty {
             Button("Go to Album") { appState.goToAlbum(for: track) }
         }
         if !artist.isEmpty {
             Button("Go to Artist") { appState.goToArtist(named: artist) }
         }
-        Button("Reveal in Finder") { FinderIntegration.revealInFinder(tracks: [track]) }
-            .disabled(track.isOffline || track.filePath.isEmpty)
+        if !isOnAlbumPage {
+            Divider()
+            Button("Reveal in Finder") { FinderIntegration.revealInFinder(tracks: [track]) }
+                .disabled(track.isOffline || track.filePath.isEmpty)
+        }
     }
 }

@@ -301,4 +301,23 @@ final class PlaylistsInTheSidebarTests: XCTestCase {
         let hasCopies = await eventually { order() == sorted }
         XCTAssertTrue(hasCopies)
     }
+
+    func testTheSongMenuStartsWithWhatIsUsedEveryDay() throws {
+        let songs = MacRobot.songs(2)
+        func actions(_ targets: [Track], in page: SidebarDestination) -> [TrackContextMenuAction] {
+            TrackContextMenuDescriptor.build(context: TrackContextMenuContext.forTracks(
+                primary: songs[0], targets: targets, destination: page, manualPlaylists: [], visibleColumnIDs: [], resumeThresholdMinutes: 20
+            )).map(\.action)
+        }
+        XCTAssertEqual(Array(actions([songs[0]], in: .allTracks).prefix(10)), [
+            .play, .playNext, .addToQueue, .startRadio, .separator, .addToPlaylist, .showInPlaylists, .separator, .goToAlbum, .goToArtist
+        ])
+        for targets in [[songs[0]], songs] {
+            let all = actions(targets, in: .manualPlaylist(UUID()))
+            XCTAssertEqual(Array(all.suffix(2)), [.separator, .removeFromLibrary])
+            let playlist = try XCTUnwrap(all.firstIndex(of: .showInPlaylists))
+            XCTAssertEqual(all[playlist + 1], .removeFromPlaylist)
+            for (a, b) in zip(all, all.dropFirst()) { XCTAssertFalse(a == .separator && b == .separator) }
+        }
+    }
 }
