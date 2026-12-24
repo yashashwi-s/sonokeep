@@ -208529,6 +208529,53 @@
         }
       }
     },
+    "Opening another CUE sheet will discard your unsaved edits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Öffnen eines anderen CUE-Sheets gehen deine nicht gesicherten Änderungen verloren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening another CUE sheet will discard your unsaved edits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al abrir otra hoja CUE se descartarán tus cambios sin guardar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’ouverture d’une autre feuille CUE supprimera vos modifications non enregistrées."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のCUEシートを開くと、保存されていない編集内容は破棄されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 CUE 시트를 열면 저장하지 않은 편집 내용이 삭제됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开另一个 CUE 表会丢弃你未保存的编辑。"
+          }
+        }
+      }
+    },
     "Opens Queue and Auto-DJ controls": {
       "extractionState": "manual",
       "localizations": {

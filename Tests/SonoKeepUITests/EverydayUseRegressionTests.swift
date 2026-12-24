@@ -707,6 +707,15 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(summary.totalChangeCount, 6)
     }
 
+    func testTheCueSheetsOfALibraryAreListedOnce() {
+        var songs = MacRobot.songs(6)
+        songs[1].cueSheetPath = "/Records/b.cue"
+        songs[2].cueSheetPath = "/Records/b.cue"
+        songs[3].cueSheetPath = "/Records/a.cue"
+        songs[4].cueSheetPath = ""
+        XCTAssertEqual(cueSheetPaths(of: songs), ["/Records/a.cue", "/Records/b.cue"])
+    }
+
     /// Swift takes `Text(name.isEmpty ? "(empty)" : name)` as plain text, so the words stayed English in every language.
     func testWordsBesideAVariableAreTranslated() throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
