@@ -11,6 +11,9 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Ten built-in headphones "AutoEQ (Harman Over-Ear)" | none of them was an AutoEQ entry; largest difference to the matching entry 2 to 6 dB, 1 to 2 dB rms | lab, compared with the bundled catalogue | fixed: exact copies of catalogue entries, true source shown; own test; Mac check open |
 | Headphone catalogue (8,850): the entry's preamp prevents clipping | from 20 Hz up, 941 entries exceed full scale by more than 0.05 dB at 44.1 kHz (at most 0.33 dB) and 1,913 at 96 kHz (at most 0.65 dB); below 20 Hz more is possible (Sundara 1.5 dB from 10 Hz up) | lab, 150 points from 20 Hz to 20 kHz | open: check that the limiter catches it, or lower the preamp in use |
 | Moving an equalizer or crossfeed control never clicks | it did: what a 200 Hz tone at -12 dBFS got above 6 kHz was -20 dBFS (band removed), -42 (filter type), -53 (preamp, 32-frame blocks), -44 (crossfeed strength) | lab: 16 equalizer and 3 crossfeed changes, blocks of 32 and 512; own test, all 16 of its cases fail on the old code | fixed: -104 dBFS or lower in every case; Mac check open |
+| Moving balance, width, polarity, night contour or ReplayGain never clicks | it did: -18 dBFS (polarity), -28 (balance), -32 (night contour off), -51 (ReplayGain). The channel block also went through untouched whenever its settings were being written at that moment | lab, blocks of 32 and 512; own test, all 10 of its cases fail on the old code | fixed: -127 dBFS or lower for the channel controls, about -90 for the night contour, -91 or lower for ReplayGain; Mac check open |
+| Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; Mac check open |
+| Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
 | Short-term and momentary loudness | Tech 3341 cases 9 and 12: -22.98 and -22.96 at the worst rate, wanted -23 | lab | right |
 | Loudness range | Tech 3342 cases 1 to 4: exact at 4 rates | lab | right |
@@ -20,8 +23,7 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 Apple's sample rate converter, file decoding, real devices. These need tests on the Mac.
 
 ## Suspicions from reading, not measured yet
-- `ReplayGainProcessor`: the gain ramp is 128 frames at most and one block long at most. May tick with short blocks.
-- Night contour, stereo matrix and room correction: changes not measured for clicks yet.
+- `ConvolutionEngine` (room correction): its gain and mix change at once and a new file replaces the old one at once. May tick.
 - `ReplayGainScanner.applyPermanentGainAdjustment`: raises the level of a file without checking the peak first.
 - Stereo impulse files converted to another sample rate: check the level of the result.
 

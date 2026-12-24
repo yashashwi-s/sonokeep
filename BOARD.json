@@ -1,10 +1,10 @@
 {
  "area": "sound",
- "updated": "2026-12-24T12:26:11Z",
- "now": "Repairing small ticks when a sound control moves, then measuring the remaining effects.",
+ "updated": "2026-12-24T12:31:06Z",
+ "now": "Ticks when sound controls move are repaired; next are the room correction and the limiter.",
  "limits": {
-  "at": "2026-12-24T12:25:55Z",
-  "window": 89,
+  "at": "2026-12-24T12:30:06Z",
+  "window": 91,
   "reset": "2026-12-24T13:50:00Z",
   "week": 12
  },
@@ -37,11 +37,24 @@
   },
   {
    "id": "HIFI-9",
-   "title": "Ticks when changing equalizer filters, headphones or crossfeed",
+   "title": "Ticks when equalizer, headphones, crossfeed, balance, night contour or ReplayGain change",
    "type": "bug",
    "status": "testing",
-   "note": "Removing a filter or changing its type made a clear tick, changing the crossfeed strength a fainter one, and so did the preamp. The old and the new sound now fade into each other in 15 thousandths of a second; what is left is far below what anybody can hear. Measured here in 19 kinds of change; the test on Apple's machines is still to come.",
-   "updated": "2026-12-24T12:26:11Z",
+   "note": "Removing a filter, changing its type, swapping channels, turning the night contour off or moving the balance made clear ticks; crossfeed, preamp and ReplayGain fainter ones. Every change is now a short smooth move. Measured here in 26 kinds of change: what is left is below what anybody can hear. The test on Apple's machines is still to come.",
+   "updated": "2026-12-24T12:31:06Z",
+   "commits": [
+    "e88cc2c"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-10",
+   "title": "Mono made music louder and could overdrive it",
+   "type": "bug",
+   "status": "testing",
+   "note": "Mono added both sides at too high a level: a voice in the middle came out 3 dB louder than before and could go above the loudest level. Now both ears get the average of left and right, as in other good players. Measured here; the test on Apple's machines is still to come.",
+   "updated": "2026-12-24T12:31:06Z",
    "commits": [],
    "media": [],
    "comments": []

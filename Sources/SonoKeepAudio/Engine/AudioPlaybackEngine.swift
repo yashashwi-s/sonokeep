@@ -1984,9 +1984,9 @@ internal final class AudioRenderState: @unchecked Sendable {
         let totalGain: Float = muted ? 0.0 : (vol * fade * sleep * abx * fineTrim)
 
         let anyDSPAudioActive = equalizer.isAudioThreadActive
-            || nightContour.isAudioThreadActive
+            || nightContour.isAudioThreadEngaged
             || convolution.isAudioThreadEngaged
-            || stereoMatrix.isAudioThreadActive
+            || stereoMatrix.isAudioThreadEngaged
             || crossfeed.isAudioThreadActive
         if bp && !muted && !anyDSPAudioActive && !replayGainProcessor.isDelayingAudio && abs(abx - 1.0) < 0.0001 && abs(fineTrim - 1.0) < 0.0001 && totalGain >= 0.9999 {
             return false
@@ -2004,7 +2004,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                 crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 clippingDetector.observeStereo(left: lPtr, right: rPtr, frameCount: count)
                 let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
-                let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadEngaged || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
+                let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadEngaged || stereoMatrix.isAudioThreadEngaged || crossfeed.isAudioThreadActive || auActive
                 replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
 
                 pushTelemetryBeforeVolume(left: lPtr, right: rPtr, frameCount: count)
@@ -2267,9 +2267,9 @@ internal final class AudioRenderState: @unchecked Sendable {
                 let abxGain = Float(bitPattern: atomicABXGainBits.load(ordering: .acquiring))
                 let fineTrimGain = currentFineDigitalTrimLinearGain
                 let anyDSPAudioActive = equalizer.isAudioThreadActive
-                    || nightContour.isAudioThreadActive
+                    || nightContour.isAudioThreadEngaged
                     || convolution.isAudioThreadEngaged
-                    || stereoMatrix.isAudioThreadActive
+                    || stereoMatrix.isAudioThreadEngaged
                     || crossfeed.isAudioThreadActive
                 let isUnitySteady = (
                     localBitPerfect &&
@@ -2340,7 +2340,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                             clippingDetector.observeStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 6. Soft-knee brickwall limiter LAST (only when net RG gain > 0 dB or DSP/AU is active)
                             let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
-                            let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadEngaged || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
+                            let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadEngaged || stereoMatrix.isAudioThreadEngaged || crossfeed.isAudioThreadActive || auActive
                             replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
                             pushTelemetryBeforeVolume(left: lPtr, right: rPtr, frameCount: count)
                             telemetryAlreadyPushed = true

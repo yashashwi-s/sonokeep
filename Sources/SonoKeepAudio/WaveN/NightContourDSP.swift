@@ -32,6 +32,8 @@ public final class NightContourDSP: @unchecked Sendable {
 
     // Wait-free atomic short-circuit for zero-CPU bit-identical passthrough
     private let activeFlag = CompatAtomicBool(false)
+    /// Set while the audio thread still moves back to the untouched signal after switching off.
+    private let leavingFlag = CompatAtomicBool(false)
 
     // Audio-thread-exclusive filter state
     private var audioVersion: UInt64 = 0
@@ -46,6 +48,11 @@ public final class NightContourDSP: @unchecked Sendable {
     /// Wait-free indicator of whether Night Contour is actively filtering on the audio thread.
     public var isAudioThreadActive: Bool {
         activeFlag.load(ordering: .acquiring)
+    }
+
+    /// True while `processStereo` still changes the signal, including the short move after switching off.
+    var isAudioThreadEngaged: Bool {
+        activeFlag.load(ordering: .acquiring) || leavingFlag.load(ordering: .acquiring)
     }
 
     public var currentSettings: NightContourSettings {
@@ -109,6 +116,7 @@ public final class NightContourDSP: @unchecked Sendable {
         highShelfFilter.reset()
         audioVersion = version
         wasBypassedOnAudioThread = !active
+        leavingFlag.store(false, ordering: .releasing)
     }
 
     /// Evaluates the combined analytic magnitude response (in dB) at `frequencyHz` for curves and tests.
@@ -157,6 +165,11 @@ public final class NightContourDSP: @unchecked Sendable {
         }
 
         stagedVersion &+= 1
+        if isProtectedBypassed {
+            leavingFlag.store(false, ordering: .releasing) // untouched from the very next buffer
+        } else if !shouldActivate, activeFlag.load(ordering: .acquiring) {
+            leavingFlag.store(true, ordering: .releasing)
+        }
         activeFlag.store(shouldActivate, ordering: .releasing)
     }
 
@@ -168,7 +181,7 @@ public final class NightContourDSP: @unchecked Sendable {
         frameCount: Int
     ) {
         guard frameCount > 0 else { return }
-        guard activeFlag.load(ordering: .acquiring) else {
+        guard isAudioThreadEngaged else {
             wasBypassedOnAudioThread = true
             return
         }
@@ -187,17 +200,16 @@ public final class NightContourDSP: @unchecked Sendable {
                 audioVersion = stagedVersion
                 os_unfair_lock_unlock(&lock)
 
+                let rampFrames = max(2, Int((0.030 * sr).rounded()))
                 if wasBypassedOnAudioThread {
                     lowShelfFilter.reset()
                     highShelfFilter.reset()
                     lowShelfFilter.coefficients = .identity
                     highShelfFilter.coefficients = .identity
-                    let rampFrames = max(2, min(128, Int((0.002 * sr).rounded())))
                     lowShelfFilter.setTargetCoefficients(targetLow, rampFrames: rampFrames)
                     highShelfFilter.setTargetCoefficients(targetHigh, rampFrames: rampFrames)
                     wasBypassedOnAudioThread = false
                 } else {
-                    let rampFrames = max(2, min(256, Int((0.004 * sr).rounded())))
                     lowShelfFilter.setTargetCoefficients(targetLow, rampFrames: rampFrames)
                     highShelfFilter.setTargetCoefficients(targetHigh, rampFrames: rampFrames)
                 }
@@ -209,5 +221,9 @@ public final class NightContourDSP: @unchecked Sendable {
 
         lowShelfFilter.processStereo(left: left, right: right, frameCount: frameCount)
         highShelfFilter.processStereo(left: left, right: right, frameCount: frameCount)
+        if !activeFlag.load(ordering: .acquiring), !lowShelfFilter.isSmoothing, !highShelfFilter.isSmoothing,
+           lowShelfFilter.activeCoefficients.isIdentity, highShelfFilter.activeCoefficients.isIdentity {
+            leavingFlag.store(false, ordering: .releasing)
+        }
     }
 }

@@ -238,6 +238,53 @@ final class DSPTests: XCTestCase {
         }
     }
 
+    func testChangingBalanceNightContourOrReplayGainNeverTicks() {
+        func planar(_ process: @escaping (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>, Int) -> Void)
+            -> (UnsafeMutablePointer<Float>, Int) -> Void {
+            { audio, count in
+                var left = (0..<count).map { audio[$0 * 2] }
+                var right = (0..<count).map { audio[$0 * 2 + 1] }
+                process(&left, &right, count)
+                for i in 0..<count { audio[i * 2] = left[i]; audio[i * 2 + 1] = right[i] }
+            }
+        }
+        func gain(_ decibels: Double) -> ReplayGainComputation {
+            ReplayGainComputation(
+                appliedGainDb: decibels, linearGain: Float(pow(10, decibels / 20)), sourceModeUsed: .track, peakValue: nil,
+                wasClippingPrevented: false, usedNonReplayGainPreamp: false, isActive: true
+            )
+        }
+        let quiet = NightContourSettings(isEnabled: true, referenceSPLdB: 78, listeningVolumeLinear: 0.05, targetTrackLUFS: -14)
+        for blockSize in [32, 512] {
+            for (before, after) in [
+                (StereoMatrixSettings(isEnabled: true, headroomDb: -3), StereoMatrixSettings(isEnabled: true, balance: 0.8, headroomDb: -3)),
+                (StereoMatrixSettings(isEnabled: true, invertPolarityLeft: true), StereoMatrixSettings()),
+                (StereoMatrixSettings(), StereoMatrixSettings(isEnabled: true, invertPolarityLeft: true))
+            ] {
+                let matrix = StereoMatrixDSP()
+                matrix.configure(before)
+                let heard = tick(blockSize: blockSize, planar { matrix.processStereo(left: $0, right: $1, frameCount: $2) }, change: { matrix.configure(after) })
+                XCTAssertLessThan(heard, 1e-4, "\(before.activeSummary) to \(after.activeSummary), blocks of \(blockSize)")
+                XCTAssertEqual(matrix.isAudioThreadEngaged, after.isEffectivelyActive)
+            }
+            let contour = NightContourDSP(sampleRate: 48_000)
+            contour.configure(quiet)
+            contour.resetImmediate()
+            let contourTick = tick(blockSize: blockSize, planar { contour.processStereo(left: $0, right: $1, frameCount: $2) }, change: { contour.configure(NightContourSettings()) })
+            XCTAssertLessThan(contourTick, 1e-3, "night contour off, blocks of \(blockSize)")
+            XCTAssertFalse(contour.isAudioThreadEngaged)
+
+            let replayGain = ReplayGainProcessor(sampleRate: 48_000)
+            replayGain.configure(computation: gain(-1), preventClipping: true, sampleRate: 48_000)
+            replayGain.resetImmediate()
+            let gainTick = tick(
+                blockSize: blockSize, planar { replayGain.processStereo(left: $0, right: $1, frameCount: $2) },
+                change: { replayGain.configure(computation: gain(-10), preventClipping: true, sampleRate: 48_000) }
+            )
+            XCTAssertLessThan(gainTick, 1e-4, "ReplayGain, blocks of \(blockSize)")
+        }
+    }
+
     func testAutoEQParametricParser() {
         let text = """
         # AutoEQ ParametricEQ export

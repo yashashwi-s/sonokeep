@@ -8,26 +8,72 @@ import SonoKeepCore
 /// - Zero allocations, non-blocking `os_unfair_lock_trylock`, immediate bypass short-circuit via atomic flag.
 /// - Automatically bypassed on DoP / encoded passthrough streams.
 public final class StereoMatrixDSP: @unchecked Sendable {
+    /// Every setting together is two sums: each output side takes a share of the left and a share of the right input.
+    private struct Shares: Equatable {
+        var leftFromLeft: Float = 1
+        var leftFromRight: Float = 0
+        var rightFromLeft: Float = 0
+        var rightFromRight: Float = 1
+
+        static let untouched = Shares()
+
+        init() {}
+
+        init(_ settings: StereoMatrixSettings) {
+            guard settings.isEffectivelyActive else { return }
+            let headroom = powf(10.0, Float(settings.headroomDb) / 20.0)
+            // The favoured side keeps its level, the other one follows a cosine down to silence.
+            let balance = Float(settings.balance)
+            let left = headroom * (balance > 0 ? cosf(balance * Float.pi * 0.5) : 1) * (settings.invertPolarityLeft ? -1 : 1)
+            let right = headroom * (balance < 0 ? cosf(-balance * Float.pi * 0.5) : 1) * (settings.invertPolarityRight ? -1 : 1)
+            // Mono is the mean of both sides, so it can never be louder than the louder one and never clips.
+            let width = settings.monoDownmix ? 0 : Float(settings.stereoWidth)
+            let own = 0.5 * (1 + width)
+            let other = 0.5 * (1 - width)
+            leftFromLeft = left * (settings.swapChannels ? other : own)
+            leftFromRight = left * (settings.swapChannels ? own : other)
+            rightFromLeft = right * (settings.swapChannels ? own : other)
+            rightFromRight = right * (settings.swapChannels ? other : own)
+        }
+
+        func moved(toward target: Shares, by share: Float) -> Shares {
+            var result = self
+            result.leftFromLeft += (target.leftFromLeft - leftFromLeft) * share
+            result.leftFromRight += (target.leftFromRight - leftFromRight) * share
+            result.rightFromLeft += (target.rightFromLeft - rightFromLeft) * share
+            result.rightFromRight += (target.rightFromRight - rightFromRight) * share
+            return result
+        }
+    }
+
+    /// Length of the move to new settings: 23 ms at 44.1 kHz, 5 ms at 192 kHz.
+    private static let moveFrames = 1024
+
     private var lock = os_unfair_lock()
     private var settings: StereoMatrixSettings = StereoMatrixSettings()
     private var isProtectedBypassed: Bool = false
-
-    // Precomputed linear coefficients refreshed only on config updates
-    private var headroomGain: Float = 1.0
-    private var leftBalanceGain: Float = 1.0
-    private var rightBalanceGain: Float = 1.0
-    private var polarityLeft: Float = 1.0
-    private var polarityRight: Float = 1.0
-    private var stereoWidth: Float = 1.0
-    private var monoDownmix: Bool = false
-    private var swapChannels: Bool = false
+    private var staged = Shares.untouched
 
     private let activeFlag = CompatAtomicBool(false)
+    /// Set while the audio thread still moves back to the untouched signal after switching off.
+    private let leavingFlag = CompatAtomicBool(false)
+
+    // Audio-thread-exclusive state
+    private var start = Shares.untouched
+    private var current = Shares.untouched
+    private var target = Shares.untouched
+    private var moveFramesLeft = 0
+    private var hasPlayed = false
 
     public init() {}
 
     public var isAudioThreadActive: Bool {
         activeFlag.load(ordering: .acquiring)
+    }
+
+    /// True while `processStereo` still changes the signal, including the short move after switching off.
+    var isAudioThreadEngaged: Bool {
+        activeFlag.load(ordering: .acquiring) || leavingFlag.load(ordering: .acquiring)
     }
 
     public var currentSettings: StereoMatrixSettings {
@@ -40,6 +86,8 @@ public final class StereoMatrixDSP: @unchecked Sendable {
         os_unfair_lock_lock(&lock)
         isProtectedBypassed = bypassed
         activeFlag.store(!bypassed && settings.isEffectivelyActive, ordering: .releasing)
+        // Protected output must be untouched from the very next buffer.
+        if bypassed { leavingFlag.store(false, ordering: .releasing) }
         os_unfair_lock_unlock(&lock)
     }
 
@@ -54,73 +102,72 @@ public final class StereoMatrixDSP: @unchecked Sendable {
             stereoWidth: newSettings.stereoWidth,
             headroomDb: newSettings.headroomDb
         )
-
-        let hGain = powf(10.0, Float(clamped.headroomDb) / 20.0)
-        // Constant-power stereo balance law (-1 = full left, 0 = unity/unity, +1 = full right)
-        let bal = Float(clamped.balance)
-        let lGain: Float = bal > 0 ? cosf(bal * Float.pi * 0.5) : 1.0
-        let rGain: Float = bal < 0 ? cosf((-bal) * Float.pi * 0.5) : 1.0
-
         os_unfair_lock_lock(&lock)
-        self.settings = clamped
-        self.headroomGain = hGain
-        self.leftBalanceGain = lGain
-        self.rightBalanceGain = rGain
-        self.polarityLeft = clamped.invertPolarityLeft ? -1.0 : 1.0
-        self.polarityRight = clamped.invertPolarityRight ? -1.0 : 1.0
-        self.stereoWidth = Float(clamped.stereoWidth)
-        self.monoDownmix = clamped.monoDownmix
-        self.swapChannels = clamped.swapChannels
-        activeFlag.store(!isProtectedBypassed && clamped.isEffectivelyActive, ordering: .releasing)
+        settings = clamped
+        staged = Shares(clamped)
+        let isActive = !isProtectedBypassed && clamped.isEffectivelyActive
+        if !isActive, !isProtectedBypassed, activeFlag.load(ordering: .acquiring) {
+            leavingFlag.store(true, ordering: .releasing)
+        }
+        activeFlag.store(isActive, ordering: .releasing)
         os_unfair_lock_unlock(&lock)
     }
 
     /// Processes stereo PCM buffers in-place on the audio render thread with zero allocations.
+    /// New settings are reached over a short move, so neither a moving balance control nor a switch is heard as a tick.
     public func processStereo(
         left: UnsafeMutablePointer<Float>,
         right: UnsafeMutablePointer<Float>,
         frameCount: Int
     ) {
         guard frameCount > 0 else { return }
-        guard activeFlag.load(ordering: .acquiring) else { return }
-        guard os_unfair_lock_trylock(&lock) else { return }
-
-        let hGain = headroomGain
-        let lBal = leftBalanceGain
-        let rBal = rightBalanceGain
-        let polL = polarityLeft
-        let polR = polarityRight
-        let width = stereoWidth
-        let mono = monoDownmix
-        let swap = swapChannels
-        os_unfair_lock_unlock(&lock)
-
-        let invSqrt2: Float = 0.70710678
-
-        for i in 0..<frameCount {
-            var l = left[i] * hGain
-            var r = right[i] * hGain
-
-            if swap {
-                let tmp = l
-                l = r
-                r = tmp
-            }
-
-            if mono {
-                let m = (l + r) * invSqrt2
-                l = m
-                r = m
-            } else if abs(width - 1.0) > 1e-4 {
-                let mid = 0.5 * (l + r)
-                let side = 0.5 * (l - r) * width
-                l = mid + side
-                r = mid - side
-            }
-
-            left[i] = l * lBal * polL
-            right[i] = r * rBal * polR
+        guard isAudioThreadEngaged else {
+            start = .untouched
+            current = .untouched
+            target = .untouched
+            moveFramesLeft = 0
+            hasPlayed = true
+            return
         }
+        // With the lock taken this block keeps the settings it has; the next one asks again.
+        if os_unfair_lock_trylock(&lock) {
+            let wanted = staged
+            os_unfair_lock_unlock(&lock)
+            if wanted != target {
+                target = wanted
+                start = current
+                moveFramesLeft = Self.moveFrames
+                if !hasPlayed {
+                    current = wanted
+                    moveFramesLeft = 0
+                }
+            }
+        }
+        hasPlayed = true
+
+        let moving = min(frameCount, moveFramesLeft)
+        for i in 0..<moving {
+            moveFramesLeft -= 1
+            current = moveFramesLeft == 0
+                ? target
+                : start.moved(toward: target, by: roundedFade(1 - Float(moveFramesLeft) / Float(Self.moveFrames)))
+            Self.mix(current, &left[i], &right[i])
+        }
+        guard moving < frameCount else { return }
+        if current == .untouched {
+            if !activeFlag.load(ordering: .acquiring) { leavingFlag.store(false, ordering: .releasing) }
+            return
+        }
+        let shares = current
+        for i in moving..<frameCount { Self.mix(shares, &left[i], &right[i]) }
+    }
+
+    @inline(__always)
+    private static func mix(_ shares: Shares, _ left: inout Float, _ right: inout Float) {
+        let l = left
+        let r = right
+        left = l * shares.leftFromLeft + r * shares.leftFromRight
+        right = l * shares.rightFromLeft + r * shares.rightFromRight
     }
 }
 
