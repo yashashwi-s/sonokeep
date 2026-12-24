@@ -130,4 +130,13 @@ final class MobileListHandlingTests: XCTestCase {
         XCTAssertEqual(row(0, .leftArrow, columns: 3), 0)
         XCTAssertEqual(row(7, .rightArrow, columns: 3), 7)
     }
+
+    // MARK: - Plain answers
+
+    func testTheResultOfTheMusicAppImportIsSaidOnce() {
+        XCTAssertNil(ImportHubView.generalSummary("12 songs added.", shownBelow: "12 songs added."))
+        XCTAssertEqual(ImportHubView.generalSummary("3 files added.", shownBelow: "12 songs added."), "3 files added.")
+        XCTAssertEqual(ImportHubView.generalSummary("3 files added.", shownBelow: nil), "3 files added.")
+        XCTAssertNil(ImportHubView.generalSummary("", shownBelow: nil))
+    }
 }
