@@ -1933,6 +1933,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let gainSettings = self.liveRGBox
         let decodePractice = self.decodePracticeBox
         let tiSettings = self.transitionIntelligenceSettings
+        let convolution = self.convolutionEngine
         let shouldCheckLeadingSilence = !privateAudition
             && tiSettings.skipSilenceEnabled
             && startAtSeconds < 0.001
@@ -2008,6 +2009,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         leaseTransferredToStream = true
                         stream.setStopAtEndOfCurrentTrack(stopAtEnd, fadeOutSeconds: endFadeSec)
                         stream.setLoopRange(startSeconds: armedLoopStart, endSeconds: armedLoopEnd)
+
+                        // Converting a long room response takes a while, and the main thread needs it ready below.
+                        convolution.updateSampleRate(targetOutputRate)
 
                         // Flush old audio and prime an immediate ~85 ms burst
                         let originFrame = ctx.ringBuffer.flush(consumerIsStopped: !ctx.isPlayingFlag.load(ordering: .acquiring))
@@ -3836,9 +3840,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         equalizerDSP.sampleRate = clamped
         nightContourDSP.setSampleRate(clamped)
         crossfeedDSP.sampleRate = clamped
-        convolutionEngine.updateSampleRate(clamped)
 
         guard abs(clamped - configuredOutputSampleRate) >= 1.0 else {
+            convolutionEngine.updateSampleRate(clamped)
             refreshFormatSnapshotDSPStages()
             return
         }
