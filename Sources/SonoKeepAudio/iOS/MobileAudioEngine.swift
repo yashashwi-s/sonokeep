@@ -3611,6 +3611,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 return true
             }
             #endif
+            // The output may have changed while the music was paused, and the graph is still connected in the old format.
+            if (try? rebuildAudioEngineKeepingRenderContext()) != nil, let rebuilt = audioEngine, (try? rebuilt.start()) != nil {
+                return true
+            }
             // Right after a call the output can still be taken for a moment. The second attempt reports it.
             if !isTryingToResumeAfterInterruption {
                 onError?(Self.outputProblem([sessionActivationError, error].compactMap { $0 }))
