@@ -31,14 +31,14 @@ public extension EQPreset {
         EQPreset(
             id: "classical",
             name: String(localized: "Classical"),
-            preampDb: -3.5,
+            preampDb: -3.6,
             graphicGainsDb: [3.0, 2.0, 1.0, 0.0, -0.5, -0.5, 0.0, 1.5, 2.5, 3.0],
             isBuiltIn: true
         ),
         EQPreset(
             id: "electronic",
             name: String(localized: "Electronic"),
-            preampDb: -5.4,
+            preampDb: -5.5,
             graphicGainsDb: [4.5, 3.5, 1.5, 0.0, -1.5, 0.5, 1.5, 3.0, 4.0, 4.5],
             isBuiltIn: true
         ),
@@ -59,7 +59,7 @@ public extension EQPreset {
         EQPreset(
             id: "vocal_clarity",
             name: String(localized: "Vocal Clarity"),
-            preampDb: -4.6,
+            preampDb: -4.7,
             graphicGainsDb: [-2.0, -1.5, -0.5, 0.5, 2.0, 3.5, 3.5, 2.0, 0.5, -0.5],
             isBuiltIn: true
         ),
@@ -199,190 +199,216 @@ private final class CustomHeadphoneProfileRegistry: @unchecked Sendable {
 }
 
 public extension HeadphoneProfile {
+    /// Copies of entries in the bundled AutoEQ catalogue, under ids that saved settings already use.
     static let builtIns: [HeadphoneProfile] = [
-        // 1. Sennheiser HD 650 (Harman Over-Ear 2018 target)
+        // autoeq:oratory1990:over-ear:sennheiser-hd-650
         HeadphoneProfile(
             id: "sennheiser-hd650",
             name: "Sennheiser HD 650",
             manufacturer: "Sennheiser",
-            preampDb: -6.4,
+            preampDb: -6.1,
             bands: [
-                EQBand(frequencyHz: 105, gainDb: 5.5, q: 0.71, filterType: .lowShelf),
-                EQBand(frequencyHz: 75, gainDb: 1.4, q: 1.40, filterType: .peaking),
-                EQBand(frequencyHz: 210, gainDb: -2.2, q: 0.80, filterType: .peaking),
-                EQBand(frequencyHz: 1250, gainDb: -0.9, q: 2.00, filterType: .peaking),
-                EQBand(frequencyHz: 3000, gainDb: -1.4, q: 2.20, filterType: .peaking),
-                EQBand(frequencyHz: 4600, gainDb: 1.8, q: 3.10, filterType: .peaking),
-                EQBand(frequencyHz: 6200, gainDb: -1.6, q: 4.50, filterType: .peaking),
-                EQBand(frequencyHz: 10000, gainDb: 2.5, q: 0.71, filterType: .highShelf)
+                EQBand(frequencyHz: 105, gainDb: 6.4, q: 0.7, filterType: .lowShelf),
+                EQBand(frequencyHz: 8800, gainDb: 5.1, q: 1.42, filterType: .peaking),
+                EQBand(frequencyHz: 118, gainDb: -3.1, q: 0.5, filterType: .peaking),
+                EQBand(frequencyHz: 37, gainDb: 0.7, q: 3.96, filterType: .peaking),
+                EQBand(frequencyHz: 3169, gainDb: -1.7, q: 3.89, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: -2.1, q: 0.7, filterType: .highShelf),
+                EQBand(frequencyHz: 1227, gainDb: -1.2, q: 2.53, filterType: .peaking),
+                EQBand(frequencyHz: 2055, gainDb: 1.2, q: 3.23, filterType: .peaking),
+                EQBand(frequencyHz: 587, gainDb: 0.4, q: 1.19, filterType: .peaking),
+                EQBand(frequencyHz: 5332, gainDb: -1.1, q: 5.75, filterType: .peaking)
             ],
-            source: "AutoEQ (Harman Over-Ear)"
+            source: "AutoEQ · oratory1990"
         ),
 
-        // 2. Sennheiser HD 600
+        // autoeq:oratory1990:over-ear:sennheiser-hd-600
         HeadphoneProfile(
             id: "sennheiser-hd600",
             name: "Sennheiser HD 600",
             manufacturer: "Sennheiser",
-            preampDb: -6.8,
+            preampDb: -6.3,
             bands: [
-                EQBand(frequencyHz: 105, gainDb: 5.8, q: 0.71, filterType: .lowShelf),
-                EQBand(frequencyHz: 185, gainDb: -1.7, q: 0.90, filterType: .peaking),
-                EQBand(frequencyHz: 1400, gainDb: -1.0, q: 1.80, filterType: .peaking),
-                EQBand(frequencyHz: 3300, gainDb: -2.4, q: 2.50, filterType: .peaking),
-                EQBand(frequencyHz: 5100, gainDb: 1.9, q: 3.50, filterType: .peaking),
-                EQBand(frequencyHz: 7800, gainDb: -1.5, q: 4.00, filterType: .peaking),
-                EQBand(frequencyHz: 10000, gainDb: 2.0, q: 0.71, filterType: .highShelf)
+                EQBand(frequencyHz: 105, gainDb: 6.5, q: 0.7, filterType: .lowShelf),
+                EQBand(frequencyHz: 125, gainDb: -2.7, q: 0.55, filterType: .peaking),
+                EQBand(frequencyHz: 8445, gainDb: 3.3, q: 1.61, filterType: .peaking),
+                EQBand(frequencyHz: 522, gainDb: 0.7, q: 1.02, filterType: .peaking),
+                EQBand(frequencyHz: 1298, gainDb: -1.2, q: 2.14, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: -3.1, q: 0.7, filterType: .highShelf),
+                EQBand(frequencyHz: 3158, gainDb: -1.8, q: 3.67, filterType: .peaking),
+                EQBand(frequencyHz: 2166, gainDb: 0.9, q: 3.32, filterType: .peaking),
+                EQBand(frequencyHz: 6639, gainDb: 2.2, q: 5.82, filterType: .peaking),
+                EQBand(frequencyHz: 5433, gainDb: -1.2, q: 5.7, filterType: .peaking)
             ],
-            source: "AutoEQ (Harman Over-Ear)"
+            source: "AutoEQ · oratory1990"
         ),
 
-        // 3. Sennheiser HD 800S
+        // autoeq:oratory1990:over-ear:sennheiser-hd-800-s
         HeadphoneProfile(
             id: "sennheiser-hd800s",
             name: "Sennheiser HD 800S",
             manufacturer: "Sennheiser",
             preampDb: -6.2,
             bands: [
-                EQBand(frequencyHz: 105, gainDb: 5.5, q: 0.71, filterType: .lowShelf),
-                EQBand(frequencyHz: 160, gainDb: -1.3, q: 1.10, filterType: .peaking),
-                EQBand(frequencyHz: 1950, gainDb: 2.6, q: 1.60, filterType: .peaking),
-                EQBand(frequencyHz: 5900, gainDb: -5.4, q: 3.80, filterType: .peaking),
-                EQBand(frequencyHz: 7500, gainDb: -2.0, q: 4.50, filterType: .peaking),
-                EQBand(frequencyHz: 10500, gainDb: -2.8, q: 2.80, filterType: .peaking),
-                EQBand(frequencyHz: 13000, gainDb: 1.5, q: 0.71, filterType: .highShelf)
+                EQBand(frequencyHz: 105, gainDb: 6.6, q: 0.7, filterType: .lowShelf),
+                EQBand(frequencyHz: 142, gainDb: -2.3, q: 0.3, filterType: .peaking),
+                EQBand(frequencyHz: 1959, gainDb: 2.5, q: 0.88, filterType: .peaking),
+                EQBand(frequencyHz: 5679, gainDb: -4.4, q: 4.36, filterType: .peaking),
+                EQBand(frequencyHz: 212, gainDb: -0.5, q: 2.36, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: -4.3, q: 0.7, filterType: .highShelf),
+                EQBand(frequencyHz: 1043, gainDb: -1, q: 2.89, filterType: .peaking),
+                EQBand(frequencyHz: 1445, gainDb: 1, q: 3.43, filterType: .peaking),
+                EQBand(frequencyHz: 2640, gainDb: -0.9, q: 4.01, filterType: .peaking),
+                EQBand(frequencyHz: 3421, gainDb: 1.3, q: 5.47, filterType: .peaking)
             ],
-            source: "AutoEQ (Harman Over-Ear)"
+            source: "AutoEQ · oratory1990"
         ),
 
-        // 4. Apple AirPods Max
+        // autoeq:oratory1990:over-ear:apple-airpods-max
         HeadphoneProfile(
             id: "apple-airpods-max",
             name: "Apple AirPods Max",
             manufacturer: "Apple",
-            preampDb: -5.6,
+            preampDb: -4.7,
             bands: [
-                EQBand(frequencyHz: 42, gainDb: -1.8, q: 0.90, filterType: .peaking),
-                EQBand(frequencyHz: 105, gainDb: -1.2, q: 0.71, filterType: .lowShelf),
-                EQBand(frequencyHz: 280, gainDb: 0.8, q: 1.30, filterType: .peaking),
-                EQBand(frequencyHz: 1650, gainDb: -1.4, q: 2.10, filterType: .peaking),
-                EQBand(frequencyHz: 3300, gainDb: 3.4, q: 2.20, filterType: .peaking),
-                EQBand(frequencyHz: 5200, gainDb: 4.8, q: 2.60, filterType: .peaking),
-                EQBand(frequencyHz: 8500, gainDb: -2.6, q: 4.20, filterType: .peaking),
-                EQBand(frequencyHz: 10500, gainDb: 2.2, q: 0.71, filterType: .highShelf)
+                EQBand(frequencyHz: 105, gainDb: -3, q: 0.7, filterType: .lowShelf),
+                EQBand(frequencyHz: 7273, gainDb: 3.6, q: 2.41, filterType: .peaking),
+                EQBand(frequencyHz: 218, gainDb: -2.9, q: 1.41, filterType: .peaking),
+                EQBand(frequencyHz: 1031, gainDb: -3.2, q: 0.99, filterType: .peaking),
+                EQBand(frequencyHz: 3185, gainDb: 3.1, q: 0.56, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: -5.5, q: 0.7, filterType: .highShelf),
+                EQBand(frequencyHz: 9508, gainDb: 2.7, q: 2.2, filterType: .peaking),
+                EQBand(frequencyHz: 66, gainDb: 0.6, q: 1.65, filterType: .peaking),
+                EQBand(frequencyHz: 4045, gainDb: 2.1, q: 5.82, filterType: .peaking),
+                EQBand(frequencyHz: 4834, gainDb: -1.8, q: 6, filterType: .peaking)
             ],
-            source: "AutoEQ (Harman Over-Ear)"
+            source: "AutoEQ · oratory1990"
         ),
 
-        // 5. Sony WH-1000XM5
+        // autoeq:oratory1990:over-ear:sony-wh-1000xm5
         HeadphoneProfile(
             id: "sony-wh1000xm5",
             name: "Sony WH-1000XM5",
             manufacturer: "Sony",
-            preampDb: -5.8,
+            preampDb: -6.2,
             bands: [
-                EQBand(frequencyHz: 35, gainDb: -2.5, q: 0.80, filterType: .peaking),
-                EQBand(frequencyHz: 125, gainDb: -4.8, q: 0.75, filterType: .peaking),
-                EQBand(frequencyHz: 260, gainDb: -1.8, q: 1.40, filterType: .peaking),
-                EQBand(frequencyHz: 720, gainDb: 1.6, q: 1.60, filterType: .peaking),
-                EQBand(frequencyHz: 2200, gainDb: 3.2, q: 1.80, filterType: .peaking),
-                EQBand(frequencyHz: 4600, gainDb: 5.2, q: 2.40, filterType: .peaking),
-                EQBand(frequencyHz: 7900, gainDb: -3.2, q: 4.50, filterType: .peaking),
-                EQBand(frequencyHz: 10500, gainDb: 2.5, q: 0.71, filterType: .highShelf)
+                EQBand(frequencyHz: 105, gainDb: -3.2, q: 0.7, filterType: .lowShelf),
+                EQBand(frequencyHz: 2448, gainDb: 6.9, q: 2.46, filterType: .peaking),
+                EQBand(frequencyHz: 173, gainDb: -5.6, q: 0.96, filterType: .peaking),
+                EQBand(frequencyHz: 3028, gainDb: -5.4, q: 2.03, filterType: .peaking),
+                EQBand(frequencyHz: 1327, gainDb: 3.3, q: 0.58, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: 4.9, q: 0.7, filterType: .highShelf),
+                EQBand(frequencyHz: 6110, gainDb: -2.3, q: 5.81, filterType: .peaking),
+                EQBand(frequencyHz: 875, gainDb: -1.2, q: 4.07, filterType: .peaking),
+                EQBand(frequencyHz: 1197, gainDb: 1, q: 3.28, filterType: .peaking),
+                EQBand(frequencyHz: 63, gainDb: 0.4, q: 2.13, filterType: .peaking)
             ],
-            source: "AutoEQ (Harman Over-Ear)"
+            source: "AutoEQ · oratory1990"
         ),
 
-        // 6. Beyerdynamic DT 1990 Pro (Balanced Pads)
+        // autoeq:oratory1990:over-ear:beyerdynamic-dt-1990-balanced-earpads (balanced earpads)
         HeadphoneProfile(
             id: "beyerdynamic-dt1990-pro",
             name: "Beyerdynamic DT 1990 Pro",
             manufacturer: "Beyerdynamic",
-            preampDb: -5.5,
+            preampDb: -4.8,
             bands: [
-                EQBand(frequencyHz: 105, gainDb: 4.5, q: 0.71, filterType: .lowShelf),
-                EQBand(frequencyHz: 205, gainDb: -2.6, q: 1.10, filterType: .peaking),
-                EQBand(frequencyHz: 1750, gainDb: 1.8, q: 1.90, filterType: .peaking),
-                EQBand(frequencyHz: 4250, gainDb: 2.8, q: 3.20, filterType: .peaking),
-                EQBand(frequencyHz: 8300, gainDb: -7.6, q: 4.20, filterType: .peaking),
-                EQBand(frequencyHz: 11200, gainDb: -2.4, q: 3.50, filterType: .peaking),
-                EQBand(frequencyHz: 13500, gainDb: -1.5, q: 0.71, filterType: .highShelf)
+                EQBand(frequencyHz: 105, gainDb: 3.3, q: 0.7, filterType: .lowShelf),
+                EQBand(frequencyHz: 206, gainDb: -3.8, q: 0.38, filterType: .peaking),
+                EQBand(frequencyHz: 2099, gainDb: 2.5, q: 2.08, filterType: .peaking),
+                EQBand(frequencyHz: 787, gainDb: 3.3, q: 0.75, filterType: .peaking),
+                EQBand(frequencyHz: 4397, gainDb: 4.2, q: 4.53, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: -5.2, q: 0.7, filterType: .highShelf),
+                EQBand(frequencyHz: 7240, gainDb: -2.1, q: 3.48, filterType: .peaking),
+                EQBand(frequencyHz: 54, gainDb: -0.4, q: 1.48, filterType: .peaking),
+                EQBand(frequencyHz: 85, gainDb: 0.6, q: 2.98, filterType: .peaking),
+                EQBand(frequencyHz: 4716, gainDb: 1, q: 5.98, filterType: .peaking)
             ],
-            source: "AutoEQ (Harman Over-Ear)"
+            source: "AutoEQ · oratory1990"
         ),
 
-        // 7. HiFiMAN Sundara
+        // autoeq:oratory1990:over-ear:hifiman-sundara-post-2020-earpads (earpads since 2020)
         HeadphoneProfile(
             id: "hifiman-sundara",
             name: "HiFiMAN Sundara",
             manufacturer: "HiFiMAN",
-            preampDb: -6.2,
+            preampDb: -6.6,
             bands: [
-                EQBand(frequencyHz: 105, gainDb: 5.5, q: 0.71, filterType: .lowShelf),
-                EQBand(frequencyHz: 65, gainDb: 1.1, q: 1.40, filterType: .peaking),
-                EQBand(frequencyHz: 950, gainDb: -1.3, q: 2.10, filterType: .peaking),
-                EQBand(frequencyHz: 2150, gainDb: 2.8, q: 1.90, filterType: .peaking),
-                EQBand(frequencyHz: 3900, gainDb: -1.6, q: 3.00, filterType: .peaking),
-                EQBand(frequencyHz: 6400, gainDb: -2.5, q: 4.10, filterType: .peaking),
-                EQBand(frequencyHz: 8700, gainDb: -2.8, q: 4.80, filterType: .peaking),
-                EQBand(frequencyHz: 11500, gainDb: 1.2, q: 0.71, filterType: .highShelf)
+                EQBand(frequencyHz: 105, gainDb: 8.9, q: 0.7, filterType: .lowShelf),
+                EQBand(frequencyHz: 56, gainDb: -4.5, q: 0.4, filterType: .peaking),
+                EQBand(frequencyHz: 971, gainDb: -1.8, q: 1.62, filterType: .peaking),
+                EQBand(frequencyHz: 2115, gainDb: 2.1, q: 2.21, filterType: .peaking),
+                EQBand(frequencyHz: 8270, gainDb: 1.4, q: 0.96, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: -3.1, q: 0.7, filterType: .highShelf),
+                EQBand(frequencyHz: 246, gainDb: -0.6, q: 1.21, filterType: .peaking),
+                EQBand(frequencyHz: 128, gainDb: 0.7, q: 1.44, filterType: .peaking),
+                EQBand(frequencyHz: 59, gainDb: -0.6, q: 2.26, filterType: .peaking),
+                EQBand(frequencyHz: 35, gainDb: 0.2, q: 1.56, filterType: .peaking)
             ],
-            source: "AutoEQ (Harman Over-Ear)"
+            source: "AutoEQ · oratory1990"
         ),
 
-        // 8. Audio-Technica ATH-M50x
+        // autoeq:oratory1990:over-ear:audio-technica-ath-m50x
         HeadphoneProfile(
             id: "audio-technica-ath-m50x",
             name: "Audio-Technica ATH-M50x",
             manufacturer: "Audio-Technica",
-            preampDb: -5.1,
+            preampDb: -3.1,
             bands: [
-                EQBand(frequencyHz: 105, gainDb: -1.8, q: 0.71, filterType: .lowShelf),
-                EQBand(frequencyHz: 155, gainDb: -3.2, q: 1.20, filterType: .peaking),
-                EQBand(frequencyHz: 315, gainDb: 2.4, q: 1.60, filterType: .peaking),
-                EQBand(frequencyHz: 1450, gainDb: -2.1, q: 2.00, filterType: .peaking),
-                EQBand(frequencyHz: 3600, gainDb: 3.1, q: 2.40, filterType: .peaking),
-                EQBand(frequencyHz: 5100, gainDb: -3.4, q: 4.20, filterType: .peaking),
-                EQBand(frequencyHz: 9600, gainDb: -4.2, q: 3.80, filterType: .peaking),
-                EQBand(frequencyHz: 12000, gainDb: 2.0, q: 0.71, filterType: .highShelf)
+                EQBand(frequencyHz: 105, gainDb: 0.6, q: 0.7, filterType: .lowShelf),
+                EQBand(frequencyHz: 156, gainDb: -5.2, q: 0.73, filterType: .peaking),
+                EQBand(frequencyHz: 326, gainDb: 5.3, q: 1.59, filterType: .peaking),
+                EQBand(frequencyHz: 7077, gainDb: 2.8, q: 2.22, filterType: .peaking),
+                EQBand(frequencyHz: 3483, gainDb: 2.1, q: 5.82, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: -4.1, q: 0.7, filterType: .highShelf),
+                EQBand(frequencyHz: 45, gainDb: -1.1, q: 1.9, filterType: .peaking),
+                EQBand(frequencyHz: 66, gainDb: 1.4, q: 3.59, filterType: .peaking),
+                EQBand(frequencyHz: 787, gainDb: -0.5, q: 1.79, filterType: .peaking),
+                EQBand(frequencyHz: 1640, gainDb: 0.9, q: 3.41, filterType: .peaking)
             ],
-            source: "AutoEQ (Harman Over-Ear)"
+            source: "AutoEQ · oratory1990"
         ),
 
-        // 9. Focal Clear
+        // autoeq:oratory1990:over-ear:focal-clear
         HeadphoneProfile(
             id: "focal-clear",
             name: "Focal Clear",
             manufacturer: "Focal",
-            preampDb: -4.9,
+            preampDb: -5.8,
             bands: [
-                EQBand(frequencyHz: 105, gainDb: 4.2, q: 0.71, filterType: .lowShelf),
-                EQBand(frequencyHz: 210, gainDb: -1.4, q: 1.10, filterType: .peaking),
-                EQBand(frequencyHz: 1250, gainDb: -1.8, q: 2.30, filterType: .peaking),
-                EQBand(frequencyHz: 2600, gainDb: 1.9, q: 2.00, filterType: .peaking),
-                EQBand(frequencyHz: 5600, gainDb: -2.6, q: 4.40, filterType: .peaking),
-                EQBand(frequencyHz: 8400, gainDb: 2.2, q: 3.80, filterType: .peaking),
-                EQBand(frequencyHz: 11000, gainDb: -2.1, q: 2.90, filterType: .peaking)
+                EQBand(frequencyHz: 105, gainDb: 7.3, q: 0.7, filterType: .lowShelf),
+                EQBand(frequencyHz: 8789, gainDb: 4.5, q: 1.48, filterType: .peaking),
+                EQBand(frequencyHz: 1236, gainDb: -3.8, q: 2.26, filterType: .peaking),
+                EQBand(frequencyHz: 73, gainDb: -3.6, q: 0.36, filterType: .peaking),
+                EQBand(frequencyHz: 4557, gainDb: 3.8, q: 4.14, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: -1.6, q: 0.7, filterType: .highShelf),
+                EQBand(frequencyHz: 2219, gainDb: 2, q: 3.33, filterType: .peaking),
+                EQBand(frequencyHz: 3136, gainDb: -1.1, q: 3.33, filterType: .peaking),
+                EQBand(frequencyHz: 1563, gainDb: -0.9, q: 4.71, filterType: .peaking),
+                EQBand(frequencyHz: 5934, gainDb: -0.8, q: 6, filterType: .peaking)
             ],
-            source: "AutoEQ (Harman Over-Ear)"
+            source: "AutoEQ · oratory1990"
         ),
 
-        // 10. Apple AirPods Pro 2 (Harman In-Ear 2019v2 target)
+        // autoeq:hypethesonics:gras-ra0045-in-ear:apple-airpods-pro-2
         HeadphoneProfile(
             id: "apple-airpods-pro-2",
             name: "Apple AirPods Pro 2",
             manufacturer: "Apple",
-            preampDb: -4.2,
+            preampDb: -3.1,
             bands: [
-                EQBand(frequencyHz: 85, gainDb: 1.4, q: 0.71, filterType: .lowShelf),
-                EQBand(frequencyHz: 210, gainDb: -1.6, q: 1.20, filterType: .peaking),
-                EQBand(frequencyHz: 1100, gainDb: -0.9, q: 1.80, filterType: .peaking),
-                EQBand(frequencyHz: 2950, gainDb: 2.4, q: 2.10, filterType: .peaking),
-                EQBand(frequencyHz: 5600, gainDb: 3.1, q: 3.20, filterType: .peaking),
-                EQBand(frequencyHz: 7800, gainDb: -2.4, q: 4.50, filterType: .peaking),
-                EQBand(frequencyHz: 11500, gainDb: 2.6, q: 0.71, filterType: .highShelf)
+                EQBand(frequencyHz: 105, gainDb: -1.2, q: 0.7, filterType: .lowShelf),
+                EQBand(frequencyHz: 302, gainDb: -1.7, q: 0.51, filterType: .peaking),
+                EQBand(frequencyHz: 2374, gainDb: 3.1, q: 2.32, filterType: .peaking),
+                EQBand(frequencyHz: 75, gainDb: 3.3, q: 1.05, filterType: .peaking),
+                EQBand(frequencyHz: 5218, gainDb: 2.5, q: 2.96, filterType: .peaking),
+                EQBand(frequencyHz: 10000, gainDb: -0.2, q: 0.7, filterType: .highShelf),
+                EQBand(frequencyHz: 6854, gainDb: -0.6, q: 6, filterType: .peaking),
+                EQBand(frequencyHz: 428, gainDb: -0.6, q: 4.23, filterType: .peaking),
+                EQBand(frequencyHz: 314, gainDb: 0.4, q: 3.61, filterType: .peaking),
+                EQBand(frequencyHz: 978, gainDb: 0.4, q: 4.91, filterType: .peaking)
             ],
-            source: "AutoEQ (Harman In-Ear)"
+            source: "AutoEQ · HypetheSonics (GRAS RA0045)"
         )
     ]
 
@@ -615,6 +641,12 @@ public extension HeadphoneProfile {
 
 // MARK: - Lock-Free Real-Time Equalizer DSP
 
+/// A fade from 0 to 1 without a corner at either end. The corners of a straight fade are themselves a faint tick.
+@inline(__always)
+func roundedFade(_ position: Float) -> Float {
+    position * position * (3 - 2 * position)
+}
+
 /// Real-time stereo Equalizer DSP combining:
 /// - 10-band graphic EQ (`31..16000 Hz`)
 /// - Arbitrary parametric EQ bands
@@ -631,6 +663,8 @@ public final class EqualizerDSP: @unchecked Sendable {
     private static let dryScratchCapacity = 4096
     private static let bypassCrossfadeSeconds = 0.015
     private static let coefficientSmoothingSeconds = 0.010
+    /// Coefficients that change by more than this fade instead of moving.
+    private static let largestCoefficientStep = 0.3
 
     private struct StagedBand {
         var coefficients: BiquadCoefficients = .identity
@@ -677,6 +711,18 @@ public final class EqualizerDSP: @unchecked Sendable {
     private var dryScratchL: [Float]
     private var dryScratchR: [Float]
     private var pendingReset: Bool = false
+    private var preampRampStart: Float = 1.0
+    private var preampRampFrames: Int = 1
+    private var preampRampFramesLeft: Int = 0
+    // The filters before a large change (another filter type, a band more or less, another headphone). They play on
+    // while the new ones fade in, because moving coefficients that far within a few milliseconds is heard as a tick.
+    private var leavingFilters: [StereoBiquadFilter]
+    private var leavingBandCount: Int = 0
+    private var leavingPreampLinear: Float = 1.0
+    private var leavingScratchL: [Float]
+    private var leavingScratchR: [Float]
+    /// Share of the new filters; 1 when no change is under way.
+    private var changeMix: Float = 1.0
 
     public init(sampleRate: Double = 44100.0) {
         let sr = max(8000.0, sampleRate)
@@ -686,6 +732,9 @@ public final class EqualizerDSP: @unchecked Sendable {
         self.audioFilterTypes = Array(repeating: .peaking, count: Self.maxActiveBands)
         self.dryScratchL = Array(repeating: 0.0, count: Self.dryScratchCapacity)
         self.dryScratchR = Array(repeating: 0.0, count: Self.dryScratchCapacity)
+        self.leavingFilters = Array(repeating: StereoBiquadFilter(), count: Self.maxActiveBands)
+        self.leavingScratchL = Array(repeating: 0.0, count: Self.dryScratchCapacity)
+        self.leavingScratchR = Array(repeating: 0.0, count: Self.dryScratchCapacity)
         rebuildAndPublishLocked()
     }
 
@@ -1072,6 +1121,8 @@ public final class EqualizerDSP: @unchecked Sendable {
         pendingReset = false
         currentPreampLinear = staged.isEnabled || staged.isEffectivelyActive ? staged.preampLinear : 1.0
         targetPreampLinear = currentPreampLinear
+        preampRampFramesLeft = 0
+        changeMix = 1.0
         bypassMix = staged.isEnabled ? 1.0 : 0.0
         targetBypassMix = bypassMix
         os_unfair_lock_unlock(&stagingLock)
@@ -1363,9 +1414,11 @@ public final class EqualizerDSP: @unchecked Sendable {
                 audioFilters[i].reset()
             }
             pendingReset = false
+            changeMix = 1.0
         }
 
-        if staged.version != audioVersion {
+        // A change that arrives while the last large one still fades in waits for its end, at most 15 ms.
+        if staged.version != audioVersion, changeMix >= 1.0 {
             let previousCount = audioBandCount
             let newCount = staged.bandCount
             let wasEnabled = audioEnabled
@@ -1397,6 +1450,7 @@ public final class EqualizerDSP: @unchecked Sendable {
                 }
                 currentPreampLinear = staged.preampLinear
                 targetPreampLinear = staged.preampLinear
+                preampRampFramesLeft = 0
                 audioBandCount = newCount
                 audioEnabled = true
                 targetBypassMix = 1.0
@@ -1404,7 +1458,15 @@ public final class EqualizerDSP: @unchecked Sendable {
                 return
             }
 
-            // Live parameter update while active (or re-enabling mid-fade): smooth coefficients per sample
+            // Live update while active (or re-enabling mid-fade): small changes move the coefficients sample by sample,
+            // large ones fade from the old filters to the new ones.
+            let isLargeChange = nowEnabled && needsFade(previousCount: previousCount)
+            if isLargeChange {
+                for i in 0..<previousCount { leavingFilters[i] = audioFilters[i] }
+                leavingBandCount = previousCount
+                leavingPreampLinear = currentPreampLinear
+                changeMix = 0.0
+            }
             for i in 0..<newCount {
                 let stagedBand = staged.bands[i]
                 let isNewSlot = (i >= previousCount)
@@ -1414,7 +1476,7 @@ public final class EqualizerDSP: @unchecked Sendable {
                     audioFilters[i].coefficients = stagedBand.coefficients
                     audioFilters[i].reset()
                 } else {
-                    audioFilters[i].setTargetCoefficients(stagedBand.coefficients, rampFrames: coeffRampFrames)
+                    audioFilters[i].setTargetCoefficients(stagedBand.coefficients, rampFrames: isLargeChange ? 1 : coeffRampFrames)
                 }
             }
             if newCount < previousCount {
@@ -1429,8 +1491,72 @@ public final class EqualizerDSP: @unchecked Sendable {
             targetBypassMix = nowEnabled ? 1.0 : 0.0
             if nowEnabled {
                 targetPreampLinear = staged.preampLinear
+                if isLargeChange {
+                    currentPreampLinear = targetPreampLinear
+                    preampRampFramesLeft = 0
+                } else if abs(targetPreampLinear - currentPreampLinear) > 1e-5 {
+                    preampRampStart = currentPreampLinear
+                    preampRampFrames = coeffRampFrames
+                    preampRampFramesLeft = coeffRampFrames
+                }
             }
             audioVersion = staged.version
+        }
+    }
+
+    /// Whether the staged bands are too far from the ones in use to move there within 10 ms. Audio thread, staging lock held.
+    @inline(__always)
+    private func needsFade(previousCount: Int) -> Bool {
+        for i in 0..<max(previousCount, staged.bandCount) {
+            let old = i < previousCount ? audioFilters[i].activeCoefficients : .identity
+            let new = i < staged.bandCount ? staged.bands[i].coefficients : .identity
+            if old == new { continue }
+            if i >= previousCount || i >= staged.bandCount || audioFilterTypes[i] != staged.bands[i].filterType {
+                return true
+            }
+            let distance = max(abs(old.b0 - new.b0), abs(old.b1 - new.b1), abs(old.b2 - new.b2), abs(old.a1 - new.a1), abs(old.a2 - new.a2))
+            if distance > Self.largestCoefficientStep { return true }
+        }
+        return false
+    }
+
+    /// Next preamp value while it moves. The move takes 10 ms however short the blocks are.
+    @inline(__always)
+    private func advancePreamp() -> Float {
+        preampRampFramesLeft -= 1
+        let share = roundedFade(1 - Float(preampRampFramesLeft) / Float(preampRampFrames))
+        currentPreampLinear = preampRampStart + (targetPreampLinear - preampRampStart) * share
+        if preampRampFramesLeft == 0 { currentPreampLinear = targetPreampLinear }
+        return currentPreampLinear
+    }
+
+    /// Mixes the old filters into a chunk that already went through the new ones.
+    private func fadeFromLeavingFilters(
+        dryLeft: UnsafePointer<Float>,
+        dryRight: UnsafePointer<Float>,
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>?,
+        stride: Int,
+        frameCount: Int
+    ) {
+        let step = Float(1.0 / max(1.0, Self.bypassCrossfadeSeconds * audioSampleRate))
+        leavingScratchL.withUnsafeMutableBufferPointer { oldL in
+            leavingScratchR.withUnsafeMutableBufferPointer { oldR in
+                for i in 0..<frameCount {
+                    oldL[i] = dryLeft[i] * leavingPreampLinear
+                    oldR[i] = dryRight[i] * leavingPreampLinear
+                }
+                for b in 0..<leavingBandCount {
+                    leavingFilters[b].processStereo(left: oldL.baseAddress!, right: oldR.baseAddress!, frameCount: frameCount)
+                }
+                for i in 0..<frameCount where changeMix < 1.0 {
+                    changeMix = min(1.0, changeMix + step)
+                    let share = roundedFade(changeMix)
+                    let index = i * stride
+                    left[index] = oldL[i] + (left[index] - oldL[i]) * share
+                    if let right { right[index] = oldR[i] + (right[index] - oldR[i]) * share }
+                }
+            }
         }
     }
 
@@ -1440,30 +1566,17 @@ public final class EqualizerDSP: @unchecked Sendable {
         right: UnsafeMutablePointer<Float>,
         frameCount: Int
     ) {
-        let targetGain = targetPreampLinear
-        if abs(currentPreampLinear - targetGain) > 1e-5 {
-            var g = currentPreampLinear
-            let rampFrames = min(frameCount, max(1, Int((Self.coefficientSmoothingSeconds * audioSampleRate).rounded())))
-            let step = (targetGain - g) / Float(rampFrames)
-            for i in 0..<rampFrames {
-                g += step
-                left[i] *= g
-                right[i] *= g
-            }
-            currentPreampLinear = (rampFrames < frameCount) ? targetGain : g
-            if rampFrames < frameCount, abs(targetGain - 1.0) > 1e-5 {
-                for i in rampFrames..<frameCount {
-                    left[i] *= targetGain
-                    right[i] *= targetGain
-                }
-            }
-        } else {
-            currentPreampLinear = targetGain
-            if abs(targetGain - 1.0) > 1e-5 {
-                for i in 0..<frameCount {
-                    left[i] *= targetGain
-                    right[i] *= targetGain
-                }
+        let rampFrames = min(frameCount, preampRampFramesLeft)
+        for i in 0..<rampFrames {
+            let g = advancePreamp()
+            left[i] *= g
+            right[i] *= g
+        }
+        let gain = currentPreampLinear
+        if rampFrames < frameCount, abs(gain - 1.0) > 1e-5 {
+            for i in rampFrames..<frameCount {
+                left[i] *= gain
+                right[i] *= gain
             }
         }
 
@@ -1488,7 +1601,7 @@ public final class EqualizerDSP: @unchecked Sendable {
         }
 
         // Steady-state full wet path (zero scratch copy overhead)
-        if audioEnabled && bypassMix >= 1.0 - 1e-6 && targetBypassMix >= 1.0 - 1e-6 {
+        if audioEnabled && bypassMix >= 1.0 - 1e-6 && targetBypassMix >= 1.0 - 1e-6 && changeMix >= 1.0 {
             bypassMix = 1.0
             processWetStereoInPlace(left: left, right: right, frameCount: frameCount)
             return
@@ -1510,6 +1623,12 @@ public final class EqualizerDSP: @unchecked Sendable {
                     dR.baseAddress!.update(from: rPtr, count: chunk)
 
                     processWetStereoInPlace(left: lPtr, right: rPtr, frameCount: chunk)
+                    if changeMix < 1.0 {
+                        fadeFromLeavingFilters(
+                            dryLeft: dL.baseAddress!, dryRight: dR.baseAddress!,
+                            left: lPtr, right: rPtr, stride: 1, frameCount: chunk
+                        )
+                    }
 
                     var mix = bypassMix
                     let target = targetBypassMix
@@ -1519,9 +1638,10 @@ public final class EqualizerDSP: @unchecked Sendable {
                         } else if mix > target {
                             mix = max(target, mix - fadeStep)
                         }
-                        let dryGain = 1.0 - mix
-                        lPtr[i] = dL[i] * dryGain + lPtr[i] * mix
-                        rPtr[i] = dR[i] * dryGain + rPtr[i] * mix
+                        let share = roundedFade(mix)
+                        let dryGain = 1.0 - share
+                        lPtr[i] = dL[i] * dryGain + lPtr[i] * share
+                        rPtr[i] = dR[i] * dryGain + rPtr[i] * share
                     }
                     bypassMix = mix
                 }
@@ -1547,34 +1667,18 @@ public final class EqualizerDSP: @unchecked Sendable {
         frameCount: Int,
         channels: Int
     ) {
-        let targetGain = targetPreampLinear
-        if abs(currentPreampLinear - targetGain) > 1e-5 {
-            var g = currentPreampLinear
-            let rampFrames = min(frameCount, max(1, Int((Self.coefficientSmoothingSeconds * audioSampleRate).rounded())))
-            let step = (targetGain - g) / Float(rampFrames)
-            for i in 0..<rampFrames {
-                g += step
-                let base = i * channels
-                for c in 0..<channels {
-                    buffer[base + c] *= g
-                }
+        let rampFrames = min(frameCount, preampRampFramesLeft)
+        for i in 0..<rampFrames {
+            let g = advancePreamp()
+            let base = i * channels
+            for c in 0..<channels {
+                buffer[base + c] *= g
             }
-            currentPreampLinear = (rampFrames < frameCount) ? targetGain : g
-            if rampFrames < frameCount, abs(targetGain - 1.0) > 1e-5 {
-                for i in rampFrames..<frameCount {
-                    let base = i * channels
-                    for c in 0..<channels {
-                        buffer[base + c] *= targetGain
-                    }
-                }
-            }
-        } else {
-            currentPreampLinear = targetGain
-            if abs(targetGain - 1.0) > 1e-5 {
-                let totalSamples = frameCount * channels
-                for i in 0..<totalSamples {
-                    buffer[i] *= targetGain
-                }
+        }
+        let gain = currentPreampLinear
+        if rampFrames < frameCount, abs(gain - 1.0) > 1e-5 {
+            for i in (rampFrames * channels)..<(frameCount * channels) {
+                buffer[i] *= gain
             }
         }
 
@@ -1598,7 +1702,7 @@ public final class EqualizerDSP: @unchecked Sendable {
             return
         }
 
-        if audioEnabled && bypassMix >= 1.0 - 1e-6 && targetBypassMix >= 1.0 - 1e-6 {
+        if audioEnabled && bypassMix >= 1.0 - 1e-6 && targetBypassMix >= 1.0 - 1e-6 && changeMix >= 1.0 {
             bypassMix = 1.0
             processWetInterleavedInPlace(buffer, frameCount: frameCount, channels: channels)
             return
@@ -1625,6 +1729,12 @@ public final class EqualizerDSP: @unchecked Sendable {
                     }
 
                     processWetInterleavedInPlace(ptr, frameCount: chunk, channels: channels)
+                    if changeMix < 1.0 {
+                        fadeFromLeavingFilters(
+                            dryLeft: dL.baseAddress!, dryRight: channels == 1 ? dL.baseAddress! : dR.baseAddress!,
+                            left: ptr, right: channels == 1 ? nil : ptr.advanced(by: 1), stride: channels, frameCount: chunk
+                        )
+                    }
 
                     var mix = bypassMix
                     let target = targetBypassMix
@@ -1632,16 +1742,18 @@ public final class EqualizerDSP: @unchecked Sendable {
                         for i in 0..<chunk {
                             if mix < target { mix = min(target, mix + fadeStep) }
                             else if mix > target { mix = max(target, mix - fadeStep) }
-                            ptr[i] = dL[i] * (1.0 - mix) + ptr[i] * mix
+                            let share = roundedFade(mix)
+                            ptr[i] = dL[i] * (1.0 - share) + ptr[i] * share
                         }
                     } else {
                         for i in 0..<chunk {
                             if mix < target { mix = min(target, mix + fadeStep) }
                             else if mix > target { mix = max(target, mix - fadeStep) }
-                            let dryGain = 1.0 - mix
+                            let share = roundedFade(mix)
+                            let dryGain = 1.0 - share
                             let base = i * channels
-                            ptr[base] = dL[i] * dryGain + ptr[base] * mix
-                            ptr[base + 1] = dR[i] * dryGain + ptr[base + 1] * mix
+                            ptr[base] = dL[i] * dryGain + ptr[base] * share
+                            ptr[base + 1] = dR[i] * dryGain + ptr[base + 1] * share
                         }
                     }
                     bypassMix = mix

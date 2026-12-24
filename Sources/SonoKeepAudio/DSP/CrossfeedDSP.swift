@@ -47,6 +47,12 @@ public final class CrossfeedDSP: @unchecked Sendable {
     private var active = Coefficients()
     private var stateL = ChannelState()
     private var stateR = ChannelState()
+    // The strength before a change plays on while the new one fades in; switching at once is heard as a tick.
+    private var leavingFilter = BS2BFilter(cutoffHz: 700, feedLevelDb: 4.5, sampleRate: 44_100)
+    private var leavingL = ChannelState()
+    private var leavingR = ChannelState()
+    /// Share of the new strength; 1 when no change is under way.
+    private var changeMix: Float = 1.0
     private var bypassMix: Float = 0.0
     private var targetBypassMix: Float = 0.0
     private var dryScratchL: [Float]
@@ -146,6 +152,7 @@ public final class CrossfeedDSP: @unchecked Sendable {
     private func clearFilterState() {
         stateL = ChannelState()
         stateR = ChannelState()
+        changeMix = 1.0
     }
 
     private func recomputeLocked() {
@@ -171,7 +178,8 @@ public final class CrossfeedDSP: @unchecked Sendable {
             pendingReset = false
         }
 
-        if stagedVersion != audioVersion {
+        // A change that arrives while the last one still fades in waits for its end, at most 15 ms.
+        if stagedVersion != audioVersion, changeMix >= 1.0 {
             let wasEnabled = active.isEnabled
             let nowEnabled = staged.isEnabled
             audioVersion = stagedVersion
@@ -184,6 +192,11 @@ public final class CrossfeedDSP: @unchecked Sendable {
             } else if nowEnabled {
                 if !wasEnabled && bypassMix <= 1e-6 {
                     clearFilterState()
+                } else if active.filter != staged.filter {
+                    leavingFilter = active.filter
+                    leavingL = stateL
+                    leavingR = stateR
+                    changeMix = 0.0
                 }
                 active = staged
                 targetBypassMix = 1.0
@@ -206,7 +219,28 @@ public final class CrossfeedDSP: @unchecked Sendable {
         var l = stateL
         var r = stateR
         var index = 0
-        for _ in 0..<frameCount {
+        var remaining = frameCount
+        if changeMix < 1.0 {
+            let step = Float(1.0 / max(1.0, Self.bypassCrossfadeSeconds * active.sampleRate))
+            let old = leavingFilter
+            while remaining > 0, changeMix < 1.0 {
+                changeMix = min(1.0, changeMix + step)
+                let share = roundedFade(changeMix)
+                let x = Double(left[index])
+                let y = Double(right[index])
+                l.advance(x, f)
+                r.advance(y, f)
+                leavingL.advance(x, old)
+                leavingR.advance(y, old)
+                let oldLeft = Float(old.gain * (leavingL.direct + leavingR.cross))
+                let oldRight = Float(old.gain * (leavingR.direct + leavingL.cross))
+                left[index] = oldLeft + (Float(f.gain * (l.direct + r.cross)) - oldLeft) * share
+                right[index] = oldRight + (Float(f.gain * (r.direct + l.cross)) - oldRight) * share
+                index += stride
+                remaining -= 1
+            }
+        }
+        for _ in 0..<remaining {
             l.advance(Double(left[index]), f)
             r.advance(Double(right[index]), f)
             left[index] = Float(f.gain * (l.direct + r.cross))
@@ -263,9 +297,10 @@ public final class CrossfeedDSP: @unchecked Sendable {
                         } else if mix > target {
                             mix = max(target, mix - fadeStep)
                         }
-                        let dryGain = 1.0 - mix
-                        lPtr[i] = dL[i] * dryGain + lPtr[i] * mix
-                        rPtr[i] = dR[i] * dryGain + rPtr[i] * mix
+                        let share = roundedFade(mix)
+                        let dryGain = 1.0 - share
+                        lPtr[i] = dL[i] * dryGain + lPtr[i] * share
+                        rPtr[i] = dR[i] * dryGain + rPtr[i] * share
                     }
                     bypassMix = mix
                 }
@@ -326,10 +361,11 @@ public final class CrossfeedDSP: @unchecked Sendable {
                         } else if mix > target {
                             mix = max(target, mix - fadeStep)
                         }
-                        let dryGain = 1.0 - mix
+                        let share = roundedFade(mix)
+                        let dryGain = 1.0 - share
                         let base = i * channels
-                        ptr[base] = dL[i] * dryGain + ptr[base] * mix
-                        ptr[base + 1] = dR[i] * dryGain + ptr[base + 1] * mix
+                        ptr[base] = dL[i] * dryGain + ptr[base] * share
+                        ptr[base + 1] = dR[i] * dryGain + ptr[base + 1] * share
                     }
                     bypassMix = mix
                 }

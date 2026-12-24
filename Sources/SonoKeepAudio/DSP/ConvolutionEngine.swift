@@ -93,7 +93,10 @@ public final class ConvolutionEngine: @unchecked Sendable {
         private let sumReal: UnsafeMutablePointer<Float>
         private let sumImag: UnsafeMutablePointer<Float>
         private var blockIndex: Int = 0
-        private var hasPrimedBlock: Bool = false
+        /// Blocks until the main peak of the impulse has reached the output. Fading in earlier would let its start through,
+        /// which is a tick when music is playing.
+        private let blocksToPrime: Int
+        private var primedBlocks: Int = 0
         /// How many frames a converted impulse starts late; the dry signal waits as long. See `ConvolutionEngine.resample`.
         private let lead: Int
         private let waitingLeft: UnsafeMutablePointer<Float>
@@ -103,6 +106,15 @@ public final class ConvolutionEngine: @unchecked Sendable {
         /// Fades processing in and out when convolution is switched while music plays (0 = untouched input, 1 = processed).
         private(set) var engagement: Float
         private static let engagementStep: Float = 1.0 / Float(ConvolutionEngine.blockSize)
+
+        // Shares of the untouched and the convolved sound. A new gain or mix is reached over `levelFrames`.
+        private static let levelFrames = 512
+        private var dry: Float = 0
+        private var wetGain: Float = 1
+        private var hasLevels = false
+        private var levelStart: (dry: Float, wet: Float) = (0, 1)
+        private var levelTarget: (dry: Float, wet: Float) = (0, 1)
+        private var levelFramesLeft = 0
 
         private struct StereoSpectra {
             let leftReal, leftImag, rightReal, rightImag: UnsafeMutablePointer<Float>
@@ -159,6 +171,13 @@ public final class ConvolutionEngine: @unchecked Sendable {
             sumReal = Self.zeros(half)
             sumImag = Self.zeros(half)
             engagement = startsEngaged ? 1 : 0
+            var peak: Float = 0
+            var peakFrame = 0
+            for frame in 0..<frames {
+                let level = max(abs(leftIR[frame]), abs(rightIR[frame]))
+                if level > peak { (peak, peakFrame) = (level, frame) }
+            }
+            blocksToPrime = 2 + peakFrame / B
 
             // Forward FFT (2x) of the signal, forward FFT (2x) of the impulse and the inverse (N) leave a factor of 4N.
             // Folding its inverse into the impulse spectra makes a unit impulse an exact identity.
@@ -195,7 +214,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
             history.clear()
             historyWriteIndex = 0
             blockIndex = 0
-            hasPrimedBlock = false
+            primedBlocks = 0
             engagement = engaged ? 1 : 0
             for p in [inputLeft, inputRight, outputLeft, outputRight, tailLeft, tailRight] {
                 p.update(repeating: 0, count: B)
@@ -215,9 +234,26 @@ public final class ConvolutionEngine: @unchecked Sendable {
             isEngaged: Bool
         ) -> Bool {
             let B = ConvolutionEngine.blockSize
-            let dry = 1.0 - wet
-            let wetGain = wet * outputGain
+            let targetDry = 1.0 - wet
+            let targetWet = wet * outputGain
+            if !hasLevels {
+                hasLevels = true
+                (dry, wetGain) = (targetDry, targetWet)
+            }
+            if dry != targetDry || wetGain != targetWet,
+               levelFramesLeft == 0 || levelTarget.dry != targetDry || levelTarget.wet != targetWet {
+                levelStart = (dry, wetGain)
+                levelTarget = (targetDry, targetWet)
+                levelFramesLeft = Self.levelFrames
+            }
             for i in 0..<frameCount {
+                if levelFramesLeft > 0 {
+                    levelFramesLeft -= 1
+                    let share = roundedFade(1 - Float(levelFramesLeft) / Float(Self.levelFrames))
+                    dry = levelStart.dry + (levelTarget.dry - levelStart.dry) * share
+                    wetGain = levelStart.wet + (levelTarget.wet - levelStart.wet) * share
+                    if levelFramesLeft == 0 { (dry, wetGain) = levelTarget }
+                }
                 let inL = left[i]
                 let inR = right[i]
                 // The slot about to be overwritten holds the sample from one block ago: the dry signal, already lined up
@@ -239,11 +275,12 @@ public final class ConvolutionEngine: @unchecked Sendable {
                     left[i] = processedL
                     right[i] = processedR
                 } else {
-                    left[i] = inL + (processedL - inL) * engagement
-                    right[i] = inR + (processedR - inR) * engagement
+                    let share = roundedFade(engagement)
+                    left[i] = inL + (processedL - inL) * share
+                    right[i] = inR + (processedR - inR) * share
                     if !isEngaged {
                         engagement = max(0, engagement - Self.engagementStep)
-                    } else if hasPrimedBlock {
+                    } else if primedBlocks >= blocksToPrime {
                         engagement = min(1, engagement + Self.engagementStep)
                     }
                 }
@@ -282,7 +319,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
             convolve(history.leftReal, history.leftImag, impulse.leftReal, impulse.leftImag, output: outputLeft, tail: tailLeft)
             convolve(history.rightReal, history.rightImag, impulse.rightReal, impulse.rightImag, output: outputRight, tail: tailRight)
             historyWriteIndex = (historyWriteIndex + 1) % partitionCount
-            hasPrimedBlock = true
+            primedBlocks = min(blocksToPrime, primedBlocks + 1)
         }
 
         private func convolve(
@@ -325,9 +362,14 @@ public final class ConvolutionEngine: @unchecked Sendable {
 
     private var lock = os_unfair_lock()
     private var kernel: CompiledKernel? = nil
+    /// A new filter waits here until the one in use has faded out.
+    private var nextKernel: CompiledKernel? = nil
+    /// The filter the audio thread is done with. It is freed on another thread.
+    private var finishedKernel: CompiledKernel? = nil
     private var sourceLeftIR: [Float] = []
     private var sourceRightIR: [Float] = []
     private var sourceSampleRate: Double = 44_100
+    private var kernelSampleRate: Double = 0
     private var currentSampleRate: Double = 44_100
     private var settings: ConvolutionSettings = ConvolutionSettings()
     private var loadedInfo: LoadedImpulseInfo? = nil
@@ -414,7 +456,10 @@ public final class ConvolutionEngine: @unchecked Sendable {
 
     public func clearImpulse() {
         os_unfair_lock_lock(&lock)
-        kernel = nil
+        // A filter in use stays for its fade-out; without a file it cannot be switched on again.
+        let previous = (kernel, nextKernel)
+        if !activeFlag.load(ordering: .acquiring) { kernel = nil }
+        nextKernel = nil
         sourceLeftIR = []
         sourceRightIR = []
         loadedInfo = nil
@@ -426,6 +471,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
         settings.sourceFrameCount = 0
         updateActiveFlagLocked()
         os_unfair_lock_unlock(&lock)
+        withExtendedLifetime(previous) {}
     }
 
     public func updateSampleRate(_ newRate: Double) {
@@ -612,8 +658,15 @@ public final class ConvolutionEngine: @unchecked Sendable {
         )
         os_unfair_lock_lock(&lock)
         // Keep the old kernel alive past the unlock, so its buffers are never freed while the audio thread waits.
-        let previous = kernel
-        kernel = compiled
+        let previous = (kernel, nextKernel, finishedKernel)
+        finishedKernel = nil
+        if kernel != nil, kernelSampleRate == targetSampleRate, activeFlag.load(ordering: .acquiring) {
+            nextKernel = compiled
+        } else {
+            kernel = compiled
+            nextKernel = nil
+        }
+        kernelSampleRate = targetSampleRate
         updateActiveFlagLocked()
         os_unfair_lock_unlock(&lock)
         withExtendedLifetime(previous) {}
@@ -649,8 +702,13 @@ public final class ConvolutionEngine: @unchecked Sendable {
             frameCount: frameCount,
             wet: Float(min(1.0, max(0.0, settings.wetDryMix))),
             outputGain: powf(10.0, Float(settings.gainDb) / 20.0),
-            isEngaged: settings.isEffectivelyActive
+            isEngaged: settings.isEffectivelyActive && nextKernel == nil
         )
+        if !isStillProcessing, let next = nextKernel, finishedKernel == nil {
+            finishedKernel = kernel
+            self.kernel = next
+            nextKernel = nil
+        }
         if !isStillProcessing || settings.isEffectivelyActive {
             fadingOutFlag.store(false, ordering: .releasing)
         }

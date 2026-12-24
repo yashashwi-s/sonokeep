@@ -60,7 +60,7 @@ public struct StereoMatrixSettings: Codable, Sendable, Hashable {
     public var isEnabled: Bool
     /// Stereo balance (`-1.0` = full Left, `0.0` = center, `+1.0` = full Right).
     public var balance: Double
-    /// Constant-power mono downmix (`0.7071 * (L + R)`).
+    /// Mono: both sides play the mean of left and right, which never clips.
     public var monoDownmix: Bool
     /// Swaps Left and Right channels.
     public var swapChannels: Bool

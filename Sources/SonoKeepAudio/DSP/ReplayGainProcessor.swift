@@ -63,6 +63,12 @@ public final class ReplayGainProcessor: @unchecked Sendable {
     private var releaseCoeff: Float = 0.9995
     /// Frames at the start of the next block that still belong to the song before the boundary and keep its gain.
     private var framesBeforeNewGain = 0
+    // A new gain is reached over several blocks if they are short: 10 ms for a setting, 128 frames where two songs meet.
+    private var rampStart: Float = 1.0
+    private var rampTarget: Float = 1.0
+    private var rampFrames = 128
+    private var rampFramesLeft = 0
+    private var nextRampFrames = 128
     /// Set after a crossfade, where the incoming song was already mixed in at its own level (see `crossfadeScale`).
     private var stepsToNewGain = false
 
@@ -295,6 +301,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
         self.isBypassed = bypassed
         self.targetGain = bypassed ? 1.0 : max(0.0, linearGain)
         self.limiterEnabled = preventClipping
+        nextRampFrames = 128
         setLimiterTiming(sampleRate: clampedRate)
     }
 
@@ -306,6 +313,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
             targetGain = stagedTargetGain
             limiterEnabled = stagedLimiterEnabled
             isBypassed = stagedBypassed
+            nextRampFrames = Int((0.010 * stagedSampleRate).rounded())
             setLimiterTiming(sampleRate: stagedSampleRate)
             audioVersion = stagedVersion
         }
@@ -351,21 +359,25 @@ public final class ReplayGainProcessor: @unchecked Sendable {
             return
         }
 
-        let rampFrames = min(frameCount - start, 128)
-        let step = abs(currentGain - target) > 1e-6 ? (target - currentGain) / Float(rampFrames) : 0.0
-        var g = currentGain
-
-        for i in start..<frameCount {
-            if i - start < rampFrames && step != 0.0 {
-                g += step
-            } else {
-                g = target
-            }
-            left[i] *= g
-            right[i] *= g
+        if abs(currentGain - target) <= 1e-6 {
+            currentGain = target
+            rampFramesLeft = 0
+        } else if rampFramesLeft == 0 || rampTarget != target {
+            rampStart = currentGain
+            rampTarget = target
+            rampFrames = nextRampFrames
+            rampFramesLeft = nextRampFrames
         }
 
-        currentGain = g
+        for i in start..<frameCount {
+            if rampFramesLeft > 0 {
+                rampFramesLeft -= 1
+                let share = roundedFade(1 - Float(rampFramesLeft) / Float(rampFrames))
+                currentGain = rampFramesLeft == 0 ? target : rampStart + (target - rampStart) * share
+            }
+            left[i] *= currentGain
+            right[i] *= currentGain
+        }
     }
 
     /// Runs the stereo-linked soft-knee limiter LAST in the DSP chain (after EQ and Crossfeed).
@@ -443,7 +455,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
                 directRight = max(-Self.ceiling, min(Self.ceiling, directRight * limiterGainReduction))
             }
             ahead.advanceBlend(towardDelay: wanted)
-            let share = Float(ahead.blend) / Float(TruePeakLookahead.blendFrames)
+            let share = roundedFade(Float(ahead.blend) / Float(TruePeakLookahead.blendFrames))
             left[i] = directLeft + (lateLeft - directLeft) * share
             right[i] = directRight + (lateRight - directRight) * share
         }

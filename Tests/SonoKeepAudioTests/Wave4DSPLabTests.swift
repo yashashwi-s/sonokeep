@@ -116,17 +116,18 @@ final class Wave4DSPLabTests: XCTestCase {
         XCTAssertEqual(l[0], -0.8 * expectedHeadroom, accuracy: 1e-4)
         XCTAssertEqual(r[0], 0.2 * expectedHeadroom, accuracy: 1e-4)
 
-        // Mono downmix verification
-        dsp.configure(StereoMatrixSettings(isEnabled: true, monoDownmix: true))
+        // Mono is the mean of both sides
+        let mono = StereoMatrixDSP()
+        mono.configure(StereoMatrixSettings(isEnabled: true, monoDownmix: true))
         var ml: [Float] = [1.0]
         var mr: [Float] = [0.0]
         ml.withUnsafeMutableBufferPointer { lBuf in
             mr.withUnsafeMutableBufferPointer { rBuf in
-                dsp.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: 1)
+                mono.processStereo(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: 1)
             }
         }
         XCTAssertEqual(ml[0], mr[0], accuracy: 1e-5)
-        XCTAssertEqual(ml[0], 0.70710678, accuracy: 1e-4)
+        XCTAssertEqual(ml[0], 0.5, accuracy: 1e-6)
     }
 
     func testEqualizerAPOExportRoundTrip() {

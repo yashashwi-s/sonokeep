@@ -1200,9 +1200,9 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         clippingDetector.observeStereo(left: left, right: right, frameCount: frameCount)
         let dspActive = auditionGainActive
             || equalizerDSP.isAudioThreadActive
-            || nightContourDSP.isAudioThreadActive
+            || nightContourDSP.isAudioThreadEngaged
             || convolutionEngine.isAudioThreadActive
-            || stereoMatrixDSP.isAudioThreadActive
+            || stereoMatrixDSP.isAudioThreadEngaged
             || crossfeedDSP.isAudioThreadActive
         replayGainProcessor.processLimiterStereo(
             left: left,
@@ -3148,9 +3148,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         clippingDetector.observeStereo(left: left, right: right, frameCount: frameCount)
         let dspActive = auditionGainActive
             || equalizerDSP.isEffectivelyActive
-            || nightContourDSP.isAudioThreadActive
+            || nightContourDSP.isAudioThreadEngaged
             || convolutionEngine.isAudioThreadActive
-            || stereoMatrixDSP.isAudioThreadActive
+            || stereoMatrixDSP.isAudioThreadEngaged
             || crossfeedDSP.isActive
         replayGainProcessor.processLimiterStereo(
             left: left,

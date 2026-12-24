@@ -145,6 +145,176 @@ final class DSPTests: XCTestCase {
         }
     }
 
+    /// They say "AutoEQ", so they have to be what AutoEQ published. Ten hand-written ones were up to 6 dB away from it.
+    func testBuiltInHeadphonesAreTheCatalogueEntriesTheyName() throws {
+        let origin = [
+            "sennheiser-hd650": "autoeq:oratory1990:over-ear:sennheiser-hd-650",
+            "sennheiser-hd600": "autoeq:oratory1990:over-ear:sennheiser-hd-600",
+            "sennheiser-hd800s": "autoeq:oratory1990:over-ear:sennheiser-hd-800-s",
+            "apple-airpods-max": "autoeq:oratory1990:over-ear:apple-airpods-max",
+            "sony-wh1000xm5": "autoeq:oratory1990:over-ear:sony-wh-1000xm5",
+            "beyerdynamic-dt1990-pro": "autoeq:oratory1990:over-ear:beyerdynamic-dt-1990-balanced-earpads",
+            "hifiman-sundara": "autoeq:oratory1990:over-ear:hifiman-sundara-post-2020-earpads",
+            "audio-technica-ath-m50x": "autoeq:oratory1990:over-ear:audio-technica-ath-m50x",
+            "focal-clear": "autoeq:oratory1990:over-ear:focal-clear",
+            "apple-airpods-pro-2": "autoeq:hypethesonics:gras-ra0045-in-ear:apple-airpods-pro-2",
+        ]
+        for profile in HeadphoneProfile.builtIns {
+            let entry = try XCTUnwrap(AutoEQCatalog.shared.profile(id: try XCTUnwrap(origin[profile.id])), profile.id)
+            XCTAssertEqual(profile.source, entry.source)
+            XCTAssertEqual(profile.preampDb, entry.preampDb, profile.id)
+            func values(_ bands: [EQBand]) -> [String] {
+                bands.map { "\($0.filterType.rawValue) \($0.frequencyHz) \($0.gainDb) \($0.q)" }
+            }
+            XCTAssertEqual(values(profile.bands), values(entry.bands), profile.id)
+        }
+    }
+
+    func testNoBuiltInPresetGoesAboveFullScaleAtAnySampleRate() {
+        for sampleRate in [44_100.0, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000] {
+            let equalizer = EqualizerDSP(sampleRate: sampleRate)
+            for preset in EQPreset.builtIns {
+                equalizer.apply(preset: preset, enabled: true)
+                let highest = (0..<400).map { step in
+                    equalizer.combinedMagnitudeResponseDb(atFrequencyHz: 20 * pow(1000, Double(step) / 399))
+                }.max() ?? 0
+                XCTAssertLessThanOrEqual(highest, 0, "\(preset.id) at \(sampleRate) Hz")
+            }
+        }
+    }
+
+    /// A 200 Hz tone holds nothing high; whatever six differences in a row leave over after a control moved is a tick.
+    private func tick(blockSize: Int, _ process: (UnsafeMutablePointer<Float>, Int) -> Void, change: () -> Void) -> Float {
+        let frames = 12_000
+        var audio = (0..<frames).flatMap { frame -> [Float] in
+            let x = Float(0.25 * sin(2 * Double.pi * 200 * Double(frame) / 48_000 + 1))
+            return [x, x]
+        }
+        var start = 0
+        var isChanged = false
+        while start < frames {
+            if !isChanged, start >= frames / 2 { change(); isChanged = true }
+            let count = min(blockSize, frames - start)
+            audio.withUnsafeMutableBufferPointer { process($0.baseAddress! + start * 2, count) }
+            start += count
+        }
+        var line = stride(from: 0, to: audio.count, by: 2).map { Double(audio[$0]) }
+        for _ in 0..<6 { line = zip(line.dropFirst(), line).map(-) }
+        return Float(line[4_000...].map(abs).max() ?? 0)
+    }
+
+    func testChangingEqualizerOrCrossfeedNeverTicks() {
+        func band(_ type: EQFilterType, _ hz: Double, _ gain: Double = 0, on: Bool = true) -> [EQBand] {
+            [EQBand(frequencyHz: hz, gainDb: gain, q: 0.7, filterType: type, isEnabled: on)]
+        }
+        typealias Setup = (preamp: Double, bands: [EQBand], headphone: HeadphoneProfile?, enabled: Bool)
+        let changes: [(String, Setup, Setup)] = [
+            ("preamp", (0, [], nil, true), (-12, [], nil, true)),
+            ("filter type", (-6, band(.peaking, 1000, 6), nil, true), (-6, band(.highPass, 1000), nil, true)),
+            ("band removed", (-1, band(.lowPass, 100), nil, true), (-1, [], nil, true)),
+            ("band switched on", (-3, band(.highPass, 300, on: false), nil, true), (-3, band(.highPass, 300), nil, true)),
+            ("frequency", (-12, band(.peaking, 60, 12), nil, true), (-12, band(.peaking, 6000, 12), nil, true)),
+            ("headphone", (0, [], HeadphoneProfile.builtIns[0], true), (0, [], HeadphoneProfile.builtIns[4], true)),
+            ("off", (-6, band(.lowShelf, 105, 6), nil, true), (-6, band(.lowShelf, 105, 6), nil, false))
+        ]
+        for blockSize in [32, 512] {
+            for (name, before, after) in changes {
+                let equalizer = EqualizerDSP(sampleRate: 48_000)
+                func apply(_ setup: Setup) {
+                    equalizer.updateConfiguration(
+                        enabled: setup.enabled, preampDb: setup.preamp, graphicGainsDb: [],
+                        parametricBands: setup.bands, headphoneProfile: setup.headphone
+                    )
+                }
+                apply(before)
+                equalizer.resetImmediate()
+                let heard = tick(blockSize: blockSize, { equalizer.processInterleaved($0, frameCount: $1) }, change: { apply(after) })
+                XCTAssertLessThan(heard, 1e-4, "\(name), blocks of \(blockSize)")
+            }
+            let crossfeed = CrossfeedDSP(preset: .default, sampleRate: 48_000)
+            crossfeed.resetImmediate()
+            let heard = tick(blockSize: blockSize, { crossfeed.processInterleaved($0, frameCount: $1) }, change: { crossfeed.preset = .jmeier })
+            XCTAssertLessThan(heard, 1e-4, "crossfeed, blocks of \(blockSize)")
+        }
+    }
+
+    func testChangingBalanceNightContourOrReplayGainNeverTicks() {
+        func planar(_ process: @escaping (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>, Int) -> Void)
+            -> (UnsafeMutablePointer<Float>, Int) -> Void {
+            { audio, count in
+                var left = (0..<count).map { audio[$0 * 2] }
+                var right = (0..<count).map { audio[$0 * 2 + 1] }
+                process(&left, &right, count)
+                for i in 0..<count { audio[i * 2] = left[i]; audio[i * 2 + 1] = right[i] }
+            }
+        }
+        func gain(_ decibels: Double) -> ReplayGainComputation {
+            ReplayGainComputation(
+                appliedGainDb: decibels, linearGain: Float(pow(10, decibels / 20)), sourceModeUsed: .track, peakValue: nil,
+                wasClippingPrevented: false, usedNonReplayGainPreamp: false, isActive: true
+            )
+        }
+        let quiet = NightContourSettings(isEnabled: true, referenceSPLdB: 78, listeningVolumeLinear: 0.05, targetTrackLUFS: -14)
+        for blockSize in [32, 512] {
+            for (before, after) in [
+                (StereoMatrixSettings(isEnabled: true, headroomDb: -3), StereoMatrixSettings(isEnabled: true, balance: 0.8, headroomDb: -3)),
+                (StereoMatrixSettings(isEnabled: true, invertPolarityLeft: true), StereoMatrixSettings()),
+                (StereoMatrixSettings(), StereoMatrixSettings(isEnabled: true, invertPolarityLeft: true))
+            ] {
+                let matrix = StereoMatrixDSP()
+                matrix.configure(before)
+                let heard = tick(blockSize: blockSize, planar { matrix.processStereo(left: $0, right: $1, frameCount: $2) }, change: { matrix.configure(after) })
+                XCTAssertLessThan(heard, 1e-4, "\(before.activeSummary) to \(after.activeSummary), blocks of \(blockSize)")
+                XCTAssertEqual(matrix.isAudioThreadEngaged, after.isEffectivelyActive)
+            }
+            let contour = NightContourDSP(sampleRate: 48_000)
+            contour.configure(quiet)
+            contour.resetImmediate()
+            let contourTick = tick(blockSize: blockSize, planar { contour.processStereo(left: $0, right: $1, frameCount: $2) }, change: { contour.configure(NightContourSettings()) })
+            XCTAssertLessThan(contourTick, 1e-3, "night contour off, blocks of \(blockSize)")
+            XCTAssertFalse(contour.isAudioThreadEngaged)
+
+            let replayGain = ReplayGainProcessor(sampleRate: 48_000)
+            replayGain.configure(computation: gain(-1), preventClipping: true, sampleRate: 48_000)
+            replayGain.resetImmediate()
+            let gainTick = tick(
+                blockSize: blockSize, planar { replayGain.processStereo(left: $0, right: $1, frameCount: $2) },
+                change: { replayGain.configure(computation: gain(-10), preventClipping: true, sampleRate: 48_000) }
+            )
+            XCTAssertLessThan(gainTick, 1e-4, "ReplayGain, blocks of \(blockSize)")
+        }
+    }
+
+    func testChangingRoomCorrectionNeverTicks() throws {
+        // Two filters that keep a 200 Hz tone a tone: a plain delay and a softer, later one.
+        let first = [Float](repeating: 0, count: 40) + [0.8]
+        let second = [Float](repeating: 0, count: 90) + [0.4]
+        let on = ConvolutionSettings(isEnabled: true, impulseFilePath: "memory://impulse.wav")
+        let changes: [(String, (ConvolutionEngine) throws -> Void)] = [
+            ("gain", { var s = $0.currentSettings; s.gainDb = -9; $0.updateSettings(s) }),
+            ("mix", { var s = $0.currentSettings; s.wetDryMix = 0.4; $0.updateSettings(s) }),
+            ("another file", { _ = try $0.loadRawImpulse(left: second, sampleRate: 48_000) }),
+            ("off", { var s = $0.currentSettings; s.isEnabled = false; $0.updateSettings(s) }),
+            ("file removed", { $0.clearImpulse() })
+        ]
+        for blockSize in [32, 512] {
+            for (name, change) in changes {
+                let engine = ConvolutionEngine(sampleRate: 48_000)
+                engine.updateSettings(on)
+                _ = try engine.loadRawImpulse(left: first, sampleRate: 48_000)
+                var failure: Error?
+                let heard = tick(blockSize: blockSize, { audio, count in
+                    var left = (0..<count).map { audio[$0 * 2] }
+                    var right = (0..<count).map { audio[$0 * 2 + 1] }
+                    engine.processStereo(left: &left, right: &right, frameCount: count)
+                    for i in 0..<count { audio[i * 2] = left[i]; audio[i * 2 + 1] = right[i] }
+                }, change: { do { try change(engine) } catch { failure = error } })
+                XCTAssertNil(failure)
+                XCTAssertLessThan(heard, 1e-4, "\(name), blocks of \(blockSize)")
+            }
+        }
+    }
+
     func testAutoEQParametricParser() {
         let text = """
         # AutoEQ ParametricEQ export
