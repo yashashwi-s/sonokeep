@@ -48,6 +48,7 @@ extension AppState {
         let p = ManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
         try await database.upsertManualPlaylist(p)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        registerUndo(ofNewPlaylist: p.id)
         showToast(String(localized: "Playlist Created"), detail: name)
     }
 

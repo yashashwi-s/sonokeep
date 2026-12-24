@@ -32,4 +32,20 @@ final class PlaylistEditTests: XCTestCase {
         XCTAssertEqual(saved.first?.trackIDs, songs.map(\.id))
         XCTAssertEqual(state.playlistWritesUnderway, 0)
     }
+
+    func testANewPlaylistCanBeUndone() async throws {
+        let songs = MacRobot.songs(3)
+        let state = try await library(songs)
+        let undo = UndoManager()
+        state.undoManager = undo
+        await state.createManualPlaylist(name: "From the selection", trackIDs: [songs[2].id, songs[0].id])
+        XCTAssertTrue(undo.canUndo, "⌘Z would take back something older")
+        undo.undo()
+        let isGone = await eventually { state.manualPlaylists.isEmpty }
+        XCTAssertTrue(isGone)
+        undo.redo()
+        let isBack = await eventually { state.manualPlaylists.first?.trackIDs == [songs[2].id, songs[0].id] }
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(state.manualPlaylists.first?.name, "From the selection")
+    }
 }
