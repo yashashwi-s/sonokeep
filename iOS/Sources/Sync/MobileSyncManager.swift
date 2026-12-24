@@ -550,6 +550,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             persistedState.peerMetadata[result.peerID] = meta
             savePersistedState()
 
+            // Stop was about an earlier sync. A Mac that was just paired sends its music.
+            stoppedByUser = false
             try await reloadPairedPeers()
             if case .pairing = phase { phase = .idle }
         } catch {
