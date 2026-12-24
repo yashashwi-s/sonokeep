@@ -232,6 +232,19 @@ final class MobilePlayerPagesTests: XCTestCase {
         let place = try await database.fetchSavedQueues().first?.currentIndex
         XCTAssertEqual(place, 1)
     }
+
+    // MARK: - Equalizer
+
+    /// Scrolling the page with a finger on the curve must not change the sound. Only a handle can be dragged.
+    func testOnlyATouchOnAHandleDragsABand() {
+        let handles = (0..<10).map { CGPoint(x: 40 + CGFloat($0) * 28, y: 86) }
+        XCTAssertEqual(EQHandleTouch.index(at: CGPoint(x: 70, y: 90), handles: handles), 1)
+        XCTAssertEqual(EQHandleTouch.index(at: CGPoint(x: 292, y: 70), handles: handles), 9)
+        XCTAssertNil(EQHandleTouch.index(at: CGPoint(x: 70, y: 20), handles: handles))
+        XCTAssertNil(EQHandleTouch.index(at: CGPoint(x: 70, y: 150), handles: handles))
+        XCTAssertNil(EQHandleTouch.index(at: CGPoint(x: 5, y: 86), handles: handles))
+        XCTAssertNil(EQHandleTouch.index(at: .zero, handles: []))
+    }
 }
 
 private extension LibraryDatabase {

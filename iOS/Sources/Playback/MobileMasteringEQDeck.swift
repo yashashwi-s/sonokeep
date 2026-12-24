@@ -516,6 +516,14 @@ private struct DeckInput: UIViewRepresentable {
             false
         }
 
+        // A node is held: the list and the sheet wait until this drag is over.
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            gestureRecognizer === panRecognizer && touched != nil && otherGestureRecognizer is UIPanGestureRecognizer
+        }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             if let active = activeGesture, active !== gestureRecognizer {
                 return false
