@@ -6901,7 +6901,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     if !pendingBatch.isEmpty {
                         let batch = pendingBatch
                         pendingBatch.removeAll(keepingCapacity: true)
-                        try await db.upsertTracks(batch)
+                        try await db.upsertScannedTracks(batch)
                         if spotlightEnabled {
                             try? await spotlight.indexTracks(batch)
                         }
@@ -7229,7 +7229,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                     copy.isOffline = true
                                     return copy
                                 }
-                                try? await db.upsertTracks(markedOffline)
+                                try? await db.upsertScannedTracks(markedOffline)
                                 markedOfflineCount += markedOffline.count
                             }
                             offset = end
@@ -8099,7 +8099,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard isStillBoundLibrary() else { return }
             }
             do {
-                try await db.upsertTrack(t)
+                try await db.upsertScannedTracks([t])
             } catch {
                 return
             }
@@ -8124,7 +8124,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     return copy
                 }
                 do {
-                    try await db.upsertTracks(marked)
+                    try await db.upsertScannedTracks(marked)
                 } catch {
                     return
                 }
@@ -8147,7 +8147,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return copy
             }
             do {
-                try await db.upsertTracks(updated)
+                try await db.upsertScannedTracks(updated)
             } catch {
                 return
             }

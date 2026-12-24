@@ -36,6 +36,41 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         XCTAssertEqual(untouched?.filePath, neighbour.filePath)
     }
 
+    /// A scan reads many files and saves them together. The song may be played, rated or edited in between.
+    func testAScanKeepsWhatHappenedToASongWhileItsFileWasRead() async throws {
+        let db = try LibraryDatabase.inMemory()
+        var song = Track(filePath: "/music/song.flac", title: "Old title")
+        song.playCount = 4
+        song.lyricsPlain = "Words"
+        let edited = Track(filePath: "/music/edited.flac", title: "Old title")
+        try await db.upsertTracks([song, edited])
+        let fetched = try await db.fetchTrack(id: song.id), fetchedEdited = try await db.fetchTrack(id: edited.id)
+        var scanned = try XCTUnwrap(fetched), scannedEdited = try XCTUnwrap(fetchedEdited)
+        scanned.title = "New title from the file"
+        scannedEdited.title = "New title from the file"
+
+        try await db.recordPlay(trackID: song.id)
+        try await db.setRating(trackID: song.id, rating: 80)
+        try await db.setLoved(trackID: song.id, isLoved: true)
+        var byHand = try XCTUnwrap(fetchedEdited)
+        byHand.title = "Typed by hand"
+        byHand.userEditedFields = ["title"]
+        byHand.tagsUpdatedAt = Date()
+        try await db.upsertTracks([byHand])
+        try await db.upsertScannedTracks([scanned, scannedEdited])
+
+        let after = try await db.fetchTrack(id: song.id)
+        XCTAssertEqual(after?.title, "New title from the file")
+        XCTAssertEqual(after?.playCount, 5)
+        XCTAssertNotNil(after?.lastPlayed)
+        XCTAssertEqual(after?.rating, 80)
+        XCTAssertEqual(after?.isLoved, true)
+        XCTAssertEqual(after?.lyricsPlain, "Words")
+        let afterEdit = try await db.fetchTrack(id: edited.id)
+        XCTAssertEqual(afterEdit?.title, "Typed by hand")
+        XCTAssertEqual(afterEdit?.userEditedFields, ["title"])
+    }
+
     func testReplacingARowKeepsItsPlaylistPlaceAndHistory() async throws {
         let db = try LibraryDatabase.inMemory()
         let wholeFile = Track(filePath: "/music/Album/image.flac", title: "Whole Album")

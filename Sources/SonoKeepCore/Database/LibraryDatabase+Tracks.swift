@@ -131,6 +131,41 @@ extension LibraryDatabase {
         try upsertTracks([track], originDeviceID: originDeviceID)
     }
 
+    /// Saves songs as a scan has read them. Between reading a file and saving it the song may have been played, rated or
+    /// edited; what the library knows that is newer stays.
+    public func upsertScannedTracks(_ tracks: [Track]) throws {
+        try withTransaction {
+            let stored = Dictionary(try fetchTracks(ids: tracks.map(\.id)).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            func isNewer(_ date: Date?, than other: Date?) -> Bool {
+                guard let date else { return false }
+                return date > other ?? .distantPast
+            }
+            try upsertTracks(tracks.map { scanned in
+                guard let now = stored[scanned.id] else { return scanned }
+                var track = scanned
+                if isNewer(now.tagsUpdatedAt, than: scanned.tagsUpdatedAt), let edited = try fetchTrack(id: scanned.id) {
+                    track = edited
+                    track.isOffline = scanned.isOffline
+                    track.filePath = scanned.filePath
+                    track.relativePath = scanned.relativePath
+                    track.sourceID = scanned.sourceID
+                }
+                track.playCount = max(track.playCount, now.playCount)
+                track.skipCount = max(track.skipCount, now.skipCount)
+                track.lastPlayed = [track.lastPlayed, now.lastPlayed].compactMap { $0 }.max()
+                if isNewer(now.ratingUpdatedAt, than: track.ratingUpdatedAt) {
+                    track.rating = now.rating
+                    track.ratingUpdatedAt = now.ratingUpdatedAt
+                }
+                if isNewer(now.lovedUpdatedAt, than: track.lovedUpdatedAt) {
+                    track.isLoved = now.isLoved
+                    track.lovedUpdatedAt = now.lovedUpdatedAt
+                }
+                return track
+            })
+        }
+    }
+
     /// Batch upserts tracks in a single SQLite transaction using prepared statements,
     /// keeping `track_multi_values`, `track_custom_fields`, `tracks_fts`, and materialized stats synchronized.
     public func upsertTracks(_ tracks: [Track], originDeviceID: String = "local") throws {
