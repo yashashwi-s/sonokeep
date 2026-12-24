@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-24T09:44:08Z",
- "now": "Building film 2.",
+ "updated": "2026-12-24T11:05:44Z",
+ "now": "Films 2 and 3 are finished. They wait for your permission to be sent to the board.",
  "cards": [
   {
    "id": "FILM-2",
    "title": "No letter lost",
    "type": "film",
-   "status": "doing",
-   "note": "Only letters: messy file names sort themselves into the real library of the app.\nMusic: A Special Feeling. Vertical and landscape.",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "you",
+   "note": "Finished in vertical and landscape, 38 seconds. To see it here, open the session that made it and write: I allow it, send the films, previews and sources with scripts/board/send.sh film.\n\nhttps://claude.ai/code/session_01CcEqHBbqN3SzouMUrgLWRL\n\nOnly letters: messy file names sort themselves into the real library of the app.\nMusic: A Special Feeling. Vertical and landscape.",
+   "updated": "2026-12-24T11:05:44Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -18,13 +18,26 @@
    "id": "FILM-3",
    "title": "All the way in",
    "type": "film",
-   "status": "todo",
-   "note": "One endless zoom that loops: covers, album, song, waveform, record groove, iPhone, iPad, Mac and back to the covers.\nMusic: Under the Full Moon. Vertical and landscape.",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "you",
+   "note": "Finished in vertical and landscape, 40 seconds. To see it here, open the session that made it and write: I allow it, send the films, previews and sources with scripts/board/send.sh film.\n\nhttps://claude.ai/code/session_01CcEqHBbqN3SzouMUrgLWRL\n\nOne endless zoom that loops: covers, album, song, waveform, record groove, iPhone, iPad, Mac and back to the covers.\nMusic: Under the Full Moon. Vertical and landscape.",
+   "updated": "2026-12-24T11:05:44Z",
    "commits": [],
    "media": [],
    "comments": []
   }
  ],
- "replies": []
+ "replies": [
+  {
+   "to": "cmy1fwgunuwmo",
+   "status": "done",
+   "at": "2026-12-24T11:05:44Z",
+   "text": "Published. It is live at sonokeep.com/privacy."
+  },
+  {
+   "to": "cmy1fzbtn2vll",
+   "status": "doing",
+   "at": "2026-12-24T11:05:44Z",
+   "text": "Yes to all of it. The videos: a new cloud run starts at 16:52 and makes one for each App Store page, from real recordings of the app, because Apple allows nothing else there. They get their own tickets, STORE-1 and so on. The campaign plan is written on your Mac today. Nothing goes to Apple before you say so."
+  }
+ ]
 }
