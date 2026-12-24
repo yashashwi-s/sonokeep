@@ -1,0 +1,11 @@
+{"id": "b7af4d84", "form": "", "new": "再スキャン", "why": "word list; same as the other button"}
+{"id": "79424fc7", "form": "", "new": "「%@」を取り消しています…", "why": "quotation marks are 「」 everywhere"}
+{"id": "c6a88e00", "form": "", "new": "曲のサウンドを解析しています…", "why": "one word: 解析; サウンド as in サウンド解析"}
+{"id": "fc9b7e08", "form": "", "new": "読み取れませんでした：%@。", "why": "読み込む is import"}
+{"id": "5acd51db", "form": "", "new": "ファイルに破損がないか確認しています…", "why": "old text sounds as if damage is certain"}
+{"id": "85f63efa", "form": "", "new": "%2$@中%1$@ファイルを確認しました。残りを追加するには、再スキャンしてください。", "why": "slash is no sentence; hint needs してください"}
+{"id": "ea0c523e", "form": "", "new": "このレイアウトを初期状態に戻します。", "why": "\"SonoKeepの最初の状態\" is unclear"}
+{"id": "2e02075e", "form": "", "new": "このサイズのエディションには%1$lld枚のアルバムが必要です。ここにあるのは%2$lld枚です。", "why": "edition was missing; clearer contrast"}
+{"id": "bfc9d2b0", "form": "", "new": "削除されるのはSonoKeep内のコピーだけです。元のファイルはそのまま残ります。", "why": "\"自分のコピー\" is literal, unclear whose"}
+{"id": "5dfeefb6", "form": "", "new": "未再生", "why": "value in a table; same word as elsewhere"}
+{"id": "a20e2810", "form": "", "new": "タイミングを設定した行を破棄しますか？", "why": "same verb as on the rest of the page"}

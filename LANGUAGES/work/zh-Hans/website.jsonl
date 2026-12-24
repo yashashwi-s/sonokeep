@@ -1,0 +1,7 @@
+{"path": "description", "old": "免费的本地音乐播放器，播放你自己的音乐文件。在 Mac 上离线听 FLAC、MP3 和高解析度音频，编辑标签，还能把以前的资料库带过来。无需账号。", "new": "免费的本地音乐播放器，播放你自己的音乐文件。在 Mac 上离线听 FLAC、MP3 和高解析度音频，编辑标签，还能把以前的资料库带过来。无需账户。", "why": "word list: account is 账户"}
+{"path": "features.intro", "old": "SonoKeep 直接读取原来的文件夹。只要你没有要求，它就不会改动文件里的内容。", "new": "SonoKeep 直接读取原来的文件夹。除非你要求，否则它不会改动文件里的内容。", "why": "natural condition"}
+{"path": "features.items[2][0]", "old": "好好听", "new": "好好听歌", "why": "old also reads as “sounds lovely”"}
+{"path": "features.items[2][1]", "old": "现场专辑和交响曲播放时没有间隙，也有均衡器可用。接上 USB DAC 时，每首歌都按自己的采样率输出，还支持独占模式。", "new": "现场专辑和交响曲都能无缝播放，也有均衡器可用。接上 USB DAC 时，每首歌都按自己的采样率输出，还支持独占模式。", "why": "word list: gapless is 无缝播放"}
+{"path": "mobile.text", "old": "iPhone 和 iPad 版将于 ${launch}推出。通过你自己的 Wi-Fi，与 Mac 同步音乐、播放列表、评分和播放次数，不经过云端，也不需要账号。", "new": "iPhone 和 iPad 版将于 ${launch}推出。通过你自己的 Wi-Fi，与 Mac 同步音乐、播放列表、评分和播放次数，不经过云端，也不需要账户。", "why": "word list: account is 账户"}
+{"path": "faq.items[0].answer", "old": "App 免费，不用注册账号，没有广告，也没有订阅。源代码公开。", "new": "App 免费，无需账户，没有广告，也没有订阅。源代码公开。", "why": "word list: account is 账户"}
+{"path": "closing.requirements", "old": "macOS 14 Sonoma 或更高版本（Apple 芯片和 Intel）· iOS 和 iPadOS 17.0 或更高版本 · 开源 · 无需账号，没有订阅", "new": "macOS 14 Sonoma 或更高版本（Apple 芯片和 Intel）· iOS 和 iPadOS 17.0 或更高版本 · 开源 · 无需账户，没有订阅", "why": "word list: account is 账户"}

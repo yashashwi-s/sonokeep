@@ -1,0 +1,22 @@
+{"id": "34989165", "form": "", "new": "노래를 찾을 수 없음", "why": "word list: song is 노래"}
+{"id": "5626389d", "form": "", "new": "%@ 폴더를 연결하면 그 안의 노래가 표시됩니다.", "why": "no 을(를); song is 노래"}
+{"id": "039c0a9b", "form": "", "new": "%@에서 재생할 수 있는 노래를 찾지 못했습니다.", "why": "word list: song is 노래"}
+{"id": "cf56af2b", "form": "", "new": "노래를 찾는 대로 여기에 표시됩니다.", "why": "word list: song is 노래"}
+{"id": "c4b4c894", "form": "", "new": "중단하는 중…", "why": "word list: stopping a process is 중단"}
+{"id": "bb3f49c0", "form": "", "new": "중단했습니다. 모두 이전 상태 그대로입니다.", "why": "word list: stopping a process is 중단"}
+{"id": "d3976ba3", "form": "", "new": "앨범 무대 스타일", "why": "word list: stage is 무대"}
+{"id": "67857ca6", "form": "", "new": "%3$@곡 중 %1$@–%2$@번째", "why": "counter was doubled"}
+{"id": "c6a88e00", "form": "", "new": "노래 사운드 분석 중…", "why": "song is 노래; smoother"}
+{"id": "ce272d8f", "form": "", "new": "추가 중단됨", "why": "word list: stopping a process is 중단"}
+{"id": "afdbddf3", "form": "", "new": "스캔 중단됨", "why": "word list: stopping a process is 중단"}
+{"id": "85f63efa", "form": "", "new": "%2$@ 중 %1$@개를 확인했습니다. 나머지를 추가하려면 다시 스캔하세요.", "why": "natural order; instruction ends in 하세요"}
+{"id": "ab55ab62", "form": "", "new": "시어터 모드와 미니 플레이어 재설정", "why": "word list: reset is 재설정"}
+{"id": "ea0c523e", "form": "", "new": "이 레이아웃을 SonoKeep의 기본 상태로 되돌립니다.", "why": "old read as the app’s first state"}
+{"id": "f423df2a", "form": "", "new": "스타일, 텍스트 크기, 행 간격을 처음 상태로 되돌립니다. 저장한 색상은 그대로 유지됩니다.", "why": "natural sentence, was word by word"}
+{"id": "35878d44", "form": "", "new": "다른 CUE 시트를 열면 저장하지 않은 편집 내용이 폐기됩니다.", "why": "word list: discard is 폐기"}
+{"id": "525bc9e3", "form": "", "new": "이 노래들은 파일에 없습니다. 라이브러리에는 그대로 남습니다.", "why": "word list: library is 라이브러리"}
+{"id": "2e02075e", "form": "", "new": "이 크기의 에디션을 만들려면 앨범 %1$lld개가 필요합니다. 지금은 %2$lld개가 있습니다.", "why": "edition was missing; clearer"}
+{"id": "bfc9d2b0", "form": "", "new": "SonoKeep에 저장된 사본만 삭제됩니다. 원본은 원래 위치에 그대로 남습니다.", "why": "old was literal and unclear"}
+{"id": "f24dba42", "form": "", "new": "폴더의 일부를 열 수 없습니다. 드라이브나 연결 상태를 확인한 다음 폴더를 다시 추가하세요.", "why": "instructions end in 하세요"}
+{"id": "174215a3", "form": "", "new": "라디오가 재생 중입니다. 이 기능은 라이브러리에 있는 노래에만 사용할 수 있습니다.", "why": "word list: library is 라이브러리"}
+{"id": "a20e2810", "form": "", "new": "시간을 맞춘 가사를 폐기하시겠습니까?", "why": "lines alone unclear: lyrics are meant"}

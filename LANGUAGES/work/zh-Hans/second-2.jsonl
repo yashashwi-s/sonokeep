@@ -1,0 +1,19 @@
+{"id": "fdb011b1", "form": "", "verdict": "better", "new": "六个常用音色控制。点按“应用到均衡器”即可听到效果：每个控制都会向你的均衡器添加一个滤波器，必要时电平会略微降低，以免提升造成失真。点按“重置为平直”可移除这些滤波器。", "why": "Mac buttons take 点按, 按 is for keys"}
+{"id": "afab3b45", "form": "", "verdict": "better", "new": "已更新 %3$@ 中 %1$lld 首曲目的索引（共 %2$lld 首）。%4$@", "why": "更新曲目 misreads as 'updating tracks'"}
+{"id": "4b52ddf9", "form": "", "verdict": "better", "new": "已更新 %3$@ 中 %1$lld 首曲目的索引（共 %2$lld 首）", "why": "更新曲目 misreads as 'updating tracks'"}
+{"id": "63eeb2dc", "form": "", "verdict": "better", "new": "打开母带对比，比较响度、动态、频谱，并进行响度匹配的 A/B 试听", "why": "word list 母带; window is titled 母带对比"}
+{"id": "49b85c2f", "form": "", "verdict": "better", "new": "要将 %1$@移到“%2$@”下并重命名吗？SonoKeep 会存储快照，你可以在“快照”中撤销。", "why": "missing space before number; plainer word order"}
+{"id": "e15ad09d", "form": "", "verdict": "better", "new": "要将 %1$lld 个文件移到“%3$@”下并重命名吗？SonoKeep 会存储快照，你可以在“快照”中撤销。", "why": "same sentence as 49b85c2f, keep both alike"}
+{"id": "a328a6fe", "form": "", "verdict": "better", "new": "无法为“%@”应用永久增益：%@", "why": "song title needs quotation marks"}
+{"id": "484f2b48", "form": "", "verdict": "better", "new": "歌曲已从资料库中移除，但 SonoKeep 储存空间中仍有 %@。", "why": "%@ starts with a digit, space needed"}
+{"id": "c9cc98b3", "form": "", "verdict": "better", "new": "目前根据流派、节奏、年代和情绪等本地元数据匹配。从 Mac 同步声学特征可获得更精细的结果。", "why": "tempo is 节奏 elsewhere; 节拍 means beat, meter"}
+{"id": "4ad58319", "form": "", "verdict": "better", "new": "向上移动，能量更强；向右移动，声音更温暖。匹配依据节奏、流派、情绪和风格。", "why": "tempo is 节奏 elsewhere; 节拍 means beat, meter"}
+{"id": "b754b702", "form": "", "verdict": "better", "new": "存储队列…", "why": "opens the dialog 存储队列; 聆听队列 is a third name"}
+{"id": "240f09b4", "form": "", "verdict": "better", "new": "将 SonoKeep 中的当前歌曲标记为喜爱或取消喜爱", "why": "标记或取消喜爱 + object is ungrammatical"}
+{"id": "ad769090", "form": "", "verdict": "better", "new": "在同一 Wi-Fi 网络中的任意 Mac、Windows 或 Linux 电脑上，用 Safari、Chrome、Firefox 或 Edge 打开此地址。关闭此页面后，服务器会自动停止。", "why": "关闭屏幕 means switching the display off"}
+{"id": "914247c4", "form": "", "verdict": "better", "new": "徽章", "why": "section on that page is 播放器徽章; 标记 means pins"}
+{"id": "4cb8c46e", "form": "", "verdict": "better", "new": "各输出均衡器", "why": "按输出均衡 is cut off and unclear"}
+{"id": "48b1e8d8", "form": "", "verdict": "better", "new": "无损播放、各输出单独的均衡器、标签编辑、智能播放列表、专辑笔记，以及与 Mac 的 Wi-Fi 直接同步均免费提供。", "why": "按输出均衡 is cut off and unclear"}
+{"id": "75e8389b", "form": "", "verdict": "better", "new": "各输出均衡器", "why": "same thing as 4cb8c46e, one name"}
+{"id": "05481d5d", "form": "", "verdict": "better", "new": "各输出均衡器", "why": "same thing as 4cb8c46e, one name"}
+{"id": "172bb30d", "form": "", "verdict": "better", "new": "“歌曲”中的缩略图浏览类别", "why": "reads as kinds of thumbnails; name is 缩略图浏览类别"}

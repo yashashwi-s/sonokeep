@@ -1,0 +1,18 @@
+{"id": "5626389d", "form": "", "new": "连接%@即可查看其中的歌曲。", "why": "names come with quotation marks: no spaces"}
+{"id": "039c0a9b", "form": "", "new": "SonoKeep 未在%@中找到可播放的歌曲。", "why": "names come with quotation marks: no spaces"}
+{"id": "cf56af2b", "form": "", "new": "找到的歌曲会立即显示在这里。", "why": "smoother sentence"}
+{"id": "bb3f49c0", "form": "", "new": "已停止。所有内容均保持原样。", "why": "old was word by word"}
+{"id": "aee4ae69", "form": "", "new": "所有内容均保持原样。", "why": "old was word by word"}
+{"id": "c6a88e00", "form": "", "new": "正在分析歌曲的声音特征…", "why": "clear what is analysed"}
+{"id": "a8d914af", "form": "", "new": "已在资料库中", "why": "no 你 where not needed"}
+{"id": "2c5e14c2", "form": "", "new": "删除实体副本", "why": "same name as 添加实体副本"}
+{"id": "ab55ab62", "form": "", "new": "重置剧院模式和迷你播放器", "why": "word list: Theater Mode is 剧院模式"}
+{"id": "ea0c523e", "form": "", "new": "将此布局恢复为 SonoKeep 自带的初始布局。", "why": "old read as the app’s first state"}
+{"id": "f423df2a", "form": "", "new": "恢复最初的外观、文字大小和行距。已存储的颜色不受影响。", "why": "word list: 存储; no needless 你"}
+{"id": "35878d44", "form": "", "new": "打开另一个 CUE 表将放弃未存储的编辑。", "why": "word list: 存储; same as sister text"}
+{"id": "7f909687", "form": "", "new": "正在存储 %@…", "why": "word list: save is 存储"}
+{"id": "2e02075e", "form": "", "new": "此尺寸需要 %1$lld 张专辑，目前只有 %2$lld 张。", "why": "natural contrast"}
+{"id": "9037643e", "form": "", "new": "离开 SonoKeep 后，iOS 可能会暂停下载。返回后会继续。", "why": "smoother, no needless 你"}
+{"id": "bfc9d2b0", "form": "", "new": "SonoKeep 只会删除自己存储的副本，原始文件仍保留在原处。", "why": "old was literal and unclear"}
+{"id": "f24dba42", "form": "", "new": "无法打开文件夹中的部分内容。请检查驱动器或网络连接，然后重新添加该文件夹。", "why": "errors start with 无法"}
+{"id": "a20e2810", "form": "", "new": "要放弃已标记时间的歌词吗？", "why": "歌词行 is stiff"}

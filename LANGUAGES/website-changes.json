@@ -1,0 +1,298 @@
+[
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "de",
+  "path": "features.items[1][1]",
+  "old": "Suche nach Titel, Album, Künstler oder Genre, schon beim Tippen. Stöbere nach Covern oder im Spaltenbrowser. Klassik hat eine eigene Ansicht nach Komponist, Werk und Satz.",
+  "new": "Suche nach Titel, Album, Künstler oder Genre: Die Treffer erscheinen schon beim Tippen. Stöbere in den Covern oder im Spaltenbrowser. Klassik hat eine eigene Ansicht nach Komponist, Werk und Satz.",
+  "why": "nach Covern means hunting for covers; clipped sentence"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "de",
+  "path": "features.items[2][1]",
+  "old": "Alben laufen ohne Lücken. Einen Equalizer gibt es auch. Mit einem USB-DAC spielt SonoKeep jeden Titel in seiner eigenen Abtastrate, auf Wunsch im Exklusivmodus.",
+  "new": "Alben laufen lückenlos. Einen Equalizer gibt es auch. Mit einem USB-DAC spielt SonoKeep jeden Titel in seiner eigenen Abtastrate, auf Wunsch im Exklusivmodus.",
+  "why": "gapless is lückenlos in word list"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "de",
+  "path": "features.items[3][1]",
+  "old": "Korrigiere Tags und Cover, einzeln oder viele auf einmal. Die Änderungen bleiben in SonoKeep, bis du „Sicheres Tag-Schreiben“ einschaltest. Dann legt die App vorher eine Sicherung an.",
+  "new": "Korrigiere Tags und Cover, einzeln oder viele auf einmal. Die Änderungen bleiben in SonoKeep, bis du „Sicheres Tag-Schreiben“ einschaltest. Vor dem Schreiben legt die App dann ein Backup an.",
+  "why": "backup is Backup; dann vorher was muddled"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "de",
+  "path": "faq.items[1].question",
+  "old": "Kann ich FLAC auf dem Mac abspielen, ohne umzuwandeln?",
+  "new": "Kann ich FLAC auf dem Mac abspielen, ohne die Dateien umzuwandeln?",
+  "why": "verb needs an object"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "es",
+  "path": "description",
+  "old": "Reproductor gratis para la música que es tuya. Escucha FLAC, MP3 y Hi-Res sin conexión en el Mac, corrige etiquetas y trae tu biblioteca de siempre. Sin cuenta.",
+  "new": "Reproductor gratuito para la música que es tuya. Escucha FLAC, MP3 y alta resolución sin conexión en el Mac, corrige etiquetas y trae tu biblioteca de siempre. Sin cuenta.",
+  "why": "adjective is gratuito; word list for hi-res"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "es",
+  "path": "dark",
+  "old": "Aspecto oscuro",
+  "new": "Modo oscuro",
+  "why": "usual name; aspecto is the app's look"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "es",
+  "path": "lead",
+  "old": "CD que copiaste, álbumes que compraste, MP3 de hace años: SonoKeep los reúne en una biblioteca en tu Mac y los reproduce sin conexión. Es gratis. El iPhone y el iPad llegan el ${launch}.",
+  "new": "CD que copiaste, álbumes que compraste, MP3 de hace años: SonoKeep los reúne en una biblioteca en tu Mac y los reproduce sin conexión. Es gratis. La versión para iPhone y iPad llega el ${launch}.",
+  "why": "the app arrives, not the devices"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "es",
+  "path": "features.items[1][1]",
+  "old": "Busca canciones, álbumes, artistas o géneros mientras escribes. Explora por carátulas o con el Explorador de columnas. La música clásica tiene su propia vista, por compositor, obra y movimiento.",
+  "new": "Busca canciones, álbumes, artistas o géneros: los resultados aparecen mientras escribes. Explora por carátulas o con el explorador de columnas. La música clásica tiene su propia vista, por compositor, obra y movimiento.",
+  "why": "literal \"search as you type\"; lower case as in app"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "es",
+  "path": "features.items[2][1]",
+  "old": "Los discos suenan sin cortes entre canciones. También hay ecualizador. Con un DAC USB, cada canción sale a su propia frecuencia de muestreo y, si quieres, en modo exclusivo.",
+  "new": "Los álbumes suenan sin pausas entre canciones. También hay ecualizador. Con un DAC USB, cada canción sale a su propia frecuencia de muestreo y, si quieres, en modo exclusivo.",
+  "why": "word list: álbum, sin pausas"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "es",
+  "path": "features.items[3][1]",
+  "old": "Corrige etiquetas y carátulas, de una en una o muchas a la vez. Los cambios se quedan en SonoKeep hasta que actives la Escritura segura de etiquetas, que guarda antes una copia.",
+  "new": "Corrige etiquetas y carátulas, de una en una o muchas a la vez. Los cambios se quedan en SonoKeep hasta que actives la escritura segura de etiquetas, que antes guarda una copia.",
+  "why": "lower case as in app; word order"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "es",
+  "path": "features.items[4][1]",
+  "old": "El espectrograma te enseña si un archivo «sin pérdida» salió en realidad de un MP3. El Buscador de duplicados te ayuda a quedarte con la mejor copia.",
+  "new": "El espectrograma te enseña si un archivo «sin pérdida» salió en realidad de un MP3. El buscador de duplicados te ayuda a quedarte con la mejor copia.",
+  "why": "no English-style capitals in a sentence"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "es",
+  "path": "faq.items[2].answer",
+  "old": "Por su cuenta, no. Tus archivos se quedan en sus carpetas. Las etiquetas y carátulas que corrijas se guardan primero solo en la biblioteca de SonoKeep. Si activas la Escritura segura de etiquetas, las escribe en los archivos y antes guarda una copia de las anteriores.",
+  "new": "Por su cuenta, no. Tus archivos se quedan en sus carpetas. Las etiquetas y carátulas que corrijas se guardan primero solo en la biblioteca de SonoKeep. Si activas la escritura segura de etiquetas, SonoKeep las escribe en los archivos y antes guarda una copia de las anteriores.",
+  "why": "lower case as in app; subject was missing"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "es",
+  "path": "closing.text",
+  "old": "SonoKeep para Mac ya está en el Mac App Store. El iPhone y el iPad llegan el ${launch}.",
+  "new": "SonoKeep para Mac ya está en el Mac App Store. La versión para iPhone y iPad llega el ${launch}.",
+  "why": "the app arrives, not the devices"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "lead",
+  "old": "CD extraits, albums achetés, vieux MP3 : SonoKeep en fait une bibliothèque sur votre Mac et la lit hors ligne. C’est gratuit. L’iPhone et l’iPad arrivent le ${launch}.",
+  "new": "CD extraits, albums achetés, vieux MP3 : SonoKeep en fait une bibliothèque sur votre Mac et la lit hors ligne. C’est gratuit. Les versions iPhone et iPad arrivent le ${launch}.",
+  "why": "literal: the devices do not arrive"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "features.items[0][1]",
+  "old": "Listes de lecture, notes et nombres d’écoutes arrivent depuis Apple Music, MusicBee, foobar2000 et Swinsian. Vous voyez chaque changement avant de l’accepter.",
+  "new": "Listes de lecture, notes et nombres d’écoutes sont repris d’Apple Music, de MusicBee, de foobar2000 et de Swinsian. Vous voyez chaque changement avant de l’accepter.",
+  "why": "arrivent depuis is literal"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "features.items[1][1]",
+  "old": "Morceaux, albums, artistes et genres apparaissent au fil de la frappe. Parcourez par pochettes ou avec le Navigateur par colonnes. Le classique a sa propre vue, par compositeur, œuvre et mouvement.",
+  "new": "Morceaux, albums, artistes et genres apparaissent au fil de la frappe. Parcourez vos albums par pochettes ou avec le navigateur par colonnes. Le classique a sa propre vue, par compositeur, œuvre et mouvement.",
+  "why": "parcourir needs an object; no English capitals"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "features.items[3][0]",
+  "old": "Garder de l’ordre",
+  "new": "Mettre de l’ordre",
+  "why": "not idiomatic French"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "features.items[3][1]",
+  "old": "Corrigez tags et pochettes, un par un ou en nombre. Les modifications restent dans SonoKeep tant que vous n’activez pas l’Écriture sécurisée des tags, qui fait d’abord une sauvegarde.",
+  "new": "Corrigez tags et pochettes, un par un ou plusieurs à la fois. Les modifications restent dans SonoKeep tant que vous n’activez pas l’écriture sécurisée des tags, qui fait d’abord une sauvegarde.",
+  "why": "en nombre is unidiomatic; no English capitals"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "features.items[4][1]",
+  "old": "Le spectrogramme montre si un fichier « sans perte » vient en réalité d’un MP3. La Recherche de doublons vous aide à garder la meilleure copie.",
+  "new": "Le spectrogramme montre si un fichier « sans perte » vient en réalité d’un MP3. La recherche de doublons vous aide à garder la meilleure copie.",
+  "why": "no English capitals"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "features.items[5][0]",
+  "old": "L’emporter",
+  "new": "Emporter sa musique",
+  "why": "reads as to win"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "mobile.text",
+  "old": "SonoKeep pour iPhone et iPad arrive le ${launch}. Musique, listes de lecture, notes et nombres d’écoutes se synchronisent avec le Mac par votre propre Wi-Fi, sans cloud ni compte.",
+  "new": "SonoKeep pour iPhone et iPad arrive le ${launch}. Musique, listes de lecture, notes et nombres d’écoutes se synchronisent avec le Mac via votre propre réseau Wi-Fi, sans cloud ni compte.",
+  "why": "par votre Wi-Fi is stiff"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "faq.items[1].answer",
+  "old": "Oui. L’app Musique d’Apple n’accepte pas les fichiers FLAC, SonoKeep si. Il lit ces formats : ${FORMATS}.",
+  "new": "Oui. L’app Musique d’Apple n’accepte pas les fichiers FLAC, contrairement à SonoKeep, qui lit ces formats : ${FORMATS}.",
+  "why": "SonoKeep si is clumsy; unclear il"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "faq.items[2].answer",
+  "old": "Pas de lui-même. Vos fichiers restent dans leurs dossiers. Les tags et pochettes que vous corrigez sont d’abord enregistrés dans la bibliothèque de SonoKeep uniquement. Si vous activez l’Écriture sécurisée des tags, il les écrit dans les fichiers après avoir sauvegardé les anciens.",
+  "new": "Non, pas de lui-même. Vos fichiers restent dans leurs dossiers. Les tags et pochettes que vous corrigez sont d’abord enregistrés uniquement dans la bibliothèque de SonoKeep. Si vous activez l’écriture sécurisée des tags, SonoKeep les écrit dans les fichiers après avoir sauvegardé les anciens tags.",
+  "why": "clear answer first; unclear il and les anciens"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "closing.text",
+  "old": "SonoKeep pour Mac est déjà sur le Mac App Store. L’iPhone et l’iPad arrivent le ${launch}.",
+  "new": "SonoKeep pour Mac est déjà sur le Mac App Store. Les versions iPhone et iPad arrivent le ${launch}.",
+  "why": "literal: the devices do not arrive"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "fr",
+  "path": "links.features",
+  "old": "Fonctions",
+  "new": "Fonctionnalités",
+  "why": "usual word for app features"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ko",
+  "path": "description",
+  "old": "직접 소장한 음악 파일을 위한 무료 플레이어입니다. Mac에서 FLAC, MP3, 고음질 음원을 오프라인으로 듣고, 태그를 고치고, 쓰던 라이브러리를 그대로 가져오세요.",
+  "new": "직접 소장한 음악 파일을 위한 무료 플레이어입니다. Mac에서 FLAC, MP3, 고해상도 음원을 오프라인으로 듣고, 태그를 고치고, 쓰던 라이브러리를 그대로 가져오세요.",
+  "why": "word list: Hi-Res is 고해상도"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ko",
+  "path": "lead",
+  "old": "CD에서 추출한 앨범, 구입한 곡, 오래된 MP3. SonoKeep은 그 음악을 Mac의 라이브러리 하나로 모아 오프라인으로 들려줍니다. 앱은 무료입니다. iPhone과 iPad 앱은 ${launch}에 나옵니다.",
+  "new": "CD에서 리핑한 앨범, 구입한 음원, 오래된 MP3. SonoKeep은 그 음악을 Mac의 라이브러리 하나로 모아 오프라인으로 들려줍니다. 앱은 무료입니다. iPhone과 iPad 앱은 ${launch}에 나옵니다.",
+  "why": "word list: rip is 리핑; purchased music"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ko",
+  "path": "formats",
+  "old": "Mac에서 재생하는 12가지 포맷",
+  "new": "Mac에서 재생하는 12가지 형식",
+  "why": "word list: format is 형식"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ko",
+  "path": "mobile.iphone",
+  "old": "iPhone의 SonoKeep. 재생 중인 곡 화면",
+  "new": "iPhone의 SonoKeep. 지금 재생 중인 노래가 표시된 화면",
+  "why": "choppy; song is 노래"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ko",
+  "path": "faq.items[1].answer",
+  "old": "네. Apple의 음악 앱은 FLAC 파일을 받아들이지 않지만 SonoKeep은 재생합니다. 지원하는 포맷은 ${FORMATS}입니다.",
+  "new": "네. Apple의 음악 앱은 FLAC 파일을 받아들이지 않지만 SonoKeep은 재생합니다. 지원하는 형식은 ${FORMATS}입니다.",
+  "why": "word list: format is 형식"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "zh-Hans",
+  "path": "description",
+  "old": "免费的本地音乐播放器，播放你自己的音乐文件。在 Mac 上离线听 FLAC、MP3 和高解析度音频，编辑标签，还能把以前的资料库带过来。无需账号。",
+  "new": "免费的本地音乐播放器，播放你自己的音乐文件。在 Mac 上离线听 FLAC、MP3 和高解析度音频，编辑标签，还能把以前的资料库带过来。无需账户。",
+  "why": "word list: account is 账户"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "zh-Hans",
+  "path": "features.intro",
+  "old": "SonoKeep 直接读取原来的文件夹。只要你没有要求，它就不会改动文件里的内容。",
+  "new": "SonoKeep 直接读取原来的文件夹。除非你要求，否则它不会改动文件里的内容。",
+  "why": "natural condition"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "zh-Hans",
+  "path": "features.items[2][0]",
+  "old": "好好听",
+  "new": "好好听歌",
+  "why": "old also reads as “sounds lovely”"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "zh-Hans",
+  "path": "features.items[2][1]",
+  "old": "现场专辑和交响曲播放时没有间隙，也有均衡器可用。接上 USB DAC 时，每首歌都按自己的采样率输出，还支持独占模式。",
+  "new": "现场专辑和交响曲都能无缝播放，也有均衡器可用。接上 USB DAC 时，每首歌都按自己的采样率输出，还支持独占模式。",
+  "why": "word list: gapless is 无缝播放"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "zh-Hans",
+  "path": "mobile.text",
+  "old": "iPhone 和 iPad 版将于 ${launch}推出。通过你自己的 Wi-Fi，与 Mac 同步音乐、播放列表、评分和播放次数，不经过云端，也不需要账号。",
+  "new": "iPhone 和 iPad 版将于 ${launch}推出。通过你自己的 Wi-Fi，与 Mac 同步音乐、播放列表、评分和播放次数，不经过云端，也不需要账户。",
+  "why": "word list: account is 账户"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "zh-Hans",
+  "path": "faq.items[0].answer",
+  "old": "App 免费，不用注册账号，没有广告，也没有订阅。源代码公开。",
+  "new": "App 免费，无需账户，没有广告，也没有订阅。源代码公开。",
+  "why": "word list: account is 账户"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "zh-Hans",
+  "path": "closing.requirements",
+  "old": "macOS 14 Sonoma 或更高版本（Apple 芯片和 Intel）· iOS 和 iPadOS 17.0 或更高版本 · 开源 · 无需账号，没有订阅",
+  "new": "macOS 14 Sonoma 或更高版本（Apple 芯片和 Intel）· iOS 和 iPadOS 17.0 或更高版本 · 开源 · 无需账户，没有订阅",
+  "why": "word list: account is 账户"
+ }
+]

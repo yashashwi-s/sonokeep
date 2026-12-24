@@ -1,0 +1,11 @@
+{"id": "b7af4d84", "form": "", "new": "Volver a analizar", "why": "word list; same as the other button"}
+{"id": "d2e746ac", "form": "", "new": "Quitar duplicados", "why": "entries leave the playlist, files stay"}
+{"id": "7086dadc", "form": "", "new": "Pasando álbumes a la biblioteca…", "why": "\"archivar\" is unclear; word list"}
+{"id": "fc9b7e08", "form": "", "new": "Error de lectura: %@.", "why": "verb did not agree with several files"}
+{"id": "ce272d8f", "form": "", "new": "Importación detenida", "why": "old title had no object; like «Análisis detenido»"}
+{"id": "a8d914af", "form": "", "new": "Ya en tu biblioteca", "why": "fits one and several tracks"}
+{"id": "85f63efa", "form": "", "new": "Analizados: %@ de %@. Vuelve a analizar para añadir el resto.", "why": "scan is analizar; agrees with one file"}
+{"id": "ea0c523e", "form": "", "new": "Devuelve este diseño a su estado original.", "why": "\"a como venía con\" is clumsy"}
+{"id": "5a5c6616", "form": "", "new": "Alcance del color de énfasis: %@", "why": "same name as the setting itself"}
+{"id": "9037643e", "form": "", "new": "Si sales de SonoKeep, iOS puede pausar la descarga. Continuará cuando vuelvas.", "why": "tense: future with subjunctive"}
+{"id": "f24dba42", "form": "", "new": "No se ha podido abrir parte de la carpeta. Comprueba la unidad o tu conexión y vuelve a añadir la carpeta.", "why": "perfect tense for errors"}

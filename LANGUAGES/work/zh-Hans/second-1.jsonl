@@ -1,0 +1,14 @@
+{"id": "106316a5", "form": "", "verdict": "better", "new": "自动播放时跳过", "why": "read as \"skips automatically\"; it toggles Skip in Automation"}
+{"id": "107a61bd", "form": "", "verdict": "better", "new": "%@已就绪，%@已跳过（无法在此播放）。", "why": "%@ are Chinese counts like \"5 首…歌曲\", no space after"}
+{"id": "8275ad01", "form": "", "verdict": "better", "new": "以及当前的筛选条件。", "why": "Focus filter is 筛选 elsewhere (筛选栏, 筛选 · …)"}
+{"id": "6c40eba4", "form": "", "verdict": "better", "new": "将当前的筛选条件组合为实时更新的智能播放列表。", "why": "same: 专注筛选条件 is literal"}
+{"id": "75c61e47", "form": "", "verdict": "better", "new": "从专辑开始", "why": "以…开始 is stiff on a button"}
+{"id": "056e1a3b", "form": "", "verdict": "better", "new": "从歌曲开始", "why": "以…开始 is stiff on a button"}
+{"id": "be7ca134", "form": "", "verdict": "better", "new": "已先选入你在 %@ 年的常听专辑。可从资料库中添加更多。", "why": "以…开始 is literal; albums are preselected"}
+{"id": "aeffd064", "form": "", "verdict": "better", "new": "关闭“%@”的“正在播放”界面", "why": "song names stand in quotes"}
+{"id": "435f09c5", "form": "", "verdict": "better", "new": "打开“%@”的“正在播放”界面", "why": "song names stand in quotes"}
+{"id": "540a3d0a", "form": "", "verdict": "better", "new": "淡入淡出时长范围", "why": "Sweet Fades cross fade, not only fade out"}
+{"id": "6735252c", "form": "", "verdict": "better", "new": "电台播放出错：%@", "why": "播放流出错 misreads as 流出"}
+{"id": "2e2a0d77", "form": "", "verdict": "better", "new": "设备端声学分析进行期间，按元数据相似度选曲（已分析 %@ 首，共 %@ 首曲目）。", "why": "相似度 in the other two texts, not 相近度"}
+{"id": "bff1c783", "form": "", "verdict": "better", "new": "将“%@”恢复为默认值", "why": "command names stand in quotes"}
+{"id": "a9b5a00b", "form": "", "verdict": "better", "new": "仅复制 SonoKeep 的资料库、播放列表、评分和元数据。副本继续引用磁盘上现有的音频文件，不会拷贝这些文件。", "why": "copying files is 拷贝"}

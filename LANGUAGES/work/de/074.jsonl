@@ -1,0 +1,4 @@
+{"id": "7f638f7f", "form": "", "new": "Titel mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen.", "why": "songs are Titel in word list"}
+{"id": "f423df2a", "form": "", "new": "Setzt Look, Textgröße und Zeilenabstand auf den Ausgangszustand zurück. Deine gesicherten Farben bleiben.", "why": "stiff wording; saved is gesichert"}
+{"id": "2e02075e", "form": "", "new": "Für diese Größe sind %1$lld Alben nötig. Hier sind es %2$lld.", "why": "regional wording; second sentence was clipped"}
+{"id": "9037643e", "form": "", "new": "Wenn du SonoKeep verlässt, kann iOS den Download pausieren. Er läuft weiter, sobald du zurückkommst.", "why": "literal; name the download, pause is pausieren"}

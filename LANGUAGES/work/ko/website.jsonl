@@ -1,0 +1,5 @@
+{"path": "description", "old": "직접 소장한 음악 파일을 위한 무료 플레이어입니다. Mac에서 FLAC, MP3, 고음질 음원을 오프라인으로 듣고, 태그를 고치고, 쓰던 라이브러리를 그대로 가져오세요.", "new": "직접 소장한 음악 파일을 위한 무료 플레이어입니다. Mac에서 FLAC, MP3, 고해상도 음원을 오프라인으로 듣고, 태그를 고치고, 쓰던 라이브러리를 그대로 가져오세요.", "why": "word list: Hi-Res is 고해상도"}
+{"path": "lead", "old": "CD에서 추출한 앨범, 구입한 곡, 오래된 MP3. SonoKeep은 그 음악을 Mac의 라이브러리 하나로 모아 오프라인으로 들려줍니다. 앱은 무료입니다. iPhone과 iPad 앱은 ${launch}에 나옵니다.", "new": "CD에서 리핑한 앨범, 구입한 음원, 오래된 MP3. SonoKeep은 그 음악을 Mac의 라이브러리 하나로 모아 오프라인으로 들려줍니다. 앱은 무료입니다. iPhone과 iPad 앱은 ${launch}에 나옵니다.", "why": "word list: rip is 리핑; purchased music"}
+{"path": "formats", "old": "Mac에서 재생하는 12가지 포맷", "new": "Mac에서 재생하는 12가지 형식", "why": "word list: format is 형식"}
+{"path": "mobile.iphone", "old": "iPhone의 SonoKeep. 재생 중인 곡 화면", "new": "iPhone의 SonoKeep. 지금 재생 중인 노래가 표시된 화면", "why": "choppy; song is 노래"}
+{"path": "faq.items[1].answer", "old": "네. Apple의 음악 앱은 FLAC 파일을 받아들이지 않지만 SonoKeep은 재생합니다. 지원하는 포맷은 ${FORMATS}입니다.", "new": "네. Apple의 음악 앱은 FLAC 파일을 받아들이지 않지만 SonoKeep은 재생합니다. 지원하는 형식은 ${FORMATS}입니다.", "why": "word list: format is 형식"}
