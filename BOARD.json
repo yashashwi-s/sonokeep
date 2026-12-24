@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T11:51:37Z",
- "now": "Film 5 is finished in vertical, landscape is being drawn (about an hour).",
+ "updated": "2026-12-24T12:06:17Z",
+ "now": "Drawing film 5 again: landscape first, then a corrected vertical version.",
  "cards": [
   {
    "id": "FILM-4",
@@ -28,8 +28,8 @@
    "title": "Side A",
    "type": "film",
    "status": "doing",
-   "note": "A handwritten cassette card unfolds on a table, with pictures of the app stuck in, and turns over to side B, where the player is playing. 44 seconds. Vertical is finished and checked, landscape is being drawn.\nMusic: Thanks for another day.",
-   "updated": "2026-12-24T11:51:37Z",
+   "note": "A handwritten cassette card unfolds on a table, with pictures of the app stuck in, and turns over to side B, where the player is playing. 44 seconds.\nThe vertical version here has a small flaw: the rim of the cup looks frayed in the first seconds. That is repaired; landscape and a corrected vertical version are being drawn and will replace it.\nMusic: Thanks for another day.",
+   "updated": "2026-12-24T12:06:17Z",
    "commits": [],
    "media": [
     {

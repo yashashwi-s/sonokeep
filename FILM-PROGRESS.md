@@ -9,7 +9,7 @@ Working notes for two launch films: 4 "The band is the app", 5 "Side A". The fil
 ## State
 - 24 Dec 2026, run 1: branch started, material read, songs chosen.
 - Film 4: finished in both formats and handed over in the session (2370 pictures each, -15.7 LUFS, true peak -2.4 dB after AAC, no black or repeated pictures).
-- Film 5: vertical finished and sent (2640 pictures, -15.7 LUFS, true peak -2.2 dB after AAC, no black or repeated pictures). Landscape is being drawn (13 of 44 parts at 12:05 UTC).
+- Film 5: the first vertical version was sent, but the rim of the cup is frayed in it (the clean-up of the table took it for a hole). Repaired in clean.py; landscape is being drawn, then vertical again.
 
 ## Files
 The owner allowed `scripts/board/send.sh film` for the films, previews and sources (in the session, 24 December). It encrypts the files and the job on GitHub puts them into the draft. films-c-source.tar.gz holds the programs for both films; README.txt inside says how to go on.
