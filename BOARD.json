@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-24T15:27:13Z",
- "now": "Film 1, second version: the full vertical film is being drawn (it waits for a free Mac), landscape follows.",
+ "updated": "2026-12-24T19:18:58Z",
+ "now": "Film 1: the second version in vertical is complete. It is being looked at critically once more, then landscape is drawn.",
  "cards": [
   {
    "id": "FILM-1",
    "title": "One song, five machines",
    "type": "film",
    "status": "doing",
-   "note": "Both full films of the first version are finished. I looked at them critically and am making a second version: the words no longer cover the phone's buttons, the iPhone and iPad are seen whole, the app part is much brighter, the equalizer shows its whole curve, and there are four looks now instead of three (record, cassette, tape reels, disc). Each new look opens out of the turning disc of the one before. Song, story and length stay the same: Funky Martian, 55 seconds, one take.",
-   "updated": "2026-12-24T15:27:13Z",
+   "note": "The second version in vertical is complete in full size: every picture is there, no jumps, sound level right. The iPhone and iPad are seen whole, the equalizer shows its whole curve, and there are four looks (record, cassette, tape reels, disc). Landscape still shows the first version; the second follows. Being repaired now: the search words no longer lie on top of the song list, and in landscape the iPhone and iPad keep clear of the edge.",
+   "updated": "2026-12-24T19:18:58Z",
    "commits": [],
    "media": [
     {
@@ -26,7 +26,7 @@
     },
     {
      "file": "film-1-vertical-preview.mp4",
-     "caption": "First complete preview, vertical, small"
+     "caption": "Second version, complete, vertical, small"
     },
     {
      "file": "film-1-vertical-cover.png",
@@ -57,9 +57,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T15:27:15Z",
-  "window": 92,
-  "reset": "2026-12-24T18:50:00Z",
-  "week": 25
+  "at": "2026-12-24T19:11:29Z",
+  "window": 4,
+  "reset": "2026-12-24T23:50:00Z",
+  "week": 27
  }
 }

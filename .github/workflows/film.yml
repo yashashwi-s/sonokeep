@@ -43,7 +43,7 @@ jobs:
       - id: plan
         run: |
           # the source of the film is only in the private draft, never in this repository
-          I=$(gh api "$API/$DRAFT/assets?per_page=100" --jq '.[]|select(.name=="film-source.tar.gz").id'); test -n "$I"
+          I=$(for i in 1 2 3; do gh api "$API/$DRAFT/assets?per_page=100&page=$i" --jq '.[]|select(.name=="film-source.tar.gz").id'; done); test -n "$I"
           gh api -H 'Accept: application/octet-stream' $API/assets/$I | sha256sum | cut -c1-8 | sed 's/^/hash=/' >> $GITHUB_OUTPUT
           read -r what a b c d e n out only < render-now.txt
           if [ "$what" = draw ]; then
@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           read -r SHAPE W FPS SUB CRF N OUT <<< "${{ needs.source.outputs.args }}"
           P=film-1-part-${{ needs.source.outputs.hash }}-$SHAPE-$W-$FPS-$SUB-$N-$(printf %02d ${{ matrix.part }}).mp4
-          gh api "$API/$DRAFT/assets?per_page=100" --jq '.[]|[.id,.name]|@tsv' > list.txt
+          for i in 1 2 3; do gh api "$API/$DRAFT/assets?per_page=100&page=$i" --jq '.[]|[.id,.name]|@tsv'; done > list.txt
           if grep -q "$P" list.txt; then echo "already there"; exit 0; fi
           get() { gh api -H 'Accept: application/octet-stream' $API/assets/$(awk -v n=$1 '$2==n{print $1}' list.txt); }
           mkdir -p src all; get film-source.tar.gz | tar -xz
@@ -84,7 +84,7 @@ jobs:
       - run: |
           set -euo pipefail
           read -r SHAPE W FPS SUB CRF N OUT <<< "${{ needs.source.outputs.args }}"
-          gh api "$API/$DRAFT/assets?per_page=100" --jq '.[]|[.id,.name]|@tsv' > list.txt
+          for i in 1 2 3; do gh api "$API/$DRAFT/assets?per_page=100&page=$i" --jq '.[]|[.id,.name]|@tsv'; done > list.txt
           get() { gh api -H 'Accept: application/octet-stream' $API/assets/$(awk -v n=$1 '$2==n{print $1}' list.txt); }
           PRE=film-1-part-${{ needs.source.outputs.hash }}-$SHAPE-$W-$FPS-$SUB-$N
           PARTS=$(grep -o "$PRE-..\.mp4" list.txt | sort)
