@@ -35,6 +35,8 @@ struct StudioCommittedUndoEntry: Identifiable {
     let id = UUID()
     var snapshot: StudioUndoSnapshot
     var changedLayout: Bool
+    /// The layout this step added to the list. Undo takes this one out again and no other.
+    var addedLayoutID: UUID?
 }
 
 struct StudioUndoSnapshot {
@@ -1154,7 +1156,7 @@ extension AppState {
             return
         }
         guard let entry = studioCommittedUndoStack.popLast() else { return }
-        restoreStudioSnapshot(entry.snapshot, changedLayout: entry.changedLayout, recordUndoManager: false)
+        restoreStudioSnapshot(entry.snapshot, changedLayout: entry.changedLayout, removing: entry.addedLayoutID, recordUndoManager: false)
     }
 
     public func revertStudioPreview() {
@@ -1387,6 +1389,7 @@ extension AppState {
         preferences.textSize = draft.text
         preferences.rowDensity = draft.density
         let changedLayout = draft.patch.workspace != nil || draft.sidebar != activeLayout.showSidebar || draft.filters != showColumnBrowser || draft.columns != nil
+        var addedLayoutID: UUID?
         if changedLayout {
             var layout = activeLayout
             layout.rightPanel = rightPanel
@@ -1447,26 +1450,32 @@ extension AppState {
             showColumnBrowser = layout.showColumnBrowser
             persistActiveLayoutEdits()
             if draft.name != nil {
-                layoutsMadeByCustomize.insert(layout.id)
+                addedLayoutID = layout.id
                 // The first window has just saved it with its other changes.
                 if isSecondaryWindow { updateSavedLayouts { try await $0.upsertSavedLayout(layout) } }
             }
         }
         saveStudioPreferences()
-        let entry = StudioCommittedUndoEntry(snapshot: before, changedLayout: changedLayout)
+        let entry = StudioCommittedUndoEntry(snapshot: before, changedLayout: changedLayout, addedLayoutID: addedLayoutID)
         studioCommittedUndoStack = Array((studioCommittedUndoStack + [entry]).suffix(40))
-        registerStudioUndo(before, changedLayout: changedLayout, entryID: entry.id)
+        registerStudioUndo(before, changedLayout: changedLayout, removing: addedLayoutID, entryID: entry.id)
     }
 
-    private func restoreStudioSnapshot(_ snapshot: StudioUndoSnapshot, changedLayout: Bool, recordUndoManager: Bool, entryID: UUID? = nil) {
+    /// `removing` is the layout the undone step had added, `adding` the one a redo brings back.
+    private func restoreStudioSnapshot(
+        _ snapshot: StudioUndoSnapshot, changedLayout: Bool, removing: UUID? = nil, adding: WorkspaceLayout? = nil,
+        recordUndoManager: Bool, entryID: UUID? = nil
+    ) {
         runGuardingUnsavedInspectorChanges { [weak self] in
             guard let self else { return }
             let inverse = StudioUndoSnapshot(self)
+            let removed = removing.flatMap { id in
+                self.activeLayout.id == id ? self.activeLayout : self.savedLayouts.first { $0.id == id }
+            }
             if let entryID {
                 self.studioCommittedUndoStack.removeAll { $0.id == entryID }
             }
             if changedLayout {
-                let left = self.activeLayout.id
                 self.activeLayout = snapshot.layout
                 self.studioCenterOverride = snapshot.center
                 self.preferences.activeLayoutID = snapshot.layout.id
@@ -1481,10 +1490,14 @@ extension AppState {
                 self.isSyncingRightPanel = false
                 self.showColumnBrowser = snapshot.filters
                 self.persistActiveLayoutEdits()
-                if left != snapshot.layout.id, self.layoutsMadeByCustomize.contains(left) {
-                    self.updateSavedLayouts { try await $0.deleteSavedLayout(id: left) }
-                } else if self.isSecondaryWindow, self.layoutsMadeByCustomize.contains(snapshot.layout.id) {
-                    self.updateSavedLayouts { try await $0.upsertSavedLayout(snapshot.layout) }
+                if let removing {
+                    // A window that still shows the layout would write it back with the next change.
+                    for window in self.otherWindows where window.activeLayout.id == removing {
+                        window.applyBuiltInLayout(.songs, persist: !window.isSecondaryWindow, recordUndo: false)
+                    }
+                    self.updateSavedLayouts { try await $0.deleteSavedLayout(id: removing) }
+                } else if let adding {
+                    self.updateSavedLayouts { try await $0.upsertSavedLayout(adding) }
                 }
             }
             self.preferences.studioAppearance = snapshot.appearance
@@ -1505,7 +1518,7 @@ extension AppState {
             }
             self.saveStudioPreferences()
             if recordUndoManager {
-                self.registerStudioUndo(inverse, changedLayout: changedLayout, entryID: nil)
+                self.registerStudioUndo(inverse, changedLayout: changedLayout, removing: adding?.id, adding: removed, entryID: nil)
             }
         }
     }
@@ -1523,9 +1536,13 @@ extension AppState {
         }
     }
 
-    private func registerStudioUndo(_ snapshot: StudioUndoSnapshot, changedLayout: Bool, entryID: UUID?) {
+    private func registerStudioUndo(
+        _ snapshot: StudioUndoSnapshot, changedLayout: Bool, removing: UUID? = nil, adding: WorkspaceLayout? = nil, entryID: UUID?
+    ) {
         registerCustomisationUndo(actionName: String(localized: "Customize")) { state in
-            state.restoreStudioSnapshot(snapshot, changedLayout: changedLayout, recordUndoManager: true, entryID: entryID)
+            state.restoreStudioSnapshot(
+                snapshot, changedLayout: changedLayout, removing: removing, adding: adding, recordUndoManager: true, entryID: entryID
+            )
         }
     }
 

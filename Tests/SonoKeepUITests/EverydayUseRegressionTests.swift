@@ -245,6 +245,61 @@ final class EverydayUseRegressionTests: XCTestCase {
         }
     }
 
+    func testUndoingASmallChangeLeavesTheLayoutOfASetupAlone() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        state.trySetup(.minimalHiFiDeck, accent: false, size: true)
+        state.commitStudioPreview()
+        let made = state.activeLayout.id
+        let listed = await eventually { state.savedLayouts.contains { $0.id == made } }
+        XCTAssertTrue(listed)
+        state.applyBuiltInLayout(.songs, recordUndo: false)
+        let filters = state.showColumnBrowser
+        state.editDetails { $0.filters = !filters }
+        state.commitStudioPreview()
+        XCTAssertEqual(state.showColumnBrowser, !filters)
+        let layout = try XCTUnwrap(state.savedLayouts.first { $0.id == made })
+        state.applyLayout(layout, recordUndo: false)
+
+        state.undoStudio()
+        XCTAssertEqual(state.showColumnBrowser, filters)
+        await state.activeLayoutPersistTask?.value
+        await state.savedLayoutsTask?.value
+        let kept = try await state.database.fetchSavedLayouts()
+        XCTAssertTrue(kept.contains { $0.id == made }, "the setup's own layout is gone")
+    }
+
+    func testAnUndoneSetupDoesNotComeBackFromAnotherWindow() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let other = state.makeSecondaryBrowserState()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        other.undoManager = undo
+        other.trySetup(.minimalHiFiDeck, accent: false, size: true)
+        other.commitStudioPreview()
+        let made = other.activeLayout
+        let listed = await eventually { state.savedLayouts.contains { $0.id == made.id } }
+        XCTAssertTrue(listed)
+        state.applyLayout(made, recordUndo: false)
+        undo.undo()
+        await other.savedLayoutsTask?.value
+        state.sortSpec = TrackSortSpec(field: "title", ascending: false)
+        state.persistActiveLayoutEdits()
+        await state.activeLayoutPersistTask?.value
+        let left = try await state.database.fetchSavedLayouts()
+        XCTAssertFalse(left.contains { $0.id == made.id })
+    }
+
+    func testRenamingABookmarkInASecondWindowKeepsTheStrip() async throws {
+        let (state, songs) = try await makeState(songs: 1)
+        state.currentTrack = songs[0]
+        let other = state.makeSecondaryBrowserState()
+        _ = await other.addBookmarkAtCurrentPosition()
+        XCTAssertNotNil(state.bookmarkConfirmationDismissTask)
+        other.keepBookmarkConfirmation()
+        XCTAssertNil(state.bookmarkConfirmationDismissTask)
+        XCTAssertNotNil(state.lastBookmarkConfirmation)
+    }
+
     func testASecondWindowShowsWhatItAskedFor() async throws {
         let (state, songs) = try await makeState(songs: 3)
         state.latestHealthReport = nil
