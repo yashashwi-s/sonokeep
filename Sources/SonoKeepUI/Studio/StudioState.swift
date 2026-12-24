@@ -199,7 +199,7 @@ extension AppState {
         return destPos != curPos
     }
 
-    private var currentDraft: StudioDraft {
+    var currentDraft: StudioDraft {
         studioDraft ?? StudioDraft(patch: .init(), sidebar: activeLayout.showSidebar, filters: showColumnBrowser,
                                    text: preferences.textSize, density: preferences.rowDensity)
     }

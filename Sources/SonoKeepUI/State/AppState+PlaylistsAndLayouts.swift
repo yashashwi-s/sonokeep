@@ -825,11 +825,17 @@ extension AppState {
             window.activeLayout.name = trimmed
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Rename Layout")) { target in
-                Task { await target.renameLayout(id: id, to: previousName, recordUndo: true) }
-            }
+            registerLayoutNameUndo(id: id, back: previousName, forward: trimmed)
         }
         showToast(String(localized: "Layout Renamed"), detail: trimmed)
+    }
+
+    /// The way back is noted at once, so that it becomes Redo and not one more step of Undo.
+    private func registerLayoutNameUndo(id: UUID, back: String, forward: String) {
+        registerCustomisationUndo(actionName: String(localized: "Rename Layout")) { target in
+            target.registerLayoutNameUndo(id: id, back: forward, forward: back)
+            Task { await target.renameLayout(id: id, to: back, recordUndo: false) }
+        }
     }
 
     @discardableResult

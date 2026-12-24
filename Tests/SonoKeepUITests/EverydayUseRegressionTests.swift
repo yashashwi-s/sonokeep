@@ -148,6 +148,14 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertTrue(names.contains("Table"), "\(names)")
         XCTAssertFalse(names.contains("Desk"), "\(names)")
 
+        undo.undo()
+        let old = await eventually { other.savedLayouts.contains { $0.name == "Desk" } }
+        XCTAssertTrue(old)
+        XCTAssertTrue(undo.canRedo)
+        undo.redo()
+        let new = await eventually { other.savedLayouts.contains { $0.name == "Table" } }
+        XCTAssertTrue(new)
+
         _ = await other.deleteLayout(id: layout.id)
         XCTAssertNotEqual(state.activeLayout.id, layout.id)
         state.persistActiveLayoutEdits()
@@ -159,6 +167,59 @@ final class EverydayUseRegressionTests: XCTestCase {
         let back = await eventually { state.activeLayout.id == layout.id && other.activeLayout.id == layout.id }
         XCTAssertTrue(back)
         XCTAssertTrue(state.savedLayouts.contains { $0.id == layout.id && $0.name == "Table" })
+    }
+
+    func testAnImportedSetupShowsAtOnceAndCanBeUndone() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        let layouts = state.savedLayouts, shortcuts = state.preferences.shortcutAssignments, look = state.studioAppearance
+        let filters = state.activeLayout.showColumnBrowser
+        state.showColumnBrowser = filters
+
+        var setup = state.exportPortableSetupBundle()
+        let shown = try XCTUnwrap(setup.savedLayouts.firstIndex { $0.id == state.activeLayout.id })
+        setup.savedLayouts[shown].showColumnBrowser = !filters
+        setup.smartPlaylists.append(SmartPlaylist(name: "From the other Mac"))
+        setup.shortcutAssignments = [:]
+        setup.studioAppearance = StudioAppearancePreferences(skin: .graphite, scheme: .dark)
+        _ = try await state.importPortableSetupData(setup.encodeJSON())
+        XCTAssertEqual(state.activeLayout.showColumnBrowser, !filters)
+        XCTAssertEqual(state.showColumnBrowser, !filters)
+        XCTAssertEqual(state.studioAppearance.skin, .graphite)
+
+        undo.undo()
+        let back = await eventually {
+            state.showColumnBrowser == filters && !state.smartPlaylists.contains { $0.name == "From the other Mac" }
+                && state.preferences.shortcutAssignments == shortcuts && state.studioAppearance.skin == look.skin
+        }
+        XCTAssertTrue(back)
+        XCTAssertEqual(state.savedLayouts.map(\.showColumnBrowser), layouts.map(\.showColumnBrowser))
+        undo.redo()
+        let again = await eventually { state.showColumnBrowser == !filters && state.studioAppearance.skin == .graphite }
+        XCTAssertTrue(again)
+    }
+
+    func testAnImportedLookCanBeUndone() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        let before = state.studioAppearance.skin
+        XCTAssertNotEqual(before, .graphite)
+        let look = StudioThemeDocument(name: "Night", appearance: StudioAppearancePreferences(skin: .graphite, scheme: .dark))
+        _ = try state.importShareableSkinData(ShareableSkinBundle(theme: look).encodeJSON())
+        XCTAssertEqual(state.studioAppearance.skin, .graphite)
+        undo.undo()
+        XCTAssertEqual(state.studioAppearance.skin, before)
+
+        // One that needs the Studio Pass is a preview, and dropping it leaves nothing.
+        let paid = StudioThemeDocument(name: "Record", appearance: StudioAppearancePreferences(skin: .vinyl, scheme: .dark))
+        _ = try state.importShareableSkinData(ShareableSkinBundle(theme: paid).encodeJSON())
+        XCTAssertNotNil(state.studioDraft)
+        state.revertStudioPreview()
+        XCTAssertEqual(state.studioAppearance.skin, before)
     }
 
     func testUndoingASetupTakesItsLayoutOutOfTheList() async throws {
