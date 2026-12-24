@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T19:34:00Z",
- "now": "A Mac is checking the third version now. Eleven more faults were found by playing a day with two windows and a very large library.",
+ "updated": "2026-12-24T19:38:00Z",
+ "now": "Two Macs are checking the third version now. After that the newest work of all runs is read and put together.",
  "limits": {
-  "at": "2026-12-24T19:27:50Z",
-  "window": 38,
+  "at": "2026-12-24T19:29:45Z",
+  "window": 43,
   "reset": "2026-12-24T23:50:00Z",
   "week": 32
  },
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "60 faults found so far, each proven in the source or by a test. The 11 newest come from playing a user's day through the app: two windows, Undo, Quit and a library of 50,000 songs. The most serious ones have tickets of their own. The runs repair them; what is still open after four hours is repaired here.",
-   "updated": "2026-12-24T19:34:00Z",
+   "note": "69 faults found so far, each proven in the source or by a test. The newest come from playing a user's day through the app: first start, no network, refused permission, two windows, a library of 50,000 songs. The most serious ones have tickets of their own. The runs repair them; what is still open after four hours is repaired here.",
+   "updated": "2026-12-24T19:38:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -148,11 +148,9 @@
    "title": "Sync can lose playlist songs, tag corrections and deletions",
    "type": "bug",
    "status": "doing",
-   "note": "Playlist songs stay on the Mac, deletions stay, and a bookmark renamed on the Mac now gets its new name on the phone (repaired here, tried out with two libraries). Still open: corrections on the Mac when tags are written into the files, some changes after a restored backup, and plays with two paired Macs. The last one is rare and waits until after the launch, because a mistake there would count plays twice.",
-   "updated": "2026-12-24T19:28:00Z",
-   "commits": [
-    "1c70ea5"
-   ],
+   "note": "Playlist songs stay on the Mac, deletions stay, and a bookmark renamed on the Mac gets its new name on the phone (repaired by the sound run, tried out here with two libraries). Still open: corrections on the Mac when tags are written into the files, some changes after a restored backup, and plays with two paired Macs. The last one is rare and waits until after the launch, because a mistake there would count plays twice.",
+   "updated": "2026-12-24T19:38:00Z",
+   "commits": [],
    "media": [],
    "comments": []
   },
@@ -220,6 +218,28 @@
    "status": "todo",
    "note": "The place is only saved at Pause and at a change of song, not at Stop or Quit. The next start begins at zero. With the Mac run.",
    "updated": "2026-12-24T19:34:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-20",
+   "title": "Quitting the Mac app during the first scan leaves music out",
+   "type": "bug",
+   "status": "todo",
+   "note": "After the next start the rest of the folder is not read, and choosing the folder again says that the scan failed. \"Scan Again\" helps. With the Mac run.",
+   "updated": "2026-12-24T19:38:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-21",
+   "title": "Downloading a server album while it plays stops the music on the iPhone",
+   "type": "bug",
+   "status": "todo",
+   "note": "The downloaded file moves to another place and the player still looks in the old one. A short loss of the network also cuts off the rest of the album. Both are with the iPhone run.",
+   "updated": "2026-12-24T19:38:00Z",
    "commits": [],
    "media": [],
    "comments": []
