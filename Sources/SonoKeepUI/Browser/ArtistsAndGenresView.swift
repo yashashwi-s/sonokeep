@@ -265,6 +265,8 @@ public struct ArtistsView: View {
                     Divider()
                     TrackTableView(tracks: activeTableTracks, customTracksRevision: activeTableTracksRevision)
                 }
+                // With a width of its own, the headers cannot push the page out of a small window.
+                .frame(minWidth: 240, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else if !hasLoadedOnce || appState.isHydratingLargeLibrary {
                 VStack(spacing: 8) {
                     ProgressView()
@@ -1117,6 +1119,8 @@ public struct GenresView: View {
                     Divider()
                     TrackTableView(tracks: activeTableTracks, customTracksRevision: activeTableTracksRevision)
                 }
+                // With a width of its own, the headers cannot push the page out of a small window.
+                .frame(minWidth: 240, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else if !hasLoadedOnce || appState.isHydratingLargeLibrary {
                 VStack(spacing: 8) {
                     ProgressView()
