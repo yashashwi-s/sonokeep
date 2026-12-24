@@ -698,22 +698,13 @@ public struct EQAndDSPView: View {
                     }
                 }
             } else {
-                ViewThatFits(in: .horizontal) {
+                RowOrStack(spacing: 20, lineSpacing: 8) {
                     HStack(spacing: 8) {
                         equalizerToggleControl.fixedSize()
                         equalizerPresetPickerControl
                         deleteCustomPresetButton
-                        Spacer(minLength: 4)
-                        equalizerActionButtons.fixedSize()
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            equalizerToggleControl.fixedSize()
-                            equalizerPresetPickerControl
-                            deleteCustomPresetButton
-                        }
-                        HStack(spacing: 8) { equalizerActionButtons.fixedSize() }
-                    }
+                    HStack(spacing: 8) { equalizerActionButtons.fixedSize() }
                 }
             }
 

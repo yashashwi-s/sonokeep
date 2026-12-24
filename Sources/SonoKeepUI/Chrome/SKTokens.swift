@@ -827,6 +827,57 @@ extension View {
     func prominentButton(_ color: StudioSRGB? = nil) -> some View { buttonStyle(.borderedProminent).modifier(WhiteTextTint(color: color)) }
 }
 
+/// Two parts in one row, the second at its end. Without room for both, the second goes below the first. Unlike `ViewThatFits`
+/// with a row and a stack, every control is built only once, so the page opens faster.
+struct RowOrStack: Layout {
+    var spacing: CGFloat = 12
+    var lineSpacing: CGFloat = 6
+
+    private func fits(_ width: CGFloat?, _ ideal: [CGSize]) -> Bool {
+        guard let width else { return true }
+        return rowWidth(ideal) <= width + 0.5
+    }
+
+    private func rowWidth(_ ideal: [CGSize]) -> CGFloat {
+        ideal.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(0, ideal.count - 1))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+        if fits(proposal.width, ideal) {
+            let row = rowWidth(ideal)
+            let width = proposal.width.map { $0.isFinite ? $0 : row } ?? row
+            return CGSize(width: max(row, width), height: ideal.map(\.height).max() ?? 0)
+        }
+        let width = proposal.width ?? 0
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+        return CGSize(width: max(width, sizes.map(\.width).max() ?? 0),
+                      height: sizes.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(0, sizes.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+        if fits(bounds.width, ideal) {
+            var left = bounds.minX
+            for (index, view) in subviews.enumerated() {
+                if index == subviews.count - 1, index > 0 {
+                    view.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+                } else {
+                    view.place(at: CGPoint(x: left, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+                    left += ideal[index].width + spacing
+                }
+            }
+            return
+        }
+        var top = bounds.minY
+        for view in subviews {
+            let room = ProposedViewSize(width: bounds.width, height: nil)
+            view.place(at: CGPoint(x: bounds.minX, y: top), anchor: .topLeading, proposal: room)
+            top += view.sizeThatFits(room).height + lineSpacing
+        }
+    }
+}
+
 /// A link in the look's accent. The system's own link style is blue whatever the look.
 struct TextLinkStyle: ButtonStyle {
     @Environment(\.skPalette) private var palette

@@ -95,6 +95,25 @@ final class NarrowWindowTests: XCTestCase {
         XCTAssertEqual(narrow.count, 0, "too narrow for both words: a menu stands there")
     }
 
+    /// Beside each other with room, below each other without, and every control exists once.
+    func testTwoPartsShareARowOrStandBelowEachOther() async throws {
+        struct Row: View {
+            var body: some View {
+                RowOrStack(spacing: 10, lineSpacing: 6) {
+                    Color.red.frame(width: 100, height: 20)
+                    Button("Save as Playlist") {}.frame(width: 120, height: 30)
+                }
+            }
+        }
+        func size(_ width: CGFloat) -> CGSize {
+            let host = NSHostingView(rootView: Row().frame(width: width).fixedSize(horizontal: false, vertical: true))
+            return host.fittingSize
+        }
+        XCTAssertEqual(size(400).height, 30, accuracy: 0.6)
+        XCTAssertEqual(size(230).height, 30, accuracy: 0.6, "exactly enough room")
+        XCTAssertEqual(size(180).height, 56, accuracy: 0.6)
+    }
+
     func testOnlyPagesWithSongsSpeakOfSelectedOnes() async throws {
         let robot = try await MacRobot(tracks: MacRobot.songs(12)) { $0.destination = .allTracks }
         defer { robot.close() }
