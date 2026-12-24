@@ -193,4 +193,21 @@ final class MobileJourneyTests: XCTestCase {
         XCTAssertEqual(songs.count, 2)
         XCTAssertEqual(songs.filter(\.isOffline).map { URL(fileURLWithPath: $0.filePath).lastPathComponent }, ["Song 0.wav"])
     }
+
+    // MARK: - A locked device
+
+    @MainActor
+    func testASongFromMailCanBeReadWhileTheDeviceIsLocked() async throws {
+        func protection(of url: URL) -> FileProtectionType? {
+            (try? FileManager.default.attributesOfItem(atPath: url.path))?[.protectionKey] as? FileProtectionType
+        }
+        let file = try writeTone("Attachment.wav", pitch: 440, in: folder.appendingPathComponent("Mail"))
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: file.path)
+        try XCTSkipUnless(protection(of: file) == .complete, "This simulator keeps no protection")
+
+        await makeImporter().importFileURLs([file], linkFolderIfPossible: false)
+        let copy = music.appendingPathComponent("Attachment.wav")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+        XCTAssertNotEqual(protection(of: copy), .complete)
+    }
 }

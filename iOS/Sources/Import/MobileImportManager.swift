@@ -2372,6 +2372,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             if !isCopied { copies.remove(note) }
         }
         try fm.copyItem(at: sourceURL, to: tempCopy)
+        // A copy keeps the protection of its original. A song from Mail could not be read while the device is locked,
+        // and the music would stop there.
+        try? fm.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: tempCopy.path
+        )
 
         var candidate = musicDirectoryURL.appendingPathComponent(safeFileName)
         var counter = 2
