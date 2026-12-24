@@ -875,6 +875,7 @@ private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
 
 /// Column titles in the look's own colours and lettering. The system's header stays white or grey in every look.
 internal final class SongTableHeader: NSTableHeaderView {
+    nonisolated(unsafe) static var isSystemHeaderForSearch = false
     fileprivate(set) var fill = NSColor.controlBackgroundColor
     fileprivate(set) var line = NSColor.separatorColor
     fileprivate(set) var ink = NSColor.labelColor
@@ -957,6 +958,11 @@ internal final class SonoKeepNSTableView: NSTableView {
 
     private var currentlyEditing: Bool {
         editedRow != -1 || (isEditingInline?() ?? false)
+    }
+
+    /// Whether the rows are those of a list of so many songs. Groups add rows of their own.
+    func shows(_ songs: Int) -> Bool {
+        numberOfRows == songs || (numberOfRows > songs && isGroupRow?(0) ?? false)
     }
 
     func selectFirstSongIfNoneIsSelected() {
@@ -2338,9 +2344,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
         tableView.registerForDraggedTypes([.sonoKeepTrackID, .fileURL])
 
+        if !SongTableHeader.isSystemHeaderForSearch {
         let header = SongTableHeader(frame: tableView.headerView?.frame ?? .zero)
         header.adopt(palette)
         tableView.headerView = header
+        }
         let headerMenu = NSMenu(title: String(localized: "Columns"))
         headerMenu.delegate = context.coordinator
         tableView.headerView?.menu = headerMenu
@@ -3412,7 +3420,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 var existingSet = Set(tableView.tableColumns.map(\.identifier.rawValue))
                 for cfg in visibleConfigs where !existingSet.contains(cfg.id) {
                     let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(cfg.id))
-                    col.headerCell = SongTableHeaderCell(textCell: cfg.displayTitle)
+                    if !SongTableHeader.isSystemHeaderForSearch { col.headerCell = SongTableHeaderCell(textCell: cfg.displayTitle) }
                     col.title = cfg.displayTitle
                     col.width = CGFloat(max(34.0, min(650.0, cfg.width)))
                     col.minWidth = 34

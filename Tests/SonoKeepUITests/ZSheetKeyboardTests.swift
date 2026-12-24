@@ -11,6 +11,7 @@ final class ZSheetKeyboardTests: XCTestCase {
     func testSearch() async throws {
         let robot = try await MacRobot(tracks: MacRobot.songs(60)) { $0.destination = .allTracks }
         defer { robot.close() }
+        await robot.show()
         let state = robot.state
         let song = try XCTUnwrap(state.allTracks.first)
         let sheets: [(String, () -> Void)] = [

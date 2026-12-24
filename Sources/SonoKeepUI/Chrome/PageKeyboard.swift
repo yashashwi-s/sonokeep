@@ -39,9 +39,9 @@ enum PageKeyboard {
 
     /// Call after the borrower has let go. It waits a moment for that to happen and never takes the keyboard from
     /// something else that asked for it in the meantime, such as a sheet or another field.
-    static func giveBack(to state: AppState, in window: NSWindow? = NSApp.keyWindow, selectingFirstSong: Bool = false) {
+    static func giveBack(to state: AppState, in window: NSWindow? = NSApp.keyWindow, selectingFirstSong: Bool = false, tries: Int = 10) {
         Task { @MainActor in
-            var tries = 10
+            var tries = tries
             for _ in 0..<100 where tries > 0 {
                 try? await Task.sleep(for: .milliseconds(20))
                 // A page can appear a moment before its window has the keyboard.
@@ -59,7 +59,7 @@ enum PageKeyboard {
                 if selectingFirstSong {
                     // The list may still be looking for what was typed last.
                     await state.finishSearching()
-                    try? await Task.sleep(for: .milliseconds(30))
+                    for _ in 0..<40 where !table.shows(state.effectiveDisplayedTrackCount) { try? await Task.sleep(for: .milliseconds(25)) }
                     table.selectFirstSongIfNoneIsSelected()
                 }
                 return

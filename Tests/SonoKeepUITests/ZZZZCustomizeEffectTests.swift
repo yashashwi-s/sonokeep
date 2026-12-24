@@ -6,7 +6,7 @@ import XCTest
 
 /// Every choice in Customize changes the open window at once, and the way back leaves nothing behind.
 @MainActor
-final class ZZCustomizeEffectTests: XCTestCase {
+final class ZZZZCustomizeEffectTests: XCTestCase {
     private func say(_ text: String) { print("zprobe: error: \(text)") }
 
     /// How many of the looked-at pixels differ.
@@ -23,14 +23,14 @@ final class ZZCustomizeEffectTests: XCTestCase {
         return count
     }
 
-    nonisolated(unsafe) static var current = "", caught: [String] = []
+    nonisolated(unsafe) static var current = ""
 
     /// AppKit ends the process when a layout throws. Here it only takes a note.
     private static let noteExceptions: Void = {
         guard let original = class_getClassMethod(NSApplication.self, NSSelectorFromString("_crashOnException:")) else { return }
         let note: @convention(block) (AnyObject, NSException) -> Void = { _, exception in
             let frames = exception.callStackSymbols.prefix(14).map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ").prefix(70) }
-            caught.append("\(current): \(exception.name.rawValue) \(exception.reason ?? "") @ \(frames.joined(separator: " < "))")
+            print("zprobe: error: options CRASH \(current): \(exception.name.rawValue) \((exception.reason ?? "").replacingOccurrences(of: "\n", with: " ").prefix(700)) @ \(frames.joined(separator: " < "))")
         }
         method_setImplementation(original, imp_implementationWithBlock(note))
     }()
@@ -109,7 +109,6 @@ final class ZZCustomizeEffectTests: XCTestCase {
             try await check("density \(density)", { state.setRowDensity(density) }, { state.setRowDensity(before) })
         }
         for start in stride(from: 0, to: all.count, by: 12) { say("options \(start): " + all[start..<min(start + 12, all.count)].joined(separator: ", ")) }
-        for line in Self.caught.prefix(12) { say("options CRASH \(line.replacingOccurrences(of: "\n", with: " ").prefix(1_500))") }
         say("options without effect: \(weak)")
         say("options that leave something: \(left)")
     }

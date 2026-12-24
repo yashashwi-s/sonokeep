@@ -666,10 +666,13 @@ public struct AlbumGridView: View {
             viewModel.setCollapseEditions(collapseEditions)
             viewModel.refresh(appState: appState, query: currentQueryState, debounce: false)
             applyPendingAlbumSelectionIfNeeded()
-            PageKeyboard.giveBack(to: appState)
+            PageKeyboard.giveBack(to: appState, tries: 30)
         }
         .onReceive(NotificationCenter.default.publisher(for: PageKeyboard.albumGridTakesIt)) { note in
-            if note.userInfo?["stateID"] as? ObjectIdentifier == ObjectIdentifier(appState) { isGridFocused = true }
+            guard note.userInfo?["stateID"] as? ObjectIdentifier == ObjectIdentifier(appState) else { return }
+            // Asked for before the grid was in the window, the focus is noted but not given. Only a change asks again.
+            isGridFocused = false
+            Task { isGridFocused = true }
         }
         .onChange(of: refreshTrigger) { oldValue, newValue in
             let isSearchOnlyChange =

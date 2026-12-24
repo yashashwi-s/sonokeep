@@ -56,7 +56,14 @@ final class MacRobot {
         await settle(0.6)
     }
 
+    /// Sheets only open on a window that is on the screen.
+    func show() async {
+        window.orderFrontRegardless()
+        await settle(0.4)
+    }
+
     func close() {
+        window.orderOut(nil)
         window.contentView = nil
         window.close()
         try? FileManager.default.removeItem(at: folder)

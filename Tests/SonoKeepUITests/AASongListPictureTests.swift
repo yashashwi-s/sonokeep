@@ -72,75 +72,78 @@ final class AASongListPictureTests: XCTestCase {
         return grab(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0).map { NSBitmapImageRep(cgImage: $0.takeRetainedValue()) }
     }
 
-    func testRealWindow() async throws {
-        for full in [true, false] {
-            let robot = try await MacRobot(size: NSSize(width: 1_240, height: 800), tracks: MacRobot.songs(60)) { $0.destination = .allTracks }
-            let window = robot.window
-            if full {
-                window.styleMask.insert(.fullSizeContentView)
-                window.titlebarAppearsTransparent = true
-                window.setContentSize(NSSize(width: 1_240, height: 800))
-            }
-            window.orderFrontRegardless()
-            await robot.settle(1.5)
-            if let picture = robot.picture() {
-                say("real \(full) drawn: \(grid(picture))")
-                if full { send(picture, "drawn") }
-            }
-            if let picture = onScreen(window) {
-                say("real \(full) on screen \(picture.pixelsWide)x\(picture.pixelsHigh): \(grid(picture))")
-                send(picture, "screen\(full)")
-            } else { say("real \(full): no picture from the window server") }
-            window.orderOut(nil)
-            robot.close()
-        }
+    /// The window the store pictures are drawn from.
+    private final class ShotWindow: NSWindow {
+        nonisolated(unsafe) static var scale: CGFloat = 1
+        override var backingScaleFactor: CGFloat { Self.scale }
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+        @objc(hasKeyAppearance) func shotKey() -> Bool { true }
+        @objc(hasMainAppearance) func shotMain() -> Bool { true }
+        @objc(_hasActiveAppearance) func shotActive() -> Bool { true }
+        @objc(_hasActiveControls) func shotControls() -> Bool { true }
     }
 
-    func testSearch() async throws {
-        let variants: [(String, ((NSTableView) -> Void)?)] = [
-            ("as it is", nil),
-            ("system header, system cells", { t in t.headerView = NSTableHeaderView(frame: t.headerView!.frame); t.tableColumns.forEach { $0.headerCell = NSTableHeaderCell(textCell: $0.title) } }),
-            ("empty subclass, system cells", { t in t.headerView = PlainHeader(frame: t.headerView!.frame); t.tableColumns.forEach { $0.headerCell = NSTableHeaderCell(textCell: $0.title) } }),
-            ("drawing subclass, system cells", { t in t.headerView = DrawingHeader(frame: t.headerView!.frame); t.tableColumns.forEach { $0.headerCell = NSTableHeaderCell(textCell: $0.title) } }),
-            ("clipped subclass, system cells", { t in t.headerView = ClippedHeader(frame: t.headerView!.frame); t.tableColumns.forEach { $0.headerCell = NSTableHeaderCell(textCell: $0.title) } }),
-            ("our header, system cells", { t in t.tableColumns.forEach { $0.headerCell = NSTableHeaderCell(textCell: $0.title) } }),
-            ("system header, our cells", { t in t.headerView = NSTableHeaderView(frame: t.headerView!.frame) }),
-            ("system header, passing cells", { t in t.headerView = NSTableHeaderView(frame: t.headerView!.frame); t.tableColumns.forEach { $0.headerCell = PassingCell(textCell: $0.title) } }),
-            ("system header, silent cells", { t in t.headerView = NSTableHeaderView(frame: t.headerView!.frame); t.tableColumns.forEach { $0.headerCell = SilentCell(textCell: $0.title) } }),
-            ("system header, interior cells", { t in t.headerView = NSTableHeaderView(frame: t.headerView!.frame); t.tableColumns.forEach { $0.headerCell = InteriorCell(textCell: $0.title) } }),
-            ("system header, filling cells", { t in t.headerView = NSTableHeaderView(frame: t.headerView!.frame); t.tableColumns.forEach { $0.headerCell = FillingCell(textCell: $0.title) } }),
-            ("no header", { t in t.headerView = nil }),
-        ]
-        for (number, (name, change)) in variants.enumerated() {
-            for full in number < 2 ? [true, false] : [true] {
-                let robot = try await MacRobot(size: NSSize(width: 1_240, height: 800), tracks: MacRobot.songs(60)) { $0.destination = .allTracks }
-                let window = robot.window
-                if full {
-                    (window.contentView as? any PicturedHost)?.fillWindow()
-                    window.styleMask.insert(.fullSizeContentView)
-                    window.titlebarAppearsTransparent = true
-                    window.titleVisibility = .hidden
-                    window.setContentSize(NSSize(width: 1_240, height: 800))
+    func testStorePictures() async throws {
+        _ = NSApplication.shared
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        state.preferences.hasCompletedOnboarding = true
+        try await state.database.upsertTracks(MacRobot.songs(60))
+        await state.reloadTracksFromDatabase()
+        state.currentTrack = state.allTracks.first
+        for system in [false, true] {
+            for (scale, page) in [(1, SidebarDestination.allTracks), (3, .allTracks), (3, .albums)] {
+                SongTableHeader.isSystemHeaderForSearch = system
+                ShotWindow.scale = CGFloat(scale)
+                state.destination = page
+                let size = NSSize(width: 1_240, height: 800)
+                let palette = SKTokens.palette(appearance: state.studioAppearance, dark: false, seed: nil, increaseContrast: false)
+                let host = NSHostingView(rootView: AnyView(MainWindowView()
+                    .environmentObject(state)
+                    .environment(\.skPalette, palette)
+                    .environment(\.colorScheme, .light)
+                    .environment(\.controlActiveState, .key)
+                    .tint(palette.accentText)
+                    .frame(width: size.width, height: size.height)))
+                host.sizingOptions = []
+                host.safeAreaRegions = []
+                host.frame = NSRect(origin: .zero, size: size)
+                let window = ShotWindow(contentRect: host.frame, styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.titlebarAppearsTransparent = true
+                window.titleVisibility = .hidden
+                window.appearance = NSAppearance(named: .aqua)
+                window.contentView = host
+                window.layoutIfNeeded()
+                window.setContentSize(size)
+                for _ in 0..<20 {
+                    try await Task.sleep(for: .milliseconds(100))
+                    window.layoutIfNeeded()
+                    host.layoutSubtreeIfNeeded()
+                    window.displayIfNeeded()
                 }
-                await robot.settle(0.6)
-                if let table = robot.table, let change {
-                    change(table)
-                    table.enclosingScrollView?.tile()
-                }
-                await robot.settle(0.8)
-                guard let picture = robot.picture() else { say("\(number) no picture"); continue }
-                if number == 0, full { send(picture, "asItIs") }
-                say("\(number)\(full ? "F" : "N") \(name): \(grid(picture))")
-                if number < 2, full {
-                    if let scroll = robot.table?.enclosingScrollView { say("\(number) tree list \(outline(scroll))") }
-                    if let side = robot.views(NSScrollView.self).first(where: { !($0.documentView is NSTableView) }) { say("\(number) tree side \(outline(side))") }
-                    var up: [String] = [], view: NSView? = robot.table
-                    while let v = view { up.append("\(String(describing: type(of: v)).prefix(30))\(v.isOpaque ? "+" : "")\(v.clipsToBounds ? "c" : "")"); view = v.superview }
-                    say("\(number) up \(up.joined(separator: "<"))")
-                }
-                robot.close()
+                let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width) * scale, pixelsHigh: Int(size.height) * scale, bitsPerSample: 8,
+                                                            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+                bitmap.size = host.bounds.size
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                let name = "store \(system ? "system" : "ours") \(scale)x \(page.persistenceKey)"
+                say("\(name): \(grid(bitmap))")
+                // Smaller, on red where the picture is see-through.
+                let small = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 930, pixelsHigh: 600, bitsPerSample: 8, samplesPerPixel: 4,
+                                                           hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: small)
+                NSColor.red.setFill()
+                NSRect(x: 0, y: 0, width: 930, height: 600).fill()
+                bitmap.draw(in: NSRect(x: 0, y: 0, width: 930, height: 600), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
+                NSGraphicsContext.restoreGraphicsState()
+                send(small, name.replacingOccurrences(of: " ", with: "-"), quality: 0.3)
+                window.contentView = nil
+                window.close()
             }
         }
+        SongTableHeader.isSystemHeaderForSearch = false
     }
 }
 

@@ -16,7 +16,10 @@ final class LargeLibrarySheetTests: XCTestCase {
         state.sources = try await state.database.fetchSources()
         var songs = MacRobot.songs(30)
         songs[7].composers = ["Clara Schumann"]
-        for index in 0..<24 { songs[index].sourceID = inbox.id } // two albums of twelve
+        for index in 0..<24 { // two albums of twelve
+            songs[index].sourceID = inbox.id
+            songs[index].albumArtists = ["The Band"]
+        }
         try await state.database.upsertTracks(songs)
         await state.reloadTracksFromDatabase()
         XCTAssertTrue(state.isVirtualizedLibraryMode)
@@ -36,6 +39,7 @@ final class LargeLibrarySheetTests: XCTestCase {
         defer { robot.close() }
         XCTAssertTrue(robot.state.isVirtualizedLibraryMode)
         XCTAssertTrue(robot.state.tracksByID.isEmpty)
+        await robot.show()
         robot.state.activeSheet = .autoTagTracks([songs[3].id, songs[4].id])
         await robot.settle(1.5)
         var views = [robot.window.attachedSheet?.contentView].compactMap { $0 }, hasSongPage = false
