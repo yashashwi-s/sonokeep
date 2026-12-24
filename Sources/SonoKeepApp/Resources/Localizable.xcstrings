@@ -235371,96 +235371,96 @@
         }
       }
     },
-    "Re-encodes %@ to permanently adjust audio volume. A backup copy of each original file will be created first.": {
+    "Re-encodes %@ to permanently adjust audio volume. Songs only get louder as far as their peaks allow. A backup copy of each original file will be created first.": {
       "extractionState": "manual",
       "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codiert %@ neu, um die Lautstärke dauerhaft anzupassen. Zuvor wird von jeder Originaldatei eine Sicherungskopie erstellt."
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Re-encodes %@ to permanently adjust audio volume. A backup copy of each original file will be created first."
+            "value": "Re-encodes %@ to permanently adjust audio volume. Songs only get louder as far as their peaks allow. A backup copy of each original file will be created first."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codiert %@ neu, um die Lautstärke dauerhaft anzupassen. Lauter werden Songs nur so weit, wie ihre Spitzen es zulassen. Zuvor wird von jeder Originaldatei eine Sicherungskopie erstellt."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vuelve a codificar %@ para ajustar permanentemente el volumen del audio. Antes se creará una copia de seguridad de cada archivo original."
+            "value": "Vuelve a codificar %@ para ajustar permanentemente el volumen del audio. Las canciones solo suben hasta donde lo permiten sus picos. Antes se creará una copia de seguridad de cada archivo original."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réencode %@ pour ajuster définitivement le volume audio. Une copie de sauvegarde de chaque fichier original sera d’abord créée."
+            "value": "Réencode %@ pour ajuster définitivement le volume audio. Le volume des morceaux n’augmente que dans la limite de leurs crêtes. Une copie de sauvegarde de chaque fichier original sera d’abord créée."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@を再エンコードして音量を恒久的に調整します。先に各元ファイルのバックアップが作成されます。"
+            "value": "%@を再エンコードして音量を恒久的に調整します。曲の音量は、ピークが許す範囲までしか上がりません。先に各元ファイルのバックアップが作成されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@을(를) 다시 인코딩하여 오디오 음량을 영구적으로 조절합니다. 먼저 각 원본 파일의 백업 사본이 생성됩니다."
+            "value": "%@을(를) 다시 인코딩하여 오디오 음량을 영구적으로 조절합니다. 곡의 음량은 피크가 허용하는 만큼만 커집니다. 먼저 각 원본 파일의 백업 사본이 생성됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将重新编码%@以永久调整音量。系统会先为每个原始文件创建备份副本。"
+            "value": "将重新编码%@以永久调整音量。歌曲音量只会在峰值允许的范围内提高。系统会先为每个原始文件创建备份副本。"
           }
         }
       }
     },
-    "Re-encodes %@ to permanently adjust audio volume. Backups are off. Original files will be overwritten.": {
+    "Re-encodes %@ to permanently adjust audio volume. Songs only get louder as far as their peaks allow. Backups are off. Original files will be overwritten.": {
       "extractionState": "manual",
       "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codiert %@ neu, um die Lautstärke dauerhaft anzupassen. Sicherungen sind deaktiviert. Die Originaldateien werden überschrieben."
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Re-encodes %@ to permanently adjust audio volume. Backups are off. Original files will be overwritten."
+            "value": "Re-encodes %@ to permanently adjust audio volume. Songs only get louder as far as their peaks allow. Backups are off. Original files will be overwritten."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codiert %@ neu, um die Lautstärke dauerhaft anzupassen. Lauter werden Songs nur so weit, wie ihre Spitzen es zulassen. Sicherungen sind deaktiviert. Die Originaldateien werden überschrieben."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vuelve a codificar %@ para ajustar permanentemente el volumen del audio. Las copias de seguridad están desactivadas. Se sobrescribirán los archivos originales."
+            "value": "Vuelve a codificar %@ para ajustar permanentemente el volumen del audio. Las canciones solo suben hasta donde lo permiten sus picos. Las copias de seguridad están desactivadas. Se sobrescribirán los archivos originales."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réencode %@ pour ajuster définitivement le volume audio. Les sauvegardes sont désactivées. Les fichiers originaux seront écrasés."
+            "value": "Réencode %@ pour ajuster définitivement le volume audio. Le volume des morceaux n’augmente que dans la limite de leurs crêtes. Les sauvegardes sont désactivées. Les fichiers originaux seront écrasés."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@を再エンコードして音量を恒久的に調整します。バックアップはオフです。元のファイルは上書きされます。"
+            "value": "%@を再エンコードして音量を恒久的に調整します。曲の音量は、ピークが許す範囲までしか上がりません。バックアップはオフです。元のファイルは上書きされます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@을(를) 다시 인코딩하여 오디오 음량을 영구적으로 조절합니다. 백업이 꺼져 있어 원본 파일을 덮어씁니다."
+            "value": "%@을(를) 다시 인코딩하여 오디오 음량을 영구적으로 조절합니다. 곡의 음량은 피크가 허용하는 만큼만 커집니다. 백업이 꺼져 있어 원본 파일을 덮어씁니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将重新编码%@以永久调整音量。备份已关闭。原始文件将被覆盖。"
+            "value": "将重新编码%@以永久调整音量。歌曲音量只会在峰值允许的范围内提高。备份已关闭。原始文件将被覆盖。"
           }
         }
       }
@@ -296295,6 +296295,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "音频不同"
+          }
+        }
+      }
+    },
+    "The song already reaches full volume, so it can't be made louder without distortion.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The song already reaches full volume, so it can't be made louder without distortion."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Song erreicht schon die volle Aussteuerung und kann nicht ohne Verzerrung lauter werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La canción ya llega al volumen máximo, así que no se puede subir más sin distorsión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le morceau atteint déjà le niveau maximal, il ne peut pas être augmenté sans distorsion."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この曲はすでに最大レベルに達しているため、歪ませずに音量を上げることはできません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 곡은 이미 최대 음량에 도달하여 왜곡 없이 더 크게 할 수 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这首歌已达到最大音量，无法在不失真的情况下调得更响。"
           }
         }
       }

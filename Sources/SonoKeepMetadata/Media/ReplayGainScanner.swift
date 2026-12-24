@@ -318,8 +318,43 @@ public enum ReplayGainScanner {
         )
     }
 
+    /// The part of a wanted gain that fits below full scale, for a file whose highest true peak is `truePeak`. Cuts pass
+    /// unchanged. MP3, AAC, Opus and Ogg move the peaks a little when they are encoded again and get 1 dB of room.
+    public static func gainWithoutClipping(_ gainDb: Double, truePeak: Double, lossyFormat: Bool) -> Double {
+        guard gainDb.isFinite else { return 0 }
+        guard gainDb > 0, truePeak > 0 else { return gainDb }
+        let room = -20 * log10(truePeak) - (lossyFormat ? 1.0 : 0.1)
+        // Less than a twentieth of a decibel is not worth writing the file again.
+        return room < 0.05 ? 0 : min(gainDb, (room * 100).rounded(.down) / 100)
+    }
+
+    /// The `ffmpeg` filter and codec for a baked-in gain. The file keeps its bit depth: 16-bit results are rounded with
+    /// dither, so quiet passages stay free of distortion.
+    static func permanentGainArguments(gainDb: Double, format: AudioFormat, bitDepth: Int, bitrateKbps: Int) -> [String] {
+        let gain = String(format: "volume=%.2fdB:precision=double", gainDb)
+        let bits = bitDepth > 0 ? bitDepth : 24
+        let filter = [.flac, .alac, .wav, .aiff].contains(format) && bits <= 16 ? gain + ",aresample=osf=s16:dither_method=triangular" : gain
+        func bitrate(least: Int, unknown: Int) -> [String] {
+            ["-b:a", "\(max(least, bitrateKbps > 0 ? bitrateKbps : unknown))k"]
+        }
+        let codec: [String]
+        switch format {
+        case .flac: codec = ["-c:a", "flac", "-compression_level", "5"]
+        case .alac: codec = ["-c:a", "alac"]
+        case .wav: codec = ["-c:a", bits >= 32 ? "pcm_s32le" : bits > 16 ? "pcm_s24le" : "pcm_s16le"]
+        case .aiff: codec = ["-c:a", bits >= 32 ? "pcm_s32be" : bits > 16 ? "pcm_s24be" : "pcm_s16be"]
+        case .mp3: codec = ["-c:a", "libmp3lame"] + bitrate(least: 192, unknown: 320)
+        case .aac: codec = ["-c:a", "aac"] + bitrate(least: 192, unknown: 256)
+        case .opus: codec = ["-c:a", "libopus"] + bitrate(least: 128, unknown: 192)
+        case .ogg: codec = ["-c:a", "libvorbis", "-q:a", "7"]
+        default: codec = []
+        }
+        return ["-af", filter] + codec
+    }
+
     /// Permanently bakes a gain adjustment (in dB) into the audio stream via `ffmpeg` volume filter,
     /// optionally creating a `.pre-gain.bak` backup first and preserving tags + artwork.
+    /// A raise stops where the song's true peak reaches full scale; a song that is already there is left as it is.
     @discardableResult
     public static func applyPermanentGainAdjustment(
         url: URL,
@@ -341,6 +376,20 @@ public enum ReplayGainScanner {
             throw SonoKeepError.audioEngineError(String(localized: "ffmpeg is required for permanent audio gain adjustment"))
         }
 
+        // Without the original tags the new file would be written with none, so stop instead of carrying on.
+        let (origTrack, origArtworks) = try MetadataIO.readTrack(at: url)
+
+        var safeGainDb = gainDb
+        if gainDb > 0 {
+            let peak = try measureBlocks(at: url).truePeak
+            safeGainDb = gainWithoutClipping(gainDb, truePeak: peak, lossyFormat: !origTrack.format.isLossless)
+            guard safeGainDb > 0 else {
+                throw SonoKeepError.audioEngineError(
+                    String(localized: "The song already reaches full volume, so it can't be made louder without distortion.")
+                )
+            }
+        }
+
         let fm = FileManager.default
         if createBackup && url.standardizedFileURL == outputURL.standardizedFileURL {
             let backupURL = url.appendingPathExtension("pre-gain.bak")
@@ -349,44 +398,14 @@ public enum ReplayGainScanner {
             }
         }
 
-        // Without the original tags the new file would be written with none, so stop instead of carrying on.
-        let (origTrack, origArtworks) = try MetadataIO.readTrack(at: url)
-
         let tempOut = outputURL.deletingLastPathComponent()
             .appendingPathComponent(".gain-\(UUID().uuidString).\(outputURL.pathExtension)")
         defer { try? fm.removeItem(at: tempOut) }
 
-        let gainFilter = String(format: "volume=%.2fdB", gainDb)
-        var ffmpegArgs: [String] = [
-            "-y", "-v", "error",
-            "-i", url.path,
-            "-vn",
-            "-af", gainFilter
-        ]
-        // Preserve lossless codecs and high quality bitrates rather than ffmpeg defaults
-        switch origTrack.format {
-        case .flac:
-            ffmpegArgs += ["-c:a", "flac", "-compression_level", "5"]
-        case .alac:
-            ffmpegArgs += ["-c:a", "alac"]
-        case .wav:
-            ffmpegArgs += ["-c:a", origTrack.bitDepth >= 24 ? "pcm_s24le" : "pcm_s16le"]
-        case .aiff:
-            ffmpegArgs += ["-c:a", origTrack.bitDepth >= 24 ? "pcm_s24be" : "pcm_s16be"]
-        case .mp3:
-            let br = max(192, origTrack.bitrateKbps > 0 ? origTrack.bitrateKbps : 320)
-            ffmpegArgs += ["-c:a", "libmp3lame", "-b:a", "\(br)k"]
-        case .aac:
-            let br = max(192, origTrack.bitrateKbps > 0 ? origTrack.bitrateKbps : 256)
-            ffmpegArgs += ["-c:a", "aac", "-b:a", "\(br)k"]
-        case .opus:
-            let br = max(128, origTrack.bitrateKbps > 0 ? origTrack.bitrateKbps : 192)
-            ffmpegArgs += ["-c:a", "libopus", "-b:a", "\(br)k"]
-        case .ogg:
-            ffmpegArgs += ["-c:a", "libvorbis", "-q:a", "7"]
-        default:
-            break
-        }
+        var ffmpegArgs = ["-y", "-v", "error", "-i", url.path, "-vn"]
+        ffmpegArgs += permanentGainArguments(
+            gainDb: safeGainDb, format: origTrack.format, bitDepth: origTrack.bitDepth, bitrateKbps: origTrack.bitrateKbps
+        )
         ffmpegArgs.append(tempOut.path)
 
         let res = try ExternalToolLocator.runProcess(

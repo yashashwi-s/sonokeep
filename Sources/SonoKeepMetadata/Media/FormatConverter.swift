@@ -123,7 +123,9 @@ public enum FormatConverter {
                 sourceURL: sourceURL,
                 outputURL: tempOut,
                 preset: preset,
+                sourceFormat: track.format != .unknown ? track.format : AudioFormat.from(fileExtension: sourceURL.pathExtension),
                 sourceBitDepth: track.bitDepth,
+                sourceSampleRate: track.sampleRate,
                 trimStartSeconds: effectiveTrimStart,
                 trimEndSeconds: effectiveTrimEnd
             )
@@ -229,7 +231,8 @@ public enum FormatConverter {
 
         // Determine source bit depth accurately (including ALAC format flags)
         let detectedBitDepth: Int
-        if inASBD.mFormatID == kAudioFormatAppleLossless {
+        if inASBD.mFormatID == kAudioFormatAppleLossless || (inASBD.mFormatID == kAudioFormatFLAC && inASBD.mFormatFlags != 0) {
+            // Both name the depth with the same flags.
             switch inASBD.mFormatFlags {
             case kAppleLosslessFormatFlag_32BitSourceData: detectedBitDepth = 32
             case kAppleLosslessFormatFlag_24BitSourceData: detectedBitDepth = 24
@@ -763,7 +766,9 @@ public enum FormatConverter {
         sourceURL: URL,
         outputURL: URL,
         preset: ConversionPreset,
+        sourceFormat: AudioFormat,
         sourceBitDepth: Int,
+        sourceSampleRate: Int,
         trimStartSeconds: Double?,
         trimEndSeconds: Double?
     ) throws {
@@ -786,11 +791,17 @@ public enum FormatConverter {
         // Audio only (strip embedded MJPEG video streams; crisp tags + artwork are written via MetadataIO right after!)
         args.append(contentsOf: ["-vn", "-map_metadata", "-1"])
 
-        if let sr = preset.targetSampleRate, sr > 0 {
-            args.append(contentsOf: ["-ar", "\(sr)"])
+        if let filter = pcmFilter(
+            preset: preset, sourceFormat: sourceFormat, sourceBitDepth: sourceBitDepth, sourceSampleRate: sourceSampleRate
+        ) {
+            args.append(contentsOf: ["-af", filter])
         }
 
-        let codecArgs = buildCodecArgs(preset: preset, sourceBitDepth: sourceBitDepth, ffmpeg: ffmpeg)
+        let codecArgs = buildCodecArgs(
+            preset: preset,
+            sourceBitDepth: sourceFormat.isDSD ? 24 : sourceBitDepth,
+            ffmpeg: ffmpeg
+        )
         args.append(contentsOf: codecArgs)
         args.append(outputURL.path)
 
@@ -878,6 +889,40 @@ public enum FormatConverter {
             return lhsID.isEqual(rhsID)
         }
         return false
+    }
+
+    /// Change of sample rate and rounding to 16 bits, where one of them is needed. ffmpeg's defaults fold a 23 kHz tone back
+    /// to 21.1 kHz at -20 dB when 96 kHz becomes 44.1 kHz and take 1.3 dB off 20 kHz; with these settings that is -124 dB
+    /// and 0.0 dB. It also rounds to 16 bits without dither.
+    static func pcmFilter(
+        preset: ConversionPreset, sourceFormat: AudioFormat, sourceBitDepth: Int, sourceSampleRate: Int
+    ) -> String? {
+        var rate = preset.targetSampleRate.flatMap { $0 > 0 ? $0 : nil }
+        let wanted = rate ?? sourceSampleRate
+        let playerRate = wanted % 11_025 == 0 ? 44_100 : 48_000
+        switch preset.targetFormat {
+        case .opus:
+            // Opus always runs at 48 kHz.
+            rate = 48_000
+        case .mp3 where wanted > 48_000, .aac where wanted > 48_000, .ogg where wanted > 48_000 && sourceFormat.isDSD:
+            rate = playerRate
+        default:
+            // DSD holds music up to about 50 kHz and noise above it, and DSD128 comes out at a rate FLAC can't store.
+            if rate == nil, sourceFormat.isDSD { rate = 176_400 }
+        }
+
+        let becomes16Bit = sourceBitDepth <= 16 && !sourceFormat.isDSD
+            && ([.wav, .aiff].contains(preset.targetFormat)
+                || ([.flac, .alac, .wavpack].contains(preset.targetFormat) && sourceFormat.isLossless && sourceBitDepth > 0))
+        let isCopy = rate == nil && sourceFormat.isLossless
+
+        var options: [String] = []
+        if let rate {
+            options.append("osr=\(rate):internal_sample_fmt=dblp:filter_size=256:phase_shift=10")
+            options.append("cutoff=0.975:filter_type=kaiser:kaiser_beta=12")
+        }
+        if becomes16Bit, !isCopy { options.append("osf=s16:dither_method=triangular") }
+        return options.isEmpty ? nil : "aresample=" + options.joined(separator: ":")
     }
 
     private static func buildCodecArgs(preset: ConversionPreset, sourceBitDepth: Int, ffmpeg: URL) -> [String] {

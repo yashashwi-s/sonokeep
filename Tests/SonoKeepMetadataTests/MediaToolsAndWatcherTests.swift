@@ -75,6 +75,16 @@ final class MediaToolsAndWatcherTests: XCTestCase {
         _ = try await ReplayGainScanner.applyPermanentGainAdjustment(url: loudWAV, gainDb: -6.0, outputURL: adjustedWAV, createBackup: false)
         let afterAdjust = try await ReplayGainScanner.scanTrack(at: adjustedWAV)
         XCTAssertEqual(afterAdjust.integratedLUFS, -12.0, accuracy: 0.8)
+
+        // A raise stops at the peaks: +20 dB on a song that peaks at -6 dB
+        _ = try await ReplayGainScanner.applyPermanentGainAdjustment(url: loudWAV, gainDb: 20, outputURL: adjustedWAV, createBackup: false)
+        let raised = try await ReplayGainScanner.scanTrack(at: adjustedWAV)
+        XCTAssertLessThanOrEqual(raised.truePeak, 1.0)
+        XCTAssertEqual(raised.integratedLUFS, -0.1, accuracy: 0.8)
+        do {
+            _ = try await ReplayGainScanner.applyPermanentGainAdjustment(url: adjustedWAV, gainDb: 3, outputURL: adjustedWAV, createBackup: false)
+            XCTFail("A song at full scale must stay as it is")
+        } catch SonoKeepError.audioEngineError {}
         #endif
     }
 

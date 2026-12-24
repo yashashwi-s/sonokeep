@@ -47,3 +47,25 @@ final class DynamicRangeDefinitionTests: XCTestCase {
         XCTAssertEqual(DynamicRangeScanner.albumScore(of: []), 0)
     }
 }
+
+final class ReplayGainTagTextTests: XCTestCase {
+    func testOddGainTexts() {
+        XCTAssertEqual(TagParseHelpers.parseReplayGainDb("-6.50 dB"), -6.5)
+        XCTAssertEqual(TagParseHelpers.parseReplayGainDb("+3,2dB"), 3.2)
+        XCTAssertEqual(TagParseHelpers.parseReplayGainDb("\u{2212}4.1 DB"), -4.1)
+        for broken in ["nan", "inf dB", "", "dB", "1e999"] {
+            XCTAssertNil(TagParseHelpers.parseReplayGainDb(broken), broken)
+        }
+    }
+
+    /// 16-bit files stay 16-bit and are rounded with dither, deeper ones keep their depth.
+    func testPermanentGainKeepsTheBitDepth() {
+        func arguments(_ bits: Int) -> [String] {
+            ReplayGainScanner.permanentGainArguments(gainDb: -3, format: .wav, bitDepth: bits, bitrateKbps: 0)
+        }
+        XCTAssertEqual(arguments(16)[1], "volume=-3.00dB:precision=double,aresample=osf=s16:dither_method=triangular")
+        XCTAssertEqual(arguments(16).last, "pcm_s16le")
+        XCTAssertEqual(arguments(24), ["-af", "volume=-3.00dB:precision=double", "-c:a", "pcm_s24le"])
+        XCTAssertEqual(arguments(32).last, "pcm_s32le")
+    }
+}

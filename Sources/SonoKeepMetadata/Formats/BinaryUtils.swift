@@ -283,8 +283,11 @@ internal enum TagParseHelpers {
         let cleaned = raw
             .lowercased()
             .replacingOccurrences(of: "db", with: "")
+            .replacingOccurrences(of: "\u{2212}", with: "-")
+            .replacingOccurrences(of: ",", with: ".")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return Double(cleaned)
+        guard let gain = Double(cleaned), gain.isFinite else { return nil }
+        return gain
     }
 
     static func formatReplayGainDb(_ value: Double) -> String {
