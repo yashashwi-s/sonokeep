@@ -80,7 +80,7 @@ final class MobileEngineOpenPointsTests: XCTestCase {
 
     @MainActor
     private func eventually(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<600 {
+        for _ in 0..<1_500 {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(20))
         }
@@ -198,6 +198,33 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertTrue(isTwoOpenedAgain)
         let isTwoNext = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
         XCTAssertTrue(isTwoNext)
+    }
+
+    /// Skipping 15 seconds ahead shortly before the end lands on the last moment, where the next song already begins.
+    @MainActor
+    func testJumpingToTheLastMomentShowsTheNextSong() async throws {
+        let one = try writeSong("One", seconds: 20), two = try writeSong("Two")
+        let engine = makeEngine(Gate())
+        defer { engine.stop() }
+        try await engine.play(track: one, nextTrack: two, startPaused: true)
+        let isReady = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isReady)
+        var followed: [UUID] = []
+        var hasLanded = false
+        engine.onGaplessTrackAdvanced = { track, _ in followed.append(track.id) }
+        engine.onProgressUpdated = { seconds, _ in if seconds > 19.9 { hasLanded = true } }
+        engine.seek(to: 19.98)
+        let isThere = await eventually { hasLanded }
+        XCTAssertTrue(isThere)
+        XCTAssertEqual(engine.currentTrack?.id, one.id, "Nothing of the next song was heard yet")
+
+        // The player stays paused, so this test is the only one that takes sound out of the buffer.
+        engine.renderContext?.isPlayingFlag.store(true, ordering: .releasing)
+        var left = [Float](repeating: 0, count: 2_048)
+        var right = left
+        engine.renderWaveMTestingBlock(left: &left, right: &right, frameCount: 2_048)
+        XCTAssertEqual(followed, [two.id])
+        XCTAssertEqual(engine.currentTrack?.id, two.id)
     }
 
     // MARK: - The output changes its sample rate

@@ -2409,6 +2409,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
         let practiceBox = self.livePracticeBox
         let decodePractice = self.decodePracticeBox
+        let gains = self.liveRGBox
+        let pendingTransitions = self.pendingTransitionsBox
 
         decodeQueue.async { [weak self] in
             guard let self else { return }
@@ -2495,6 +2497,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         decodePractice.mediaCursor += (Double(written) * cursorRate) / max(1.0, outSR)
                     }
                 } else if res.frames > 0 {
+                    // After a jump to the last moment of a song this first piece already holds the beginning of the next one.
+                    Self.announce(
+                        res.transitions, writtenFrom: origin, generation: gen,
+                        context: ctx, gains: gains, pending: pendingTransitions
+                    )
                     if self.decodeSpeedDSP.isIdentity {
                         _ = pL.withUnsafeBufferPointer { lPtr in
                             pR.withUnsafeBufferPointer { rPtr in
@@ -3147,6 +3154,63 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     // MARK: - Private Background Decode Pump
 
+    /// Tells the audio thread at which frame of the buffer the next song begins, so that its loudness and its name change
+    /// exactly there. Called on the decode queue, before the frames themselves are written.
+    private nonisolated static func announce(
+        _ transitions: [MobileGaplessTransition],
+        writtenFrom writeOriginFrame: UInt64,
+        generation: UInt64,
+        context: MobileAudioRenderContext,
+        gains: LiveReplayGainSettingsBox,
+        pending: MobilePendingTransitionsBox
+    ) {
+        guard !transitions.isEmpty else { return }
+        let outRate = context.outputSampleRate
+        let (rgSettings, isSeqAlbum) = gains.snapshot()
+        for transition in transitions where !transition.isLoopWrap {
+            let rg = ReplayGainProcessor.compute(
+                track: transition.nextTrack,
+                settings: rgSettings,
+                isSequentialAlbumPlayback: isSeqAlbum
+            )
+            let isDSD = (transition.nextTrack.format == .dsf || transition.nextTrack.format == .dff)
+            let dsdLabel = isDSD ? dsdRateLabel(for: transition.nextTrack) : nil
+            let snapshot = MobileEngineFormatSnapshot(
+                codecName: transition.nextFormat.codecName.isEmpty
+                    ? transition.nextTrack.format.displayName
+                    : transition.nextFormat.codecName,
+                bitDepth: sourceBitDepth(of: transition.nextTrack, decoded: transition.nextFormat.bitDepth),
+                sampleRateHz: isDSD
+                    ? (transition.nextTrack.sampleRate > 0 ? transition.nextTrack.sampleRate : 2_822_400)
+                    : Int(clamped: transition.nextFormat.sampleRate.rounded()),
+                channels: transition.nextFormat.channels,
+                outputSampleRateHz: outRate,
+                audioSessionSampleRateHz: outRate,
+                replayGainDB: rg.isActive ? rg.appliedGainDb : nil,
+                isDSDSource: isDSD,
+                dsdRateLabel: dsdLabel,
+                activeDSPStages: []
+            )
+            let markerID = pending.register(
+                track: transition.nextTrack,
+                format: snapshot
+            )
+            let boundaryFrame = writeOriginFrame &+ UInt64(transition.frameOffsetInBlock)
+            let marker = MobileGaplessSegmentMarker(
+                ringFrame: boundaryFrame,
+                markerID: markerID,
+                generation: generation,
+                trackStartSeconds: transition.nextStartSeconds,
+                replayGainLinear: rg.isActive ? rg.linearGain : 1.0,
+                replayGainBypassed: !rg.isActive,
+                preventClipping: rgSettings.preventClipping,
+                sampleRate: outRate,
+                wasCrossfaded: transition.wasCrossfaded
+            )
+            _ = context.segmentQueue.push(marker)
+        }
+    }
+
     private func startBackgroundDecodeLoop(
         generation: UInt64,
         stream: MobileGaplessDecoderStream,
@@ -3324,51 +3388,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
 
                     // Enqueue any sample-accurate gapless/crossfade segment markers BEFORE writing frames
-                    if !result.transitions.isEmpty {
-                        let (rgSettings, isSeqAlbum) = rgBox.snapshot()
-                        for transition in result.transitions where !transition.isLoopWrap {
-                            let rg = ReplayGainProcessor.compute(
-                                track: transition.nextTrack,
-                                settings: rgSettings,
-                                isSequentialAlbumPlayback: isSeqAlbum
-                            )
-                            let isDSD = (transition.nextTrack.format == .dsf || transition.nextTrack.format == .dff)
-                            let dsdLabel = isDSD ? Self.dsdRateLabel(for: transition.nextTrack) : nil
-                            let snapshot = MobileEngineFormatSnapshot(
-                                codecName: transition.nextFormat.codecName.isEmpty
-                                    ? transition.nextTrack.format.displayName
-                                    : transition.nextFormat.codecName,
-                                bitDepth: Self.sourceBitDepth(of: transition.nextTrack, decoded: transition.nextFormat.bitDepth),
-                                sampleRateHz: isDSD
-                                    ? (transition.nextTrack.sampleRate > 0 ? transition.nextTrack.sampleRate : 2_822_400)
-                                    : Int(clamped: transition.nextFormat.sampleRate.rounded()),
-                                channels: transition.nextFormat.channels,
-                                outputSampleRateHz: outRate,
-                                audioSessionSampleRateHz: outRate,
-                                replayGainDB: rg.isActive ? rg.appliedGainDb : nil,
-                                isDSDSource: isDSD,
-                                dsdRateLabel: dsdLabel,
-                                activeDSPStages: []
-                            )
-                            let markerID = transitionsBox.register(
-                                track: transition.nextTrack,
-                                format: snapshot
-                            )
-                            let boundaryFrame = writeOriginFrame &+ UInt64(transition.frameOffsetInBlock)
-                            let marker = MobileGaplessSegmentMarker(
-                                ringFrame: boundaryFrame,
-                                markerID: markerID,
-                                generation: generation,
-                                trackStartSeconds: transition.nextStartSeconds,
-                                replayGainLinear: rg.isActive ? rg.linearGain : 1.0,
-                                replayGainBypassed: !rg.isActive,
-                                preventClipping: rgSettings.preventClipping,
-                                sampleRate: outRate,
-                                wasCrossfaded: transition.wasCrossfaded
-                            )
-                            _ = context.segmentQueue.push(marker)
-                        }
-                    }
+                    Self.announce(
+                        result.transitions, writtenFrom: writeOriginFrame, generation: generation,
+                        context: context, gains: rgBox, pending: transitionsBox
+                    )
 
                     if result.frames > 0 {
                         let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
