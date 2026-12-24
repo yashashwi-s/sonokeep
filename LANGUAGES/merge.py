@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""merge.py ALL.JSON  - puts the writers' lines (work/<language>/NNN.jsonl) together to changes.json.
+A line: {"id": "1a2b3c4d", "form": "", "new": "...", "why": "..."}. A second reader's file work/<language>/second.jsonl has lines
+{"id", "form", "verdict": "ok"|"no"|"better", "new"}; "no" keeps the old text, "better" puts another one in its place."""
+import collections, glob, json, os, sys
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+from apply import check
+from make_parts import ident, LANGS
+from typography import tidy
+
+def lines(p):
+    for n, l in enumerate(open(p, encoding='utf-8'), 1):
+        if l.strip():
+            try: yield json.loads(l)
+            except ValueError as e: print('BROKEN LINE', p, n, e)
+
+def main(src, only=None):
+    d = {ident(x): x for x in json.load(open(src, encoding='utf-8'))}
+    out, bad = [], 0
+    for lang in LANGS:
+        work = collections.OrderedDict()
+        for p in sorted(glob.glob(f'{HERE}/work/{lang}/[0-9]*.jsonl')) + sorted(glob.glob(f'{HERE}/work/{lang}/fix*.jsonl')):
+            for r in lines(p): work[r['id'], r.get('form') or ''] = {**r, 'new': tidy(lang, r['new'])}
+        for p in sorted(glob.glob(f'{HERE}/work/{lang}/second*.jsonl')):
+            for r in lines(p):
+                k = r['id'], r.get('form') or ''
+                if k not in work: continue
+                if r['verdict'] == 'no': del work[k]
+                elif r['verdict'] == 'better' and r.get('new'): work[k] = {**work[k], 'new': tidy(lang, r['new'])}
+        n = 0
+        for (i, form), r in work.items():
+            x = d.get(i)
+            if not x: print(lang, 'unknown id', i); bad += 1; continue
+            hit = False
+            for f, l in x['files'].items():
+                have = l.get(lang, {}); split = False
+                old = have.get(form)
+                if old is None and form.startswith('plural.') and list(have) == ['']: old, split = have[''], True
+                if old is None: continue
+                hit = True
+                if old == r['new'] and not split: continue
+                c = {'file': f, 'key': x['key'], 'language': lang, 'form': form, 'old': old, 'new': r['new'], 'why': r.get('why', '')}
+                if split: c['split'] = True
+                why = check(c, None if form.startswith('set.') else l.get('en', {'': x['key']}).get(''))
+                if why: print(lang, i, form, why, '|', old, '|', r['new']); bad += 1; continue
+                out.append(c); n += 1
+            if not hit: print(lang, i, 'has no form', repr(form)); bad += 1
+        # spaces that must not break and full-width signs, in every text the writers left as it was
+        done, m = {(c['file'], c['key'], c['form']) for c in out if c['language'] == lang}, 0
+        for x in d.values():
+            if x['kind'] == 'S': continue
+            for f, l in x['files'].items():
+                for form, old in l.get(lang, {}).items():
+                    new = tidy(lang, old)
+                    if new == old or (f, x['key'], form) in done: continue
+                    c = {'file': f, 'key': x['key'], 'language': lang, 'form': form, 'old': old, 'new': new, 'why': 'typography only'}
+                    if check(c, None): print(lang, 'typography breaks', old); bad += 1; continue
+                    out.append(c); m += 1
+        print(lang, len(work), 'texts corrected in', n, 'places, typography in', m, 'more')
+    if not only: json.dump(out, open(f'{HERE}/changes.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    print(len(out), 'corrections,', bad, 'problems')
+if __name__ == '__main__': main(*sys.argv[1:])

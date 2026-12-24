@@ -1,0 +1,102 @@
+{
+ "area": "all",
+ "updated": "2026-12-24T12:24:26Z",
+ "now": "Everything is prepared for reading all texts in six languages. The readers start when the next usage window opens at 19:20.",
+ "limits": {
+  "at": "2026-12-24T12:24:06Z",
+  "window": 88,
+  "reset": "2026-12-24T13:50:00Z",
+  "week": 12
+ },
+ "cards": [
+  {
+   "id": "LANG-1",
+   "title": "German reads as if written in German",
+   "type": "polish",
+   "status": "todo",
+   "note": "All of the about 9,870 texts of the Mac, iPhone and iPad app are laid out for reading, each beside the place where it is shown. The reading itself starts next.",
+   "updated": "2026-12-24T12:24:26Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "LANG-2",
+   "title": "Spanish reads as if written in Spanish",
+   "type": "polish",
+   "status": "todo",
+   "note": "All of the about 9,870 texts of the Mac, iPhone and iPad app are laid out for reading, each beside the place where it is shown. The reading itself starts next.",
+   "updated": "2026-12-24T12:24:26Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "LANG-3",
+   "title": "French reads as if written in French",
+   "type": "polish",
+   "status": "todo",
+   "note": "All of the about 9,870 texts of the Mac, iPhone and iPad app are laid out for reading, each beside the place where it is shown. The reading itself starts next.",
+   "updated": "2026-12-24T12:24:26Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "LANG-4",
+   "title": "Japanese reads as if written in Japanese",
+   "type": "polish",
+   "status": "todo",
+   "note": "All of the about 9,870 texts of the Mac, iPhone and iPad app are laid out for reading, each beside the place where it is shown. The reading itself starts next.",
+   "updated": "2026-12-24T12:24:26Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "LANG-5",
+   "title": "Korean reads as if written in Korean",
+   "type": "polish",
+   "status": "todo",
+   "note": "All of the about 9,870 texts of the Mac, iPhone and iPad app are laid out for reading, each beside the place where it is shown. The reading itself starts next.",
+   "updated": "2026-12-24T12:24:26Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "LANG-6",
+   "title": "Chinese reads as if written in Chinese",
+   "type": "polish",
+   "status": "todo",
+   "note": "All of the about 9,870 texts of the Mac, iPhone and iPad app are laid out for reading, each beside the place where it is shown. The reading itself starts next.",
+   "updated": "2026-12-24T12:24:26Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "LANG-7",
+   "title": "Lists and checks for all six languages",
+   "type": "polish",
+   "status": "testing",
+   "note": "A list of corrections and a small tool that puts them into the app only where the old text is still there. Tried on copies of the Mac, iPhone and sound work: it fits everywhere. First automatic corrections are ready: spaces that must not break and full-width signs, in about 1,490 places. Nothing in the app itself is changed yet.",
+   "updated": "2026-12-24T12:24:26Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "LANG-8",
+   "title": "Clearer English texts, words never translated, and the website",
+   "type": "polish",
+   "status": "todo",
+   "note": "Comes after the six languages. Only lists with suggestions: the website is not changed without you.",
+   "updated": "2026-12-24T12:24:26Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  }
+ ],
+ "replies": []
+}
