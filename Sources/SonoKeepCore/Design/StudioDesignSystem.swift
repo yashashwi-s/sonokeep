@@ -637,12 +637,12 @@ public enum StudioAccentPresetID: String, Codable, CaseIterable, Sendable, Hasha
         } else {
             switch self {
             case .vermilion:        return (StudioSRGB(hex: "#E94F20")!, .black)
-            case .slateBlue:        return (StudioSRGB(hex: "#4078D6")!, .black)
+            case .slateBlue:        return (StudioSRGB(hex: "#3E74D0")!, .white)
             case .forest:           return (StudioSRGB(hex: "#169764")!, .black)
             case .graphite:         return (StudioSRGB(hex: "#555B66")!, .white)
             case .amber:            return (StudioSRGB(hex: "#E69C16")!, .black)
             case .cobalt:           return (StudioSRGB(hex: "#315BFF")!, .white)
-            case .rosewood:         return (StudioSRGB(hex: "#CE455D")!, .black)
+            case .rosewood:         return (StudioSRGB(hex: "#CE455D")!, .white)
             case .sage:             return (StudioSRGB(hex: "#6D996D")!, .black)
             case .copper:           return (StudioSRGB(hex: "#CF7139")!, .black)
             case .plum:             return (StudioSRGB(hex: "#9852B7")!, .white)
@@ -1149,7 +1149,9 @@ public enum StudioColorResolver {
             requested: StudioSRGB,
             minContrast: Double
         ) -> (fill: StudioSRGB, onFill: StudioSRGB, wasAdjusted: Bool) {
-            let directLabel = requested.bestOnFillLabel
+            // White whenever it is readable, as on every native coloured button; black only where white is not.
+            let whiteReads = StudioSRGB.white.contrastRatio(against: requested) >= minContrast
+            let directLabel = whiteReads ? StudioSRGB.white : requested.bestOnFillLabel
             if directLabel.contrastRatio(against: requested) >= minContrast {
                 return (requested, directLabel, false)
             }
@@ -1221,7 +1223,7 @@ public enum StudioColorResolver {
             switch source {
             case .system:
                 let fallbackFill = hostSystemAccentFallback
-                    ?? (isDark ? StudioSRGB(hex: "#80B6FF")! : StudioSRGB(hex: "#4078D6")!)
+                    ?? (isDark ? StudioSRGB(hex: "#80B6FF")! : StudioSRGB(hex: "#3E74D0")!)
                 let solved = whiteLabelledSystemFill(fallbackFill).map { (fill: $0, onFill: StudioSRGB.white, wasAdjusted: false) }
                     ?? solvedFillAndLabel(requested: fallbackFill, minContrast: minTextRatio)
                 let fgRes = fallbackFill.readableForeground(

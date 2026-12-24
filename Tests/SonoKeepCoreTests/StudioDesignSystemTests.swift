@@ -1217,6 +1217,14 @@ final class StudioDesignSystemTests: XCTestCase {
         }
     }
 
+    func testBlueAndRosewoodButtonsUseWhiteTextInLightLooks() {
+        for accent in [StudioAccentPresetID.slateBlue, .rosewood, .cobalt] {
+            let roles = StudioColorResolver.resolve(skin: .studio, isDark: false, accentSource: .preset(accent)).accent
+            XCTAssertEqual(roles.onFill, .white, accent.rawValue)
+            XCTAssertEqual(roles.onFill, accent.swatchAndFill(isDark: false).onFill, accent.rawValue)
+        }
+    }
+
     func testCountsReadNaturally() {
         XCTAssertEqual(countText(0, "track"), "0 tracks")
         XCTAssertEqual(countText(1, "track"), "1 track")
