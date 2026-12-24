@@ -8,3 +8,23 @@ Working notes for two launch films: 4 "The band is the app", 5 "Side A". The fil
 ## Music (taken, please choose others)
 - Film 4: "Keep the Funk ON" (97 bpm). It begins with a snare alone on two and four, then a riff, then the bass, then the whole band, so the parts of the app can come in one by one without any trick.
 - Film 5: "Thanks for another day" (115 bpm). It starts small and opens up in the ninth bar.
+
+## Film 4, plan (decided 24 December)
+Idea: a stage in the rust red of the app. Every member of the band is a tile, a real part of a real screen. Each time one joins, the tiles rearrange on the bar line. Bar 12 pulls every tile back to its complete screen: Mac, iPad and iPhone, all playing. Length 39.5 s (2370 pictures).
+Song edit in bars of "Keep the Funk ON": 0 to 11, 16 to 18, 24 to 25, 43 to the end. One bar is 240/97 s.
+
+| bar | second | who joins | words |
+|---|---|---|---|
+| 0 | 0.0 | covers, turned by the snare | These are music files you own. |
+| 1 | 2.5 | waveform | This is SonoKeep playing them. |
+| 2 | 4.9 | | The snare turns the covers. |
+| 3 | 7.4 | | The riff draws the waveform. |
+| 4.5 | 11.1 | equalizer | The bass moves the equalizer. |
+| 6 | 14.8 | meters | The level swings the meters. |
+| 7 | 17.3 | track list | The hi-hat runs down the list. |
+| 8 | 19.8 | reels | The tape keeps the time. |
+| 9 | 22.3 | lyrics | The lead lights the lyrics. |
+| 12 | 29.7 | all complete screens | The band is the app. |
+| 14 | 34.6 | end card, the band plays its last chord and comes to rest | icon, SonoKeep, the line, Mac, iPhone, iPad |
+
+Tools: skia-python for drawing, numpy and ffmpeg. No source separation model can be loaded here (network), so the instruments are separated with band filters, harmonic and percussive parts and onsets per band.
