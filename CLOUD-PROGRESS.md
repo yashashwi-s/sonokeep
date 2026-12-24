@@ -71,7 +71,7 @@
 | 7c21989 | a file reached through a link was counted and listed twice; the search for files and for duplicates can report numbers and be stopped (`onFound`, `onProgress`) | HonestProgressTests, functions tried in the lab, Mac check to come |
 
 **Mac and iPhone checks of 2680feb: both green**, so the speed effect, the immediate new speed and the renamed bookmark are proven.
-**Mac check of cb2a8bd: everything passed except one new test** (`testAtHalfSpeedTheNextSongIsShownWhenItIsHeard`, 2,502 frames, 2,500 allowed; the limit was too strict and is calculated now). So on the Mac these are proven: crossfade with a short file, cleared loop, tag frame, progress of a drive sync, phone sync, room correction against the plain sum. Faster search and HonestProgressTests are not in cb2a8bd.
+**Mac check of cb2a8bd: everything passed except one new test** (`testAtHalfSpeedTheNextSongIsShownWhenItIsHeard`, 2,502 frames, 2,500 allowed; the limit was too strict and is calculated now). So on the Mac these are proven: crossfade with a short file, cleared loop, tag frame, progress of a drive sync, phone sync, room correction against the plain sum. **iPhone check of cb2a8bd: green** (DSD, crossfade with a short file, end of the last song). Faster search and HonestProgressTests are not in cb2a8bd. They are in 4781fed, whose check waits.
 
 ## Speed, still slow (50,000 songs, lab, ms)
 Loading all songs 750 to 1170; a search that mixes text OR other rules still builds every song; classical works 338; scan manifest 366; column browser labels 457; jump to the end by album artist 203; saving 200 scanned songs 208. Reading the tags of a file takes 1 to 3 ms, writing 10 ms (8 MB MP3) to 54 ms (30 MB WAV), nearly all of it copying the file.

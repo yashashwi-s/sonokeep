@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T20:45:00Z",
- "now": "Nearly all repairs of tonight passed on a real Mac; one test was too strict and is corrected. The check on the iPhone is running.",
+ "updated": "2026-12-24T20:50:00Z",
+ "now": "The repairs of tonight passed on a simulated iPhone. The last check, with the faster search, waits for a free Mac.",
  "cards": [
   {
    "id": "SND-1",
@@ -185,9 +185,9 @@
    "id": "SND-13",
    "title": "Crossfade: the next song could suddenly become loud",
    "type": "bug",
-   "status": "testing",
-   "note": "This happened when the ending song was shorter than its file says, for example a broken download. The next song now rises evenly to its level. Proved on a real Mac; the check on the iPhone is running.",
-   "updated": "2026-12-24T20:45:00Z",
+   "status": "done",
+   "note": "This happened when the ending song was shorter than its file says, for example a broken download. The next song now rises evenly to its level. Proved on a real Mac and a simulated iPhone.",
+   "updated": "2026-12-24T20:50:00Z",
    "commits": [
     "8c6a027"
    ],
@@ -211,9 +211,9 @@
    "id": "SND-15",
    "title": "Plays, ratings and edits made during a phone sync",
    "type": "bug",
-   "status": "testing",
-   "note": "What was played, rated or edited on the Mac or the iPhone while they synced could be lost, and plays could count twice after a broken connection. The Mac side is proved on a real Mac; the check on the iPhone is running.",
-   "updated": "2026-12-24T20:45:00Z",
+   "status": "done",
+   "note": "What was played, rated or edited on the Mac or the iPhone while they synced could be lost, and plays could count twice after a broken connection. The Mac side is proved on a real Mac, the rules for the iPhone in random tests with a model of the iPhone.",
+   "updated": "2026-12-24T20:50:00Z",
    "commits": [
     "d3a892e",
     "0c1218b"
@@ -238,9 +238,9 @@
    "id": "SND-17",
    "title": "iPhone and iPad refused the DSD files they promise to play",
    "type": "bug",
-   "status": "testing",
-   "note": "DSD files (.dsf and .dff) could be added, but Play showed an error. The block is gone and a test plays a real DSD tone. The check on a simulated iPhone is still to come.",
-   "updated": "2026-12-24T19:44:52Z",
+   "status": "done",
+   "note": "DSD files (.dsf and .dff) could be added, but Play showed an error. Now they play. Proved on a simulated iPhone with a DSD tone; not tried on a real iPhone.",
+   "updated": "2026-12-24T20:50:00Z",
    "commits": [
     "5037f89"
    ],
@@ -250,8 +250,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T20:43:53Z",
-  "window": 86,
+  "at": "2026-12-24T20:49:13Z",
+  "window": 87,
   "reset": "2026-12-24T23:50:00Z",
   "week": 38
  }
