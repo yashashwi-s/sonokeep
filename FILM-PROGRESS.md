@@ -20,6 +20,12 @@ Working notes for two launch films. The films, their source, music and pictures 
 - Film 2: 37.8 seconds, minus 15 LUFS, true peak minus 4.5 dB. Film 3: 40 seconds, minus 15 LUFS, true peak minus 2.7 dB. Every picture there, none repeated, no jump. The last and the first picture of film 3 fit together.
 - The owner allowed sending with scripts/board/send.sh (24 December). The four films, four previews and films-b-source.tar.gz are in the draft release, checksums compared, and the previews are on the board.
 
+- 24 Dec 2026, run 2: THE FRESH LOOK IS DONE, in both films and formats. A later run does it no more; it only answers comments.
+  - Repaired: film 2 landscape, second 19.9 to 21, the title lay on the toolbar of the window. "SonoKeep makes a library." now comes at 15.6 and leaves at 19.1. Only seconds 15 to 23 were drawn again, all other pictures and the sound are the same as before.
+  - Measured: no jump and no repeated picture in all four films; levels as above; the cut at second 24 of film 2 and the loop of film 3 have no click, no gap, and the beat goes on. Nobody has listened yet.
+  - Song names compared with the material: all match, apart from the hand-set ones below.
+  - Left as it is: film 2 vertical, about second 20.5, a thin line of the window passes behind the title, which stays readable.
+
 ## Open
 - The music was chosen and cut by measurement only. Somebody has to listen once, above all to the cut at second 24 in film 2 and to the end and beginning of film 3.
 - Film 2: the song names of the albums Préludes and Nocturnes were not in the material. They are the well-known titles by Debussy and Chopin, set by hand, seen for some seconds. All other names are from the material.

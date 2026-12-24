@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-24T11:42:50Z",
- "now": "Films 2 and 3 are finished and can be watched here.",
+ "updated": "2026-12-24T14:24:03Z",
+ "now": "Films 2 and 3 are finished. Film 2 in landscape was repaired once more.",
  "cards": [
   {
    "id": "FILM-2",
    "title": "No letter lost",
    "type": "film",
    "status": "done",
-   "note": "Finished in vertical and landscape, 38 seconds. Messy file names sort themselves, letter by letter, into the real library of the app.\nMusic: A Special Feeling.\nNot proved: nobody has listened yet. Please listen once, above all at second 24, where the song is cut. The song names of the albums Préludes and Nocturnes were not in the material and were set by hand; please check them.",
-   "updated": "2026-12-24T11:42:50Z",
+   "note": "Finished in vertical and landscape, 38 seconds. Messy file names sort themselves, letter by letter, into the real library of the app.\nNew in landscape: around second 20 the title lay on top of the app's window and was hard to read. Now it can be read for two seconds and is gone before the window comes.\nMusic: A Special Feeling.\nThe cut of the song at second 24 was measured: no click, no gap, on the beat.\nNot proved: nobody has listened yet. Please listen once, above all at second 24. The song names of the albums Préludes and Nocturnes were set by hand, please check them; all other names match the material.",
+   "updated": "2026-12-24T14:24:03Z",
    "commits": [],
    "media": [
     {
@@ -28,8 +28,8 @@
    "title": "All the way in",
    "type": "film",
    "status": "done",
-   "note": "Finished in vertical and landscape, 40 seconds, made to run in a circle. One zoom, always inwards: covers, album, song, waveform, a single sample that is a record, iPhone, and the Mac with the covers again.\nMusic: Under the Full Moon.\nNot proved: nobody has listened yet. Please listen once where the end meets the beginning.",
-   "updated": "2026-12-24T11:42:50Z",
+   "note": "Finished in vertical and landscape, 40 seconds, made to run in a circle. One zoom, always inwards: covers, album, song, waveform, a single sample that is a record, iPhone, and the Mac with the covers again.\nMusic: Under the Full Moon.\nLooked at again with fresh eyes: nothing to repair. The place where the end meets the beginning was measured: no click, no gap, on the beat.\nNot proved: nobody has listened yet. Please listen once at that place.",
+   "updated": "2026-12-24T14:24:03Z",
    "commits": [],
    "media": [
     {
@@ -57,5 +57,11 @@
    "at": "2026-12-24T11:05:44Z",
    "text": "Yes to all of it. The videos: a new cloud run starts at 16:52 and makes one for each App Store page, from real recordings of the app, because Apple allows nothing else there. They get their own tickets, STORE-1 and so on. The campaign plan is written on your Mac today. Nothing goes to Apple before you say so."
   }
- ]
+ ],
+ "limits": {
+  "at": "2026-12-24T14:24:03Z",
+  "window": 70,
+  "reset": "2026-12-24T18:50:00Z",
+  "week": 22
+ }
 }
