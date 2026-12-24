@@ -617,6 +617,10 @@ public extension AppState {
 
         let clampedDuration = max(0.1, min(30.0, seconds.isFinite ? seconds : 3.0))
         guard playbackStatus == .playing else {
+            if internetRadioPlayer.isOn {
+                internetRadioPlayer.fadeOut(over: clampedDuration, stopping: true)
+                return
+            }
             stopPlayback()
             return
         }
@@ -1968,7 +1972,7 @@ public extension AppState {
         case .pause:
             await handlePause()
         case .togglePlayPause:
-            togglePlayPause()
+            await handlePlayPause()
         case .next:
             await nextTrack()
         case .previous:

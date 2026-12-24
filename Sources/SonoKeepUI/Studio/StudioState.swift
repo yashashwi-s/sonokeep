@@ -908,7 +908,7 @@ extension AppState {
     public func performCommand(_ command: SonoKeepCommandID, triggeredGlobally: Bool = false) {
         switch command {
         case .playPause: togglePlayPause()
-        case .stop: stopPlayback()
+        case .stop: answerPress(.stop)
         case .nextTrack: Task { await nextTrack() }
         case .previousTrack: Task { await previousTrack() }
         case .stopAfterCurrent: stopAfterCurrent.toggle()
