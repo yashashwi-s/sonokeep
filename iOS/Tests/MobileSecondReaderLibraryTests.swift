@@ -174,4 +174,25 @@ final class MobileSecondReaderLibraryTests: XCTestCase {
         importer.hideWiFiTransfer(in: second)
         XCTAssertFalse(importer.isWiFiTransferRunning)
     }
+
+    // MARK: - Words in the user's language
+
+    func testNamesForMissingTagsAreTranslatedOnlyOnScreen() throws {
+        XCTAssertEqual("Tess Arden".shownName, "Tess Arden")
+        XCTAssertEqual("".shownName, "")
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "de", ofType: "lproj"))
+        let german = try XCTUnwrap(Bundle(path: path))
+        let words = [
+            "Unknown Artist", "Unknown Album", "Unknown Composer", "Song Radio", "Artist Radio",
+            "Seed song", "Seed artist", "Destination song"
+        ]
+        for word in words {
+            let translated = german.localizedString(forKey: word, value: nil, table: nil)
+            XCTAssertNotEqual(translated, word)
+        }
+        // The keys that hearts, notes and links hang on stay the same in every language.
+        let album = try XCTUnwrap(AlbumGrouper.group(tracks: [Track(filePath: "/a.flac", title: "Low Tide")]).first)
+        XCTAssertEqual(album.title, "Unknown Album")
+        XCTAssertEqual(album.albumArtist, "Unknown Artist")
+    }
 }

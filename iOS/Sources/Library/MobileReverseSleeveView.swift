@@ -77,7 +77,7 @@ struct MobileReverseSleeveView: View {
                     .overlay {
                         MobileArtworkImage(artworkHash: album.artworkHash, trackFilePath: album.artworkFallbackFilePath,
                                            size: 480, cornerRadius: 0, cache: store.artworkCache,
-                                           accessibilityLabelText: album.title, showsBorder: false)
+                                           accessibilityLabelText: album.title.shownName, showsBorder: false)
                     }
                     .clipped()
                     .frame(maxWidth: 580)
@@ -101,7 +101,7 @@ struct MobileReverseSleeveView: View {
                 .accessibilityHidden(!turned)
             }
             .musicHost()
-            .navigationTitle(turned ? Text("Reverse Sleeve") : Text(album.title))
+            .navigationTitle(turned ? Text("Reverse Sleeve") : Text(album.title.shownName))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

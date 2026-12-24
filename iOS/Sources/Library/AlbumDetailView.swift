@@ -363,7 +363,7 @@ public struct AlbumDetailView: View {
                     }
                     Divider()
                     Button(role: .destructive) {
-                        removal = SongRemoval(album.tracks, album: album.title)
+                        removal = SongRemoval(album.tracks, album: album.title.shownName)
                     } label: {
                         Label("Remove Album from Device", systemImage: "trash")
                     }
@@ -540,7 +540,7 @@ public struct AlbumDetailView: View {
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(albumNote == nil ? "Double tap to add an album note for \(album.title)" : "Double tap to edit the album note for \(album.title)")
+        .accessibilityHint(albumNote == nil ? "Double tap to add an album note for \(album.title.shownName)" : "Double tap to edit the album note for \(album.title.shownName)")
     }
 
     private var heroTintBackground: Color {
@@ -567,7 +567,7 @@ public struct AlbumDetailView: View {
                 navigatedArtistKey = artistKey
             } label: {
                 HStack(spacing: 4) {
-                    Text(album.albumArtist)
+                    Text(album.albumArtist.shownName)
                         .font(font)
                         .foregroundStyle(palette.accentColor)
                         .multilineTextAlignment(alignment)
@@ -583,7 +583,7 @@ public struct AlbumDetailView: View {
             .mobilePointerHover(.highlight)
             .accessibilityHint("Opens artist page")
         } else {
-            Text(album.albumArtist)
+            Text(album.albumArtist.shownName)
                 .font(font)
                 .foregroundStyle(palette.secondaryInk)
                 .multilineTextAlignment(alignment)
@@ -595,7 +595,7 @@ public struct AlbumDetailView: View {
 
     private func heroTitle(_ album: GroupedAlbum) -> some View {
         let edge = barBottom
-        return Text(album.title)
+        return Text(album.title.shownName)
             .onGeometryChange(for: Bool.self) { proxy in
                 proxy.frame(in: .global).maxY > edge
             } action: { visible in
@@ -621,7 +621,7 @@ public struct AlbumDetailView: View {
                         size: artEdge,
                         cornerRadius: 0,
                         cache: store.artworkCache,
-                        accessibilityLabelText: String(localized: "Album artwork for \(album.title)"),
+                        accessibilityLabelText: String(localized: "Album artwork for \(album.title.shownName)"),
                         showsBorder: false,
                         isRawFrameContent: true
                     )
@@ -667,7 +667,7 @@ public struct AlbumDetailView: View {
                         size: stackedEdge,
                         cornerRadius: 0,
                         cache: store.artworkCache,
-                        accessibilityLabelText: String(localized: "Album artwork for \(album.title)"),
+                        accessibilityLabelText: String(localized: "Album artwork for \(album.title.shownName)"),
                         showsBorder: false,
                         isRawFrameContent: true
                     )
@@ -1074,9 +1074,9 @@ private struct MobileAlbumNoteEditorSheet: View {
             MobileForm {
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(album.title)
+                        Text(album.title.shownName)
                             .font(.headline)
-                        Text(album.albumArtist)
+                        Text(album.albumArtist.shownName)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -1134,7 +1134,7 @@ private struct MobileAlbumNoteEditorSheet: View {
                 Button("Discard Changes", role: .destructive) { dismiss() }
                 Button("Keep Editing", role: .cancel) {}
             }
-            .confirmationDialog("Delete the note for \"\(album.title)\"?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            .confirmationDialog("Delete the note for \"\(album.title.shownName)\"?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete Note", role: .destructive) {
                     saveNote(note: "", acquired: "", failureTitle: String(localized: "Couldn't delete this note"))
                 }
@@ -1257,7 +1257,7 @@ private struct AlbumBookletButton: View {
         .sheet(isPresented: $presented) {
             NavigationStack {
                 MobileAlbumBookletViewer(assets: assets)
-                    .navigationTitle(album.title)
+                    .navigationTitle(album.title.shownName)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {

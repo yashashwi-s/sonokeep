@@ -20,8 +20,9 @@ private struct RackLayout {
         items.reserveCapacity(albums.count)
         for album in albums {
             guard !Task.isCancelled else { return Self() }
-            items.append(RecordRackItem(id: album.id, title: album.title, artist: album.albumArtist,
-                                        year: album.year, trackCount: album.trackCount, discCount: album.discCount,
+            items.append(RecordRackItem(id: album.id, title: album.title.shownName,
+                                        artist: album.albumArtist.shownName, year: album.year,
+                                        trackCount: album.trackCount, discCount: album.discCount,
                                         artworkHash: album.artworkHash, isLossless: album.isLossless,
                                         isHiRes: album.isHiRes, representativeTrackID: album.tracks.first?.id))
         }
@@ -486,8 +487,8 @@ struct MobileRecordRackView: View {
             }
             .accessibilityLabel("Open Album")
             VStack(alignment: .leading, spacing: 0) {
-                Text(album.title).font(.headline).lineLimit(2)
-                Text(album.albumArtist).font(.subheadline).lineLimit(1)
+                Text(album.title.shownName).font(.headline).lineLimit(2)
+                Text(album.albumArtist.shownName).font(.subheadline).lineLimit(1)
                 if !type.isAccessibilitySize {
                     Text(details.joined(separator: " · "))
                         .font(.caption.monospacedDigit()).lineLimit(1)

@@ -432,7 +432,7 @@ struct MobileAlbumActionsMenuContent: View {
         }
         Divider()
         Button(role: .destructive) {
-            onRequestRemoval(SongRemoval(album.tracks, album: album.title))
+            onRequestRemoval(SongRemoval(album.tracks, album: album.title.shownName))
         } label: {
             Label("Remove from Device", systemImage: "trash")
         }

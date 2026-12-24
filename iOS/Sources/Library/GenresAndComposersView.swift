@@ -54,7 +54,7 @@ public struct ComposersListView: View {
                                 )
                                 .frame(width: 48, height: 48).accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(composer.composer).font(.headline)
+                                    Text(composer.composer.shownName).font(.headline)
                                     let works = composer.works.count
                                     Text("\(countText(works, "work")) · \(recordingSummary(composer.recordingCount, composer.totalDurationSeconds))")
                                         .font(.caption).foregroundStyle(.secondary)
@@ -162,7 +162,7 @@ private struct ComposerWorks: View {
                     }
                 }
                 .mobileGroupedListSurface()
-                .navigationTitle(composer.composer)
+                .navigationTitle(composer.composer.shownName)
             } else {
                 ContentUnavailableView(
                     "Composer Not Found",
@@ -503,7 +503,7 @@ private struct CategoryBrowser: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(group.name)
+                Text(group.name.shownName)
                     .font(artSize == 56 ? .headline : .body)
                     .foregroundStyle(palette.primaryInk)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
@@ -566,7 +566,7 @@ public struct MobileCategoryDetailView: View {
                         compactCategoryDetailBody(current)
                     }
                 }
-                .navigationTitle(current.name)
+                .navigationTitle(current.name.shownName)
                 .toolbar {
                     if allowPinGenreToHome {
                         let pinned = isGenrePinned(current.name)
@@ -598,7 +598,7 @@ public struct MobileCategoryDetailView: View {
                     systemImage: allowPinGenreToHome ? "guitars" : "music.quarternote.3",
                     description: Text("No songs in your library match this entry anymore.")
                 )
-                .navigationTitle(group.name)
+                .navigationTitle(group.name.shownName)
             }
         }
         .iPadNowPlayingToolbarItem()
@@ -671,11 +671,11 @@ public struct MobileCategoryDetailView: View {
                                             cornerRadius: 8,
                                             cache: store.artworkCache
                                         )
-                                        Text(album.title)
+                                        Text(album.title.shownName)
                                             .font(.subheadline.weight(.medium))
                                             .foregroundStyle(palette.primaryInk)
                                             .lineLimit(1)
-                                        Text(album.albumArtist)
+                                        Text(album.albumArtist.shownName)
                                             .font(.caption)
                                             .foregroundStyle(palette.secondaryInk)
                                             .lineLimit(1)
@@ -771,10 +771,10 @@ public struct MobileCategoryDetailView: View {
                                 .frame(width: 48, height: 48)
 
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(album.title)
+                                    Text(album.title.shownName)
                                         .font(.body)
                                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                    Text(album.albumArtist)
+                                    Text(album.albumArtist.shownName)
                                         .font(.caption)
                                         .foregroundStyle(palette.secondaryInk)
                                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)

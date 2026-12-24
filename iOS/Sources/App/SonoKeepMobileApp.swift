@@ -126,7 +126,7 @@ final class MobileAppContainer: ObservableObject {
             } catch {
                 openFailureMessage = UserFacingErrorFormatter.format(
                     error,
-                    fallback: "SonoKeep couldn't open your library database on this device."
+                    fallback: String(localized: "SonoKeep couldn't open your library database on this device.")
                 )
                 db = try? LibraryDatabase.inMemory()
             }
@@ -1398,11 +1398,11 @@ private struct MobileDeepLinkDestinationView: View {
                             .frame(width: 48, height: 48)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(album.title)
+                                Text(album.title.shownName)
                                     .font(.body)
                                     .foregroundStyle(palette.primaryInk)
                                     .lineLimit(1)
-                                Text(album.albumArtist)
+                                Text(album.albumArtist.shownName)
                                     .font(.caption)
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
