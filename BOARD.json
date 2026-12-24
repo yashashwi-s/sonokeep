@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:03:56Z",
- "now": "Four faults are repaired by the Mac run and the repairs are checked. Playing a user's day through the app.",
+ "updated": "2026-12-24T14:07:36Z",
+ "now": "Eleven faults found in the sync between Mac and iPhone and with drives; each one has a run that repairs it.",
  "limits": {
-  "at": "2026-12-24T14:03:30Z",
-  "window": 30,
+  "at": "2026-12-24T14:07:30Z",
+  "window": 40,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 17
+  "week": 19
  },
  "cards": [
   {
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "All changes to the Mac app, the iPhone and iPad app and the sound up to this evening are read. Nineteen faults so far, each proven by exact steps or in a small test. Now somebody plays a whole day of a user through the app, starting with the sync between Mac and iPhone.",
-   "updated": "2026-12-24T14:06:00Z",
+   "note": "All changes of all runs up to this evening are read. Thirty faults so far, each proven by exact steps or in a small test; five are repaired. Playing a whole day of a user found eleven of them, where the Mac and the iPhone meet and nobody was looking.",
+   "updated": "2026-12-24T14:14:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -126,6 +126,39 @@
    "status": "todo",
    "note": "Only when Cancel is pressed while the playlists are being written. They come back with the next full sync. This one is older than this week. The sound run repairs it.",
    "updated": "2026-12-24T14:06:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-12",
+   "title": "The iPhone only finds the Mac after the Devices page was opened",
+   "type": "bug",
+   "status": "todo",
+   "note": "After every start of the Mac app the sync sleeps until somebody opens the Devices page. So nothing syncs by itself, and the phone says the Mac is not in range. Important before the launch. The Mac run repairs it; if it does not within four hours, it is done here.",
+   "updated": "2026-12-24T14:14:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-13",
+   "title": "Sync can lose playlist songs, tag corrections and deletions",
+   "type": "bug",
+   "status": "todo",
+   "note": "Shown in small tests with the app's own code: songs removed from the phone to free space later leave the playlist on the Mac; a title corrected on the Mac is overwritten by the phone's old one in half of the cases; bookmarks and records deleted on the phone come back; after restoring a backup on the Mac its changes no longer arrive. All before the first version with sync is out. The iPhone, Mac and sound runs repair their parts.",
+   "updated": "2026-12-24T14:14:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-14",
+   "title": "Music on drives: missing on the phone, or offline until a restart",
+   "type": "bug",
+   "status": "todo",
+   "note": "Songs on a drive that was away during the first sync never reach the phone. A drive that comes back under another name stays offline until SonoKeep is started again. The Mac and sound runs repair it.",
+   "updated": "2026-12-24T14:14:00Z",
    "commits": [],
    "media": [],
    "comments": []
