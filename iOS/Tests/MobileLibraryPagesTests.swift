@@ -32,4 +32,39 @@ final class MobileLibraryPagesTests: XCTestCase {
         }
         XCTAssertTrue(appeared)
     }
+
+    // MARK: - Albums
+
+    private func song(_ title: String, album: String = "Blue", artist: String = "Ann") -> Track {
+        Track(filePath: "/tmp/\(album)/\(title).flac", format: .flac, title: title, artists: [artist], album: album)
+    }
+
+    func testAlbumSearchIgnoresTheSpaceTheKeyboardAdds() {
+        let albums = AlbumGrouper.group(tracks: [song("One"), song("Two", album: "Red", artist: "Bo")])
+        let query = AlbumGridQuery(filter: .all, sort: .title, version: 1, search: "blue ")
+        XCTAssertEqual(query.compute(from: albums).map(\.title), ["Blue"])
+        XCTAssertEqual(query, AlbumGridQuery(filter: .all, sort: .title, version: 1, search: "blue"))
+    }
+
+    func testPageWithoutAlbumsSaysWhy() {
+        func reason(_ filter: MobileAlbumReleaseFilter, _ search: String) -> AlbumGridQuery.EmptyReason {
+            AlbumGridQuery(filter: filter, sort: .artist, version: 1, search: search).emptyReason
+        }
+        XCTAssertEqual(reason(.all, ""), .noAlbums)
+        XCTAssertEqual(reason(.all, "  "), .noAlbums)
+        XCTAssertEqual(reason(.ep, ""), .filter)
+        XCTAssertEqual(reason(.all, "xyz"), .search)
+        XCTAssertEqual(reason(.ep, "xyz"), .searchWithFilter)
+    }
+
+    func testRackFindsTheAlbumsOwnedOnARecord() throws {
+        let albums = AlbumGrouper.group(tracks: [song("One"), song("Two", album: "Red", artist: "Bo")])
+        let blue = try XCTUnwrap(albums.first { $0.title == "Blue" })
+        let first = try XCTUnwrap(blue.tracks.first)
+        let edition = PhysicalEdition(
+            albumKey: AlbumGrouper.canonicalAlbumKey(for: first), artist: "Ann", title: "Blue", format: .lp12
+        )
+        XCTAssertEqual(MobileRecordRackView.physicalFormats(of: albums, in: [edition]), [blue.id: .lp12])
+        XCTAssertTrue(MobileRecordRackView.physicalFormats(of: albums, in: []).isEmpty)
+    }
 }

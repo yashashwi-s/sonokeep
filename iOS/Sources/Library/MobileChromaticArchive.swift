@@ -156,6 +156,7 @@ struct MobileChromaticArchive: View {
     let albums: [GroupedAlbum]
     let store: MobileLibraryStore
     let revision: Int
+    let emptyView: MobileAlbumsEmptyView
     @Environment(\.displayScale) private var scale
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var type
@@ -226,8 +227,7 @@ struct MobileChromaticArchive: View {
                         Text("Updated colour sort ready")
                             .font(.subheadline)
                             .foregroundStyle(palette.primaryInk)
-                            .lineLimit(1)
-                        Spacer()
+                        Spacer(minLength: 4)
                         Button {
                             wall = pending
                             update = nil
@@ -255,7 +255,7 @@ struct MobileChromaticArchive: View {
                 }
             }
             .overlay {
-                if albums.isEmpty { ContentUnavailableView("No Albums", systemImage: "square.stack") }
+                if albums.isEmpty { emptyView }
             }
         }
         .toolbar {
