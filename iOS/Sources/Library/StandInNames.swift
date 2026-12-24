@@ -8,6 +8,7 @@ extension String {
         case "Unknown Artist": String(localized: "Unknown Artist")
         case "Unknown Album": String(localized: "Unknown Album")
         case "Unknown Composer": String(localized: "Unknown Composer")
+        case "Various Artists": String(localized: "Various Artists")
         default: self
         }
     }
