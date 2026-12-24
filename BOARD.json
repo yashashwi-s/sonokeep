@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T19:22:00Z",
- "now": "Reading what the Mac and iPhone runs changed since the evening. Two faults in the sound are repaired here.",
+ "updated": "2026-12-24T19:26:00Z",
+ "now": "The third version with everything together is being built. 16 new faults are written down for the runs to repair.",
  "limits": {
-  "at": "2026-12-24T19:17:54Z",
-  "window": 14,
+  "at": "2026-12-24T19:19:52Z",
+  "window": 18,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 28
+  "week": 29
  },
  "cards": [
   {
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "33 faults found, each proven. 30 are repaired, some of these still have to be read or checked. The changes to sound, library and sync are read, without a new fault. The changes to the Mac and iPhone apps since the evening are being read now.",
-   "updated": "2026-12-24T19:22:00Z",
+   "note": "49 faults found so far, each proven in the source or by a test. All app changes up to midnight are read. 16 of the faults are new tonight, most of them cases that an earlier repair had missed. The runs repair them next.",
+   "updated": "2026-12-24T19:26:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -57,9 +57,9 @@
    "id": "ALL-5",
    "title": "Stopping a rescan of linked folders can remove songs from the iPhone's library",
    "type": "bug",
-   "status": "testing",
-   "note": "A stopped rescan no longer removes songs. Repaired by the iPhone run. The check of both apps shows no failure from it, but the repair still has to be read here.",
-   "updated": "2026-12-24T16:14:00Z",
+   "status": "done",
+   "note": "A stopped rescan no longer removes songs. Repaired by the iPhone run, the repair was read and is right, and the check of both apps shows no failure from it.",
+   "updated": "2026-12-24T19:26:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -102,8 +102,8 @@
    "title": "Hearts and ratings given while duplicates move to the Trash are lost",
    "type": "bug",
    "status": "testing",
-   "note": "Repaired by the Mac run. The check of both apps shows no failure from it, but the repair still has to be read here.",
-   "updated": "2026-12-24T16:14:00Z",
+   "note": "Repaired by the Mac run, the repair was read and is right. One rare case is left: choosing another copy to keep while the files are still moving.",
+   "updated": "2026-12-24T19:26:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -147,9 +147,9 @@
    "id": "ALL-13",
    "title": "Sync can lose playlist songs, tag corrections and deletions",
    "type": "bug",
-   "status": "testing",
-   "note": "Playlist songs stay on the Mac, corrections made on the Mac win over older ones from the phone, deletions stay, and a restored backup syncs again. The check of both apps shows no failure from it, but the repair still has to be read here. Still open: a renamed bookmark, and plays with two paired Macs.",
-   "updated": "2026-12-24T16:14:00Z",
+   "status": "doing",
+   "note": "Playlist songs stay on the Mac and deletions stay. Reading the repairs showed cases that are still open: corrections on the Mac when tags are written into the files, some changes after a restored backup, a renamed bookmark, and plays with two paired Macs.",
+   "updated": "2026-12-24T19:26:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -170,8 +170,8 @@
    "title": "Ratings given while tags are written, and the place in a long recording, can get lost",
    "type": "bug",
    "status": "doing",
-   "note": "Hearts, ratings and plays given while tags are written are kept now, but the repair still has to be read here. The place in a long recording when its drive disappears is still open.",
-   "updated": "2026-12-24T15:26:00Z",
+   "note": "Hearts, ratings and plays given while tags are written are kept, but Undo afterwards still throws them away. The place in a long recording is kept on the Mac when its drive disappears; on the iPhone, Play still starts at the beginning. Both are with the runs.",
+   "updated": "2026-12-24T19:26:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -186,6 +186,17 @@
    "commits": [
     "857af67"
    ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-17",
+   "title": "Opening another library while songs move out of the Inbox can mix up both libraries",
+   "type": "bug",
+   "status": "todo",
+   "note": "Moving many songs from the Inbox to a slow drive does not stop you from opening another library or quitting. The songs can then be recorded in the wrong library, and Undo is missing. The Mac run repairs it; if it does not within four hours, it is done here.",
+   "updated": "2026-12-24T19:26:00Z",
+   "commits": [],
    "media": [],
    "comments": []
   }
