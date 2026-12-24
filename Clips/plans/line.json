@@ -1,8 +1,8 @@
 {
  "colour": "yellow",
  "say": [{"from": 0, "to": 99, "lines": ["Tap a line.", "The song goes there."]}],
- "shots": [{"page": "tall-line", "clip": "line", "from": "tap2+-6", "len": 12, "view": 0.12}],
+ "shots": [{"page": "tall-line", "clip": "line", "from": "tap2@+-2.6", "len": 12, "view": 0.103}],
  "loop": 0.2,
- "music": {"song": 1077, "from": 14.0, "jumps": [[6.0, 8.0]], "round": true},
- "stills": [0, 3, 5.9, 6.3, 9, 11.9]
+ "music": {"song": 1077, "from": 17.4, "jumps": [[2.7, 8.1]], "round": true},
+ "stills": [0, 2.7, 5, 8]
 }

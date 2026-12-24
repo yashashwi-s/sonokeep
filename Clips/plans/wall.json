@@ -1,8 +1,8 @@
 {
  "colour": "teal",
  "say": [{"from": 0, "to": 99, "lines": ["42 albums", "under one thumb."]}],
- "shots": [{"page": "tall-wall", "clip": "wall", "from": "wall+0.3", "len": 14.767, "view": 0.06, "even": true}],
+ "shots": [{"page": "tall-wall", "clip": "wall", "from": "wall+0.5", "len": 11.077, "view": 0.06, "even": true}],
  "loop": 0.3,
  "music": {"song": 1079, "from": 29.576462, "round": true},
- "stills": [0, 2, 5, 7, 9, 12]
+ "stills": [0, 2, 5, 7, 9]
 }

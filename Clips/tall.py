@@ -12,7 +12,7 @@ name = os.path.basename(plan_file)[:-5]
 W, H, FPS = 1080, 1920, 60
 TOP = plan.get("top", 500)          # the coloured band with the one line of text; the real screen fills the rest
 LEFT, ROOM = 70, 1080 - 70 - 195
-COLOURS = {"red": ("#F04E2B", "#1A1712", "#FFF3DC"), "teal": ("#17474B", "#FBF7EC", "#F2795A"), "yellow": ("#F3B52F", "#1A1712", "#FBF7EC"),
+COLOURS = {"red": ("#F04E2B", "#1A1712", "#FFF3DC"), "teal": ("#17474B", "#FBF7EC", "#F2795A"), "yellow": ("#F3B52F", "#1A1712", "#9E2A12"),
            "navy": ("#15224A", "#FBF7EC", "#F2795A"), "sky": ("#BAD6DB", "#1A1712", "#D93F1E"), "green": ("#204534", "#FBF7EC", "#F3B52F"),
            "cream": ("#F4EBDB", "#1A1712", "#D93F1E"), "black": ("#171612", "#FBF7EC", "#F2795A")}
 

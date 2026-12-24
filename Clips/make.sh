@@ -22,5 +22,6 @@ if [ -n "$again" ]; then
   done
 fi
 if [ "$clip" = two-files ]; then mkdir -p store-videos/tall; python3 Clips/mac/song.py store-videos/tall/two-files.wav 48; fi   # the sound is the first of the two files
+if [ "$clip" = wall ]; then python3 Clips/follow.py "$rec/tall-wall" wall letters; fi
 if [ "$clip" = curve ]; then python3 Clips/follow.py "$rec/tall-curve" curve; fi
 python3 Clips/tall.py "Clips/plans/$clip.json" "$rec" "$kept/music" "$kept/fonts" store-videos/tall $stills
