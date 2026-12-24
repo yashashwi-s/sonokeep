@@ -3,6 +3,47 @@ import CryptoKit
 import Foundation
 import Network
 import SonoKeepCore
+import SonoKeepMetadata
+
+/// Cuts single songs out of album files with a CUE sheet, because other apps can only play whole files. The copies are
+/// lossless, live in the temporary folder and are made once per song.
+private actor CueSongCutter {
+    private var songs: [(key: String, file: Task<URL, Error>)] = []
+    private let folder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("SonoKeep-CueSongs-\(UUID().uuidString)", isDirectory: true)
+    private static let keptSongs = 24
+
+    func file(for track: Track) async throws -> URL {
+        let modified = (try? FileManager.default.attributesOfItem(atPath: track.filePath)[.modificationDate] as? Date) ?? .distantPast
+        let key = "\(track.id) \(track.cueStartSeconds ?? 0) \(track.cueEndSeconds ?? 0) \(modified.timeIntervalSince1970)"
+        if let known = songs.first(where: { $0.key == key }) { return try await known.file.value }
+        let target = folder.appendingPathComponent("\(UUID().uuidString).m4a")
+        let task = Task.detached(priority: .userInitiated) {
+            let preset = ConversionPreset(id: "opensubsonic-cue-song", name: "ALAC", targetFormat: .alac)
+            _ = try await FormatConverter.convert(track: track, outputURL: target, preset: preset)
+            return target
+        }
+        songs.append((key, task))
+        if songs.count > Self.keptSongs {
+            let oldest = songs.removeFirst().file
+            // Whoever is still loading it keeps the open file.
+            Task { if let url = try? await oldest.value { try? FileManager.default.removeItem(at: url) } }
+        }
+        do {
+            return try await task.value
+        } catch {
+            songs.removeAll { $0.key == key }
+            throw error
+        }
+    }
+
+    func removeAll() async {
+        let leaving = songs
+        songs.removeAll()
+        for song in leaving { _ = try? await song.file.value }
+        if songs.isEmpty { try? FileManager.default.removeItem(at: folder) }
+    }
+}
 
 /// Opt-in local LAN OpenSubsonic 1.16.1 HTTP server exposing SonoKeep's Mac library to third-party
 /// clients (Symfonium on Android, Tempo, Feishin, Amperfy, etc.) with zero cloud relays.
@@ -19,6 +60,7 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
     private var configuredUsername: String = ""
     private var configuredPassword: String = ""
     private var throttle = LoginThrottle()
+    private let cueSongs = CueSongCutter()
     private var boundPort: UInt16 = 0
     private var cachedTracks: (tracks: [Track], readAt: Date)?
 
@@ -131,6 +173,7 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         activeConnections.removeAll()
         cachedTracks = nil
         lock.unlock()
+        if currentListener != nil { Task { [cueSongs] in await cueSongs.removeAll() } }
 
         currentListener?.cancel()
         for conn in conns {
@@ -635,7 +678,15 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                 sendHTTPResponse(connection: connection, status: "404 Not Found", contentType: "text/plain", body: Data())
                 return
             }
-            let fileURL = URL(fileURLWithPath: track.filePath).standardizedFileURL
+            var fileURL = URL(fileURLWithPath: track.filePath).standardizedFileURL
+            if Self.isPartOfAFile(track) {
+                // Without the cut every song of the album would start the album from its beginning.
+                guard let song = try? await cueSongs.file(for: track) else {
+                    sendHTTPResponse(connection: connection, status: "404 Not Found", contentType: "text/plain", body: Data())
+                    return
+                }
+                fileURL = song
+            }
             guard let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > 0,
                   let file = try? FileHandle(forReadingFrom: fileURL) else {
                 sendHTTPResponse(connection: connection, status: "404 Not Found", contentType: "text/plain", body: Data())
@@ -652,7 +703,7 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
                 headerOnly: method == "HEAD",
                 connection: connection,
                 status: byteRange == nil ? "200 OK" : "206 Partial Content",
-                contentType: Self.mimeType(for: track.format),
+                contentType: Self.isPartOfAFile(track) ? "audio/mp4" : Self.mimeType(for: track.format),
                 extraHeaders: extraHeaders
             )
 
@@ -919,6 +970,10 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         return d
     }
 
+    private static func isPartOfAFile(_ t: Track) -> Bool {
+        (t.cueSheetPath != nil || t.cueTrackNumber != nil) && (t.cueStartSeconds != nil || t.cueEndSeconds != nil)
+    }
+
     private static func songDict(_ t: Track) -> [String: Any] {
         let artist = canonicalArtistName(t)
         let ext = URL(fileURLWithPath: t.filePath).pathExtension.lowercased()
@@ -940,6 +995,11 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             "isDir": false,
             "type": "music"
         ]
+        if isPartOfAFile(t) {
+            d["suffix"] = "m4a"
+            d["contentType"] = "audio/mp4"
+            d["size"] = nil
+        }
         if let tn = t.trackNumber { d["track"] = tn }
         if let dn = t.discNumber { d["discNumber"] = dn }
         if let y = t.year { d["year"] = y }
