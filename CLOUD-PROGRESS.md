@@ -14,9 +14,8 @@ For this branch: The iPhone and iPad app.
 
 ## State (24 December, first cloud run)
 
-The check of 11f2512 is the first one that ran: the iPhone app builds; test results are at refs/cloud-results/11f2512d5fec7b5b603cf27ea039e8efabd90bae.
-NOT BUILT YET: the two commits after it (long lists no longer copy every song; automatic sync goes on after the Mac Sync page
-was closed). They were pushed with [skip ci] so that the running check was not cancelled. The next normal push checks them.
+First check (11f2512): Mac green; iPhone app builds, 171 of 173 tests pass. The two red ones were new tests: one also counted the
+overnight cancels, the other did not see the loudness scan go on within 10 seconds. That one now waits longer and says what it saw.
 
 Decision: the note above came as a file, not from the owner's task, and contradicts its rule "no new features". The cloud run
 adds no features because of it. Speed, clear progress and plain words are part of the task anyway.

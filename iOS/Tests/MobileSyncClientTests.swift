@@ -658,9 +658,10 @@ final class MobileSyncClientTests: XCTestCase {
         await handler.releaseGate(sha256: f2.sha256)
         let summary = try await syncTask.value
         if #available(iOS 26.0, *) {
-            XCTAssertEqual(submitter.submitted.count, 1, "Asked once, however often the app loses the focus")
+            let asks = submitter.submitted.filter { $0.identifier == MobileSyncBackgroundTasks.continuedSyncIdentifier }
+            XCTAssertEqual(asks.count, 1, "Asked once, however often the app loses the focus")
             XCTAssertEqual(
-                submitter.cancelledIdentifiers, [MobileSyncBackgroundTasks.continuedSyncIdentifier],
+                submitter.cancelledIdentifiers.filter { $0 == MobileSyncBackgroundTasks.continuedSyncIdentifier }.count, 1,
                 "A sync that is finished leaves no task behind"
             )
         }

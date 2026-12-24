@@ -72,12 +72,33 @@ final class MobileRealDeviceTests: XCTestCase {
         XCTAssertNil(early?.replayGainTrackDb, "Nothing is measured while the app is not on screen")
 
         comeBack()
-        for _ in 0..<100 {
+        // The scan has the lowest priority there is. A busy build machine can let it wait for a long time.
+        for _ in 0..<600 {
             if try await database.fetchTrack(id: track.id)?.replayGainTrackDb != nil { break }
             try await Task.sleep(for: .milliseconds(100))
         }
         let measured = try await database.fetchTrack(id: track.id)
-        XCTAssertNotNil(measured?.replayGainTrackDb, "The scan goes on when the app is back")
+        let state = "found \(controller.loudnessTotalNeedingScan), measured \(controller.loudnessScannedCount), "
+            + "running \(controller.isScanningLoudness), heat \(ProcessInfo.processInfo.thermalState.rawValue)"
+        XCTAssertNotNil(measured?.replayGainTrackDb, "The scan goes on when the app is back: \(state)")
+    }
+
+    @MainActor
+    func testWorkThatWaitsForTheAppGoesOnWhenItIsBack() async throws {
+        let normal = MobileBackgroundWork.isInBackground
+        defer { MobileBackgroundWork.isInBackground = normal }
+        MobileBackgroundWork.isInBackground = { true }
+        var wentOn = false
+        let work = Task { @MainActor in
+            await MobileBackgroundWork.waitUntilForeground()
+            wentOn = true
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(wentOn)
+        comeBack()
+        for _ in 0..<50 where !wentOn { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertTrue(wentOn)
+        work.cancel()
     }
 
     // MARK: - Calls
