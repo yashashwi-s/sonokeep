@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-24T21:22:00Z",
- "now": "SHORT: the two lossless files are recorded on the Mac; six pages of the iPhone app are recorded next, with all that matters clear of the buttons of a phone.",
+ "updated": "2026-12-24T21:28:00Z",
+ "now": "SHORT: six pages of the iPhone app wait for a Mac. The two files and the first half minute are on the board in new versions.",
  "limits": {
-  "at": "2026-12-24T21:22:00Z",
-  "window": 89,
+  "at": "2026-12-24T21:28:00Z",
+  "window": 91,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 38
+  "week": 39
  },
  "cards": [
   {
@@ -115,11 +115,20 @@
    "id": "SHORT-6",
    "title": "SHORT-6: two files, one of them lies",
    "type": "film",
-   "status": "doing",
-   "note": "Recorded on the Mac: two files of one song, and the picture of the sound shows which one was an MP3. Being cut.",
-   "updated": "2026-12-24T21:22:00Z",
+   "status": "testing",
+   "note": "First version on the board: two lossless files of one song, and the picture of the sound shows which one was an MP3. Both files were made for it from a song calculated by us, and the clip text says so. Not judged yet.",
+   "updated": "2026-12-24T21:28:00Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "short-6-two-files-preview.mp4",
+     "caption": "Newest version"
+    },
+    {
+     "file": "short-6-two-files-cover.jpg",
+     "caption": "Cover"
+    }
+   ],
    "comments": []
   },
   {
