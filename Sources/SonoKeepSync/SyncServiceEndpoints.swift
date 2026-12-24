@@ -109,6 +109,14 @@ public final class SyncPeerBrowser: @unchecked Sendable {
         nwBrowser.browseResultsChangedHandler = { [weak self] results, _ in
             self?.handleBrowseResults(results)
         }
+        nwBrowser.stateUpdateHandler = { [weak self, weak nwBrowser] state in
+            // A failed browser never recovers, for example after the app was suspended.
+            guard case .failed = state, let self, let nwBrowser else { return }
+            self.queue.asyncAfter(deadline: .now() + 1) { [weak self, weak nwBrowser] in
+                guard let self, let nwBrowser, self.lock.withLock({ self.browser === nwBrowser }) else { return }
+                self.start()
+            }
+        }
         lock.withLock { browser = nwBrowser }
         nwBrowser.start(queue: queue)
     }

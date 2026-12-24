@@ -599,10 +599,12 @@ final class MobileSyncClientTests: XCTestCase {
         let db = try LibraryDatabase.inMemory()
         let nc = NotificationCenter()
         let idleTimer = RecordingIdleTimer()
+        let submitter = RecordingBGTaskSubmitter()
         let manager = makeManager(
             database: db,
             pskStore: phoneStore,
             idleTimer: idleTimer,
+            submitter: submitter,
             chunkSize: 32 * 1024,
             notificationCenter: nc
         )
@@ -646,8 +648,22 @@ final class MobileSyncClientTests: XCTestCase {
             let midSyncTrack = try await db.fetchTrack(id: committedID)
             XCTAssertNotNil(midSyncTrack, "Track 1 must be persisted and playable while track 2 is still gated")
         }
+        // iOS only carries a sync on in the background when it is asked while the app is still in front.
+        manager.handleAppWillResignActive()
+        manager.handleAppWillResignActive()
+        if #available(iOS 26.0, *) {
+            let asked = await eventually { !submitter.submitted.isEmpty }
+            XCTAssertTrue(asked)
+        }
         await handler.releaseGate(sha256: f2.sha256)
         let summary = try await syncTask.value
+        if #available(iOS 26.0, *) {
+            XCTAssertEqual(submitter.submitted.count, 1, "Asked once, however often the app loses the focus")
+            XCTAssertEqual(
+                submitter.cancelledIdentifiers, [MobileSyncBackgroundTasks.continuedSyncIdentifier],
+                "A sync that is finished leaves no task behind"
+            )
+        }
 
         XCTAssertEqual(summary.downloadedAudioCount, 3)
         XCTAssertEqual(summary.downloadedArtworkCount, 1)

@@ -245,6 +245,8 @@ public final class MobileSyncBackgroundTasks {
     private var onExpiration: (() -> Void)?
 
     public private(set) var isContinuedTaskActive: Bool = false
+    /// Asked for, but iOS has not started it yet.
+    private var isContinuedTaskRequested = false
     public private(set) var isOvernightTopUpScheduled: Bool = false
     public private(set) var lastBackgroundSubmissionError: String?
 
@@ -386,9 +388,10 @@ public final class MobileSyncBackgroundTasks {
         currentTrackTitle: String?
     ) async {
         #if compiler(>=6.2)
-        guard #available(iOS 26.0, *) else {
+        guard #available(iOS 26.0, *), !isContinuedTaskActive, !isContinuedTaskRequested else {
             return
         }
+        isContinuedTaskRequested = true
         let request = Self.makeContinuedProcessingRequest(
             completed: completed,
             total: total,
@@ -398,6 +401,7 @@ public final class MobileSyncBackgroundTasks {
             try await taskSubmitter.submit(request)
             lastBackgroundSubmissionError = nil
         } catch {
+            isContinuedTaskRequested = false
             lastBackgroundSubmissionError = UserFacingErrorFormatter.format(
                 error,
                 fallback: String(localized: "Could not continue syncing in the background."),
@@ -421,6 +425,7 @@ public final class MobileSyncBackgroundTasks {
         activeContinuedTask?.finish(success: false)
         activeContinuedTask = handle
         isContinuedTaskActive = true
+        isContinuedTaskRequested = false
 
         updateContinuedTaskProgress(
             completed: completed,
@@ -457,13 +462,17 @@ public final class MobileSyncBackgroundTasks {
             total: total,
             currentTrackTitle: currentTrackTitle
         )
-        handle.progress.localizedDescription = "Syncing with Mac"
+        handle.progress.localizedDescription = String(localized: "Syncing with Mac")
         handle.progress.localizedAdditionalDescription = subtitle
         handle.updateTitle(String(localized: "Syncing with Mac"), subtitle: subtitle)
     }
 
     /// Marks the active continued processing task completed cleanly.
     public func finishContinuedTask(success: Bool) {
+        if isContinuedTaskRequested {
+            isContinuedTaskRequested = false
+            taskSubmitter.cancel(identifier: Self.continuedSyncIdentifier)
+        }
         guard let handle = activeContinuedTask else {
             isContinuedTaskActive = false
             return

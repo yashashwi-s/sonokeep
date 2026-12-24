@@ -1078,23 +1078,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         isAppInForeground = false
         backgroundTasks.restoreIdleTimer()
 
-        if case .syncing(let completed, let total, _, let title) = phase {
-            #if compiler(>=6.2)
-            if #available(iOS 26.0, *) {
-                Task { [weak self] in
-                    await self?.backgroundTasks.requestContinuedProcessing(
-                        completed: completed,
-                        total: total,
-                        currentTrackTitle: title
-                    )
-                }
-            } else {
-                beginLegacyBackgroundSyncWindowIfNeeded()
-            }
-            #else
-            _ = (completed, total, title)
+        if case .syncing = phase {
+            // Also on iOS 26: until the task below runs, or when iOS refuses it, this keeps the sync alive for a moment
+            // and lets it stop cleanly.
             beginLegacyBackgroundSyncWindowIfNeeded()
-            #endif
+            requestContinuedProcessingWhileSyncing()
         }
 
         let anyOvernightEnabled = pairedPeers.contains { $0.scope.allowOvernightChargingTopUp }
@@ -1106,14 +1094,36 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
     }
 
+    /// iOS 26 only starts the task that carries on in the background while the app is still in front.
+    public func handleAppWillResignActive() {
+        requestContinuedProcessingWhileSyncing()
+    }
+
+    private func requestContinuedProcessingWhileSyncing() {
+        guard case .syncing(let completed, let total, _, let title) = phase else { return }
+        Task { [weak self] in
+            await self?.backgroundTasks.requestContinuedProcessing(
+                completed: completed,
+                total: total,
+                currentTrackTitle: title
+            )
+        }
+    }
+
     public func handleAppDidBecomeActive() {
         isAppInForeground = true
         endLegacyBackgroundTaskIfNeeded()
         updateForegroundKeepAwake()
 
+        if case .searching = phase {
+            // A search does not survive the app being suspended, or Local Network being turned on in Settings.
+            peerBrowser.start()
+        }
+
         if case .pausedBackground = phase {
-            if let checkpoint = activeCheckpoint,
-               resolveSyncEndpoint(forPeerID: checkpoint.peerID) != nil {
+            // The checkpoint is written with the first song. A sync paused before that has none.
+            if let peer = selectTargetPeerForSync(),
+               resolveSyncEndpoint(forPeerID: peer.peerID) != nil {
                 Task { [weak self] in
                     await self?.syncNow()
                 }
@@ -1215,8 +1225,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         #if canImport(UIKit)
         guard legacyBackgroundTaskID == .invalid else { return }
         legacyBackgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "SonoKeepMacSync") { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.handleBackgroundTaskExpiration()
+            // Called on the main thread. The task has to be ended before this returns, or iOS ends the app.
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.backgroundTasks.isContinuedTaskActive {
+                    self.endLegacyBackgroundTaskIfNeeded()
+                } else {
+                    self.handleBackgroundTaskExpiration()
+                }
             }
         }
         #endif
@@ -2688,7 +2704,16 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 self?.handleAppDidBecomeActive()
             }
         }
-        lifecycleTokens.append(contentsOf: [bgToken, fgToken])
+        let leavingToken = notificationCenter.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleAppWillResignActive()
+            }
+        }
+        lifecycleTokens.append(contentsOf: [bgToken, fgToken, leavingToken])
         #endif
     }
 
