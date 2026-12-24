@@ -1768,6 +1768,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public internal(set) var libraryDataRevision: Int = 0
     @Published public var missingTracksCache: [Track] = []
     @Published public var isHealthScanning: Bool = false
+    private var needsHealthScanAgain = false
     var outputDiscoveryRefCount: Int = 0
     internal var filterTask: Task<Void, Never>?
 
@@ -9503,8 +9504,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.runHealthScan()
             return
         }
-        guard !isHealthScanning else { return }
+        guard !isHealthScanning else {
+            // The running check started before the last change. Its answer would still list what was just repaired.
+            needsHealthScanAgain = true
+            return
+        }
         isHealthScanning = true
+        needsHealthScanAgain = false
         let tracksSnapshot = allTracks
         let options = HealthScanOptions(
             lowResThresholdPx: preferences.lowResArtworkThresholdPx
@@ -9518,6 +9524,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.latestHealthReport = report
                 self.missingTracksCache = missing
                 self.isHealthScanning = false
+                if self.needsHealthScanAgain { self.runHealthScan() }
             }
         }
     }

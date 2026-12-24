@@ -301,6 +301,16 @@ final class EverydayUseRegressionTests: XCTestCase {
         }
     }
 
+    func testAHealthCheckAskedForDuringAnotherLooksAgain() async throws {
+        let (state, _) = try await makeState(songs: 2)
+        state.runHealthScan()
+        XCTAssertTrue(state.isHealthScanning)
+        state.allTracks = []
+        state.runHealthScan()
+        let done = await eventually { !state.isHealthScanning && state.latestHealthReport?.scannedTrackCount == 0 }
+        XCTAssertTrue(done, "\(String(describing: state.latestHealthReport?.scannedTrackCount))")
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")
