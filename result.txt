@@ -1,0 +1,14 @@
+iphone: build success, tests success
+	 Executed 15 tests, with 0 failures (0 unexpected) in 4.053 (4.063) seconds
+	 Executed 16 tests, with 0 failures (0 unexpected) in 19.174 (19.186) seconds
+	 Executed 164 tests, with 0 failures (0 unexpected) in 139.932 (140.034) seconds
+	 Executed 164 tests, with 0 failures (0 unexpected) in 139.932 (140.039) seconds
+	 Executed 17 tests, with 0 failures (0 unexpected) in 10.099 (10.109) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 5.756 (5.765) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 5.840 (5.854) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 3.209 (3.211) seconds
+	 Executed 46 tests, with 0 failures (0 unexpected) in 24.275 (24.297) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.183 (0.185) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 18.678 (18.681) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 13.980 (13.984) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 34.623 (34.629) seconds
