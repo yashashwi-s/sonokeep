@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T09:45:01Z",
- "now": "Going through the player, the tags and the library with random tests and repairing what they find.",
+ "updated": "2026-12-24T12:03:49Z",
+ "now": "A new round has started: preparing fast tests, then the player's queue, lost connections during sync, and speed.",
  "cards": [
   {
    "id": "SND-1",
@@ -114,5 +114,11 @@
    "comments": []
   }
  ],
- "replies": []
+ "replies": [],
+ "limits": {
+  "at": "2026-12-24T12:02:14Z",
+  "window": 74,
+  "reset": "2026-12-24T13:50:00Z",
+  "week": 10
+ }
 }
