@@ -436,6 +436,16 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertFalse(state.preferences.autoEQRouting.genreRules.contains { $0.id == rule.id })
     }
 
+    func testTheKeyDialCountsTheKeysOfTheLibrary() async throws {
+        let (state, songs) = try await makeState(songs: 3)
+        var tagged = songs
+        tagged[0].musicalKey = "8A"
+        tagged[1].musicalKey = "8A"
+        state.allTracks = tagged
+        let counts = await state.makeSecondaryBrowserState().libraryHarmonicKeyCounts()
+        XCTAssertEqual(counts, [HarmonicKey(camelotNumber: 8, isMajor: false): 2])
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")

@@ -17,6 +17,8 @@ public struct HarmonicDialView: View {
     public let compact: Bool
 
     @State private var isAnalyzingCurrent: Bool = false
+    /// How many songs of the library are in each key. Drawing the dial asks for it 48 times.
+    @State private var libraryCounts: [HarmonicKey: Int] = [:]
 
     public init(
         track: Track? = nil,
@@ -59,7 +61,17 @@ public struct HarmonicDialView: View {
     }
 
     private var distribution: [HarmonicKey: Int] {
-        overrideDistribution ?? appState.libraryHarmonicKeyCounts()
+        overrideDistribution ?? libraryCounts
+    }
+
+    private struct LibraryCountsKey: Equatable {
+        let revision: Int
+        let songs: Int
+        let measured: Int
+    }
+
+    private var libraryCountsKey: LibraryCountsKey {
+        LibraryCountsKey(revision: appState.libraryDataRevision, songs: appState.allTracks.count, measured: appState.harmonicAnalysesByTrackID.count)
     }
 
     private var compatibleQueueCount: Int {
@@ -101,9 +113,9 @@ public struct HarmonicDialView: View {
 
     private var confidenceWord: String {
         guard let conf = activeAnalysis?.confidence, !isKeyFromTag else { return activeKey != nil ? "tagged" : "unmeasured" }
-        if conf >= 0.65 { return "high" }
-        if conf >= 0.35 { return "moderate" }
-        return "low"
+        if conf >= 0.65 { return String(localized: "high") }
+        if conf >= 0.35 { return String(localized: "moderate") }
+        return String(localized: "low")
     }
 
     private var combinedAccessibilityLabel: String {
@@ -243,6 +255,11 @@ public struct HarmonicDialView: View {
         .overlay(Rectangle().strokeBorder(face.bezelStroke, lineWidth: px))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(combinedAccessibilityLabel)
+        .task(id: libraryCountsKey) {
+            guard overrideDistribution == nil else { return }
+            let counts = await appState.libraryHarmonicKeyCounts()
+            if !Task.isCancelled { libraryCounts = counts }
+        }
         .task(id: activeTrack?.id) {
             guard overrideAnalysis == nil, let trackID = activeTrack?.id else { return }
             await appState.loadHarmonicAnalyses(for: [trackID])
@@ -263,6 +280,7 @@ public struct HarmonicDialView: View {
 
     private func dialCanvas(px: CGFloat) -> some View {
         let neighbors = activeKey?.compatibleNeighbors ?? []
+        let distribution = self.distribution
         let maxCombinedCount = max(
             1,
             (1...12).map { num in

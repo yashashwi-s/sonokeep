@@ -983,17 +983,18 @@ public extension AppState {
     }
 
     /// Library key counts across all 24 keys (real measured + tagged counts for the Braun Camelot dial).
-    func libraryHarmonicKeyCounts() -> [HarmonicKey: Int] {
-        if let primary = primaryState {
-            return primary.libraryHarmonicKeyCounts()
-        }
-        var counts: [HarmonicKey: Int] = [:]
-        for track in allTracks {
-            if let key = resolvedHarmonicKey(for: track) {
-                counts[key, default: 0] += 1
+    /// Reads every song, so it runs away from the main thread.
+    func libraryHarmonicKeyCounts() async -> [HarmonicKey: Int] {
+        let tracks = allTracks, analyses = harmonicAnalysesByTrackID
+        return await Task.detached(priority: .utility) {
+            var counts: [HarmonicKey: Int] = [:]
+            for index in tracks.indices {
+                if let key = Self.effectiveHarmonics(for: tracks[index], analysis: analyses[tracks[index].id]).key {
+                    counts[key, default: 0] += 1
+                }
             }
-        }
-        return counts
+            return counts
+        }.value
     }
 
     private func buildHarmonicProfiles(for tracks: [Track]) -> [HarmonicTrackProfile] {
