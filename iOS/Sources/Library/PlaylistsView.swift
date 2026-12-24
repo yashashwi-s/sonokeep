@@ -119,7 +119,7 @@ public struct PlaylistsView: View {
                                     }
                                 }
                                 .mobilePointerHover(.highlight)
-                                .songGroupMenu(store: store) { store.tracks(for: playlist) }
+                                .songGroupMenu(store: store, isEmpty: count == 0) { store.tracks(for: playlist) }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) {
                                         smartPendingDeletion = playlist
@@ -163,7 +163,7 @@ public struct PlaylistsView: View {
                                     }
                                 }
                                 .mobilePointerHover(.highlight)
-                                .songGroupMenu(store: store) { store.tracks(for: playlist) }
+                                .songGroupMenu(store: store, isEmpty: summary.localCount == 0) { store.tracks(for: playlist) }
                                 .mobilePlaylistTrackDropTarget(
                                     playlistID: playlist.id,
                                     playlistName: playlist.name

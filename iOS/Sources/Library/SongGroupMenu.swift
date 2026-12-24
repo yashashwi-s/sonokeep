@@ -5,10 +5,17 @@ import SwiftUI
 /// The songs are only collected when one of its rows is chosen.
 struct SongGroupMenuContent: View {
     let store: MobileLibraryStore
+    /// Greys the rows out: there would be nothing to play.
+    var isEmpty = false
     let songs: @MainActor () -> [Track]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        Group { rows }.disabled(isEmpty)
+    }
+
+    @ViewBuilder
+    private var rows: some View {
         Button {
             store.play(tracks: songs(), startingAt: 0)
         } label: {
@@ -41,9 +48,9 @@ struct SongGroupMenuContent: View {
 
 extension View {
     /// Play, Shuffle, Play Next and Add to Queue for everything a row stands for.
-    func songGroupMenu(store: MobileLibraryStore, songs: @escaping @MainActor () -> [Track]) -> some View {
+    func songGroupMenu(store: MobileLibraryStore, isEmpty: Bool = false, songs: @escaping @MainActor () -> [Track]) -> some View {
         contextMenu {
-            SongGroupMenuContent(store: store, songs: songs)
+            SongGroupMenuContent(store: store, isEmpty: isEmpty, songs: songs)
         }
     }
 }
