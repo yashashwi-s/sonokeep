@@ -983,7 +983,7 @@ public enum SupportedMobileFormats {
     ]
 
     public static let refusedExtensions: Set<String> = [
-        "wma"
+        "wma", "m4p"
     ]
 
     public static let dsdRefusalReason =
@@ -991,6 +991,10 @@ public enum SupportedMobileFormats {
 
     public static let wmaRefusalReason =
         String(localized: "WMA files (.wma) are not supported on iPhone and iPad.")
+
+    /// Old iTunes Store purchases. Their file looks like any other M4A until it is played.
+    public static let protectedRefusalReason =
+        String(localized: "Songs with copy protection (.m4p) can only be played in the Music app.")
 
     public static let unknownRefusalReason =
         String(localized: "This audio format is not supported on iPhone and iPad.")
@@ -1017,6 +1021,7 @@ public enum SupportedMobileFormats {
 
     public static func evaluate(fileExtension ext: String) -> MobileFormatSupportDecision {
         let cleaned = ext.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+        if cleaned == "m4p" { return .refused(format: .aac, reason: protectedRefusalReason) }
         let format = AudioFormat.from(fileExtension: cleaned)
         return evaluate(format: format)
     }

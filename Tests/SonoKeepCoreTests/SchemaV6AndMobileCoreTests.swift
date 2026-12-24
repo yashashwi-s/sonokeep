@@ -721,7 +721,7 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
         for fmt in expectedSupported {
             XCTAssertTrue(SupportedMobileFormats.evaluate(format: fmt).isSupported, "\(fmt) must be supported on mobile")
         }
-        for ext in ["wma"] {
+        for ext in ["wma", "m4p"] {
             let decision = SupportedMobileFormats.evaluate(fileExtension: ext)
             XCTAssertFalse(decision.isSupported, ".\(ext) must be refused on mobile")
             XCTAssertNotNil(decision.refusalReason)

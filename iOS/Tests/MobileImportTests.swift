@@ -747,7 +747,12 @@ final class MobileImportTests: XCTestCase {
         XCTAssertEqual(titles, ["First"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Second.wav").path))
 
-        // Unlinking the folder and linking it again brings the song back.
+        // Choosing the same folder once more brings the song back.
+        await manager.importFileURLs([folder], linkFolderIfPossible: true)
+        titles = try await database.fetchAllTracks().map(\.title)
+        XCTAssertEqual(Set(titles), ["First", "Second"])
+
+        // So does unlinking the folder and linking it again.
         let link = try XCTUnwrap(manager.linkedFolders.first)
         await manager.unlinkFolder(id: link.id)
         await manager.importFileURLs([folder], linkFolderIfPossible: true)
