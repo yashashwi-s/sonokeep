@@ -1,0 +1,520 @@
+diff --git a/Sources/SonoKeepCore/Database/LibraryDatabase+Tracks.swift b/Sources/SonoKeepCore/Database/LibraryDatabase+Tracks.swift
+index 05c2ac5..a5afea6 100644
+--- a/Sources/SonoKeepCore/Database/LibraryDatabase+Tracks.swift
++++ b/Sources/SonoKeepCore/Database/LibraryDatabase+Tracks.swift
+@@ -1198,97 +1198,11 @@ extension LibraryDatabase {
+         let ftsQuery = query.containsCJKTextTerms ? nil : query.ftsMatchQuery()
+         let sqlHints = query.sqlPrefilters()
+         let likePrefilter = query.sqlLikePrefilter()
+-        // H7/H8: Zero-Track-hydration single free-text SQL prefilter + exact field verification.
+-        // Reuses `buildSQLLikeClause` (all 18 candidate columns + NFC/NFD + source names) and verifies
+-        // only lightweight candidate columns with `SearchTextMatcher` for 100% parity with
+-        // `SearchQueryParser.matchesFreeText` (including performers, moods, styles, and custom field values,
+-        // without matching custom field keys or hydrating full `Track` structs).
+-        if case .term(.freeText(let rawNeedle, _)) = query.root,
+-           !query.referencesVirtualTags,
+-           let likePre = likePrefilter {
+-            let trimmed = rawNeedle.trimmingCharacters(in: .whitespacesAndNewlines)
+-            if !trimmed.isEmpty && !trimmed.contains(";") {
+-                let sourceNames = try fetchSourceNameMap()
+-                var binds: [(OpaquePointer, Int32) -> Void] = []
+-                if let likeClause = Self.buildSQLLikeClause(likePre, sourceNameMap: sourceNames, binds: &binds) {
+-                    var clauses = [likeClause]
+-                    if let sourceID {
+-                        clauses.append("t.source_id = ?")
+-                        binds.append { stmt, idx in Self.bindText(stmt, idx, sourceID.uuidString) }
+-                    }
+-                    let sql = """
+-                    SELECT t.id, t.title, t.artist_display, t.album, t.album_artist_display,
+-                           t.genre_display, t.composer_display, t.work, t.movement, t.orchestra,
+-                           t.comment, t.grouping, t.record_label, t.file_path, t.source_id,
+-                           t.conductors_json, t.performers_json, t.moods_json, t.styles_json,
+-                           t.custom_fields_json
+-                    FROM tracks t
+-                    WHERE \(clauses.joined(separator: " AND "));
+-                    """
+-                    let stmt = try prepare(sql)
+-                    defer { sqlite3_finalize(stmt) }
+-                    for (i, bind) in binds.enumerated() {
+-                        bind(stmt, Int32(i + 1))
+-                    }
+-                    let matcher = SearchTextMatcher.contains(rawNeedle)
+-                    let decoder = JSONDecoder()
+-                    var matched = Set<UUID>()
+-                    var steps = 0
+-                    while true {
+-                        if (steps & 0x7FF) == 0 { try Task.checkCancellation() }
+-                        steps += 1
+-                        let rc = sqlite3_step(stmt)
+-                        if rc == SQLITE_ROW {
+-                            var hit = false
+-                            for col: Int32 in 1...13 {
+-                                if let s = Self.columnOptionalString(stmt, col), !s.isEmpty, matcher.matches(s) {
+-                                    hit = true
+-                                    break
+-                                }
+-                            }
+-                            if !hit,
+-                               let srcStr = Self.columnOptionalString(stmt, 14),
+-                               let srcUUID = UUID(uuidString: srcStr),
+-                               let srcName = sourceNames[srcUUID],
+-                               matcher.matches(srcName) {
+-                                hit = true
+-                            }
+-                            if !hit {
+-                                for col: Int32 in 15...18 {
+-                                    if let json = Self.columnOptionalString(stmt, col),
+-                                       json.count > 2,
+-                                       let data = json.data(using: .utf8),
+-                                       let arr = try? decoder.decode([String].self, from: data),
+-                                       matcher.matchesAny(arr) {
+-                                        hit = true
+-                                        break
+-                                    }
+-                                }
+-                            }
+-                            if !hit,
+-                               let json = Self.columnOptionalString(stmt, 19),
+-                               json.count > 2,
+-                               let data = json.data(using: .utf8),
+-                               let dict = try? decoder.decode([String: [String]].self, from: data) {
+-                                for (_, values) in dict {
+-                                    if matcher.matchesAny(values) {
+-                                        hit = true
+-                                        break
+-                                    }
+-                                }
+-                            }
+-                            if hit, let id = UUID(uuidString: Self.columnString(stmt, 0)) {
+-                                matched.insert(id)
+-                            }
+-                        } else if rc == SQLITE_DONE {
+-                            break
+-                        } else {
+-                            throw SonoKeepError.databaseError("Fast free-text search IDs failed (code \(rc)): \(Self.errorMessage(try requireHandle()))")
+-                        }
+-                    }
+-                    return matched
+-                }
+-            }
++        // A single free text needs only the columns it is looked for in, not whole songs.
++        var freeText: String?
++        if case .term(.freeText(let needle, _)) = query.root, !needle.contains(";"),
++           !needle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
++            freeText = needle
+         }
+ 
+         let sourceNameMap: [UUID: String] = query.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
+@@ -1298,6 +1212,12 @@ extension LibraryDatabase {
+             .compactMap { try? VirtualTagEngine.shared.compile($0) }
+ 
+         func executeSearchIDs(ftsMatch: String?) throws -> Set<UUID> {
++            if let freeText {
++                return try freeTextTrackIDs(
++                    freeText, ftsMatch: ftsMatch, likePrefilter: ftsMatch == nil ? likePrefilter : nil,
++                    sourceID: sourceID, sourceNames: sourceNameMap
++                )
++            }
+             let handle = try requireHandle()
+             let stmt = try prepareCandidateStatement(
+                 ftsMatch: ftsMatch,
+@@ -1349,6 +1269,65 @@ extension LibraryDatabase {
+         return try executeSearchIDs(ftsMatch: nil)
+     }
+ 
++    /// Songs with `needle` in one of the fields `SearchQueryParser.matchesFreeText` looks at.
++    private func freeTextTrackIDs(
++        _ needle: String, ftsMatch: String?, likePrefilter: SearchSQLLikePrefilter?, sourceID: UUID?, sourceNames: [UUID: String]
++    ) throws -> Set<UUID> {
++        var clauses: [String] = []
++        var binds: [(OpaquePointer, Int32) -> Void] = []
++        if let ftsMatch {
++            clauses.append("t.rowid IN (SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ?)")
++            binds.append { stmt, idx in Self.bindText(stmt, idx, ftsMatch) }
++        }
++        if let likePrefilter, let clause = Self.buildSQLLikeClause(likePrefilter, sourceNameMap: sourceNames, binds: &binds) {
++            clauses.append(clause)
++        }
++        if let sourceID {
++            clauses.append("t.source_id = ?")
++            binds.append { stmt, idx in Self.bindText(stmt, idx, sourceID.uuidString) }
++        }
++        let texts = ["title", "artist_display", "album", "genre_display", "composer_display", "work", "movement", "orchestra",
++                     "comment", "grouping", "record_label", "file_path"]
++        let lists = ["album_artists_json", "conductors_json", "performers_json", "moods_json", "styles_json"]
++        let columns = (["id", "source_id", "custom_fields_json"] + texts + lists).map { "t.\($0)" }.joined(separator: ", ")
++        let stmt = try prepare(
++            "SELECT \(columns) FROM tracks t\(clauses.isEmpty ? "" : " WHERE " + clauses.joined(separator: " AND "));"
++        )
++        defer { sqlite3_finalize(stmt) }
++        for (index, bind) in binds.enumerated() { bind(stmt, Int32(index + 1)) }
++
++        let matcher = SearchTextMatcher.contains(needle)
++        let matchingSources = Set(sourceNames.filter { matcher.matches($0.value) }.map(\.key.uuidString))
++        let firstText = Int32(3), firstList = firstText + Int32(texts.count), end = firstList + Int32(lists.count)
++        func isMatch() -> Bool {
++            for column in firstText..<firstList where sqlite3_column_bytes(stmt, column) > 0 {
++                if matcher.matches(Self.columnString(stmt, column)) { return true }
++            }
++            // An empty list is "[]" and an empty dictionary "{}".
++            for column in firstList..<end where sqlite3_column_bytes(stmt, column) > 2 {
++                if matcher.matchesAny(Self.decodeStringArray(Self.columnString(stmt, column))) { return true }
++            }
++            if !matchingSources.isEmpty, matchingSources.contains(Self.columnString(stmt, 1)) { return true }
++            return sqlite3_column_bytes(stmt, 2) > 2
++                && Self.decodeCustomFields(Self.columnString(stmt, 2)).values.contains(where: matcher.matchesAny)
++        }
++
++        var matched = Set<UUID>()
++        var steps = 0
++        while true {
++            if (steps & 0x7FF) == 0 { try Task.checkCancellation() }
++            steps += 1
++            switch sqlite3_step(stmt) {
++            case SQLITE_ROW:
++                if isMatch(), let id = UUID(uuidString: Self.columnString(stmt, 0)) { matched.insert(id) }
++            case SQLITE_DONE:
++                return matched
++            case let code:
++                throw SonoKeepError.databaseError("Free text search failed (code \(code)): \(Self.errorMessage(try requireHandle()))")
++            }
++        }
++    }
++
+     private func prepareCandidateStatement(
+         ftsMatch: String?,
+         likePrefilter: SearchSQLLikePrefilter? = nil,
+@@ -1531,7 +1510,7 @@ extension LibraryDatabase {
+                     "t.custom_fields_json"
+                 ]
+             case .title:
+-                columns = ["t.title", "t.effective_sort_title"]
++                columns = ["t.title", "t.effective_sort_title", "CASE WHEN t.title = '' THEN t.file_path END"]
+             case .artist:
+                 columns = ["t.artist_display", "t.artists_json"]
+             case .album:
+@@ -1570,10 +1549,15 @@ extension LibraryDatabase {
+ 
+             var disjuncts: [String] = []
+             disjuncts.reserveCapacity(columns.count * patterns.count + 1)
+-            for col in columns {
+-                for pat in patterns {
+-                    disjuncts.append("\(col) LIKE ? ESCAPE '\\'")
+-                    binds.append { stmt, idx in Self.bindText(stmt, idx, pat) }
++            if PlainText.isSearchable(needle) {
++                disjuncts.append("sonokeep_may_contain(?, \(columns.joined(separator: ", ")))")
++                binds.append { stmt, idx in Self.bindText(stmt, idx, needle) }
++            } else {
++                for col in columns {
++                    for pat in patterns {
++                        disjuncts.append("\(col) LIKE ? ESCAPE '\\'")
++                        binds.append { stmt, idx in Self.bindText(stmt, idx, pat) }
++                    }
+                 }
+             }
+ 
+@@ -3120,7 +3104,17 @@ extension LibraryDatabase {
+             )
+         }
+ 
++        /// Songs of one album lie in one folder. A folder's node is looked up once for each source its songs name.
++        struct Place: Hashable { let folder: String; let sourceID: UUID? }
++        var nodes: [Place: MutableNode] = [:]
++
+         for track in tracks {
++            let place = Place(folder: (track.filePath as NSString).deletingLastPathComponent, sourceID: track.sourceID)
++            if let known = nodes[place] {
++                known.directCount += 1
++                if track.isOffline { known.offlineCount += 1 }
++                continue
++            }
+             let dirPath = URL(fileURLWithPath: track.filePath).deletingLastPathComponent().standardizedFileURL.path
+ 
+             // Match to source by sourceID or path prefix
+@@ -3159,6 +3153,7 @@ extension LibraryDatabase {
+                 }
+                 current.directCount += 1
+                 if track.isOffline { current.offlineCount += 1 }
++                nodes[place] = current
+             } else {
+                 // Fallback: group by top-level directory component
+                 let components = dirPath.split(separator: "/").map(String.init)
+@@ -3186,6 +3181,7 @@ extension LibraryDatabase {
+                 }
+                 current.directCount += 1
+                 if track.isOffline { current.offlineCount += 1 }
++                nodes[place] = current
+             }
+         }
+ 
+diff --git a/Sources/SonoKeepCore/Database/LibraryDatabase.swift b/Sources/SonoKeepCore/Database/LibraryDatabase.swift
+index 8cde690..e8b566d 100644
+--- a/Sources/SonoKeepCore/Database/LibraryDatabase.swift
++++ b/Sources/SonoKeepCore/Database/LibraryDatabase.swift
+@@ -60,6 +60,26 @@ private func macLocalizedCollationCallback(
+     }
+ }
+ 
++/// SQL function `sonokeep_may_contain(needle, column, …)`: 0 when none of the columns can contain the needle.
++/// Only used in queries, never in the stored schema.
++private func mayContainCallback(
++    context: OpaquePointer?,
++    count: Int32,
++    values: UnsafeMutablePointer<OpaquePointer?>?
++) {
++    func bytes(_ index: Int) -> UnsafeBufferPointer<UInt8>? {
++        guard let value = values?[index], let text = sqlite3_value_text(value) else { return nil }
++        return UnsafeBufferPointer(start: text, count: Int(sqlite3_value_bytes(value)))
++    }
++    var mayContain = false
++    if count > 1, let needle = bytes(0) {
++        for index in 1..<Int(count) where !mayContain {
++            if let text = bytes(index) { mayContain = PlainText.mayContain(text, needle) }
++        }
++    }
++    sqlite3_result_int(context, mayContain ? 1 : 0)
++}
++
+ /// Pure C SQLite3 portable library database actor designed for 200,000+ tracks with WAL mode,
+ /// FTS5 instant search, multi-value indexing, ICU/Foundation `MAC_LOCALIZED` collation,
+ /// online WAL backups, integrity checks, and CSV/JSON export.
+@@ -223,6 +243,12 @@ public actor LibraryDatabase {
+         guard rc == SQLITE_OK else {
+             throw SonoKeepError.databaseError("Failed to register MAC_LOCALIZED collation: \(errorMessage(handle))")
+         }
++        let functionRC = sqlite3_create_function_v2(
++            handle, "sonokeep_may_contain", -1, SQLITE_UTF8 | SQLITE_DETERMINISTIC, nil, mayContainCallback, nil, nil, nil
++        )
++        guard functionRC == SQLITE_OK else {
++            throw SonoKeepError.databaseError("Failed to register the search function: \(errorMessage(handle))")
++        }
+     }
+ 
+     private static func configureConnection(_ handle: OpaquePointer, isInMemory: Bool) throws {
+diff --git a/Sources/SonoKeepCore/Database/VirtualizedTrackStore.swift b/Sources/SonoKeepCore/Database/VirtualizedTrackStore.swift
+index 397ce99..6bb5f32 100644
+--- a/Sources/SonoKeepCore/Database/VirtualizedTrackStore.swift
++++ b/Sources/SonoKeepCore/Database/VirtualizedTrackStore.swift
+@@ -306,10 +306,13 @@ extension LibraryDatabase {
+                 Self.bindText(stmt, 1, sourceID.uuidString)
+             }
+             var map: [String: (hash: String?, path: String?)] = [:]
++            // Only the first song of a value counts, so the many songs with the same text need no second look.
++            var seen = Set<String>()
+             while true {
+                 let rc = sqlite3_step(stmt)
+                 if rc == SQLITE_ROW {
+                     let rawVal = Self.columnString(stmt, 0)
++                    guard seen.insert(rawVal).inserted else { continue }
+                     let hash = Self.columnOptionalString(stmt, 1).flatMap { $0.isEmpty ? nil : $0 }
+                     let path = Self.columnOptionalString(stmt, 2)
+                     switch mode {
+diff --git a/Sources/SonoKeepCore/Models/AlbumGrouper.swift b/Sources/SonoKeepCore/Models/AlbumGrouper.swift
+index 46416e1..3b6a357 100644
+--- a/Sources/SonoKeepCore/Models/AlbumGrouper.swift
++++ b/Sources/SonoKeepCore/Models/AlbumGrouper.swift
+@@ -178,6 +178,7 @@ public enum AlbumGrouper {
+ 
+     /// Normalizes a grouping token: Unicode NFC, trimmed, collapsed internal whitespace, lowercased.
+     public static func normalizeGroupingToken(_ raw: String) -> String {
++        if PlainText.isTidy(raw) { return raw.lowercased() }
+         let nfc = raw.precomposedStringWithCanonicalMapping
+         let collapsed = nfc
+             .components(separatedBy: .whitespacesAndNewlines)
+@@ -188,7 +189,8 @@ public enum AlbumGrouper {
+ 
+     /// Cleans whitespace for display while preserving original letter casing.
+     public static func cleanDisplayString(_ raw: String) -> String {
+-        raw.precomposedStringWithCanonicalMapping
++        if PlainText.isTidy(raw) { return raw }
++        return raw.precomposedStringWithCanonicalMapping
+             .components(separatedBy: .whitespacesAndNewlines)
+             .filter { !$0.isEmpty }
+             .joined(separator: " ")
+diff --git a/Sources/SonoKeepCore/Playlists/SmartPlaylistEvaluator.swift b/Sources/SonoKeepCore/Playlists/SmartPlaylistEvaluator.swift
+index 9fc3c58..500ab21 100644
+--- a/Sources/SonoKeepCore/Playlists/SmartPlaylistEvaluator.swift
++++ b/Sources/SonoKeepCore/Playlists/SmartPlaylistEvaluator.swift
+@@ -783,8 +783,9 @@ public struct SmartPlaylistEvaluator: Sendable {
+         _ rawValues: [String],
+         predicate: CompiledPredicate
+     ) -> Bool {
+-        let nonEmpty = rawValues.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+-        let joined = nonEmpty.joined(separator: "; ")
++        let nonEmpty = rawValues.filter { !PlainText.isBlank($0) }
++        // One value on its own is also what several joined would be, so asking twice is only needed for more.
++        let joined = nonEmpty.count > 1 ? nonEmpty.joined(separator: "; ") : nil
+         let value = predicate.rawValue
+ 
+         switch predicate.op {
+@@ -798,18 +799,16 @@ public struct SmartPlaylistEvaluator: Sendable {
+             return !nonEmpty.contains { isTruthyString($0) }
+         case .equals:
+             if nonEmpty.isEmpty { return value.isEmpty }
+-            return nonEmpty.contains { stringsEqualCI($0, value) } || stringsEqualCI(joined, value)
++            return nonEmpty.contains { stringsEqualCI($0, value) } || joined.map { stringsEqualCI($0, value) } ?? false
+         case .notEquals:
+             if nonEmpty.isEmpty { return !value.isEmpty }
+-            return !nonEmpty.contains { stringsEqualCI($0, value) } && !stringsEqualCI(joined, value)
++            return !(nonEmpty.contains { stringsEqualCI($0, value) } || joined.map { stringsEqualCI($0, value) } ?? false)
+         case .contains:
+             if value.isEmpty { return true }
+-            return nonEmpty.contains { $0.range(of: value, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+-                || joined.range(of: value, options: [.caseInsensitive, .diacriticInsensitive]) != nil
++            return nonEmpty.contains { containsCI($0, value) } || joined.map { containsCI($0, value) } ?? false
+         case .notContains:
+             if value.isEmpty { return false }
+-            return !nonEmpty.contains { $0.range(of: value, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+-                && joined.range(of: value, options: [.caseInsensitive, .diacriticInsensitive]) == nil
++            return !(nonEmpty.contains { containsCI($0, value) } || joined.map { containsCI($0, value) } ?? false)
+         case .startsWith:
+             if value.isEmpty { return true }
+             return nonEmpty.contains { hasPrefixCIDiacritic($0, prefix: value) }
+@@ -818,10 +817,10 @@ public struct SmartPlaylistEvaluator: Sendable {
+             return nonEmpty.contains { hasSuffixCIDiacritic($0, suffix: value) }
+         case .regexMatches:
+             guard let regex = predicate.compiledRegex else { return false }
+-            return nonEmpty.contains { matchesRegex(regex, text: $0) } || (!joined.isEmpty && matchesRegex(regex, text: joined))
++            return nonEmpty.contains { matchesRegex(regex, text: $0) } || joined.map { matchesRegex(regex, text: $0) } ?? false
+         case .regexNotMatches:
+             guard let regex = predicate.compiledRegex else { return false }
+-            let matched = nonEmpty.contains { matchesRegex(regex, text: $0) } || (!joined.isEmpty && matchesRegex(regex, text: joined))
++            let matched = nonEmpty.contains { matchesRegex(regex, text: $0) } || joined.map { matchesRegex(regex, text: $0) } ?? false
+             return !matched
+         case .greaterThan:
+             return nonEmpty.contains { $0.localizedStandardCompare(value) == .orderedDescending }
+@@ -999,7 +998,11 @@ public struct SmartPlaylistEvaluator: Sendable {
+     }
+ 
+     private func stringsEqualCI(_ a: String, _ b: String) -> Bool {
+-        a.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
++        PlainText.equals(a, b) ?? (a.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame)
++    }
++
++    private func containsCI(_ text: String, _ part: String) -> Bool {
++        PlainText.contains(text, part) ?? (text.range(of: part, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
+     }
+ 
+     private func hasPrefixCIDiacritic(_ text: String, prefix: String) -> Bool {
+@@ -1076,33 +1079,47 @@ public struct SmartPlaylistEvaluator: Sendable {
+             return copy
+         }
+ 
+-        return tracks.sorted { lhs, rhs in
+-            let order = compareTracks(lhs, rhs, by: field)
+-            if order != .orderedSame {
+-                return ascending ? (order == .orderedAscending) : (order == .orderedDescending)
++        // Comparing two names the way a reader expects is slow and the same names come up again and again. So every
++        // different name gets its place among the others once, and the songs are sorted by these numbers.
++        let mainRanks = textKey(for: field).map { key in Self.ranks(of: tracks.map(key)) }
++        var albumRanks: [Int]?
++        let order = tracks.indices.sorted { left, right in
++            let result = mainRanks.map { compareComparable($0[left], $0[right]) } ?? compareNumbers(tracks[left], tracks[right], by: field)
++            if result != .orderedSame {
++                return ascending ? (result == .orderedAscending) : (result == .orderedDescending)
+             }
+-            return tieBreakTracks(lhs, rhs)
++            if albumRanks == nil { albumRanks = Self.ranks(of: tracks.map(\.album)) }
++            if let albumRanks, albumRanks[left] != albumRanks[right] { return albumRanks[left] < albumRanks[right] }
++            return tieBreakInsideAlbum(tracks[left], tracks[right])
+         }
++        return order.map { tracks[$0] }
+     }
+ 
+-    private func compareTracks(_ lhs: Track, _ rhs: Track, by field: SmartSortField) -> ComparisonResult {
++    /// The place of every text among all of them. Texts that compare as the same share a place.
++    private static func ranks(of texts: [String]) -> [Int] {
++        let different = Set(texts).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
++        var places: [String: Int] = [:]
++        places.reserveCapacity(different.count)
++        var place = 0
++        for (index, text) in different.enumerated() {
++            if index > 0, different[index - 1].localizedStandardCompare(text) != .orderedSame { place += 1 }
++            places[text] = place
++        }
++        return texts.map { places[$0] ?? 0 }
++    }
++
++    private func textKey(for field: SmartSortField) -> ((Track) -> String)? {
++        switch field {
++        case .title: { $0.sortTitle?.nonEmpty ?? $0.displayTitle }
++        case .artist: { $0.sortArtist?.nonEmpty ?? $0.artistDisplay }
++        case .album: { $0.sortAlbum?.nonEmpty ?? $0.album }
++        case .albumArtist: { $0.sortAlbumArtist?.nonEmpty ?? $0.albumArtistDisplay }
++        default: nil
++        }
++    }
++
++    private func compareNumbers(_ lhs: Track, _ rhs: Track, by field: SmartSortField) -> ComparisonResult {
+         switch field {
+-        case .title:
+-            let a = lhs.sortTitle?.nonEmpty ?? lhs.displayTitle
+-            let b = rhs.sortTitle?.nonEmpty ?? rhs.displayTitle
+-            return a.localizedStandardCompare(b)
+-        case .artist:
+-            let a = lhs.sortArtist?.nonEmpty ?? lhs.artistDisplay
+-            let b = rhs.sortArtist?.nonEmpty ?? rhs.artistDisplay
+-            return a.localizedStandardCompare(b)
+-        case .album:
+-            let a = lhs.sortAlbum?.nonEmpty ?? lhs.album
+-            let b = rhs.sortAlbum?.nonEmpty ?? rhs.album
+-            return a.localizedStandardCompare(b)
+-        case .albumArtist:
+-            let a = lhs.sortAlbumArtist?.nonEmpty ?? lhs.albumArtistDisplay
+-            let b = rhs.sortAlbumArtist?.nonEmpty ?? rhs.albumArtistDisplay
+-            return a.localizedStandardCompare(b)
+         case .year:
+             return compareComparable(lhs.year ?? 0, rhs.year ?? 0)
+         case .rating:
+@@ -1123,7 +1140,7 @@ public struct SmartPlaylistEvaluator: Sendable {
+             return compareComparable(lhs.bitrateKbps, rhs.bitrateKbps)
+         case .sampleRate:
+             return compareComparable(lhs.sampleRate, rhs.sampleRate)
+-        case .random:
++        case .title, .artist, .album, .albumArtist, .random:
+             return .orderedSame
+         }
+     }
+@@ -1134,9 +1151,7 @@ public struct SmartPlaylistEvaluator: Sendable {
+         return .orderedSame
+     }
+ 
+-    private func tieBreakTracks(_ lhs: Track, _ rhs: Track) -> Bool {
+-        let albumCmp = lhs.album.localizedStandardCompare(rhs.album)
+-        if albumCmp != .orderedSame { return albumCmp == .orderedAscending }
++    private func tieBreakInsideAlbum(_ lhs: Track, _ rhs: Track) -> Bool {
+         let d1 = lhs.discNumber ?? 1
+         let d2 = rhs.discNumber ?? 1
+         if d1 != d2 { return d1 < d2 }
+diff --git a/Sources/SonoKeepCore/Search/SearchQueryParser.swift b/Sources/SonoKeepCore/Search/SearchQueryParser.swift
+index 4dcee4f..b5abd1f 100644
+--- a/Sources/SonoKeepCore/Search/SearchQueryParser.swift
++++ b/Sources/SonoKeepCore/Search/SearchQueryParser.swift
+@@ -247,7 +247,8 @@ public enum SearchTextMatcher: Sendable, Hashable {
+         switch self {
+         case .contains(let needle):
+             if needle.isEmpty { return true }
+-            return text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
++            return PlainText.contains(text, needle)
++                ?? (text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
+         case .regex(let spec):
+             return spec.matches(text)
+         }
+@@ -569,7 +570,8 @@ public struct SearchQuery: Sendable, Hashable {
+         return hints
+     }
+ 
+-    /// M3: Extracts a sound SQL `LIKE` pre-filter tree for positive CJK text terms when FTS5 is bypassed.
++    /// M3: Extracts a sound SQL `LIKE` pre-filter tree for positive CJK and plain ASCII text terms when FTS5 is
++    /// bypassed. For ASCII terms it also lets through every row with other letters, which could match without accents.
+     /// Returns `nil` when no safe SQL `LIKE` pre-filter can be extracted without risking false negatives.
+     public func sqlLikePrefilter() -> SearchSQLLikePrefilter? {
+         guard let root else { return nil }
+@@ -1401,6 +1403,7 @@ public struct SearchQuery: Sendable, Hashable {
+ 
+     private static func isSafeForSQLLike(_ text: String) -> Bool {
+         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
++        if PlainText.isSearchable(trimmed) { return true }
+         guard !trimmed.isEmpty, containsCJKScalar(trimmed) else { return false }
+         // CJK scripts are caseless and ASCII is case-insensitive in SQLite LIKE.
+         // Skip terms containing non-CJK, non-ASCII cased/diacritic scalars to avoid false negatives.
