@@ -1,0 +1,5 @@
+{"id": "6df77fa0", "form": "plural.one", "new": "Im Nur-Lesen-Modus wurde %lld Album aus dem Eingang nicht einsortiert", "why": "same verb as the inbox, natural sentence"}
+{"id": "6df77fa0", "form": "plural.other", "new": "Im Nur-Lesen-Modus wurden %lld Alben aus dem Eingang nicht einsortiert", "why": "same verb as the inbox, natural sentence"}
+{"id": "778c3c26", "new": "Einsortieren kann im Nur-Lesen-Modus nicht widerrufen werden", "why": "same verb as the inbox, natural sentence"}
+{"id": "9b6db2ec", "new": "Dieses Einsortieren kann im Nur-Lesen-Modus nicht widerrufen werden", "why": "same verb as the inbox, natural sentence"}
+{"id": "c5a7a696", "new": "Einsortiervorgang %@ nicht gefunden oder bereits widerrufen", "why": "same verb as the inbox"}

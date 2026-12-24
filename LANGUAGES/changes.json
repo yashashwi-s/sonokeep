@@ -2111,8 +2111,8 @@
   "language": "de",
   "form": "plural.one",
   "old": "Ablegen von %lld Album aus dem Eingang im Nur-Lese-Modus abgelehnt",
-  "new": "Ablegen von %lld Album aus dem Eingang im Nur-Lesen-Modus abgelehnt",
-  "why": "one spelling: Nur-Lesen-Modus"
+  "new": "Im Nur-Lesen-Modus wurde %lld Album aus dem Eingang nicht einsortiert",
+  "why": "same verb as the inbox, natural sentence"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -2120,8 +2120,8 @@
   "language": "de",
   "form": "plural.one",
   "old": "Ablegen von %lld Album aus dem Eingang im Nur-Lese-Modus abgelehnt",
-  "new": "Ablegen von %lld Album aus dem Eingang im Nur-Lesen-Modus abgelehnt",
-  "why": "one spelling: Nur-Lesen-Modus"
+  "new": "Im Nur-Lesen-Modus wurde %lld Album aus dem Eingang nicht einsortiert",
+  "why": "same verb as the inbox, natural sentence"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -2129,8 +2129,8 @@
   "language": "de",
   "form": "plural.other",
   "old": "Ablegen von %lld Alben aus dem Eingang im Nur-Lese-Modus abgelehnt",
-  "new": "Ablegen von %lld Alben aus dem Eingang im Nur-Lesen-Modus abgelehnt",
-  "why": "one spelling: Nur-Lesen-Modus"
+  "new": "Im Nur-Lesen-Modus wurden %lld Alben aus dem Eingang nicht einsortiert",
+  "why": "same verb as the inbox, natural sentence"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -2138,8 +2138,8 @@
   "language": "de",
   "form": "plural.other",
   "old": "Ablegen von %lld Alben aus dem Eingang im Nur-Lese-Modus abgelehnt",
-  "new": "Ablegen von %lld Alben aus dem Eingang im Nur-Lesen-Modus abgelehnt",
-  "why": "one spelling: Nur-Lesen-Modus"
+  "new": "Im Nur-Lesen-Modus wurden %lld Alben aus dem Eingang nicht einsortiert",
+  "why": "same verb as the inbox, natural sentence"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -2147,8 +2147,8 @@
   "language": "de",
   "form": "",
   "old": "Zurücknehmen der Ablage im Nur-Lese-Modus abgelehnt",
-  "new": "Widerrufen der Ablage im Nur-Lesen-Modus abgelehnt",
-  "why": "word list: widerrufen"
+  "new": "Einsortieren kann im Nur-Lesen-Modus nicht widerrufen werden",
+  "why": "same verb as the inbox, natural sentence"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -2156,8 +2156,8 @@
   "language": "de",
   "form": "",
   "old": "Zurücknehmen der Ablage im Nur-Lese-Modus abgelehnt",
-  "new": "Widerrufen der Ablage im Nur-Lesen-Modus abgelehnt",
-  "why": "word list: widerrufen"
+  "new": "Einsortieren kann im Nur-Lesen-Modus nicht widerrufen werden",
+  "why": "same verb as the inbox, natural sentence"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -2165,8 +2165,8 @@
   "language": "de",
   "form": "",
   "old": "Zurücknehmen des Ablagevorgangs im Nur-Lese-Modus abgelehnt",
-  "new": "Widerrufen des Ablagevorgangs im Nur-Lesen-Modus abgelehnt",
-  "why": "word list: widerrufen"
+  "new": "Dieses Einsortieren kann im Nur-Lesen-Modus nicht widerrufen werden",
+  "why": "same verb as the inbox, natural sentence"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -2174,8 +2174,8 @@
   "language": "de",
   "form": "",
   "old": "Zurücknehmen des Ablagevorgangs im Nur-Lese-Modus abgelehnt",
-  "new": "Widerrufen des Ablagevorgangs im Nur-Lesen-Modus abgelehnt",
-  "why": "word list: widerrufen"
+  "new": "Dieses Einsortieren kann im Nur-Lesen-Modus nicht widerrufen werden",
+  "why": "same verb as the inbox, natural sentence"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -2183,8 +2183,8 @@
   "language": "de",
   "form": "",
   "old": "Ablagevorgang %@ nicht gefunden oder bereits zurückgenommen",
-  "new": "Ablagevorgang %@ nicht gefunden oder bereits widerrufen",
-  "why": "word list: widerrufen"
+  "new": "Einsortiervorgang %@ nicht gefunden oder bereits widerrufen",
+  "why": "same verb as the inbox"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -2192,8 +2192,8 @@
   "language": "de",
   "form": "",
   "old": "Ablagevorgang %@ nicht gefunden oder bereits zurückgenommen",
-  "new": "Ablagevorgang %@ nicht gefunden oder bereits widerrufen",
-  "why": "word list: widerrufen"
+  "new": "Einsortiervorgang %@ nicht gefunden oder bereits widerrufen",
+  "why": "same verb as the inbox"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

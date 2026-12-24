@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:11:25Z",
+ "updated": "2026-12-24T14:11:52Z",
  "now": "German and French are read completely. The other four languages follow as the usage limit allows.",
  "limits": {
-  "at": "2026-12-24T14:11:24Z",
-  "window": 53,
+  "at": "2026-12-24T14:11:52Z",
+  "window": 54,
   "reset": "2026-12-24T18:50:00Z",
   "week": 20
  },
