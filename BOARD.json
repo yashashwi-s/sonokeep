@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T19:31:51Z",
- "now": "STORE: a critic with fresh eyes watched the first videos and was hard on them. All iPhone pages are being recorded again so that every caption is really shown, and the iPad is recorded for the first time.",
+ "updated": "2026-12-24T20:06:00Z",
+ "now": "STORE: the equalizer, classical and the first iPad screens are being recorded right now; the other five iPhone pages follow. The cutting tool now moves the pages evenly.",
  "cards": [
   {
    "id": "STORE-0",
@@ -147,9 +147,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T19:31:34Z",
-  "window": 46,
+  "at": "2026-12-24T20:05:01Z",
+  "window": 79,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 33
+  "week": 37
  }
 }
