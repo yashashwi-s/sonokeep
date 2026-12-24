@@ -742,6 +742,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         registeredUndoManagers.removeAllObjects()
         undoTransactionStackByManager.removeAll()
         pendingAfterRestoreCallbacks.removeAll()
+        // A restored copy of a library has songs with the same ids.
+        placesInRecordings.removeAll()
         clearQueueUndoHistory()
     }
 
@@ -5567,7 +5569,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         guard let tid = queueManager.currentTrackID,
               var track = await resolveFullTrack(id: tid) else { return false }
-        if let place = placesInRecordings[tid] { track.resumePositionSeconds = place }
+        // In a smaller library the song itself knows it, also a newer place that came from the phone.
+        if tracksByID[tid] == nil, let place = placesInRecordings[tid] { track.resumePositionSeconds = place }
         self.currentTrack = track
         self.scrobbleTrackedTrackID = track.id
         self.hasScrobbledCurrentPlay = false
