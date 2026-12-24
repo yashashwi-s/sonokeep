@@ -1,0 +1,32 @@
+{"id": "9f607512", "form": "", "verdict": "better", "new": "트랙 처음부터 재생", "why": "menu item too long"}
+{"id": "933c03cd", "form": "", "verdict": "better", "new": "셔플 시 별점 1★ 이하 자동 건너뛰기", "why": "shorter, same name as the command that turns it off"}
+{"id": "83ae03c0", "form": "", "verdict": "better", "new": "처리 부하가 너무 커서, 재생이 끊기지 않도록 자동으로 바이패스했습니다.", "why": "처리량 is throughput, not load"}
+{"id": "619eea31", "form": "", "verdict": "better", "new": "올바르지 않은 sRGB 16진수 값: “%@”.", "why": "particle after a hex value is often wrong"}
+{"id": "3f466717", "form": "", "verdict": "better", "new": "중복되었거나 비어 있는 열 ID: “%@”.", "why": "particle after a placeholder"}
+{"id": "5dae27e4", "form": "", "verdict": "better", "new": "%@ 문서가 필요하지만 %@ 문서입니다.", "why": "clumsy, colon in the middle of the sentence"}
+{"id": "b7fba15c", "form": "", "verdict": "better", "new": "OLED 퓨어 블랙", "why": "literal; the usual name of the look"}
+{"id": "ff12a422", "form": "", "verdict": "better", "new": "한 줄에 항목을 최대 %lld개까지 사용할 수 있습니다.", "why": "wrong topic particle"}
+{"id": "02a14db0", "form": "", "verdict": "better", "new": "들리는 차이가 측정되지 않았습니다. 같은 마스터일 가능성이 높습니다", "why": "mixed sentence styles"}
+{"id": "ca0583c2", "form": "", "verdict": "better", "new": "올바르지 않은 사용자 지정 필드 키: “%@”.", "why": "particle after a placeholder"}
+{"id": "b0ba94c8", "form": "", "verdict": "better", "new": "올바르지 않은 가상 태그 키: “%@”.", "why": "particle after a placeholder"}
+{"id": "c83f8f0a", "form": "", "verdict": "better", "new": "자동 재생 제외 여부 전환", "why": "hard to read, two particles in a row"}
+{"id": "d939dc5d", "form": "", "verdict": "better", "new": "‘지금 재생 중’ 화면 보기/가리기", "why": "toggle shows and hides, like the mini player command"}
+{"id": "fd535858", "form": "", "verdict": "better", "new": "밑줄을 공백으로 바꾸기, 공백 정리, ‘아티스트 - 제목’ 나누기, 디스크마다 트랙 번호 자동 매기기", "why": "noun style like the recipes beside it"}
+{"id": "aa7e8b03", "form": "", "verdict": "better", "new": "우선순위 3: 일치하는 기기 또는 장르 규칙이 없습니다. 수동 프리셋(“%@”)을 사용합니다.", "why": "particle after a placeholder"}
+{"id": "1a0abbd0", "form": "", "verdict": "better", "new": "이 트랙에도, 같은 앨범의 다른 트랙에도 내장된 커버 아트가 없습니다.", "why": "could be read as \"the same album as this track\""}
+{"id": "3ba952a4", "form": "", "verdict": "better", "new": "패턴과 일치하지 않음: “%@”", "why": "wrong: %@ is the file path that did not match, not the pattern"}
+{"id": "fbbf0627", "form": "", "verdict": "better", "new": "“%@” 항목이 안전 한도인 4 GB를 초과합니다", "why": "space before a Latin unit"}
+{"id": "1ab42d7a", "form": "", "verdict": "better", "new": "“%@” ZIP 파일의 압축을 풀면 안전 한도인 8 GB를 초과합니다", "why": "space before a Latin unit"}
+{"id": "2c7efcc3", "form": "", "verdict": "better", "new": "규칙에 따른 플레이리스트 만들기", "why": "says \"made\" twice"}
+{"id": "d936b60e", "form": "", "verdict": "better", "new": "샘플 앨범 3개 · 트랙 7개 · 오프라인", "why": "albums are counted with 개"}
+{"id": "a75b9661", "form": "", "verdict": "better", "new": "앨범 3개 보관", "why": "button much too long, albums are counted with 개"}
+{"id": "be7ca134", "form": "", "verdict": "better", "new": "%@년에 많이 들은 앨범으로 시작합니다. 라이브러리에서 더 추가하세요.", "why": "the year stands without 년"}
+{"id": "4617e0aa", "form": "", "verdict": "better", "new": "iPhone이나 iPad에서 SonoKeep을 열고 ‘Mac에서 가져오기’(또는 설정 ▸ Mac 동기화 ▸ Mac과 페어링)를 선택한 다음 이 코드를 입력하세요.", "why": "the button on the iPhone is called Mac에서 가져오기; paths with ▸"}
+{"id": "72f27d0c", "form": "", "verdict": "better", "new": "더블 블라인드 ABX 세션 중에는 신호 경로가 가려집니다", "why": "hide is 가리기; the text beside it says 가려집니다"}
+{"id": "6ed50f77", "form": "", "verdict": "better", "new": "위의 ‘트랙 재생’을 클릭한 다음 박자에 맞춰 T를 눌러 강조된 줄마다 시간을 기록하세요.", "why": "button name needs its quotation marks to be read as one"}
+{"id": "58dfd46d", "form": "", "verdict": "better", "new": "LRCLIB를 클릭해 가사를 가져오거나 ‘편집’으로 전환하세요.", "why": "button name needs quotation marks"}
+{"id": "4831eb3c", "form": "", "verdict": "better", "new": "규칙에 따라 %@에서는 EQ가 꺼집니다. ‘라우팅’에서 변경하세요.", "why": "section name needs quotation marks"}
+{"id": "e651cf18", "form": "", "verdict": "better", "new": "%lld번 파라메트릭 밴드 제거", "why": "the other bands are read as %lld번 밴드"}
+{"id": "c09738a1", "form": "", "verdict": "better", "new": "이퀄라이저 켜기/끄기", "why": "켬/끔 전환 is stiff for a command"}
+{"id": "51a6b1ea", "form": "", "verdict": "better", "new": "재생 정지(오른쪽 클릭: 트랙 후 정지, 앨범 후 정지, 페이드아웃)", "why": "hard to parse; 페이드아웃 is one word elsewhere"}
+{"id": "f3b7afea", "form": "", "verdict": "better", "new": "다음 재생 목록에서 %@를 제거하시겠습니까?", "why": "%@ already is 트랙 5개, so it read 트랙 5개개"}

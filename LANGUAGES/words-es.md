@@ -83,7 +83,7 @@ How sure: **Apple** = seen in Spanish text of Apple's support pages on 24 Decemb
 | sleep timer | temporizador; long: temporizador de reposo | own; iPhone's clock says temporizador | temporizador de sueño |
 | radio station | emisora | known | estación |
 | Sonic Radio, Sonic Mix | Radio Sonic, Mezcla Sonic | own; name of the engine ("análisis Sonic"); "radio sonora" says nothing | Radio sonora, Radio sónica |
-| seed (track, artist) | semilla, pista semilla | own | pista de partida |
+| seed (track, artist) | pista (canción, artista) de partida | own, second reader | semilla |
 | default | por omisión; predeterminado | known; both are used by Apple | por defecto |
 | scrobble, scrobbling | scrobble, scrobbling | own; Last.fm users say it | – |
 | listening history | historial de escucha | own | – |

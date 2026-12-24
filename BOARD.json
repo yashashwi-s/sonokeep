@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:57:26Z",
- "now": "All six languages are read once; German, French and Japanese twice. Spanish and Korean are with their second readers.",
+ "updated": "2026-12-24T15:00:00Z",
+ "now": "German, Spanish, French and Japanese are read twice. Korean is with its second reader, Chinese is next.",
  "limits": {
-  "at": "2026-12-24T14:57:26Z",
-  "window": 87,
+  "at": "2026-12-24T15:00:00Z",
+  "window": 88,
   "reset": "2026-12-24T18:50:00Z",
   "week": 25
  },
@@ -24,9 +24,9 @@
    "id": "LANG-2",
    "title": "Spanish reads as if written in Spanish",
    "type": "polish",
-   "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 2154 corrected. Not in the app yet: the corrections lie ready as a list.",
-   "updated": "2026-12-24T14:56:10Z",
+   "status": "done",
+   "note": "100 % of the about 9,870 texts are read, 2162 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts.",
+   "updated": "2026-12-24T15:00:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -57,9 +57,9 @@
    "id": "LANG-5",
    "title": "Korean reads as if written in Korean",
    "type": "polish",
-   "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 3433 corrected. Not in the app yet: the corrections lie ready as a list.",
-   "updated": "2026-12-24T14:56:10Z",
+   "status": "testing",
+   "note": "100 % of the about 9,870 texts are read, 3430 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts.",
+   "updated": "2026-12-24T15:00:00Z",
    "commits": [],
    "media": [],
    "comments": []

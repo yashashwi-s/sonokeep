@@ -1,0 +1,100 @@
+{"id": "e5595de1", "form": "", "verdict": "better", "new": "Posible falso archivo sin pérdida (%@). El sonido se corta bruscamente en %@, algo típico de una fuente MP3 o AAC. Algunas grabaciones antiguas tienen la misma limitación.", "why": "noun missing: \"falso sin pérdida\" is not a phrase"}
+{"id": "4b80765d", "form": "", "verdict": "better", "new": "Posible falso archivo sin pérdida (%@). Partes de los agudos aparecen y desaparecen, algo típico de una fuente MP3 o AAC.", "why": "noun missing: \"falso sin pérdida\" is not a phrase"}
+{"id": "12157dca", "form": "", "verdict": "better", "new": "Tinta Studio Mono", "why": "word list: Studio Mono is not translated"}
+{"id": "528e922d", "form": "", "verdict": "better", "new": "Tarjeta de archivo enmarcada con un filete en el color de énfasis de Studio", "why": "accent color is color de énfasis"}
+{"id": "382ed8bf", "form": "", "verdict": "better", "new": "Bobina abierta", "why": "the usual name of this tape format"}
+{"id": "f4ee1a83", "form": "", "verdict": "better", "new": "⚠ CON PÉRDIDA (PROBABLE) · %@ kHz", "why": "\"probable pérdida\" reads as likely data loss"}
+{"id": "2f0f1c0b", "form": "", "verdict": "better", "new": "⚠ CON PÉRDIDA (PROBABLE)", "why": "\"probable pérdida\" reads as likely data loss"}
+{"id": "a5cc83a2", "form": "", "verdict": "better", "new": "%@%@ %% respecto a %@", "why": "word list: space before the percent sign"}
+{"id": "68d23f18", "form": "", "verdict": "better", "new": "PUREZA  %@ %% sin pérdida · %@ %% Hi-Res · %@ %% sospechosas", "why": "word list: space before the percent sign"}
+{"id": "eb24be83", "form": "", "verdict": "better", "new": "%@ %% de reproducciones sin pérdida · %@ %% en alta resolución real%@ · %@ %% de archivos sospechosos reproducidos", "why": "word list: space before the percent sign"}
+{"id": "44a72899", "form": "", "verdict": "better", "new": "Reemplaza todo el resto de la cola solo con la pista en la que haces clic y la reproduce de inmediato.", "why": "\"only\" is lost"}
+{"id": "1a471192", "form": "", "verdict": "better", "new": "Letra a pantalla completa (L)", "why": "full screen is pantalla completa"}
+{"id": "fb898125", "form": "", "verdict": "better", "new": "Archivos sin pérdida a AAC %lld kbps", "why": "old reads as converting without loss"}
+{"id": "64c72c2a", "form": "plural.one", "verdict": "better", "new": "No se han escrito etiquetas en %2$lld pista: «%1$@»", "why": "the name is the operation, not the tags"}
+{"id": "64c72c2a", "form": "plural.other", "verdict": "better", "new": "No se han escrito etiquetas en %2$lld pistas: «%1$@»", "why": "the name is the operation, not the tags"}
+{"id": "43a09d37", "form": "", "verdict": "better", "new": "Usa «Volver a vincular archivos movidos» para encontrarlos por SHA-256, huella acústica o metadatos.", "why": "word list: relink is volver a vincular"}
+{"id": "01287380", "form": "", "verdict": "better", "new": "Volver a vincular archivos movidos", "why": "word list; same name as the command"}
+{"id": "1c4f6061", "form": "", "verdict": "better", "new": "Usa las flechas izquierda y derecha para cambiar media estrella, las teclas 0 a 5 para estrellas enteras o Suprimir para borrar.", "why": "0 to 5 are keys, was unclear"}
+{"id": "3e4301d9", "form": "", "verdict": "better", "new": "Omitir la pista de radio seleccionada y ponerla menos", "why": "word list: skip is omitir"}
+{"id": "ca0c6b8d", "form": "", "verdict": "better", "new": "Omitir esta pista y ponerla menos en %@ (⌘⌫)", "why": "word list: skip is omitir"}
+{"id": "121c71ea", "form": "", "verdict": "better", "new": "Esta no: omitir %@ y ponerla menos", "why": "word list: skip is omitir"}
+{"id": "e2e0cab5", "form": "", "verdict": "better", "new": "Se ha omitido %@ y sonará menos", "why": "word list: skip is omitir"}
+{"id": "11f243fa", "form": "", "verdict": "better", "new": "No omitir pistas de ≤ 1★ en aleatorio", "why": "word list: skip is omitir"}
+{"id": "9a7d6e97", "form": "", "verdict": "better", "new": "Quitar bucle A–B", "why": "en dash as in all other A–B texts"}
+{"id": "59460adf", "form": "", "verdict": "better", "new": "La entrada está vacía", "why": "article needed in a sentence, word list"}
+{"id": "8f602d5b", "form": "", "verdict": "better", "new": "La entrada está vacía.", "why": "article needed in a sentence, word list"}
+{"id": "a14f2ee7", "form": "", "verdict": "better", "new": "Los archivos que añades a tu carpeta de entrada aparecen aquí para que los etiquetes antes de incorporarlos.", "why": "word list: carpeta de entrada"}
+{"id": "0a094a72", "form": "", "verdict": "better", "new": "Selecciona un álbum", "why": "\"para pasarlo\" has no destination"}
+{"id": "15ca966c", "form": "", "verdict": "better", "new": "STOP", "why": "FIN says the queue ends; STOP is understood"}
+{"id": "e4afe14f", "form": "", "verdict": "better", "new": "Horas punta de escucha", "why": "peak is hora punta elsewhere; smoother"}
+{"id": "f51bf3ef", "form": "", "verdict": "better", "new": "Mapa de calor de las horas punta de escucha", "why": "peak is hora punta elsewhere; smoother"}
+{"id": "d10fb763", "form": "", "verdict": "better", "new": "MOVIENDO EL PLATO", "why": "\"buscando\" reads as searching"}
+{"id": "9353b80b", "form": "", "verdict": "better", "new": "Añade el año de lanzamiento a las pistas para poder crear mezclas cronológicas.", "why": "release year is año de lanzamiento elsewhere"}
+{"id": "0ab1d06c", "form": "", "verdict": "better", "new": "Enviar scrobbles pendientes", "why": "old reads as sending without connection"}
+{"id": "4f1af4bf", "form": "", "verdict": "better", "new": "Una biblioteca musical serena y local, y un reproductor bit-perfect para macOS.", "why": "\"música tranquila\" reads as calm music"}
+{"id": "02ba22d7", "form": "", "verdict": "better", "new": "Reproducción en formato entero con CoreAudio HAL, modo exclusivo, cambio de frecuencia de muestreo por hardware y DSD DoP v1.1.", "why": "\"reproducción de enteros\" is unnatural"}
+{"id": "8b622d40", "form": "", "verdict": "better", "new": "Estimación de qué parte de la escucha segura de un día has consumido. El límite es el 100 %. Se calcula a partir del nivel de referencia que fijes, el volumen y la sonoridad de la pista. ReplayGain también cuenta. No se mide nada, así que solo es tan fiable como ese nivel. No es un consejo médico.", "why": "first sentence was clumsy"}
+{"id": "9bdeabfb", "form": "", "verdict": "better", "new": "Comparar lista de streaming", "why": "it compares a list, it does not search one"}
+{"id": "99abd2df", "form": "", "verdict": "better", "new": "Comparar una lista de streaming (CSV de Spotify / M3U8)", "why": "shorter; it compares with the library"}
+{"id": "96fbbab3", "form": "", "verdict": "better", "new": "Quitadas", "why": "word list: eliminar would sound like the file"}
+{"id": "2e5a97cd", "form": "", "verdict": "better", "new": "Guardar en «Escuchado en la radio»", "why": "name of the list needs quotes"}
+{"id": "1ed1f969", "form": "", "verdict": "better", "new": "Guardado en «Escuchado en la radio»", "why": "name of the list needs quotes"}
+{"id": "70497cb7", "form": "", "verdict": "better", "new": "La subida ha llegado con un formato incorrecto.", "why": "perfect tense for what just happened"}
+{"id": "9c2f26cf", "form": "", "verdict": "better", "new": "Ya no hay canciones de tu biblioteca que coincidan.", "why": "also shown for composers, not only genres"}
+{"id": "78a2ef18", "form": "", "verdict": "better", "new": "VA BIEN DESPUÉS", "why": "\"combina bien después\" is stilted"}
+{"id": "20a800c8", "form": "", "verdict": "better", "new": "Detecta la saturación digital tras el DSP y te deja bajar con un toque el nivel de entrada. Además, un ajuste fino del volumen digital en pasos de 0,5 dB (−24 a 0 dB), guardado para cada dispositivo de salida, ideal para IEM sensibles y DAC USB.", "why": "lowering the headroom is the opposite"}
+{"id": "48b1e8d8", "form": "", "verdict": "better", "new": "La reproducción sin pérdida, el EQ por salida, la edición de etiquetas, las listas inteligentes, las notas de álbum y la sincronización directa por Wi-Fi con tu Mac están incluidos gratis.", "why": "agreement: mixed genders"}
+{"id": "2e087814", "form": "", "verdict": "better", "new": "Las carátulas pueden seguir mostrando nombres de artistas aunque se oculten los rótulos.", "why": "captions are rótulos elsewhere, not film subtitles"}
+{"id": "d2ffc408", "form": "", "verdict": "better", "new": "No se puede igualar la sonoridad: no hay etiquetas ReplayGain ni una huella de máster medida. Puede que notes diferencias de nivel en las pruebas.", "why": "master fingerprint is huella de máster elsewhere"}
+{"id": "126ff285", "form": "", "verdict": "better", "new": "Pantalla local de solo lectura · No necesita Internet", "why": "old reads as an error: no connection"}
+{"id": "e5595de1", "form": "", "verdict": "better", "new": "Posible falso archivo sin pérdida (%@). El sonido se corta bruscamente en %@, algo típico de una fuente MP3 o AAC. Algunas grabaciones antiguas tienen la misma limitación.", "why": "noun missing: \"falso sin pérdida\" is not a phrase"}
+{"id": "4b80765d", "form": "", "verdict": "better", "new": "Posible falso archivo sin pérdida (%@). Partes de los agudos aparecen y desaparecen, algo típico de una fuente MP3 o AAC.", "why": "noun missing: \"falso sin pérdida\" is not a phrase"}
+{"id": "12157dca", "form": "", "verdict": "better", "new": "Tinta Studio Mono", "why": "word list: Studio Mono is not translated"}
+{"id": "528e922d", "form": "", "verdict": "better", "new": "Tarjeta de archivo enmarcada con un filete en el color de énfasis de Studio", "why": "accent color is color de énfasis"}
+{"id": "382ed8bf", "form": "", "verdict": "better", "new": "Bobina abierta", "why": "the usual name of this tape format"}
+{"id": "f4ee1a83", "form": "", "verdict": "better", "new": "⚠ CON PÉRDIDA (PROBABLE) · %@ kHz", "why": "\"probable pérdida\" reads as likely data loss"}
+{"id": "2f0f1c0b", "form": "", "verdict": "better", "new": "⚠ CON PÉRDIDA (PROBABLE)", "why": "\"probable pérdida\" reads as likely data loss"}
+{"id": "a5cc83a2", "form": "", "verdict": "better", "new": "%@%@ %% respecto a %@", "why": "word list: space before the percent sign"}
+{"id": "68d23f18", "form": "", "verdict": "better", "new": "PUREZA  %@ %% sin pérdida · %@ %% Hi-Res · %@ %% sospechosas", "why": "word list: space before the percent sign"}
+{"id": "eb24be83", "form": "", "verdict": "better", "new": "%@ %% de reproducciones sin pérdida · %@ %% en alta resolución real%@ · %@ %% de archivos sospechosos reproducidos", "why": "word list: space before the percent sign"}
+{"id": "44a72899", "form": "", "verdict": "better", "new": "Reemplaza todo el resto de la cola solo con la pista en la que haces clic y la reproduce de inmediato.", "why": "\"only\" is lost"}
+{"id": "1a471192", "form": "", "verdict": "better", "new": "Letra a pantalla completa (L)", "why": "full screen is pantalla completa"}
+{"id": "fb898125", "form": "", "verdict": "better", "new": "Archivos sin pérdida a AAC %lld kbps", "why": "old reads as converting without loss"}
+{"id": "64c72c2a", "form": "plural.one", "verdict": "better", "new": "No se han escrito etiquetas en %2$lld pista: «%1$@»", "why": "the name is the operation, not the tags"}
+{"id": "64c72c2a", "form": "plural.other", "verdict": "better", "new": "No se han escrito etiquetas en %2$lld pistas: «%1$@»", "why": "the name is the operation, not the tags"}
+{"id": "43a09d37", "form": "", "verdict": "better", "new": "Usa «Volver a vincular archivos movidos» para encontrarlos por SHA-256, huella acústica o metadatos.", "why": "word list: relink is volver a vincular"}
+{"id": "01287380", "form": "", "verdict": "better", "new": "Volver a vincular archivos movidos", "why": "word list; same name as the command"}
+{"id": "1c4f6061", "form": "", "verdict": "better", "new": "Usa las flechas izquierda y derecha para cambiar media estrella, las teclas 0 a 5 para estrellas enteras o Suprimir para borrar.", "why": "0 to 5 are keys, was unclear"}
+{"id": "3e4301d9", "form": "", "verdict": "better", "new": "Omitir la pista de radio seleccionada y ponerla menos", "why": "word list: skip is omitir"}
+{"id": "ca0c6b8d", "form": "", "verdict": "better", "new": "Omitir esta pista y ponerla menos en %@ (⌘⌫)", "why": "word list: skip is omitir"}
+{"id": "121c71ea", "form": "", "verdict": "better", "new": "Esta no: omitir %@ y ponerla menos", "why": "word list: skip is omitir"}
+{"id": "e2e0cab5", "form": "", "verdict": "better", "new": "Se ha omitido %@ y sonará menos", "why": "word list: skip is omitir"}
+{"id": "11f243fa", "form": "", "verdict": "better", "new": "No omitir pistas de ≤ 1★ en aleatorio", "why": "word list: skip is omitir"}
+{"id": "9a7d6e97", "form": "", "verdict": "better", "new": "Quitar bucle A–B", "why": "en dash as in all other A–B texts"}
+{"id": "59460adf", "form": "", "verdict": "better", "new": "La entrada está vacía", "why": "article needed in a sentence, word list"}
+{"id": "8f602d5b", "form": "", "verdict": "better", "new": "La entrada está vacía.", "why": "article needed in a sentence, word list"}
+{"id": "a14f2ee7", "form": "", "verdict": "better", "new": "Los archivos que añades a tu carpeta de entrada aparecen aquí para que los etiquetes antes de incorporarlos.", "why": "word list: carpeta de entrada"}
+{"id": "0a094a72", "form": "", "verdict": "better", "new": "Selecciona un álbum", "why": "\"para pasarlo\" has no destination"}
+{"id": "15ca966c", "form": "", "verdict": "better", "new": "STOP", "why": "FIN says the queue ends; STOP is understood"}
+{"id": "e4afe14f", "form": "", "verdict": "better", "new": "Horas punta de escucha", "why": "peak is hora punta elsewhere; smoother"}
+{"id": "f51bf3ef", "form": "", "verdict": "better", "new": "Mapa de calor de las horas punta de escucha", "why": "peak is hora punta elsewhere; smoother"}
+{"id": "d10fb763", "form": "", "verdict": "better", "new": "MOVIENDO EL PLATO", "why": "\"buscando\" reads as searching"}
+{"id": "9353b80b", "form": "", "verdict": "better", "new": "Añade el año de lanzamiento a las pistas para poder crear mezclas cronológicas.", "why": "release year is año de lanzamiento elsewhere"}
+{"id": "0ab1d06c", "form": "", "verdict": "better", "new": "Enviar scrobbles pendientes", "why": "old reads as sending without connection"}
+{"id": "4f1af4bf", "form": "", "verdict": "better", "new": "Una biblioteca musical serena y local, y un reproductor bit-perfect para macOS.", "why": "\"música tranquila\" reads as calm music"}
+{"id": "02ba22d7", "form": "", "verdict": "better", "new": "Reproducción en formato entero con CoreAudio HAL, modo exclusivo, cambio de frecuencia de muestreo por hardware y DSD DoP v1.1.", "why": "\"reproducción de enteros\" is unnatural"}
+{"id": "8b622d40", "form": "", "verdict": "better", "new": "Estimación de qué parte de la escucha segura de un día has consumido. El límite es el 100 %. Se calcula a partir del nivel de referencia que fijes, el volumen y la sonoridad de la pista. ReplayGain también cuenta. No se mide nada, así que solo es tan fiable como ese nivel. No es un consejo médico.", "why": "first sentence was clumsy"}
+{"id": "9bdeabfb", "form": "", "verdict": "better", "new": "Comparar lista de streaming", "why": "it compares a list, it does not search one"}
+{"id": "99abd2df", "form": "", "verdict": "better", "new": "Comparar una lista de streaming (CSV de Spotify / M3U8)", "why": "shorter; it compares with the library"}
+{"id": "96fbbab3", "form": "", "verdict": "better", "new": "Quitadas", "why": "word list: eliminar would sound like the file"}
+{"id": "2e5a97cd", "form": "", "verdict": "better", "new": "Guardar en «Escuchado en la radio»", "why": "name of the list needs quotes"}
+{"id": "1ed1f969", "form": "", "verdict": "better", "new": "Guardado en «Escuchado en la radio»", "why": "name of the list needs quotes"}
+{"id": "70497cb7", "form": "", "verdict": "better", "new": "La subida ha llegado con un formato incorrecto.", "why": "perfect tense for what just happened"}
+{"id": "9c2f26cf", "form": "", "verdict": "better", "new": "Ya no hay canciones de tu biblioteca que coincidan.", "why": "also shown for composers, not only genres"}
+{"id": "78a2ef18", "form": "", "verdict": "better", "new": "VA BIEN DESPUÉS", "why": "\"combina bien después\" is stilted"}
+{"id": "20a800c8", "form": "", "verdict": "better", "new": "Detecta la saturación digital tras el DSP y te deja bajar con un toque el nivel de entrada. Además, un ajuste fino del volumen digital en pasos de 0,5 dB (−24 a 0 dB), guardado para cada dispositivo de salida, ideal para IEM sensibles y DAC USB.", "why": "lowering the headroom is the opposite"}
+{"id": "48b1e8d8", "form": "", "verdict": "better", "new": "La reproducción sin pérdida, el EQ por salida, la edición de etiquetas, las listas inteligentes, las notas de álbum y la sincronización directa por Wi-Fi con tu Mac están incluidos gratis.", "why": "agreement: mixed genders"}
+{"id": "2e087814", "form": "", "verdict": "better", "new": "Las carátulas pueden seguir mostrando nombres de artistas aunque se oculten los rótulos.", "why": "captions are rótulos elsewhere, not film subtitles"}
+{"id": "d2ffc408", "form": "", "verdict": "better", "new": "No se puede igualar la sonoridad: no hay etiquetas ReplayGain ni una huella de máster medida. Puede que notes diferencias de nivel en las pruebas.", "why": "master fingerprint is huella de máster elsewhere"}
+{"id": "126ff285", "form": "", "verdict": "better", "new": "Pantalla local de solo lectura · No necesita Internet", "why": "old reads as an error: no connection"}

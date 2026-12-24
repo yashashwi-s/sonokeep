@@ -12668,7 +12668,7 @@
   "language": "es",
   "form": "",
   "old": "Posible audio sin pérdida falso (%@). Partes de los agudos aparecen y desaparecen, algo típico de una fuente MP3 o AAC.",
-  "new": "Posible falso sin pérdida (%@). Partes de los agudos aparecen y desaparecen, algo típico de una fuente MP3 o AAC.",
+  "new": "Posible falso archivo sin pérdida (%@). Partes de los agudos aparecen y desaparecen, algo típico de una fuente MP3 o AAC.",
   "why": "\"audio sin pérdida falso\" is clumsy"
  },
  {
@@ -12677,7 +12677,7 @@
   "language": "es",
   "form": "",
   "old": "Posible audio sin pérdida falso (%@). Partes de los agudos aparecen y desaparecen, algo típico de una fuente MP3 o AAC.",
-  "new": "Posible falso sin pérdida (%@). Partes de los agudos aparecen y desaparecen, algo típico de una fuente MP3 o AAC.",
+  "new": "Posible falso archivo sin pérdida (%@). Partes de los agudos aparecen y desaparecen, algo típico de una fuente MP3 o AAC.",
   "why": "\"audio sin pérdida falso\" is clumsy"
  },
  {
@@ -12686,7 +12686,7 @@
   "language": "es",
   "form": "",
   "old": "Posible audio sin pérdida falso (%@). El sonido se corta bruscamente en %@, algo típico de una fuente MP3 o AAC. Algunas grabaciones antiguas tienen la misma limitación.",
-  "new": "Posible falso sin pérdida (%@). El sonido se corta bruscamente en %@, algo típico de una fuente MP3 o AAC. Algunas grabaciones antiguas tienen la misma limitación.",
+  "new": "Posible falso archivo sin pérdida (%@). El sonido se corta bruscamente en %@, algo típico de una fuente MP3 o AAC. Algunas grabaciones antiguas tienen la misma limitación.",
   "why": "\"audio sin pérdida falso\" is clumsy"
  },
  {
@@ -12695,7 +12695,7 @@
   "language": "es",
   "form": "",
   "old": "Posible audio sin pérdida falso (%@). El sonido se corta bruscamente en %@, algo típico de una fuente MP3 o AAC. Algunas grabaciones antiguas tienen la misma limitación.",
-  "new": "Posible falso sin pérdida (%@). El sonido se corta bruscamente en %@, algo típico de una fuente MP3 o AAC. Algunas grabaciones antiguas tienen la misma limitación.",
+  "new": "Posible falso archivo sin pérdida (%@). El sonido se corta bruscamente en %@, algo típico de una fuente MP3 o AAC. Algunas grabaciones antiguas tienen la misma limitación.",
   "why": "\"audio sin pérdida falso\" is clumsy"
  },
  {
@@ -13820,7 +13820,7 @@
   "language": "es",
   "form": "",
   "old": "%@%@%% frente a %@",
-  "new": "%@%@%% respecto a %@",
+  "new": "%@%@ %% respecto a %@",
   "why": "natural Spanish"
  },
  {
@@ -13829,7 +13829,7 @@
   "language": "es",
   "form": "",
   "old": "%@%@%% frente a %@",
-  "new": "%@%@%% respecto a %@",
+  "new": "%@%@ %% respecto a %@",
   "why": "natural Spanish"
  },
  {
@@ -13838,7 +13838,7 @@
   "language": "es",
   "form": "",
   "old": "PUREZA  %@%% sin pérdida · %@%% Hi-Res · %@%% sospechoso",
-  "new": "PUREZA  %@%% sin pérdida · %@%% Hi-Res · %@%% sospechosas",
+  "new": "PUREZA  %@ %% sin pérdida · %@ %% Hi-Res · %@ %% sospechosas",
   "why": "plays are feminine"
  },
  {
@@ -13847,7 +13847,7 @@
   "language": "es",
   "form": "",
   "old": "PUREZA  %@%% sin pérdida · %@%% Hi-Res · %@%% sospechoso",
-  "new": "PUREZA  %@%% sin pérdida · %@%% Hi-Res · %@%% sospechosas",
+  "new": "PUREZA  %@ %% sin pérdida · %@ %% Hi-Res · %@ %% sospechosas",
   "why": "plays are feminine"
  },
  {
@@ -13919,7 +13919,7 @@
   "language": "es",
   "form": "",
   "old": "Tinta mono de estudio",
-  "new": "Tinta monocroma",
+  "new": "Tinta Studio Mono",
   "why": "\"mono de estudio\" is a studio monkey"
  },
  {
@@ -13928,7 +13928,7 @@
   "language": "es",
   "form": "",
   "old": "Tinta mono de estudio",
-  "new": "Tinta monocroma",
+  "new": "Tinta Studio Mono",
   "why": "\"mono de estudio\" is a studio monkey"
  },
  {
@@ -14801,7 +14801,7 @@
   "language": "es",
   "form": "",
   "old": "Tarjeta de archivo enmarcada con filete de énfasis de estudio",
-  "new": "Tarjeta de archivo enmarcada con un filete en el color de Studio",
+  "new": "Tarjeta de archivo enmarcada con un filete en el color de énfasis de Studio",
   "why": "\"énfasis de estudio\" is unclear"
  },
  {
@@ -14810,7 +14810,7 @@
   "language": "es",
   "form": "",
   "old": "Tarjeta de archivo enmarcada con filete de énfasis de estudio",
-  "new": "Tarjeta de archivo enmarcada con un filete en el color de Studio",
+  "new": "Tarjeta de archivo enmarcada con un filete en el color de énfasis de Studio",
   "why": "\"énfasis de estudio\" is unclear"
  },
  {
@@ -15562,24 +15562,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Reel-to-Reel",
-  "language": "es",
-  "form": "",
-  "old": "Bobina abierta",
-  "new": "Cinta de bobina",
-  "why": "\"bobina abierta\" is literal; a physical format"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Reel-to-Reel",
-  "language": "es",
-  "form": "",
-  "old": "Bobina abierta",
-  "new": "Cinta de bobina",
-  "why": "\"bobina abierta\" is literal; a physical format"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "WMA files (.wma) are not supported on iPhone and iPad.",
   "language": "es",
   "form": "",
@@ -15782,7 +15764,7 @@
   "language": "es",
   "form": "",
   "old": "⚠ PROBABLEMENTE CON PÉRDIDA · %@ kHz",
-  "new": "⚠ PROBABLE PÉRDIDA · %@ kHz",
+  "new": "⚠ CON PÉRDIDA (PROBABLE) · %@ kHz",
   "why": "shorter badge, same pattern"
  },
  {
@@ -15791,7 +15773,7 @@
   "language": "es",
   "form": "",
   "old": "⚠ PROBABLEMENTE CON PÉRDIDA · %@ kHz",
-  "new": "⚠ PROBABLE PÉRDIDA · %@ kHz",
+  "new": "⚠ CON PÉRDIDA (PROBABLE) · %@ kHz",
   "why": "shorter badge, same pattern"
  },
  {
@@ -15800,7 +15782,7 @@
   "language": "es",
   "form": "",
   "old": "⚠ PROBABLEMENTE CON PÉRDIDA",
-  "new": "⚠ PROBABLE PÉRDIDA",
+  "new": "⚠ CON PÉRDIDA (PROBABLE)",
   "why": "shorter badge, same pattern"
  },
  {
@@ -15809,7 +15791,7 @@
   "language": "es",
   "form": "",
   "old": "⚠ PROBABLEMENTE CON PÉRDIDA",
-  "new": "⚠ PROBABLE PÉRDIDA",
+  "new": "⚠ CON PÉRDIDA (PROBABLE)",
   "why": "shorter badge, same pattern"
  },
  {
@@ -16052,7 +16034,7 @@
   "language": "es",
   "form": "",
   "old": "Reemplaza toda la cola siguiente solo con la canción en la que haces clic y la reproduce de inmediato.",
-  "new": "Reemplaza todo el resto de la cola con la pista en la que haces clic y la reproduce de inmediato.",
+  "new": "Reemplaza todo el resto de la cola solo con la pista en la que haces clic y la reproduce de inmediato.",
   "why": "track is pista; \"cola siguiente\" is literal"
  },
  {
@@ -16061,7 +16043,7 @@
   "language": "es",
   "form": "",
   "old": "Reemplaza toda la cola siguiente solo con la canción en la que haces clic y la reproduce de inmediato.",
-  "new": "Reemplaza todo el resto de la cola con la pista en la que haces clic y la reproduce de inmediato.",
+  "new": "Reemplaza todo el resto de la cola solo con la pista en la que haces clic y la reproduce de inmediato.",
   "why": "track is pista; \"cola siguiente\" is literal"
  },
  {
@@ -17222,7 +17204,7 @@
   "language": "es",
   "form": "",
   "old": "Enfoque en el libreto (L)",
-  "new": "Letra a toda pantalla (L)",
+  "new": "Letra a pantalla completa (L)",
   "why": "libretto view shows the lyrics; \"enfoque\" is literal"
  },
  {
@@ -17231,7 +17213,7 @@
   "language": "es",
   "form": "",
   "old": "Enfoque en el libreto (L)",
-  "new": "Letra a toda pantalla (L)",
+  "new": "Letra a pantalla completa (L)",
   "why": "libretto view shows the lyrics; \"enfoque\" is literal"
  },
  {
@@ -17537,7 +17519,7 @@
   "language": "es",
   "form": "",
   "old": "Transcodificar sin pérdida a AAC %lld kbps",
-  "new": "Convertir sin pérdida a AAC %lld kbps",
+  "new": "Archivos sin pérdida a AAC %lld kbps",
   "why": "\"transcodificar\" is jargon"
  },
  {
@@ -17834,7 +17816,7 @@
   "language": "es",
   "form": "plural.one",
   "old": "Escritura de etiquetas por lotes '%@' rechazada para %lld pista",
-  "new": "No se han escrito las etiquetas «%@» en %lld pista",
+  "new": "No se han escrito etiquetas en %2$lld pista: «%1$@»",
   "why": "\"rechazada\" is literal; quotes"
  },
  {
@@ -17843,7 +17825,7 @@
   "language": "es",
   "form": "plural.one",
   "old": "Escritura de etiquetas por lotes '%@' rechazada para %lld pista",
-  "new": "No se han escrito las etiquetas «%@» en %lld pista",
+  "new": "No se han escrito etiquetas en %2$lld pista: «%1$@»",
   "why": "\"rechazada\" is literal; quotes"
  },
  {
@@ -17852,7 +17834,7 @@
   "language": "es",
   "form": "plural.other",
   "old": "Escritura de etiquetas por lotes '%@' rechazada para %lld pistas",
-  "new": "No se han escrito las etiquetas «%@» en %lld pistas",
+  "new": "No se han escrito etiquetas en %2$lld pistas: «%1$@»",
   "why": "\"rechazada\" is literal; quotes"
  },
  {
@@ -17861,7 +17843,7 @@
   "language": "es",
   "form": "plural.other",
   "old": "Escritura de etiquetas por lotes '%@' rechazada para %lld pistas",
-  "new": "No se han escrito las etiquetas «%@» en %lld pistas",
+  "new": "No se han escrito etiquetas en %2$lld pistas: «%1$@»",
   "why": "\"rechazada\" is literal; quotes"
  },
  {
@@ -18248,7 +18230,7 @@
   "language": "es",
   "form": "",
   "old": "Ejecuta File Relinker para localizar archivos movidos mediante hash SHA-256, huella acústica o metadatos.",
-  "new": "Usa «Vincular archivos movidos» para encontrarlos por SHA-256, huella acústica o metadatos.",
+  "new": "Usa «Volver a vincular archivos movidos» para encontrarlos por SHA-256, huella acústica o metadatos.",
   "why": "page name was in English"
  },
  {
@@ -18257,7 +18239,7 @@
   "language": "es",
   "form": "",
   "old": "Ejecuta File Relinker para localizar archivos movidos mediante hash SHA-256, huella acústica o metadatos.",
-  "new": "Usa «Vincular archivos movidos» para encontrarlos por SHA-256, huella acústica o metadatos.",
+  "new": "Usa «Volver a vincular archivos movidos» para encontrarlos por SHA-256, huella acústica o metadatos.",
   "why": "page name was in English"
  },
  {
@@ -20093,7 +20075,7 @@
   "language": "es",
   "form": "",
   "old": "Usa la flecha izquierda o derecha para avanzar de media estrella, de 0 a 5 para estrellas enteras o Suprimir para borrar.",
-  "new": "Usa las flechas izquierda y derecha para cambiar media estrella, de 0 a 5 para estrellas enteras o Suprimir para borrar.",
+  "new": "Usa las flechas izquierda y derecha para cambiar media estrella, las teclas 0 a 5 para estrellas enteras o Suprimir para borrar.",
   "why": "literal"
  },
  {
@@ -20462,7 +20444,7 @@
   "language": "es",
   "form": "",
   "old": "Saltar la pista de radio seleccionada y darle menos peso",
-  "new": "Saltar la pista de radio seleccionada y ponerla menos",
+  "new": "Omitir la pista de radio seleccionada y ponerla menos",
   "why": "same words as the button"
  },
  {
@@ -20633,7 +20615,7 @@
   "language": "es",
   "form": "",
   "old": "Desactivar el salto automático ≤ 1★ en aleatorio",
-  "new": "No saltar pistas de ≤ 1★ en aleatorio",
+  "new": "No omitir pistas de ≤ 1★ en aleatorio",
   "why": "shorter, says what happens"
  },
  {
@@ -20980,20 +20962,11 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Inbox Is Empty",
-  "language": "es",
-  "form": "",
-  "old": "La entrada está vacía",
-  "new": "Entrada está vacía",
-  "why": "name of the page"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Files added to your Inbox folder appear here for tagging before promotion.",
   "language": "es",
   "form": "",
   "old": "Los archivos añadidos a tu carpeta de entrada aparecen aquí para etiquetarlos antes de incorporarlos.",
-  "new": "Los archivos que añades a tu carpeta de Entrada aparecen aquí para que los etiquetes antes de incorporarlos.",
+  "new": "Los archivos que añades a tu carpeta de entrada aparecen aquí para que los etiquetes antes de incorporarlos.",
   "why": "shorter, name of the page"
  },
  {
@@ -21092,7 +21065,7 @@
   "language": "es",
   "form": "",
   "old": "DETENER",
-  "new": "FIN",
+  "new": "STOP",
   "why": "badge: playback ends here"
  },
  {
@@ -21690,15 +21663,6 @@
   "why": "\"unirse\" is literal"
  },
  {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Inbox clear.",
-  "language": "es",
-  "form": "",
-  "old": "La entrada está vacía.",
-  "new": "Entrada está vacía.",
-  "why": "name of the page"
- },
- {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Rescan",
   "language": "es",
@@ -21776,7 +21740,7 @@
   "language": "es",
   "form": "",
   "old": "Selecciona un álbum para archivar",
-  "new": "Selecciona un álbum para pasarlo",
+  "new": "Selecciona un álbum",
   "why": "\"archivar\" is unclear"
  },
  {
@@ -22190,7 +22154,7 @@
   "language": "es",
   "form": "",
   "old": "Mapa de calor de picos de escucha",
-  "new": "Mapa de calor de las horas de más escucha",
+  "new": "Mapa de calor de las horas punta de escucha",
   "why": "same name as the spoken label"
  },
  {
@@ -22199,7 +22163,7 @@
   "language": "es",
   "form": "",
   "old": "Picos de escucha",
-  "new": "Horas de más escucha",
+  "new": "Horas punta de escucha",
   "why": "\"picos de escucha\" is literal"
  },
  {
@@ -22253,7 +22217,7 @@
   "language": "es",
   "form": "",
   "old": "%@%% de reproducciones sin pérdida · %@%% Hi-Res real%@ · %@%% de archivos sospechosos reproducidos",
-  "new": "%@%% de reproducciones sin pérdida · %@%% en alta resolución real%@ · %@%% de archivos sospechosos reproducidos",
+  "new": "%@ %% de reproducciones sin pérdida · %@ %% en alta resolución real%@ · %@ %% de archivos sospechosos reproducidos",
   "why": "Hi-Res in a sentence, reads naturally"
  },
  {
@@ -23369,7 +23333,7 @@
   "language": "es",
   "form": "",
   "old": "BÚSQUEDA ACTIVA",
-  "new": "BUSCANDO",
+  "new": "MOVIENDO EL PLATO",
   "why": "shorter status"
  },
  {
@@ -24418,15 +24382,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "No seed track is needed for this station.",
-  "language": "es",
-  "form": "",
-  "old": "Esta emisora no necesita una canción de partida.",
-  "new": "Esta emisora no necesita pista semilla.",
-  "why": "one name for seed track"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Drop track to seed station",
   "language": "es",
   "form": "",
@@ -24463,38 +24418,11 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Build a continuous station from your seed track.",
-  "language": "es",
-  "form": "",
-  "old": "Crea una emisora continua a partir de tu pista inicial.",
-  "new": "Crea una emisora continua a partir de tu pista semilla.",
-  "why": "one name for seed track"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Blend tracks from your seed artist and adjacent catalog artists.",
-  "language": "es",
-  "form": "",
-  "old": "Combina pistas del artista inicial y de artistas afines.",
-  "new": "Combina pistas del artista semilla y de artistas afines.",
-  "why": "one name for seed"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Unheard tracks from your library, no seed required.",
-  "language": "es",
-  "form": "",
-  "old": "Pistas sin escuchar de tu biblioteca, sin necesidad de pista inicial.",
-  "new": "Pistas de tu biblioteca que aún no has escuchado, sin necesidad de semilla.",
-  "why": "one name for seed"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Skip and down-weight this track for %@ (Cmd+Delete)",
   "language": "es",
   "form": "",
   "old": "Saltar esta pista y reducir su peso en %@ (Cmd+Delete)",
-  "new": "Saltar esta pista y ponerla menos en %@ (⌘⌫)",
+  "new": "Omitir esta pista y ponerla menos en %@ (⌘⌫)",
   "why": "\"reducir su peso\" is literal; key signs"
  },
  {
@@ -24503,7 +24431,7 @@
   "language": "es",
   "form": "",
   "old": "Esta no: saltar y reducir su peso en %@",
-  "new": "Esta no: saltar %@ y ponerla menos",
+  "new": "Esta no: omitir %@ y ponerla menos",
   "why": "\"reducir su peso\" is literal"
  },
  {
@@ -24512,7 +24440,7 @@
   "language": "es",
   "form": "",
   "old": "Se ha omitido %@ y se le ha dado menos peso",
-  "new": "Se ha saltado %@ y sonará menos",
+  "new": "Se ha omitido %@ y sonará menos",
   "why": "\"dar menos peso\" is literal"
  },
  {
@@ -24602,7 +24530,7 @@
   "language": "es",
   "form": "",
   "old": "Añade el año de publicación a las pistas para desbloquear mezclas cronológicas.",
-  "new": "Añade el año de publicación a las pistas para poder crear mezclas cronológicas.",
+  "new": "Añade el año de lanzamiento a las pistas para poder crear mezclas cronológicas.",
   "why": "\"desbloquear\" suggests a purchase"
  },
  {
@@ -24872,7 +24800,7 @@
   "language": "es",
   "form": "",
   "old": "Vaciar cola sin conexión",
-  "new": "Enviar cola sin conexión",
+  "new": "Enviar scrobbles pendientes",
   "why": "it sends, it does not throw away"
  },
  {
@@ -25025,7 +24953,7 @@
   "language": "es",
   "form": "",
   "old": "Una biblioteca musical local y serena, y un reproductor bit-perfect para macOS.",
-  "new": "Biblioteca de música tranquila y local, y reproductor bit-perfect para macOS.",
+  "new": "Una biblioteca musical serena y local, y un reproductor bit-perfect para macOS.",
   "why": "\"local y serena\" is stiff"
  },
  {
@@ -26564,7 +26492,7 @@
   "language": "es",
   "form": "",
   "old": "Reproducción en enteros con CoreAudio HAL, modo exclusivo, cambio de frecuencia de muestreo por hardware y DSD DoP v1.1.",
-  "new": "Reproducción de enteros con CoreAudio HAL, modo exclusivo, cambio de frecuencia de muestreo por hardware y DSD DoP v1.1.",
+  "new": "Reproducción en formato entero con CoreAudio HAL, modo exclusivo, cambio de frecuencia de muestreo por hardware y DSD DoP v1.1.",
   "why": "preposition"
  },
  {
@@ -27113,7 +27041,7 @@
   "language": "es",
   "form": "",
   "old": "Estimación de cuánta escucha segura de un día has consumido. El límite es el 100 %. Se calcula a partir del nivel de referencia que fijes, el volumen y la sonoridad de la pista. ReplayGain también cuenta. No se mide nada, así que solo es tan fiable como ese nivel. No es consejo médico.",
-  "new": "Estimación de cuánta de la escucha segura de un día has gastado. El límite es el 100 %. Se calcula a partir del nivel de referencia que fijes, el volumen y la sonoridad de la pista. ReplayGain también cuenta. No se mide nada, así que solo es tan fiable como ese nivel. No es un consejo médico.",
+  "new": "Estimación de qué parte de la escucha segura de un día has consumido. El límite es el 100 %. Se calcula a partir del nivel de referencia que fijes, el volumen y la sonoridad de la pista. ReplayGain también cuenta. No se mide nada, así que solo es tan fiable como ese nivel. No es un consejo médico.",
   "why": "\"consumido escucha\" is odd"
  },
  {
@@ -27797,7 +27725,7 @@
   "language": "es",
   "form": "",
   "old": "Cotejar lista de streaming",
-  "new": "Buscar lista de streaming",
+  "new": "Comparar lista de streaming",
   "why": "\"cotejar\" is stiff"
  },
  {
@@ -27806,7 +27734,7 @@
   "language": "es",
   "form": "",
   "old": "Cotejar lista de streaming (CSV de Spotify / M3U8)",
-  "new": "Buscar en tu biblioteca una lista de streaming (CSV de Spotify / M3U8)",
+  "new": "Comparar una lista de streaming (CSV de Spotify / M3U8)",
   "why": "\"cotejar\" is stiff"
  },
  {
@@ -28247,7 +28175,7 @@
   "language": "es",
   "form": "",
   "old": "Eliminado",
-  "new": "Eliminadas",
+  "new": "Quitadas",
   "why": "counts tracks"
  },
  {
@@ -28391,7 +28319,7 @@
   "language": "es",
   "form": "",
   "old": "Reenlazar archivos movidos",
-  "new": "Vincular archivos movidos",
+  "new": "Volver a vincular archivos movidos",
   "why": "relink is vincular"
  },
  {
@@ -29894,7 +29822,7 @@
   "language": "es",
   "form": "",
   "old": "Guardar en Lista de escuchados",
-  "new": "Guardar en Escuchado en la radio",
+  "new": "Guardar en «Escuchado en la radio»",
   "why": "name of the list"
  },
  {
@@ -29903,7 +29831,7 @@
   "language": "es",
   "form": "",
   "old": "Guardado en Lista de escuchados",
-  "new": "Guardado en Escuchado en la radio",
+  "new": "Guardado en «Escuchado en la radio»",
   "why": "name of the list"
  },
  {
@@ -30013,15 +29941,6 @@
   "old": "Sube para más energía y muévete a la derecha para un sonido más cálido. Las coincidencias usan tempo, géneros, ambientes y estilos.",
   "new": "Hacia arriba, más energía; hacia la derecha, un sonido más cálido. Se tienen en cuenta el tempo, los géneros, los ambientes y los estilos.",
   "why": "natural Spanish"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Using genre, era and artist. Acoustic radio needs a matching seed profile and %@ analyzed songs.",
-  "language": "es",
-  "form": "",
-  "old": "Se usan género, época y artista. La radio acústica necesita un perfil de partida coincidente y %@ canciones analizadas.",
-  "new": "Se usan género, época y artista. La radio acústica necesita el perfil de la canción semilla y %@ canciones analizadas.",
-  "why": "one name for seed"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -30308,7 +30227,7 @@
   "language": "es",
   "form": "",
   "old": "Subida multipart mal formada.",
-  "new": "La subida llegó con un formato incorrecto.",
+  "new": "La subida ha llegado con un formato incorrecto.",
   "why": "\"multipart mal formada\" is jargon"
  },
  {
@@ -30731,7 +30650,7 @@
   "language": "es",
   "form": "",
   "old": "Ninguna canción de tu biblioteca coincide ya con esta entrada.",
-  "new": "Ya no hay canciones de tu biblioteca con este género.",
+  "new": "Ya no hay canciones de tu biblioteca que coincidan.",
   "why": "\"entrada\" says nothing"
  },
  {
@@ -31442,7 +31361,7 @@
   "language": "es",
   "form": "",
   "old": "SUENA BIEN A CONTINUACIÓN",
-  "new": "COMBINA BIEN DESPUÉS",
+  "new": "VA BIEN DESPUÉS",
   "why": "\"suena bien a continuación\" is literal"
  },
  {
@@ -31910,7 +31829,7 @@
   "language": "es",
   "form": "",
   "old": "Detecta clipping digital pos-DSP con ajuste de headroom previo en un toque, más ajuste fino de volumen digital de 0,5 dB (−24 a 0 dB) guardado por dispositivo de salida para IEM sensibles y DAC USB.",
-  "new": "Detecta la saturación digital tras el DSP y te deja bajar el margen con un toque. Además, un ajuste fino del volumen digital en pasos de 0,5 dB (−24 a 0 dB), guardado para cada dispositivo de salida, ideal para IEM sensibles y DAC USB.",
+  "new": "Detecta la saturación digital tras el DSP y te deja bajar con un toque el nivel de entrada. Además, un ajuste fino del volumen digital en pasos de 0,5 dB (−24 a 0 dB), guardado para cada dispositivo de salida, ideal para IEM sensibles y DAC USB.",
   "why": "hard to read, English words"
  },
  {
@@ -32684,7 +32603,7 @@
   "language": "es",
   "form": "",
   "old": "La reproducción sin pérdida, el EQ por salida, la edición de etiquetas, las listas inteligentes, las notas de álbum y la sincronización Wi-Fi directa con tu Mac están incluidos gratis.",
-  "new": "La reproducción sin pérdida, el EQ por salida, la edición de etiquetas, las listas inteligentes, las notas de álbum y la sincronización directa por Wi-Fi con tu Mac están incluidas gratis.",
+  "new": "La reproducción sin pérdida, el EQ por salida, la edición de etiquetas, las listas inteligentes, las notas de álbum y la sincronización directa por Wi-Fi con tu Mac están incluidos gratis.",
   "why": "agreement"
  },
  {
@@ -34376,7 +34295,7 @@
   "language": "es",
   "form": "",
   "old": "Las portadas pueden seguir mostrando nombres de artistas incluso si se ocultan los subtítulos.",
-  "new": "Las carátulas pueden seguir mostrando nombres de artistas aunque se oculten los subtítulos.",
+  "new": "Las carátulas pueden seguir mostrando nombres de artistas aunque se oculten los rótulos.",
   "why": "artwork is carátula"
  },
  {
@@ -34385,7 +34304,7 @@
   "language": "es",
   "form": "",
   "old": "Las portadas pueden seguir mostrando nombres de artistas incluso si se ocultan los subtítulos.",
-  "new": "Las carátulas pueden seguir mostrando nombres de artistas aunque se oculten los subtítulos.",
+  "new": "Las carátulas pueden seguir mostrando nombres de artistas aunque se oculten los rótulos.",
   "why": "artwork is carátula"
  },
  {
@@ -34664,7 +34583,7 @@
   "language": "es",
   "form": "",
   "old": "Igualación de sonoridad no disponible: no hay etiquetas ReplayGain ni una huella de masterización medida. Las pruebas pueden reflejar diferencias de nivel.",
-  "new": "No se puede igualar la sonoridad: no hay etiquetas ReplayGain ni una huella de masterización medida. Puede que notes diferencias de nivel en las pruebas.",
+  "new": "No se puede igualar la sonoridad: no hay etiquetas ReplayGain ni una huella de máster medida. Puede que notes diferencias de nivel en las pruebas.",
   "why": "literal"
  },
  {
@@ -34736,7 +34655,7 @@
   "language": "es",
   "form": "",
   "old": "Pantalla local de solo lectura · No requiere conexión a internet",
-  "new": "Pantalla local de solo lectura · Sin conexión a Internet",
+  "new": "Pantalla local de solo lectura · No necesita Internet",
   "why": "shorter; Internet"
  },
  {
@@ -34745,7 +34664,7 @@
   "language": "es",
   "form": "",
   "old": "Pantalla local de solo lectura · No requiere conexión a internet",
-  "new": "Pantalla local de solo lectura · Sin conexión a Internet",
+  "new": "Pantalla local de solo lectura · No necesita Internet",
   "why": "shorter; Internet"
  },
  {
@@ -35447,8 +35366,161 @@
   "language": "es",
   "form": "",
   "old": "Borrar bucle A-B",
-  "new": "Quitar bucle A-B",
+  "new": "Quitar bucle A–B",
   "why": "same verb as the other entry"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Seed Radio",
+  "language": "es",
+  "form": "",
+  "old": "Radio a partir de semillas",
+  "new": "Radio a partir de tus pistas",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Seed Radio",
+  "language": "es",
+  "form": "",
+  "old": "Radio a partir de semillas",
+  "new": "Radio a partir de tus pistas",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Current Seed",
+  "language": "es",
+  "form": "",
+  "old": "Semilla actual",
+  "new": "Pista de partida actual",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Seed",
+  "language": "es",
+  "form": "",
+  "old": "Semilla",
+  "new": "Punto de partida",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Auto-DJ Seeds",
+  "language": "es",
+  "form": "",
+  "old": "Semillas de Auto-DJ",
+  "new": "Pistas de partida de Auto-DJ",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select a seed on the left and click Preview or Play Mix.",
+  "language": "es",
+  "form": "",
+  "old": "Selecciona una semilla a la izquierda y haz clic en Vista previa o Reproducir mezcla.",
+  "new": "Selecciona un punto de partida a la izquierda y haz clic en Vista previa o Reproducir mezcla.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No seed track is needed for this station.",
+  "language": "es",
+  "form": "",
+  "old": "Esta emisora no necesita una canción de partida.",
+  "new": "Esta emisora no necesita pista de partida.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "SEED TRACK",
+  "language": "es",
+  "form": "",
+  "old": "PISTA SEMILLA",
+  "new": "PISTA DE PARTIDA",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear seed track",
+  "language": "es",
+  "form": "",
+  "old": "Quitar pista semilla",
+  "new": "Quitar pista de partida",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Seed track slot, empty",
+  "language": "es",
+  "form": "",
+  "old": "Hueco de pista semilla, vacío",
+  "new": "Hueco de la pista de partida, vacío",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Seed track: %@ by %@",
+  "language": "es",
+  "form": "",
+  "old": "Pista semilla: %@ de %@",
+  "new": "Pista de partida: %@ de %@",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose Seed Track",
+  "language": "es",
+  "form": "",
+  "old": "Elegir pista semilla",
+  "new": "Elegir pista de partida",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Build a continuous station from your seed track.",
+  "language": "es",
+  "form": "",
+  "old": "Crea una emisora continua a partir de tu pista inicial.",
+  "new": "Crea una emisora continua a partir de una pista.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Blend tracks from your seed artist and adjacent catalog artists.",
+  "language": "es",
+  "form": "",
+  "old": "Combina pistas del artista inicial y de artistas afines.",
+  "new": "Combina pistas del artista de partida y de artistas afines.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Unheard tracks from your library, no seed required.",
+  "language": "es",
+  "form": "",
+  "old": "Pistas sin escuchar de tu biblioteca, sin necesidad de pista inicial.",
+  "new": "Pistas de tu biblioteca que aún no has escuchado, sin pista de partida.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pick any track to start a station. Never Played and Forgotten Favorites work without a seed.",
+  "language": "es",
+  "form": "",
+  "old": "Elige cualquier pista para iniciar una emisora. «Nunca reproducidas» y «Favoritas olvidadas» no necesitan pista semilla.",
+  "new": "Elige cualquier pista para iniciar una emisora. «Nunca reproducidas» y «Favoritas olvidadas» no necesitan pista de partida.",
+  "why": "semilla is jargon of recommendation systems"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Using genre, era and artist. Acoustic radio needs a matching seed profile and %@ analyzed songs.",
+  "language": "es",
+  "form": "",
+  "old": "Se usan género, época y artista. La radio acústica necesita un perfil de partida coincidente y %@ canciones analizadas.",
+  "new": "Se usan género, época y artista. La radio acústica necesita el perfil de la canción de partida y %@ canciones analizadas.",
+  "why": "semilla is jargon of recommendation systems"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -67091,7 +67163,7 @@
   "language": "ko",
   "form": "",
   "old": "트랙 다시 시작",
-  "new": "트랙을 처음부터 다시 재생",
+  "new": "트랙 처음부터 재생",
   "why": "same as the message"
  },
  {
@@ -67190,7 +67262,7 @@
   "language": "ko",
   "form": "",
   "old": "임의 재생 시 1★ 이하 자동 건너뛰기",
-  "new": "셔플 시 별점 1★ 이하 자동으로 건너뛰기",
+  "new": "셔플 시 별점 1★ 이하 자동 건너뛰기",
   "why": "word list"
  },
  {
@@ -67703,7 +67775,7 @@
   "language": "ko",
   "form": "",
   "old": "처리 과부하가 감지되어 재생 보호를 위해 자동으로 바이패스했습니다.",
-  "new": "처리량이 너무 많아 재생이 끊기지 않도록 자동으로 바이패스했습니다.",
+  "new": "처리 부하가 너무 커서, 재생이 끊기지 않도록 자동으로 바이패스했습니다.",
   "why": "plain words"
  },
  {
@@ -68770,24 +68842,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "No audible difference measured, probably the same master",
-  "language": "ko",
-  "form": "",
-  "old": "들리는 차이가 측정되지 않았습니다. 같은 마스터일 가능성이 높습니다",
-  "new": "들리는 차이가 측정되지 않음. 같은 마스터일 가능성이 높습니다",
-  "why": "natural"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "No audible difference measured, probably the same master",
-  "language": "ko",
-  "form": "",
-  "old": "들리는 차이가 측정되지 않았습니다. 같은 마스터일 가능성이 높습니다",
-  "new": "들리는 차이가 측정되지 않음. 같은 마스터일 가능성이 높습니다",
-  "why": "natural"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "The two could not be lined up, they may be different recordings",
   "language": "ko",
   "form": "",
@@ -69836,7 +69890,7 @@
   "language": "ko",
   "form": "",
   "old": "%@ 문서가 필요하지만 %@이(가) 있습니다.",
-  "new": "%@ 문서가 필요하지만 다른 문서입니다: %@.",
+  "new": "%@ 문서가 필요하지만 %@ 문서입니다.",
   "why": "no doubled particle"
  },
  {
@@ -69845,7 +69899,7 @@
   "language": "ko",
   "form": "",
   "old": "%@ 문서가 필요하지만 %@이(가) 있습니다.",
-  "new": "%@ 문서가 필요하지만 다른 문서입니다: %@.",
+  "new": "%@ 문서가 필요하지만 %@ 문서입니다.",
   "why": "no doubled particle"
  },
  {
@@ -69872,7 +69926,7 @@
   "language": "ko",
   "form": "",
   "old": "잘못된 sRGB 16진수 값 '%@'입니다.",
-  "new": "sRGB 16진수 값 “%@”이 올바르지 않습니다.",
+  "new": "올바르지 않은 sRGB 16진수 값: “%@”.",
   "why": "natural"
  },
  {
@@ -69881,7 +69935,7 @@
   "language": "ko",
   "form": "",
   "old": "잘못된 sRGB 16진수 값 '%@'입니다.",
-  "new": "sRGB 16진수 값 “%@”이 올바르지 않습니다.",
+  "new": "올바르지 않은 sRGB 16진수 값: “%@”.",
   "why": "natural"
  },
  {
@@ -69890,7 +69944,7 @@
   "language": "ko",
   "form": "",
   "old": "중복되었거나 빈 열 ID '%@'입니다.",
-  "new": "열 ID “%@”이 중복되었거나 비어 있습니다.",
+  "new": "중복되었거나 비어 있는 열 ID: “%@”.",
   "why": "natural"
  },
  {
@@ -69899,7 +69953,7 @@
   "language": "ko",
   "form": "",
   "old": "중복되었거나 빈 열 ID '%@'입니다.",
-  "new": "열 ID “%@”이 중복되었거나 비어 있습니다.",
+  "new": "중복되었거나 비어 있는 열 ID: “%@”.",
   "why": "natural"
  },
  {
@@ -70081,24 +70135,6 @@
   "old": "무광 LP 커버의 접힌 책등과 살짝 보이는 음반",
   "new": "무광 LP 슬리브의 접힌 책등과 살짝 보이는 음반",
   "why": "one word for sleeve"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "OLED Pure Black",
-  "language": "ko",
-  "form": "",
-  "old": "OLED 퓨어 블랙",
-  "new": "OLED 완전한 검은색",
-  "why": "translated"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "OLED Pure Black",
-  "language": "ko",
-  "form": "",
-  "old": "OLED 퓨어 블랙",
-  "new": "OLED 완전한 검은색",
-  "why": "translated"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -70358,7 +70394,7 @@
   "language": "ko",
   "form": "",
   "old": "한 행에 토큰은 최대 %lld개까지 허용됩니다.",
-  "new": "한 줄에 항목은 최대 %lld개까지 사용할 수 있습니다.",
+  "new": "한 줄에 항목을 최대 %lld개까지 사용할 수 있습니다.",
   "why": "token is jargon"
  },
  {
@@ -70367,7 +70403,7 @@
   "language": "ko",
   "form": "",
   "old": "한 행에 토큰은 최대 %lld개까지 허용됩니다.",
-  "new": "한 줄에 항목은 최대 %lld개까지 사용할 수 있습니다.",
+  "new": "한 줄에 항목을 최대 %lld개까지 사용할 수 있습니다.",
   "why": "token is jargon"
  },
  {
@@ -70376,7 +70412,7 @@
   "language": "ko",
   "form": "",
   "old": "잘못된 사용자 필드 키 '%@'입니다.",
-  "new": "사용자 지정 필드 키 “%@”이 올바르지 않습니다.",
+  "new": "올바르지 않은 사용자 지정 필드 키: “%@”.",
   "why": "natural"
  },
  {
@@ -70385,7 +70421,7 @@
   "language": "ko",
   "form": "",
   "old": "잘못된 사용자 필드 키 '%@'입니다.",
-  "new": "사용자 지정 필드 키 “%@”이 올바르지 않습니다.",
+  "new": "올바르지 않은 사용자 지정 필드 키: “%@”.",
   "why": "natural"
  },
  {
@@ -70394,7 +70430,7 @@
   "language": "ko",
   "form": "",
   "old": "잘못된 가상 태그 키 '%@'입니다.",
-  "new": "가상 태그 키 “%@”이 올바르지 않습니다.",
+  "new": "올바르지 않은 가상 태그 키: “%@”.",
   "why": "natural"
  },
  {
@@ -70403,7 +70439,7 @@
   "language": "ko",
   "form": "",
   "old": "잘못된 가상 태그 키 '%@'입니다.",
-  "new": "가상 태그 키 “%@”이 올바르지 않습니다.",
+  "new": "올바르지 않은 가상 태그 키: “%@”.",
   "why": "natural"
  },
  {
@@ -71258,7 +71294,7 @@
   "language": "ko",
   "form": "",
   "old": "지금 재생 중 보기 전환",
-  "new": "‘지금 재생 중’ 화면 전환",
+  "new": "‘지금 재생 중’ 화면 보기/가리기",
   "why": "view name marked"
  },
  {
@@ -71267,7 +71303,7 @@
   "language": "ko",
   "form": "",
   "old": "지금 재생 중 보기 전환",
-  "new": "‘지금 재생 중’ 화면 전환",
+  "new": "‘지금 재생 중’ 화면 보기/가리기",
   "why": "view name marked"
  },
  {
@@ -71294,7 +71330,7 @@
   "language": "ko",
   "form": "",
   "old": "자동화에서 건너뛰기 전환",
-  "new": "자동 재생에서 제외 전환",
+  "new": "자동 재생 제외 여부 전환",
   "why": "same as its short form"
  },
  {
@@ -71303,7 +71339,7 @@
   "language": "ko",
   "form": "",
   "old": "자동화에서 건너뛰기 전환",
-  "new": "자동 재생에서 제외 전환",
+  "new": "자동 재생 제외 여부 전환",
   "why": "same as its short form"
  },
  {
@@ -71978,7 +72014,7 @@
   "language": "ko",
   "form": "",
   "old": "밑줄을 공백으로 바꾸기, 공백 정리, 아티스트 - 제목 분리, 디스크별 트랙 자동 번호 매기기",
-  "new": "밑줄을 공백으로 바꾸고, 공백을 정리하고, ‘아티스트 - 제목’을 나누고, 디스크마다 트랙 번호를 자동으로 매깁니다",
+  "new": "밑줄을 공백으로 바꾸기, 공백 정리, ‘아티스트 - 제목’ 나누기, 디스크마다 트랙 번호 자동 매기기",
   "why": "natural"
  },
  {
@@ -71987,7 +72023,7 @@
   "language": "ko",
   "form": "",
   "old": "밑줄을 공백으로 바꾸기, 공백 정리, 아티스트 - 제목 분리, 디스크별 트랙 자동 번호 매기기",
-  "new": "밑줄을 공백으로 바꾸고, 공백을 정리하고, ‘아티스트 - 제목’을 나누고, 디스크마다 트랙 번호를 자동으로 매깁니다",
+  "new": "밑줄을 공백으로 바꾸기, 공백 정리, ‘아티스트 - 제목’ 나누기, 디스크마다 트랙 번호 자동 매기기",
   "why": "natural"
  },
  {
@@ -72518,7 +72554,7 @@
   "language": "ko",
   "form": "",
   "old": "우선순위 3: 일치하는 기기 또는 장르 규칙이 없습니다. 수동 프리셋 “%@”을(를) 사용합니다.",
-  "new": "우선순위 3: 일치하는 기기 또는 장르 규칙이 없어 수동 프리셋 “%@”을 사용합니다.",
+  "new": "우선순위 3: 일치하는 기기 또는 장르 규칙이 없습니다. 수동 프리셋(“%@”)을 사용합니다.",
   "why": "natural"
  },
  {
@@ -72527,7 +72563,7 @@
   "language": "ko",
   "form": "",
   "old": "우선순위 3: 일치하는 기기 또는 장르 규칙이 없습니다. 수동 프리셋 “%@”을(를) 사용합니다.",
-  "new": "우선순위 3: 일치하는 기기 또는 장르 규칙이 없어 수동 프리셋 “%@”을 사용합니다.",
+  "new": "우선순위 3: 일치하는 기기 또는 장르 규칙이 없습니다. 수동 프리셋(“%@”)을 사용합니다.",
   "why": "natural"
  },
  {
@@ -75317,7 +75353,7 @@
   "language": "ko",
   "form": "",
   "old": "이 트랙과 같은 앨범의 트랙에서 내장 커버를 찾을 수 없습니다.",
-  "new": "이 트랙과 같은 앨범의 다른 트랙에서 내장 커버 아트를 찾지 못했습니다.",
+  "new": "이 트랙에도, 같은 앨범의 다른 트랙에도 내장된 커버 아트가 없습니다.",
   "why": "natural"
  },
  {
@@ -75326,7 +75362,7 @@
   "language": "ko",
   "form": "",
   "old": "이 트랙과 같은 앨범의 트랙에서 내장 커버를 찾을 수 없습니다.",
-  "new": "이 트랙과 같은 앨범의 다른 트랙에서 내장 커버 아트를 찾지 못했습니다.",
+  "new": "이 트랙에도, 같은 앨범의 다른 트랙에도 내장된 커버 아트가 없습니다.",
   "why": "natural"
  },
  {
@@ -75875,7 +75911,7 @@
   "language": "ko",
   "form": "",
   "old": "ZIP 항목 '%@'이(가) 안전 한도 4GB를 초과합니다",
-  "new": "“%@” 항목이 안전 한도인 4GB를 초과합니다",
+  "new": "“%@” 항목이 안전 한도인 4 GB를 초과합니다",
   "why": "no doubled particle"
  },
  {
@@ -75884,7 +75920,7 @@
   "language": "ko",
   "form": "",
   "old": "ZIP 항목 '%@'이(가) 안전 한도 4GB를 초과합니다",
-  "new": "“%@” 항목이 안전 한도인 4GB를 초과합니다",
+  "new": "“%@” 항목이 안전 한도인 4 GB를 초과합니다",
   "why": "no doubled particle"
  },
  {
@@ -75929,7 +75965,7 @@
   "language": "ko",
   "form": "",
   "old": "ZIP 압축 파일 '%@'이(가) 압축 해제 안전 한도 8GB를 초과합니다",
-  "new": "“%@” ZIP 파일의 압축을 풀면 안전 한도인 8GB를 초과합니다",
+  "new": "“%@” ZIP 파일의 압축을 풀면 안전 한도인 8 GB를 초과합니다",
   "why": "no doubled particle"
  },
  {
@@ -75938,7 +75974,7 @@
   "language": "ko",
   "form": "",
   "old": "ZIP 압축 파일 '%@'이(가) 압축 해제 안전 한도 8GB를 초과합니다",
-  "new": "“%@” ZIP 파일의 압축을 풀면 안전 한도인 8GB를 초과합니다",
+  "new": "“%@” ZIP 파일의 압축을 풀면 안전 한도인 8 GB를 초과합니다",
   "why": "no doubled particle"
  },
  {
@@ -77387,7 +77423,7 @@
   "language": "ko",
   "form": "",
   "old": "‘%@’ 패턴과 일치하는 항목 없음",
-  "new": "“%@” 패턴과 일치하는 항목 없음",
+  "new": "패턴과 일치하지 않음: “%@”",
   "why": "one style / word list"
  },
  {
@@ -77396,7 +77432,7 @@
   "language": "ko",
   "form": "",
   "old": "‘%@’ 패턴과 일치하는 항목 없음",
-  "new": "“%@” 패턴과 일치하는 항목 없음",
+  "new": "패턴과 일치하지 않음: “%@”",
   "why": "one style / word list"
  },
  {
@@ -79376,7 +79412,7 @@
   "language": "ko",
   "form": "",
   "old": "규칙 기반 플레이리스트 생성",
-  "new": "규칙에 따라 만들어지는 플레이리스트 생성",
+  "new": "규칙에 따른 플레이리스트 만들기",
   "why": "natural"
  },
  {
@@ -81104,7 +81140,7 @@
   "language": "ko",
   "form": "",
   "old": "iPhone이나 iPad에서 SonoKeep을 열고 ‘Mac에서’(또는 설정 → Mac 동기화 → Mac과 페어링)를 선택한 다음 이 코드를 입력하십시오.",
-  "new": "iPhone이나 iPad에서 SonoKeep을 열고 ‘Mac에서’(또는 설정 → Mac 동기화 → Mac과 페어링)를 선택한 다음 이 코드를 입력하세요.",
+  "new": "iPhone이나 iPad에서 SonoKeep을 열고 ‘Mac에서 가져오기’(또는 설정 ▸ Mac 동기화 ▸ Mac과 페어링)를 선택한 다음 이 코드를 입력하세요.",
   "why": "one style / word list"
  },
  {
@@ -81554,7 +81590,7 @@
   "language": "ko",
   "form": "",
   "old": "%@의 인기 앨범으로 시작합니다. 라이브러리에서 더 추가하십시오.",
-  "new": "%@ 많이 들은 앨범으로 시작합니다. 라이브러리에서 더 추가하세요.",
+  "new": "%@년에 많이 들은 앨범으로 시작합니다. 라이브러리에서 더 추가하세요.",
   "why": "top is most played"
  },
  {
@@ -82643,7 +82679,7 @@
   "language": "ko",
   "form": "",
   "old": "LRCLIB를 클릭해 가져오거나 편집으로 전환하십시오.",
-  "new": "LRCLIB를 클릭해 가사를 가져오거나 편집으로 전환하세요.",
+  "new": "LRCLIB를 클릭해 가사를 가져오거나 ‘편집’으로 전환하세요.",
   "why": "object was missing"
  },
  {
@@ -82823,7 +82859,7 @@
   "language": "ko",
   "form": "",
   "old": "위의 트랙 재생을 클릭한 다음 박자에 맞춰 T를 눌러 강조된 줄마다 시간을 기록하십시오.",
-  "new": "위의 트랙 재생을 클릭한 다음 박자에 맞춰 T를 눌러 강조된 줄마다 시간을 기록하세요.",
+  "new": "위의 ‘트랙 재생’을 클릭한 다음 박자에 맞춰 T를 눌러 강조된 줄마다 시간을 기록하세요.",
   "why": "one style / word list"
  },
  {
@@ -83593,20 +83629,11 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Toggle Equalizer",
-  "language": "ko",
-  "form": "",
-  "old": "이퀄라이저 켜기/끄기",
-  "new": "이퀄라이저 켬/끔 전환",
-  "why": "same"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "A rule turns EQ off for %@. Change it under Routing.",
   "language": "ko",
   "form": "",
   "old": "규칙에 따라 %@의 EQ가 꺼집니다. 라우팅에서 변경하십시오.",
-  "new": "규칙에 따라 %@에서는 EQ가 꺼집니다. 라우팅에서 변경하세요.",
+  "new": "규칙에 따라 %@에서는 EQ가 꺼집니다. ‘라우팅’에서 변경하세요.",
   "why": "natural"
  },
  {
@@ -83687,7 +83714,7 @@
   "language": "ko",
   "form": "",
   "old": "파라메트릭 대역 %lld 제거",
-  "new": "파라메트릭 밴드 %lld 제거",
+  "new": "%lld번 파라메트릭 밴드 제거",
   "why": "one name for band"
  },
  {
@@ -83876,7 +83903,7 @@
   "language": "ko",
   "form": "",
   "old": "이중 블라인드 ABX 세션 중에는 신호 경로가 숨겨집니다",
-  "new": "더블 블라인드 ABX 세션 중에는 신호 경로가 숨겨집니다",
+  "new": "더블 블라인드 ABX 세션 중에는 신호 경로가 가려집니다",
   "why": "one style / word list"
  },
  {
@@ -84227,7 +84254,7 @@
   "language": "ko",
   "form": "",
   "old": "재생 정지(오른쪽 클릭: 트랙 후 정지, 앨범 후 정지, 페이드 아웃)",
-  "new": "재생 정지(트랙 후 정지, 앨범 후 정지, 페이드 아웃은 오른쪽 클릭)",
+  "new": "재생 정지(오른쪽 클릭: 트랙 후 정지, 앨범 후 정지, 페이드아웃)",
   "why": "clearer"
  },
  {
@@ -84857,7 +84884,7 @@
   "language": "ko",
   "form": "",
   "old": "다음 재생에서 %@을 제거하시겠습니까?",
-  "new": "다음 재생 목록에서 %@개를 제거하시겠습니까?",
+  "new": "다음 재생 목록에서 %@를 제거하시겠습니까?",
   "why": "particle"
  },
  {
