@@ -32,6 +32,9 @@ public struct MobileHomeView: View {
     @State private var tracksForTagEditor: [Track] = []
     @State private var showingTagEditor = false
     @State private var pendingRemoval: SongRemoval?
+    /// The mix that takes long enough to say so.
+    @State private var buildingMix: String?
+    @State private var mixNumber = 0
 
     public init(
         store: MobileLibraryStore,
@@ -160,6 +163,8 @@ public struct MobileHomeView: View {
         .onDisappear {
             mixBuildTask?.cancel()
             mixBuildTask = nil
+            mixNumber &+= 1
+            buildingMix = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileLibraryDidChange)) { _ in
             if showsBookmarks {
@@ -473,19 +478,18 @@ public struct MobileHomeView: View {
         switch pinned.source {
         case .manualPlaylist(let playlistID):
             if let playlist = store.manualPlaylist(by: playlistID) {
-                let allTracks = store.tracks(for: playlist)
-                let previewTracks = Array(allTracks.prefix(16))
-                if !previewTracks.isEmpty {
+                let preview = store.homePreview(of: playlist)
+                if !preview.songs.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(allTracks.count)) {
+                        sectionHeader(title: pinned.title, subtitle: MobileLibraryFormatting.songCountLabel(preview.count)) {
                             NavigationLink {
                                 ManualPlaylistDetailView(playlistID: playlist.id, store: store)
                             } label: {
                                 sectionTrailingLabel("Open")
                             }
                         }
-                        renderTracks(previewTracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
-                            playQueue(allTracks, startingAt: index, title: pinned.title)
+                        renderTracks(preview.songs, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
+                            playQueue(store.tracks(for: playlist), startingAt: index, title: pinned.title)
                         }
                     }
                 }
@@ -528,9 +532,11 @@ public struct MobileHomeView: View {
         isMostPlayed: Bool,
         onTapTrack: @escaping (Int) -> Void
     ) -> some View {
+        let rows = HomeSongRow.rows(of: tracks)
         switch displayStyle {
         case .compactList:
-            adaptiveCardList(items: tracks, dividerLeading: 72) { index, track in
+            adaptiveCardList(items: rows, dividerLeading: 72) { index, row in
+                let track = row.track
                 let duration = MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
                 let count = countText(track.playCount, "play")
                 let position = isContinueListening ? track.resumePositionSeconds : nil
@@ -546,37 +552,103 @@ public struct MobileHomeView: View {
                 : albumCardWidth
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                        Button {
-                            onTapTrack(index)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                MobileArtworkImage(
-                                    artworkHash: track.artworkHash,
-                                    trackFilePath: track.filePath,
-                                    size: cardWidth,
-                                    cornerRadius: 8,
-                                    cache: store.artworkCache
-                                )
-                                .frame(width: cardWidth, height: cardWidth)
-                                Text(track.displayTitle)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                Text(track.artistDisplay)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                            }
-                            .frame(width: cardWidth, alignment: .leading)
+                    ForEach(rows) { row in
+                        songCard(row.track, width: cardWidth, isContinueListening: isContinueListening) {
+                            onTapTrack(row.index)
                         }
-                        .buttonStyle(.plain)
-                        .mobilePointerHover(.lift)
                     }
                 }
                 .padding(.horizontal, horizontalMargin)
             }
         }
+    }
+
+    private func songCard(
+        _ track: Track, width: CGFloat, isContinueListening: Bool, onTap: @escaping () -> Void
+    ) -> some View {
+        let isPlayingThis = store.nowPlayingTrackID == track.id
+        let position = isContinueListening ? track.resumePositionSeconds : nil
+        let lines: Int? = dynamicTypeSize.isAccessibilitySize ? nil : 1
+        return Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 6) {
+                MobileArtworkImage(
+                    artworkHash: track.artworkHash,
+                    trackFilePath: track.filePath,
+                    size: width,
+                    cornerRadius: 8,
+                    cache: store.artworkCache
+                )
+                .frame(width: width, height: width)
+                .overlay(alignment: .bottomTrailing) {
+                    if isPlayingThis { playingBadge }
+                }
+                if let position {
+                    ProgressView(value: min(1, max(0, position / max(1, track.effectiveDurationSeconds))))
+                        .controlSize(.mini)
+                        .tint(palette.accentColor)
+                }
+                Text(track.displayTitle)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(isPlayingThis ? palette.accentColor : .primary)
+                    .lineLimit(lines)
+                Text(track.artistDisplay)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(lines)
+            }
+            .frame(width: width, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .mobilePointerHover(.lift)
+        .contextMenu { songMenu(for: track, onPlay: onTap) }
+    }
+
+    private var playingBadge: some View {
+        Image(systemName: store.isPlaybackPlaying ? "waveform" : "pause.fill")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(width: 28, height: 28)
+            .background(Color.black.opacity(0.6), in: Circle())
+            .padding(6)
+            .accessibilityHidden(true)
+    }
+
+    private func songMenu(for track: Track, onPlay: @escaping () -> Void) -> some View {
+        MobileTrackActionsMenuContent(
+            track: track,
+            store: store,
+            onPlay: onPlay,
+            onAddToPlaylist: { ids in
+                trackIDsForPlaylistPicker = ids
+                showingAddToPlaylist = true
+            },
+            onEditTags: { tracks in
+                tracksForTagEditor = tracks
+                showingTagEditor = true
+            },
+            onRequestRemoval: { removal in
+                pendingRemoval = removal
+            }
+        )
+    }
+
+    private func albumMenu(for album: GroupedAlbum) -> some View {
+        MobileAlbumActionsMenuContent(
+            album: album,
+            store: store,
+            onAddToPlaylist: { chosen in
+                trackIDsForPlaylistPicker = chosen.trackIDs
+                showingAddToPlaylist = true
+            },
+            onEditTags: { chosen in
+                tracksForTagEditor = chosen.tracks
+                showingTagEditor = true
+            },
+            onRequestRemoval: { removal in
+                pendingRemoval = removal
+            }
+        )
     }
 
     private static func firstTracks(in node: MobileFolderNode, limit: Int) -> [Track] {
@@ -611,13 +683,24 @@ public struct MobileHomeView: View {
 
     private func runOffMainMix(title: String, build: @escaping @Sendable ([Track]) -> [Track]) {
         mixBuildTask?.cancel()
+        mixNumber &+= 1
+        buildingMix = nil
+        let number = mixNumber
         let snapshot = store.tracks
         mixBuildTask = Task {
+            // Only a very large library takes long enough to see this.
+            let late = Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                if !Task.isCancelled, mixNumber == number { buildingMix = title }
+            }
             let picks = await Task.detached(priority: .userInitiated) {
                 guard !Task.isCancelled else { return [Track]() }
                 return build(snapshot)
             }.value
-            guard !Task.isCancelled, !picks.isEmpty else { return }
+            late.cancel()
+            guard !Task.isCancelled else { return }
+            buildingMix = nil
+            guard !picks.isEmpty else { return }
             playMix(picks, title: title)
         }
     }
@@ -1080,6 +1163,7 @@ public struct MobileHomeView: View {
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
+        .contextMenu { albumMenu(for: album) }
     }
 
     private func albumShelfCard(_ album: GroupedAlbum, width: CGFloat? = nil) -> some View {
@@ -1112,30 +1196,7 @@ public struct MobileHomeView: View {
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.lift)
-        .contextMenu {
-            Button {
-                store.playAlbum(album, shuffled: false)
-            } label: {
-                Label("Play", systemImage: "play")
-            }
-            Button {
-                store.playAlbum(album, shuffled: true)
-            } label: {
-                Label("Shuffle", systemImage: "shuffle")
-            }
-            Button {
-                store.playNext(album.tracks)
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-            } label: {
-                Label("Play Next", systemImage: "text.insert")
-            }
-            Button {
-                store.addToQueue(album.tracks)
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-            } label: {
-                Label("Add to Queue", systemImage: "text.append")
-            }
-        }
+        .contextMenu { albumMenu(for: album) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(album.title) by \(album.albumArtist)")
     }
@@ -1206,24 +1267,7 @@ public struct MobileHomeView: View {
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
         .mobileDraggableTrack(track)
-        .contextMenu {
-            MobileTrackActionsMenuContent(
-                track: track,
-                store: store,
-                onPlay: onTap,
-                onAddToPlaylist: { ids in
-                    trackIDsForPlaylistPicker = ids
-                    showingAddToPlaylist = true
-                },
-                onEditTags: { tracks in
-                    tracksForTagEditor = tracks
-                    showingTagEditor = true
-                },
-                onRequestRemoval: { removal in
-                    pendingRemoval = removal
-                }
-            )
-        }
+        .contextMenu { songMenu(for: track, onPlay: onTap) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(compactTrackAccessibilityLabel(track: track, trailingText: trailingText, isPlayingThis: isPlayingThis))
     }
@@ -1349,16 +1393,45 @@ public struct MobileHomeView: View {
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             action()
         } label: {
-            Label(title, systemImage: icon)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(palette.primaryInk)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .background(palette.surfaceBackground, in: Capsule())
-                .overlay(Capsule().strokeBorder(palette.separator.opacity(0.6), lineWidth: palette.hairlineWidth(displayScale: displayScale)))
+            Label {
+                Text(title)
+            } icon: {
+                if buildingMix == title {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: icon)
+                }
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(palette.primaryInk)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(palette.surfaceBackground, in: Capsule())
+            .overlay(Capsule().strokeBorder(palette.separator.opacity(0.6), lineWidth: palette.hairlineWidth(displayScale: displayScale)))
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
+    }
+}
+
+/// A song on Home. A playlist may hold the same song twice, so the song alone does not name its place.
+struct HomeSongRow: Identifiable {
+    struct ID: Hashable {
+        let song: UUID
+        let copy: Int
+    }
+
+    let id: ID
+    let index: Int
+    let track: Track
+
+    static func rows(of tracks: [Track]) -> [HomeSongRow] {
+        var copies: [UUID: Int] = [:]
+        return tracks.enumerated().map { index, track in
+            let copy = copies[track.id, default: 0]
+            copies[track.id] = copy + 1
+            return HomeSongRow(id: ID(song: track.id, copy: copy), index: index, track: track)
+        }
     }
 }
 

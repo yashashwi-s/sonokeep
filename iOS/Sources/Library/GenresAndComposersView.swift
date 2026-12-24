@@ -482,6 +482,7 @@ private struct CategoryBrowser: View {
             }
         }
         .navigationTitle(LocalizedStringKey(title))
+        .opensSongPages(store: store)
     }
 
     private func detail(for group: MobileCategoryGroup) -> some View {

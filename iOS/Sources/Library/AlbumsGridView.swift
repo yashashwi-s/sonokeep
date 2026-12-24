@@ -362,6 +362,7 @@ public struct AlbumsGridView: View {
         }
         .background(palette.canvasBackground)
         .searchable(text: $search, prompt: "Search albums or artists")
+        .opensSongPages(store: store)
         .navigationTitle(presentation == .grid ? LocalizedStringKey("Albums") : LocalizedStringKey(presentation.rawValue))
         .task(id: gridQuery) {
             let request = gridQuery

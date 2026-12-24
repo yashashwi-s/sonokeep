@@ -223,6 +223,7 @@ public struct ArtistsListView: View {
             }
         }
         .navigationTitle("Artists")
+        .opensSongPages(store: store)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {

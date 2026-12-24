@@ -363,6 +363,7 @@ struct MobileTrackActionsMenuContent: View {
             Label("Edit Tags", systemImage: "tag")
         }
         ShareSongFileButton(track: liveTrack)
+        SongInfoButton(track: liveTrack)
         Divider()
         if let onRemoveFromPlaylist {
             Button(action: onRemoveFromPlaylist) {
@@ -386,6 +387,7 @@ struct MobileAlbumActionsMenuContent: View {
     let onRequestRemoval: (SongRemoval) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.songPageOpener) private var opener
 
     var body: some View {
         Button {
@@ -415,6 +417,13 @@ struct MobileAlbumActionsMenuContent: View {
             onAddToPlaylist(album)
         } label: {
             Label("Add to Playlist", systemImage: "text.badge.plus")
+        }
+        if let opener, let key = store.resolvedArtistKey(for: album.albumArtist), SongPage.artist(key) != opener.current {
+            Button {
+                opener.page = SongPage.artist(key)
+            } label: {
+                Label("Go to Artist", systemImage: "music.mic")
+            }
         }
         Button {
             onEditTags(album)
