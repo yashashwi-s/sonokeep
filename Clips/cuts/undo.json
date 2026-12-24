@@ -1,3 +1,26 @@
-{"number": 3, "points": 1240, "crop": [0, 0, 1240, 697],
- "parts": [["start+0.6", "undone+3.6"]], "sound": false,
- "caption": []}
+{
+ "number": 3,
+ "points": 1240,
+ "crop": [
+  240,
+  90,
+  1000,
+  562
+ ],
+ "parts": [
+  [
+   "start+0.4",
+   "undone+6"
+  ]
+ ],
+ "sound": false,
+ "caption": [],
+ "pan": {
+  "at": "undone+1.2",
+  "seconds": 1.8,
+  "to": [
+   0,
+   90
+  ]
+ }
+}

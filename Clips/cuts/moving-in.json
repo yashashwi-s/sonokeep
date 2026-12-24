@@ -2,31 +2,31 @@
  "number": 7,
  "points": 1138,
  "crop": [
-  0,
-  0,
-  1138,
-  640
+  215,
+  50,
+  834,
+  469
  ],
  "parts": [
   [
-   "before+0.3",
+   "before+0.6",
    "choose-0.1"
   ],
   [
-   "changes+0.2",
-   "apply-0.1"
+   "changes-0.6",
+   "changes+3.0"
   ],
   [
-   "complete+0.2",
-   "after+11"
+   "complete+0.1",
+   "end"
   ]
  ],
  "sound": false,
  "caption": [
   {
    "text": "From the older player’s library file",
-   "from": 3.4,
-   "to": 6.4,
+   "from": 2.9,
+   "to": 5.9,
    "at": [
     60,
     980

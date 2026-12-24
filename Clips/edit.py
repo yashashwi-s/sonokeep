@@ -4,6 +4,7 @@
   square  the same for the square version (1:1), leave it out if there is none
   parts   [[from, to], ...] places in the recording: seconds, or "name of a mark+1.5"
   keys    [x, y]: the pressed shortcuts are written there for 1.8 seconds, when they were really pressed. Leave it out if they are not needed
+  pan     {at, seconds, to: [x, y]}: the one calm movement of the picture, only with a single part. The size stays
   beside  {left, right, crop, seconds, names}: at the end two still pictures of this recording side by side, to compare them
   caption [{"text", "from", "to", "at": [x, y]}] small plain lines, seconds of the finished clip, 1.8 seconds or longer
 Parts are joined by a short dissolve only where nothing moves. The speed is never changed and no picture is invented."""
@@ -36,6 +37,11 @@ font = cut.get("font") or next(f for f in ("/System/Library/Fonts/SFNS.ttf", "/u
 def make(name, crop, w, h, captions, rate):
     x, y, cw, ch = [round(v * scale / 2) * 2 for v in crop]
     g, audio = [], subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", source], capture_output=True).stdout.strip() and cut.get("sound", True)
+    if "pan" in cut and (w, h) == (1920, 1080):
+        assert len(parts) == 1, "a movement needs one uncut part"
+        begin, end = when(cut["pan"]["at"]) - parts[0][0], [round(v * scale / 2) * 2 for v in cut["pan"]["to"]]
+        t = f"clip((t-{begin:.3f})/{cut['pan']['seconds']},0,1)"; soft = f"({t}*{t}*{t}*({t}*({t}*6-15)+10))"
+        x, y = f"'{x}+({end[0] - x})*{soft}'", f"'{y}+({end[1] - y})*{soft}'"
     for i, (a, b) in enumerate(parts):
         g.append(f"[0:v]trim={a}:{b},setpts=PTS-STARTPTS,fps=60,crop={cw}:{ch}:{x}:{y},scale={w}:{h}:flags=lanczos,format=yuv420p,settb=1/60[v{i}]")
         if audio: g.append(f"[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS[a{i}]")

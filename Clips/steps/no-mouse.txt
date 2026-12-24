@@ -11,9 +11,15 @@ try~ Not Now
 sleep 1
 window 0 40 1138 640
 key cmd+=
+key cmd+=
+key cmd+=
 sleep 1
 click All Tracks
 sleep 2
+key shift+cmd+b
+sleep 1
+key ctrl+cmd+s
+sleep 1
 press 560 420
 sleep 1
 point 1096 636

@@ -67,9 +67,11 @@ click Done
 mark after
 sleep 4
 shot after
-scroll 1500 5
-sleep 2.5
-shot newer songs
+# up to the oldest songs, 2009
+scroll -5000 3.5
+sleep 3.5
+shot oldest songs
+mark end
 cut
 tree after
 quit

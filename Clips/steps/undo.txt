@@ -18,6 +18,8 @@ sleep 1
 key ctrl+cmd+s
 sleep 1
 key cmd+=
+key cmd+=
+key cmd+=
 sleep 0.5
 tree classic layout
 shot classic layout
@@ -87,7 +89,7 @@ mark undo
 key cmd+z
 wait 8 Snapshot Restored
 mark undone
-sleep 4.2
+sleep 6.5
 shot as before
 cut
 tree after undo

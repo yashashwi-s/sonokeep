@@ -4,14 +4,22 @@
  "crop": [
   0,
   0,
-  1138,
-  640
+  923,
+  519
  ],
  "parts": [
   [
-   "start+0.8",
+   "start+1.6",
    "end"
   ]
  ],
- "sound": false
+ "sound": false,
+ "pan": {
+  "at": "classical+0.1",
+  "seconds": 1.6,
+  "to": [
+   215,
+   50
+  ]
+ }
 }
