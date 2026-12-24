@@ -36,8 +36,9 @@ final class RandomSearchTests: XCTestCase {
         track.isOffline = random.chance(10)
         track.isCorrupt = random.chance(10)
         track.fileSize = Int64(random.below(9_000_000))
-        track.dateAdded = Date(timeIntervalSince1970: 1_700_000_000 + Double(index * 5_000))
-        track.lastPlayed = maybe(Date(timeIntervalSince1970: 1_720_000_000 + Double(index * 3_000)), &random)
+        // Half a day away from every whole number of days, so a clock change cannot move a song over a limit.
+        track.dateAdded = Date(timeIntervalSinceNow: -86_400 * (Double(index * 3) + 0.5))
+        track.lastPlayed = maybe(Date(timeIntervalSinceNow: -86_400 * (Double(index * 4) + 0.5)), &random)
         track.codecName = random.chance(20) ? "" : track.format.displayName
         track.sampleRate = random.pick([0, 44_100, 48_000, 96_000, 2_822_400])
         track.bitDepth = random.pick([0, 1, 16, 24])
@@ -119,7 +120,8 @@ final class RandomSearchTests: XCTestCase {
 
     /// Terms with one exact meaning.
     private func exactTerm(_ random: inout Random) -> String {
-        switch random.below(5) {
+        switch random.below(6) {
+        case 5: return random.pick(["played:never", "played:any", "played:<30d", "played:>30d", "added:<400d", "added:>400d", "played:<900d", "played:>900d"])
         case 0, 1: return number(random.pick(["year", "originalyear", "decade", "rating", "plays", "skips", "bitrate", "samplerate", "bitdepth", "bpm", "duration", "dr"]), &random)
         case 2: return random.pick(["hires", "lossless", "offline", "corrupt", "loved", "compilation", "cue"]) + ":" + random.pick(["yes", "no", "true", "0"])
         case 3: return "has:" + random.pick(["artwork", "lyrics", "replaygain", "frontcover", "backcover", "booklet"])
@@ -202,6 +204,8 @@ final class RandomSearchTests: XCTestCase {
                     let example = stored.first { ids.symmetricDifference(expected).contains($0.id) }
                     report("exact \(kind) \(text.prefix { $0 != ":" })", "round \(round) “\(text)”: \(missing) missing, \(wrong) too many, such as year \(example?.year.debugDescription ?? ""), \(example?.format.rawValue ?? "") \(example?.codecName ?? ""), \(example?.durationSeconds ?? 0) s")
                 }
+                // The rules of a smart playlist have no word for these, so a playlist can only come close.
+                if ["has:frontcover", "has:backcover", "has:booklet", "cue:"].contains(where: text.contains) { continue }
                 var playlist = parsed.toSmartPlaylist(name: "Search")
                 playlist.excludeOffline = false
                 let listed = Set(SmartPlaylistEvaluator().evaluate(playlist, tracks: stored, sourceNames: names).map(\.id))

@@ -1057,13 +1057,52 @@ public struct SearchQuery: Sendable, Hashable {
                 value: formatRegexForSmartRule(regex)
             ))
 
+        case .textField(.format, .contains(let text)) where ["lossless", "lossy"].contains(text.lowercased()):
+            // No format has one of these names, so the rule asks for the quality itself.
+            let wantsLossless = (text.lowercased() == "lossless") != negated
+            return .predicate(SmartRulePredicate(field: .isLossless, op: wantsLossless ? .isTrue : .isFalse))
+
+        case .textField(.albumArtist, let matcher):
+            // Songs without an album artist are found by their artist, as in the search.
+            let fallback = SmartRuleGroup(matchMode: .all, children: [
+                .predicate(SmartRulePredicate(field: .albumArtist, op: .isEmpty)),
+                convertTextMatcher(field: .artist, fieldKey: nil, matcher: matcher, negated: false)
+            ])
+            return .group(SmartRuleGroup(matchMode: negated ? .none : .any, children: [
+                convertTextMatcher(field: .albumArtist, fieldKey: nil, matcher: matcher, negated: false), .group(fallback)
+            ]))
+
         case .textField(let field, let matcher):
             let smartField = mapToSmartField(field)
             return convertTextMatcher(field: smartField, fieldKey: nil, matcher: matcher, negated: negated)
 
         case .numericField(let field, let constraint):
             let smartField = mapToSmartField(field)
-            return convertNumericConstraint(field: smartField, fieldKey: nil, constraint: constraint, negated: negated)
+            switch field {
+            case .year, .decade, .originalYear, .bpm, .dynamicRange:
+                // Songs without this value match none of these searches, and all of the opposite ones.
+                let rule = convertNumericConstraint(field: smartField, fieldKey: nil, constraint: constraint, negated: false)
+                if negated { return .group(SmartRuleGroup(matchMode: .none, children: [rule])) }
+                guard case .notEqual = constraint else { return rule }
+                return .group(SmartRuleGroup(matchMode: .all, children: [
+                    .predicate(SmartRulePredicate(field: smartField, op: .isNotEmpty)), rule
+                ]))
+            default:
+                return convertNumericConstraint(field: smartField, fieldKey: nil, constraint: constraint, negated: negated)
+            }
+
+        case .relativeDateField(.lastPlayed, .never), .relativeDateField(.lastPlayed, .any):
+            // Imported songs can have a play count without a date.
+            if (term == .relativeDateField(.lastPlayed, .never)) != negated {
+                return .group(SmartRuleGroup(matchMode: .all, children: [
+                    .predicate(SmartRulePredicate(field: .lastPlayed, op: .isEmpty)),
+                    .predicate(SmartRulePredicate(field: .playCount, op: .equals, value: "0"))
+                ]))
+            }
+            return .group(SmartRuleGroup(matchMode: .any, children: [
+                .predicate(SmartRulePredicate(field: .lastPlayed, op: .isNotEmpty)),
+                .predicate(SmartRulePredicate(field: .playCount, op: .greaterThan, value: "0"))
+            ]))
 
         case .relativeDateField(let field, let constraint):
             let smartField = mapToSmartField(field)
@@ -1088,6 +1127,14 @@ public struct SearchQuery: Sendable, Hashable {
                         value: fmtDays(s)
                     ))
                 case .greaterThan(let s), .greaterThanOrEqual(let s):
+                    if field == .lastPlayed {
+                        // "played:>30d" is about songs that were played. "Not in the last 30 days" alone lists the others too.
+                        let playedBefore = SmartRuleGroup(matchMode: .all, children: [
+                            .predicate(SmartRulePredicate(field: smartField, op: .isNotEmpty)),
+                            .predicate(SmartRulePredicate(field: smartField, op: .notInLastDays, value: fmtDays(s)))
+                        ])
+                        return .group(negated ? SmartRuleGroup(matchMode: .none, children: [.group(playedBefore)]) : playedBefore)
+                    }
                     return .predicate(SmartRulePredicate(
                         field: smartField,
                         op: negated ? .inLastDays : .notInLastDays,
