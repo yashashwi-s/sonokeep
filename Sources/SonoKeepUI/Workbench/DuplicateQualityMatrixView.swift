@@ -75,6 +75,27 @@ struct DuplicateTrashPlan {
     /// Duplicates whose file also holds other tracks, such as one song of a CUE album.
     var leftInPlace: [Track] = []
 
+    /// The song kept of one group and its duplicates, as they were chosen when the move to the Trash began.
+    struct Choice {
+        let keptID: UUID
+        let duplicates: [Track]
+    }
+
+    /// The kept songs that take over plays, ratings and hearts of removed duplicates, before and after.
+    static func mergingPlayStats(
+        _ choices: [Choice], keptNow: [UUID: Track], removedIDs: Set<UUID>
+    ) -> (before: [Track], after: [Track]) {
+        var before: [Track] = [], after: [Track] = []
+        for choice in choices {
+            guard let kept = keptNow[choice.keptID] else { continue }
+            let removed = choice.duplicates.filter { removedIDs.contains($0.id) }
+            guard !removed.isEmpty else { continue }
+            before.append(kept)
+            after.append(DuplicateFinder.mergePlayStats(into: kept, from: removed))
+        }
+        return (before, after)
+    }
+
     static func make(kept: [Track], duplicates: [Track], database: LibraryDatabase) async -> DuplicateTrashPlan {
         var plan = DuplicateTrashPlan()
         let keptPaths = Set(kept.map { CanonicalPath.key($0.filePath) })
@@ -1192,11 +1213,15 @@ public struct DuplicateQualityMatrixView: View {
         let rowsByID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var keptTracks: [Track] = []
         var duplicates: [Track] = []
+        // Another copy can be chosen while the files move. That is for the next time.
+        var choices: [DuplicateTrashPlan.Choice] = []
         for cluster in targetClusters {
             let keepID = activeKeepTrackID(for: cluster)
             guard let keptTrack = rowsByID[keepID] else { continue }
             keptTracks.append(keptTrack)
-            duplicates.append(contentsOf: cluster.copies.compactMap { $0.track.id == keepID ? nil : rowsByID[$0.track.id] })
+            let others = cluster.copies.compactMap { $0.track.id == keepID ? nil : rowsByID[$0.track.id] }
+            choices.append(.init(keptID: keepID, duplicates: others))
+            duplicates.append(contentsOf: others)
         }
         let plan = await DuplicateTrashPlan.make(kept: keptTracks, duplicates: duplicates, database: appState.database)
         let removedTracks = plan.removedTracks
@@ -1275,18 +1300,11 @@ public struct DuplicateQualityMatrixView: View {
         var updatedKeptTracks: [Track] = []
         if mergePlayStatsIntoKept {
             // Moving the files takes a while. A heart, a rating or a play given meanwhile counts.
-            let keptIDs = targetClusters.map { activeKeepTrackID(for: $0) }
-            let keptNow = await appState.resolveFullTracks(ids: keptIDs, includeBlobs: true)
+            let keptNow = await appState.resolveFullTracks(ids: choices.map(\.keptID), includeBlobs: true)
             let keptNowByID = Dictionary(keptNow.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for cluster in targetClusters {
-                let keepID = activeKeepTrackID(for: cluster)
-                guard let keptTrack = keptNowByID[keepID] else { continue }
-                let succeededDuplicates = cluster.copies.compactMap { rowsByID[$0.track.id] }.filter { $0.id != keepID && actuallyRemovedIDs.contains($0.id) }
-                if !succeededDuplicates.isEmpty {
-                    previousKeptTracks.append(keptTrack)
-                    updatedKeptTracks.append(DuplicateFinder.mergePlayStats(into: keptTrack, from: succeededDuplicates))
-                }
-            }
+            (previousKeptTracks, updatedKeptTracks) = DuplicateTrashPlan.mergingPlayStats(
+                choices, keptNow: keptNowByID, removedIDs: actuallyRemovedIDs
+            )
         }
 
         if !updatedKeptTracks.isEmpty {

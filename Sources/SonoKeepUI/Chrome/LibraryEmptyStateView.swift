@@ -22,8 +22,14 @@ public struct LibraryEmptyStateView: View {
         return appState.sources.filter { !$0.isInbox }
     }
 
+    /// The folders are there, but none of them may be read.
+    private var mayNotBeRead: Bool {
+        !folders.isEmpty && folders.allSatisfy { $0.isOnline && appState.unreadableSourceIDs.contains($0.id) }
+    }
+
     private var title: String {
         if folders.isEmpty { return String(localized: "Add Your Music") }
+        if mayNotBeRead { return AppState.unreadableFolderTitle }
         return folders.allSatisfy { !$0.isOnline } ? String(localized: "Music Folder Not Connected") : String(localized: "No Songs Found")
     }
 
@@ -32,6 +38,7 @@ public struct LibraryEmptyStateView: View {
         if folders.isEmpty {
             return String(localized: "SonoKeep reads your files in place. Drop folders or audio files here, or add a watched folder.")
         }
+        if mayNotBeRead { return AppState.unreadableFolderExplanation(names) }
         return folders.allSatisfy { !$0.isOnline }
             ? String(localized: "Connect \(names) to see the songs in it.")
             : String(localized: "SonoKeep has not found any songs it can play in \(names).")
@@ -45,6 +52,10 @@ public struct LibraryEmptyStateView: View {
         ) {
             VStack(spacing: 14) {
                 HStack(spacing: 12) {
+                if mayNotBeRead {
+                    Button("Open Privacy Settings") { AppState.openPrivacySettings() }
+                        .buttonStyle(.bordered)
+                }
                 if !folders.isEmpty {
                     Button("Scan Again") {
                         let toScan = folders

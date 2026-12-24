@@ -1222,7 +1222,7 @@ public struct MainWindowView: View {
                     systemImage: "tray",
                     description: Text("Files added to your Inbox folder appear here for tagging before promotion.")
                 )
-            } else if appState.isScanning {
+            } else if appState.isReadingMusicFolders {
                 ReadingMusicView()
             } else if case .source(let sourceID) = appState.destination,
                       let source = appState.sources.first(where: { $0.id == sourceID }) {

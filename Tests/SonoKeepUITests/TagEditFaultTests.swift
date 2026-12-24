@@ -1,0 +1,365 @@
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepCore
+@testable import SonoKeepMetadata
+@testable import SonoKeepUI
+
+/// Edits must never take back what was changed before or meanwhile.
+@MainActor
+final class TagEditFaultTests: XCTestCase {
+    private func library(_ policy: TagWritePolicy = .neverModifyFiles) async throws -> (state: AppState, folder: URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTagFaults-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(
+            appDataDirectory: folder.appendingPathComponent("App", isDirectory: true), inMemory: true,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.ensureBootstrapped()
+        state.preferences.tagWritePolicy = policy
+        state.preferences.hasAnsweredFirstTagEditPrompt = true
+        return (state, folder)
+    }
+
+    private func draft(_ songs: [Track], _ field: String, _ change: (inout InspectorTagsDraftSnapshot) -> Void) -> InspectorTagsDraftSnapshot {
+        var draft = InspectorTagsDraftSnapshot.empty(for: songs)
+        draft.dirtyFields = [field]
+        change(&draft)
+        return draft
+    }
+
+    // MARK: - R-50
+
+    func testTwoLongEditsInALargeLibraryAreBothKept() async throws {
+        let (state, _) = try await library()
+        state.virtualizationThreshold = 100
+        let songs = (0..<600).map {
+            Track(filePath: "/Music/\($0).flac", format: .flac, isLossless: true, title: "Song \($0)", artists: ["Artist"], genres: ["Old"])
+        }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        let second = state.makeSecondaryBrowserState()
+        let chosen = Array(songs.prefix(501)), ids = Set(chosen.map(\.id))
+        for window in [state, second] {
+            window.selectedTrackIDs = ids
+            let isRead = await eventually { window.resolvedSelectedTracks.count == ids.count }
+            XCTAssertTrue(isRead)
+        }
+
+        let genre = await state.commitPayload(of: draft(chosen, "genres") { $0.genres = ["New"] })
+        let first = try XCTUnwrap(genre)
+        let isSaved = await state.commitTagEdits(updatedTracks: first.tracks, operationName: "Genre")
+        XCTAssertTrue(isSaved)
+        for (name, window) in [("first", state), ("second", second)] {
+            XCTAssertTrue(ids.allSatisfy { window.resolvedTrackCache[$0]?.genres == ["New"] }, "the \(name) window holds the new rows")
+            let isShown = await eventually { window.resolvedSelectedTracks.count == ids.count && window.resolvedSelectedTracks.allSatisfy { $0.genres == ["New"] } }
+            XCTAssertTrue(isShown, "the \(name) window shows them")
+        }
+
+        // Changed without telling the windows, as a sync does: the next edit starts from the library, not from a copy.
+        try await state.database.setRating(trackID: chosen[0].id, rating: 80)
+        let year = await second.commitPayload(of: draft(chosen, "year") { $0.year = "1999" })
+        let next = try XCTUnwrap(year)
+        let isSavedToo = await second.commitTagEdits(updatedTracks: next.tracks, operationName: "Year")
+        XCTAssertTrue(isSavedToo)
+        let stored = try await state.database.fetchTracks(ids: chosen.map(\.id))
+        XCTAssertEqual(stored.count, 501)
+        XCTAssertTrue(stored.allSatisfy { $0.genres == ["New"] && $0.year == 1999 })
+        XCTAssertEqual(stored.first?.rating, 80)
+    }
+
+    func testASmallEditReachesTheCopiesOfEveryWindow() async throws {
+        let (state, _) = try await library()
+        state.virtualizationThreshold = 2
+        let songs = (0..<6).map { Track(filePath: "/Music/\($0).flac", format: .flac, isLossless: true, title: "Song \($0)") }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        let second = state.makeSecondaryBrowserState()
+        second.selectedTrackIDs = [songs[0].id]
+        let isRead = await eventually { second.resolvedTrackCache[songs[0].id] != nil }
+        XCTAssertTrue(isRead)
+        var edited = songs[0]
+        edited.title = "Edited"
+        let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+        XCTAssertTrue(isSaved)
+        XCTAssertEqual(second.resolvedTrackCache[songs[0].id]?.title, "Edited")
+        XCTAssertEqual(second.resolvedSelectedTracks.first?.title, "Edited")
+    }
+
+    // MARK: - R-35, R-36, R-37, R-45, R-56
+
+    /// Songs with real files in the library, and Safe Tag Writing turned on.
+    private func written(_ count: Int = 1) async throws -> (state: AppState, songs: [Track], undo: UndoManager) {
+        let (state, folder) = try await library(.canWriteTags)
+        var songs: [Track] = []
+        for number in 0..<count {
+            let url = folder.appendingPathComponent("song\(number).wav")
+            try TestFixtures.writeTaggedWAV(to: url, title: "Old \(number)")
+            songs.append(try MetadataIO.readTrack(at: url, sourceID: nil).0)
+        }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        let undo = UndoManager()
+        state.undoManager = undo
+        return (state, songs, undo)
+    }
+
+    private func row(_ state: AppState, _ song: Track) async throws -> Track? {
+        try await state.database.fetchTracks(ids: [song.id]).first
+    }
+
+    /// Runs `action` once, at the moment between writing the files and saving the rows.
+    private func meanwhile(_ state: AppState, _ action: @escaping @MainActor () async -> Void) {
+        state.onBeforeSavingTagsForTesting = { [weak state] in
+            state?.onBeforeSavingTagsForTesting = nil
+            await action()
+        }
+    }
+
+    func testUndoingATagEditKeepsWhatWasRatedWhileItWasWritten() async throws {
+        let (state, songs, _) = try await written()
+        var edited = songs[0]
+        edited.title = "New"
+        meanwhile(state) {
+            await state.setTrackRating(trackID: songs[0].id, rating: 80)
+            await state.setTrackLoved(trackID: songs[0].id, isLoved: true)
+        }
+        let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+        XCTAssertTrue(isSaved)
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        let isBack = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(isBack)
+        let stored = try await row(state, songs[0])
+        XCTAssertEqual(stored?.title, "Old 0")
+        XCTAssertEqual(stored?.rating, 80)
+        XCTAssertEqual(stored?.isLoved, true)
+    }
+
+    func testUndoAndReloadKeepWhatHappensWhileTheyRun() async throws {
+        let (state, songs, _) = try await written()
+        var edited = songs[0]
+        edited.title = "New"
+        let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+        XCTAssertTrue(isSaved)
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        meanwhile(state) { await state.setTrackRating(trackID: songs[0].id, rating: 80) }
+        let isBack = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(isBack)
+        let undone = try await row(state, songs[0])
+        XCTAssertEqual(undone?.title, "Old 0")
+        XCTAssertEqual(undone?.rating, 80, "rated during the undo")
+
+        meanwhile(state) { await state.setTrackLoved(trackID: songs[0].id, isLoved: true) }
+        let isRead = await state.resyncTracksFromDisk([songs[0].id])
+        XCTAssertTrue(isRead)
+        let reloaded = try await row(state, songs[0])
+        XCTAssertEqual(reloaded?.isLoved, true, "loved during the reload")
+        XCTAssertEqual(reloaded?.rating, 80)
+    }
+
+    func testThePlaceInALongRecordingSurvivesAnEditAnUndoAndAReload() async throws {
+        let (state, songs, _) = try await written()
+        var edited = songs[0]
+        edited.title = "New"
+        for (step, seconds) in [("edit", 2_400.0), ("undo", 2_500), ("reload", 2_600)] {
+            meanwhile(state) { try? await state.database.updateResumePosition(trackID: songs[0].id, seconds: seconds) }
+            switch step {
+            case "edit":
+                _ = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+            case "undo":
+                let transaction = try XCTUnwrap(state.tagTransactions.first)
+                _ = await state.restoreTagTransaction(transaction)
+            default:
+                _ = await state.resyncTracksFromDisk([songs[0].id])
+            }
+            XCTAssertNil(state.onBeforeSavingTagsForTesting, "\(step) ran")
+            let stored = try await row(state, songs[0])
+            XCTAssertEqual(stored?.resumePositionSeconds, seconds, step)
+        }
+    }
+
+    func testASongRemovedWhileItsTagsAreWrittenStaysRemoved() async throws {
+        let (state, songs, _) = try await written(2)
+        let edited = songs.map { song in
+            var song = song
+            song.album = "New Album"
+            return song
+        }
+        meanwhile(state) { try? await state.database.deleteTracks(ids: [songs[0].id]) }
+        let isSaved = await state.commitTagEdits(updatedTracks: edited, operationName: "Album")
+        XCTAssertTrue(isSaved)
+        let removed = try await row(state, songs[0]), kept = try await row(state, songs[1])
+        XCTAssertNil(removed)
+        XCTAssertEqual(kept?.album, "New Album")
+    }
+
+    func testAnOlderTitleFromThePhoneLosesAgainstANewerOneInTheFile() async throws {
+        for policy in [TagWritePolicy.canWriteTags, .neverModifyFiles] {
+            let (state, songs, _) = try await written()
+            state.preferences.tagWritePolicy = policy
+            let typedOnThePhone = Date().addingTimeInterval(-3_600)
+            var edited = songs[0]
+            edited.title = "Corrected"
+            let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+            XCTAssertTrue(isSaved)
+            let stored = try await row(state, songs[0])
+            let incoming = SyncTrackTagEdit(
+                trackID: songs[0].id, userEditedFields: ["title"], updatedAt: typedOnThePhone, originDeviceID: "phone", title: "Typo"
+            )
+            let merged = SyncMergeEngine.mergeTagEdit(
+                local: try XCTUnwrap(stored), localOriginDeviceID: "mac", incoming: incoming, writePolicy: policy
+            )
+            XCTAssertEqual(merged.mergedTrack.title, "Corrected", "\(policy)")
+        }
+    }
+
+    // MARK: - R-38
+
+    func testPromotingFromTheInboxIsAnnouncedAndRecordedBeforeFilesMove() async throws {
+        let (state, songs, _) = try await written()
+        let library = URL(fileURLWithPath: songs[0].filePath).deletingLastPathComponent().appendingPathComponent("Library", isDirectory: true)
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        let main = LibrarySource(name: "Library", rootPath: library.path)
+        try await state.database.upsertSource(main)
+        var announced = 0, records: [TagEditTransaction] = []
+        meanwhile(state) {
+            announced = state.activeWriteOperationCount
+            records = (try? await state.database.fetchTagTransactions(limit: 10)) ?? []
+        }
+        let isDone = await state.promoteInboxTracks(songs, to: main)
+        XCTAssertTrue(isDone)
+        XCTAssertEqual(announced, 1, "the library switch and Quit wait")
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.fileMoves.first?.sourcePath, songs[0].filePath)
+        XCTAssertEqual(state.activeWriteOperationCount, 0)
+        let stored = try await row(state, songs[0])
+        XCTAssertEqual(stored?.sourceID, main.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stored?.filePath ?? ""))
+    }
+
+    func testFilingFromTheInboxHoldsTheLibrary() async throws {
+        let (state, _) = try await library()
+        let song = Track(filePath: "/Music/filed.flac", format: .flac, isLossless: true, title: "Filed")
+        var announced = 0
+        meanwhile(state) { announced = state.activeWriteOperationCount }
+        try await state.fileSongs { [song] }
+        XCTAssertEqual(announced, 1)
+        XCTAssertEqual(state.activeWriteOperationCount, 0)
+        XCTAssertEqual(state.allTracks.map(\.title), ["Filed"])
+        state.isSwitchingLibrary = true
+        defer { state.isSwitchingLibrary = false }
+        do {
+            try await state.fileSongs { XCTFail("no file moves while a library is opened"); return [] }
+            XCTFail("filing during a switch is refused")
+        } catch {}
+    }
+
+    // MARK: - R-64
+
+    func testAFileThatCannotHoldTagsDoesNotStopTheOthers() async throws {
+        let (state, songs, _) = try await written(3)
+        // RF64, the form of WAV files over 4 GB: read, but never written.
+        let url = URL(fileURLWithPath: songs[1].filePath)
+        var bytes = try Data(contentsOf: url)
+        bytes.replaceSubrange(0..<4, with: Data("RF64".utf8))
+        try bytes.write(to: url)
+        let edited = songs.map { song in
+            var song = song
+            song.album = "New Album"
+            return song
+        }
+        let isSaved = await state.commitTagEdits(updatedTracks: edited, operationName: "Album")
+        XCTAssertTrue(isSaved)
+        XCTAssertNotEqual(state.toast?.isError, true)
+        for (index, song) in songs.enumerated() {
+            let stored = try await row(state, song)
+            XCTAssertEqual(stored?.album, "New Album")
+            XCTAssertEqual(stored?.userEditedFields.contains("album"), index == 1, "a scan must keep the edit that is not in the file")
+            let inFile = try MetadataIO.readTrack(at: URL(fileURLWithPath: song.filePath), sourceID: nil).track
+            XCTAssertEqual(inFile.album == "New Album", index != 1)
+        }
+        XCTAssertEqual(try Data(contentsOf: url), bytes, "the file is untouched")
+
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        let isBack = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(isBack)
+        for song in songs {
+            let stored = try await row(state, song)
+            XCTAssertEqual(stored?.album, song.album)
+        }
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
+    // MARK: - R-54
+
+    func testUndoInAMessageTakesBackItsOwnEditAndNotTheHeartAfterIt() async throws {
+        let (state, _) = try await library()
+        let undo = UndoManager()
+        state.undoManager = undo
+        let song = Track(filePath: "/Music/cover.flac", format: .flac, isLossless: true, title: "Old")
+        try await state.database.upsertTracks([song])
+        await state.reloadTracksFromDatabase()
+        var edited = song
+        edited.title = "New"
+        let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+        XCTAssertTrue(isSaved)
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        try await Task.sleep(for: .milliseconds(150))
+        await state.setTrackLoved(trackID: song.id, isLoved: true)
+        try await Task.sleep(for: .milliseconds(150))
+        let loveStep = undo.undoActionName
+
+        state.undoToastTransaction(transaction, undoManager: undo)
+        let isBack = await eventually { state.tracksByID[song.id]?.title == "Old" }
+        XCTAssertTrue(isBack, "the edit is taken back")
+        XCTAssertEqual(state.tracksByID[song.id]?.isLoved, true, "the heart stays")
+        let isGone = await eventually { state.undoMarkByTransaction.isEmpty }
+        XCTAssertTrue(isGone)
+        XCTAssertEqual(undo.undoActionName, loveStep)
+        undo.undo()
+        let isUnloved = await eventually { state.tracksByID[song.id]?.isLoved == false }
+        XCTAssertTrue(isUnloved, "Command-Z still takes the heart back")
+        XCTAssertFalse(undo.canUndo, "the step of the edit is gone")
+    }
+
+    // MARK: - R-39
+
+    func testPlaysOfTrashedDuplicatesGoToTheCopyThatWasKept() {
+        let kept = Track(filePath: "/Music/a.flac", title: "Song")
+        var trashed = Track(filePath: "/Music/b.mp3", title: "Song"), left = Track(filePath: "/Music/c.mp3", title: "Song")
+        trashed.playCount = 7
+        trashed.isLoved = true
+        left.playCount = 100
+        var keptNow = kept
+        keptNow.playCount = 1
+        // The choice of the start decides, whatever is chosen on the page by now.
+        let choice = DuplicateTrashPlan.Choice(keptID: kept.id, duplicates: [trashed, left])
+        let merged = DuplicateTrashPlan.mergingPlayStats([choice], keptNow: [kept.id: keptNow], removedIDs: [trashed.id])
+        XCTAssertEqual(merged.before, [keptNow])
+        XCTAssertEqual(merged.after.map(\.id), [kept.id])
+        XCTAssertEqual(merged.after.first?.playCount, 8)
+        XCTAssertEqual(merged.after.first?.isLoved, true)
+    }
+
+    // MARK: - R-57
+
+    func testMovingFilesIsUndoneInTheWindowThatAskedForIt() async throws {
+        let (state, songs, firstUndo) = try await written()
+        let second = state.makeSecondaryBrowserState()
+        let secondUndo = UndoManager()
+        second.undoManager = secondUndo
+        // Nobody is in front, as when another app is used while the files move.
+        let source = songs[0].filePath
+        let move = FileMoveRecord(trackID: songs[0].id, sourcePath: source, destinationPath: source.replacingOccurrences(of: "song0", with: "moved"))
+        let count = try await second.executeFileOrganization(moves: [move], removeEmptySourceDirs: false)
+        XCTAssertEqual(count, 1)
+        XCTAssertTrue(secondUndo.canUndo)
+        XCTAssertFalse(firstUndo.canUndo)
+        secondUndo.undo()
+        let isBack = await eventually { FileManager.default.fileExists(atPath: source) }
+        XCTAssertTrue(isBack)
+        let isDone = await eventually { state.activeWriteOperationCount == 0 }
+        XCTAssertTrue(isDone)
+    }
+}

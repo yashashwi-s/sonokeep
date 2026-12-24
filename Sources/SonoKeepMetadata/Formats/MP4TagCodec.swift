@@ -1080,7 +1080,7 @@ public enum MP4TagCodec {
         let actualDelta = Int64(unshiftedMoovBox.count) - Int64(oldMoov.totalSize)
         // Fragments (`moof`), `sidx` and `mfra` hold file positions that this writer doesn't correct.
         if actualDelta != 0, topAtoms[(moovIndex + 1)...].contains(where: { ["moof", "sidx", "mfra"].contains($0.type) }) {
-            throw SonoKeepError.unsupportedFormat("SonoKeep plays this fragmented M4A file but doesn't write tags into it. Your edits stay in the library.")
+            throw SonoKeepError.unsupportedFormat(String(localized: "SonoKeep plays this fragmented M4A file but doesn't write tags into it. Your edits stay in the library."))
         }
         var finalMoovPayload = Data(capacity: unshiftedMoovPayload.count)
         for childBox in provisionalMoovChildren {

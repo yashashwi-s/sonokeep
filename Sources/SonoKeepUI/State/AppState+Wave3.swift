@@ -601,16 +601,20 @@ extension AppState {
         for track: Track,
         changes: [RawTagStagedChange],
         operationName: String = String(localized: "Raw Tag Edit"),
-        expectedFilePath: String? = nil
+        expectedFilePath: String? = nil,
+        undoIn askingUndoManager: UndoManager? = nil
     ) async throws -> RawTagInspectionReport {
         if let primary = primaryState {
             return try await primary.applyRawTagChanges(
                 for: track,
                 changes: changes,
                 operationName: operationName,
-                expectedFilePath: expectedFilePath
+                expectedFilePath: expectedFilePath,
+                undoIn: askingUndoManager ?? self.undoManager
             )
         }
+        // The window that asked, not the one in front when the work is done.
+        let undoManager = askingUndoManager ?? undoManagerInFront
         let policy = preferences.tagWritePolicy
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Raw tag editing is disabled in Read-Only Library Mode."))
@@ -695,7 +699,6 @@ extension AppState {
 
         // Register Undo directly into SonoKeep's rollback transaction stack (tagged to current library generation)
         let txToUndo = result.transaction
-        let undoManager = undoManagerInFront
         trackRegisteredUndoManager(undoManager)
         undoManager?.registerUndo(withTarget: self) { target in
             Task { @MainActor in
@@ -1262,18 +1265,12 @@ extension AppState {
 
             // Reset ephemeral view & selection state cleanly
             self.currentTrack = nil
-            self.selectedTrackIDs = []
-            self.resolvedSelectedTracks = []
-            self.resolvedTrackCache = [:]
             self.queueTrackIDs = []
             self.queueCurrentIndex = nil
             self.queueTracksByID = [:]
             self.queueManager.clear()
             self.displayedTracks = []
-            self.searchQuery = ""
-            self.focusFilter = FocusFilterState()
-            self.metadataPivotFilters = []
-            self.columnBrowserSelections = [:]
+            self.forgetSelectionAndFilters()
 
             // Populate staged catalog state (M2: preserve DB-backed skipped automation IDs even in virtualized mode!)
             self.preferences = destPrefs
@@ -1440,15 +1437,19 @@ extension AppState {
     public func executeFileOrganization(
         moves: [FileMoveRecord],
         removeEmptySourceDirs: Bool,
+        undoIn askingUndoManager: UndoManager? = nil,
         moveExecutor: (@Sendable ([FileMoveRecord], Bool, TagWritePolicy) throws -> [FileMoveRecord])? = nil
     ) async throws -> Int {
         if let primary = primaryState {
             return try await primary.executeFileOrganization(
                 moves: moves,
                 removeEmptySourceDirs: removeEmptySourceDirs,
+                undoIn: askingUndoManager ?? self.undoManager,
                 moveExecutor: moveExecutor
             )
         }
+        // The window that asked, not the one in front when the work is done.
+        let undoManager = askingUndoManager ?? undoManagerInFront
         guard preferences.tagWritePolicy != .neverModifyFiles else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General."))
         }
@@ -1531,7 +1532,7 @@ extension AppState {
             if self.activeLibraryGeneration == startLibraryGen {
                 self.tagTransactions = (try? await targetDB.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
                 await self.reloadTracksFromDatabase()
-                if let undoManager = self.undoManagerInFront, !completed.isEmpty {
+                if let undoManager, !completed.isEmpty {
                     registerFileMoveUndo(finalTx, on: undoManager)
                 }
             }

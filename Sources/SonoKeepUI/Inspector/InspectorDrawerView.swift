@@ -235,6 +235,8 @@ internal final class InspectorTagsDraftCoordinator: ObservableObject {
     var applyHandler: ((_ onComplete: (@MainActor (Bool) -> Void)?) async -> TagEditCommitOutcome)?
     var discardHandler: (() -> Void)?
     var buildCommitPayload: (() -> (tracks: [Track], operationName: String)?)?
+    /// The edits as they are now; nil when there is nothing to save.
+    var currentDraft: (() -> InspectorTagsDraftSnapshot?)?
 
     @discardableResult
     func apply(onComplete: (@MainActor (Bool) -> Void)? = nil) async -> TagEditCommitOutcome {
@@ -558,7 +560,7 @@ public struct InspectorDrawerView: View {
     }
 
     private func handleUnexpectedCloseWithUnsavedEdits() {
-        let payload = tagsDraftCoordinator.buildCommitPayload?()
+        let draft = tagsDraftCoordinator.currentDraft?()
         let alert = NSAlert()
         alert.messageText = String(localized: "Apply Unsaved Tag Changes?")
         alert.informativeText = String(localized: "You have unsaved tag edits. Apply them before closing the inspector, or discard your changes.")
@@ -572,8 +574,9 @@ public struct InspectorDrawerView: View {
         case .alertFirstButtonReturn:
             // M4: Do NOT clear hasUnsavedChanges before the user answers the first-edit prompt;
             // if they cancel, keep edits intact and reopen the inspector so no input is lost.
-            if let payload {
+            if let draft {
                 Task {
+                    guard let payload = await appState.commitPayload(of: draft) else { return }
                     _ = await appState.requestTagEditCommit(
                         updatedTracks: payload.tracks,
                         operationName: payload.operationName
@@ -1407,6 +1410,9 @@ private struct InspectorTagsEditorTab: View {
         draftCoordinator.buildCommitPayload = {
             buildCommitPayload()
         }
+        draftCoordinator.currentDraft = {
+            awaitsValues || dirtyFields.isEmpty ? nil : captureDraftSnapshot()
+        }
     }
 
     // MARK: - Rating & Play Stats (Monochrome)
@@ -1718,12 +1724,16 @@ private struct InspectorTagsEditorTab: View {
 
     @discardableResult
     private func applyEdits(onComplete: (@MainActor (Bool) -> Void)? = nil) async -> TagEditCommitOutcome {
-        guard let payload = buildCommitPayload() else {
+        guard !awaitsValues, !dirtyFields.isEmpty else {
             onComplete?(false)
             return .committed(false)
         }
         isApplying = true
         defer { isApplying = false }
+        guard let payload = await appState.commitPayload(of: captureDraftSnapshot()) else {
+            onComplete?(false)
+            return .committed(false)
+        }
 
         return await appState.requestTagEditCommit(
             updatedTracks: payload.tracks,
@@ -1741,7 +1751,7 @@ private struct InspectorTagsEditorTab: View {
                 removedMultiValues.removeAll()
                 replacedMultiFields.removeAll()
                 removedCustomKeys.removeAll()
-                let refreshedIncoming = tracks.map { appState.tracksByID[$0.id] ?? $0 }
+                let refreshedIncoming = tracks.map { appState.tracksByID[$0.id] ?? appState.resolvedTrackCache[$0.id] ?? $0 }
                 hasPendingSelectionChange = false
                 load(refreshedIncoming)
                 draftCoordinator.savedSnapshot = nil
@@ -3339,7 +3349,8 @@ internal struct InspectorLyricsTab: View {
         defer { isSaving = false }
 
         // A held song can have been played or rated since editing began, so start from its latest copy.
-        var updated = appState.tracksByID[target.id] ?? appState.resolvedTrackCache[target.id] ?? target
+        let row = try? await appState.database.fetchTrack(id: target.id)
+        var updated = row ?? appState.tracksByID[target.id] ?? appState.resolvedTrackCache[target.id] ?? target
         let cleanSynced = lyrics.syncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanPlain = lyrics.plainText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         updated.lyricsSyncedLRC = cleanSynced.isEmpty ? nil : cleanSynced

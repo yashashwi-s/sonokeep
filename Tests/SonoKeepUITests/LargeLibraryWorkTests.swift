@@ -391,7 +391,7 @@ final class LargeLibraryWorkTests: XCTestCase {
         guard let bookmark = try? place.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) else {
             throw XCTSkip("Bookmarks are not available here")
         }
-        return LibrarySource(name: name, rootPath: place.standardizedFileURL.path, watchEnabled: false, bookmarkData: bookmark)
+        return LibrarySource(name: name, rootPath: place.standardizedFileURL.path, watchEnabled: false, lastScanDate: Date(), bookmarkData: bookmark)
     }
 
     private func makeFolder() throws -> URL {

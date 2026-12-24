@@ -3,6 +3,7 @@ import Combine
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
+import os
 import SonoKeepCore
 import SonoKeepMetadata
 import SonoKeepAudio
@@ -396,10 +397,12 @@ extension AppState {
         // CUE sub-tracks share one backing audio file on disk; always keep their edits library-only.
         let diskEligibleTracks = updatedTracks.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
         let cueLibraryOnlyTracks = updatedTracks.filter { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
-        let modifiedDisk = (policy == .canWriteTags && !diskEligibleTracks.isEmpty) || !fileMoves.isEmpty
+        var modifiedDisk = (policy == .canWriteTags && !diskEligibleTracks.isEmpty) || !fileMoves.isEmpty
         // Tags each written file held before this commit.
         var fileTagsBeforeWrite: [UUID: Track] = [:]
         var fileStampsAfterWrite: [UUID: (fileSize: Int64, dateModified: Date)] = [:]
+        // Songs in files that cannot hold tags, such as RF64. Like CUE songs they are edited in the library only.
+        var untaggableIDs: Set<UUID> = []
 
         if policy == .canWriteTags && !diskEligibleTracks.isEmpty {
             let writer = safeTagWriter
@@ -437,6 +440,7 @@ extension AppState {
             try? await database.saveTagTransaction(preBatchTransaction)
 
             do {
+                let untaggable = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
                 let (tx, stamps) = try await Task.detached(priority: .userInitiated) {
                     let upToDate = AppState.unchangedSinceLastScan(diskEligibleTracks.compactMap { previousTracksByID[$0.id] })
                     let tx = try writer.writeTracks(
@@ -447,6 +451,7 @@ extension AppState {
                         operationName: operationName,
                         transactionID: txID,
                         id3Version: id3Version,
+                        onUnsupported: { id in untaggable.withLock { _ = $0.insert(id) } },
                         onProgress: { try work.startItem($0) }
                     )
                     work.set(done: diskEligibleTracks.count)
@@ -456,6 +461,8 @@ extension AppState {
                 guard self.activeLibraryGeneration == startLibraryGen else {
                     return (false, "", String(localized: "Library changed while tag write was in progress."), nil)
                 }
+                untaggableIDs = untaggable.withLock { $0 }
+                if tx.snapshots.isEmpty, fileMoves.isEmpty { modifiedDisk = false }
                 fileStampsAfterWrite = stamps
                 fileTagsBeforeWrite = Dictionary(
                     tx.snapshots.map { ($0.trackID, $0.previousTrack) },
@@ -506,6 +513,17 @@ extension AppState {
                     ))
                 }
             }
+            for updated in diskEligibleTracks where untaggableIDs.contains(updated.id) {
+                if let prev = previousTracksByID[updated.id] {
+                    snapshots.append(TagSnapshot(
+                        transactionID: txID,
+                        trackID: updated.id,
+                        filePath: updated.filePath,
+                        operationName: "\(operationName) (\(String(localized: "Library Only")))",
+                        previousTrack: prev
+                    ))
+                }
+            }
         } else {
             // Library-only metadata update with snapshot (non-destructive mode or CUE sub-tracks)
             for updated in updatedTracks {
@@ -531,11 +549,14 @@ extension AppState {
         // - Library-only edits (read-only mode, CUE sub-tracks, or unwritten tracks) record exact changed fields
         //   into `userEditedFields` so rescans and folder-watcher events preserve them.
         // Writing many files takes a while. What was rated, loved or played meanwhile stays, unless this edit is about it.
-        let rowsNow = modifiedDisk ? ((try? await database.fetchTracks(ids: updatedTracks.map(\.id), includeBlobs: false)) ?? []) : []
-        let rowsNowByID = Dictionary(rowsNow.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let finalTracks: [Track] = updatedTracks.map { rawUpdated in
+        if modifiedDisk { await onBeforeSavingTagsForTesting?() }
+        let rowsNow = modifiedDisk ? (try? await database.fetchTracks(ids: updatedTracks.map(\.id), includeBlobs: false)) : nil
+        let rowsNowByID = Dictionary((rowsNow ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let finalTracks: [Track] = updatedTracks.compactMap { rawUpdated in
             var track = rawUpdated
             let prev = previousTracksByID[track.id]
+            // Removed from the library meanwhile: saving it would bring it back, without its playlists.
+            if rowsNow != nil, prev != nil, rowsNowByID[track.id] == nil { return nil }
             // Rows in memory do not carry the time of the latest rating.
             track.ratingUpdatedAt = [track.ratingUpdatedAt, prev?.ratingUpdatedAt].compactMap { $0 }.max()
             track.lovedUpdatedAt = [track.lovedUpdatedAt, prev?.lovedUpdatedAt].compactMap { $0 }.max()
@@ -584,9 +605,19 @@ extension AppState {
                 track.userEditedFields = edited
             }
             if let prev, let now = rowsNowByID[track.id] { track.keepWhatHappenedMeanwhile(since: prev, now: now) }
+            if let prev, !Track.diffEditableFields(from: prev, to: track).isEmpty {
+                track.tagsUpdatedAt = Self.timeOfTagEdit(track.tagsUpdatedAt, previous: prev.tagsUpdatedAt)
+            }
             return track
         }
         let finalTracksByID = Dictionary(finalTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // The undo compares these with the new rows, so what happened meanwhile must not look like a part of this edit.
+        for index in snapshots.indices {
+            let id = snapshots[index].trackID
+            if let prev = previousTracksByID[id], let now = rowsNowByID[id] {
+                snapshots[index].previousTrack.takeOverWhatHappened(since: prev, now: now)
+            }
+        }
 
         let transaction = TagEditTransaction(
             id: txID,
@@ -644,11 +675,14 @@ extension AppState {
                     on: undoManager
                 )
             }
-            let detail: String
+            var detail: String
             if !cueLibraryOnlyTracks.isEmpty && diskEligibleTracks.isEmpty {
                 detail = String(localized: "Updated \(countText(finalTracks.count, "CUE track")) in library only")
             } else {
                 detail = String(localized: "Updated \(countText(finalTracks.count, "track")) (undo snapshot saved)")
+            }
+            if !untaggableIDs.isEmpty {
+                detail += "\n" + String(localized: "Files that can’t hold tags: \(untaggableIDs.count.formatted()). Their edits stay in the library.")
             }
             if !suppressToast {
                 showToast(operationName, detail: detail)
@@ -664,6 +698,7 @@ extension AppState {
 
     /// M8: Routes toast Undo actions through the active `UndoManager` when the transaction is at the top of
     /// its undo stack so Edit ▸ Undo / Redo and the toast Undo button stay 100% synchronized.
+    /// When something else was done since, such as a heart, that stays, and only this step is taken out.
     public func undoToastTransaction(
         _ transaction: TagEditTransaction,
         undoManager preferredUndoManager: UndoManager? = nil,
@@ -683,7 +718,8 @@ extension AppState {
         let activeUndo = preferredUndoManager ?? self.undoManager
         if let activeUndo,
            activeUndo.canUndo,
-           undoTransactionStackByManager[ObjectIdentifier(activeUndo)]?.last == transaction.id
+           undoTransactionStackByManager[ObjectIdentifier(activeUndo)]?.last == transaction.id,
+           activeUndo.undoActionName == transaction.operationName
         {
             if let afterRestore {
                 pendingAfterRestoreCallbacks[transaction.id] = afterRestore
@@ -694,6 +730,12 @@ extension AppState {
         Task { @MainActor in
             let ok = await self.restoreTagTransaction(transaction)
             if ok {
+                if let mark = self.undoMarkByTransaction.removeValue(forKey: transaction.id) {
+                    for manager in self.registeredUndoManagers.allObjects {
+                        manager.removeAllActions(withTarget: mark)
+                        self.undoTransactionStackByManager[ObjectIdentifier(manager)]?.removeAll { $0 == transaction.id }
+                    }
+                }
                 afterRestore?()
             }
         }
@@ -715,9 +757,11 @@ extension AppState {
 
         // Each step has its own target, so that taking one out leaves all others. The closure keeps it alive.
         let mark = UndoMark()
+        undoMarkByTransaction[transaction.id] = mark
         undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
             guard let target = self else { return }
             _ = mark
+            target.undoMarkByTransaction.removeValue(forKey: transaction.id)
             // An undo that could not be done, because the drive is away or files may not change, is offered again.
             let offerAgain: @MainActor () -> Void = {
                 guard target.activeLibraryGeneration == expectedLibraryGen else { return }
@@ -839,6 +883,13 @@ extension AppState {
         return mark
     }
 
+    /// The time to store with a tag edit, whether it is in the file or only in the library. An edit that came from a phone
+    /// brings its own. Without a time, an older edit still waiting on the phone would replace this one at the next sync.
+    nonisolated static func timeOfTagEdit(_ edited: Date?, previous: Date?) -> Date {
+        if let edited, edited > previous ?? .distantPast { return edited }
+        return SyncMergeEngine.nextMonotonicTimestamp(after: previous)
+    }
+
     /// The target of a single undo step.
     final class UndoMark: NSObject, Sendable {}
 
@@ -923,22 +974,23 @@ extension AppState {
                 canStop: false
             )
             defer { runningWork.end(work) }
-            let restored: [Track]
+            var restored: [Track]
             var restoreErrors: [String] = []
+            func restoredInLibrary(_ snap: TagSnapshot) -> Track {
+                guard let current = currentTracksByID[snap.trackID] else { return snap.previousTrack }
+                let updated = snapshotUpdatedByID[snap.trackID] ?? current
+                var target = Self.revertingTagEdit(from: snap.previousTrack, to: updated, in: current)
+                // "Relink Moved Files" changes only where the song is.
+                if updated.filePath != snap.previousTrack.filePath, current.filePath == updated.filePath {
+                    target.takeLocation(of: snap.previousTrack)
+                    target.isOffline = !FileManager.default.fileExists(atPath: target.filePath)
+                }
+                return target
+            }
 
             if !requiresDiskRestore {
                 // Transaction never touched audio files on disk -> safe DB-only restore under any policy.
-                restored = transaction.snapshots.map { snap in
-                    guard let current = currentTracksByID[snap.trackID] else { return snap.previousTrack }
-                    let updated = snapshotUpdatedByID[snap.trackID] ?? current
-                    var target = Self.revertingTagEdit(from: snap.previousTrack, to: updated, in: current)
-                    // "Relink Moved Files" changes only where the song is.
-                    if updated.filePath != snap.previousTrack.filePath, current.filePath == updated.filePath {
-                        target.takeLocation(of: snap.previousTrack)
-                        target.isOffline = !FileManager.default.fileExists(atPath: target.filePath)
-                    }
-                    return target
-                }
+                restored = transaction.snapshots.map { restoredInLibrary($0) }
             } else if preferences.tagWritePolicy == .neverModifyFiles {
                 showToast(
                     String(localized: "Library Only Mode"),
@@ -957,8 +1009,13 @@ extension AppState {
                 let writer = safeTagWriter
                 let policy = preferences.tagWritePolicy
                 let currentPathsByID = currentTracksByID.mapValues(\.filePath)
+                // CUE songs, and files that cannot hold tags, were edited in the library only. Their files stay as they are.
+                let isLibraryOnly: @Sendable (TagSnapshot) -> Bool = {
+                    transaction.fileMoves.isEmpty && $0.rawTagBackupPath == nil && $0.operationName != transaction.operationName
+                }
                 let restoreResult = try await Task.detached(priority: .userInitiated) {
                     var located = transaction
+                    located.snapshots.removeAll(where: isLibraryOnly)
                     if located.fileMoves.isEmpty {
                         // The file may have been renamed or moved since the edit.
                         for index in located.snapshots.indices {
@@ -1013,6 +1070,9 @@ extension AppState {
                     merged.replayGainAlbumPeak = merged.replayGainAlbumPeak ?? row.replayGainAlbumPeak
                     return merged
                 }
+                restored += transaction.snapshots.filter(isLibraryOnly).map { restoredInLibrary($0) }
+                await onBeforeSavingTagsForTesting?()
+                restored = await withWhatHappenedMeanwhile(restored, since: currentTracksByID)
             }
 
             guard self.activeLibraryGeneration == startLibraryGen else { return false }
@@ -1073,6 +1133,20 @@ extension AppState {
         }
     }
 
+    /// Reading or restoring many files takes a while. `rows` were made from the rows in `old`; this gives them the ratings,
+    /// hearts and plays that came since, and leaves out songs that were removed from the library since.
+    private func withWhatHappenedMeanwhile(_ rows: [Track], since old: [UUID: Track]) async -> [Track] {
+        guard let read = try? await database.fetchTracks(ids: rows.map(\.id)) else { return rows }
+        let readByID = Dictionary(read.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rows.compactMap { row in
+            guard let before = old[row.id] else { return row }
+            guard let now = readByID[row.id] else { return nil }
+            var kept = row
+            kept.takeOverWhatHappened(since: before, now: now)
+            return kept
+        }
+    }
+
     /// Explicitly re-reads metadata and artwork from disk for `trackIDs`, clearing library-only
     /// `userEditedFields` overrides and `hasLegacyMetadataGuard` while preserving DB-only stats.
     @discardableResult
@@ -1080,12 +1154,14 @@ extension AppState {
         if let primary = primaryState {
             return await primary.resyncTracksFromDisk(trackIDs)
         }
-        guard !trackIDs.isEmpty else { return false }
+        guard !trackIDs.isEmpty, beginWriteOperation() else { return false }
+        defer { endWriteOperation() }
+        let startLibraryGen = self.activeLibraryGeneration
         let existingTracks = await resolveFullTracks(ids: trackIDs, includeBlobs: true)
         guard !existingTracks.isEmpty else { return false }
 
         let db = self.database
-        let refreshed: [Track] = await Task.detached(priority: .userInitiated) {
+        var refreshed: [Track] = await Task.detached(priority: .userInitiated) {
             var out: [Track] = []
             let fm = FileManager.default
             var expandedCueCache: [String: (tracks: [Track], latestMod: Date)] = [:]
@@ -1181,7 +1257,11 @@ extension AppState {
             return out
         }.value
 
-        guard !refreshed.isEmpty else { return false }
+        await onBeforeSavingTagsForTesting?()
+        refreshed = await withWhatHappenedMeanwhile(
+            refreshed, since: Dictionary(existingTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        )
+        guard !refreshed.isEmpty, self.activeLibraryGeneration == startLibraryGen else { return false }
         var affectedHashes: Set<String> = []
         for old in existingTracks {
             if let h = old.artworkHash, !h.isEmpty { affectedHashes.insert(h) }
@@ -1219,5 +1299,23 @@ extension Track {
         if playCount == old.playCount { playCount = now.playCount }
         if skipCount == old.skipCount { skipCount = now.skipCount }
         if lastPlayed == old.lastPlayed { lastPlayed = now.lastPlayed }
+        // The place in a long recording is no tag, no edit is about it.
+        resumePositionSeconds = now.resumePositionSeconds
+    }
+
+    /// The same for an undo, which is older than anything that happened while it ran: all of that wins.
+    mutating func takeOverWhatHappened(since old: Track, now: Track) {
+        if now.rating != old.rating {
+            rating = now.rating
+            ratingUpdatedAt = now.ratingUpdatedAt
+        }
+        if now.isLoved != old.isLoved {
+            isLoved = now.isLoved
+            lovedUpdatedAt = now.lovedUpdatedAt
+        }
+        if now.playCount != old.playCount { playCount = now.playCount }
+        if now.skipCount != old.skipCount { skipCount = now.skipCount }
+        if now.lastPlayed != old.lastPlayed { lastPlayed = now.lastPlayed }
+        resumePositionSeconds = now.resumePositionSeconds
     }
 }
