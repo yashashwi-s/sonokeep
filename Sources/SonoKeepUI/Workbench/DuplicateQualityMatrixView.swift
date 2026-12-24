@@ -562,10 +562,8 @@ public struct DuplicateQualityMatrixView: View {
                 Text("Fingerprint").tag(DuplicateMatchMethod.audioFingerprint)
                 Text("Fuzzy Tags").tag(DuplicateMatchMethod.tags)
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
             .controlSize(.small)
-            .frame(width: 280)
 
             if method == .audioFingerprint {
                 HStack(spacing: SKTokens.space4) {

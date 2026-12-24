@@ -442,7 +442,7 @@ private struct GeneralSettingsPane: View {
                         Text("Safe Tag Writing").tag(TagWritePolicy.canWriteTags)
                     }
                     .labelsHidden()
-                    .frame(width: 170, alignment: .trailing)
+                    .fixedSize()
                 }
 
                 SettingsCardDivider()
@@ -460,7 +460,7 @@ private struct GeneralSettingsPane: View {
                         Text("ID3v2.4").tag(ID3WriteVersionPreference.v24)
                     }
                     .labelsHidden()
-                    .frame(width: 170, alignment: .trailing)
+                    .fixedSize()
                 }
                 .disabled(appState.preferences.tagWritePolicy == .neverModifyFiles)
 
@@ -509,9 +509,7 @@ private struct GeneralSettingsPane: View {
                             Text(preset.displayName).tag(preset)
                         }
                     }
-                    .segmentedSwitch()
-                    .labelsHidden()
-                    .frame(width: 240)
+                    .segmentsOrMenu()
                 }
 
                 SettingsCardDivider()
@@ -865,8 +863,7 @@ private struct WorkspaceSettingsPane: View {
                         }
                     }
                     .labelsHidden()
-                    .segmentedSwitch()
-                    .frame(width: 310)
+                    .segmentsOrMenu()
                 }
             }
 
@@ -1925,8 +1922,7 @@ private struct AudioSettingsPane: View {
                         Text("Auto").tag(ReplayGainMode.auto)
                     }
                     .labelsHidden()
-                    .segmentedSwitch()
-                    .frame(width: 240)
+                    .segmentsOrMenu()
                 }
 
                 SettingsCardDivider()
@@ -2798,7 +2794,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                         Text("Weekly (168 hours)").tag(168)
                     }
                     .labelsHidden()
-                    .frame(width: 180, alignment: .trailing)
+                    .fixedSize()
                 }
 
                 SettingsCardDivider()

@@ -86,10 +86,8 @@ public struct PressingForensicsView: View {
                         Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                     }
                 }
-                .segmentedSwitch()
-                .labelsHidden()
+                .segmentsOrMenu()
                 .controlSize(.small)
-                .frame(width: 340)
 
                 Button("Done") {
                     appState.isPressingForensicsPresented = false
@@ -509,10 +507,8 @@ public struct PressingForensicsView: View {
                     Text("Problems (\(mismatchCount))").tag(Optional(VaultVerificationStatus.mismatch))
                     Text("Missing (\(missingCount))").tag(Optional(VaultVerificationStatus.missing))
                 }
-                .segmentedSwitch()
-                .labelsHidden()
+                .segmentsOrMenu()
                 .controlSize(.small)
-                .fixedSize()
 
                 Spacer()
 

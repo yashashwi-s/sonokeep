@@ -138,9 +138,8 @@ public struct Wave6DiscoveryLabView: View {
                     Text("New → Old").tag(false)
                 }
                 .labelsHidden()
-                .segmentedSwitch()
+                .segmentsOrMenu()
                 .controlSize(.small)
-                .frame(width: 140)
             }
 
             Button {

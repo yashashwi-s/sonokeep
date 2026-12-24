@@ -213,11 +213,9 @@ public struct CueAndConverterView: View {
                     Text(LocalizedStringKey(m.rawValue)).tag(m)
                 }
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
             .accessibilityLabel("CUE sheet or format converter mode")
             .controlSize(.small)
-            .frame(width: 240)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

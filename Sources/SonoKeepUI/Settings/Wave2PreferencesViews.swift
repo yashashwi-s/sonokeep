@@ -428,10 +428,8 @@ public struct ShortcutsSettingsView: View {
                         }
                     }
                 }
-                .segmentedSwitch()
-                .labelsHidden()
+                .segmentsOrMenu()
                 .controlSize(.small)
-                .fixedSize(horizontal: true, vertical: false)
 
                 Button("Restore Defaults…") {
                     showRestoreDefaultsAlert = true
