@@ -118,6 +118,59 @@ def moment(text):
     return at[0], (float(more or 0) * (-1 if sign == "-" else 1))
 
 
+def glide(path, begin, end, n):
+    """n pictures of a scroll at an even speed. A slow machine moves the finger in bursts, so the pictures are not chosen
+    by time but by how far the page has moved. Every picture is one that was recorded."""
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height:packet=pts_time", "-of", "json", path],
+                           capture_output=True, text=True).stdout
+    probe = json.loads(probe)
+    W0, H0 = probe["streams"][0]["width"], probe["streams"][0]["height"]
+    times = np.array(sorted(float(p["pts_time"]) for p in probe["packets"]))
+    w, h = 330, round(330 * H0 / W0 / 2) * 2
+    small = np.frombuffer(subprocess.run(["ffmpeg", "-v", "fatal", "-i", path, "-fps_mode", "passthrough", "-vf", f"scale={w}:{h},format=gray", "-f", "rawvideo", "-"],
+                                         capture_output=True).stdout, np.uint8).reshape(-1, h, w).astype(np.float32)
+    a, b, reach = int(h * 0.24), int(h * 0.76), int(h * 0.12)
+
+    def step(i):
+        p, q = small[i - 1][a:b, 10:w - 40], small[i][:, 10:w - 40]
+        if np.abs(q[a:b] - p).mean() < 0.03:
+            return 0.0
+        cost = np.array([np.abs(q[a + k:b + k] - p)[::3, ::3].mean() + 0.03 * abs(k) for k in range(-reach, reach + 1)])
+        k = int(np.argmin(cost))
+        part = 0.0
+        if 0 < k < 2 * reach:
+            x, y, z = cost[k - 1:k + 2]
+            part = float(np.clip((x - z) / (2 * (x - 2 * y + z) + 1e-9), -0.5, 0.5))
+        return -(k - reach + part) * H0 / h
+    inside = [i for i in range(1, min(len(small), len(times))) if begin <= times[i] <= end]
+    way = np.cumsum([step(i) for i in inside])
+    if way[-1] < 0:
+        way = -way
+    far = np.maximum.accumulate(way)
+    good = [j for j in range(len(way)) if way[j] >= far[j] - 2]  # a picture that seems to jump back was measured wrong
+    way, inside = way[good], [inside[j] for j in good]
+    goal = []
+    for f in range(n):  # soft start, even speed, soft stop
+        t, r = f / max(1, n - 1), 0.28
+        s = t * t / (2 * r) if t < r else (t - r / 2 if t < 1 - r else 1 - r - (1 - t) ** 2 / (2 * r))
+        goal.append(way[0] + (way[-1] - way[0]) * s / (1 - r))
+    pick, last = [], 0
+    for g in goal:
+        last = max(last, int(np.argmin(np.abs(way - g))))
+        pick.append(last)
+    off = np.array([way[j] - g for j, g in zip(pick, goal)])
+    print(f"{os.path.basename(path)}: {way[-1] - way[0]:.0f} px, {len(way)} pictures, away from the even path: middle {np.median(np.abs(off)):.0f}, worst {np.abs(off).max():.0f} px")
+    want = sorted({inside[j] for j in pick})
+    size, kept = W0 * H0 * 3, {}
+    pipe = subprocess.Popen(["ffmpeg", "-v", "fatal", "-i", path, "-fps_mode", "passthrough", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
+    for i in range(want[-1] + 1):
+        data = pipe.stdout.read(size)
+        if i in want:
+            kept[i] = np.frombuffer(data, np.uint8).reshape(H0, W0, 3)
+    pipe.kill()
+    return [kept[inside[j]] for j in pick]
+
+
 def frames(shot):
     """The pictures of one shot in full size: a function that gives picture i."""
     clip = clips[shot["clip"]]
@@ -125,6 +178,9 @@ def frames(shot):
     at, more = moment(shot["from"])
     begin = max(0, at - clip["start"] + more * speed)
     n = round(shot["len"] * FPS)
+    if "to" in shot:
+        got = glide(f"{rec}/{clip['name']}.mov", begin, moment(shot["to"])[0] - clip["start"] + 0.5, round(shot["glide"] * FPS))
+        return got + [got[-1]] * max(0, n - len(got))
     size = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", f"{rec}/{clip['name']}.mov"],
                           capture_output=True, text=True).stdout.strip().split(",")
     w, h = int(size[0]), int(size[1])

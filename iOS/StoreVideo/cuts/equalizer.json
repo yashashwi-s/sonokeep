@@ -1,0 +1,65 @@
+{
+ "colour": "navy",
+ "fade": 0.3,
+ "music": {
+  "song": 1048,
+  "from": 1.986,
+  "out": 1.5
+ },
+ "stills": [
+  0,
+  1,
+  3,
+  5,
+  7,
+  9,
+  11,
+  13,
+  15,
+  17,
+  19,
+  21
+ ],
+ "shots": [
+  {
+   "clip": "draw",
+   "from": "draw",
+   "len": 4,
+   "say": "bands",
+   "view": [
+    0,
+    0.2,
+    1
+   ]
+  },
+  {
+   "clip": "routes",
+   "from": "routes",
+   "len": 4,
+   "say": "every"
+  },
+  {
+   "clip": "preset",
+   "from": "preset",
+   "len": 4,
+   "say": "preset"
+  },
+  {
+   "clip": "bands",
+   "from": "bands",
+   "len": 4,
+   "say": "bands"
+  },
+  {
+   "clip": "compare",
+   "from": "compare",
+   "len": 4,
+   "say": "compare",
+   "view": [
+    0,
+    0.2,
+    1
+   ]
+  }
+ ]
+}

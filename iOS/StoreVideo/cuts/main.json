@@ -7,62 +7,75 @@
   "out": 1.5
  },
  "stills": [
-  0.5,
+  0,
+  1,
   2.5,
   5,
-  8,
+  7.5,
+  8.6,
   10.5,
-  13,
+  13.5,
+  15,
   17,
-  20,
-  23
+  19,
+  22,
+  23.5
  ],
  "shots": [
   {
    "clip": "in",
-   "from": "in+0.2",
+   "from": "in+1.2",
    "len": 4,
    "say": "in"
   },
   {
    "clip": "wall",
-   "from": "wall+0",
+   "from": "wall",
+   "to": "wall-end",
+   "glide": 3.7,
    "len": 4,
    "say": "wall",
    "colour": "teal"
   },
   {
    "clip": "open",
-   "from": "open+0",
-   "len": 1,
-   "say": "play",
-   "colour": "red"
+   "from": "open+0.05",
+   "len": 1.2,
+   "say": "play"
   },
   {
    "clip": "play",
-   "from": "play+0",
-   "len": 1,
+   "from": "play+0.05",
+   "len": 0.8,
    "say": "play",
-   "colour": "red"
+   "fade": 0.2
   },
   {
    "clip": "playing",
-   "from": "playing+0",
+   "from": "playing",
    "len": 4,
    "say": "play",
-   "colour": "red",
-   "fade": 0.1
+   "fade": 0.15
   },
   {
    "clip": "home",
-   "from": "home+0",
-   "len": 4,
+   "from": "home",
+   "to": "home-end",
+   "glide": 1.7,
+   "len": 2,
    "say": "home",
    "colour": "cream"
   },
   {
-   "clip": "day",
-   "from": "day+0",
+   "clip": "customize",
+   "from": "customize",
+   "len": 2,
+   "say": "home",
+   "colour": "cream"
+  },
+  {
+   "clip": "night",
+   "from": "day",
    "len": 2,
    "say": "dark",
    "colour": "sky"
@@ -73,7 +86,7 @@
    "len": 4,
    "say": "dark",
    "colour": "black",
-   "fade": 0.6
+   "fade": 0.5
   }
  ]
 }

@@ -1,0 +1,70 @@
+{
+ "colour": "sky",
+ "fade": 0.35,
+ "music": {
+  "song": 1039,
+  "from": 2.371,
+  "out": 1.8
+ },
+ "stills": [
+  0,
+  1.5,
+  5,
+  9,
+  13,
+  17,
+  21
+ ],
+ "shots": [
+  {
+   "clip": "follow",
+   "from": "follow",
+   "len": 4.8,
+   "say": "follow",
+   "view": [
+    0,
+    0.2,
+    1
+   ]
+  },
+  {
+   "clip": "follow",
+   "from": "follow+4.8",
+   "len": 4.8,
+   "say": "sing",
+   "view": [
+    [
+     0,
+     0.2,
+     1
+    ],
+    [
+     0,
+     0.27,
+     0.82
+    ]
+   ],
+   "fade": 0
+  },
+  {
+   "clip": "jump",
+   "from": "jump-0.6",
+   "len": 4.8,
+   "say": "tap"
+  },
+  {
+   "clip": "paper",
+   "from": "paper",
+   "len": 4.8,
+   "say": "files",
+   "colour": "red"
+  },
+  {
+   "clip": "dark",
+   "from": "dark",
+   "len": 4.8,
+   "say": "dark",
+   "colour": "black"
+  }
+ ]
+}
