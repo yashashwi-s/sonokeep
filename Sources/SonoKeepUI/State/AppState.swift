@@ -226,8 +226,35 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var displayedTracks: [Track] = [] {
         didSet { LongLists.letGo(oldValue) }
     }
-    @Published public var tracksByID: [UUID: Track] = [:] {
-        didSet { LongLists.letGo(oldValue) }
+    /// Not `Published`: that hands out copies only, so changing one song copied all of them.
+    public var tracksByID: [UUID: Track] {
+        get { songsByID }
+        set {
+            objectWillChange.send()
+            LongLists.letGo(songsByID)
+            songsByID = newValue
+            songsByIDChanges.send(.all(newValue))
+        }
+        _modify {
+            objectWillChange.send()
+            yield &songsByID
+            songsByIDChanges.send(.all(songsByID))
+        }
+    }
+    private var songsByID: [UUID: Track] = [:]
+    /// What the other windows are told. Songs that were replaced are named one by one, so no window has to copy the rest.
+    enum SongsByIDChange {
+        case all([UUID: Track])
+        case replaced([UUID: Track])
+    }
+    private let songsByIDChanges = PassthroughSubject<SongsByIDChange, Never>()
+
+    /// Puts the new version of some songs, or new songs, into `tracksByID` without copying the others.
+    private func putIntoTracksByID(_ changed: [UUID: Track]) {
+        guard !changed.isEmpty else { return }
+        objectWillChange.send()
+        for (id, track) in changed { songsByID[id] = track }
+        songsByIDChanges.send(.replaced(changed))
     }
     @Published public var sources: [LibrarySource] = [] {
         didSet { updateCachedDestinationUnfilteredCountFastPath() }
@@ -1730,7 +1757,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public var hasClassicalTracks: Bool {
-        if isVirtualizedLibraryMode, allTracks.isEmpty { return (primaryState ?? self).sidebarFacts.hasClassicalTracks }
+        if let primaryState { return primaryState.hasClassicalTracks }
+        if isVirtualizedLibraryMode, allTracks.isEmpty { return sidebarFacts.hasClassicalTracks }
         if cachedClassicalCheckRevision != libraryDataRevision {
             cachedClassicalCheckRevision = libraryDataRevision
             cachedHasClassicalTracksValue = allTracks.contains { track in
@@ -2311,10 +2339,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             .store(in: &cancellables)
 
-        primary.$tracksByID
-            .dropFirst()
-            .sink { [weak self] map in
-                self?.tracksByID = map
+        primary.songsByIDChanges
+            .sink { [weak self] change in
+                switch change {
+                case .all(let map): self?.tracksByID = map
+                case .replaced(let changed): self?.putIntoTracksByID(changed)
+                }
             }
             .store(in: &cancellables)
 
@@ -3414,14 +3444,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let updatedCurrent = currentTrack.flatMap { upsertedByID[$0.id] }
         if isVirtualizedLibraryMode && allTracks.isEmpty {
             let queuedIDs = Set(queueTrackIDs)
-            let knownByID = tracksByID
-            if upsertedByID.keys.contains(where: { knownByID[$0] != nil }) {
-                var patchedByID = knownByID
-                for (id, track) in upsertedByID where patchedByID[id] != nil {
-                    patchedByID[id] = track
-                }
-                tracksByID = patchedByID
-            }
+            putIntoTracksByID(upsertedByID.filter { tracksByID[$0.key] != nil })
             cacheResolvedTracks(upsertedByID.values.filter {
                 resolvedTrackCache[$0.id] != nil || selectedTrackIDs.contains($0.id) || queuedIDs.contains($0.id)
             })
@@ -3436,24 +3459,43 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.libraryStats = refreshedStats
             }
             queueManager.updateTrackMetadata(upserted)
-            self.libraryDataRevision &+= 1
+            raiseLibraryDataRevision(after: refresh)
             recomputeDisplayedTracks()
             return
         }
-        var patchedByID = tracksByID
-        for (id, track) in upsertedByID { patchedByID[id] = track }
-        tracksByID = patchedByID
-        patchQueueTracks(with: upsertedByID, queuedIDs: [])
-        var patchedTracks = allTracks
-        Self.replaceTracks(in: &patchedTracks, with: upserted, appendingMissing: true)
-        allTracks = patchedTracks
+        // In a large library a rating is shown first and comes here again once it is saved. The lists hold it already then.
+        var isShownAlready = false
+        if case .listeningMarks(saved: true) = refresh {
+            isShownAlready = upsertedByID.allSatisfy { tracksByID[$0.key] == $0.value }
+        }
+        if !isShownAlready {
+            putIntoTracksByID(upsertedByID)
+            patchQueueTracks(with: upsertedByID, queuedIDs: [])
+            var patchedTracks = allTracks
+            Self.replaceTracks(in: &patchedTracks, with: upserted, appendingMissing: true)
+            allTracks = patchedTracks
+            queueManager.updateTrackMetadata(upserted)
+        }
         if let updatedCurrent { currentTrack = updatedCurrent }
         if let refreshedStats {
             self.libraryStats = refreshedStats
         }
-        queueManager.updateTrackMetadata(upserted)
-        self.libraryDataRevision &+= 1
+        raiseLibraryDataRevision(after: refresh)
         recomputeDisplayedTracks()
+    }
+
+    /// Ratings, loved marks and play counts say nothing about composers, genres or the Inbox, so what was found out by
+    /// reading all songs for these stays right.
+    private func raiseLibraryDataRevision(after refresh: LargeLibraryRefresh) {
+        let before = libraryDataRevision
+        if case .readAgain = refresh {
+            libraryDataRevision = before &+ 1
+            return
+        }
+        let knowsClassical = cachedClassicalCheckRevision == before, knowsInbox = cachedInboxCountRevision == before
+        libraryDataRevision = before &+ 1
+        if knowsClassical { cachedClassicalCheckRevision = before &+ 1 }
+        if knowsInbox { cachedInboxCountRevision = before &+ 1 }
     }
 
     /// Updates queue rows already loaded, plus any track in `queuedIDs`.
@@ -3880,8 +3922,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // Large-library asynchronous path (scales cleanly to 200k+ tracks using SQLite FTS5 + background sort)
         filterTask?.cancel()
         let capturedAll = allTracks
-        let capturedByID = tracksByID
+        // Only a playlist needs it, and holding it makes the next edit copy all songs.
         let capturedDest = destination
+        let capturedByID: [UUID: Track]
+        if case .manualPlaylist = capturedDest { capturedByID = tracksByID } else { capturedByID = [:] }
         let capturedManual = manualPlaylists
         let capturedSmart = smartPlaylists
         let capturedEval = smartPlaylistEvaluator
@@ -3987,11 +4031,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard !selectedTrackIDs.isEmpty else { return }
         switch destination {
         case .allTracks, .inbox, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
-            let visibleIDs = Set(visibleTracks.map(\.id))
-            let pruned = selectedTrackIDs.intersection(visibleIDs)
-            if pruned != selectedTrackIDs {
-                selectedTrackIDs = pruned
+            // Looks for the few selected songs, instead of making a set of all songs.
+            let selected = selectedTrackIDs
+            var pruned = Set<UUID>()
+            for index in visibleTracks.indices {
+                if selected.contains(visibleTracks[index].id) { pruned.insert(visibleTracks[index].id) }
+                if pruned.count == selected.count { return }
             }
+            selectedTrackIDs = pruned
         default:
             break
         }
@@ -6296,8 +6343,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Counts distinct albums staged in Inbox sources plus watch-folder albums (Opus Spec §0.1 & §1; O(1) cached per P1-27).
     public var inboxAlbumCount: Int {
+        if let primaryState { return primaryState.inboxAlbumCount }
         if isVirtualizedLibraryMode, allTracks.isEmpty {
-            return (primaryState ?? self).sidebarFacts.inboxAlbumCount + inboxWatchAlbumCount
+            return sidebarFacts.inboxAlbumCount + inboxWatchAlbumCount
         }
         if cachedInboxCountRevision != libraryDataRevision {
             cachedInboxCountRevision = libraryDataRevision
