@@ -60,6 +60,12 @@ public enum DynamicRangeScanner {
     /// Standard Pleasurize Music Foundation / TT DR14 block duration (3.0 seconds).
     public static let blockDurationSeconds: Double = 3.0
     private static let silenceFloorLinear: Double = 1e-12
+
+    /// The TT meter counts 44,160 samples as a second of 44.1 kHz audio, so its blocks there are 132,480 frames long.
+    static func blockFrames(sampleRate: Double) -> Int {
+        let framesPerSecond = sampleRate == 44_100 ? 44_160 : sampleRate
+        return max(1, Int(clamped: (framesPerSecond * blockDurationSeconds).rounded()))
+    }
     private static let silenceFloorDb: Double = -120.0
 
     /// Constant-memory streaming Pleasurize Music Foundation / TT DR14 accumulator.
@@ -83,7 +89,7 @@ public enum DynamicRangeScanner {
             let chCount = max(1, channels)
             self.sampleRate = safeRate
             self.channels = chCount
-            self.blockFrames = max(1, Int(clamped: (safeRate * DynamicRangeScanner.blockDurationSeconds).rounded()))
+            self.blockFrames = DynamicRangeScanner.blockFrames(sampleRate: safeRate)
             self.blockRMSValues = Array(repeating: [], count: chCount)
             self.blockPeaks = Array(repeating: [], count: chCount)
             self.currentSumSq = Array(repeating: 0.0, count: chCount)
@@ -295,30 +301,16 @@ public enum DynamicRangeScanner {
                 return (0.0, Array(repeating: 0.0, count: channels))
             }
 
-            let hasFullBlocks = !blockRMSValues[0].isEmpty
-            var perChannel: [Double] = []
-            perChannel.reserveCapacity(channels)
-
-            for ch in 0..<channels {
-                if hasFullBlocks {
-                    perChannel.append(
-                        DynamicRangeScanner.computeChannelDR(
-                            blockRMSValues: blockRMSValues[ch],
-                            blockPeaks: blockPeaks[ch]
-                        )
-                    )
-                } else if framesInCurrentBlock > 0 {
-                    // Fallback to whole track when duration < 3.0s (identical to analyzePCM)
-                    let rms = sqrt(2.0 * (currentSumSq[ch] / Double(framesInCurrentBlock)))
-                    perChannel.append(
-                        DynamicRangeScanner.computeChannelDR(
-                            blockRMSValues: [rms],
-                            blockPeaks: [currentPeak[ch]]
-                        )
-                    )
-                } else {
-                    perChannel.append(0.0)
+            // What is left after the last full block counts as a block of its own, as in the TT meter.
+            let perChannel = (0..<channels).map { ch in
+                guard framesInCurrentBlock > 0 else {
+                    return DynamicRangeScanner.computeChannelDR(blockRMSValues: blockRMSValues[ch], blockPeaks: blockPeaks[ch])
                 }
+                let rms = sqrt(2.0 * currentSumSq[ch] / Double(framesInCurrentBlock))
+                return DynamicRangeScanner.computeChannelDR(
+                    blockRMSValues: blockRMSValues[ch] + [rms],
+                    blockPeaks: blockPeaks[ch] + [currentPeak[ch]]
+                )
             }
 
             let meanDR = perChannel.isEmpty ? 0.0 : (perChannel.reduce(0.0, +) / Double(perChannel.count))
@@ -455,10 +447,10 @@ public enum DynamicRangeScanner {
     }
 
     /// Scans all tracks in an album and computes per-track DR14/PLR results, official album DR score
-    /// (mean track DR rounded to `Int`), and mean album PLR.
+    /// (mean of the whole-number track scores, as the TT meter's log shows it), and mean album PLR.
     public static func scanAlbum(tracks: [Track]) async throws -> AlbumDynamicRangeResult {
         var trackResults: [UUID: DynamicRangeResult] = [:]
-        var unroundedTrackDRs: [Double] = []
+        var trackScores: [Int] = []
         var plrValues: [Double] = []
 
         for track in tracks {
@@ -466,22 +458,8 @@ public enum DynamicRangeScanner {
             let result = try await scanTrack(at: url)
             trackResults[track.id] = result
 
-            let trackMeanDR: Double
-            if !result.channelDRs.isEmpty {
-                trackMeanDR = result.channelDRs.reduce(0.0, +) / Double(result.channelDRs.count)
-            } else {
-                trackMeanDR = Double(result.drScore)
-            }
-            unroundedTrackDRs.append(trackMeanDR)
+            trackScores.append(result.drScore)
             plrValues.append(result.peakToLoudnessRatio)
-        }
-
-        let albumDR: Int
-        if unroundedTrackDRs.isEmpty {
-            albumDR = 0
-        } else {
-            let meanDR = unroundedTrackDRs.reduce(0.0, +) / Double(unroundedTrackDRs.count)
-            albumDR = max(0, Int(clamped: meanDR.rounded()))
         }
 
         let avgPLR: Double
@@ -492,13 +470,19 @@ public enum DynamicRangeScanner {
         }
 
         return AlbumDynamicRangeResult(
-            albumDR: albumDR,
+            albumDR: albumScore(of: trackScores),
             trackResults: trackResults,
             averagePLR: avgPLR
         )
     }
 
     // MARK: - Internal DR14 Computation Helpers
+
+    /// The album score of the TT meter: the mean of its tracks' whole-number scores, rounded again.
+    static func albumScore(of trackScores: [Int]) -> Int {
+        guard !trackScores.isEmpty else { return 0 }
+        return Int((Double(trackScores.reduce(0, +)) / Double(trackScores.count)).rounded())
+    }
 
     private static func computeChannelDR(blockRMSValues: [Double], blockPeaks: [Double]) -> Double {
         guard !blockRMSValues.isEmpty, !blockPeaks.isEmpty else { return 0.0 }
