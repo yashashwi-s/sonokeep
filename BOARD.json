@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T13:58:53Z",
- "now": "Eight more faults found in the newest Mac changes. The newest sound changes are being read.",
+ "updated": "2026-12-24T14:03:44Z",
+ "now": "Three sound faults found. Checking the repairs the Mac run has just made.",
  "limits": {
-  "at": "2026-12-24T13:58:32Z",
-  "window": 16,
+  "at": "2026-12-24T14:03:30Z",
+  "window": 30,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 15
+  "week": 17
  },
  "cards": [
   {
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "All changes to the Mac app and to the iPhone and iPad app up to this afternoon are read. Sixteen faults so far, each proven by exact steps or in a small test; one is repaired. The newest sound changes are still being read.",
-   "updated": "2026-12-24T14:02:00Z",
+   "note": "All changes to the Mac app, the iPhone and iPad app and the sound up to this evening are read. Nineteen faults so far, each proven by exact steps or in a small test. Now somebody plays a whole day of a user through the app, starting with the sync between Mac and iPhone.",
+   "updated": "2026-12-24T14:06:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -104,6 +104,28 @@
    "status": "todo",
    "note": "Only in the App Store version, while many files are copied from another drive. New since today. The Mac run repairs it.",
    "updated": "2026-12-24T14:02:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-10",
+   "title": "Loud thump when the headphone correction is changed",
+   "type": "bug",
+   "status": "todo",
+   "note": "Today's repair of the tick made a low thump worse, on Mac and iPhone. Measured with the app's own code. A repair was tried and works: no thump in 360 changes. The sound run puts it in; if it does not within four hours, it is done here.",
+   "updated": "2026-12-24T14:06:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-11",
+   "title": "Cancelling a sync to a drive can delete playlists there",
+   "type": "bug",
+   "status": "todo",
+   "note": "Only when Cancel is pressed while the playlists are being written. They come back with the next full sync. This one is older than this week. The sound run repairs it.",
+   "updated": "2026-12-24T14:06:00Z",
    "commits": [],
    "media": [],
    "comments": []
