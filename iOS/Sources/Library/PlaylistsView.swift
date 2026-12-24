@@ -27,6 +27,57 @@ private struct M3U8PlaylistExportDocument: Transferable {
     }
 }
 
+/// Songs on their way into a playlist that holds some or all of them already.
+struct RepeatedSongs {
+    let playlist: ManualPlaylist
+    let trackIDs: [UUID]
+    /// How many of them the playlist holds.
+    let count: Int
+
+    /// Nothing when the playlist holds none of the songs: then there is nothing to ask.
+    @MainActor
+    init?(_ trackIDs: [UUID], in playlistID: UUID, store: MobileLibraryStore) {
+        let count = store.songsAlready(inManualPlaylist: playlistID, of: trackIDs)
+        guard count > 0, let playlist = store.manualPlaylist(by: playlistID) else { return nil }
+        self.playlist = playlist
+        self.trackIDs = trackIDs
+        self.count = count
+    }
+}
+
+/// The question before songs are added to a playlist again, from the menu and after a drop.
+private struct RepeatedSongsQuestion: ViewModifier {
+    @Binding var repeated: RepeatedSongs?
+    /// The songs, the playlist, and whether to leave out those it holds already.
+    let add: @MainActor ([UUID], UUID, Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Add Songs Again?",
+            isPresented: Binding(get: { repeated != nil }, set: { if !$0 { repeated = nil } }),
+            presenting: repeated
+        ) { found in
+            Button("Add Anyway") { add(found.trackIDs, found.playlist.id, false) }
+            if found.count < found.trackIDs.count {
+                Button("Add Only New Songs") { add(found.trackIDs, found.playlist.id, true) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { found in
+            Text("Already in “\(found.playlist.name)”: \(MobileLibraryFormatting.songCountLabel(found.count))")
+        }
+    }
+}
+
+extension View {
+    /// Asks before songs are added to a playlist again.
+    func asksAboutRepeatedSongs(
+        _ repeated: Binding<RepeatedSongs?>,
+        add: @escaping @MainActor ([UUID], UUID, Bool) -> Void
+    ) -> some View {
+        modifier(RepeatedSongsQuestion(repeated: repeated, add: add))
+    }
+}
+
 /// Displays both Smart Playlists and Manual Playlists with create, edit, and confirmed delete actions.
 public struct PlaylistsView: View {
     @ObservedObject private var store: MobileLibraryStore
@@ -49,6 +100,7 @@ public struct PlaylistsView: View {
     @State private var importingM3U = false
     @State private var isProcessingM3UImport = false
     @State private var m3uImportAlertMessage: String?
+    @State private var repeatedDrop: RepeatedSongs?
 
     private static let m3uContentTypes: [UTType] = {
         var types: [UTType] = [.m3uPlaylist, .plainText]
@@ -64,6 +116,22 @@ public struct PlaylistsView: View {
     private var hasNewManualEdits: Bool {
         !newManualName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !newManualDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func drop(_ trackIDs: [UUID], on playlistID: UUID) {
+        if let found = RepeatedSongs(trackIDs, in: playlistID, store: store) {
+            repeatedDrop = found
+        } else {
+            addDropped(trackIDs, to: playlistID, leavingOutExisting: false)
+        }
+    }
+
+    private func addDropped(_ trackIDs: [UUID], to playlistID: UUID, leavingOutExisting: Bool) {
+        change.perform(String(localized: "Couldn't add these songs")) {
+            try await store.addTracks(
+                trackIDs, toManualPlaylist: playlistID, at: .bottom, leavingOutExisting: leavingOutExisting
+            )
+        }
     }
 
     public var body: some View {
@@ -172,9 +240,7 @@ public struct PlaylistsView: View {
                                     playlistID: playlist.id,
                                     playlistName: playlist.name
                                 ) { droppedIDs, targetPlaylistID in
-                                    change.perform(String(localized: "Couldn't add these songs")) {
-                                        try await store.addTracks(droppedIDs, toManualPlaylist: targetPlaylistID)
-                                    }
+                                    drop(droppedIDs, on: targetPlaylistID)
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) {
@@ -238,6 +304,7 @@ public struct PlaylistsView: View {
             }
         }
         .libraryChangeFeedback(change)
+        .asksAboutRepeatedSongs($repeatedDrop, add: addDropped)
         .navigationDestination(item: $openedPlaylistID) { ManualPlaylistDetailView(playlistID: $0, store: store) }
         .sheet(isPresented: $showingNewManualSheet, onDismiss: {
             openedPlaylistID = createdPlaylistID
@@ -906,12 +973,6 @@ public struct AddToPlaylistSheet: View {
     @State private var newPlaylistName = ""
     @State private var repeated: RepeatedSongs?
 
-    /// A playlist that holds some or all of the chosen songs already.
-    private struct RepeatedSongs {
-        let playlist: ManualPlaylist
-        let count: Int
-    }
-
     public init(
         trackIDs: [UUID],
         store: MobileLibraryStore,
@@ -979,15 +1040,7 @@ public struct AddToPlaylistSheet: View {
             .mobileGroupedListSurface()
             .navigationTitle("Add \(MobileLibraryFormatting.songCountLabel(trackIDs.count))")
             .navigationBarTitleDisplayMode(.inline)
-            .alert(
-                "Add Songs Again?",
-                isPresented: Binding(get: { repeated != nil }, set: { if !$0 { repeated = nil } }),
-                presenting: repeated
-            ) { found in
-                repeatedSongsButtons(found)
-            } message: { found in
-                Text("Already in “\(found.playlist.name)”: \(MobileLibraryFormatting.songCountLabel(found.count))")
-            }
+            .asksAboutRepeatedSongs($repeated, add: add)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -1010,28 +1063,18 @@ public struct AddToPlaylistSheet: View {
         }
     }
 
-    @ViewBuilder
-    private func repeatedSongsButtons(_ found: RepeatedSongs) -> some View {
-        Button("Add Anyway") { add(to: found.playlist) }
-        if found.count < trackIDs.count {
-            Button("Add Only New Songs") { add(to: found.playlist, leavingOutExisting: true) }
-        }
-        Button("Cancel", role: .cancel) {}
-    }
-
     private func choose(_ playlist: ManualPlaylist) {
-        let count = store.songsAlready(inManualPlaylist: playlist.id, of: trackIDs)
-        if count > 0 {
-            repeated = RepeatedSongs(playlist: playlist, count: count)
+        if let found = RepeatedSongs(trackIDs, in: playlist.id, store: store) {
+            repeated = found
         } else {
-            add(to: playlist)
+            add(trackIDs, to: playlist.id, leavingOutExisting: false)
         }
     }
 
-    private func add(to playlist: ManualPlaylist, leavingOutExisting: Bool = false) {
+    private func add(_ trackIDs: [UUID], to playlistID: UUID, leavingOutExisting: Bool) {
         change.perform(String(localized: "Couldn't add these songs")) {
             try await store.addTracks(
-                trackIDs, toManualPlaylist: playlist.id, at: insertPosition, leavingOutExisting: leavingOutExisting
+                trackIDs, toManualPlaylist: playlistID, at: insertPosition, leavingOutExisting: leavingOutExisting
             )
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             onCompleted?()

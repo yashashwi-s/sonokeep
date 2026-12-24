@@ -671,6 +671,7 @@ private struct SonoKeepMainSceneRoot: View {
 
     @StateObject private var presentation = MobileScenePresentationState()
     @StateObject private var dropChange = LibraryChange()
+    @State private var repeatedDrop: RepeatedSongs?
 
     @Environment(\.openWindow) private var openWindow
     @State private var sidebarSyncPhase: MobileSyncPhase
@@ -708,8 +709,25 @@ private struct SonoKeepMainSceneRoot: View {
 
     var body: some View {
         mainShellContent.modifier(SavedQueueResumeFeedback())
+            .asksAboutRepeatedSongs($repeatedDrop, add: addDropped)
             .musicHost()
             .environment(\.musicWorkspace, music)
+    }
+
+    private func drop(_ trackIDs: [UUID], on playlistID: UUID) {
+        if let found = RepeatedSongs(trackIDs, in: playlistID, store: libraryStore) {
+            repeatedDrop = found
+        } else {
+            addDropped(trackIDs, to: playlistID, leavingOutExisting: false)
+        }
+    }
+
+    private func addDropped(_ trackIDs: [UUID], to playlistID: UUID, leavingOutExisting: Bool) {
+        dropChange.perform(String(localized: "Could not add the dropped songs")) {
+            try await libraryStore.addTracks(
+                trackIDs, toManualPlaylist: playlistID, at: .bottom, leavingOutExisting: leavingOutExisting
+            )
+        }
     }
 
     /// "Add your music" says itself what happened. Every other page would keep quiet about files that were left out.
@@ -758,9 +776,7 @@ private struct SonoKeepMainSceneRoot: View {
                 }
             },
             onDropTracksToPlaylist: { trackIDs, playlistID in
-                dropChange.perform(String(localized: "Could not add the dropped songs")) {
-                    try await libraryStore.addTracks(trackIDs, toManualPlaylist: playlistID)
-                }
+                drop(trackIDs, on: playlistID)
             },
             onImportFromFiles: {
                 presentation.presentFilePickerForImport()
