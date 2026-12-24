@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
@@ -44,6 +45,60 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(state.queueManager.queue, firstFive)
         XCTAssertEqual(state.queueManager.currentIndex, 3, "Undo must not move the play position")
         XCTAssertEqual(state.queueManager.repeatMode, .all)
+    }
+
+    func testTheQueuesUndoButtonAndCommandZMeanTheSameEdit() async throws {
+        let (state, songs) = try await makeState(songs: 5)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        func order() -> [Int] { state.queueManager.queue.compactMap { id in songs.firstIndex { $0.id == id } } }
+        func add(_ index: Int) {
+            undo.beginUndoGrouping()
+            state.appendToQueue([songs[index]])
+            undo.endUndoGrouping()
+        }
+        state.queueManager.replaceQueue([songs[0].id, songs[1].id], startAt: 0)
+        state.syncQueueSnapshot()
+        add(2)
+        add(3)
+        add(4)
+
+        undo.undo()
+        _ = await eventually { order() == [0, 1, 2, 3] }
+        XCTAssertEqual(order(), [0, 1, 2, 3])
+        undo.redo()
+        _ = await eventually { order() == [0, 1, 2, 3, 4] }
+        XCTAssertEqual(order(), [0, 1, 2, 3, 4])
+
+        // The button takes back the last edit, so Command-Z must take back the one before it, and nothing older after that.
+        let undone = await state.undoQueueMutation()
+        XCTAssertTrue(undone)
+        XCTAssertEqual(order(), [0, 1, 2, 3])
+        undo.undo()
+        _ = await eventually { order() == [0, 1, 2] }
+        XCTAssertEqual(order(), [0, 1, 2])
+        undo.undo()
+        _ = await eventually { order() == [0, 1] }
+        XCTAssertEqual(order(), [0, 1])
+        XCTAssertFalse(undo.canUndo)
+    }
+
+    func testOptionAndControlShortcutsLeaveTypingAlone() {
+        XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: .option, isEditingText: true))
+        XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: [.control, .shift], isEditingText: true))
+        XCTAssertTrue(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: [.command, .option], isEditingText: true))
+        XCTAssertTrue(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: .option, isEditingText: false))
+    }
+
+    func testOptionCommandMIsTheMiniPlayer() throws {
+        func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                                           context: nil, characters: "m", charactersIgnoringModifiers: "m", isARepeat: false, keyCode: code))
+        }
+        XCTAssertTrue(SKGlobalKeyMonitorPolicy.isMiniPlayerKey(try key(46, [.command, .option])))
+        XCTAssertFalse(SKGlobalKeyMonitorPolicy.isMiniPlayerKey(try key(46, .command)))
+        XCTAssertFalse(SKGlobalKeyMonitorPolicy.isMiniPlayerKey(try key(45, [.command, .option])))
     }
 
     func testMixedFieldAddedThenRemovedLeavesEverySongsArtistsAlone() {

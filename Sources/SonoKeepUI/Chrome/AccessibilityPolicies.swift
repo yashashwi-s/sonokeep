@@ -63,6 +63,20 @@ public enum SKGlobalKeyMonitorPolicy {
         return textView
     }
 
+    /// While someone types, Option and Control type characters and move the cursor. Only shortcuts with Command work then.
+    public static func allowsAppShortcut(modifierFlags: NSEvent.ModifierFlags, isEditingText: Bool) -> Bool {
+        !isEditingText || modifierFlags.contains(.command)
+    }
+
+    /// Option-Command-M is the mini player. macOS puts its own "Minimize All" with the same keys into the Window menu,
+    /// ahead of ours, so the menu bar must not get the key first.
+    @MainActor
+    public static func isMiniPlayerKey(_ event: NSEvent) -> Bool {
+        event.type == .keyDown
+            && event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .option]
+            && KeyboardLayoutKeys.current.shortcutCode(forPressedKey: UInt32(event.keyCode)) == 46
+    }
+
     /// Returns true when Spacebar should toggle playback rather than activate a focused interactive control:
     /// allows table views, sidebar lists (`NSOutlineView` unless a disclosure triangle/button is focused),
     /// window root, and content views, while never hijacking AppKit controls (`NSButton`, `NSSlider`,
