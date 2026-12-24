@@ -143,6 +143,18 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertNil(CoverDataImage.decode(Data("no picture".utf8), maxPixels: 360))
     }
 
+    func testDraggedSongsDoNotLightUpTheSidePanel() {
+        let board = NSPasteboard(name: NSPasteboard.Name("SonoKeepTests-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString(UUID().uuidString, forType: .sonoKeepTrackID)
+        board.setString(UUID().uuidString, forType: .string)
+        XCTAssertFalse(RightSidePanelView.canBeATab(board))
+        board.clearContents()
+        board.setString("0:\(UUID().uuidString)", forType: .string)
+        XCTAssertTrue(RightSidePanelView.canBeATab(board))
+    }
+
     func testOptionAndControlShortcutsLeaveTypingAlone() {
         XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: .option, isEditingText: true))
         XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: [.control, .shift], isEditingText: true))

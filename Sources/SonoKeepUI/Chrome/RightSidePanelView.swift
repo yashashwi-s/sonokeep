@@ -181,9 +181,15 @@ public struct RightSidePanelView: View {
                   let parsed = Self.parseTabDragPayload(payload) else { return false }
             appState.moveRightPanelTab(fromSlot: parsed.slotIndex, tabID: parsed.tabID, toSlot: index)
             return true
-        } isTargeted: { targeted in
+        } isTargeted: { isOver in
+            let targeted = isOver && Self.canBeATab(NSPasteboard(name: .drag))
             dropTargetSlotIndex = targeted ? index : (dropTargetSlotIndex == index ? nil : dropTargetSlotIndex)
         }
+    }
+
+    /// Songs and files are dragged across the panel too. It does not take them, so it must not light up for them.
+    static func canBeATab(_ dragged: NSPasteboard) -> Bool {
+        !(dragged.types ?? []).contains { $0 == .sonoKeepTrackID || $0 == .fileURL }
     }
 
     private func tabbedSlotHeader(_ slot: StudioRightPanelSlot, slotIndex: Int) -> some View {
@@ -236,7 +242,7 @@ public struct RightSidePanelView: View {
                                 appState.moveRightPanelTab(fromSlot: parsed.slotIndex, tabID: parsed.tabID, toSlot: slotIndex, insertIndex: tabIdx)
                                 return true
                             } isTargeted: { targeted in
-                                if targeted {
+                                if targeted, Self.canBeATab(NSPasteboard(name: .drag)) {
                                     dropInsertTarget = (slotIndex, tabIdx)
                                 } else if dropInsertTarget?.slotIndex == slotIndex && dropInsertTarget?.tabIndex == tabIdx {
                                     dropInsertTarget = nil
