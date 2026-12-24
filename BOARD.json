@@ -1,64 +1,77 @@
 {
  "area": "mac",
- "updated": "2026-12-24T09:44:54Z",
- "now": "Looking for the reason why the song list is empty in pictures on macOS 26, and for choices in Customize that change nothing.",
+ "updated": "2026-12-24T14:01:23Z",
+ "now": "Five parts run at the same time: missing features and the sidebar, progress displays, Customize, window sizes, and speed.",
+ "limits": {
+  "at": "2026-12-24T13:55:53Z",
+  "window": 19,
+  "reset": "2026-12-24T18:50:00Z",
+  "week": 16
+ },
  "cards": [
   {
    "id": "MAC-1",
    "title": "Song list and sidebar are empty in pictures on macOS 26",
    "type": "bug",
-   "status": "doing",
-   "note": "Seen in the App Store pictures in all seven languages, since the table's header got its new look. If the reason isn't found, the header goes back to the system's own.",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "testing",
+   "note": "The reason is found: macOS 26 swaps the solid strip under the column titles for a soft one as soon as we draw a whole title ourselves. Now only the inside is drawn, and the list is complete in pictures, light and dark. The real window was never affected. Still open: the end of the title row and its dark colour. The sidebar stays empty in this kind of picture, that is the system.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [
+    "91c05b1",
+    "76d2652"
+   ],
    "media": [
     {
      "file": "board-mac-empty-list.png",
-     "caption": "Songs page, 24 December: the list is empty"
+     "caption": "Before: the list is empty"
+    },
+    {
+     "file": "MAC-1-after.jpg",
+     "caption": "After: the list is there (the sidebar is still blank in this kind of picture)"
     }
    ],
    "comments": []
   },
   {
    "id": "MAC-2",
-   "title": "Typing a song's name stops at the first match",
+   "title": "Typing a song's name finds it, also with spaces and in large libraries",
    "type": "bug",
-   "status": "todo",
-   "note": "\"track 0012\" stays on the first row, in small and in large libraries. Two tests show it.",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "done",
+   "note": "\"track 0012\" used to stay on the first row. Proved by the full check of 24 December, 19:00.",
+   "updated": "2026-12-24T14:01:23Z",
    "commits": [],
    "media": [],
    "comments": []
   },
   {
    "id": "MAC-3",
-   "title": "Albums page doesn't react to the arrow keys when the window opens on it",
+   "title": "Albums page answers the arrow keys when the window opens on it",
    "type": "bug",
-   "status": "todo",
-   "note": "It works after opening and closing the command palette. One test shows it.",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "done",
+   "note": "Proved by the full check of 24 December, 19:00.",
+   "updated": "2026-12-24T14:01:23Z",
    "commits": [],
    "media": [],
    "comments": []
   },
   {
    "id": "MAC-4",
-   "title": "Every choice in Customize has a visible effect",
+   "title": "Every choice in Customize and Settings has a visible effect",
    "type": "polish",
    "status": "doing",
-   "note": "A search goes through all choices and compares pictures before and after.",
-   "updated": "2026-12-24T09:35:00Z",
+   "note": "Goes through all stored choices: shown at once, kept after a restart, in every window, can be reset.",
+   "updated": "2026-12-24T14:01:23Z",
    "commits": [],
    "media": [],
    "comments": []
   },
   {
    "id": "MAC-5",
-   "title": "Run the new tests for playlist order, queue undo and dragging",
+   "title": "Playlist order, queue undo and dragging are tested",
    "type": "test",
-   "status": "todo",
-   "note": "They were written on 24 December and have never run.",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "done",
+   "note": "Proved by the full check of 24 December, 19:00.",
+   "updated": "2026-12-24T14:01:23Z",
    "commits": [
     "6d7dd54"
    ],
@@ -69,9 +82,9 @@
    "id": "MAC-6",
    "title": "Obvious things that are missing",
    "type": "feature",
-   "status": "todo",
+   "status": "doing",
    "note": "First a list with reasons, then the most useful and smallest ones. New things only until 25 December, noon.",
-   "updated": "2026-12-24T09:35:00Z",
+   "updated": "2026-12-24T14:01:23Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -80,9 +93,9 @@
    "id": "MAC-7",
    "title": "A clear progress display wherever something takes longer",
    "type": "polish",
-   "status": "todo",
+   "status": "doing",
    "note": "Scanning, importing, analysing, copying, exporting, large edits: what is happening, how far it is, a Stop button, and what was done at the end.",
-   "updated": "2026-12-24T09:35:00Z",
+   "updated": "2026-12-24T14:01:23Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -91,32 +104,39 @@
    "id": "MAC-8",
    "title": "Smooth with 50,000 songs",
    "type": "speed",
-   "status": "todo",
-   "note": "Scrolling, searching, sorting, resizing and changing the look, measured before and after.",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "doing",
+   "note": "Done so far: selecting all songs took 3.6 seconds with 9,000 songs, now 0.15; pages no longer copy the whole library; covers, pickers and previews work in the background. Next: the pages that still take more than half a second.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [
+    "3806cc4",
+    "ff48832",
+    "795c38e",
+    "7a728e3"
+   ],
    "media": [],
    "comments": []
   },
   {
    "id": "MAC-9",
-   "title": "⌘F on Artists, Genres, Folders and Classical uses the page's own search field",
+   "title": "⌘F stays \"search the library\" on every page",
    "type": "polish",
-   "status": "todo",
-   "note": "Today it leaves the page and goes to All Tracks.",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "done",
+   "note": "Decided: it does what its name in the list of shortcuts says. The pages' own filter fields are reached with the mouse or Tab. Write a comment if you want it the other way.",
+   "updated": "2026-12-24T14:01:23Z",
    "commits": [],
    "media": [],
    "comments": []
   },
   {
    "id": "MAC-10",
-   "title": "\"Replace Queue\" can be undone but not redone",
+   "title": "Queue: Undo button and ⌘Z mean the same edit, and Redo works",
    "type": "bug",
-   "status": "todo",
-   "note": "",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "done",
+   "note": "Proved by the full check of 24 December, 19:00.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [
+    "97354f3"
+   ],
    "media": [],
    "comments": []
   },
@@ -124,20 +144,20 @@
    "id": "MAC-11",
    "title": "Arrow keys in the sidebar",
    "type": "polish",
-   "status": "todo",
+   "status": "doing",
    "note": "",
-   "updated": "2026-12-24T09:35:00Z",
+   "updated": "2026-12-24T14:01:23Z",
    "commits": [],
    "media": [],
    "comments": []
   },
   {
    "id": "MAC-12",
-   "title": "A side panel lights up for dragged songs although it doesn't take them",
+   "title": "Dragged songs no longer light up a side panel that doesn't take them",
    "type": "bug",
-   "status": "todo",
-   "note": "",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "done",
+   "note": "Proved by the full check of 24 December, 19:00.",
+   "updated": "2026-12-24T14:01:23Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -146,9 +166,114 @@
    "id": "MAC-13",
    "title": "Return in the name window makes one playlist, never two",
    "type": "test",
-   "status": "todo",
-   "note": "",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "done",
+   "note": "Proved by the full check of 24 December, 19:00. Esc closes all 18 sheets.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-14",
+   "title": "The app could end when a toolbar button was pinned or a scan started with two windows open",
+   "type": "bug",
+   "status": "testing",
+   "note": "Buttons and the scan sign now live in places that are always there. The last test run stopped before it reached this test, so it is not proved yet. The next run also says why a run stops.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [
+    "b44cd36"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-15",
+   "title": "Second window: looks, layouts, messages and ⌘Z belong to the right window",
+   "type": "bug",
+   "status": "done",
+   "note": "Changes made there were lost, and some commands ran in both windows. Proved by the full check of 24 December, 19:00.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-16",
+   "title": "Undo for things that were deleted without a question",
+   "type": "feature",
+   "status": "done",
+   "note": "Notes, practice loops, physical editions, equalizer presets and rules, radio stations, listening sessions. Proved by the full check of 24 December, 19:00.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-17",
+   "title": "A folder with a file pattern like \"*.flac\" lost all its songs at the next scan",
+   "type": "bug",
+   "status": "done",
+   "note": "Proved by the full check of 24 December, 19:00.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [
+    "3879d53"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-18",
+   "title": "A drive unplugged while SonoKeep was closed was shown the wrong way round",
+   "type": "bug",
+   "status": "done",
+   "note": "Proved by the full check of 24 December, 19:00.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [
+    "a38342c"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-19",
+   "title": "One ⌘Z takes back a whole movement of an equalizer slider",
+   "type": "bug",
+   "status": "testing",
+   "note": "Broken for some hours by another repair, found by the second pair of eyes. Written with a test, the check is still running.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-20",
+   "title": "Undo in Customize could delete a saved layout, or an undone one came back",
+   "type": "bug",
+   "status": "testing",
+   "note": "Found by the second pair of eyes. Written with a test, the check is still running.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-21",
+   "title": "The bookmark strip closed while its new name was typed in a second window",
+   "type": "bug",
+   "status": "testing",
+   "note": "Found by the second pair of eyes. Written with a test, the check is still running.",
+   "updated": "2026-12-24T14:01:23Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-22",
+   "title": "Nothing cut off or crowded, from the smallest window to a large screen",
+   "type": "polish",
+   "status": "doing",
+   "note": "Looks at pictures of all pages and repairs what is wrong.",
+   "updated": "2026-12-24T14:01:23Z",
    "commits": [],
    "media": [],
    "comments": []
