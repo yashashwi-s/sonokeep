@@ -2752,7 +2752,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return (metadataOnly, needingTransfer)
     }
 
-    nonisolated private static func mergeRemoteTrackIntoLocal(
+    nonisolated static func mergeRemoteTrackIntoLocal(
         local: Track, remote: Track, remoteOrigin: String, localPeerID: String
     ) -> Track {
         var merged = local
@@ -2819,8 +2819,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             shouldTakeRemoteTags = true
         } else if let remoteTagTime = remote.tagsUpdatedAt {
             shouldTakeRemoteTags = (localTagTime == nil)
-                || remoteTagTime > (localTagTime ?? .distantPast)
-                || (remoteTagTime == localTagTime && remoteOrigin > localPeerID)
+                // The Mac only has the same time after it took this phone's edit. What differs was corrected there later.
+                || remoteTagTime >= (localTagTime ?? .distantPast)
         } else {
             shouldTakeRemoteTags = false
         }
