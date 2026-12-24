@@ -9,6 +9,37 @@ final class PhoneSyncRuleTests: XCTestCase {
     /// Stored by a device whose clock runs three hours ahead.
     private let ahead = Date(timeIntervalSince1970: 1_780_010_800)
 
+    func testThePhoneTakesTheMacsRowOnceItHoldsThePhonesOwnEdit() {
+        var phone = Track(filePath: "/a.flac", title: "From the phone")
+        phone.userEditedFields = ["title"]
+        phone.tagsUpdatedAt = early
+        var mac = phone
+        mac.comment = "From the Mac"
+        // The date has lost its last digits on the way.
+        mac.tagsUpdatedAt = early.addingTimeInterval(-0.000_000_3)
+        for (phoneID, macID) in [("A", "B"), ("B", "A")] {
+            let merged = SyncMergeEngine.mergePulledTrack(local: phone, localPeerID: phoneID, remote: mac, remoteOrigin: macID)
+            XCTAssertEqual(merged.comment, "From the Mac")
+            XCTAssertEqual(merged.userEditedFields, [])
+        }
+        mac.tagsUpdatedAt = early.addingTimeInterval(-1)
+        let kept = SyncMergeEngine.mergePulledTrack(local: phone, localPeerID: "A", remote: mac, remoteOrigin: "B")
+        XCTAssertEqual(kept.userEditedFields, ["title"], "an edit that is not on the Mac yet stays")
+    }
+
+    func testANewerTagEditOnTheMacBeatsAnOlderOneFromThePhone() {
+        var mac = Track(filePath: "/a.flac", title: "New on the Mac")
+        mac.userEditedFields = ["title"]
+        mac.tagsUpdatedAt = SyncMergeEngine.tagEditTime(nil, previous: nil, now: ahead)
+        let old = SyncTrackTagEdit(
+            trackID: mac.id, userEditedFields: ["title"], updatedAt: early, originDeviceID: "phone", title: "Old on the phone"
+        )
+        let merged = SyncMergeEngine.mergeTagEdit(local: mac, localOriginDeviceID: "mac", incoming: old, writePolicy: .neverModifyFiles)
+        XCTAssertEqual(merged.mergedTrack.title, "New on the Mac")
+        XCTAssertEqual(SyncMergeEngine.tagEditTime(ahead, previous: early), ahead, "an edit from the phone keeps its time")
+        XCTAssertGreaterThan(SyncMergeEngine.tagEditTime(ahead, previous: ahead, now: early), ahead)
+    }
+
     private func list(_ songs: [UUID]) -> SyncPlaylistSnapshot {
         SyncPlaylistSnapshot(
             playlistID: UUID(), name: "List", metadataUpdatedAt: early, originDeviceID: "mac",

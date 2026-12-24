@@ -973,6 +973,105 @@ public enum SyncMergeEngine {
         )
     }
 
+    /// The time to store with a tag edit made here. A song keeps its time when the edit came from a phone.
+    /// Without a time, an older edit of the same field on the phone would win at the next sync.
+    public static func tagEditTime(_ edited: Date?, previous: Date?, now: Date = Date()) -> Date {
+        if let edited, edited > previous ?? .distantPast { return edited }
+        return nextMonotonicTimestamp(after: previous, now: now)
+    }
+
+    /// Merges a song as the Mac sent it into the phone's own row, whose changes may not have been sent yet.
+    public static func mergePulledTrack(
+        local: Track, localPeerID: String, remote: Track, remoteOrigin: String
+    ) -> Track {
+        var merged = local
+
+        // Rating LWW
+        if let remoteRatingAt = remote.ratingUpdatedAt {
+            let ratingMerge = mergeRating(
+                localRating: local.rating,
+                localUpdatedAt: local.ratingUpdatedAt,
+                localOriginDeviceID: localPeerID,
+                incoming: SyncRatingUpdate(
+                    trackID: remote.id,
+                    rating: remote.rating,
+                    updatedAt: remoteRatingAt,
+                    originDeviceID: remoteOrigin
+                )
+            )
+            merged.rating = ratingMerge.rating
+            merged.ratingUpdatedAt = ratingMerge.updatedAt
+        } else if local.ratingUpdatedAt == nil {
+            merged.rating = remote.rating
+        }
+
+        // Loved LWW
+        if let remoteLovedAt = remote.lovedUpdatedAt {
+            let lovedMerge = mergeLoved(
+                localIsLoved: local.isLoved,
+                localUpdatedAt: local.lovedUpdatedAt,
+                localOriginDeviceID: localPeerID,
+                incoming: SyncLovedUpdate(
+                    trackID: remote.id,
+                    isLoved: remote.isLoved,
+                    updatedAt: remoteLovedAt,
+                    originDeviceID: remoteOrigin
+                )
+            )
+            merged.isLoved = lovedMerge.isLoved
+            merged.lovedUpdatedAt = lovedMerge.updatedAt
+        } else if local.lovedUpdatedAt == nil {
+            merged.isLoved = remote.isLoved
+        }
+
+        // Play count delta reconciliation (preserve any un-pushed local plays)
+        let pendingLocalPlays = pendingPlayCountDelta(for: local)
+        let remoteIncrease = max(0, remote.playCount - local.playCountSyncedBaseline)
+        if remoteIncrease > 0 {
+            merged.playCount = max(remote.playCount, local.playCountSyncedBaseline + remoteIncrease) + pendingLocalPlays
+            merged.playCountSyncedBaseline = local.playCountSyncedBaseline + remoteIncrease
+        }
+        if let remoteLast = remote.lastPlayed {
+            if let localLast = local.lastPlayed {
+                merged.lastPlayed = max(localLast, remoteLast)
+            } else {
+                merged.lastPlayed = remoteLast
+            }
+        }
+
+        // Tag metadata LWW (keeping local filePath & mobile audio copy properties intact).
+        // When local pending edits exist (`!userEditedFields.isEmpty`), compare explicit `tagsUpdatedAt` ONLY —
+        // never let a Mac file-rescan `dateModified` bump overwrite unsynced phone tag edits (M6).
+        let localTagTime = local.tagsUpdatedAt
+        let shouldTakeRemoteTags: Bool
+        if local.userEditedFields.isEmpty {
+            shouldTakeRemoteTags = true
+        } else if let remoteTagTime = remote.tagsUpdatedAt {
+            // The same time means the Mac has this phone's edit already, and its row then also holds the Mac's own later
+            // edits. Dates lose their last digits on the way, so the times are compared to half a millisecond.
+            shouldTakeRemoteTags = localTagTime.map { remoteTagTime.timeIntervalSince($0) > -0.000_5 } ?? true
+        } else {
+            shouldTakeRemoteTags = false
+        }
+
+        if shouldTakeRemoteTags {
+            merged.copyDescriptiveTags(from: remote)
+            merged.replayGainTrackDb = remote.replayGainTrackDb ?? local.replayGainTrackDb
+            merged.replayGainTrackPeak = remote.replayGainTrackPeak ?? local.replayGainTrackPeak
+            merged.replayGainAlbumDb = remote.replayGainAlbumDb ?? local.replayGainAlbumDb
+            merged.replayGainAlbumPeak = remote.replayGainAlbumPeak ?? local.replayGainAlbumPeak
+            merged.tagsUpdatedAt = remote.tagsUpdatedAt ?? local.tagsUpdatedAt
+            merged.dateModified = max(local.dateModified, remote.dateModified)
+            merged.userEditedFields = []
+        }
+
+        if let remoteSHA = remote.contentSHA256, !remoteSHA.isEmpty {
+            merged.contentSHA256 = remoteSHA
+        }
+
+        return merged
+    }
+
     // MARK: 5. Explicit-Consent Deletion Policy (Zero Silent Deletes)
 
     /// Evaluates candidate deletions strictly under explicit-consent rules:
