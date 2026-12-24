@@ -261,6 +261,27 @@ final class NewMusicInboxServiceTests: XCTestCase {
         XCTAssertEqual(service.undoStackCount, 0)
     }
 
+    func testOnlyAFolderNamedEACMakesARip() throws {
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "InboxRipNames")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for (name, source) in [
+            ("Qobuz/The Beach Boys - Peace", InboxDownloadSource.qobuz),
+            ("Bandcamp/Teacher - Reaction", .bandcamp),
+            ("EAC Rips/Bill Evans - Waltz for Debby", .xldRip)
+        ] {
+            let folder = root.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try TestAudioFixtures.writeSineWAV(to: folder.appendingPathComponent("01 Song.wav"), durationSeconds: 0.1)
+            let scan = try NewMusicInboxService().scan(
+                watchFolders: [folder.deletingLastPathComponent()],
+                libraryRoot: root.appendingPathComponent("Library", isDirectory: true),
+                organizePattern: "%albumartist%/%album%/%track:02d% %title%",
+                existingLibraryTracks: []
+            )
+            XCTAssertEqual(scan.albumGroups.map(\.source), [source], name)
+        }
+    }
+
     func testQobuzWatchFolderDuplicateDetectionAndUndoByTransactionID() throws {
         let root = try TestAudioFixtures.makeTempDirectory(prefix: "InboxQobuzDupTests")
         defer { try? FileManager.default.removeItem(at: root) }

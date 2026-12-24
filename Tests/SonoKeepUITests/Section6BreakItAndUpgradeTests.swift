@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import SQLite3
+import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepAudio
 @testable import SonoKeepCore
@@ -265,7 +266,7 @@ final class Section6BreakItAndUpgradeTests: XCTestCase {
         PRAGMA journal_mode = WAL;
         CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL);
         INSERT INTO schema_version(version, applied_at) VALUES (4, 1700000000);
-        \(TestFixtures.v4TracksTableDDL)
+        \(OldDatabases.v4TracksTableDDL)
         CREATE TABLE track_custom_fields (
             track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
             key TEXT NOT NULL,
@@ -307,7 +308,7 @@ final class Section6BreakItAndUpgradeTests: XCTestCase {
             data BLOB NOT NULL,
             cached_at REAL NOT NULL
         );
-        \(TestFixtures.v4TagHistoryTablesDDL)
+        \(OldDatabases.v4TagHistoryTablesDDL)
         CREATE TABLE saved_layouts (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,

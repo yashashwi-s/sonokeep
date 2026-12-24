@@ -119,7 +119,7 @@ public enum PureSwiftZipExtractor {
             if (try? locReader.readUInt32LE()) == 0x07064b50 {
                 _ = try? locReader.readUInt32LE() // diskWithEOCD64
                 if let eocd64Offset = try? locReader.readUInt64LE(),
-                   eocd64Offset <= UInt64(Int.max),
+                   eocd64Offset <= UInt64(data.count),
                    Int(eocd64Offset) + 56 <= data.count {
                     var e64 = BinaryReader(data: data, offset: Int(eocd64Offset))
                     if (try? e64.readUInt32LE()) == 0x06064b50 {
@@ -141,8 +141,9 @@ public enum PureSwiftZipExtractor {
             }
         }
 
-        guard cdOffset <= UInt64(Int.max),
-              cdSize <= UInt64(Int.max),
+        // Compared with the length first, because adding two huge numbers from a damaged archive would crash.
+        guard cdOffset <= UInt64(data.count),
+              cdSize <= UInt64(data.count),
               totalEntries <= 250_000,
               Int(cdOffset) + Int(cdSize) <= data.count else {
             throw SonoKeepError.corruptFile(String(localized: "ZIP Central Directory bounds exceed archive length"))
@@ -230,7 +231,7 @@ public enum PureSwiftZipExtractor {
             }
 
             // 3. Locate compressed payload via Local File Header
-            guard localHeaderOffset <= UInt64(Int.max), Int(localHeaderOffset) + 30 <= data.count else {
+            guard localHeaderOffset <= UInt64(data.count), Int(localHeaderOffset) + 30 <= data.count else {
                 throw SonoKeepError.corruptFile("ZIP local file header offset out of bounds for '\(normalizedRel)'")
             }
             var lhReader = BinaryReader(data: data, offset: Int(localHeaderOffset))
@@ -242,7 +243,7 @@ public enum PureSwiftZipExtractor {
             let lhNameLen = Int(try lhReader.readUInt16LE())
             let lhExtraLen = Int(try lhReader.readUInt16LE())
             let payloadStart = Int(localHeaderOffset) + 30 + lhNameLen + lhExtraLen
-            guard compressedSize <= UInt64(Int.max),
+            guard compressedSize <= UInt64(data.count),
                   payloadStart >= 0,
                   payloadStart + Int(compressedSize) <= data.count else {
                 throw SonoKeepError.corruptFile(String(localized: "ZIP payload bounds invalid for '\(normalizedRel)'"))
@@ -1339,7 +1340,9 @@ public final class NewMusicInboxService: @unchecked Sendable {
     ) -> [InboxFilePreview] {
         var previews: [InboxFilePreview] = []
         let fm = FileManager.default
-        var claimedSidecarPaths: Set<String> = []
+        // Albums filed together may come from one folder and share its cover, or be parts of the same album.
+        var claimedPaths: Set<String> = []
+        var claimedSidecars: Set<String> = []
 
         for group in groups {
             let tracks = group.tracks.map(\.track)
@@ -1347,8 +1350,11 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 tracks: tracks,
                 rootDirectory: libraryRoot,
                 pattern: organizePattern,
-                fat32Safe: fat32Safe
+                fat32Safe: fat32Safe,
+                takenLowerPaths: claimedPaths
             )
+            claimedPaths.formUnion(plan.map { $0.destinationPath.lowercased() })
+            let ownSongs = Set(plan.map { $0.sourcePath.lowercased() })
             let destDir = plan.first.map { URL(fileURLWithPath: $0.destinationPath).deletingLastPathComponent() }
 
             var sidecarMoves: [InboxSidecarMove] = []
@@ -1358,11 +1364,13 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 let sidecars = group.sidecarArtworkURLs + group.bookletAndLogURLs
                 for sidecarURL in sidecars {
                     let srcPath = sidecarURL.standardizedFileURL.path
-                    guard fm.fileExists(atPath: srcPath) else { continue }
+                    guard fm.fileExists(atPath: srcPath), !claimedSidecars.contains(srcPath),
+                          !holdsLyricsOfAnotherSong(sidecarURL, ownSongs: ownSongs) else { continue }
+                    claimedSidecars.insert(srcPath)
                     let candidateDest = uniqueDestinationURL(
                         baseName: sidecarURL.lastPathComponent,
                         in: destDir,
-                        claimedLowerPaths: &claimedSidecarPaths
+                        claimedLowerPaths: &claimedPaths
                     )
                     if srcPath != candidateDest.path {
                         sidecarMoves.append(InboxSidecarMove(sourcePath: srcPath, destinationPath: candidateDest.path))
@@ -1672,7 +1680,9 @@ public final class NewMusicInboxService: @unchecked Sendable {
     ) -> InboxDownloadSource {
         let lowerPath = (directory.path + "/" + watchRoot.path).lowercased()
         let hasLogOrCue = bookletAndLogURLs.contains { ["log", "cue"].contains($0.pathExtension.lowercased()) }
-        if hasLogOrCue || lowerPath.contains("xld") || lowerPath.contains("eac") {
+        // "eac" only as a word of its own: "Beach", "Peace" and "Teacher" are no rips.
+        let namesEAC = lowerPath.split { !$0.isLetter && !$0.isNumber }.contains("eac")
+        if hasLogOrCue || lowerPath.contains("xld") || namesEAC {
             return .xldRip
         }
         if lowerPath.contains("bandcamp") || extractedFromZip != nil || records.contains(where: \.parsedFromBandcamp) {
@@ -1697,6 +1707,16 @@ public final class NewMusicInboxService: @unchecked Sendable {
             }
         }
         return false
+    }
+
+    /// Lyrics in a text file belong to the song of the same name and move with it, not with the rest of the folder.
+    private func holdsLyricsOfAnotherSong(_ file: URL, ownSongs: Set<String>) -> Bool {
+        guard file.pathExtension.lowercased() == "txt" else { return false }
+        let base = file.standardizedFileURL.deletingPathExtension()
+        return AudioFormat.directDistributionSupportedExtensions.contains { ext in
+            let song = base.appendingPathExtension(ext).path
+            return !ownSongs.contains(song.lowercased()) && FileManager.default.fileExists(atPath: song)
+        }
     }
 
     private func uniqueDestinationURL(

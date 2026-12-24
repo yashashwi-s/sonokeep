@@ -792,6 +792,65 @@ final class SyncFaultAndPropertyTests: XCTestCase {
         print("[FAULT-CUT-OK] cuts=\(cutBudgets.count) proxyTriggers=\(proxy.faultTriggerCount) resumedAt=\(resumeOffsetsVerified + [previousPersistedOffset]) finalBytes=\(totalSize)")
     }
 
+    /// The file on the Mac gets shorter between two syncs and during one. The phone must neither ask for ever nor give up.
+    func testASongThatGotShorterOnTheMacStillArrives() async throws {
+        let macDB = try LibraryDatabase(url: tempDir.appendingPathComponent("mac-shorter.sqlite"))
+        defer { macDB.closeSynchronously() }
+        let song = tempDir.appendingPathComponent("song.wav")
+        let chunk = 16 * 1024
+        let bytes = Data((0..<(chunk * 6)).map { UInt8(truncatingIfNeeded: $0 / 7) })
+        try bytes.write(to: song)
+        let sha = SyncSHA256.hashData(bytes)
+
+        let handler = RealSQLiteMacSyncServerHandler(database: macDB)
+        await handler.registerFile(sha256: sha, url: song)
+        let phoneStore = InMemorySyncPSKStore()
+        let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        let paired = try await pairOverLoopback(server: server, clientPeerID: "iphone-shorter", phoneStore: phoneStore)
+        let client = SyncClientSession(
+            endpoint: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: paired.syncPort)!),
+            serverPeerID: paired.peerID, clientPeerID: "iphone-shorter", pskStore: phoneStore
+        )
+        defer { Task { await client.disconnect() } }
+        try await client.connect(timeoutSeconds: 5)
+        let staging = tempDir.appendingPathComponent("staging", isDirectory: true)
+        let part = staging.appendingPathComponent("\(sha).skpart")
+        let arrived = tempDir.appendingPathComponent("phone/song.wav")
+        func download(_ progress: (@Sendable (Int64, Int64) -> Void)? = nil) async throws {
+            _ = try await client.downloadFile(
+                contentSHA256: sha, stagingDirectory: staging, destinationURL: arrived, dataLaneCount: 1, chunkSize: chunk,
+                safetyReserveBytes: 0, availableBytesProvider: { 1_000_000_000 }, progress: progress
+            )
+        }
+
+        // Half-loaded, and longer than the song.
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        try Data(count: bytes.count + 5_000).write(to: part)
+        try await download()
+        XCTAssertEqual(try Data(contentsOf: arrived), bytes)
+        try FileManager.default.removeItem(at: arrived)
+
+        // Cut exactly where the phone asks next, after three parts have arrived.
+        let shorter = expectation(description: "the transfer ends")
+        Task {
+            do {
+                try await download { written, _ in
+                    if written == Int64(chunk * 3) { try? bytes.prefix(chunk * 3).write(to: song) }
+                }
+                XCTFail("a song cut in the middle must not arrive")
+            } catch {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: arrived.path))
+            }
+            shorter.fulfill()
+        }
+        await fulfillment(of: [shorter], timeout: 10)
+
+        try bytes.write(to: song)
+        try await download()
+        XCTAssertEqual(try Data(contentsOf: arrived), bytes)
+    }
+
     // MARK: - 2. Single-Bit Flip Corruption Detection (Chunk Hash, Whole-File Hash & TLS AEAD)
 
     func testSingleBitFlipCorruptionCaughtAtChunkFileAndTLSLayersNeverCommitsCorruptBytes() async throws {

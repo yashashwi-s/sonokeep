@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import XCTest
 @testable import SonoKeepCore
@@ -127,6 +128,57 @@ final class OpenSubsonicAndDAPTests: XCTestCase {
             XCTAssertEqual((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range"),
                            "bytes \(expected.lowerBound)-\(expected.upperBound - 1)/700000")
         }
+    }
+
+    /// Every song of an album in one file used to arrive as the whole album.
+    func testASongFromACueSheetArrivesAsThatSongOnly() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sk-cue-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let album = folder.appendingPathComponent("album.wav")
+        let frames = 44_100 * 3
+        let samples = (0..<(frames * 2)).map { Int16(truncatingIfNeeded: ($0 / 2) &* 7 &+ ($0 % 2) &* 1_000) }
+        func little(_ value: Int, _ bytes: Int) -> [UInt8] { (0..<bytes).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+        var wav = Data("RIFF".utf8)
+        wav.append(contentsOf: little(36 + frames * 4, 4) + Array("WAVEfmt ".utf8))
+        for (value, bytes) in [(16, 4), (1, 2), (2, 2), (44_100, 4), (176_400, 4), (4, 2), (16, 2)] { wav.append(contentsOf: little(value, bytes)) }
+        wav.append(contentsOf: Array("data".utf8) + little(frames * 4, 4))
+        samples.withUnsafeBytes { wav.append(contentsOf: $0) }
+        try wav.write(to: album)
+
+        let db = try LibraryDatabase(inMemory: true)
+        let marks = [0.0, 1.0, 2.5, 3.0]
+        let songs = (0..<3).map { number in
+            Track(
+                filePath: album.path, fileSize: Int64(wav.count), format: .wav, sampleRate: 44_100, bitDepth: 16,
+                durationSeconds: marks[number + 1] - marks[number], isLossless: true,
+                cueSheetPath: folder.appendingPathComponent("album.cue").path, cueTrackNumber: number + 1,
+                cueStartSeconds: marks[number], cueEndSeconds: number == 2 ? nil : marks[number + 1],
+                title: "Song \(number + 1)", artists: ["Band"], album: "Album", albumArtists: ["Band"], trackNumber: number + 1
+            )
+        }
+        try await db.upsertTracks(songs)
+        let server = MacOpenSubsonicServer(database: db)
+        let port = try await server.start(port: 0, username: "me", password: "secret")
+        defer { server.stop() }
+        let client = OpenSubsonicClient(baseURL: URL(string: "http://127.0.0.1:\(port)")!, username: "me", password: "secret")
+        for number in 0..<3 {
+            let url = try XCTUnwrap(client.streamURL(forSongID: songs[number].id.uuidString))
+            let (data, response) = try await URLSession.shared.data(from: url)
+            XCTAssertEqual((response as? HTTPURLResponse)?.mimeType, "audio/mp4")
+            let arrived = folder.appendingPathComponent("\(number).m4a")
+            try data.write(to: arrived)
+            let file = try AVAudioFile(forReading: arrived, commonFormat: .pcmFormatInt16, interleaved: true)
+            let start = Int(marks[number] * 44_100), length = Int(marks[number + 1] * 44_100) - start
+            XCTAssertEqual(Int(file.length), length, "song \(number + 1)")
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(length)))
+            try file.read(into: buffer)
+            let got = Array(UnsafeBufferPointer(start: buffer.int16ChannelData![0], count: Int(buffer.frameLength) * 2))
+            XCTAssertEqual(got, Array(samples[(start * 2)..<(start * 2 + got.count)]), "song \(number + 1)")
+        }
+        let found = try await client.search(query: "Song 2").songs
+        XCTAssertEqual(found.first?.suffix, "m4a")
+        XCTAssertEqual(try Data(contentsOf: album), wav)
     }
 
     func testOpenSubsonicBrowsingEndpointsAndCoverArt() async throws {

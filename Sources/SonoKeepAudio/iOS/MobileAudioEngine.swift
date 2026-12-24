@@ -433,8 +433,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 if effectivePrimaryTotalFrames > 0 {
                     let remainingSourceFrames = max(0, effectivePrimaryTotalFrames - primaryDecoder.currentFrame)
                     let remainingSec = Double(remainingSourceFrames) / primarySR
-                    let trackDurationSec = Double(effectivePrimaryTotalFrames) / primarySR
-                    let effectiveXfadeSec = min(crossfadeDurationSeconds, trackDurationSec * 0.45)
+                    let effectiveXfadeSec = crossfadeSecondsLocked(primaryFrames: effectivePrimaryTotalFrames)
                     if effectiveXfadeSec > 0.05 && remainingSec <= effectiveXfadeSec && remainingSec > 0.01 {
                         crossfadeActive = true
                         crossfadeFramesTotal = max(1, Int64(clamped: (min(effectiveXfadeSec, remainingSec) * outputSampleRate).rounded()))
@@ -602,7 +601,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 let primarySR = max(1.0, primaryDecoder.format.sampleRate)
                 if effectivePrimaryTotalFrames > 0 {
                     let remainingSec = Double(max(0, effectivePrimaryTotalFrames - primaryDecoder.currentFrame)) / primarySR
-                    let effectiveXfadeSec = min(crossfadeDurationSeconds, (Double(effectivePrimaryTotalFrames) / primarySR) * 0.45)
+                    let effectiveXfadeSec = crossfadeSecondsLocked(primaryFrames: effectivePrimaryTotalFrames)
                     let secUntilXfade = remainingSec - effectiveXfadeSec
                     if secUntilXfade > 0.0 {
                         let framesUntilXfade = max(1, Int((secUntilXfade * outputSampleRate).rounded()))
@@ -680,6 +679,15 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         }
 
         return (totalProduced, transitions, hitFinalEOF)
+    }
+
+    /// How long the two songs overlap: at most 45 % of either, or a short next song would be over before it can be heard.
+    private func crossfadeSecondsLocked(primaryFrames: Int64) -> Double {
+        var seconds = min(crossfadeDurationSeconds, Double(primaryFrames) / max(1.0, primaryDecoder.format.sampleRate) * 0.45)
+        if let next = nextDecoder?.format, next.totalFrames > nextStartFrame {
+            seconds = min(seconds, Double(next.totalFrames - nextStartFrame) / max(1.0, next.sampleRate) * 0.45)
+        }
+        return seconds
     }
 
     private func ensureCrossfadeScratch(capacity: Int) {

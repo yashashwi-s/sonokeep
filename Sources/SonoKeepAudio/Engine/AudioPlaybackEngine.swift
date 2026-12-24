@@ -1233,9 +1233,9 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
             if allowTransitionNow,
                !isCurrentlyCrossfading,
                let queuedTrack = nextTrack,
-               nextDecoder != nil,
+               let queuedDecoder = nextDecoder,
                effectivePrimaryTotalFrames > 0 {
-                let effectiveXfadeSec: Double
+                var effectiveXfadeSec: Double
                 let shouldFade: Bool
                 if let plan = activePlan, plan.shouldCrossfade, plan.overlapSeconds > 0.05 {
                     effectiveXfadeSec = plan.overlapSeconds
@@ -1256,6 +1256,16 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                 }
 
                 if shouldFade {
+                    // At most half of either song: a short one would be over before it can be heard.
+                    effectiveXfadeSec = min(
+                        effectiveXfadeSec, Double(effectivePrimaryTotalFrames) / max(1.0, primaryDecoder.format.sampleRate) / 2
+                    )
+                    let queuedFrames = queuedDecoder.format.totalFrames - nextStartFrame
+                    if queuedFrames > 0 {
+                        effectiveXfadeSec = min(
+                            effectiveXfadeSec, Double(queuedFrames) / max(1.0, queuedDecoder.format.sampleRate) / 2
+                        )
+                    }
                     let remainingPrimarySec = Double(max(0, effectivePrimaryTotalFrames - primaryDecoder.currentFrame))
                         / max(1.0, primaryDecoder.format.sampleRate)
                     if remainingPrimarySec <= effectiveXfadeSec && remainingPrimarySec > 0.01 {
@@ -1421,6 +1431,13 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         return (totalProduced, transitions, hitFinalEOF)
     }
 
+    /// Whether a queued song can follow the current one without a gap.
+    var canContinueWithNext: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return nextTrack != nil && nextDecoder != nil && loopStartFrame == nil && atomicAllowTransition.load(ordering: .acquiring)
+    }
+
     /// Makes the queued track primary and returns how far into it playback already is.
     private func promoteNextLocked() -> Double {
         guard let nTrack = nextTrack, let nDec = nextDecoder, let nRes = nextResampler else { return 0 }
@@ -1431,10 +1448,12 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         deferredNext = nil
         let oldPrimary = primaryDecoder
         // Carry DoP v1.1 marker alternation (0x05 / 0xFA) cleanly across gapless DSD handoffs
-        if oldPrimary.format.isDoP, nDec.format.isDoP,
-           let prevDSD = oldPrimary as? DSDStreamDecoder,
-           let nextDSD = nDec as? DSDStreamDecoder {
-            nextDSD.setDoPMarkerParity(prevDSD.nextDoPMarkerParity)
+        if let prevDSD = oldPrimary as? DSDStreamDecoder, let nextDSD = nDec as? DSDStreamDecoder {
+            if prevDSD.format.isDoP, nextDSD.format.isDoP {
+                nextDSD.setDoPMarkerParity(prevDSD.nextDoPMarkerParity)
+            } else {
+                nextDSD.continueFilter(after: prevDSD)
+            }
         }
         primaryTrack = nTrack
         primaryDecoder = nDec
@@ -1625,6 +1644,13 @@ internal final class AudioRenderState: @unchecked Sendable {
     /// Current sleep fade multiplier for diagnostics and testing.
     internal var currentSleepFadeGain: Float {
         Float(bitPattern: atomicSleepGainBits.load(ordering: .acquiring))
+    }
+
+    /// Whether the reader has written the last sample of the stream into the ring buffer.
+    internal var isEndMarked: Bool {
+        os_unfair_lock_lock(&controlLock)
+        defer { os_unfair_lock_unlock(&controlLock) }
+        return eofRingFrame != nil
     }
 
     /// Whether the last buffer handed to the device ended in silence.
@@ -2332,7 +2358,8 @@ internal final class AudioRenderState: @unchecked Sendable {
 
                                 if abs(tFade - cFade) > 1e-5 && fStep > 0 {
                                     if cFade < tFade {
-                                        cFade = min(tFade, cFade + fStep)
+                                        // Not while the reader is late: the music would then begin at full level.
+                                        if i < framesRead { cFade = min(tFade, cFade + fStep) }
                                     } else {
                                         cFade = max(tFade, cFade - fStep)
                                     }
@@ -3049,6 +3076,20 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         sourceNode = node
     }
 
+    /// Tests: render into memory at this rate (0: the rate of each song) and never open a device.
+    internal var offlineOutputRateForTesting: Double?
+
+    /// Tests: what the device would play next. `nil` while the output is not running.
+    internal func renderOfflineForTesting(frameCount: Int) -> AVAudioPCMBuffer? {
+        guard offlineOutputRateForTesting != nil,
+              let engine = [avEngine, fadingOutput?.engine].compactMap({ $0 }).first(where: \.isRunning),
+              let buffer = AVAudioPCMBuffer(
+                  pcmFormat: engine.manualRenderingFormat, frameCapacity: AVAudioFrameCount(frameCount)
+              ),
+              (try? engine.renderOffline(AVAudioFrameCount(frameCount), to: buffer)) == .success else { return nil }
+        return buffer
+    }
+
     internal func setCurrentTrackForTesting(_ track: Track?, durationSeconds: Double) {
         self.currentTrack = track
         self.durationSeconds = durationSeconds
@@ -3706,21 +3747,24 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         playbackGeneration &+= 1
         let generation = playbackGeneration
         // Music that is cut off in the middle of a wave clicks. Fade it out first, as pause and seek do.
-        let fadesOutFirst = status == .playing && !isDoPActive
-            && ((halOutputStream?.isRunning ?? false) || (avEngine?.isRunning ?? false))
+        let fadesOutFirst = isSounding && !isDoPActive
         setStatus(.loading)
         needsOutputRebuildOnResume = false
         isDoPSleepStopPending = false
         didStopForSleepTimer = false
         if fadesOutFirst {
             renderState.startFade(to: 0.0, durationMs: 12.0, actionOnComplete: .none)
-            try? await Task.sleep(nanoseconds: 14_000_000)
+            await waitForFadeOut(generation: generation)
             guard generation == playbackGeneration else { return }
         } else if let fadingOutput {
             // Play right after Stop: the fade gets the same few milliseconds as above, counted from its start.
             let elapsed = DispatchTime.now().uptimeNanoseconds - fadingOutput.startedAt.uptimeNanoseconds
             if elapsed < 14_000_000 {
                 try? await Task.sleep(nanoseconds: 14_000_000 - elapsed)
+                guard generation == playbackGeneration else { return }
+            }
+            for _ in 0..<50 where self.fadingOutput?.id == fadingOutput.id && fadingOutput.isRunning && !renderState.isFadedOut {
+                try? await Task.sleep(nanoseconds: 4_000_000)
                 guard generation == playbackGeneration else { return }
             }
         }
@@ -3777,6 +3821,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
             // Hardware sample-rate switching (non-blocking async) & Exclusive/Hog Mode
             var targetOutputRate = outputDev?.nominalSampleRate ?? decFormat.sampleRate
+            if let rate = offlineOutputRateForTesting, rate > 0 { targetOutputRate = rate }
             if let dev = outputDev {
                 let shouldSwitchRate = devSettings?.autoSampleRateSwitching ?? true
                 if shouldSwitchRate || decFormat.isDoP {
@@ -4227,6 +4272,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 await MainActor.run { [weak self] in
                     guard let self,
                           self.playbackGeneration == generation,
+                          self.nextTrack?.id == track.id,
                           self.currentActiveFeeder() === feeder else {
                         return
                     }
@@ -4376,9 +4422,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     /// Samples that have to reach the device as they are, exclusive or DoP, are never faded.
     private var canFadeOutOnStop: Bool {
-        status == .playing
+        isSounding
             && !isDoPActive && !isExclusiveModeActive && !isProtectedOutputBypassingDSP
             && !renderState.privatePCMSource.isActive
+    }
+
+    /// Music is playing, or still fading out because Pause or another song was chosen a moment ago.
+    private var isSounding: Bool {
+        (status == .playing || !renderState.isFadedOut)
             && (halOutputStream?.isRunning == true || avEngine?.isRunning == true)
     }
 
@@ -4429,7 +4480,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         playbackGeneration &+= 1
         let generation = playbackGeneration
         let clamped = max(0.0, min(seconds, durationSeconds > 0 ? durationSeconds : seconds))
-        let wasPlaying = (status == .playing)
+        let fadesOutFirst = isSounding
 
         // If paused pending output rebuild (e.g. after switching output device while paused), just update seek cursor
         if status == .paused && needsOutputRebuildOnResume {
@@ -4438,10 +4489,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             return
         }
 
-        if wasPlaying {
+        if fadesOutFirst {
             renderState.startFade(to: 0.0, durationMs: isDoPActive ? 0.0 : 12.0, actionOnComplete: .none)
             if !isDoPActive {
-                try? await Task.sleep(nanoseconds: 14_000_000)
+                await waitForFadeOut(generation: generation)
                 guard generation == playbackGeneration else { return }
             }
         }
@@ -4508,6 +4559,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             remainingSleepFadeSeconds: preserveCountdownFade ? sleepTimerRemainingSeconds : nil,
             mediaSpeedRate: seekMediaRate
         )
+        // Paused music is silent. Without this, Resume would begin at full level in the middle of a wave.
+        if !isPlayingNow, !isDoPActive { renderState.startFade(to: 0.0, durationMs: 0.0) }
         renderState.setVolume(Self.perceptualVolumeToLinear(volume), muted: isMuted)
         benchProbe.reset(track: track.id, generation: generation)
         currentTimeSeconds = clamped
@@ -4852,6 +4905,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     // MARK: - Private Audio Graph & Reader Management
 
     private func resolveActiveOutputDevice() -> AudioDeviceInfo? {
+        if offlineOutputRateForTesting != nil { return nil }
         if let pinnedUID = pinnedOutputDeviceUID {
             if let pinned = deviceManager.device(forUID: pinnedUID) {
                 return pinned
@@ -4940,6 +4994,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             throw SonoKeepError.audioEngineError(String(localized: "Failed to create stereo Float32 AVAudioFormat at \(String(sampleRate)) Hz"))
         }
 
+        if offlineOutputRateForTesting != nil {
+            try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 8_192)
+        }
+
         let capturedRenderState = renderState
         let node = AVAudioSourceNode(format: format) { _, _, frameCount, audioBufferList -> OSStatus in
             capturedRenderState.render(into: audioBufferList, frameCount: Int(frameCount))
@@ -5013,6 +5071,17 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             try? await Task.sleep(nanoseconds: 30_000_000)
             guard let self, self.fadingOutput?.id == output.id else { return }
             self.closeFadingOutput()
+        }
+    }
+
+    /// Waits until the device has asked for the whole fade of 12 ms. It begins with the next buffer, and a device with
+    /// large buffers takes much longer than the fade itself to ask for that.
+    private func waitForFadeOut(generation: UInt64) async {
+        try? await Task.sleep(nanoseconds: 14_000_000)
+        for _ in 0..<50 {
+            guard generation == playbackGeneration, !renderState.isFadedOut, !renderState.privatePCMSource.isActive,
+                  (halOutputStream?.isRunning ?? false) || (avEngine?.isRunning ?? false) else { return }
+            try? await Task.sleep(nanoseconds: 4_000_000)
         }
     }
 
@@ -5400,6 +5469,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     }
 
                     if reachedEOF {
+                        // Seconds are still buffered. The next song may be opening just now, always after a very short
+                        // song, or be chosen only in this time: then it follows without a gap too.
+                        let lastMoment = Int(sampleRate * 0.25)
+                        while !session.cancelFlag.load(), !feeder.canContinueWithNext, ring.availableToRead > lastMoment {
+                            _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(10))
+                        }
+                        if !session.cancelFlag.load(), feeder.canContinueWithNext { continue }
                         if speedDSP.bufferedInputFrameCount > 0 {
                             let flushed = speedDSP.flush(outLeft: &speedOutL, outRight: &speedOutR)
                             if flushed > 0 {

@@ -91,6 +91,16 @@ public enum CueSheetEngine {
         var currentTrack: CueTrack?
         var currentFileName: String = ""
         var currentFileType: String = "WAVE"
+        /// Places in `tracks` whose start time is missing or cannot be read.
+        var withoutStart = Set<Int>()
+        var hasStart = false
+        func finishTrack() {
+            guard var track = currentTrack else { return }
+            if !hasStart {
+                if let pregap = track.index00Seconds { track.index01Seconds = pregap } else { withoutStart.insert(tracks.count) }
+            }
+            tracks.append(track)
+        }
 
         let normalized = text
             .replacingOccurrences(of: "\r\n", with: "\n")
@@ -134,11 +144,10 @@ public enum CueSheetEngine {
                 }
 
             case "TRACK":
-                if let existing = currentTrack {
-                    tracks.append(existing)
-                }
+                finishTrack()
+                hasStart = false
                 let (numStr, _) = splitFirstToken(rest)
-                let trackNum = Int(numStr) ?? (tracks.count + 1)
+                let trackNum = Int(numStr).flatMap { (0...99_999).contains($0) ? $0 : nil } ?? (tracks.count + 1)
                 var newTrack = CueTrack(number: trackNum, title: "", index01Seconds: 0)
                 if !currentFileName.isEmpty {
                     newTrack.remFields[trackFileRemKey] = currentFileName
@@ -191,6 +200,7 @@ public enum CueSheetEngine {
                         currentTrack?.index00Seconds = sec
                     } else if idxNum == 1 {
                         currentTrack?.index01Seconds = sec
+                        hasStart = true
                         // Handles EAC non-compliant multi-file CUEs where FILE switches between INDEX 00 and INDEX 01
                         if !currentFileName.isEmpty {
                             currentTrack?.remFields[trackFileRemKey] = currentFileName
@@ -206,15 +216,26 @@ public enum CueSheetEngine {
             }
         }
 
-        if let last = currentTrack {
-            tracks.append(last)
+        finishTrack()
+
+        func file(of track: CueTrack) -> String { track.remFields[trackFileRemKey] ?? sheet.audioFileName }
+        // Without a start time a song would play the beginning of the file, which belongs to another one. A file with a
+        // single song needs none.
+        if !withoutStart.isEmpty {
+            let songsPerFile = Dictionary(grouping: tracks, by: file).mapValues(\.count)
+            tracks = tracks.enumerated().filter { !withoutStart.contains($0.offset) || songsPerFile[file(of: $0.element)] == 1 }.map(\.element)
+        }
+        // The number tells the songs of a file apart, so a repeated one gets the next free number.
+        var numbers: [String: Set<Int>] = [:]
+        for i in tracks.indices where !numbers[file(of: tracks[i]), default: []].insert(tracks[i].number).inserted {
+            let free = (tracks.map(\.number).max() ?? 0) + 1
+            tracks[i].number = free
+            numbers[file(of: tracks[i]), default: []].insert(free)
         }
 
         // Compute inter-track durations only between consecutive tracks sharing the SAME audio file
         for i in 0..<max(0, tracks.count - 1) {
-            let fileCur = tracks[i].remFields[trackFileRemKey] ?? sheet.audioFileName
-            let fileNext = tracks[i + 1].remFields[trackFileRemKey] ?? sheet.audioFileName
-            if fileCur == fileNext {
+            if file(of: tracks[i]) == file(of: tracks[i + 1]) {
                 let nextStart = tracks[i + 1].index01Seconds
                 let dur = nextStart - tracks[i].index01Seconds
                 if dur >= 0 {
@@ -276,7 +297,7 @@ public enum CueSheetEngine {
         var lastEmittedFile: String? = nil
 
         if referencedAudioFiles(in: sheet).count <= 1 {
-            lines.append("FILE \(quote(sheet.audioFileName)) \(defaultFileType)")
+            lines.append("FILE \(quoteFileName(sheet.audioFileName)) \(defaultFileType)")
             lastEmittedFile = sheet.audioFileName
         }
 
@@ -284,7 +305,7 @@ public enum CueSheetEngine {
             let trackFile = audioFileName(for: track, in: sheet)
             if !trackFile.isEmpty && trackFile != lastEmittedFile {
                 let trackFileType = track.remFields[trackFileTypeRemKey] ?? defaultFileType
-                lines.append("FILE \(quote(trackFile)) \(trackFileType)")
+                lines.append("FILE \(quoteFileName(trackFile)) \(trackFileType)")
                 lastEmittedFile = trackFile
             }
             lines.append(String(format: "  TRACK %02d AUDIO", track.number))
@@ -566,7 +587,7 @@ public enum CueSheetEngine {
               let mins = Double(parts[0]),
               let secs = Double(parts[1]),
               let frames = Double(parts[2]),
-              mins >= 0,
+              mins >= 0 && mins < 1_000_000,
               secs >= 0 && secs < 60,
               frames >= 0 && frames < 75 else {
             return nil
@@ -603,9 +624,12 @@ public enum CueSheetEngine {
     }
 
     private static func quote(_ s: String) -> String {
-        let escaped = s.replacingOccurrences(of: "\"", with: "'")
+        let escaped = s.replacingOccurrences(of: "\"", with: "'").components(separatedBy: .newlines).joined(separator: " ")
         return "\"\(escaped)\""
     }
+
+    /// A file name keeps its quotation marks, as in `12" Mix.flac`, or the file would not be found again.
+    private static func quoteFileName(_ s: String) -> String { "\"\(s)\"" }
 
     private static func quoteIfNeeded(_ s: String) -> String {
         s.contains(" ") ? quote(s) : s
@@ -613,7 +637,7 @@ public enum CueSheetEngine {
 
     private static func parseFileCommand(_ rest: String) -> (String, String) {
         let trimmed = rest.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("\""), let endQuote = trimmed.dropFirst().firstIndex(of: "\"") {
+        if trimmed.hasPrefix("\""), let endQuote = trimmed.dropFirst().lastIndex(of: "\"") {
             let name = String(trimmed[trimmed.index(after: trimmed.startIndex)..<endQuote])
             let type = String(trimmed[trimmed.index(after: endQuote)...]).trimmingCharacters(in: .whitespaces)
             return (name, type)

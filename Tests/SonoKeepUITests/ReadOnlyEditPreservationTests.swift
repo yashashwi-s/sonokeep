@@ -529,14 +529,14 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
         PRAGMA journal_mode = WAL;
         CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL);
         INSERT INTO schema_version(version, applied_at) VALUES (4, 1700000000);
-        \(TestFixtures.v4TracksTableDDL)
+        \(OldDatabases.v4TracksTableDDL)
         CREATE TABLE saved_layouts (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
             layout_json TEXT NOT NULL,
             is_built_in INTEGER NOT NULL DEFAULT 0
         );
-        \(TestFixtures.v4TagHistoryTablesDDL)
+        \(OldDatabases.v4TagHistoryTablesDDL)
 
         INSERT INTO tracks (
             id, file_path, is_offline, file_size, date_added, date_modified, is_corrupt,
@@ -816,8 +816,8 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
         INSERT INTO schema_version(version, applied_at) VALUES (4, 1700000000);
         CREATE TABLE app_preferences (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at REAL NOT NULL);
         INSERT INTO app_preferences(key, value_json, updated_at) VALUES ('app_preferences', '\(prefsJSON)', 1700000000);
-        \(TestFixtures.v4TracksTableDDL)
-        \(TestFixtures.v4TagHistoryTablesDDL)
+        \(OldDatabases.v4TracksTableDDL)
+        \(OldDatabases.v4TagHistoryTablesDDL)
 
         INSERT INTO tracks (
             id, file_path, is_offline, file_size, date_added, date_modified, is_corrupt,
@@ -1186,8 +1186,8 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
 
         INSERT INTO sources (id, name, root_path, watch_enabled, is_online, management_mode, managed_pattern, filter_json)
         VALUES ('\(sourceID.uuidString)', 'M3 Source', '\(escapedMusicDir)', 0, 1, 'reference', '', '{}');
-        \(TestFixtures.v4TracksTableDDL)
-        \(TestFixtures.v4TagHistoryTablesDDL)
+        \(OldDatabases.v4TracksTableDDL)
+        \(OldDatabases.v4TagHistoryTablesDDL)
 
         INSERT INTO tracks (
             id, source_id, file_path, is_offline, file_size, date_added, date_modified, is_corrupt,

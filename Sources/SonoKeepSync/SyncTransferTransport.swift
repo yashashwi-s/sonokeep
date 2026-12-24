@@ -542,14 +542,32 @@ public actor SyncParallelTCPPool {
         let safeChunkSize = max(16 * 1024, min(chunkSize, 4 * 1024 * 1024))
 
         // Step 1: Probe/fetch first chunk from current `.skpart` offset on lane 0 to learn totalBytes & fileSHA256.
-        var firstResp = try await fetchChunkWithRetry(
-            lane: lanes[0],
-            contentSHA256: contentSHA256,
-            byteOffset: writer.currentByteOffset,
-            maxLength: safeChunkSize,
-            preferAAC256: preferAAC256,
-            maxRetries: maxChunkRetries
-        )
+        var firstResp: SyncFileChunkResponseMessage
+        do {
+            firstResp = try await fetchChunkWithRetry(
+                lane: lanes[0],
+                contentSHA256: contentSHA256,
+                byteOffset: writer.currentByteOffset,
+                maxLength: safeChunkSize,
+                preferAAC256: preferAAC256,
+                maxRetries: maxChunkRetries
+            )
+        } catch SyncTransferError.remoteError(let problem) where writer.currentByteOffset > 0 {
+            // The Mac also refuses a position behind the end of its file. Without starting over, a partial file that
+            // is longer than the song would keep the song away for good.
+            guard let start = try? await fetchChunkWithRetry(
+                lane: lanes[0],
+                contentSHA256: contentSHA256,
+                byteOffset: 0,
+                maxLength: safeChunkSize,
+                preferAAC256: preferAAC256,
+                maxRetries: maxChunkRetries
+            ), start.meta.totalBytes < writer.currentByteOffset else {
+                throw SyncTransferError.remoteError(problem)
+            }
+            try writer.resetPartialFile()
+            firstResp = start
+        }
 
         // If remote file shrank below our stale `.skpart` offset or transcode format changed, restart from 0.
         if firstResp.meta.totalBytes < writer.currentByteOffset
@@ -635,6 +653,13 @@ public actor SyncParallelTCPPool {
 
             // Commit in strict byte offset order
             for (_, resp) in fetched.sorted(by: { $0.0 < $1.0 }) {
+                // The file on the Mac changed during the transfer. Its parts do not fit together, and an empty one
+                // would be asked for again and again.
+                guard !resp.chunkData.isEmpty, resp.meta.totalBytes == totalBytes,
+                      resp.meta.fileSHA256 == expectedFileSHA256 else {
+                    try writer.resetPartialFile()
+                    throw SyncTransferError.finalChecksumMismatch(expected: expectedFileSHA256, actual: resp.meta.fileSHA256)
+                }
                 let written = try writer.appendChunk(resp)
                 progress?(written, totalBytes)
             }

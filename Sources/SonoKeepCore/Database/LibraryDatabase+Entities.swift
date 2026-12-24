@@ -86,13 +86,16 @@ extension LibraryDatabase {
                     rowIDs.append(sqlite3_column_int64(findStmt, 0))
                     statsDelta.recordSQLRow(findStmt, startCol: 1, sign: -1)
                 }
-                let delFts = try prepare("DELETE FROM tracks_fts WHERE rowid = ?;")
-                defer { sqlite3_finalize(delFts) }
-                for r in rowIDs {
-                    sqlite3_reset(delFts)
-                    sqlite3_bind_int64(delFts, 1, r)
-                    guard sqlite3_step(delFts) == SQLITE_DONE else {
-                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                // Both indexes: row numbers are used again, so a leftover would find another song by these words.
+                for index in ["tracks_fts", "tracks_lyrics_fts"] {
+                    let delFts = try prepare("DELETE FROM \(index) WHERE rowid = ?;")
+                    defer { sqlite3_finalize(delFts) }
+                    for r in rowIDs {
+                        sqlite3_reset(delFts)
+                        sqlite3_bind_int64(delFts, 1, r)
+                        guard sqlite3_step(delFts) == SQLITE_DONE else {
+                            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                        }
                     }
                 }
                 let delPlaylistTracks = try prepare("DELETE FROM manual_playlist_tracks WHERE track_id IN (SELECT id FROM tracks WHERE source_id = ?);")

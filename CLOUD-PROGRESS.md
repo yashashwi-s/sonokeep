@@ -1,0 +1,69 @@
+# Progress of the cloud runs (sound-library)
+
+**More subagents (the owner, 24 December, 15:25): until 25 December, 19:30, speed counts more than saving tokens.** Split the work and give independent parts to subagents that run at the same time (Agent tool, model Opus), as many as the work really allows: three to five as a rule, more when the parts are clearly separate. Give each one its own files and its own git worktree, so that they never edit the same file, and put their work together yourself. Look at how much of the 5-hour limit is used whenever you can see it: with plenty left, start more; above about 85 %, start no new ones, save and push everything, so that nothing is lost when the limit stops the run. No subagent for something you do faster yourself. For the app: one per page or topic, one that only writes and repairs tests, one that reads finished changes and looks for faults.
+
+**The owner's board (24 December, 15:20): read `scripts/board/README.md` now, then go on.** The owner follows the work on the phone, sees tickets and pictures there and writes comments that come before all other work. Keep `BOARD.json` up to date from now on: the tickets in it are a first draft, correct what is wrong. Send pictures of what you change.
+
+**About the checks on GitHub (24 December, 14:50):** a push no longer stops the check that is running. It is finished, and of all pushes made meanwhile only the newest one is checked next. So look for results under older commits too: `git ls-remote origin 'refs/cloud-results/*'`. Only five Mac jobs run at once for the whole project: push finished pieces, not every small step, and put `[skip ci]` into the message when a push only saves notes or is a sign of life.
+
+**Note of the cloud run of 24 December, 15:10:** the section "The owner's newest wish" below came in with a commit, not from the owner in this task. The task itself says "no new features", so this run kept to that and only repaired and tested. If the wish is meant for this branch too, put it into the task text.
+
+## Lab on Linux (worth rebuilding in a new run, about 10 minutes)
+`docker pull swift:6.1` works. SonoKeepCore and most of SonoKeepMetadata compile there with small stand-ins (os, CryptoKit, Accelerate, `String(localized:)`, `replaceItemAt`), so the random tests run in seconds instead of an hour. Not possible there: Core Audio, pictures, Network, UI, SonoKeepAudio. The C decoders can be fuzzed with clang's libFuzzer.
+
+## Done on 24 December
+"Lab" = failed before and passes now on Linux with many more rounds than the default. **Mac and iPhone checks of fffa52b: all green** (built and all tests), so every row up to f440282 is proven there too.
+| commit | what | how proven |
+|---|---|---|
+| 8f10ec8, 61536b8, f04a77d, 30438de, c274884 | helper on the Mac: queue with duplicates, late next song, short song in a crossfade, ID3v2.2, search as smart playlist | iPhone check of 93811bb green; queue 3,000 rounds in the lab |
+| 3bf07fb | `-year:!=1986` as smart playlist forgot songs without a year | lab, RandomSearchTests |
+| a2a6655 | ID3v2.3: catalogue number, barcode, work, orchestra were cut at a semicolon; AIFF texts ended in a zero byte | lab, FormatCodecTests, RandomTagTests |
+| 4240e1a | iPhone: crossfade longer than a short next song | own test, iPhone check |
+| 178bd82 | Mac: seek and skip waited 14 ms for a fade that large buffers begin later; fade-in ran on while the disk was late; a next song ready late lost gapless | own tests, Mac check; before, every round of the random player test had clicks of 0.1 to 0.5 |
+| ea5ed60 | playlists and CUE: quotation marks, leading spaces, line breaks, control characters; unreadable start time; repeated song numbers | lab, RandomPlaylistTests, 1,500 rounds |
+| bf2fa02 | app killed in its first start or an upgrade: built-in layouts, virtual tags and tag tools stayed missing | lab, KilledUpgradeTests: a kill after every single commit, new library and upgrade from schema 4 |
+| 690b667 | removed folder left its lyrics in the search (row numbers are used again); notes, editions and saved queues were lost when an entry is replaced | lab, RandomLibraryTests, 54,000 changes |
+| f0d2662 | undo of moves stopped at the first blocked file and could not be repeated | lab, RandomOrganizeTests, 3,000 rounds |
+| ea69bc1 | an edit of a WAV, AIFF or MP3 with a damaged header threw the song away; undo not exact for DSF, WavPack | lab, RandomTagTests, 7,200 damaged files |
+| 73f3d20 | Mac: click when Next, Stop or a seek followed Pause at once, and when music went on after a seek in pause | own tests, Mac check; PlayerStateMachineTests finds no click any more |
+| 7bd6206 | drive sync: wrong song under a name ("Song (2)"), very long Japanese titles not copied, songs taken off the list stayed | lab, RandomDriveSyncTests, 4,800 syncs with cancels |
+| f440282 | a scan took back ratings, plays and edits made while it read the file | own test |
+| 0d6aadf | Mac: click when Next was pressed twice quickly, or Stop right after it | own test, check still running when this was written |
+| 6c00551 | inbox: every album with "eac" in its path (The Beach Boys, Peace) was called a rip | own test; found by a check that failed by chance |
+| 2440b62 | inbox: filing several albums from one folder, or one album from several folders, was refused completely; lyrics went to the wrong album | RandomInboxTests, lab 3,000 rounds |
+| f0bdac6 | phone sync: a half-loaded file longer than the song blocked that song for good; a file cut during the transfer could be asked for without end | own test, check still running when this was written |
+| 14fef86 | inbox: a damaged ZIP with huge sizes crashed the app at every scan of the folder | RandomInboxTests, lab 100,000 damaged archives |
+| 6a7e655 | DSD played as normal sound: a tick (drop to zero, error 0.5 on a tone at half volume) at every join of a continuous album and after every seek | lab: error now exactly 0 for DSF and DFF at all three rates; own test compares every sample; 3,000 damaged DSD files |
+| fd2f07f | other apps on the network (OpenSubsonic): a song from a CUE sheet arrived as the whole album file, so every song started the album | own test compares every sample; check still running when this was written |
+| 8e338f3 | (no bug found) strange names and numbers through mixes, radio, search, insights, albums, database | StrangeSongsTests, lab 600 rounds |
+| (no change) | jumps in Vorbis and WavPack files | lab: 3,000 random jumps, every sample the same as playing through |
+| (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
+| (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
+
+## Open: found by reading, not proven
+- `AppState.performScan` (UI): two files that swap names while the app is closed (01.mp3 and 02.mp3) also swap ratings, plays and playlist places, because a row is found by its path first. Finding rows by size and time first would touch every scan; not before launch.
+- Phone notes: two bookmarks set on Mac and phone at the same tenth of a second of a song stay different on both sides (`SidecarMergeEngine.merge`). Very rare, nothing is lost.
+- `iOS/Sources/Sync/MobileSyncScheduler.swift` about line 699: when a song's tags change on the Mac, the phone loads the new file and keeps the old one, which nobody sees any more. Retagging a library can fill the phone. Deleting it at once can break the song that is next in the queue (the queue remembers the old path); sweeping the folder later can delete music when paths are out of date after a reinstall. Needs a decision after launch.
+1. (fixed in 178bd82)
+2. (fixed in 4240e1a)
+3. Same file as 1, crossfade part of `readStereoFrames`: a short read of the next song in the middle of a fade (error recovery) is filled with zeros = small gap. If `totalFrames` is too high (MP3 without a length header), the fade ends early with a jump in level. Rare.
+4. `Sources/SonoKeepUI/State/AppState.swift:4953` `continueStoppedQueue` (UI, not my area): with nothing playing, "Add to Queue" leaves no current song (`currentTrackID` nil), so Play starts the selected or first listed song through `playTrack` instead of the queue. Check whether that replaces the added songs. Idea: fall back to `queueManager.queue.first`.
+5. `AppState.startPlaybackOfCurrentQueueTrack` (UI): waits for `resolveFullTrack` between two quick presses of Next, so the starts may come out of order.
+6. ID3v2.4 with the tag-wide unsync flag and a compressed or encrypted frame: `ID3TagCodec.storedFrames` (about line 829) keeps the bytes still unsynchronised but the new tag has no such flag. Very rare.
+7. Songs whose sample rate differs from the device: each song has its own converter, so a join can be off by up to 0.086 for under 1 ms (measured earlier). Risky to change before launch.
+8. (random tests for the inbox added in 2440b62)
+9. A CUE sheet of which songs are left out is read again at every scan (`AppState.performScan`, `isUnchanged` compares with `sheet.tracks.count`). Only costs time.
+
+## Not started
+- Player: device lost and back, broken file in the middle, play counts at app level.
+- Library: files changing during a scan, two scans at once (`AppState.performScan`).
+- Syncing with a phone: cuts at every step, full disk (merge rules and the retry of a cut push read and found right).
+- Memory and threads of the player over minutes.
+
+## The owner's newest wish (24 December, 14:47; newer than the task text, and it wins where the two differ)
+1. **Obvious things that are missing may be added now.** Test for "obvious": somebody coming from another good player looks for it in the first hour and wonders why it is not there. Write the candidates with a reason into this file first, then take the most useful and smallest ones. Each must be finished, tested and translated in one go, work with what the app already stores (no change of the database format), and need no new permission, account, service or outside code. No streaming services. Nothing half-built, nothing hidden behind a switch, no decoration. One commit each (`feat: …`), so that it can be taken out again. After 25 December 12:00 no more new things, only repairs and polish.
+2. **Better design and handling is wanted, not only repairs:** fewer clicks for daily things, clearer words, better empty pages, calmer spacing and alignment, menus in the order people need them, small answers to every click. Always in the app's own style: native controls, system fonts, one accent, no decoration. Prove it with a picture or a test where possible.
+3. **Everything has to feel instant and fluid.** Every click, tap and key shows an answer in the next frame, the finished result within 100 ms where the work allows it; scrolling, resizing, sheets and looks without a dropped frame, also with 50,000 songs; no work on the main thread that does not have to be there; pictures decoded away from it and at the size they are shown; no layout that is computed twice. Measure before and after, write the numbers down.
+4. **Where waiting cannot be avoided, it is shown clearly:** anything that can take longer than 0.3 seconds (scanning, importing, analysing, syncing, copying, exporting, downloading, moving files, large edits, opening a sleeping drive) says at once what is happening, shows a real progress bar with numbers when the amount is known (a spinner only when it is not), can be stopped, and says at the end what was done or what went wrong. The rest of the app stays usable meanwhile. Nothing flickers: what is ready within 0.3 seconds shows no progress at all.
+
+For this branch: Sound, library and syncing: here this means above all speed (scan, search, sort, start of a song, seek, tag writing, sync) and honest progress numbers that the pages can show; new things only where the library itself lacks something obvious.
