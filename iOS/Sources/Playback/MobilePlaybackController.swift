@@ -741,6 +741,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     @Published public private(set) var queueRedoDescription: String? = nil
     private var undoStack: [QueueUndoSnapshot] = []
     private var redoStack: [QueueUndoSnapshot] = []
+    /// A song takes more than a kilobyte. Fifteen queues of a large library would be a gigabyte, and iOS ends the app.
+    static let mostSongsKeptForUndo = 50_000
     /// How many songs Undo and Redo hold on to.
     var songsKeptForUndo: Int { (undoStack + redoStack).reduce(0) { $0 + $1.leaving.count } }
     private var destinationUndoTask: Task<Void, Never>?
@@ -1252,7 +1254,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         finalizePlaySessionDurationIfNeeded()
         storeSavedQueuePlaceBeforeLeaving()
 
-        if !queue.isEmpty { captureQueueUndoSnapshot(label: String(localized: "Replace Queue"), leaving: queue) }
+        if !queue.isEmpty {
+            captureQueueUndoSnapshot(label: String(localized: "Replace Queue"), leaving: songsLeaving(for: tracks))
+        }
         saveResumePosition()
         queueSourceLabel = sourceLabel
         // Starting an explicit new queue replaces the active saved queue selection
@@ -2260,7 +2264,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             _ = await albumSessionController.endSession(playback: self)
             guard generation == savedQueueSwitchGeneration else { return }
         }
-        captureQueueUndoSnapshot(label: String(localized: "Switch Queue"), leaving: queue)
+        captureQueueUndoSnapshot(label: String(localized: "Switch Queue"), leaving: songsLeaving(for: resolvedTracks))
         saveResumePosition()
         queueSourceLabel = saved.name
         let restoredSession = sessionState(forSavedQueue: saved.id)
@@ -2540,6 +2544,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if let last = redoStack.indices.last { redoStack[last].leaving = leaving + redoStack[last].leaving }
     }
 
+    /// The songs of the queue that are not in the one that takes its place. Whoever taps one song after the other in a
+    /// list of 50,000 plays the same songs each time, and every step kept a copy of all of them: about 65 MB.
+    private func songsLeaving(for next: [Track]) -> [Track] {
+        let staying = Set(next.map(\.id))
+        let count = queue.reduce(0) { $0 + (staying.contains($1.id) ? 0 : 1) }
+        // Most of them leave: the old queue as it is needs no second copy.
+        if count * 2 > queue.count { return queue }
+        return count == 0 ? [] : queue.filter { !staying.contains($0.id) }
+    }
+
     private func noteIndexShift(from previousIndex: Int) {
         guard !undoStack.isEmpty else { return }
         undoStack[undoStack.count - 1].indexShift = currentQueueIndex - previousIndex
@@ -2564,6 +2578,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         queueUndoOffersToast = offersToast
         if undoStack.count == 15 { undoStack.removeFirst() }
         undoStack.append(snapshot)
+        // The oldest steps go first when they hold too many songs. The newest one always stays.
+        var kept = undoStack.reduce(0) { $0 + $1.leaving.count }
+        while undoStack.count > 1, kept > Self.mostSongsKeptForUndo {
+            kept -= undoStack.removeFirst().leaving.count
+        }
         queueUndoDescription = snapshot.label
         queueUndoRevision &+= 1
         redoStack.removeAll()
