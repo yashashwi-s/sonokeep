@@ -158,4 +158,28 @@ final class MobileLargeLibraryTests: XCTestCase {
             XCTAssertLessThan(letters, timeLimit(6), "\(sort)")
         }
     }
+
+    // MARK: - Reading the library
+
+    func testOneLargeGenreAndArtistAreGroupedQuickly() {
+        var library = Self.songs(20_000, sameGenre: true)
+        for index in library.indices { library[index].albumArtists = ["Various Artists"] }
+        let albumIDs = Dictionary(uniqueKeysWithValues: library.enumerated().map { ($1.id, "album \($0 / 12)") })
+
+        var genres: [MobileCategoryGroup] = []
+        let genreTime = seconds {
+            genres = MobileLibraryStore.buildCategoryGroups(tracks: library, albumsByID: [:], albumIDs: albumIDs) { $0.genres }
+        }
+        var artists: [MobileArtistGroup] = []
+        let artistTime = seconds {
+            artists = MobileLibraryStore.buildArtistGroups(albums: [], tracks: library, albumIDs: albumIDs, splitMultiValue: true)
+        }
+        note("20,000 songs of one genre: \(genreTime) s, of one artist: \(artistTime) s")
+        XCTAssertEqual(genres.map(\.name), ["Rock"])
+        XCTAssertEqual(genres.first?.tracks.map(\.id), library.map(\.id))
+        XCTAssertEqual(artists.map(\.name), ["Various Artists"])
+        XCTAssertEqual(artists.first?.tracks.map(\.id), library.map(\.id))
+        XCTAssertLessThan(genreTime, timeLimit(4))
+        XCTAssertLessThan(artistTime, timeLimit(4))
+    }
 }

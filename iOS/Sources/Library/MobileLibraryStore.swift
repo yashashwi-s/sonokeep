@@ -3490,7 +3490,7 @@ public final class MobileLibraryStore: ObservableObject {
         return parts.isEmpty ? [cleaned] : parts
     }
 
-    private nonisolated static func buildArtistGroups(
+    nonisolated static func buildArtistGroups(
         albums: [GroupedAlbum],
         tracks: [Track] = [],
         albumsByID: [String: GroupedAlbum] = [:],
@@ -3543,15 +3543,9 @@ public final class MobileLibraryStore: ObservableObject {
             for name in effectiveTokens {
                 let key = AlbumGrouper.normalizeGroupingToken(name)
                 guard seenForTrack.insert(key).inserted else { continue }
-                if var entry = bucket[key] {
-                    entry.tracks.append(track)
-                    if let albumKey { entry.albumIDs.insert(albumKey) }
-                    bucket[key] = entry
-                } else {
-                    var set = Set<String>()
-                    if let albumKey { set.insert(albumKey) }
-                    bucket[key] = (name, [track], set)
-                }
+                // Added in place. Taking the entry out first copied the whole artist for every song.
+                bucket[key, default: (name: name, tracks: [], albumIDs: [])].tracks.append(track)
+                if let albumKey { bucket[key]?.albumIDs.insert(albumKey) }
             }
         }
 
@@ -3576,7 +3570,7 @@ public final class MobileLibraryStore: ObservableObject {
         }
     }
 
-    private nonisolated static func buildCategoryGroups(
+    nonisolated static func buildCategoryGroups(
         tracks: [Track],
         albumsByID: [String: GroupedAlbum],
         albumIDs: [UUID: String],
@@ -3590,17 +3584,9 @@ public final class MobileLibraryStore: ObservableObject {
                 let cleaned = AlbumGrouper.cleanDisplayString(raw)
                 guard !cleaned.isEmpty else { continue }
                 let key = AlbumGrouper.normalizeGroupingToken(cleaned)
-                if var entry = bucket[key] {
-                    entry.tracks.append(track)
-                    if let albumKey {
-                        entry.albumIDs.insert(albumKey)
-                    }
-                    bucket[key] = entry
-                } else {
-                    var set = Set<String>()
-                    if let albumKey { set.insert(albumKey) }
-                    bucket[key] = (cleaned, [track], set)
-                }
+                // Added in place. Taking the entry out first copied the whole genre for every song.
+                bucket[key, default: (name: cleaned, tracks: [], albumIDs: [])].tracks.append(track)
+                if let albumKey { bucket[key]?.albumIDs.insert(albumKey) }
             }
         }
 
