@@ -247,6 +247,9 @@ public struct AppleMusicAppImporter: Sendable {
 
     // MARK: - MediaPlayer & AVAssetExportSession Helpers
 
+    /// Only Settings can turn this on again; iOS asks no second time.
+    static var isAccessDenied: Bool { MPMediaLibrary.authorizationStatus() == .denied }
+
     private func requestAuthorization() async -> MPMediaLibraryAuthorizationStatus {
         let current = MPMediaLibrary.authorizationStatus()
         if current != .notDetermined {

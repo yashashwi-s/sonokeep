@@ -129,7 +129,7 @@ public struct ImportHubView: View {
                 }
             }
             if importManager.retryableFileCount > 0 {
-                Section("Staged Files (\(importManager.retryableFileCount))") {
+                Section("Files to Try Again (\(importManager.retryableFileCount))") {
                     Button("Retry Failed", systemImage: "arrow.clockwise") {
                         Task { await importManager.retryFailedImports() }
                     }.disabled(importManager.isImporting)
@@ -216,6 +216,15 @@ public struct ImportHubView: View {
                     Text(appleMusicStatusMessage)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    if AppleMusicAppImporter.isAccessDenied {
+                        Button {
+                            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                            UIApplication.shared.open(url)
+                        } label: {
+                            Label("Open Settings", systemImage: "gearshape")
+                        }
+                        .mobilePointerHover(.highlight)
+                    }
                 }
             } header: {
                 Text("Music App")
