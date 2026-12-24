@@ -826,7 +826,8 @@ public struct DigitalBookletWindowView: View {
         loadedImage = nil
         imageLoadFailed = false
         Task.detached(priority: .userInitiated) {
-            let img = NSImage(contentsOf: url)
+            // Large enough to read small print when zoomed in.
+            let img = CoverDataImage.image(at: url, maxPixels: 8_000)
             await MainActor.run {
                 if self.loadedImageURL == url {
                     self.loadedImage = img
@@ -1116,7 +1117,7 @@ struct GatefoldBookletLeaf: View {
                             }) { session.selectedIndex = found }
                         }
                 case .image(let url, _, _):
-                    if let image = NSImage(contentsOf: url) { Image(nsImage: image).resizable().scaledToFit() }
+                    CoverFileImage(url: url)
                 }
                 HStack {
                     Button("‹") { session.stepPrevious() }

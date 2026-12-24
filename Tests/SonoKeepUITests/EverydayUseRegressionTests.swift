@@ -575,6 +575,14 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(shown.width, 360)
         XCTAssertEqual(shown.height, 240)
         XCTAssertNil(CoverDataImage.decode(Data("no picture".utf8), maxPixels: 360))
+        // Decoded already, and never made larger than it is.
+        let small = try XCTUnwrap(CoverDataImage.image(data, maxPixels: 360))
+        XCTAssertLessThanOrEqual(max(small.size.width, small.size.height), 360)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cover-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try data.write(to: file)
+        XCTAssertNotNil(CoverDataImage.image(at: file, maxPixels: 100_000))
+        XCTAssertNil(CoverDataImage.image(at: file.appendingPathExtension("missing"), maxPixels: 100))
     }
 
     func testDraggedSongsDoNotLightUpTheSidePanel() {

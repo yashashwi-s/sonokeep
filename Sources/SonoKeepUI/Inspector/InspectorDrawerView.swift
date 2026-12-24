@@ -2286,7 +2286,7 @@ private struct InspectorArtworkTab: View {
                 return
             }
             let image = await Task.detached(priority: .userInitiated) {
-                NSImage(data: data)
+                CoverDataImage.image(data, maxPixels: 1_600)
             }.value
             guard !Task.isCancelled else { return }
             decodedArtworkImage = image
