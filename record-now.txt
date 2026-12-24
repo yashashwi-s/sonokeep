@@ -1,2 +1,2 @@
-# recordings of 24 December, second batch
-iphone en tall-wall tall-line tall-minute tall-files tall-stars
+# recordings of 24 December, second batch, better steps for the equalizer and the wall
+iphone en tall-curve tall-wall tall-line tall-minute tall-files tall-stars tall-looks

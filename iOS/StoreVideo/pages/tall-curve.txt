@@ -1,6 +1,6 @@
 # One finger pulls the bass out of the song and puts it back, then the bright half.
 music Pink Cloud
-mac look graphite dark
+mac look studio dark
 launch
 sleep 4
 tap Library

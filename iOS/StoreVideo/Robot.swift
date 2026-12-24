@@ -202,11 +202,11 @@ final class Robot: XCTestCase {
         case "pinch": // pinch <x> <y> <distance at the start> <at the end> <seconds>, distances in parts of the width
             let n = numbers(rest)
             guard n.count == 5 else { return "bad step" }
-            let middle = point(n[0], n[1]), length = n[4] * slow, count = max(8, Int(length * 60))
+            let middle = point(n[0], n[1]), width = app.frame.width, length = n[4] * slow, count = max(8, Int(length * 60))
             var one: [NSValue] = [], two: [NSValue] = [], times: [NSNumber] = []
             for i in 0...count {
                 let t = Double(i) / Double(count), s = t * t * (3 - 2 * t)
-                let half = app.frame.width * (n[2] + (n[3] - n[2]) * s) / 2
+                let half = width * (n[2] + (n[3] - n[2]) * s) / 2
                 one.append(NSValue(cgPoint: CGPoint(x: middle.x - half * 0.6, y: middle.y + half * 0.8)))
                 two.append(NSValue(cgPoint: CGPoint(x: middle.x + half * 0.6, y: middle.y - half * 0.8)))
                 times.append(NSNumber(value: length * t))
