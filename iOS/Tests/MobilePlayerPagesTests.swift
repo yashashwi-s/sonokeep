@@ -1,0 +1,128 @@
+import XCTest
+import SonoKeepAudio
+import SonoKeepCore
+@testable import SonoKeep
+
+/// The player, its queue and the pages that open from it.
+final class MobilePlayerPagesTests: XCTestCase {
+    private var folder: URL!
+    private var database: LibraryDatabase!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepPlayerPages-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        database = try LibraryDatabase(inMemory: true)
+    }
+
+    override func tearDownWithError() throws {
+        database?.closeSynchronously()
+        try? FileManager.default.removeItem(at: folder)
+        try super.tearDownWithError()
+    }
+
+    /// Two seconds of silence that a decoder accepts.
+    private func writeSong(_ title: String) throws -> Track {
+        let url = folder.appendingPathComponent("\(title).wav")
+        let rate = 48_000
+        let sound = Data(count: rate * 2 * 2)
+        var file = Data()
+        func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + sound.count)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+        number(UInt32(rate)); number(UInt32(rate * 2)); number(UInt16(2)); number(UInt16(16))
+        text("data"); number(UInt32(sound.count))
+        file.append(sound)
+        try file.write(to: url)
+        return Track(filePath: url.path, format: .wav, sampleRate: rate, bitDepth: 16, channels: 1,
+                     durationSeconds: 2, isLossless: true, title: title, artists: ["Artist"], album: "Album")
+    }
+
+    private func songs(_ titles: String...) async throws -> [Track] {
+        let tracks = try titles.map { try writeSong($0) }
+        try await database.upsertTracks(tracks)
+        return tracks
+    }
+
+    @MainActor
+    private func makePlayer() -> MobilePlaybackController {
+        let suite = "audio.sonokeep.tests.playerpages.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return MobilePlaybackController(
+            database: database, engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: folder, userDefaults: defaults, enableSystemIntegration: false
+        )
+    }
+
+    // MARK: - Undo in the queue
+
+    /// A song was added, the music went on to the next one. Undo takes the added song out and nothing else.
+    @MainActor
+    func testUndoOfAQueueChangeLeavesTheMusicAlone() async throws {
+        let tracks = try await songs("One", "Two", "Three")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: tracks, startingAt: 0)
+        player.enqueueLast([tracks[0]])
+        await player.nextTrack()
+        player.pausePlayback()
+        player.repeatMode = .all
+        player.duration = 60
+        player.currentTime = 21
+
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.id), tracks.map(\.id))
+        XCTAssertEqual(player.currentQueueIndex, 1)
+        XCTAssertEqual(player.currentTrack?.id, tracks[1].id)
+        XCTAssertEqual(player.currentTime, 21)
+        XCTAssertFalse(player.isPlaying, "Undo must not start paused music")
+        XCTAssertEqual(player.repeatMode, .all)
+
+        player.redoLastQueueMutation()
+        XCTAssertEqual(player.queue.count, 4)
+        XCTAssertEqual(player.currentQueueIndex, 1)
+        XCTAssertEqual(player.currentTime, 21)
+    }
+
+    @MainActor
+    func testUndoFindsThePlayingCopyOfASongThatIsInTheQueueTwice() async throws {
+        let tracks = try await songs("One", "Two")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [tracks[0], tracks[1], tracks[0]], startingAt: 2)
+        player.pausePlayback()
+        player.removeQueueItem(at: [0])
+        XCTAssertEqual(player.currentQueueIndex, 1)
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.currentQueueIndex, 2)
+        player.redoLastQueueMutation()
+        XCTAssertEqual(player.currentQueueIndex, 1)
+
+        let a = UUID(), b = UUID()
+        XCTAssertEqual(MobilePlaybackController.occurrence(of: a, in: [a, b, a, b], nearest: 2), 2)
+        XCTAssertEqual(MobilePlaybackController.occurrence(of: a, in: [a, b], nearest: 5), 0)
+        XCTAssertNil(MobilePlaybackController.occurrence(of: a, in: [b], nearest: 0))
+    }
+
+    /// The song that played was taken out. Undo brings it back at its place in the song.
+    @MainActor
+    func testUndoOfRemovingThePlayingSongBringsItBack() async throws {
+        let tracks = try await songs("One", "Two")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: tracks, startingAt: 0)
+        player.pausePlayback()
+        player.seek(to: 0.75)
+        player.removeQueueItem(at: [0])
+        XCTAssertEqual(player.currentTrack?.id, tracks[1].id)
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.currentTrack?.id, tracks[0].id)
+        XCTAssertEqual(player.currentQueueIndex, 0)
+        XCTAssertEqual(player.currentTime, 0.75, accuracy: 0.03)
+    }
+}
