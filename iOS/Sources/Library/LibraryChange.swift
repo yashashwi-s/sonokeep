@@ -239,31 +239,57 @@ struct MobilePlayShuffleBar: View {
     }
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 12))
-
-        layout {
-            Button(action: onPlay) {
-                Label(playTitle, systemImage: "play.fill")
-                    .mobileButtonLabel()
-                    .frame(maxWidth: .infinity)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 10) {
+                    playButton(oneLine: false)
+                    shuffleButton(oneLine: false)
+                }
+            } else {
+                // "Ordner abspielen" does not fit beside "Zufällig" on a small iPhone. Two rows read better than one
+                // button of two lines next to one of a single line.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        playButton(oneLine: true)
+                        shuffleButton(oneLine: true)
+                    }
+                    VStack(spacing: 10) {
+                        playButton(oneLine: false)
+                        shuffleButton(oneLine: false)
+                    }
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .mobileProminentButtonTint()
-            .mobilePointerHover(.highlight)
-            .disabled(isDisabled)
-
-            Button(action: onShuffle) {
-                Label("Shuffle", systemImage: "shuffle")
-                    .mobileButtonLabel()
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .mobilePointerHover(.highlight)
-            .disabled(isDisabled)
         }
         .frame(maxWidth: (horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize) ? regularMaxWidth : .infinity, alignment: .leading)
+    }
+}
+
+extension MobilePlayShuffleBar {
+    private func playButton(oneLine: Bool) -> some View {
+        Button(action: onPlay) {
+            Label(playTitle, systemImage: "play.fill")
+                .mobileButtonLabel()
+                .lineLimit(oneLine ? 1 : nil)
+                .fixedSize(horizontal: oneLine, vertical: false)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .mobileProminentButtonTint()
+        .mobilePointerHover(.highlight)
+        .disabled(isDisabled)
+    }
+
+    private func shuffleButton(oneLine: Bool) -> some View {
+        Button(action: onShuffle) {
+            Label("Shuffle", systemImage: "shuffle")
+                .mobileButtonLabel()
+                .lineLimit(oneLine ? 1 : nil)
+                .fixedSize(horizontal: oneLine, vertical: false)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .mobilePointerHover(.highlight)
+        .disabled(isDisabled)
     }
 }
 

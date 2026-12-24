@@ -40,6 +40,15 @@ final class MobileLibraryPagesTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(size.height, 44)
     }
 
+    func testPlayAndShuffleStandBelowEachOtherWhenTheirWordsDoNotFit() {
+        func height(_ width: CGFloat) -> CGFloat {
+            let bar = MobilePlayShuffleBar(playTitle: "Play Everything", onPlay: {}, onShuffle: {})
+                .environment(\.dynamicTypeSize, .large)
+            return UIHostingController(rootView: bar).sizeThatFits(in: CGSize(width: width, height: 400)).height
+        }
+        XCTAssertGreaterThan(height(220), height(600) * 1.5)
+    }
+
     // MARK: - Albums
 
     private func song(_ title: String, album: String = "Blue", artist: String = "Ann") -> Track {
