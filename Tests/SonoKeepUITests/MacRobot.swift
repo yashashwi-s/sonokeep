@@ -66,6 +66,7 @@ final class MacRobot {
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.takeKeyboard()
+        state.hostWindow = window
         return window
     }
 

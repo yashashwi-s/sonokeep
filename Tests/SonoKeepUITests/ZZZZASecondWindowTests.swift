@@ -39,6 +39,23 @@ final class ZZZZASecondWindowTests: XCTestCase {
         first.close()
     }
 
+    func testMessagesAppearInTheWindowInFront() async throws {
+        let first = try await MacRobot(tracks: MacRobot.songs(3))
+        let second = await MacRobot(besides: first)
+        var gone = try XCTUnwrap(first.state.allTracks.first)
+        gone.isOffline = true
+        await second.state.playTrack(gone)
+        XCTAssertEqual(second.state.toast?.isError, true)
+        XCTAssertNil(first.state.toast)
+        first.window.takeKeyboard()
+        second.state.toast = nil
+        await first.state.playTrack(gone)
+        XCTAssertEqual(first.state.toast?.isError, true)
+        XCTAssertNil(second.state.toast)
+        second.close()
+        first.close()
+    }
+
     func testANewWindowTakesOverTheArrangementOfTheToolbar() throws {
         let name = "SonoKeepToolbarTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

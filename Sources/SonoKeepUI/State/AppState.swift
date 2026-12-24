@@ -582,6 +582,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// The window this state belongs to.
+    public weak var hostWindow: NSWindow?
+
+    private var secondaryWindowInFront: AppState? {
+        guard let key = NSApp?.keyWindow else { return nil }
+        return secondaryWindowStates.allObjects.first { state in
+            guard let window = state.hostWindow else { return false }
+            return window === key || window === key.sheetParent
+        }
+    }
+
     /// All windows of the app but this one.
     var otherWindows: [AppState] {
         let root = primaryState ?? self
@@ -9511,6 +9522,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         durationSeconds: Double = 3.5,
         action: (@MainActor () -> Void)? = nil
     ) {
+        // The first window does the work for all windows. What it has to say belongs where the user is.
+        if !isSecondaryWindow, let front = secondaryWindowInFront {
+            front.showToast(title, detail: detail, isError: isError, actionTitle: actionTitle, durationSeconds: durationSeconds, action: action)
+            if isError { lastErrorTimestamp = Date() }
+            return
+        }
         if isError {
             lastErrorTimestamp = Date()
             reviewPromptManager.recordSessionError()

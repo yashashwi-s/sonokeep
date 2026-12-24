@@ -79,6 +79,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
 
     func bind(window: NSWindow, state: AppState) {
         windowStateMap.setObject(state, forKey: window)
+        state.hostWindow = window
         if !trackedWindowStates.contains(state) {
             trackedWindowStates.add(state)
         }
