@@ -1248,6 +1248,8 @@ extension Track {
         if playCount == old.playCount { playCount = now.playCount }
         if skipCount == old.skipCount { skipCount = now.skipCount }
         if lastPlayed == old.lastPlayed { lastPlayed = now.lastPlayed }
+        // The place in a long recording is no tag, no edit is about it.
+        resumePositionSeconds = now.resumePositionSeconds
     }
 
     /// The same for an undo, which is older than anything that happened while it ran: all of that wins.
@@ -1263,5 +1265,6 @@ extension Track {
         if now.playCount != old.playCount { playCount = now.playCount }
         if now.skipCount != old.skipCount { skipCount = now.skipCount }
         if now.lastPlayed != old.lastPlayed { lastPlayed = now.lastPlayed }
+        resumePositionSeconds = now.resumePositionSeconds
     }
 }

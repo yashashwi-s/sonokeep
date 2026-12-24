@@ -157,4 +157,25 @@ final class TagEditFaultTests: XCTestCase {
         XCTAssertEqual(reloaded?.isLoved, true, "loved during the reload")
         XCTAssertEqual(reloaded?.rating, 80)
     }
+
+    func testThePlaceInALongRecordingSurvivesAnEditAnUndoAndAReload() async throws {
+        let (state, songs, _) = try await written()
+        var edited = songs[0]
+        edited.title = "New"
+        for (step, seconds) in [("edit", 2_400.0), ("undo", 2_500), ("reload", 2_600)] {
+            meanwhile(state) { try? await state.database.updateResumePosition(trackID: songs[0].id, seconds: seconds) }
+            switch step {
+            case "edit":
+                _ = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+            case "undo":
+                let transaction = try XCTUnwrap(state.tagTransactions.first)
+                _ = await state.restoreTagTransaction(transaction)
+            default:
+                _ = await state.resyncTracksFromDisk([songs[0].id])
+            }
+            XCTAssertNil(state.onBeforeSavingTagsForTesting, "\(step) ran")
+            let stored = try await row(state, songs[0])
+            XCTAssertEqual(stored?.resumePositionSeconds, seconds, step)
+        }
+    }
 }
