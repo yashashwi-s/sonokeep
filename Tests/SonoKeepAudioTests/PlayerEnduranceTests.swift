@@ -86,6 +86,20 @@ final class PlayerEnduranceTests: XCTestCase {
         player.close()
     }
 
+    /// The speed effect holds back up to 80 ms of music. The next song was shown, and got its own loudness, that much early.
+    func testAtHalfSpeedTheNextSongIsShownWhenItIsHeard() async throws {
+        let player = OfflinePlayer(songs: try songs([30_000, 60_000]), speed: 4)
+        player.engine.playbackSpeedRate = 0.5
+        await player.play(player.songs)
+        await player.listen(80_000)
+        // The right side carries the number of the song: up to 0.021 for the first, from 0.031 for the second.
+        let heard = try XCTUnwrap(player.right.firstIndex { $0 > 0.026 })
+        let shown = try XCTUnwrap(player.finished.first { $0.song == 1 }).at
+        XCTAssertEqual(Double(shown), Double(heard), accuracy: 2_500)
+        XCTAssertEqual(player.problems, [])
+        player.close()
+    }
+
     /// At 96 kHz the buffer has less room left than the speed effect holds back, so samples were lost at a change.
     func testChangingTheSpeedWhilePlayingNeverClicks() async throws {
         let songs = try (1...2).map { try CountedSong(number: $0, frames: 120_000, album: "Album", sampleRate: 96_000, in: folder) }

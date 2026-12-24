@@ -5415,6 +5415,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     }
 
                     var writtenToRing = 0
+                    let heldBySpeedEffect = speedDSP.bufferedInputFrameCount
                     if produced > 0 {
                         if !isDoPNow && !spdSnap.bypassed {
                             leftBuf.withUnsafeMutableBufferPointer { lPtr in
@@ -5477,8 +5478,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                             continue
                         }
                         let nextEffectiveRate = (spdSnap.bypassed || ev.nextFormat.isDoP) ? 1.0 : appliedRate
+                        // At another speed the next song is heard after everything the speed effect still holds, which can be
+                        // behind the frames written now.
+                        let songOffset = speedDSP.isIdentity
+                            ? clampedOffset
+                            : Int((Double(heldBySpeedEffect + ev.frameOffsetInBlock) / max(0.5, appliedRate)).rounded())
                         mediaSecondsCursor = ev.nextStartSeconds
-                            + (Double(trailingRingFrames) * nextEffectiveRate) / max(1.0, sampleRate)
+                            + (Double(writtenToRing - songOffset) * nextEffectiveRate) / max(1.0, sampleRate)
                         // Read live thread-safe ReplayGain settings at exact transition time (never stale!)
                         let (liveRGSettings, liveSeqAlbum) = liveRGBox.snapshot()
                         let nextRG = ReplayGainProcessor.compute(
@@ -5487,7 +5493,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                             isSequentialAlbumPlayback: liveSeqAlbum
                         )
                         let marker = AudioRenderState.SegmentMarker(
-                            ringFrame: evRingFrame,
+                            ringFrame: ringWriteBefore &+ UInt64(songOffset),
                             track: ev.nextTrack,
                             format: ev.nextFormat,
                             replayGain: (ev.nextFormat.isDoP || spdSnap.bypassed) ? .unity : nextRG,

@@ -75,7 +75,6 @@ Loading all songs 750 to 1170; search inside a word or without a hit about 880 (
 1. (fixed in 178bd82)
 2. (fixed in 4240e1a)
 3. (fixed, crossfade with a file that is shorter than it says)
-   Mac only, small: at another speed the next song is marked up to 80 ms too early (`AudioPlaybackEngine.startReaderLoop`, `clampedOffset`); the iPhone counts what the speed effect still holds, the Mac does not yet.
 4. `Sources/SonoKeepUI/State/AppState.swift:4953` `continueStoppedQueue` (UI, not my area): with nothing playing, "Add to Queue" leaves no current song (`currentTrackID` nil), so Play starts the selected or first listed song through `playTrack` instead of the queue. Check whether that replaces the added songs. Idea: fall back to `queueManager.queue.first`.
 5. (fixed in 82377d3)
 6. (fixed, compressed frame of an unsynchronised tag)
