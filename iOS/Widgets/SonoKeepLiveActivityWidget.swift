@@ -9,14 +9,15 @@ import SonoKeepCore
 struct SonoKeepPlaybackLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SonoKeepPlaybackAttributes.self) { context in
-            lockScreenBanner(state: context.state)
+            lockScreenBanner(state: context.state.shown(isStale: context.isStale))
                 .activityBackgroundTint(Color.black.opacity(0.86))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
-            let accent = WidgetNowPlayingSnapshot.resolveAccentColor(rawValue: context.state.accentRawValue)
+            let state = context.state.shown(isStale: context.isStale)
+            let accent = WidgetNowPlayingSnapshot.resolveAccentColor(rawValue: state.accentRawValue)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    artwork(context.state, size: 34, accent: accent)
+                    artwork(state, size: 34, accent: accent)
                         .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
@@ -24,7 +25,7 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                         if let sleepPill = LiveActivitySleepTimerSnapshot.loadActive() {
                             sleepTimerPill(sleepPill)
                         }
-                        if context.state.displaySessionSideLabel == nil, let format = context.state.displayFormatBadge {
+                        if state.displaySessionSideLabel == nil, let format = state.displayFormatBadge {
                             Text(format)
                                 .font(.caption2.monospacedDigit().weight(.semibold))
                                 .foregroundStyle(.secondary)
@@ -35,31 +36,31 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 2) {
-                        Text(context.state.displayTitle)
+                        Text(state.displayTitle)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                        Text(context.state.displayArtist)
+                        Text(state.displayArtist)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        sessionSideLine(context.state, opacity: 0.75)
+                        sessionSideLine(state, opacity: 0.75)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    playbackControls(context.state, accent: accent)
+                    playbackControls(state, accent: accent)
                         .padding(.horizontal, 8)
                 }
             } compactLeading: {
-                Image(systemName: context.state.isPlaying ? "waveform" : "music.note")
+                Image(systemName: state.isPlaying ? "waveform" : "music.note")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(accent)
             } compactTrailing: {
-                Image(systemName: context.state.isPlaying ? "play.fill" : "pause.fill")
+                Image(systemName: state.isPlaying ? "play.fill" : "pause.fill")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white)
             } minimal: {
-                Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
+                Image(systemName: state.isPlaying ? "waveform" : "pause.fill")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(accent)
             }

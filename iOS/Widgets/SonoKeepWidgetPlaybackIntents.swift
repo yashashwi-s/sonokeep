@@ -1,3 +1,6 @@
+#if canImport(ActivityKit)
+import ActivityKit
+#endif
 import AppIntents
 import Foundation
 import WidgetKit
@@ -456,3 +459,19 @@ public struct PlayConfiguredTargetWidgetIntent: AudioPlaybackIntent {
         return .result()
     }
 }
+
+// MARK: - Live Activity that nobody updates any more
+
+#if canImport(ActivityKit) && !os(macOS)
+@available(iOS 16.2, *)
+extension SonoKeepPlaybackAttributes.ContentState {
+    /// While music plays, each song renews the card. It gets stale a minute after the song's end only when the app is
+    /// gone, for example because iOS ended it. Then nothing plays, and the button has to say Play.
+    func shown(isStale: Bool) -> Self {
+        guard isStale, isPlaying else { return self }
+        var stopped = self
+        stopped.isPlaying = false
+        return stopped
+    }
+}
+#endif

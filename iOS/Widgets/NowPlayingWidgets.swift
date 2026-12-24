@@ -904,7 +904,10 @@ struct NowPlayingWidgetView: View {
                 quickLinkRow(title: "Recently Added", systemImage: "clock", destination: WidgetDeepLinks.recentlyAdded)
                 quickLinkRow(title: "Search", systemImage: "magnifyingglass", destination: WidgetDeepLinks.search)
                 Spacer(minLength: 0)
-                resumeQueueButton
+                // Before the first song there is nothing to resume, and the button would do nothing.
+                if entry.snapshot.hasActiveTrack || entry.snapshot.activeSavedQueueID != nil {
+                    resumeQueueButton
+                }
             }
             .frame(maxWidth: .infinity)
         }
