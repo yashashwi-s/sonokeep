@@ -1,7 +1,7 @@
 {"id": "1066091e", "form": "", "new": "Move to a floating window", "why": "jargon, wrong capitals in a hint", "translations": {}}
-{"id": "e45614d9", "form": "", "new": "Nothing Playing", "why": "\"stream\" is jargon; same as in Quick Peek", "translations": {}}
-{"id": "ae5d92c3", "form": "", "new": "Nothing is playing.", "why": "\"stream\" is jargon", "translations": {}}
-{"id": "db6ba2d9", "form": "", "new": "No track is playing.", "why": "\"active track\" is unclear", "translations": {}}
+{"id": "e45614d9", "form": "", "new": "Nothing Playing", "why": "\"stream\" is jargon; same as in Quick Peek", "translations": {"de": "Keine Wiedergabe", "es": "No suena nada", "fr": "Aucune lecture en cours", "ja": "再生中の項目はありません", "ko": "재생 중인 항목 없음"}}
+{"id": "ae5d92c3", "form": "", "new": "Nothing is playing.", "why": "\"stream\" is jargon", "translations": {"de": "Es läuft keine Musik.", "es": "No suena nada.", "fr": "Aucune lecture en cours.", "ja": "再生中の項目はありません。", "ko": "재생 중인 항목이 없습니다."}}
+{"id": "db6ba2d9", "form": "", "new": "No track is playing.", "why": "\"active track\" is unclear", "translations": {"de": "Es läuft kein Titel.", "es": "No suena ninguna pista.", "fr": "Aucun morceau en cours de lecture.", "ko": "재생 중인 트랙이 없습니다."}}
 {"id": "0b8d6e06", "form": "", "new": "Playback stops after the current track. Click to cancel.", "why": "jargon: armed", "translations": {}}
 {"id": "32209103", "form": "", "new": "Playback stops after the current album. Click to cancel.", "why": "jargon: armed", "translations": {}}
 {"id": "02107bff", "form": "", "new": "Stop in queue", "why": "\"fence\" is jargon", "translations": {}}
@@ -15,24 +15,24 @@
 {"id": "e8e28299", "form": "plural.other", "new": "Clipping after EQ and effects (%llu samples). Click to open DSP Lab.", "why": "jargon, wrong capitals in a hint", "translations": {}}
 {"id": "216ad302", "form": "", "new": "Clipping after EQ and effects, open DSP Lab", "why": "same words as the hint", "translations": {}}
 {"id": "87e0953a", "form": "", "new": "Click to switch between remaining and total time", "why": "clumsy: toggle, vs", "translations": {}}
-{"id": "0910f534", "form": "", "new": "Active EQ rule: %@", "why": "\"Auto-EQ\" is mistaken for AutoEQ", "translations": {}}
+{"id": "0910f534", "form": "", "new": "Active EQ rule: %@", "why": "\"Auto-EQ\" is mistaken for AutoEQ", "translations": {"de": "Aktive EQ-Regel: %@", "es": "Regla de EQ activa: %@", "fr": "Règle d’EQ active : %@", "ja": "有効なEQルール：%@", "ko": "활성 EQ 규칙: %@", "zh-Hans": "当前均衡器规则：%@"}}
 {"id": "d9611f28", "form": "", "new": "3. Manual fallback preset", "why": "\"preserved\" says nothing here", "translations": {}}
-{"id": "825a0163", "form": "", "new": "Add stereo effects (Audio Units, AUv2 or AUv3) installed on this Mac. They work from top to bottom. A plug-in that fails is bypassed, and the music plays on.", "why": "programmer words: host, isolate, out-of-process", "translations": {}}
+{"id": "825a0163", "form": "", "new": "Add stereo effects (Audio Units, AUv2 or AUv3) installed on this Mac. They work from top to bottom. A plug-in that fails is bypassed, and the music plays on.", "why": "programmer words: host, isolate, out-of-process", "translations": {"de": "Füge auf diesem Mac installierte Stereoeffekte hinzu (Audio Units, AUv2 oder AUv3). Sie wirken von oben nach unten. Ein fehlerhaftes Plug-in wird umgangen, und die Musik läuft weiter.", "es": "Añade efectos estéreo (Audio Units, AUv2 o AUv3) instalados en este Mac. Actúan de arriba abajo. Si un módulo falla, se omite y la música sigue sonando.", "fr": "Ajoutez des effets stéréo (Audio Units, AUv2 ou AUv3) installés sur ce Mac. Ils s’appliquent de haut en bas. Un module défaillant est contourné et la musique continue.", "ja": "このMacにインストールされているステレオエフェクト（Audio Units、AUv2またはAUv3）を追加します。上から順に適用されます。問題が起きたプラグインはバイパスされ、再生は続きます。", "ko": "이 Mac에 설치된 스테레오 효과(Audio Units, AUv2 또는 AUv3)를 추가합니다. 위에서 아래 순서로 적용됩니다. 오류가 난 플러그인은 바이패스되고 음악은 계속 재생됩니다.", "zh-Hans": "添加此 Mac 上已安装的立体声效果器（Audio Units，AUv2 或 AUv3），按从上到下的顺序处理。出错的插件会被旁通，音乐继续播放。"}}
 {"id": "1dce5562", "form": "", "new": "Add stereo effects (Audio Units, AUv2 or AUv3) installed on this Mac. Nothing changes until you add one.", "why": "\"insert installed\" is clumsy", "translations": {}}
 {"id": "d2647b98", "form": "", "new": "Your effect chain and plug-in presets are kept and come back with standard PCM output.", "why": "clumsy; Apple writes plug-in", "translations": {}}
-{"id": "aba79ebd", "form": "", "new": "This plug-in cannot be mixed with the dry signal.", "why": "says why, without jargon", "translations": {}}
+{"id": "aba79ebd", "form": "", "new": "This plug-in cannot be mixed with the dry signal.", "why": "says why, without jargon", "translations": {"de": "Dieses Plug-in kann nicht mit dem Direktsignal gemischt werden.", "es": "Este módulo no se puede mezclar con la señal sin efecto.", "fr": "Ce module ne peut pas être mélangé au signal direct.", "ja": "このプラグインはドライ信号とミックスできません。", "ko": "이 플러그인은 드라이 신호와 섞을 수 없습니다.", "zh-Hans": "此插件无法与干声混合。"}}
 {"id": "46c03c0d", "form": "", "new": "Retry Plug-in", "why": "Apple writes plug-in", "translations": {}}
 {"id": "2f60f6ba", "form": "", "new": "Filter by plug-in name or manufacturer…", "why": "Apple writes plug-in", "translations": {}}
 {"id": "bcf76211", "form": "", "new": "This plug-in has no settings that can be changed here.", "why": "programmer words", "translations": {}}
 {"id": "ff278754", "form": "", "new": "Select a stereo Audio Unit effect (AUv2 or AUv3) to add to the end of the chain.", "why": "\"append\" is a programmer word", "translations": {}}
-{"id": "8accd2e1", "form": "", "new": "%lld active · %lld off because of an error", "why": "\"isolated\" is unclear", "translations": {}}
+{"id": "8accd2e1", "form": "", "new": "%lld active · %lld off because of an error", "why": "\"isolated\" is unclear", "translations": {"de": "%lld aktiv · %lld wegen eines Fehlers aus", "ja": "%lld個が有効 · %lld個はエラーのためオフ", "ko": "%lld개 사용 중 · %lld개 오류로 꺼짐", "zh-Hans": "%lld 个已启用 · %lld 个因错误而关闭"}}
 {"id": "17eccb68", "form": "", "new": "Used when no device or genre rule matches. Rules never change this preset, and AutoEQ Headphone Correction always stays separate.", "why": "jargon: explicit, automated routing", "translations": {}}
-{"id": "7b1cf216", "form": "", "new": "Clear Up Next?", "why": "one name: Up Next", "translations": {}}
-{"id": "b235d408", "form": "", "new": "Up Next", "why": "one name: Up Next", "translations": {}}
-{"id": "02e81354", "form": "", "new": "%@ entries", "why": "\"event\" is a programmer word; the journal says entries", "translations": {}}
-{"id": "8ae9cd1f", "form": "", "new": "1 entry", "why": "\"event\" is a programmer word; the journal says entries", "translations": {}}
+{"id": "7b1cf216", "form": "", "new": "Clear Queue?", "why": "one name: the same question elsewhere", "translations": {}}
+{"id": "b235d408", "form": "", "new": "Up Next", "why": "one name: Up Next", "translations": {"de": "Nächste Titel", "es": "A continuación", "fr": "À suivre", "ja": "次に再生", "ko": "다음 재생", "zh-Hans": "待播清单"}}
+{"id": "02e81354", "form": "", "new": "%@ entries", "why": "\"event\" is a programmer word; the journal says entries", "translations": {"de": "%@ Einträge", "fr": "%@ entrées"}}
+{"id": "8ae9cd1f", "form": "", "new": "1 entry", "why": "\"event\" is a programmer word; the journal says entries", "translations": {"de": "1 Eintrag", "fr": "1 entrée"}}
 {"id": "fe8c4628", "form": "", "new": "Saves the order of the queue, the current track, and the playback position.", "why": "\"playhead\" is jargon", "translations": {}}
 {"id": "98abb1b7", "form": "", "new": "Reorders the queue for smooth key, BPM, and energy transitions. You can undo this.", "why": "clumsy \"(Undoable)\"", "translations": {}}
-{"id": "62ff90f7", "form": "", "new": "Writes tags only when you click this and Safe Tag Writing is on.", "why": "jargon: opt-in, policy", "translations": {}}
+{"id": "62ff90f7", "form": "", "new": "Writes tags only when you click this and Safe Tag Writing is on.", "why": "jargon: opt-in, policy", "translations": {"de": "Schreibt Tags nur, wenn du hier klickst und „Sicheres Tag-Schreiben“ eingeschaltet ist.", "es": "Solo escribe etiquetas si haces clic aquí y la escritura segura de etiquetas está activada.", "fr": "N’écrit les tags que si vous cliquez ici et que l’écriture sécurisée des tags est activée.", "ja": "ここをクリックし、「安全なタグ書き込み」がオンのときだけタグを書き込みます。", "ko": "여기를 클릭하고 ‘안전한 태그 쓰기’가 켜져 있을 때만 태그를 씁니다.", "zh-Hans": "仅当你点按此处且已打开“安全标签写入”时才会写入标签。"}}
 {"id": "bf038e2f", "form": "", "new": "%lld ✓ smooth · %lld ~ workable · %lld ✕ clash · click a mark for the reason", "why": "articles missing", "translations": {}}
 {"id": "799d41bb", "form": "", "new": "Enter a custom field name for Custom Field rules.", "why": "\"key\" is a programmer word", "translations": {}}

@@ -1,20 +1,20 @@
 {"id": "c0271813", "form": "", "new": "Catalog #", "why": "US spelling; same name as in the inspector", "translations": {}}
-{"id": "8ca32d5f", "form": "", "new": "Link to Your Files", "why": "unclear label", "translations": {}}
+{"id": "8ca32d5f", "form": "", "new": "Link to Your Files", "why": "unclear label", "translations": {"de": "Bezug zu deinen Dateien", "es": "Relación con tus archivos", "fr": "Lien avec vos fichiers", "ja": "ファイルとの関係", "ko": "파일과의 관계", "zh-Hans": "与文件的关系"}}
 {"id": "c9c8f229", "form": "plural.one", "new": "Spectrogram of %@, sample rate %@, %lld reference line", "why": "\"canvas\" is a programmer word", "translations": {}}
 {"id": "c9c8f229", "form": "plural.other", "new": "Spectrogram of %@, sample rate %@, %lld reference lines", "why": "\"canvas\" is a programmer word", "translations": {}}
 {"id": "a9986535", "form": "", "new": "Use the Left or Right Arrow key to seek by 5 seconds", "why": "wrong English", "translations": {}}
-{"id": "2abe090d", "form": "", "new": "Answers hidden", "why": "unclear", "translations": {}}
-{"id": "66b9cdf0", "form": "", "new": "You see which one X was when the test is finished.", "why": "stiff, jargon", "translations": {}}
-{"id": "a3e6b0a0", "form": "", "new": "No audio output devices found.", "why": "CoreAudio is a programmer word", "translations": {}}
+{"id": "2abe090d", "form": "", "new": "Answers hidden", "why": "unclear", "translations": {"es": "Respuestas ocultas", "fr": "Réponses masquées", "ja": "正解は非表示です"}}
+{"id": "66b9cdf0", "form": "", "new": "You see which one X was when the test is finished.", "why": "stiff, jargon", "translations": {"es": "Sabrás cuál era X en cada ronda cuando termine la prueba.", "fr": "Vous saurez à quoi correspondait X une fois le test terminé.", "ja": "Xがどちらだったかは、テストが終わると表示されます。"}}
+{"id": "a3e6b0a0", "form": "", "new": "No audio output devices found.", "why": "CoreAudio is a programmer word", "translations": {"de": "Keine Audio-Ausgabegeräte gefunden.", "es": "No se han encontrado dispositivos de salida de audio.", "fr": "Aucun périphérique de sortie audio trouvé.", "ja": "オーディオ出力デバイスが見つかりません。", "ko": "오디오 출력 기기를 찾을 수 없습니다.", "zh-Hans": "未找到音频输出设备。"}}
 {"id": "5e1be897", "form": "", "new": "Exclusive Mode on · starts with playback", "why": "jargon: armed, engages", "translations": {}}
 {"id": "fa007bb6", "form": "", "new": "Ready: takes over the DAC during playback.", "why": "jargon: armed, acquires", "translations": {}}
-{"id": "b84f046e", "form": "", "new": "For information only", "why": "\"read-only\" is wrong for a speaker", "translations": {}}
+{"id": "b84f046e", "form": "", "new": "For information only", "why": "\"read-only\" is wrong for a speaker", "translations": {"de": "Nur zur Information", "es": "Solo informativo", "fr": "Pour information", "ja": "情報のみ", "ko": "정보용", "zh-Hans": "仅供参考"}}
 {"id": "22b31b8c", "form": "", "new": "Meters are not available for DSD output (DoP)", "why": "jargon, clipped sentence", "translations": {}}
 {"id": "c1079255", "form": "", "new": "Meters are not available for the current output.", "why": "clipped sentence, \"route\"", "translations": {}}
 {"id": "f097f926", "form": "", "new": "Meter type", "why": "jargon in a VoiceOver label", "translations": {}}
 {"id": "d5bce3c9", "form": "", "new": "Live 48-band audio spectrum", "why": "hyphen and word order", "translations": {}}
 {"id": "7238ab26", "form": "", "new": "Use for This Device", "why": "\"bind\" is a programmer word", "translations": {}}
-{"id": "371d6e75", "form": "", "new": "%@ headphone profiles · work offline", "why": "jargon: targets, network requests", "translations": {}}
+{"id": "371d6e75", "form": "", "new": "%@ headphone profiles · work offline", "why": "jargon: targets, network requests", "translations": {"de": "%@ Kopfhörerprofile · auch offline", "es": "%@ perfiles de auriculares · funcionan sin conexión", "fr": "%@ profils de casque · disponibles hors ligne", "ja": "ヘッドフォンプロファイル%@件 · オフラインで使用可能", "ko": "헤드폰 프로필 %@개 · 오프라인 사용 가능", "zh-Hans": "%@ 个耳机配置 · 可离线使用"}}
 {"id": "3c7e8bfd", "form": "", "new": "Parametric & Headphones", "why": "\"Phones\" reads as telephones", "translations": {}}
 {"id": "c87b1606", "form": "", "new": "Reset to Flat", "why": "wrong English", "translations": {}}
 {"id": "81c213f1", "form": "", "new": "No parametric bands yet.", "why": "one name: band", "translations": {}}
@@ -22,5 +22,5 @@
 {"id": "47ae68f7", "form": "", "new": "Remove Band", "why": "one name: band, as in the list", "translations": {}}
 {"id": "422d5564", "form": "", "new": "Double-click to add a peaking band", "why": "one name: band", "translations": {}}
 {"id": "563dc170", "form": "", "new": "Double-click to add a band or reset gain. Shift-drag for precision. Option-scroll for Q. Right-click for band options.", "why": "one name: band", "translations": {}}
-{"id": "087295d1", "form": "", "new": "%@ has its own setting, so changes here affect only this device. To share one setting, choose Use Global for the device in Settings ▸ Audio.", "why": "same path sign as everywhere else", "translations": {}}
+{"id": "087295d1", "form": "", "new": "%@ has its own setting, so changes here affect only this device. To share one setting, choose Use Global for the device in Settings ▸ Audio.", "why": "same path sign as everywhere else", "translations": {"de": "%@ hat eine eigene Einstellung, daher wirken Änderungen hier nur auf dieses Gerät. Um eine Einstellung zu teilen, wähle für das Gerät unter Einstellungen ▸ Audio „Globale Einstellung“.", "es": "%@ tiene su propio ajuste, así que los cambios aquí solo afectan a este dispositivo. Para compartir un ajuste, elige Usar global para el dispositivo en Ajustes ▸ Audio.", "fr": "%@ a son propre réglage : les changements ici ne concernent que ce périphérique. Pour partager un réglage, choisissez Réglage global pour le périphérique dans Réglages ▸ Audio.", "zh-Hans": "%@ 有单独的设置，因此此处的更改只影响该设备。要共用设置，请在“设置”▸“音频”中为该设备选取“使用全局设置”。"}}
 {"id": "43d621bb", "form": "", "new": "Jumps to this line in the song", "why": "unclear VoiceOver hint", "translations": {}}

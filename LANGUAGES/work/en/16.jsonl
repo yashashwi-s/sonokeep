@@ -12,13 +12,13 @@
 {"id": "95a1507b", "form": "", "new": "Could not read the CUE sheet.", "why": "\"parse\" is a programmer word", "translations": {}}
 {"id": "b9db8aa0", "form": "", "new": "Works offline. Export your collection as CSV from Discogs and drop it here. SonoKeep matches it by barcode, catalog number, and title.", "why": "US spelling; \"100% offline\" is clumsy", "translations": {}}
 {"id": "eeca2a4c", "form": "", "new": "Matched by catalog #", "why": "US spelling", "translations": {}}
-{"id": "46803c85", "form": "", "new": "Identical Files", "why": "\"hash\" is a programmer word", "translations": {}}
-{"id": "ce567482", "form": "", "new": "Similar Tags", "why": "\"fuzzy\" is a programmer word", "translations": {}}
+{"id": "46803c85", "form": "", "new": "Identical Files", "why": "\"hash\" is a programmer word", "translations": {"de": "Identische Dateien", "fr": "Fichiers identiques", "ja": "同一ファイル", "ko": "동일한 파일", "zh-Hans": "相同文件"}}
+{"id": "ce567482", "form": "", "new": "Similar Tags", "why": "\"fuzzy\" is a programmer word", "translations": {"de": "Ähnliche Tags", "fr": "Tags similaires", "ja": "似ているタグ", "zh-Hans": "相似标签"}}
 {"id": "4e67d9d1", "form": "", "new": "No duplicates found.", "why": "\"clusters\" is jargon", "translations": {}}
 {"id": "de810b6d", "form": "", "new": "%@ groups", "why": "\"clusters\" is jargon", "translations": {}}
 {"id": "fe3b6c88", "form": "", "new": "1 group", "why": "\"clusters\" is jargon", "translations": {}}
 {"id": "d7af230a", "form": "", "new": "%@ · %lld not kept (%@)", "why": "\"non-kept\" is wrong English", "translations": {}}
-{"id": "748e644e", "form": "", "new": "Keys: ↑↓ groups · ←→ copies · K keep · ⌘⌫ trash the others", "why": "\"cluster\"; the kept copy is not moved to the Trash", "translations": {}}
+{"id": "748e644e", "form": "", "new": "Keys: ↑↓ groups · ←→ copies · K keep · ⌘⌫ trash the others", "why": "\"cluster\"; the kept copy is not moved to the Trash", "translations": {"de": "Tasten: ↑↓ Gruppen · ←→ Kopien · K behalten · ⌘⌫ andere in den Papierkorb", "es": "Teclas: ↑↓ grupos · ←→ copias · K conservar · ⌘⌫ las otras a la papelera", "fr": "Touches : ↑↓ groupes · ←→ copies · K garder · ⌘⌫ jeter les autres", "ja": "キー：↑↓ グループ · ←→ コピー · K 残す · ⌘⌫ 他をゴミ箱へ", "ko": "키: ↑↓ 그룹 · ←→ 사본 · K 보관 · ⌘⌫ 나머지를 휴지통으로 이동", "zh-Hans": "按键：↑↓ 切换组 · ←→ 切换副本 · K 保留 · ⌘⌫ 将其余移到废纸篓"}}
 {"id": "1bf91379", "form": "", "new": "Move the copies you do not keep to the Trash", "why": "\"non-kept\" is wrong English", "translations": {}}
 {"id": "bde55679", "form": "", "new": "Move the copies in this group that you do not keep to the Trash", "why": "\"non-kept\", \"cluster\"", "translations": {}}
 {"id": "0a966993", "form": "plural.one", "new": "No duplicates found in %lld track.", "why": "\"clusters\" is jargon", "translations": {}}
@@ -34,4 +34,9 @@
 {"id": "4a09afc6", "form": "", "new": "New path:", "why": "\"prefix\" is jargon", "translations": {}}
 {"id": "e8bc9552", "form": "", "new": "Replace with Last.fm", "why": "\"remote\" is jargon", "translations": {}}
 {"id": "12724dd5", "form": "", "new": "Fetched %@. None of them are in your library.", "why": "clipped sentence", "translations": {}}
-{"id": "6836e29a", "form": "", "new": "The integrity check found problems in the library. If something is missing, open a backup in Settings ▸ Library & Backups.", "why": "says what to do", "translations": {}}
+{"id": "6836e29a", "form": "", "new": "The integrity check found problems in the library. If something is missing, open a backup in Settings ▸ Library & Backups.", "why": "says what to do", "translations": {"de": "Die Integritätsprüfung hat Probleme in der Mediathek gefunden. Falls etwas fehlt, öffne ein Backup unter Einstellungen ▸ Mediathek & Backups.", "es": "La comprobación de integridad ha detectado problemas en la biblioteca. Si falta algo, abre una copia de seguridad en Ajustes ▸ Biblioteca y copias de seguridad.", "fr": "La vérification d’intégrité a détecté des problèmes dans la bibliothèque. S’il manque quelque chose, ouvrez une sauvegarde dans Réglages ▸ Bibliothèque et sauvegardes.", "ja": "整合性チェックでライブラリに問題が見つかりました。足りないものがある場合は、設定 ▸ ライブラリとバックアップでバックアップを開いてください。", "ko": "무결성 검사에서 라이브러리 문제가 발견되었습니다. 빠진 항목이 있으면 설정 ▸ 라이브러리 및 백업에서 백업을 여세요.", "zh-Hans": "完整性检查发现资料库存在问题。如果缺少内容，请在“设置”▸“资料库与备份”中打开备份。"}}
+{"id": "5d431179", "form": "", "new": "CUE split canceled.", "why": "US spelling", "translations": {}}
+{"id": "be7dfeb2", "form": "", "new": "Conversion canceled after %lld of %@.", "why": "US spelling", "translations": {}}
+{"id": "0479f090", "form": "", "new": "Conversion Canceled", "why": "US spelling", "translations": {}}
+{"id": "5234bd4f", "form": "", "new": "Duplicate scan canceled.", "why": "US spelling", "translations": {}}
+{"id": "22dfe5bd", "form": "", "new": "Mixtape export canceled.", "why": "US spelling", "translations": {}}

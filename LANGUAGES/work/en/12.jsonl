@@ -1,12 +1,12 @@
 {"id": "ac9df103", "form": "", "new": "Finding matches…", "why": "\"evaluating\" is jargon", "translations": {}}
 {"id": "b7e56762", "form": "", "new": "Custom field name", "why": "\"key\" is a programmer word", "translations": {}}
 {"id": "ed5bf02b", "form": "", "new": "Choose an existing custom field", "why": "\"key\" is a programmer word; article missing", "translations": {}}
-{"id": "25e5d9f6", "form": "", "new": "%@ · Plays through macOS, without EQ and effects", "why": "programmer word: HAL", "translations": {}}
-{"id": "62d75227", "form": "", "new": "Live Internet Radio", "why": "\"zero background network\" is jargon", "translations": {}}
-{"id": "bf8e771c", "form": "", "new": "Select a station below. It plays through macOS and goes on while you browse. EQ and effects work only with your own files.", "why": "programmer word: HAL", "translations": {}}
+{"id": "25e5d9f6", "form": "", "new": "%@ · Plays through macOS, without EQ and effects", "why": "programmer word: HAL", "translations": {"de": "%@ · Wiedergabe über macOS, ohne EQ und Effekte", "es": "%@ · Suena a través de macOS, sin EQ ni efectos", "fr": "%@ · Lecture via macOS, sans EQ ni effets", "ja": "%@ · macOS経由で再生（EQとエフェクトなし）", "ko": "%@ · macOS를 통해 재생(EQ 및 효과 없음)", "zh-Hans": "%@ · 通过 macOS 播放，不使用均衡器和效果"}}
+{"id": "62d75227", "form": "", "new": "Live Internet Radio", "why": "\"zero background network\" is jargon", "translations": {"de": "Live-Internetradio", "es": "Radio por Internet en directo", "fr": "Radio Internet en direct", "ja": "インターネットラジオ", "ko": "실시간 인터넷 라디오", "zh-Hans": "网络电台直播"}}
+{"id": "bf8e771c", "form": "", "new": "Select a station below. It plays through macOS and goes on while you browse. EQ and effects work only with your own files.", "why": "programmer word: HAL", "translations": {"de": "Wähle unten einen Sender. Er läuft über macOS und spielt beim Stöbern weiter. EQ und Effekte wirken nur bei deinen eigenen Dateien.", "es": "Selecciona una emisora. Suena a través de macOS y sigue mientras navegas. El EQ y los efectos solo se aplican a tus propios archivos.", "fr": "Sélectionnez une station ci-dessous. Elle est lue via macOS et continue pendant que vous naviguez. L’EQ et les effets ne s’appliquent qu’à vos propres fichiers.", "ja": "下のステーションを選択してください。macOS経由で再生され、ブラウズ中も続きます。EQとエフェクトは自分のファイルにのみ適用されます。", "ko": "아래에서 방송국을 선택하세요. macOS를 통해 재생되며 둘러보는 동안에도 계속됩니다. EQ와 효과는 내 파일에만 적용됩니다.", "zh-Hans": "在下方选择电台。电台通过 macOS 播放，浏览时不会中断。均衡器和效果仅作用于你自己的文件。"}}
 {"id": "5e087ddf", "form": "", "new": "Transitions follow timbre, energy, and tempo. Nothing is sent over the network.", "why": "\"zero network calls\" is jargon", "translations": {}}
 {"id": "59deae55", "form": "", "new": "Using genre, era, artist, composer, and rating to find matches in your %@-track library.", "why": "\"affinity\" is jargon", "translations": {}}
-{"id": "8dd6198a", "form": "", "new": "On-Device Sonic Radio turns on by itself at 10,000 analyzed tracks.", "why": "\"vector mode\" is jargon", "translations": {}}
+{"id": "8dd6198a", "form": "", "new": "On-Device Sonic Radio turns on by itself at 10,000 analyzed tracks.", "why": "\"vector mode\" is jargon", "translations": {"de": "Das Klangradio auf dem Gerät schaltet sich ab 10.000 analysierten Titeln von selbst ein.", "es": "La Radio Sonic en el dispositivo se activa sola a partir de 10 000 pistas analizadas.", "fr": "La radio sonore sur l’appareil s’active d’elle-même à partir de 10 000 pistes analysées.", "ja": "解析済みの曲が10,000曲になると、デバイス上のサウンドラジオが自動でオンになります。", "ko": "분석된 트랙이 10,000개가 되면 기기 내 소닉 라디오가 자동으로 켜집니다.", "zh-Hans": "已分析的曲目达到 10,000 首后，设备端声学电台会自动启用。"}}
 {"id": "2e2a0d77", "form": "", "new": "Using your tags while the on-device Sonic analysis runs (tracks analyzed: %@ of %@).", "why": "\"metadata affinity\" is jargon", "translations": {}}
 {"id": "ab987787", "form": "", "new": "Analyze your library in the background to unlock Sonic Radio, which goes by sound.", "why": "\"timbral\" is jargon", "translations": {}}
 {"id": "17b43052", "form": "", "new": "Drop the track to start a station", "why": "\"to seed station\" is wrong English", "translations": {}}
@@ -20,22 +20,23 @@
 {"id": "eb40b2cb", "form": "", "new": "Username", "why": "one name, as in the card above", "translations": {}}
 {"id": "529dbf82", "form": "", "new": "Password", "why": "one name, as in the card above", "translations": {}}
 {"id": "a6d26fb2", "form": "", "new": "Long mixes, sets, and classical works go on where you stopped.", "why": "\"resume timestamps\" is jargon", "translations": {}}
-{"id": "fe049b6a", "form": "", "new": "Tag Writing", "why": "\"policy\" is a programmer word", "translations": {}}
+{"id": "fe049b6a", "form": "", "new": "Tag Writing", "why": "\"policy\" is a programmer word", "translations": {"de": "Tags schreiben", "es": "Escritura de etiquetas", "fr": "Écriture des tags", "ja": "タグの書き込み", "ko": "태그 쓰기", "zh-Hans": "标签写入"}}
 {"id": "25ea50db", "form": "", "new": "Show Menu Bar Mini Player", "why": "no hyphen, as in the switch next to it", "translations": {}}
 {"id": "e999fbb3", "form": "", "new": "Shows a playback progress ring and a play or pause symbol on the Dock icon.", "why": "\"glyph\" is jargon; hints describe", "translations": {}}
-{"id": "6bcf35e8", "form": "", "new": "Quick Peek at the Pointer", "why": "\"cursor HUD\" is jargon", "translations": {}}
-{"id": "949210fe", "form": "", "new": "Quick Peek", "why": "\"HUD\" is jargon", "translations": {}}
+{"id": "6bcf35e8", "form": "", "new": "Quick Peek at the Pointer", "why": "\"cursor HUD\" is jargon", "translations": {"ja": "ポインタの横にクイック表示", "zh-Hans": "指针旁的速览"}}
+{"id": "949210fe", "form": "", "new": "Quick Peek", "why": "\"HUD\" is jargon", "translations": {"fr": "Aperçu rapide", "ja": "クイック表示", "ko": "빠른 보기", "zh-Hans": "速览"}}
 {"id": "a965d68a", "form": "", "new": "Shows a small Now Playing card near the pointer (⌥⌘P). The app you are using stays in front.", "why": "programmer words: stealing focus", "translations": {}}
 {"id": "9ade2502", "form": "", "new": "Albums with artwork smaller than this are listed in Library Health.", "why": "\"below this pixel dimension\" is clumsy", "translations": {}}
 {"id": "69031e82", "form": "", "new": "Open Live Customization Studio…", "why": "US spelling", "translations": {}}
-{"id": "8c7f331f", "form": "", "new": "Your own items", "why": "\"dynamic user items\" is a programmer phrase", "translations": {}}
-{"id": "5827528b", "form": "", "new": "Remove Source & Keep Tracks", "why": "\"indexed\" is jargon; pairs with the other button", "translations": {}}
+{"id": "8c7f331f", "form": "", "new": "Your own items", "why": "\"dynamic user items\" is a programmer phrase", "translations": {"fr": "Vos propres éléments", "ja": "自分で作成した項目", "ko": "직접 만든 항목", "zh-Hans": "你自己的项目"}}
+{"id": "5827528b", "form": "", "new": "Remove Source & Keep Tracks", "why": "\"indexed\" is jargon; pairs with the other button", "translations": {"de": "Quelle entfernen und Titel behalten", "es": "Quitar fuente y conservar las pistas", "fr": "Retirer la source et conserver les pistes", "ko": "소스를 제거하고 트랙은 유지", "zh-Hans": "移除来源并保留曲目"}}
 {"id": "7103bbf4", "form": "", "new": "Exclude Patterns", "why": "\"globs\" is a programmer word; pairs with File Patterns", "translations": {}}
 {"id": "7e20d06c", "form": "", "new": "Optional. All 12 built-in formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE) play without FFmpeg. Choose an FFmpeg you installed yourself (such as /opt/homebrew/bin/ffmpeg) only if you need older formats like WMA or conversion to other formats.", "why": "programmer words: in-process, binary", "translations": {}}
-{"id": "c95a9b98", "form": "", "new": "SonoKeep no longer uses the FFmpeg you chose.", "why": "\"bookmark\" is a programmer word here", "translations": {}}
-{"id": "2b546a23", "form": "", "new": "Choose FFmpeg", "why": "\"binary\" is a programmer word; same as the button", "translations": {}}
+{"id": "c95a9b98", "form": "", "new": "SonoKeep no longer uses the FFmpeg you chose.", "why": "\"bookmark\" is a programmer word here", "translations": {"fr": "SonoKeep n’utilise plus le FFmpeg que vous aviez choisi.", "ja": "選択したFFmpegの使用をやめました。", "ko": "선택했던 FFmpeg를 더 이상 사용하지 않습니다.", "zh-Hans": "SonoKeep 不再使用你选取的 FFmpeg。"}}
+{"id": "2b546a23", "form": "", "new": "Choose FFmpeg", "why": "\"binary\" is a programmer word; same as the button", "translations": {"de": "FFmpeg wählen", "es": "Elegir FFmpeg", "fr": "Choisir FFmpeg", "ja": "FFmpegを選択", "ko": "FFmpeg 선택", "zh-Hans": "选取 FFmpeg"}}
 {"id": "0ab1d06c", "form": "", "new": "Send Offline Queue", "why": "\"flush\" is a programmer word", "translations": {}}
 {"id": "8f4dc403", "form": "", "new": "Sending…", "why": "\"flush\" is a programmer word", "translations": {}}
-{"id": "eb1ba514", "form": "", "new": "Connection to Discord", "why": "\"IPC\" is a programmer word", "translations": {}}
-{"id": "afeca807", "form": "", "new": "Let external links make changes", "why": "\"mutations\" is a programmer word", "translations": {}}
+{"id": "eb1ba514", "form": "", "new": "Connection to Discord", "why": "\"IPC\" is a programmer word", "translations": {"de": "Verbindung zu Discord", "es": "Conexión con Discord", "fr": "Connexion à Discord", "ja": "Discordとの接続", "ko": "Discord 연결", "zh-Hans": "与 Discord 的连接"}}
+{"id": "afeca807", "form": "", "new": "Let external links make changes", "why": "\"mutations\" is a programmer word", "translations": {"de": "Externe Links dürfen etwas ändern", "es": "Permitir cambios desde enlaces externos", "fr": "Autoriser les liens externes à faire des modifications", "ja": "外部リンクによる変更を許可", "ko": "외부 링크로 변경 허용", "zh-Hans": "允许外部链接进行更改"}}
 {"id": "fbd9afad", "form": "", "new": "Links from other apps can then rate tracks and control playback.", "why": "stiff, jargon", "translations": {}}
+{"id": "37ef7bad", "form": "", "new": "Spotlight Reindex Canceled", "why": "US spelling", "translations": {}}

@@ -1,0 +1,30 @@
+{"id": "7b6e3d90", "form": "", "new": "Saved Queue", "why": "two names: queue session, saved queue", "translations": {"de": "Gespeicherte Warteschlange", "es": "Cola guardada", "fr": "File enregistrée", "ja": "保存済みキュー", "zh-Hans": "已存储队列"}}
+{"id": "a5b4f192", "form": "", "new": "Import or play a song to add notes at exact times.", "why": "jargon \"anchor time-coded marginalia\"", "translations": {}}
+{"id": "e3b82ae2", "form": "", "new": "NOTES TIMELINE", "why": "two names: note, marginalia", "translations": {}}
+{"id": "89b03034", "form": "", "new": "Notes Timeline", "why": "two names: note, marginalia", "translations": {}}
+{"id": "2fab37ff", "form": "", "new": "Each pin marks a note at its exact time in the song. Tap a pin to jump to that moment.", "why": "clumsy \"hairline pins sit at timestamps\"", "translations": {}}
+{"id": "cc745bb2", "form": "", "new": "YOUR NOTES", "why": "two names: note, folio entry", "translations": {"de": "RANDNOTIZEN", "es": "TUS NOTAS", "fr": "ANNOTATIONS", "ja": "注釈", "ko": "메모", "zh-Hans": "批注"}}
+{"id": "c6964b9b", "form": "", "new": "No notes for this song yet. Write down what you hear, score cues, or pages of the booklet.", "why": "jargon \"marginalia anchored\"", "translations": {}}
+{"id": "4cdf5e93", "form": "", "new": "EXPORT NOTES", "why": "unclear \"open archival export\"", "translations": {"de": "NOTIZEN EXPORTIEREN", "es": "EXPORTAR NOTAS", "fr": "EXPORTER LES ANNOTATIONS", "ja": "注釈を書き出す", "ko": "메모 내보내기", "zh-Hans": "导出批注"}}
+{"id": "c718fe1e", "form": "", "new": "MARKDOWN · JSON", "why": "advertising \"zero lock-in\"", "translations": {"de": "MARKDOWN · JSON", "es": "MARKDOWN · JSON", "fr": "MARKDOWN · JSON", "ja": "MARKDOWN · JSON", "ko": "MARKDOWN · JSON", "zh-Hans": "MARKDOWN · JSON"}}
+{"id": "ed3968aa", "form": "", "new": "Export Notes", "why": "unclear \"open archival export\"", "translations": {"de": "Notizen exportieren", "es": "Exportar notas", "fr": "Exporter les annotations", "ja": "注釈を書き出す", "ko": "메모 내보내기", "zh-Hans": "导出批注"}}
+{"id": "b8d4913f", "form": "", "new": "Shares your notes as Markdown or JSON, so you can read them in other apps.", "why": "advertising \"never lock you in\"", "translations": {"zh-Hans": "将批注分享为 Markdown 或 JSON，方便在其他 App 中阅读。"}}
+{"id": "c8fdea95", "form": "", "new": "Note saved.", "why": "two names: note, marginalia pin", "translations": {}}
+{"id": "424a6997", "form": "", "new": "Add Note at a Time", "why": "two names: note, marginalia pin", "translations": {}}
+{"id": "de271826", "form": "", "new": "Edit Note", "why": "two names: note, marginalia pin", "translations": {}}
+{"id": "8c49b65e", "form": "", "new": "New Note", "why": "two names: note, marginalia pin", "translations": {}}
+{"id": "4ffacf60", "form": "", "new": "Notes at exact times & links to booklet pages", "why": "jargon \"time-coded marginalia\"", "translations": {}}
+{"id": "04670e09", "form": "", "new": "Ear-Match test tones and changes to the output EQ are paused during a blind test or private audition.", "why": "wrong English \"Route EQ apply are paused\"", "translations": {}}
+{"id": "fa6ddcea", "form": "", "new": "All probe tones stay at or below −24.0 dBFS and fade in and out over 25 ms to protect your hearing and headphones.", "why": "clumsy \"mathematically capped\"", "translations": {"de": "Alle Testtöne bleiben bei höchstens −24,0 dBFS und werden über 25 ms ein- und ausgeblendet, um Gehör und Kopfhörer zu schützen.", "fr": "Toutes les tonalités de test restent à −24,0 dBFS au maximum, avec un fondu d’entrée et de sortie de 25 ms, pour protéger votre audition et votre casque."}}
+{"id": "e001e44c", "form": "", "new": "OUTPUT EQ & APO", "why": "two names: Route EQ, Per-Output EQ", "translations": {}}
+{"id": "57a3693b", "form": "", "new": "Apply to Output EQ", "why": "two names: Route EQ, Per-Output EQ", "translations": {}}
+{"id": "a51495b9", "form": "", "new": "The output EQ cannot be changed during a blind test or private audition.", "why": "two names: Route EQ, Per-Output EQ", "translations": {}}
+{"id": "02a493d3", "form": "", "new": "LAST 7 DAYS", "why": "clumsy \"recent 7-day ledger\"", "translations": {}}
+{"id": "22d6026d", "form": "", "new": "Bit-Exact Match (Partial)", "why": "jargon \"truncated window\"; badge says Partial", "translations": {"de": "Bitgenaue Übereinstimmung (teilweise)", "fr": "Correspondance au bit près (partielle)", "ja": "ビット完全一致（一部のみ）"}}
+{"id": "64187879", "form": "", "new": "Within 24-Bit Tolerance (Partial)", "why": "jargon \"truncated window\"; badge says Partial", "translations": {"de": "Innerhalb der 24-Bit-Toleranz (teilweise)", "fr": "Dans la tolérance 24 bits (partielle)", "ja": "24ビット許容範囲内（一部のみ）"}}
+{"id": "4895e9dc", "form": "", "new": "Checked %@. The results are in the Vault Integrity Ledger.", "why": "wrong English \"verified into\"", "translations": {}}
+{"id": "307e1e75", "form": "", "new": "Cycle Repeat Mode", "why": "same command is Cycle Repeat Mode on the Mac", "translations": {"fr": "Changer le mode de répétition", "ja": "リピートモードを切り替え"}}
+{"id": "6ebc8e50", "form": "", "new": "Full-screen display with large artwork, live lyrics, and audio meters.", "why": "\"telemetry\" sounds like sending data", "translations": {"de": "Vollbildanzeige mit großem Cover, Live-Songtexten und Audioanzeigen.", "es": "Pantalla completa con carátula grande, letra en directo y mediciones de audio.", "fr": "Affichage plein écran avec grande pochette, paroles en direct et indicateurs audio.", "ja": "大きなアートワーク、ライブ歌詞、測定値を表示するフルスクリーン画面です。", "ko": "큰 아트워크, 실시간 가사, 오디오 측정값을 보여 주는 전체 화면 디스플레이입니다.", "zh-Hans": "全屏幕显示，包含大尺寸封面、实时歌词和实时音频数据。"}}
+{"id": "ce2c2caa", "form": "", "new": "Add Bookmark in SonoKeep", "why": "two names: drop, add a bookmark", "translations": {}}
+{"id": "6adc465a", "form": "", "new": "Adds a bookmark at the current position of the song playing in SonoKeep.", "why": "two names: drop, add a bookmark", "translations": {}}
+{"id": "a11a0cc9", "form": "", "new": "Adds the current song to Loved or removes it.", "why": "wrong English \"unloves\"", "translations": {}}
