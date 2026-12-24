@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T19:45:03Z",
- "now": "The first repairs are proven: 336 iPhone tests and all Mac tests pass. All later repairs of the night are being built and tested now, in one go.",
+ "updated": "2026-12-24T19:52:07Z",
+ "now": "The second reader found more faults, one of them urgent: DSD files did not play on iPhone and iPad. They are being repaired while the large check is running.",
  "limits": {
-  "at": "2026-12-24T19:41:14Z",
-  "window": 62,
+  "at": "2026-12-24T19:51:11Z",
+  "window": 71,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 35
+  "week": 36
  },
  "cards": [
   {
@@ -790,6 +790,30 @@
     "e2e862f",
     "efb177b"
    ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-48",
+   "title": "DSD files play on iPhone and iPad",
+   "type": "bug",
+   "status": "testing",
+   "note": "The app took DSD files in and promised to play them, but refused every one of them. Now they play. A test plays a made DSD file and listens to the tone. The check is to come.",
+   "updated": "2026-12-24T19:52:07Z",
+   "commits": [
+    "ea018b3"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-49",
+   "title": "More faults found by the second reader",
+   "type": "bug",
+   "status": "doing",
+   "note": "For example: downloading a server album while it plays stops the music, and with the radio on, the heart in Control Center goes to the song before it.",
+   "updated": "2026-12-24T19:52:07Z",
+   "commits": [],
    "media": [],
    "comments": []
   }
