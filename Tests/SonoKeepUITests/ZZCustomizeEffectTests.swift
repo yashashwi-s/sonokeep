@@ -1,11 +1,12 @@
 import AppKit
+import ObjectiveC
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
 /// Every choice in Customize changes the open window at once, and the way back leaves nothing behind.
 @MainActor
-final class CustomizeEffectTests: XCTestCase {
+final class ZZCustomizeEffectTests: XCTestCase {
     private func say(_ text: String) { print("zprobe: error: \(text)") }
 
     /// How many of the looked-at pixels differ.
@@ -22,7 +23,20 @@ final class CustomizeEffectTests: XCTestCase {
         return count
     }
 
+    nonisolated(unsafe) static var current = "", caught: [String] = []
+
+    /// AppKit ends the process when a layout throws. Here it only takes a note.
+    private static let noteExceptions: Void = {
+        guard let original = class_getClassMethod(NSApplication.self, NSSelectorFromString("_crashOnException:")) else { return }
+        let note: @convention(block) (AnyObject, NSException) -> Void = { _, exception in
+            let frames = exception.callStackSymbols.prefix(14).map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ").prefix(70) }
+            caught.append("\(current): \(exception.name.rawValue) \(exception.reason ?? "") @ \(frames.joined(separator: " < "))")
+        }
+        method_setImplementation(original, imp_implementationWithBlock(note))
+    }()
+
     func testEveryChoiceShowsAtOnce() async throws {
+        _ = Self.noteExceptions
         let robot = try await MacRobot(size: NSSize(width: 1_280, height: 800), tracks: MacRobot.songs(80).map { song in
             var song = song
             song.rating = 80
@@ -65,6 +79,7 @@ final class CustomizeEffectTests: XCTestCase {
         say("options: nothing changed \(still)")
         var weak: [String] = [], left: [String] = [], all: [String] = []
         func check(_ name: String, _ change: () -> Void, _ back: () -> Void) async throws {
+            Self.current = name
             change()
             await robot.settle(0.35)
             let shown = difference(base, try XCTUnwrap(robot.picture()))
@@ -94,6 +109,7 @@ final class CustomizeEffectTests: XCTestCase {
             try await check("density \(density)", { state.setRowDensity(density) }, { state.setRowDensity(before) })
         }
         for start in stride(from: 0, to: all.count, by: 12) { say("options \(start): " + all[start..<min(start + 12, all.count)].joined(separator: ", ")) }
+        for line in Self.caught.prefix(12) { say("options CRASH \(line.replacingOccurrences(of: "\n", with: " ").prefix(1_500))") }
         say("options without effect: \(weak)")
         say("options that leave something: \(left)")
     }

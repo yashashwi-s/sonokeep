@@ -94,4 +94,57 @@ final class ClickSpeedTests: XCTestCase {
             }
         }
     }
+
+    /// What the main thread did during an action: the app's own functions with the number of samples of 1 ms.
+    private func profile(_ name: String, _ robot: MacRobot, _ action: () -> Void) async {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sample-\(UUID().uuidString).txt")
+        let tool = Process()
+        tool.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        tool.arguments = ["\(ProcessInfo.processInfo.processIdentifier)", "3", "1", "-mayDie", "-file", file.path]
+        tool.standardOutput = FileHandle.nullDevice
+        tool.standardError = FileHandle.nullDevice
+        guard (try? tool.run()) != nil else { return say("profile \(name): no tool") }
+        await robot.settle(0.9)
+        action()
+        await robot.settle(2.4)
+        for _ in 0..<100 where tool.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return say("profile \(name): no file, status \(tool.terminationStatus)") }
+        var most: [String: Int] = [:], isMain = false
+        for line in text.split(separator: "\n") {
+            if line.contains("Thread_") { isMain = line.contains("main-thread") || line.contains("com.apple.main") }
+            guard isMain, line.contains("(in SonoKeepPackageTests)") else { continue }
+            let parts = line.trimmingCharacters(in: CharacterSet(charactersIn: " +!:|")).split(separator: " ", maxSplits: 1)
+            guard parts.count == 2, let count = Int(parts[0]) else { continue }
+            let function = String(parts[1].components(separatedBy: "  (in ")[0].prefix(110))
+            if function.contains("thunk for") || function.contains("MacRobot") || function.contains("ClickSpeedTests") { continue }
+            most[function] = max(most[function] ?? 0, count)
+        }
+        let top = most.sorted { $0.value > $1.value }.prefix(26).map { "\($0.value) \($0.key)" }
+        say("profile \(name): \(top.joined(separator: " | "))")
+    }
+
+    func testWhatTakesTheTime() async throws {
+        for count in [9_000, 50_000] {
+            let robot = try await MacRobot(tracks: MacRobot.songs(count)) { $0.destination = .allTracks }
+            defer { robot.close() }
+            let state = robot.state
+            state.hasStudioPassEntitlement = true
+            await robot.settle(3)
+            await profile("\(count) select all", robot) { robot.table?.selectAll(nil) }
+            await profile("\(count) inspector", robot) { state.setStudioRightPanel(.artworkInspector) }
+            robot.table?.deselectAll(nil)
+            state.setStudioRightPanel(.none)
+            await robot.settle(1)
+            await profile("\(count) equalizer", robot) { state.destination = .eqAndDSP }
+            await profile("\(count) folders", robot) { state.destination = .folders }
+            await profile("\(count) formats", robot) { state.destination = .hiResAndFormats }
+            await profile("\(count) songs", robot) { state.destination = .allTracks }
+            guard count == 9_000 else { continue }
+            await profile("dark look", robot) { state.preferences.studioAppearance = StudioAppearancePreferences(skin: .graphite, scheme: .dark) }
+            await profile("palette", robot) { state.isCommandPalettePresented = true }
+            state.isCommandPalettePresented = false
+            await robot.settle(0.5)
+            await profile("customize", robot) { state.studioPresented = true }
+        }
+    }
 }
