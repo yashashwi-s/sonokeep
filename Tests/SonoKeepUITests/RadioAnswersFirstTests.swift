@@ -57,6 +57,19 @@ final class RadioAnswersFirstTests: XCTestCase {
         XCTAssertNil(state.internetRadioPlayer.systemStation)
     }
 
+    /// "Pause when headphones are unplugged" counts for the radio too.
+    func testUnpluggedHeadphonesPauseTheRadio() {
+        turnOn()
+        state.playbackEngine.handleActiveDeviceLost()
+        XCTAssertFalse(state.internetRadioPlayer.isOn, "It must not go on through the speakers")
+        XCTAssertEqual(state.internetRadioPlayer.pausedStation?.id, station.id, "Play brings it back")
+
+        state.playbackEngine.pauseOnOutputDeviceDisconnect = false
+        turnOn()
+        state.playbackEngine.handleActiveDeviceLost()
+        XCTAssertTrue(state.internetRadioPlayer.isOn)
+    }
+
     /// The remote on the phone: Play used to switch a running station off.
     func testTheRemote() {
         turnOn()

@@ -3251,6 +3251,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
 
+        // The radio goes straight to the Mac's output. At once and not in a task: the next output is chosen right after this.
+        playbackEngine.isOtherSoundOnOutput = { [weak self] in self?.internetRadioPlayer.isOn == true }
+        playbackEngine.onOutputDeviceDisappeared = { [weak self] disconnectedName in
+            guard let self, self.playbackEngine.pauseOnOutputDeviceDisconnect, self.internetRadioPlayer.isOn else { return }
+            self.internetRadioPlayer.pause()
+            let detail = disconnectedName.map { String(localized: "\($0) disconnected") } ?? String(localized: "Audio output disconnected")
+            self.showToast(String(localized: "Playback Paused"), detail: detail)
+        }
+
         playbackEngine.onOutputDeviceDisconnectedPause = { [weak self] disconnectedName in
             Task { @MainActor [weak self] in
                 guard let self else { return }
