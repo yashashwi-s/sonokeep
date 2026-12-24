@@ -203,6 +203,38 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertEqual(reopened.lastSyncReceipt?.pulledAudioTracks, manager.lastSyncReceipt?.pulledAudioTracks)
     }
 
+    /// The end of a running sync wrote the old choice of music back over the one the user had just made.
+    func testMusicChosenDuringASyncIsNotLost() async throws {
+        let mac = FakeMac()
+        _ = try await addSong(to: mac)
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let manager = makeManager(database: try LibraryDatabase.inMemory())
+        try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
+        let syncPort = await server.syncPort
+        manager.setDirectEndpoint(try loopback(try XCTUnwrap(syncPort)), forPeerID: mac.serverPeerID)
+
+        await mac.holdSongs()
+        let running = Task { await manager.syncNow() }
+        let transferring = await eventually { await mac.chunkRequests > 0 }
+        XCTAssertTrue(transferring)
+        var chosen = SyncScopeConfiguration()
+        chosen.syncEntireLibrary = false
+        chosen.artistNames = ["Nina Simone"]
+        await manager.updateScope(chosen)
+        await mac.letSongsGo()
+        await running.value
+        XCTAssertEqual(manager.phase, .idle)
+        XCTAssertEqual(manager.pairedPeers.first?.scope.artistNames, ["Nina Simone"])
+        XCTAssertEqual(manager.scope.artistNames, ["Nina Simone"])
+
+        // The next sync tells the Mac, which answers with the choice it was given.
+        await manager.syncNow()
+        XCTAssertEqual(manager.pairedPeers.first?.scope.artistNames, ["Nina Simone"])
+    }
+
     /// Sync came back by itself seconds after Stop, as soon as the Mac was seen again.
     func testAutomaticSyncWaitsAfterStop() async throws {
         let mac = FakeMac()
