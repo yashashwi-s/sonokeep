@@ -1,5 +1,6 @@
 import SwiftUI
 import SonoKeepCore
+import SonoKeepIntegrations
 import UIKit
 
 // MARK: - Cross-Window Keyboard Navigation Notifications
@@ -329,14 +330,29 @@ public struct MobileKeyboardCommands: Commands {
     @FocusedValue(\.musicCommand) private var musicCommand
     @ObservedObject private var focusObserver: MobileTextInputFocusObserver
     @ObservedObject private var compareBridge: MobileEditionCompareKeyboardBridge
+    @ObservedObject private var radio: MobileRadioStore
     @Environment(\.openWindow) private var openWindow
 
     public init(
         focusObserver: MobileTextInputFocusObserver? = nil,
-        compareBridge: MobileEditionCompareKeyboardBridge? = nil
+        compareBridge: MobileEditionCompareKeyboardBridge? = nil,
+        radio: MobileRadioStore? = nil
     ) {
+        self._radio = ObservedObject(wrappedValue: radio ?? MobileAppContainer.shared.radioStore)
         self._focusObserver = ObservedObject(wrappedValue: focusObserver ?? .shared)
         self._compareBridge = ObservedObject(wrappedValue: compareBridge ?? .shared)
+    }
+
+    /// A station is on or paused. Space then belongs to it, like the headphone buttons, and not to the song before.
+    private var hasStation: Bool { radio.player.systemStation != nil }
+
+    private var showsPause: Bool {
+        hasStation ? radio.isOn : actions?.isPlaying == true
+    }
+
+    private var canTogglePlayback: Bool {
+        guard !focusObserver.isEditingText else { return false }
+        return hasStation || (actions?.onTogglePlayPause != nil && actions?.canNavigateTracks == true)
     }
 
     private var practiceUnavailable: Bool {
@@ -448,12 +464,12 @@ public struct MobileKeyboardCommands: Commands {
 
         // Playback menu
         CommandMenu("Playback") {
-            Button(actions?.isPlaying == true ? "Pause" : "Play") {
+            Button(showsPause ? "Pause" : "Play") {
                 guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
-                actions?.onTogglePlayPause?()
+                if !radio.answer(.toggle) { actions?.onTogglePlayPause?() }
             }
             .keyboardShortcut(.space, modifiers: [])
-            .disabled(actions?.onTogglePlayPause == nil || actions?.canNavigateTracks == false || focusObserver.isEditingText)
+            .disabled(!canTogglePlayback)
 
             Divider()
 
@@ -597,7 +613,7 @@ public struct MobileKeyboardCommands: Commands {
                 actions?.onPlayAlbumSession?()
             }
             .keyboardShortcut("p", modifiers: [.option, .command])
-            .disabled(actions?.onPlayAlbumSession == nil)
+            .disabled(actions?.onPlayAlbumSession == nil || actions?.canNavigateTracks == false)
 
             Divider()
 
