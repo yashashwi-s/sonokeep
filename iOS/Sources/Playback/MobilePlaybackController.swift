@@ -4545,7 +4545,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let finishedTrack = currentTrack
         if let finished = finishedTrack {
             // A drive that goes away ends a song too. Its place is kept, so that it can go on there later.
-            let brokeOff = engine.brokeOffBeforeTheEnd
+            let brokeOff = engine.brokeOffBeforeTheEnd && duration - currentTime >= 15
             if brokeOff {
                 saveResumePosition()
             } else {

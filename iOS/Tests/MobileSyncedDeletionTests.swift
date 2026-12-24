@@ -35,4 +35,28 @@ final class MobileSyncedDeletionTests: XCTestCase {
         // A Mac that names no number says nothing about its library.
         XCTAssertEqual(MobileSyncManager.firstChangeToAskFor(known: 900, latestOnMac: 0), 900)
     }
+
+    /// The Mac keeps the time of the phone's edit when it takes it, so the same time means its row is the newer one.
+    func testACorrectionOnTheMacWinsAfterItTookThePhonesEdit() {
+        let time = Date(timeIntervalSince1970: 1_798_000_000)
+        let title = TrackMetadataField.title.rawValue
+        let local = Track(filePath: "/a.flac", title: "Low Tyde", userEditedFields: [title], tagsUpdatedAt: time)
+        var remote = local
+        remote.title = "Low Tide"
+        for (mac, phone) in [("a", "b"), ("b", "a")] {
+            let merged = SyncMergeEngine.mergePulledTrack(
+                local: local, localPeerID: phone, remote: remote, remoteOrigin: mac
+            )
+            XCTAssertEqual(merged.title, "Low Tide")
+            XCTAssertTrue(merged.userEditedFields.isEmpty, "The old title is not sent again")
+        }
+
+        // An edit the Mac has not seen yet stays.
+        remote.tagsUpdatedAt = time.addingTimeInterval(-60)
+        let kept = SyncMergeEngine.mergePulledTrack(
+            local: local, localPeerID: "a", remote: remote, remoteOrigin: "b"
+        )
+        XCTAssertEqual(kept.title, "Low Tyde")
+        XCTAssertEqual(kept.userEditedFields, [title])
+    }
 }
