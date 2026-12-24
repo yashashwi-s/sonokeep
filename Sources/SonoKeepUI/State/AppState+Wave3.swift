@@ -19,10 +19,6 @@ extension AppState {
 
     /// Opens the full Audio & DSP console directly on the Audio Units tab (reachable from EQ popover & DSP workspace).
     public func openAudioUnitsChain() {
-        if let primary = primaryState {
-            primary.openAudioUnitsChain()
-            return
-        }
         eqConsoleTab = .audioUnits
         destination = .eqAndDSP
         if availableAudioUnits.isEmpty && !isDiscoveringAudioUnits {
@@ -567,10 +563,6 @@ extension AppState {
 
     /// Opens Tag Workbench directly on the Raw Tags tab focused on `track`.
     public func openTrackInRawTagWorkbench(_ track: Track) {
-        if let primary = primaryState {
-            primary.openTrackInRawTagWorkbench(track)
-            return
-        }
         selectedTrackIDs = [track.id]
         openRawTagsTrackID = track.id
         destination = .tagWorkbench
@@ -696,7 +688,9 @@ extension AppState {
 
     public func openLibraryManager() {
         if let primary = primaryState {
+            // Switching libraries belongs to the first window, so it comes to the front with it.
             primary.openLibraryManager()
+            primary.hostWindow?.makeKeyAndOrderFront(nil)
             return
         }
         updateActiveLibraryCatalogMetadata()

@@ -2273,6 +2273,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         follow(\.availableAudioUnits, primary.$availableAudioUnits)
         follow(\.isDiscoveringAudioUnits, primary.$isDiscoveringAudioUnits)
         follow(\.inboxWatchAlbumCount, primary.$inboxWatchAlbumCount)
+        follow(\.lastBookmarkConfirmation, primary.$lastBookmarkConfirmation)
 
         primary.$allTracks
             .dropFirst()

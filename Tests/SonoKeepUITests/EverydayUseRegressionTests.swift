@@ -267,6 +267,14 @@ final class EverydayUseRegressionTests: XCTestCase {
         let scanned = await eventually { other.latestHealthReport != nil && !other.isHealthScanning && state.latestHealthReport != nil }
         XCTAssertTrue(scanned)
 
+        state.destination = .allTracks
+        other.openTrackInRawTagWorkbench(songs[1])
+        XCTAssertEqual(other.destination, .tagWorkbench)
+        XCTAssertEqual(state.destination, .allTracks)
+        other.openAudioUnitsChain()
+        XCTAssertEqual(other.destination, .eqAndDSP)
+        XCTAssertEqual(state.destination, .allTracks)
+
         state.isAnalyzingSonicLibrary = true
         XCTAssertTrue(other.isAnalyzingSonicLibrary)
         other.cancelSonicLibraryAnalysis()
