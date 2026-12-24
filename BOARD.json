@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-24T15:32:57Z",
- "now": "STORE: all pages are recorded, every step worked. The plan's limit is nearly used up, so the cutting goes on slowly until 00:22.",
+ "updated": "2026-12-24T15:47:49Z",
+ "now": "STORE: six of the seven iPhone videos in English can be watched here. A pause until 00:22 for the plan's limit; meanwhile a Mac records the sync, German and Japanese.",
  "cards": [
   {
    "id": "STORE-0",
    "title": "STORE-0: the recording tool for the App Store videos",
    "type": "film",
-   "status": "doing",
-   "note": "A robot opens the real app in a simulator and records the screen. Pages, player, lyrics and the equalizer move smoothly. Long scrolls still tremble a little. The cause is found: the machine skips some positions. The robot now moves in exact small steps, one for each picture of the video. That is written, not proved yet.",
-   "updated": "2026-12-24T14:40:13Z",
+   "status": "testing",
+   "note": "Works: a robot records the real app, the scrolls are even, and the videos meet Apple's format. One command for each page, device and language is written; it has not been run from start to finish on another Mac yet. German and Japanese are the first test of the languages.",
+   "updated": "2026-12-24T15:47:49Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -20,14 +20,14 @@
    "id": "STORE-1",
    "title": "STORE-1: App Store video, main page",
    "type": "film",
-   "status": "doing",
-   "note": "Files come in, become a library with covers, a song plays, you arrange your own Home, light and dark. The opening has to be recorded again: the albums did not arrive on camera.",
-   "updated": "2026-12-24T14:40:13Z",
+   "status": "testing",
+   "note": "24 seconds. Albums arrive and fill the library, a scroll through the covers, a song plays, you arrange your own Home, light and dark. Checked: Apple's format, loudness, even movement. Not yet judged by a fresh pair of eyes.",
+   "updated": "2026-12-24T15:47:49Z",
    "commits": [],
    "media": [
     {
-     "file": "store-main-still-player.png",
-     "caption": "A song plays"
+     "file": "store-main-iphone-en-preview.mp4",
+     "caption": "iPhone, English, with sound"
     }
    ],
    "comments": [
@@ -38,11 +38,16 @@
    "id": "STORE-2",
    "title": "STORE-2: App Store video, Own your music",
    "type": "film",
-   "status": "todo",
-   "note": "For people with their own files.",
-   "updated": "2026-12-24T11:14:19Z",
+   "status": "testing",
+   "note": "19 seconds. A wall of covers, songs arriving from a browser on another computer, search while typing, a song plays. Checked: Apple's format and loudness.",
+   "updated": "2026-12-24T15:47:49Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "store-own-your-music-iphone-en-preview.mp4",
+     "caption": "iPhone, English, with sound"
+    }
+   ],
    "comments": [
     "cmy1fzbtn2vll"
    ]
@@ -51,14 +56,14 @@
    "id": "STORE-3",
    "title": "STORE-3: App Store video, Equalizer",
    "type": "film",
-   "status": "doing",
-   "note": "A curve is drawn with the finger, then the list of outputs that each keep their own setting, a preset, and before and after. One more scene, shaping a single frequency, is being recorded.",
-   "updated": "2026-12-24T14:40:13Z",
+   "status": "testing",
+   "note": "16 seconds. A curve drawn with the finger, the outputs that each keep their own setting, presets, before and after. Shaping a single frequency was left out, it could not be recorded cleanly.",
+   "updated": "2026-12-24T15:47:49Z",
    "commits": [],
    "media": [
     {
-     "file": "store-equalizer-still-curve.png",
-     "caption": "A curve drawn with the finger"
+     "file": "store-equalizer-iphone-en-preview.mp4",
+     "caption": "iPhone, English, with sound"
     }
    ],
    "comments": [
@@ -70,13 +75,13 @@
    "title": "STORE-4: App Store video, Lyrics",
    "type": "film",
    "status": "testing",
-   "note": "First version, 21 seconds, iPhone, English: the words follow the song, tap a line to jump there, read from your own files, light and dark. The song in the picture and its words are made up. Not checked yet by a fresh pair of eyes.",
-   "updated": "2026-12-24T14:40:13Z",
+   "note": "21.6 seconds. The words follow the song, tap a line to jump there, read from your own files, light and dark. Song and words are made up.",
+   "updated": "2026-12-24T15:47:49Z",
    "commits": [],
    "media": [
     {
      "file": "store-lyrics-iphone-en-preview.mp4",
-     "caption": "First version, with sound"
+     "caption": "iPhone, English, with sound"
     }
    ],
    "comments": [
@@ -87,11 +92,16 @@
    "id": "STORE-5",
    "title": "STORE-5: App Store video, Classical",
    "type": "film",
-   "status": "todo",
-   "note": "Composer, work, movement.",
-   "updated": "2026-12-24T11:14:19Z",
+   "status": "testing",
+   "note": "22 seconds. Composer, work, recording, movements, and the symphony plays. It is the calmest one. My doubt: some screens are rather empty, because each composer has only one work in the sample collection.",
+   "updated": "2026-12-24T15:47:49Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "store-classical-iphone-en-preview.mp4",
+     "caption": "iPhone, English, with sound"
+    }
+   ],
    "comments": [
     "cmy1fzbtn2vll"
    ]
@@ -100,11 +110,16 @@
    "id": "STORE-6",
    "title": "STORE-6: App Store video, Hi-res",
    "type": "film",
-   "status": "todo",
-   "note": "Only what is true on the screen, no external device.",
-   "updated": "2026-12-24T11:14:19Z",
+   "status": "testing",
+   "note": "18 seconds. The format of the song, then the signal path: the app shows each step from the file to the speaker. No external device is shown, because none can be recorded.",
+   "updated": "2026-12-24T15:47:49Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "store-hires-dac-iphone-en-preview.mp4",
+     "caption": "iPhone, English, with sound"
+    }
+   ],
    "comments": [
     "cmy1fzbtn2vll"
    ]
@@ -113,9 +128,9 @@
    "id": "STORE-7",
    "title": "STORE-7: App Store video, Mac sync",
    "type": "film",
-   "status": "todo",
-   "note": "Only what can really be recorded. First success: the phone finds a Mac on the network. Pairing and the sync itself are not recorded yet.",
-   "updated": "2026-12-24T12:55:50Z",
+   "status": "doing",
+   "note": "Pairing with a Mac was recorded for real, with a small helper that runs the Mac app's own sync. The switch for the whole library was missed, so no albums came over yet. It is being recorded again.",
+   "updated": "2026-12-24T15:47:49Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -132,9 +147,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T15:30:40Z",
-  "window": 93,
+  "at": "2026-12-24T15:44:48Z",
+  "window": 94,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 25
+  "week": 26
  }
 }
