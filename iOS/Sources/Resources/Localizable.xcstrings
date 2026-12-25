@@ -200038,19 +200038,19 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’égaliseur augmente le volume de la musique d’environ %@ dB. Plus fort paraît souvent meilleur."
+            "value": "L’égaliseur augmente le volume de la musique d’environ %@ dB. Un son plus fort paraît souvent meilleur."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "イコライザによって音楽が約%@ dB大きくなります。大きい音は良く聞こえがちです。"
+            "value": "イコライザで音が約%@ dB大きくなっています。音が大きいほど、良く聞こえがちです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이퀄라이저 때문에 음악이 약 %@ dB 더 커집니다. 소리가 크면 더 좋게 들리는 경우가 많습니다."
+            "value": "이퀄라이저 때문에 소리가 약 %@ dB 더 커집니다. 소리가 크면 더 좋게 들리는 경우가 많습니다."
           }
         },
         "zh-Hans": {
