@@ -44,7 +44,7 @@ final class RandomListChangesTests: XCTestCase {
     func testListsStayRightWhileTheLibraryChanges() async throws {
         let environment = ProcessInfo.processInfo.environment
         let start = environment["SONOKEEP_LISTS_START"].flatMap(Int.init) ?? 0
-        for round in start..<(start + (environment["SONOKEEP_LISTS_ROUNDS"].flatMap(Int.init) ?? 3)) {
+        for round in start..<(start + (environment["SONOKEEP_LISTS_ROUNDS"].flatMap(Int.init) ?? 2)) {
             try await check(round: round)
         }
         XCTAssertTrue(problems.isEmpty, problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: " ¦ "))

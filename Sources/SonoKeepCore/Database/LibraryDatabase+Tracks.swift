@@ -1821,6 +1821,7 @@ extension LibraryDatabase {
         sourceID: UUID?,
         sourceNames: [UUID: String] = [:]
     ) throws -> [[String]] {
+        func sorted(_ values: some Sequence<String>) -> [String] { values.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
         let whereClause = sourceID != nil ? " WHERE source_id = ?" : ""
         func queryStrings(_ sql: String, isJSONArray: Bool = false) throws -> [String] {
             let stmt = try prepare(sql)
@@ -1833,7 +1834,7 @@ extension LibraryDatabase {
             while sqlite3_step(stmt) == SQLITE_ROW {
                 guard let cStr = sqlite3_column_text(stmt, 0) else { continue }
                 let raw = String(cString: cStr)
-                guard !raw.isEmpty else { continue }
+                guard !PlainText.isBlank(raw) else { continue }
                 if isJSONArray, let data = raw.data(using: .utf8),
                    let arr = try? decoder.decode([String].self, from: data) {
                     for item in arr where !item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1843,7 +1844,7 @@ extension LibraryDatabase {
                     set.insert(raw)
                 }
             }
-            return set.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+            return sorted(set)
         }
 
         var results: [[String]] = []
@@ -1851,26 +1852,16 @@ extension LibraryDatabase {
         for field in fields {
             switch field {
             case .genre:
-                results.append(try queryStrings("SELECT DISTINCT genres_json FROM tracks\(whereClause);", isJSONArray: true))
-            case .albumArtist:
-                // P2-1: Match albumArtistDisplay (joined array) so Column Browser filtering matches exactly.
-                let stmt = try prepare("SELECT DISTINCT album_artists_json FROM tracks\(whereClause);")
-                defer { sqlite3_finalize(stmt) }
-                if let sid = sourceID { Self.bindText(stmt, 1, sid.uuidString) }
-                var set = Set<String>()
-                let decoder = JSONDecoder()
-                while sqlite3_step(stmt) == SQLITE_ROW {
-                    guard let cStr = sqlite3_column_text(stmt, 0) else { continue }
-                    let raw = String(cString: cStr)
-                    if let data = raw.data(using: .utf8),
-                       let arr = try? decoder.decode([String].self, from: data) {
-                        let joined = arr.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                            .joined(separator: "; ")
-                        if !joined.isEmpty { set.insert(joined) }
-                    }
+                // "indie rock" and "Indie Rock" are one genre here, shown with its capital letters.
+                var shown: [String: String] = [:]
+                for genre in try queryStrings("SELECT DISTINCT genres_json FROM tracks\(whereClause);", isJSONArray: true) {
+                    let key = genre.lowercased()
+                    if shown[key] == nil || shown[key] == key { shown[key] = genre }
                 }
-                results.append(set.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+                results.append(sorted(shown.values))
+            case .albumArtist:
+                // The name shown in the list, which is the song's own artist when the album has none.
+                results.append(try queryStrings("SELECT DISTINCT album_artist_display FROM tracks\(whereClause);"))
             case .artist:
                 results.append(try queryStrings("SELECT DISTINCT artists_json FROM tracks\(whereClause);", isJSONArray: true))
             case .album:
@@ -1883,18 +1874,17 @@ extension LibraryDatabase {
                 results.append(try queryStrings("SELECT DISTINCT conductors_json FROM tracks\(whereClause);", isJSONArray: true))
             case .year:
                 let vals = try queryStrings("SELECT DISTINCT CAST(year AS TEXT) FROM tracks\(whereClause.isEmpty ? " WHERE year IS NOT NULL AND year > 0" : "\(whereClause) AND year IS NOT NULL AND year > 0");")
-                results.append(vals.sorted(by: >))
+                results.append(vals)
             case .decade:
                 let vals = try queryStrings("SELECT DISTINCT CAST((year / 10) * 10 AS TEXT) || 's' FROM tracks\(whereClause.isEmpty ? " WHERE year IS NOT NULL AND year > 0" : "\(whereClause) AND year IS NOT NULL AND year > 0");")
-                results.append(vals.sorted(by: >))
+                results.append(vals)
             case .format:
                 let rawFmts = try queryStrings("SELECT DISTINCT format FROM tracks\(whereClause);")
-                results.append(rawFmts.map { AudioFormat(rawValue: $0)?.displayName ?? $0.uppercased() }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+                results.append(sorted(Set(rawFmts.map { AudioFormat(rawValue: $0)?.displayName ?? $0.uppercased() })))
             case .hiRes:
                 let rawHiRes = try queryStrings("""
                 SELECT DISTINCT CASE
-                    WHEN lower(format) IN ('dsf', 'dff') THEN 'DSD'
-                    WHEN is_hires = 1 OR (is_lossless = 1 AND (sample_rate > 48000 OR bit_depth > 16)) THEN 'Hi-Res'
+                    WHEN is_hires = 1 OR format IN ('dsf', 'dff') OR (is_lossless = 1 AND (sample_rate > 48000 OR bit_depth > 16)) THEN 'Hi-Res'
                     WHEN is_lossless = 1 THEN 'CD Lossless'
                     ELSE 'Lossy'
                 END FROM tracks\(whereClause);
@@ -1905,7 +1895,7 @@ extension LibraryDatabase {
             case .source:
                 let rawSources = try queryStrings("SELECT DISTINCT source_id FROM tracks\(whereClause);")
                 let mapped = rawSources.compactMap { UUID(uuidString: $0).flatMap { sourceNames[$0] } }
-                results.append(Array(Set(mapped)).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+                results.append(sorted(Set(mapped)))
             }
         }
         return results

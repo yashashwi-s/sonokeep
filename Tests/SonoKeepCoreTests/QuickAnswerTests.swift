@@ -138,6 +138,43 @@ final class QuickAnswerTests: XCTestCase {
         }
     }
 
+    /// Before a large library is read whole, the column browser asks the database. It has to list what the songs show afterwards,
+    /// or a value picked there finds nothing.
+    func testTheColumnBrowserListsWhatTheSongsShow() async throws {
+        var dice = Dice(state: 6)
+        var library = songs(300, &dice)
+        for index in library.indices {
+            library[index].genres = (0..<Int.random(in: 0...2, using: &dice)).map { _ in ["Rock", "rock", "Jazz", " Pop", "Track 10", "Track 9"].randomElement(using: &dice)! }
+            library[index].format = [.mp3, .flac, .dsf, .dff, .wavpack].randomElement(using: &dice)!
+            library[index].isLossless = Bool.random(using: &dice)
+            library[index].sampleRate = Bool.random(using: &dice) ? 96_000 : 44_100
+            library[index].isCompilation = index % 9 == 0
+            library[index].artworkHash = index % 3 == 0 ? "cover \(index)" : nil
+        }
+        let db = try LibraryDatabase.inMemory()
+        try await db.upsertTracks(library)
+        let fields: [(BrowserPaneField, (Track) -> [String])] = [
+            (.genre, { $0.genres }), (.albumArtist, { [$0.albumArtistDisplay] }), (.artist, { $0.artists }), (.album, { [$0.album] }),
+            (.year, { [$0.year.map(String.init) ?? ""] }), (.decade, { [$0.year.map { "\($0 / 10 * 10)s" } ?? ""] }), (.format, { [$0.format.displayName] }),
+            (.hiRes, { [$0.computedIsHiRes ? "Hi-Res" : $0.isLossless ? "CD Lossless" : "Lossy"] })
+        ]
+        let lists = try await db.fetchDistinctBrowserFacets(fields: fields.map(\.0), sourceID: nil)
+        let covers = try await db.fetchFacetRepresentativeArtwork(fields: fields.map(\.0), sourceID: nil)
+        for (index, (field, values)) in fields.enumerated() {
+            var shown = Set(library.flatMap(values).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+            if field == .genre { shown.remove("rock") }
+            XCTAssertEqual(Set(lists[index]), shown, "\(field)")
+            XCTAssertEqual(lists[index].count, shown.count, "\(field) names a value twice")
+            for (first, second) in zip(lists[index], lists[index].dropFirst()) {
+                XCTAssertNotEqual(first.localizedStandardCompare(second), .orderedDescending, "\(field): \(first) before \(second)")
+            }
+            if [.genre, .albumArtist, .artist, .album].contains(field) {
+                XCTAssertEqual(shown.filter { covers[index][$0] == nil }, [], "\(field) without a cover")
+            }
+        }
+        await db.close()
+    }
+
     func testFolderTreeCountsEverySong() {
         var dice = Dice(state: 4)
         let library = songs(600, &dice)

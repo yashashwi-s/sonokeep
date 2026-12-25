@@ -273,13 +273,13 @@ extension LibraryDatabase {
         let decoder = JSONDecoder()
 
         for field in fields {
-            enum Mode { case scalar(String), jsonArray(String), joinedArray(String) }
+            enum Mode { case scalar(String), jsonArray(String) }
             let mode: Mode?
             switch field {
             case .album: mode = .scalar("t.album")
             case .genre: mode = .jsonArray("t.genres_json")
             case .artist: mode = .jsonArray("t.artists_json")
-            case .albumArtist: mode = .joinedArray("t.album_artists_json")
+            case .albumArtist: mode = .scalar("t.album_artist_display")
             default: mode = nil
             }
             guard let mode else {
@@ -289,7 +289,7 @@ extension LibraryDatabase {
 
             let colName: String
             switch mode {
-            case .scalar(let c), .jsonArray(let c), .joinedArray(let c): colName = c
+            case .scalar(let c), .jsonArray(let c): colName = c
             }
 
             // Order tracks with non-empty artwork_hash first, then deterministically by file_path ASC,
@@ -317,28 +317,14 @@ extension LibraryDatabase {
                     let path = Self.columnOptionalString(stmt, 2)
                     switch mode {
                     case .scalar:
-                        let key = rawVal.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !key.isEmpty && map[key] == nil {
-                            map[key] = (hash, path)
+                        if !PlainText.isBlank(rawVal) && map[rawVal] == nil {
+                            map[rawVal] = (hash, path)
                         }
                     case .jsonArray:
                         if let data = rawVal.data(using: .utf8),
                            let arr = try? decoder.decode([String].self, from: data) {
-                            for item in arr {
-                                let key = item.trimmingCharacters(in: .whitespacesAndNewlines)
-                                if !key.isEmpty && map[key] == nil {
-                                    map[key] = (hash, path)
-                                }
-                            }
-                        }
-                    case .joinedArray:
-                        if let data = rawVal.data(using: .utf8),
-                           let arr = try? decoder.decode([String].self, from: data) {
-                            let joined = arr.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                                .filter { !$0.isEmpty }
-                                .joined(separator: "; ")
-                            if !joined.isEmpty && map[joined] == nil {
-                                map[joined] = (hash, path)
+                            for item in arr where !PlainText.isBlank(item) && map[item] == nil {
+                                map[item] = (hash, path)
                             }
                         }
                     }
