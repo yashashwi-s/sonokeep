@@ -21,6 +21,14 @@ public struct CachedArtwork: Codable, Sendable, Hashable {
     }
 }
 
+/// Only for the plain letters and digits of ASCII.
+private func isLetterOrDigit(_ byte: UInt8) -> Bool {
+    switch byte {
+    case UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"): true
+    default: false
+    }
+}
+
 /// Custom C-compatible SQLite collation delegating to Foundation's `localizedStandardCompare`
 /// for native Unicode/ICU sorting of Japanese, Chinese, Korean, Cyrillic, accented Latin, and natural numbers.
 private func macLocalizedCollationCallback(
@@ -36,6 +44,9 @@ private func macLocalizedCollationCallback(
             return 0
         }
     }
+    // Nothing comes before every letter and digit. Queries for songs that have an album ask this once for each song.
+    if len1 == 0, let ptr2, isLetterOrDigit(ptr2.load(as: UInt8.self)) { return -1 }
+    if len2 == 0, let ptr1, isLetterOrDigit(ptr1.load(as: UInt8.self)) { return 1 }
 
     let s1: String
     if let ptr1, len1 > 0 {
