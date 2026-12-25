@@ -1,7 +1,7 @@
 {
   "area": "all",
-  "now": "All new code of Neon is read: 28 faults are repaired, 34 are open and written down for Neon.",
-  "updated": "2026-12-25T10:51:52Z",
+  "now": "All new code of Neon is read: 28 faults are repaired, 38 are open and written down for Neon.",
+  "updated": "2026-12-25T10:53:17Z",
   "cards": [
     {
       "id": "NCK-1",
@@ -9,7 +9,7 @@
       "type": "test",
       "status": "testing",
       "note": "All five parts of Neon are at work, you do not have to do anything. The first check of the iPhone and iPad batch is finished: on the Mac nothing of Neon is red, on the iPhone six tests are. By our reading most of it is wrong in the tests, not in the app; the repair for each is written down for Neon. The repairs for the library, tags and syncing passed the check on the iPhone, the Mac is still running. New today, measured only on Neon's own computer: 50,000 songs are grouped into albums in 0.7 instead of 2.2 seconds, and the numbers about the collection are ready in 0.02 instead of 2.9 seconds. Nothing goes on the website before a check on a real Mac and iPhone is green.",
-      "updated": "2026-12-25T10:51:52Z",
+      "updated": "2026-12-25T10:53:17Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -19,8 +19,8 @@
       "title": "Faults in the work of Neon",
       "type": "test",
       "status": "doing",
-      "note": "Nothing of this is in the app yet, so you feel none of it. Repaired: 28. Open: 34. The ones you would notice: a second window in a large library could go on showing removed songs; Undo on the Mac would end after 30 steps; a new album note could in a rare case replace the older ones; some MP3 files with unusual size marks still lose details when they are edited; a song the Mac could not read for a while would be missing on the iPhone without a message. For the open faults that lose something there is a test that shows the fault, so Neon only has to repair.",
-      "updated": "2026-12-25T10:51:52Z",
+      "note": "Nothing of this is in the app yet, so you feel none of it. Repaired: 28. Open: 38. The ones you would notice: a second window in a large library could go on showing removed songs; Undo on the Mac would end after 30 steps; a new album note could in a rare case replace the older ones; some MP3 files with unusual size marks still lose details when they are edited; a song the Mac could not read for a while would be missing on the iPhone without a message. For the open faults that lose something there is a test that shows the fault, so Neon only has to repair.",
+      "updated": "2026-12-25T10:53:17Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -28,8 +28,8 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T10:51:57Z",
-    "window": 45,
+    "at": "2026-12-25T10:53:22Z",
+    "window": 46,
     "reset": "2026-12-25T14:50:00Z",
     "week": 70
   }
