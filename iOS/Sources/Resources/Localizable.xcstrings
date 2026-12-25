@@ -226491,6 +226491,52 @@
           }
         }
       }
+    },
+    "Can you hear the difference? Choose two versions of a song. SonoKeep plays them without saying which is which, and you say what you hear.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can you hear the difference? Choose two versions of a song. SonoKeep plays them without saying which is which, and you say what you hear."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hörst du den Unterschied? Wähle zwei Fassungen eines Titels. SonoKeep spielt sie ab, ohne zu verraten, welche es ist, und du sagst, was du hörst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Oyes la diferencia? Elige dos versiones de una canción. SonoKeep las reproduce sin decir cuál es cuál y tú dices qué oyes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entendez-vous la différence ? Choisissez deux versions d’un morceau. SonoKeep les lit sans dire laquelle est laquelle, et vous dites ce que vous entendez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "違いを聴き分けられますか？1つの曲の2つのバージョンを選んでください。SonoKeepはどちらかを伏せて再生します。聴こえたほうを答えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "차이를 들을 수 있나요? 한 곡의 두 가지 버전을 선택하세요. SonoKeep이 어느 쪽인지 알려 주지 않고 재생하면, 들은 쪽을 답합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你能听出区别吗？选择一首歌的两个版本。SonoKeep 播放时不会说明是哪一个，由你说出听到的是哪个。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

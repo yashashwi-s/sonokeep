@@ -202,6 +202,11 @@ public struct MobileABXView: View {
                 )
             }
 
+            Text("Can you hear the difference? Choose two versions of a song. SonoKeep plays them without saying which is which, and you say what you hear.")
+                .font(.subheadline)
+                .foregroundStyle(palette.secondaryInk.color)
+                .fixedSize(horizontal: false, vertical: true)
+
             VStack(spacing: 10) {
                 trackSelectorRow(slot: .a, track: trackA)
                 trackSelectorRow(slot: .b, track: trackB)
