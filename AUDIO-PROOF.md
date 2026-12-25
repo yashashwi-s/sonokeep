@@ -90,6 +90,7 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Exclusive mode switched while paused; format of the device | resume went on in the old mode; the format was read before the device had changed; a format that silences other apps could be chosen | read; Mac tests for two of three | fixed; Mac (d0ad1a9d), no real DAC tried |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; lab and Mac (ec9c0e1) |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
+| Words about sound in seven languages | some translations said something else: resampled for upsampled (es), level for gain (de), crosstalk for crossfeed (fr, es, zh), lossless for non-destructive (zh); "Invert Phase" flips polarity; the blind test explained its probability wrongly | about 1,650 texts read in all languages; numbers, units and placeholders compared by script | fixed in both apps (c1453bd9, 06220c5b); not built yet |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
 | Integrated loudness of whole songs | 12 made-up songs of 40 s, -44 to -7 LUFS, 44.1 to 192 kHz, three of them 5.1: the same as ffmpeg's ebur128 to the 0.1 LU it prints; true peak within 0.3 dB, and never below the sample peak as ffmpeg's sometimes is | lab | right |
 | Short-term and momentary loudness | Tech 3341 cases 9 and 12: -22.98 and -22.96 at the worst rate, wanted -23 | lab | right |
@@ -155,4 +156,5 @@ Nothing is left to repair here that is known and safe before the launch. Open: o
 The lab also runs the repository's own test files: DSPTests, DSDAndDecoderTests, BroadcastLoudnessDetectorTests and AutoEQCatalogTests all pass there; in Wave4DSPLabTests one of its tests cannot run, because it needs Apple's file reader.
 
 ## Unfinished work on other branches
+25 December, 17:15: reviews of the effects and of both players run on claude/audiophile-wip-review-dsp and claude/audiophile-wip-review-engine; the one of the words is merged.
 None; all claude/audiophile-wip-* branches are merged.
