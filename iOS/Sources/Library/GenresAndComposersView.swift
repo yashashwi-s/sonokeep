@@ -14,6 +14,8 @@ public struct GenresListView: View {
 
 public struct ComposersListView: View {
     @ObservedObject private var store: MobileLibraryStore
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var composers: [ClassicalComposerNode]?
     @State private var loadedVersion: Int = -1
 
@@ -44,26 +46,15 @@ public struct ComposersListView: View {
                                 store: store
                             )
                         } label: {
-                            HStack(spacing: 12) {
-                                MobileArtworkImage(
-                                    artworkHash: composer.artworkHash,
-                                    trackFilePath: fallbackFilePath(for: composer),
-                                    size: 48,
-                                    cornerRadius: 8,
-                                    cache: store.artworkCache
-                                )
-                                .frame(width: 48, height: 48).accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(composer.composer.shownName).font(.headline)
-                                    let works = composer.works.count
-                                    Text("\(countText(works, "work")) · \(recordingSummary(composer.recordingCount, composer.totalDurationSeconds))")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
+                            composerRow(composer)
                         }
+                        .listRowBackground(MobileRowSurface(palette.canvasBackground))
                         .mobilePointerHover(.highlight)
                         .songGroupMenu(store: store) { composer.trackIDs.compactMap { store.track(by: $0) } }
-                    }.mobileGroupedListSurface()
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .background(palette.canvasBackground)
                 }
             } else {
                 ProgressView("Organizing works…")
@@ -87,6 +78,34 @@ public struct ComposersListView: View {
             if !Task.isCancelled {
                 composers = index
                 loadedVersion = version
+            }
+        }
+    }
+
+    /// The same row as in Genres.
+    private func composerRow(_ composer: ClassicalComposerNode) -> some View {
+        let works = countText(composer.works.count, "work")
+        let recordings = recordingSummary(composer.recordingCount, composer.totalDurationSeconds)
+        return HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                MobileArtworkImage(
+                    artworkHash: composer.artworkHash,
+                    trackFilePath: fallbackFilePath(for: composer),
+                    size: 44,
+                    cornerRadius: 8,
+                    cache: store.artworkCache
+                )
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(composer.composer.shownName)
+                    .font(.body)
+                    .foregroundStyle(palette.primaryInk)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
+                Text("\(works) · \(recordings)")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk)
             }
         }
     }
