@@ -249,6 +249,8 @@ public struct AutoDJView: View {
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            .background(palette.surface)
             .frame(height: 196)
 
             Divider()
@@ -549,6 +551,8 @@ public struct AutoDJView: View {
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .background(palette.surface)
             }
         }
     }
@@ -646,16 +650,10 @@ public struct PlayQueueView: View {
         var id: String { rawValue }
     }
 
-    private struct QueueEntry: Identifiable, Equatable {
-        let id: UUID
-        let trackID: UUID
-        var index: Int
-    }
-
     @State private var activeTab: QueueTab = .upNext
     @State private var handledJournalNonce: UInt64 = 0
-    @State private var queueEntries: [QueueEntry] = []
-    @State private var cachedQueueTotalDuration: Double = 0
+    @State private var queueEntries: [QueueRow] = []
+    @StateObject private var queueLength = QueueLength()
     @State private var selectedEntryID: UUID?
     @FocusState private var isListFocused: Bool
     @State private var showSavePlaylistPopover: Bool = false
@@ -700,6 +698,7 @@ public struct PlayQueueView: View {
         .onDisappear {
             jumpTask?.cancel()
             jumpTask = nil
+            queueLength.stop()
         }
         .onChange(of: appState.openListeningJournalNonce) { _, newValue in
             handledJournalNonce = newValue
@@ -709,10 +708,10 @@ public struct PlayQueueView: View {
             syncQueueEntries(from: newIDs)
         }
         .onChange(of: appState.queueTracksByID.count) { _, _ in
-            recomputeQueueTotalDuration(for: appState.queueTrackIDs)
+            countQueueLength(of: appState.queueTrackIDs)
         }
         .onChange(of: appState.libraryDataRevision) { _, _ in
-            recomputeQueueTotalDuration(for: appState.queueTrackIDs)
+            countQueueLength(of: appState.queueTrackIDs, songsChanged: true)
         }
         .alert("Clear Play Queue?", isPresented: $showClearQueueConfirmation) {
             Button("Cancel", role: .cancel) {}
@@ -730,40 +729,20 @@ public struct PlayQueueView: View {
         }
     }
 
-    private func recomputeQueueTotalDuration(for trackIDs: [UUID]) {
-        var total: Double = 0
-        for tid in trackIDs {
-            if let track = appState.queuedTrack(for: tid) {
-                total += track.effectiveDurationSeconds
-            }
-        }
-        cachedQueueTotalDuration = total
+    private func countQueueLength(of trackIDs: [UUID], songsChanged: Bool = false) {
+        queueLength.count(
+            trackIDs,
+            loaded: [appState.tracksByID, appState.queueTracksByID, appState.scratchTracksByID, appState.resolvedTrackCache],
+            database: appState.database,
+            songsChanged: songsChanged
+        )
     }
 
     private func syncQueueEntries(from newTrackIDs: [UUID]) {
-        recomputeQueueTotalDuration(for: newTrackIDs)
-        // If local .onMove already reordered queueEntries in lockstep, preserve exact identities
-        if queueEntries.count == newTrackIDs.count && zip(queueEntries, newTrackIDs).allSatisfy({ $0.trackID == $1 }) {
-            reindexQueueEntries()
-            return
-        }
-        // Reconcile while preserving stable wrapper IDs for unchanged occurrences
-        var buckets: [UUID: [UUID]] = [:]
-        for entry in queueEntries {
-            buckets[entry.trackID, default: []].append(entry.id)
-        }
-        var rebuilt: [QueueEntry] = []
-        rebuilt.reserveCapacity(newTrackIDs.count)
-        for (idx, tid) in newTrackIDs.enumerated() {
-            if var existingIDs = buckets[tid], !existingIDs.isEmpty {
-                let reusedID = existingIDs.removeFirst()
-                buckets[tid] = existingIDs
-                rebuilt.append(QueueEntry(id: reusedID, trackID: tid, index: idx))
-            } else {
-                rebuilt.append(QueueEntry(id: UUID(), trackID: tid, index: idx))
-            }
-        }
-        queueEntries = rebuilt
+        countQueueLength(of: newTrackIDs)
+        // After a move in this list the rows are in the new order already and stay as they are.
+        let rows = QueueRow.rows(for: newTrackIDs, keeping: queueEntries)
+        if rows != queueEntries { queueEntries = rows }
     }
 
     private func jumpToQueueIndexGuarded(_ index: Int) {
@@ -805,12 +784,18 @@ public struct PlayQueueView: View {
         .padding(.vertical, 8)
     }
 
+    /// A long queue is still being added up for a moment.
+    private var queueLengthText: String {
+        guard let seconds = queueLength.seconds else { return "…" }
+        return WorkbenchFormatters.duration(seconds)
+    }
+
     private var queueTitle: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(activeTab == .upNext ? "Play Queue" : "Listening History")
                 .font(.subheadline.weight(.semibold))
             Text(activeTab == .upNext
-                 ? String(localized: "\(upcomingQueueCount) upcoming · \(countText(appState.queueTrackIDs.count, "total track")) · \(WorkbenchFormatters.duration(cachedQueueTotalDuration))")
+                 ? String(localized: "\(upcomingQueueCount) upcoming · \(countText(appState.queueTrackIDs.count, "total track")) · \(queueLengthText)")
                  : countText(appState.playHistory.count, "event"))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -1152,6 +1137,8 @@ public struct PlayQueueView: View {
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .background(palette.surface)
                 .onKeyPressIfAvailable(.return) {
                     if let selID = selectedEntryID,
                        let idx = queueEntries.first(where: { $0.id == selID })?.index {

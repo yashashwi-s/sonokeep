@@ -1240,7 +1240,7 @@ public extension AppState {
               ObjectIdentifier(database) == expectedDBID,
               marginaliaLoadToken == expectedToken else { return }
         if currentTrack?.id == trackID || selectedTrackIDs.contains(trackID) || trackMarginalia.first?.trackID == trackID {
-            self.trackMarginalia = loaded
+            if self.trackMarginalia != loaded { self.trackMarginalia = loaded }
         }
     }
 

@@ -3524,7 +3524,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 // Saved widths stop at 480, so a wider drag would spring back on release.
                 col.maxWidth = CGFloat(max(480, cfg.width))
                 let clampedWidth = max(34.0, min(650.0, cfg.width))
-                if abs(Double(col.width) - clampedWidth) > 1.5 {
+                if abs(Double(col.width) - clampedWidth) > 0.75 {
                     col.width = CGFloat(clampedWidth)
                 }
             }

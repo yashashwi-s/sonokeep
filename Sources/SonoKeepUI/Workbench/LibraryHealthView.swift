@@ -222,6 +222,7 @@ public struct LibraryHealthView: View {
                 }
             }
             .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
         }
         .background(palette.surface)
     }
@@ -385,13 +386,11 @@ public struct LibraryHealthView: View {
 
                 // Issue summary
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(issue.title)
-                            .font(.caption.weight(.semibold))
-                        Text("(\(countText(issue.trackIDs.count, "track")))")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(issue.title)
+                        .font(.caption.weight(.semibold))
+                    Text(countText(issue.trackIDs.count, "track"))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
                     Text(issue.detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -402,7 +401,7 @@ public struct LibraryHealthView: View {
 
                 Spacer(minLength: 8)
 
-                // Direct action buttons
+                // Direct action buttons. The words beside them can wrap, a button would be cut off.
                 HStack(spacing: 6) {
                     issueActionButtons(for: issue, isBusy: isBusy)
 
@@ -413,6 +412,7 @@ public struct LibraryHealthView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 }
+                .fixedSize(horizontal: true, vertical: false)
             }
 
             if isExpanded {

@@ -189,7 +189,9 @@ enum WorkbenchFormatters {
     }
 
     static func relativeDate(_ date: Date) -> String {
-        relativeDateFormatter.localizedString(for: date, relativeTo: Date())
+        // The formatter would say "in 0 sec."
+        if abs(date.timeIntervalSinceNow) < 5 { return String(localized: "just now") }
+        return relativeDateFormatter.localizedString(for: date, relativeTo: Date())
     }
 }
 

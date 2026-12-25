@@ -318,6 +318,21 @@ extension AppState {
         return (tx, toastTitle, toastDetail, nil)
     }
 
+    /// Edits of more songs than this are worked out away from the main thread.
+    nonisolated static let longEdit = 500
+
+    /// Runs `work` here at once, or for very many songs away from the main thread.
+    static func workedOut<Result: Sendable>(awayFromMain: Bool, _ work: @escaping @Sendable () -> Result) async -> Result {
+        awayFromMain ? await Task.detached(priority: .userInitiated, operation: work).value : work()
+    }
+
+    /// Copies in memory of the songs in `ids` that `found` does not have.
+    func rowsInMemory(of ids: [UUID], besides found: [Track]) -> [Track] {
+        guard found.count < ids.count else { return [] }
+        let known = Set(found.indices.map { found[$0].id })
+        return ids.filter { !known.contains($0) }.compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
+    }
+
     func commitTagEditsInternal(
         updatedTracks: [Track],
         operationName: String,
@@ -347,11 +362,21 @@ extension AppState {
         // H1: Resolve previous tracks via `resolveFullTracks(ids:includeBlobs:)` before creating snapshots or writing tags
         // so virtualized (>10,000 tracks) libraries where `tracksByID` is empty still capture complete undo
         // snapshots and preserve DB-only metadata (playCount, rating, isLoved, dateAdded, DR14, waveformPeaks).
-        let resolvedPreviousTracks = await resolveFullTracks(ids: updatedTracks.map(\.id), includeBlobs: true)
-        let previousTracksByID: [UUID: Track] = Dictionary(
-            resolvedPreviousTracks.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let updatedIDs = updatedTracks.indices.map { updatedTracks[$0].id }
+        let isLong = updatedIDs.count > Self.longEdit
+        /// The state of the library file that a long edit was worked out for.
+        var writesSeen: Int?
+        let resolvedPreviousTracks: [Track]
+        if isLong, let read = try? await database.fetchTracksAndWriteCount(ids: updatedIDs, includeBlobs: true), !read.tracks.isEmpty {
+            writesSeen = read.writes
+            cacheResolvedTracks(read.tracks)
+            resolvedPreviousTracks = read.tracks + rowsInMemory(of: updatedIDs, besides: read.tracks)
+        } else {
+            resolvedPreviousTracks = await resolveFullTracks(ids: updatedIDs, includeBlobs: true)
+        }
+        let previousTracksByID: [UUID: Track] = await Self.workedOut(awayFromMain: isLong) {
+            Dictionary(resolvedPreviousTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
 
         // The writer replaces every picture in a file, so read each file's own pictures first and change
         // only the edited one. Nothing is written if a file cannot be read.
@@ -378,25 +403,16 @@ extension AppState {
             }
         }
 
-        // Track artwork hashes touched by this commit so ArtworkImageCache invalidates cleanly.
-        var artworkDidChange = false
-        var affectedArtworkHashes: Set<String> = []
-        for updated in updatedTracks {
-            let prev = previousTracksByID[updated.id]
-            if prev?.artworkHash != updated.artworkHash || prev?.hasFrontCover != updated.hasFrontCover {
-                artworkDidChange = true
-                if let oldHash = prev?.artworkHash, !oldHash.isEmpty {
-                    affectedArtworkHashes.insert(oldHash)
-                }
-                if let newHash = updated.artworkHash, !newHash.isEmpty {
-                    affectedArtworkHashes.insert(newHash)
-                }
-            }
-        }
-
+        let editedTracks = updatedTracks
         // CUE sub-tracks share one backing audio file on disk; always keep their edits library-only.
-        let diskEligibleTracks = updatedTracks.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
-        let cueLibraryOnlyTracks = updatedTracks.filter { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
+        let (diskEligibleTracks, cueLibraryOnlyTracks, affectedArtworkHashes) = await Self.workedOut(awayFromMain: isLong) {
+            (
+                editedTracks.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil },
+                editedTracks.filter { $0.cueSheetPath != nil || $0.cueTrackNumber != nil },
+                TagEditRows.artworkHashes(changedFrom: previousTracksByID, to: editedTracks)
+            )
+        }
+        let artworkDidChange = affectedArtworkHashes != nil
         var modifiedDisk = (policy == .canWriteTags && !diskEligibleTracks.isEmpty) || !fileMoves.isEmpty
         // Tags each written file held before this commit.
         var fileTagsBeforeWrite: [UUID: Track] = [:]
@@ -526,129 +542,58 @@ extension AppState {
             }
         } else {
             // Library-only metadata update with snapshot (non-destructive mode or CUE sub-tracks)
-            for updated in updatedTracks {
-                if let prev = previousTracksByID[updated.id] {
-                    let suffix = (updated.cueSheetPath != nil || updated.cueTrackNumber != nil)
-                        ? String(localized: "CUE Library Only")
-                        : String(localized: "Library Only")
-                    snapshots.append(TagSnapshot(
-                        transactionID: txID,
-                        trackID: updated.id,
-                        filePath: updated.filePath,
-                        operationName: "\(operationName) (\(suffix))",
-                        previousTrack: prev
-                    ))
-                }
+            snapshots = await Self.workedOut(awayFromMain: isLong) {
+                TagEditRows.librarySnapshots(of: editedTracks, previous: previousTracksByID, transactionID: txID, operationName: operationName)
             }
         }
 
-        // Update `userEditedFields` & `hasLegacyMetadataGuard` cleanly per track:
-        // - Tracks written to disk in Safe Tag Writing mode clear written fields and `hasLegacyMetadataGuard`
-        //   (preserving `"artwork"` unless the front cover was written, since a library-only cover is still not in the file).
-        //   Only changed fields are written, so earlier library-only values that are still not in the file stay protected.
-        // - Library-only edits (read-only mode, CUE sub-tracks, or unwritten tracks) record exact changed fields
-        //   into `userEditedFields` so rescans and folder-watcher events preserve them.
+        let edit = TagEditRows(
+            updatedTracks: updatedTracks, previousTracksByID: previousTracksByID, snapshots: snapshots, artworkEdits: artworkEdits,
+            fileTagsBeforeWrite: fileTagsBeforeWrite, fileStampsAfterWrite: fileStampsAfterWrite
+        )
         // Writing many files takes a while. What was rated, loved or played meanwhile stays, unless this edit is about it.
         if modifiedDisk { await onBeforeSavingTagsForTesting?() }
-        let rowsNow = modifiedDisk ? (try? await database.fetchTracks(ids: updatedTracks.map(\.id), includeBlobs: false)) : nil
-        let rowsNowByID = Dictionary((rowsNow ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let finalTracks: [Track] = updatedTracks.compactMap { rawUpdated in
-            var track = rawUpdated
-            let prev = previousTracksByID[track.id]
-            // Removed from the library meanwhile: saving it would bring it back, without its playlists.
-            if rowsNow != nil, prev != nil, rowsNowByID[track.id] == nil { return nil }
-            // Rows in memory do not carry the time of the latest rating.
-            track.ratingUpdatedAt = [track.ratingUpdatedAt, prev?.ratingUpdatedAt].compactMap { $0 }.max()
-            track.lovedUpdatedAt = [track.lovedUpdatedAt, prev?.lovedUpdatedAt].compactMap { $0 }.max()
-            // Without a new time, an older rating on the phone would replace this one at the next sync.
-            if let prev, prev.rating != track.rating { track.ratingUpdatedAt = Date() }
-            if let prev, prev.isLoved != track.isLoved { track.lovedUpdatedAt = Date() }
-            if let stamp = fileStampsAfterWrite[track.id] {
-                // The next scan then knows that it has already read this file.
-                track.fileSize = stamp.fileSize
-                track.dateModified = stamp.dateModified
-            }
-            if let fileTags = fileTagsBeforeWrite[track.id] {
-                var remainingEdited = (prev?.userEditedFields ?? []).union(track.userEditedFields)
-                var libraryOnly: Set<String> = []
-                if let prev {
-                    let written = SafeTagWriter.overlayDiff(base: prev, updated: track, onto: fileTags)
-                    var row = track
-                    if row.hasLyricsFlag == true, row.lyricsPlain == nil, row.lyricsSyncedLRC == nil {
-                        row.lyricsPlain = prev.lyricsPlain
-                        row.lyricsSyncedLRC = prev.lyricsSyncedLRC
-                    }
-                    libraryOnly = Track.diffEditableFields(from: written, to: row)
-                        .intersection(TrackMetadataField.nonArtworkRawValues)
-                    if prev.hasLegacyMetadataGuard {
-                        // The guard protected every differing field without naming it.
-                        remainingEdited.formUnion(libraryOnly.subtracting([TrackMetadataField.albumType.rawValue]))
-                    }
-                }
-                remainingEdited.subtract(TrackMetadataField.nonArtworkRawValues.subtracting(libraryOnly))
-                if artworkEdits[track.id]?.kind == .frontCover {
-                    remainingEdited.remove(TrackMetadataField.artwork.rawValue)
-                }
-                track.userEditedFields = remainingEdited
-                track.hasLegacyMetadataGuard = false
-                // Invalidate cached whole-file sync hash because file bytes changed on disk
-                track.contentSHA256 = nil
-            } else {
-                var edited = (prev?.userEditedFields ?? []).union(track.userEditedFields)
-                if let prev {
-                    edited.formUnion(Track.diffEditableFields(from: prev, to: track))
-                    track.hasLegacyMetadataGuard = prev.hasLegacyMetadataGuard
-                }
-                if artworkEdits[track.id] != nil {
-                    edited.insert(TrackMetadataField.artwork.rawValue)
-                }
-                track.userEditedFields = edited
-                track.tagsUpdatedAt = SyncMergeEngine.tagEditTime(track.tagsUpdatedAt, previous: prev?.tagsUpdatedAt)
-            }
-            if let prev, let now = rowsNowByID[track.id] {
-                track.keepWhatHappenedMeanwhile(since: prev, now: now)
-                // Another tag edit was finished while this one was still writing. It is the later one and stays.
-                let others = Track.diffEditableFields(from: prev, to: now)
-                if !others.isEmpty {
-                    let marks = track.userEditedFields
-                    track = Self.applyingTagChange(from: prev, to: now, onto: track)
-                    track.userEditedFields = marks.union(now.userEditedFields.intersection(others))
-                }
-            }
-            if let prev, !Track.diffEditableFields(from: prev, to: track).isEmpty {
-                track.tagsUpdatedAt = Self.timeOfTagEdit(track.tagsUpdatedAt, previous: prev.tagsUpdatedAt)
-            }
-            return track
-        }
-        let finalTracksByID = Dictionary(finalTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        // The undo compares these with the new rows, so what happened meanwhile must not look like a part of this edit.
-        for index in snapshots.indices {
-            let id = snapshots[index].trackID
-            if let prev = previousTracksByID[id], let now = rowsNowByID[id] {
-                if !Track.diffEditableFields(from: prev, to: now).isEmpty {
-                    let marks = snapshots[index].previousTrack.userEditedFields
-                    snapshots[index].previousTrack = Self.applyingTagChange(from: prev, to: now, onto: snapshots[index].previousTrack)
-                    snapshots[index].previousTrack.userEditedFields = marks
-                }
-                snapshots[index].previousTrack.takeOverWhatHappened(since: prev, now: now)
-            }
-        }
-
-        let transaction = TagEditTransaction(
-            id: txID,
-            operationName: operationName,
-            snapshots: snapshots,
-            fileMoves: fileMoves,
-            writePolicyAtCommit: policy,
-            modifiedFilesOnDisk: modifiedDisk
-        )
-        // H6: Final library-generation check before touching the active database
-        guard self.activeLibraryGeneration == startLibraryGen else {
-            return (false, "", String(localized: "Library changed before tag write could be recorded."), nil)
-        }
         do {
-            try await database.upsertTracks(finalTracks)
-            try await database.saveTagTransaction(transaction, updatedTracksByID: finalTracksByID)
+            var attempt = 0
+            var finished: TagEditRows.Result
+            while true {
+                var rowsNow: [Track]?
+                if modifiedDisk || attempt > 0 {
+                    if isLong {
+                        let read = try? await database.fetchTracksAndWriteCount(ids: updatedIDs, includeBlobs: false)
+                        rowsNow = read?.tracks
+                        writesSeen = read?.writes
+                    } else {
+                        rowsNow = try? await database.fetchTracks(ids: updatedIDs, includeBlobs: false)
+                    }
+                }
+                // A long edit is worked out away from the main thread, so the app can be used meanwhile. It is saved only if
+                // nothing else was. Otherwise it starts again from the rows as they are now. The last try holds the main thread.
+                let writes = isLong && attempt < 3 ? writesSeen : nil
+                let rows = rowsNow
+                finished = await Self.workedOut(awayFromMain: writes != nil) { edit.result(rowsNow: rows) }
+                if writes != nil { await onLongEditWorkedOutForTesting?() }
+                // H6: Final library-generation check before touching the active database
+                guard self.activeLibraryGeneration == startLibraryGen else {
+                    return (false, "", String(localized: "Library changed before tag write could be recorded."), nil)
+                }
+                guard let writes else {
+                    try await database.upsertTracks(finished.tracks)
+                    break
+                }
+                if try await database.upsertTracks(finished.tracks, ifWriteCountIs: writes) { break }
+                attempt += 1
+            }
+            let finalTracks = finished.tracks
+            let transaction = TagEditTransaction(
+                id: txID,
+                operationName: operationName,
+                snapshots: finished.snapshots,
+                fileMoves: fileMoves,
+                writePolicyAtCommit: policy,
+                modifiedFilesOnDisk: modifiedDisk
+            )
+            try await database.saveTagTransaction(transaction, updatedTracksByID: finished.tracksByID)
             if modifiedDisk {
                 try? safeTagWriter.persistTransactionManifest(transaction)
             }
@@ -656,7 +601,7 @@ extension AppState {
                 try? await spotlightIndexer.indexTracks(finalTracks)
             }
             if artworkDidChange {
-                artworkCache.invalidate(hashes: affectedArtworkHashes)
+                artworkCache.invalidate(hashes: affectedArtworkHashes ?? [])
                 for updated in finalTracks {
                     guard let edit = artworkEdits[updated.id], edit.kind == .frontCover else { continue }
                     let pictures = resolvedPictures[updated.id] ?? edit.picture.map { [$0] } ?? []

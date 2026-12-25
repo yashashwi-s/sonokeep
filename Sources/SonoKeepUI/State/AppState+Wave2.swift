@@ -1444,7 +1444,8 @@ extension AppState {
             )) ?? []
             await MainActor.run { [weak self] in
                 guard let self, self.currentTrack?.id == track.id else { return }
-                self.currentTrackBookmarks = rows
+                // Most songs have none. Saying so again would draw every window again.
+                if self.currentTrackBookmarks != rows { self.currentTrackBookmarks = rows }
             }
         }
     }

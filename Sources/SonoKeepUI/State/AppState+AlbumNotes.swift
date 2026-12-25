@@ -6,18 +6,12 @@ extension AppState {
     /// undoing the edit takes it back. Call this after the songs are saved. `before` and `after` are the same songs.
     /// While songs of the album still have the old name, the note stays with them.
     func moveAlbumNotes(before: [Track], after: [Track]) async {
-        let afterByID = Dictionary(after.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let renamed = before.filter { old in
-            guard let new = afterByID[old.id] else { return false }
-            return old.album != new.album || old.albumArtists != new.albumArtists
-                || old.isCompilation != new.isCompilation || (new.albumArtists.isEmpty && old.artists != new.artists)
-        }
-        guard !renamed.isEmpty else { return }
         let store = albumNotesStore, db = database, generation = activeLibraryGeneration
+        let songs = await Self.workedOut(awayFromMain: after.count > Self.longEdit) { Self.renamedSongs(before: before, after: after) }
+        guard !songs.isEmpty else { return }
         let notes = await store.allNotes()
         guard !notes.isEmpty else { return }
 
-        let songs = renamed.compactMap { old in afterByID[old.id].map { (old: old, new: $0) } }
         let moves = await Task.detached(priority: .userInitiated) { () -> [(note: AlbumNoteRecord, to: GroupedAlbum)] in
             func baseName(_ album: String) -> String { AlbumGrouper.stripDiscSuffix(from: album).baseTitle }
             var siblings: [String: [Track]] = [:]
@@ -60,6 +54,18 @@ extension AppState {
                 note: move.note.note, acquiredNote: move.note.acquiredNote
             )) != nil else { continue }
             try? await deleteAlbumNote(forKey: move.note.albumKey)
+        }
+    }
+
+    /// The songs whose album may be another one now.
+    private nonisolated static func renamedSongs(before: [Track], after: [Track]) -> [(old: Track, new: Track)] {
+        let afterByID = Dictionary(after.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return before.compactMap { old in
+            guard let new = afterByID[old.id],
+                  old.album != new.album || old.albumArtists != new.albumArtists
+                    || old.isCompilation != new.isCompilation || (new.albumArtists.isEmpty && old.artists != new.artists)
+            else { return nil }
+            return (old, new)
         }
     }
 }

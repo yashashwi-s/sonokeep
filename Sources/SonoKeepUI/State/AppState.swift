@@ -220,6 +220,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             LongLists.letGo(oldValue)
             if let wholeList { LongLists.letGo(wholeList.songs) }
             wholeList = nil
+            markedList = nil
             groupedRows.clear()
             updateCachedDestinationUnfilteredCountFastPath()
         }
@@ -785,6 +786,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var undoMarkByTransaction: [UUID: UndoMark] = [:]
     /// Optional test hook, called when tags were written, restored or read, before the rows are saved.
     internal var onBeforeSavingTagsForTesting: (@MainActor () async -> Void)? = nil
+    /// Runs when an edit of very many songs was worked out away from the main thread and is about to be used.
+    internal var onLongEditWorkedOutForTesting: (@MainActor () async -> Void)? = nil
     /// Optional test hook, called away from the main thread before the folder of a source is looked for.
     internal var onFolderLookupForTesting: (@Sendable (UUID) -> Void)? = nil
     /// Optional test hook, called away from the main thread before it is asked whether the drive of a source is there.
@@ -827,6 +830,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Audit #1: Bounded cache of resolved full `Track` records for queued, current, and selected rows
     /// that survives `reloadTracksFromDatabase()` in virtualized 10k+ library mode.
     internal var resolvedTrackCache: [UUID: Track] = [:]
+    private var resolvedCacheLimit = 2_500
+    private(set) var resolvedCacheEvictions = 0
     /// Changes when rows this window holds were replaced by newer ones.
     private var keptRowsRevision = 0
     internal var resolvedSelectedTracksRevision: Int = 0
@@ -845,6 +850,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     var inFlightQueueHydrationBatchByID: [UUID: (token: UInt64, task: Task<Void, Never>)] = [:]
     var nextQueueHydrationBatchToken: UInt64 = 0
     internal var queueHydrationDBFetchCount: Int = 0
+    /// The queue whose songs `queueTracksByID` was last tidied for, and how often that was done.
+    private var tidiedQueue: [UUID] = []
+    private(set) var queueTidyCount = 0
     @Published var extraFacetSelections: [String: Set<String>] = [:] {
         didSet {
             syncActiveTab()
@@ -1041,11 +1049,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// cache for every insert once a large selection pins more entries than the limit.
     internal func cacheResolvedTracks(_ tracks: [Track]) {
         guard !tracks.isEmpty else { return }
-        if resolvedTrackCache.count > 2_500 {
+        if resolvedTrackCache.count > resolvedCacheLimit {
             var keepIDs = selectedTrackIDs
             keepIDs.formUnion(queueTrackIDs)
             if let currentTrack { keepIDs.insert(currentTrack.id) }
             resolvedTrackCache = resolvedTrackCache.filter { keepIDs.contains($0.key) }
+            // A long queue or selection keeps them all. Then looking through them again for every rating is of no use.
+            resolvedCacheLimit = max(2_500, resolvedTrackCache.count + 1_000)
+            resolvedCacheEvictions += 1
         }
         for track in tracks { resolvedTrackCache[track.id] = track }
     }
@@ -1093,6 +1104,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// The edit of `draft`, put onto the rows the library holds now. Copies in memory can be older.
     func commitPayload(of draft: InspectorTagsDraftSnapshot) async -> (tracks: [Track], operationName: String)? {
         let ids = draft.heldTracks.map(\.id)
+        if ids.count > Self.longEdit {
+            // Worked out away from the main thread. If anything was rated, edited or saved meanwhile, it starts again.
+            for _ in 0..<3 {
+                let revision = libraryDataRevision
+                guard let read = try? await database.fetchTracksAndWriteCount(ids: ids, includeBlobs: false) else { break }
+                let rows = read.tracks + rowsInMemory(of: ids, besides: read.tracks)
+                let payload = await Self.workedOut(awayFromMain: true) {
+                    draft.buildCommitPayload(tracksByID: Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
+                }
+                await onLongEditWorkedOutForTesting?()
+                let writes = try? await database.writeCount()
+                if writes == read.writes, libraryDataRevision == revision { return payload }
+            }
+        }
         let fresh = (try? await database.fetchTracks(ids: ids)) ?? []
         var rows = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if rows.count < ids.count {
@@ -1107,6 +1132,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         with replacements: [Track],
         appendingMissing: Bool
     ) {
+        // The usual case, one song: comparing its ID is much cheaper than looking up every song of the library.
+        if replacements.count == 1, let replacement = replacements.first {
+            if let index = tracks.indices.first(where: { tracks[$0].id == replacement.id }) {
+                tracks[index] = replacement
+            } else if appendingMissing {
+                tracks.append(replacement)
+            }
+            return
+        }
         var pending = Dictionary(replacements.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         for index in tracks.indices {
             guard !pending.isEmpty else { return }
@@ -1129,6 +1163,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         case listeningMarks(saved: Bool)
         /// Only saved play counts changed.
         case playCounts
+
+        var changesOnlyMarks: Bool {
+            if case .readAgain = self { return false }
+            return true
+        }
     }
 
     /// Changes `tracks` in every in-memory copy and returns the changed tracks. Starts from the latest
@@ -1553,10 +1592,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
 
         let targetIDs = desiredQueueHydrationIDs(around: focusIndex)
-        let activeSet = Set(queueTrackIDs)
-        var nextMap = focusIndex == nil
-            ? queueTracksByID.filter { activeSet.contains($0.key) }
-            : queueTracksByID
+        var nextMap = queueTracksByID
+        // Only another queue can have lost songs. The next song leaves the queue as it is.
+        if focusIndex == nil, tidiedQueue != queueTrackIDs {
+            let activeSet = Set(queueTrackIDs)
+            nextMap = nextMap.filter { activeSet.contains($0.key) }
+            tidiedQueue = queueTrackIDs
+            queueTidyCount += 1
+        }
+        var hasMore = nextMap.count != queueTracksByID.count
         var missing: [UUID] = []
         var overlappingTasks: [Task<Void, Never>] = []
         var seenBatchTokens = Set<UInt64>()
@@ -1565,6 +1609,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if nextMap[id] != nil { continue }
             if let cached = tracksByID[id] ?? resolvedTrackCache[id] {
                 nextMap[id] = cached
+                hasMore = true
             } else if inFlightQueueHydrationIDs.contains(id) {
                 if let entry = inFlightQueueHydrationBatchByID[id],
                    seenBatchTokens.insert(entry.token).inserted {
@@ -1574,7 +1619,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 missing.append(id)
             }
         }
-        if nextMap != queueTracksByID {
+        if hasMore {
             queueTracksByID = nextMap
         }
         guard !missing.isEmpty else {
@@ -1930,6 +1975,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// All songs in the order of the song list, without a search or filter. A page that shows the whole library gets it
     /// back at once after a page that does not, for example All Tracks, a playlist or Albums. Gone as soon as `allTracks` changes.
     private var wholeList: (songs: [Track], sort: TrackSortSpec, virtualTags: [VirtualTagDefinition])?
+    /// `wholeList` as it was before ratings, loved marks or plays, and the songs that have them. These do not change the
+    /// order, so the new list is the old one with the new songs in it.
+    private var markedList: (songs: [Track], sort: TrackSortSpec, virtualTags: [VirtualTagDefinition], changed: [UUID: Track])?
+    /// How often a long list was filtered and sorted from the start.
+    private(set) var longListSorts = 0
 
     @Published public internal(set) var bookletAvailabilityRevision: Int = 0
     internal var bookletAvailabilityCache: [String: Bool] = [:]
@@ -3622,7 +3672,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // collection below is therefore changed in a local copy and assigned once.
         let upsertedByID = Dictionary(upserted.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         let updatedCurrent = currentTrack.flatMap { upsertedByID[$0.id] }
-        let queuedIDs = isVirtualizedLibraryMode ? Set(queueTrackIDs) : []
+        // Only the changed songs matter here, not the whole queue.
+        let queuedIDs = isVirtualizedLibraryMode ? Set(queueTrackIDs.lazy.filter { upsertedByID[$0] != nil }) : []
         for window in [self] + secondaryWindowStates.allObjects {
             window.replaceKeptRows(with: upsertedByID, queuedIDs: queuedIDs)
         }
@@ -3648,7 +3699,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             patchQueueTracks(with: upsertedByID, queuedIDs: [])
             var patchedTracks = allTracks
             Self.replaceTracks(in: &patchedTracks, with: upserted, appendingMissing: true)
+            var sorted: (songs: [Track], sort: TrackSortSpec, virtualTags: [VirtualTagDefinition], changed: [UUID: Track])?
+            if refresh.changesOnlyMarks, patchedTracks.count == allTracks.count {
+                sorted = wholeList.map { (songs: $0.songs, sort: $0.sort, virtualTags: $0.virtualTags, changed: [:]) } ?? markedList
+            }
             allTracks = patchedTracks
+            if var sorted, !Self.marksMoveSongs(in: sorted.sort) {
+                sorted.changed.merge(upsertedByID) { _, new in new }
+                markedList = sorted
+            }
             queueManager.updateTrackMetadata(upserted)
         }
         if let updatedCurrent { currentTrack = updatedCurrent }
@@ -3656,7 +3715,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.libraryStats = refreshedStats
         }
         raiseLibraryDataRevision(after: refresh)
+        // The list from memory was made with the new value already. Only what the database finds can differ after saving.
+        if isShownAlready, !listComesFromDatabase { return }
         recomputeDisplayedTracks()
+    }
+
+    private var listComesFromDatabase: Bool {
+        studioPagesAlbums || supportsVirtualizedTableForCurrentDestination
+            || !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Whether a rating, a loved mark or a play can move a song in a list of this order.
+    private nonisolated static func marksMoveSongs(in sort: TrackSortSpec) -> Bool {
+        sort.field.hasPrefix("virtual:")
+            || ["rating", "playCount", "play_count", "skipCount", "skip_count", "lastPlayed", "last_played"].contains(sort.field)
     }
 
     /// Ratings, loved marks and play counts say nothing about composers, genres or the Inbox, so what was found out by
@@ -4110,6 +4182,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let capturedSort = sortSpec
         let capturedGroup = activeLayout.groupByField
         let db = database
+        let marked = isWholeList && markedList?.sort == sortSpec && markedList?.virtualTags == virtualTags
+            ? markedList.map { (songs: $0.songs, changed: Array($0.changed.values)) } : nil
+        if marked == nil { longListSorts += 1 }
 
         filterTask = Task.detached(priority: .userInitiated) { [weak self] in
             // Use SQLite FTS5 + full query parity via searchTrackIDs across destinations at scale
@@ -4150,7 +4225,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 effectiveTracksByID = capturedByID
             }
 
-            let computed = Self.computeFilteredTracks(
+            let computed = marked.map { marked -> (tracks: [Track], unfilteredCount: Int) in
+                var songs = marked.songs
+                Self.replaceTracks(in: &songs, with: marked.changed, appendingMissing: false)
+                return (songs, songs.count)
+            } ?? Self.computeFilteredTracks(
                 allTracks: candidateTracks,
                 tracksByID: effectiveTracksByID,
                 destination: capturedDest,
@@ -4196,6 +4275,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.listHoldsWholeLibrary = capturedDest.listsWholeLibrary
                 if isWholeList, LongLists.isSame(self.allTracks, capturedAll) {
                     self.wholeList = (computed.tracks, capturedSort, capturedVTags)
+                    self.markedList = nil
                 }
                 self.pruneHiddenSelectionIfTableDestination(visibleTracks: computed.tracks)
                 if self.studioWorkspace.showStatusBar {
@@ -6210,7 +6290,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     internal func syncQueueSnapshot() {
-        self.queueTrackIDs = queueManager.queue
+        // Moving to the next song does not change the queue, so nobody has to read a long one again.
+        let queue = queueManager.queue
+        if queueTrackIDs != queue { queueTrackIDs = queue }
         self.queueCurrentIndex = queueManager.currentIndex
         scheduleQueueTracksHydration()
     }
@@ -6651,8 +6733,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public var inboxTracksCount: Int {
         let inboxIDs = Set(sources.filter(\.isInbox).map(\.id))
         guard !inboxIDs.isEmpty else { return 0 }
-        return allTracks.reduce(0) { count, track in
-            if let sid = track.sourceID, inboxIDs.contains(sid) { return count + 1 }
+        let songs = allTracks
+        return songs.indices.reduce(0) { count, index in
+            if let sid = songs[index].sourceID, inboxIDs.contains(sid) { return count + 1 }
             return count
         }
     }
@@ -7139,7 +7222,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             )) ?? []
             await MainActor.run { [weak self] in
                 guard let self, self.currentTrack?.id == track.id else { return }
-                self.currentTrackPracticeLoops = rows
+                if self.currentTrackPracticeLoops != rows { self.currentTrackPracticeLoops = rows }
             }
         }
     }

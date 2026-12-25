@@ -301,6 +301,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     private let onStudioLinkHandoff: (@Sendable (StudioLinkHandoffPayload, String) async throws -> StudioLinkHandoffPayload)?
     private let onSidecarSync: (@Sendable (SKS3SidecarBundle, String, Set<UUID>?, Set<String>?, Bool) async throws -> SKS3SidecarBundle)?
 
+    private let onUnexpectedStop: (@Sendable (Error) async -> Void)?
+
     private var listener: SyncServerListener?
     private var advertiseBonjourEnabled: Bool = true
     public private(set) var isRunning: Bool = false
@@ -360,7 +362,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         onStudioLinkControl: (@Sendable (StudioLinkControlCommand, String) async throws -> StudioLinkMeterPayload?)? = nil,
         studioLinkMetersProvider: (@Sendable (String) async throws -> StudioLinkMeterPayload)? = nil,
         onStudioLinkHandoff: (@Sendable (StudioLinkHandoffPayload, String) async throws -> StudioLinkHandoffPayload)? = nil,
-        onSidecarSync: (@Sendable (SKS3SidecarBundle, String, Set<UUID>?, Set<String>?, Bool) async throws -> SKS3SidecarBundle)? = nil
+        onSidecarSync: (@Sendable (SKS3SidecarBundle, String, Set<UUID>?, Set<String>?, Bool) async throws -> SKS3SidecarBundle)? = nil,
+        onUnexpectedStop: (@Sendable (Error) async -> Void)? = nil
     ) {
         let resolvedStateDir: URL
         if let stateDirectory {
@@ -390,6 +393,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         self.studioLinkMetersProvider = studioLinkMetersProvider
         self.onStudioLinkHandoff = onStudioLinkHandoff
         self.onSidecarSync = onSidecarSync
+        self.onUnexpectedStop = onUnexpectedStop
 
         if let serverPeerID, !serverPeerID.isEmpty {
             self.serverPeerID = serverPeerID
@@ -416,6 +420,19 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         self.syncPort = port
         self.isRunning = true
         return port
+    }
+
+    /// macOS ended the listener. A running transfer keeps its connection.
+    private func listenerDidStop(_ error: Error) async {
+        guard isRunning, !isShuttingDown else { return }
+        isRunning = false
+        syncPort = nil
+        await onUnexpectedStop?(error)
+    }
+
+    /// Does what happens when macOS ends the running listener.
+    internal func endListenerForTesting(_ error: Error) async {
+        await listener?.endSyncListenerForTesting(error)
     }
 
     /// Stops both the authenticated sync listener and any active pairing window.
@@ -514,6 +531,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         if isRunning, let activeListener = listener {
             let port = try await activeListener.revokePeer(peerID, advertiseBonjour: advertiseBonjourEnabled)
             self.syncPort = port
+        } else {
+            await listener?.closeConnections(ofPeer: peerID)
         }
         await emitTelemetry()
     }
@@ -1842,7 +1861,9 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             serverDisplayName: serverDisplayName,
             serverDeviceModel: serverDeviceModel
         )
-        let created = SyncServerListener(handler: bridge, pskStore: pskStore)
+        let created = SyncServerListener(handler: bridge, pskStore: pskStore, onUnexpectedStop: { [weak self] error in
+            Task { await self?.listenerDidStop(error) }
+        })
         self.listener = created
         return created
     }

@@ -960,22 +960,27 @@ public enum SyncTransportBenchmark {
             self.continuation = continuation
         }
 
-        func finish(_ result: Result<NWEndpoint.Port, Error>) {
+        /// `false` when somebody was told already, so the listener had started before this.
+        @discardableResult
+        func finish(_ result: Result<NWEndpoint.Port, Error>) -> Bool {
             lock.lock()
             guard !resumed else {
                 lock.unlock()
-                return
+                return false
             }
             resumed = true
             lock.unlock()
             continuation.resume(with: result)
+            return true
         }
     }
 
+    /// `onUnexpectedStop` is called when macOS ends the listener after it had started.
     internal static func startListenerAndGetPort(
         _ listener: NWListener,
         queue: DispatchQueue,
-        onConnection: @escaping @Sendable (NWConnection) -> Void
+        onConnection: @escaping @Sendable (NWConnection) -> Void,
+        onUnexpectedStop: (@Sendable (Error) -> Void)? = nil
     ) async throws -> NWEndpoint.Port {
         listener.newConnectionHandler = onConnection
         return try await withCheckedThrowingContinuation { cont in
@@ -989,7 +994,9 @@ public enum SyncTransportBenchmark {
                         gate.finish(.failure(SyncTransferError.connectionFailed("Listener ready without port")))
                     }
                 case .failed(let err):
-                    gate.finish(.failure(SyncTransferError.connectionFailed(err.localizedDescription)))
+                    if !gate.finish(.failure(SyncTransferError.connectionFailed(err.localizedDescription))) {
+                        onUnexpectedStop?(err)
+                    }
                 case .cancelled:
                     gate.finish(.failure(SyncTransferError.connectionClosed))
                 default:

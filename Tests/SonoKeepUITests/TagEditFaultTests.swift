@@ -338,7 +338,7 @@ final class TagEditFaultTests: XCTestCase {
         let (state, songs, _) = try await written()
         let library = URL(fileURLWithPath: songs[0].filePath).deletingLastPathComponent().appendingPathComponent("Library", isDirectory: true)
         try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
-        let main = LibrarySource(name: "Library", rootPath: library.path)
+        let main = LibrarySource(name: "Library", rootPath: library.path, lastScanDate: Date())
         try await state.database.upsertSource(main)
         var announced = 0, records: [TagEditTransaction] = []
         meanwhile(state) {

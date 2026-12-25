@@ -37,7 +37,10 @@ final class NarrowWindowTests: XCTestCase {
         for page in pages {
             state.destination = page
             await robot.settle(0.3)
-            let inside = await eventually { Self.panesOutside(robot).isEmpty }
+            var inside = await eventually { Self.panesOutside(robot).isEmpty }
+            // Not only for the moment before the page is built.
+            await robot.settle(0.4)
+            if inside { inside = await eventually(within: 3) { Self.panesOutside(robot).isEmpty } }
             XCTAssertTrue(inside, "\(page): \(Self.panesOutside(robot))")
         }
         XCTAssertLessThanOrEqual(robot.window.contentView?.frame.width ?? 0, 901)

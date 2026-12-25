@@ -33,8 +33,8 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         appState.virtualizationThreshold = 100
         await appState.bootstrap()
 
-        let sourceA = LibrarySource(name: "Main Archive", rootPath: dir.path)
-        let sourceB = LibrarySource(name: "Secondary Archive", rootPath: secondaryDir.path)
+        let sourceA = LibrarySource(name: "Main Archive", rootPath: dir.path, lastScanDate: Date())
+        let sourceB = LibrarySource(name: "Secondary Archive", rootPath: secondaryDir.path, lastScanDate: Date())
         try await appState.database.upsertSource(sourceA)
         try await appState.database.upsertSource(sourceB)
 

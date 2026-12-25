@@ -249,6 +249,8 @@ public actor SyncServerListener {
     private let pskStore: any SyncPSKStore
     public let pairingManager: SyncPairingManager
     public var maxSidecarResponsePageBytes: Int
+    /// Called when macOS ends the running sync listener, for example because the network went away.
+    private let onUnexpectedStop: (@Sendable (Error) -> Void)?
     private let queue = DispatchQueue(label: "audio.sonokeep.sync.server", qos: .userInitiated)
 
     private var syncListener: NWListener?
@@ -269,9 +271,11 @@ public actor SyncServerListener {
         handler: any SyncServerHandler,
         pskStore: any SyncPSKStore = SyncKeychainStore(),
         pairingManager: SyncPairingManager? = nil,
-        maxSidecarResponsePageBytes: Int = 4 * 1024 * 1024
+        maxSidecarResponsePageBytes: Int = 4 * 1024 * 1024,
+        onUnexpectedStop: (@Sendable (Error) -> Void)? = nil
     ) {
         self.handler = handler
+        self.onUnexpectedStop = onUnexpectedStop
         self.pskStore = pskStore
         self.pairingManager = pairingManager ?? SyncPairingManager(pskStore: pskStore)
         self.maxSidecarResponsePageBytes = max(256, maxSidecarResponsePageBytes)
@@ -328,27 +332,62 @@ public actor SyncServerListener {
         }
 
         let revision = credentialRevision
-        let port = try await SyncTransportBenchmark.startListenerAndGetPort(listener, queue: queue) { [weak self] conn in
-            Task { await self?.acceptAuthenticatedConnection(conn, revision: revision) }
+        let listenerID = ObjectIdentifier(listener)
+        let port = try await SyncTransportBenchmark.startListenerAndGetPort(
+            listener,
+            queue: queue,
+            onConnection: { [weak self] conn in
+                Task { await self?.acceptAuthenticatedConnection(conn, revision: revision) }
+            },
+            onUnexpectedStop: { [weak self] error in
+                Task { await self?.syncListenerDidStop(listenerID, error: error) }
+            }
+        )
+        // It can fail between its start and here, where nobody would notice.
+        if case .failed(let error) = listener.state {
+            listener.cancel()
+            throw SyncTransferError.connectionFailed(error.localizedDescription)
         }
+        // Another start may have finished meanwhile; only one listener may advertise this Mac.
+        syncListener?.cancel()
         self.syncListener = listener
         self.syncPort = port.rawValue
         return port.rawValue
+    }
+
+    /// Open connections stay: a transfer that still works may finish.
+    private func syncListenerDidStop(_ listenerID: ObjectIdentifier, error: Error) {
+        guard let stopped = syncListener, ObjectIdentifier(stopped) == listenerID else { return }
+        stopped.cancel()
+        syncListener = nil
+        syncPort = nil
+        onUnexpectedStop?(error)
+    }
+
+    /// Does what happens when macOS ends the running listener.
+    public func endSyncListenerForTesting(_ error: Error) {
+        guard let syncListener else { return }
+        syncListenerDidStop(ObjectIdentifier(syncListener), error: error)
     }
 
     /// Cuts off a peer whose key was just deleted: closes its open connections, then reloads the listener without it.
     /// Connections that have not identified themselves yet are closed as well; a paired device simply reconnects.
     @discardableResult
     public func revokePeer(_ peerID: String, advertiseBonjour: Bool = true) async throws -> UInt16 {
-        credentialRevision &+= 1
         syncListener?.cancel()
+        closeConnections(ofPeer: peerID)
+        return try await startSyncListener(advertiseBonjour: advertiseBonjour)
+    }
+
+    /// The first half of `revokePeer`, for a listener that is not running but may still have open connections.
+    public func closeConnections(ofPeer peerID: String) {
+        credentialRevision &+= 1
         for (connID, conn) in activeConnections {
             let owner = connectionPeerIDs[connID]
             if owner == nil || owner == peerID {
                 conn.close()
             }
         }
-        return try await startSyncListener(advertiseBonjour: advertiseBonjour)
     }
 
     /// `true` while a 6-digit pairing window is accepting connections.
