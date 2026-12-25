@@ -30,6 +30,8 @@ struct SongTable: Sendable {
 
     var count: Int { songs.count }
 
+    var ids: Dictionary<UUID, SharedSong>.Keys { songs.keys }
+
     /// The songs in no particular order.
     var all: [Track] { songs.values.map(\.song) }
 

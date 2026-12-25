@@ -1,8 +1,15 @@
+import BackgroundTasks
 import Combine
 @testable import SonoKeepAudio
 import SonoKeepCore
+import SonoKeepSync
 import XCTest
 @testable import SonoKeep
+
+private struct NoTasks: MobileBGTaskSubmitting {
+    func submit(_ request: BGTaskRequest) async throws {}
+    func cancel(identifier: String) {}
+}
 
 /// A phone with 4 GB ends the app at about 2 GB, and a simulator never does. These tests count what is kept in memory
 /// for a large library instead.
@@ -293,6 +300,33 @@ final class MobileMemoryTests: XCTestCase {
         text("data"); number(UInt32(samples.count))
         file.append(samples)
         return file
+    }
+
+    // MARK: - Sync
+
+    /// The page "What to Sync" kept every song of the library a second time, though it only shows names.
+    func testTheListsToChooseFromHoldNamesAndNoSongs() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let database = try LibraryDatabase(inMemory: true)
+        try await database.upsertTracks(Self.songs(240))
+        let manager = MobileSyncManager(
+            database: database, pskStore: InMemorySyncPSKStore(),
+            backgroundTasks: MobileSyncBackgroundTasks(
+                checkpointStore: MobileSyncCheckpointStore(checkpointURL: folder.appendingPathComponent("checkpoint.json")),
+                taskSubmitter: NoTasks()
+            ),
+            stateDirectoryURL: folder, localPeerID: "iphone-memory", notificationCenter: NotificationCenter(),
+            observeAppLifecycle: false
+        )
+        await manager.refreshScopeCatalog()
+        let grouped = try await database.fetchGroupedAlbums()
+        XCTAssertEqual(manager.availableAlbumsForScope.map(\.id), grouped.map(\.id))
+        XCTAssertEqual(manager.availableAlbumsForScope.map(\.title), grouped.map(\.title))
+        XCTAssertEqual(manager.availableAlbumsForScope.map(\.trackCount), grouped.map(\.trackCount))
+        XCTAssertTrue(manager.availableAlbumsForScope.allSatisfy(\.tracks.isEmpty))
+        XCTAssertEqual(manager.availableArtistsForScope, ["Artist 0", "Artist 1"])
     }
 
     func testShuffleKeepsEverySongOnce() {
