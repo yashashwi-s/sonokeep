@@ -165,6 +165,63 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertEqual(merged.toManualPlaylist().dateModified, early.addingTimeInterval(20))
     }
 
+    /// The Mac has written the phone's edit into the file, and then a correction of its own. Dates lose digits on the way.
+    func testAMacCorrectionIsNotOlderThanThePhoneEditItFollows() throws {
+        let edited = Date(timeIntervalSince1970: 1_780_019_764.981_399_5)
+        var local = Track(filePath: "/music/a.flac", format: .flac, title: "Phone")
+        local.userEditedFields = ["title"]
+        local.tagsUpdatedAt = edited
+        var remote = local
+        remote.title = "Corrected on the Mac"
+        remote.userEditedFields = []
+        remote.tagsUpdatedAt = Date(timeIntervalSince1970: 1_780_019_764.981_399_3)
+        remote.contentSHA256 = "new"
+        let merged = SyncMergeEngine.mergePulledTrack(local: local, localPeerID: "phone", remote: remote, remoteOrigin: "mac")
+        XCTAssertEqual(merged.title, "Corrected on the Mac")
+        // `MobileSyncScheduler.keepNewerPhoneEdits` asks this when the file has arrived.
+        XCTAssertFalse(edited > (try XCTUnwrap(merged.tagsUpdatedAt)))
+    }
+
+    /// iOS ended the app while songs were still arriving: the playlist is stored, its entries are not.
+    func testAPlaylistTakenOverBeforeThePhoneAppEndedHasNoSongTwice() {
+        let (a, b, c) = (UUID(), UUID(), UUID())
+        let mac = list([a, b, a])
+        let empty = SyncPlaylistSnapshot(playlistID: mac.playlistID, name: "", metadataUpdatedAt: .distantPast, originDeviceID: "phone")
+        let phone = empty.reconciled(with: mac.toManualPlaylist(), originDeviceID: "phone")
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: phone, remote: mac).entries, mac.entries)
+
+        // The Mac removed a song before the phone could ask again. It goes on the phone too, unless it was added there later.
+        let without = mac.reconciled(with: edit(mac, [a, a], after: 10), originDeviceID: "mac")
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: phone, remote: without).liveTrackIDs, [a, a])
+        let ahead = mac.reconciled(with: edit(mac, [c, a, b, a], after: 3_600), originDeviceID: "mac") // By a fast clock.
+        let shortened = ahead.reconciled(with: edit(mac, [c, a, a], after: 10), originDeviceID: "mac")
+        let copy = empty.reconciled(with: ahead.toManualPlaylist(), originDeviceID: "phone")
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: copy, remote: shortened).liveTrackIDs, [c, a, a])
+        let later = empty.reconciled(with: edit(mac, [a, b, a], after: 20), originDeviceID: "phone")
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: later, remote: without).liveTrackIDs.sorted { $0.uuidString < $1.uuidString },
+                       [a, b, a].sorted { $0.uuidString < $1.uuidString })
+
+        // The phone also got a new song before it could ask again. Afterwards both sides know the same entries.
+        let edited = empty.reconciled(with: edit(mac, [a, b, a, c], after: 10), originDeviceID: "phone")
+        let onMac = SyncMergeEngine.mergePlaylist(local: mac, remote: edited)
+        XCTAssertEqual(onMac.liveTrackIDs, [a, b, a, c])
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: edited, remote: onMac).entries, onMac.entries)
+        let shorter = edited.reconciled(with: edit(mac, [b, a, c], after: 20), originDeviceID: "phone")
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: onMac, remote: shorter).liveTrackIDs, [b, a, c])
+    }
+
+    /// The same, when the phone had an older order of the playlist.
+    func testAPlaylistTakenOverBeforeThePhoneAppEndedKeepsItsOrder() {
+        let (a, b, c, d) = (UUID(), UUID(), UUID(), UUID())
+        let both = list([a, b, c])
+        let longer = both.reconciled(with: edit(both, [d, a, b, c], after: 10), originDeviceID: "mac")
+        let mac = longer.reconciled(with: edit(both, [c, d, a, b], after: 20), originDeviceID: "mac")
+        let phone = both.reconciled(with: mac.toManualPlaylist(), originDeviceID: "phone")
+        XCTAssertEqual(phone.liveTrackIDs, [c, d, a, b])
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: phone, remote: mac).liveTrackIDs, [c, d, a, b])
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: mac, remote: phone).liveTrackIDs, [c, d, a, b])
+    }
+
     func testDeletingASongFromThePhoneLeavesItInTheMacsPlaylist() {
         let (a, b, c) = (UUID(), UUID(), UUID())
         let both = list([a, b])

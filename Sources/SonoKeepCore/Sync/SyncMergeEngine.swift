@@ -480,7 +480,7 @@ public enum SyncMergeEngine {
 
     /// Merges concurrent playlist edits (add, remove, reorder, rename) cleanly without silent wipes.
     ///
-    /// - Entries added independently on each side both survive.
+    /// - Entries added independently on each side both survive, unless both added the same song.
     /// - Entry updates resolve per `entryID` by latest timestamp. A removed entry stays removed: adding a song again
     ///   makes a new entry, so a later time on the other side only means that the song was moved, which already
     ///   happens when another song is put in front of it.
@@ -507,6 +507,32 @@ public enum SyncMergeEngine {
         for entry in local.entries {
             byEntryID[entry.entryID] = entry
         }
+        // A song that both sides have, each with an entry the other has never seen, is the same song: added on both, or
+        // taken over by a device that stopped before it had saved the entries. One entry stays, or the playlist holds it
+        // twice. It is the other side's, so that a later removal here is understood there. When the song has been removed
+        // there since, it goes here too.
+        let remoteIDs = Set(remote.entries.map(\.entryID))
+        var onlyHere = Dictionary(
+            grouping: local.entries.filter { !$0.isDeleted && !remoteIDs.contains($0.entryID) }, by: \.trackID
+        )
+        let onlyThere = remote.entries.filter { byEntryID[$0.entryID] == nil }
+        for entry in onlyThere where !entry.isDeleted {
+            if let double = onlyHere[entry.trackID]?.popLast() { byEntryID[double.entryID] = nil }
+        }
+        // Entries made up after such a stop carry the date of the playlist, which came from the other side as well.
+        let theirDates = [remote.metadataUpdatedAt] + remote.entries.flatMap { [$0.updatedAt, $0.effectiveTimestamp] }
+        for entry in onlyThere where entry.isDeleted {
+            guard let mine = onlyHere[entry.trackID]?.last, mine.effectiveTimestamp <= entry.effectiveTimestamp
+                    || theirDates.contains(where: { abs($0.timeIntervalSince(mine.updatedAt)) < 0.000_5 }) else { continue }
+            byEntryID[mine.entryID] = nil
+            onlyHere[entry.trackID]?.removeLast()
+        }
+
+        // Both show the same songs in the same order, so there is nothing to decide, and the other side's order keys stay.
+        // A device that stopped before it had saved the entries has made up its own, and mixing the two changes the order.
+        let theirsIsDeleted = Dictionary(remote.entries.map { ($0.entryID, $0.isDeleted) }, uniquingKeysWith: { $0 || $1 })
+        let isSameList = local.liveTrackIDs == remote.liveTrackIDs
+            && !local.entries.contains { $0.isDeleted != theirsIsDeleted[$0.entryID, default: $0.isDeleted] }
 
         for remoteEntry in remote.entries {
             guard let localEntry = byEntryID[remoteEntry.entryID] else {
@@ -525,7 +551,7 @@ public enum SyncMergeEngine {
                 continue
             }
 
-            let remoteWins = shouldIncomingWin(
+            let remoteWins = (isSameList && !remoteEntry.isDeleted) || shouldIncomingWin(
                 localTimestamp: localEntry.effectiveTimestamp,
                 localOrigin: localEntry.originDeviceID,
                 incomingTimestamp: remoteEntry.effectiveTimestamp,
@@ -1061,6 +1087,11 @@ public enum SyncMergeEngine {
             merged.replayGainAlbumDb = remote.replayGainAlbumDb ?? local.replayGainAlbumDb
             merged.replayGainAlbumPeak = remote.replayGainAlbumPeak ?? local.replayGainAlbumPeak
             merged.tagsUpdatedAt = remote.tagsUpdatedAt ?? local.tagsUpdatedAt
+            // Without the lost digits the same edit looks newer on the phone once the file has arrived, and the Mac's
+            // tags would be put back there for good.
+            if !local.userEditedFields.isEmpty, let mine = localTagTime, let theirs = remote.tagsUpdatedAt {
+                merged.tagsUpdatedAt = max(mine, theirs)
+            }
             merged.dateModified = max(local.dateModified, remote.dateModified)
             merged.userEditedFields = []
         }

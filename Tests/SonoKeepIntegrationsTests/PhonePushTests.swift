@@ -156,6 +156,24 @@ final class PhonePushTests: XCTestCase {
         }
     }
 
+    /// The other phone still has the Mac's last version and takes only what is newer.
+    func testASmartPlaylistThatAPhoneBringsBackIsNewerThanTheDeletedOne() async throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        var smart = SmartPlaylist(name: "Old", dateCreated: now, dateModified: now)
+        smart.dateModified = now.addingTimeInterval(20)
+        try await database.upsertSmartPlaylist(smart)
+        try await database.deleteSmartPlaylist(id: smart.id)
+        var edited = smart
+        edited.name = "Edited on the phone"
+        edited.dateModified = now.addingTimeInterval(10)
+        _ = try await makeServer().handleMutationPush(
+            SyncMutationPushMessage(originDeviceID: phone, smartPlaylists: [edited]), fromPeerID: phone
+        )
+        let stored = try await database.fetchSmartPlaylist(id: smart.id)
+        XCTAssertEqual(stored?.name, "Edited on the phone")
+        XCTAssertGreaterThan(try XCTUnwrap(stored?.dateModified), smart.dateModified)
+    }
+
     func testAPlaylistSentAgainAfterTheMacQuitHasNoSongTwice() async throws {
         let songs = try await addSongs(2)
         let playlist = ManualPlaylist(name: "List", trackIDs: [songs[0].id])
