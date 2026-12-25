@@ -193,6 +193,21 @@ final class PlayGoesOnTests: XCTestCase {
         state.volume = 0
     }
 
+    /// A DSD song that is only paused kept the volume locked, and the radio stayed as quiet as it was.
+    func testTheRadioCanBeTurnedUpAfterADSDSong() {
+        state.playbackEngine.setDoPActiveForTesting(true)
+        state.volume = 0.3
+        state.setVolume(0.6)
+        XCTAssertEqual(state.volume, 0.3, accuracy: 0.001)
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        XCTAssertTrue(state.internetRadioPlayer.isOn)
+        state.setVolume(0.6)
+        XCTAssertEqual(state.volume, 0.6, accuracy: 0.001)
+        state.internetRadioPlayer.stop()
+        state.playbackEngine.setDoPActiveForTesting(false)
+        state.volume = 0
+    }
+
     // MARK: With real sound
 
     func testARestoredSessionWaitsAtItsPlace() async throws {

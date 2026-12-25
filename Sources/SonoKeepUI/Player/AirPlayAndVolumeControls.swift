@@ -328,7 +328,7 @@ public struct TransportAppVolumeControlView: View {
         AppVolumeControlView(
             volume: $appState.volume,
             isMuted: $appState.isMuted,
-            isVolumeLocked: engine.isDoPActive,
+            isVolumeLocked: appState.isVolumeLocked,
             isExclusivePCM: engine.isProtectedOutputBypassingDSP && !engine.isDoPActive,
             showReadout: showReadout,
             sliderWidth: sliderWidth,
