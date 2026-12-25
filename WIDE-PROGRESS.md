@@ -6,7 +6,7 @@ The film's source, pictures and music are only in the private draft, never here.
 2. New frames for every shot: done; looked at as stills and as a rough moving version.
 3. Moving preview: a rough one (640 by 360, 15 pictures a second) is on the board as film-old-landscape-preview.mp4. A 1280 by 720 one is made from the full film.
 4. Full film: version 3 drawn, checked and in the draft (3750 pictures, none black or repeated, peak -2.3 dB); looked at every second.
-5. Previews and the short cut are made from version 3 and sent; the comment is answered. Nothing is open. Start again only for a new comment of the owner.
+5. Previews and the short cut are made from version 3 and sent; the comment is answered. Version 4 is being drawn (see the end of this file); afterwards: check, new previews, new short cut (tools as before, same picture numbers).
 
 The short cut: pictures 720-1560, 1920-2040, 2880-3120 and 3360-3750 of the full film; sound from sound/mix-short.py in the source (the song joined where its bars are alike), 26.5 seconds.
 
@@ -25,3 +25,5 @@ The short cut: pictures 720-1560, 1920-2040, 2880-3120 and 3360-3750 of the full
 - A rough version drawn with one exposure looks green on the wood; with four or more it is right. At most three drawings at a time on the cloud machine, a fourth runs out of memory.
 - Unfinished work branches: none.
 - Checked again by a later run from the downloaded files: both films and both previews are complete, no black or frozen pictures, peaks -2.3 and -2.5 dB. At 18.6 s the full stop of "type." lies on the metal edge of the Mac; left so, because it reads well and a new drawing takes hours. If this part is ever drawn again, move the Mac a little to the right.
+- Version 4, after a third critic (film 8, short cut 8; six shots below 8): soft contact shadows under Mac, iPad and iPhone; in the record shot the label turns 15 degrees a second as in the app's own code (the recording was made while it stood still), laid over the recording, and the app's colour goes on to the left edge; a real hole and shadow for the disc; words of 1976 start at 1.35 s on a darker wall; cartons darker behind the words; Wi-Fi shot from a little further away, the second flight stays inside the picture; the Mac in the search shot is moved to the right, so the full stop is free.
+- Not followed: words of the end card and "yours." touch the edge of the desk (readable); the equalizer picture is a real recording and stays.
