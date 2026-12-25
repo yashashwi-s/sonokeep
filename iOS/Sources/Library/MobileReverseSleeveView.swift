@@ -179,8 +179,8 @@ struct MobileLinerPaper: View {
                 if !imprint.isEmpty {
                     Text(imprint).font(.caption2.monospaced().weight(.semibold)).tracking(1.1)
                 }
-                Text(document.albumArtist).font(.callout.weight(.medium))
-                Text(document.albumTitle)
+                Text(document.albumArtist.shownName).font(.callout.weight(.medium))
+                Text(document.albumTitle.shownName)
                     .font(.system(size: wide ? padTitle : phoneTitle, weight: .semibold, design: swiss ? .default : .serif))
                     .accessibilityAddTraits(.isHeader)
                 if document.localVersions.count > 1, let showEditions {
