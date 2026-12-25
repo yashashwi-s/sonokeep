@@ -761,7 +761,7 @@ public struct IPadNowPlayingSplitView<
                     .buttonStyle(.plain)
                     .mobilePointerHover(.highlight)
                     .accessibilityLabel("Living-Room Display")
-                    .accessibilityHint("Full-screen StandBy display with large artwork, live lyrics, and telemetry.")
+                    .accessibilityHint("Full-screen display with a large cover, live lyrics and sound levels.")
                     .help("Living-Room Display")
 
                     Button { showingInstruments = true } label: {

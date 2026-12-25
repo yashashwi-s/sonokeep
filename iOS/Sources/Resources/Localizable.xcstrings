@@ -20688,48 +20688,48 @@
         }
       }
     },
-    "Album notes are stored in plain JSON on this device and generated into Markdown on demand when shared.": {
+    "Album notes are kept on this device and, if you sync, on your Mac. When you share them, SonoKeep makes a plain text file (Markdown).": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Albumnotizen werden als einfaches JSON auf diesem Gerät gespeichert und beim Teilen bei Bedarf als Markdown erzeugt."
+            "value": "Albumnotizen liegen auf diesem Gerät und, wenn du synchronisierst, auf deinem Mac. Wenn du sie teilst, erstellt SonoKeep eine einfache Textdatei (Markdown)."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Album notes are stored in plain JSON on this device and generated into Markdown on demand when shared."
+            "value": "Album notes are kept on this device and, if you sync, on your Mac. When you share them, SonoKeep makes a plain text file (Markdown)."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las notas del álbum se guardan en JSON sin formato en este dispositivo y se generan en Markdown al compartirlas."
+            "value": "Las notas de álbum se guardan en este dispositivo y, si sincronizas, en tu Mac. Al compartirlas, SonoKeep crea un archivo de texto sencillo (Markdown)."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les notes d’album sont stockées en JSON brut sur cet appareil et converties en Markdown à la demande lors du partage."
+            "value": "Les notes d’album sont conservées sur cet appareil et, si vous synchronisez, sur votre Mac. Lorsque vous les partagez, SonoKeep crée un simple fichier texte (Markdown)."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アルバムノートはこのデバイス上にプレーンJSON形式で保存され、共有時にMarkdownへ変換されます。"
+            "value": "アルバムノートはこのデバイスと、同期している場合はMacに保存されます。共有すると、シンプルなテキストファイル（Markdown）が作成されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "앨범 노트는 이 기기에 일반 JSON 형식으로 저장되며 공유할 때 필요에 따라 Markdown으로 생성됩니다."
+            "value": "앨범 노트는 이 기기에 보관되며, 동기화하는 경우 Mac에도 보관됩니다. 공유하면 SonoKeep이 간단한 텍스트 파일(Markdown)을 만듭니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "专辑笔记以纯 JSON 格式保存在此设备上，并在分享时按需生成为 Markdown。"
+            "value": "专辑笔记保存在此设备上；如果你进行同步，也会保存在 Mac 上。分享时，SonoKeep 会生成一个纯文本文件（Markdown）。"
           }
         }
       }
@@ -37011,48 +37011,48 @@
         }
       }
     },
-    "Changes take effect when you save. Disabling a service removes its credentials and keeps pending listens on this device.": {
+    "Changes take effect when you save. Turning off a service deletes its keys from this device. Plays that were not sent yet are kept.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Änderungen werden beim Speichern wirksam. Das Deaktivieren eines Dienstes entfernt seine Zugangsdaten und behält ausstehende Wiedergaben auf diesem Gerät."
+            "value": "Änderungen gelten, sobald du sicherst. Wenn du einen Dienst ausschaltest, werden seine Schlüssel von diesem Gerät gelöscht. Noch nicht gesendete Wiedergaben bleiben erhalten."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changes take effect when you save. Disabling a service removes its credentials and keeps pending listens on this device."
+            "value": "Changes take effect when you save. Turning off a service deletes its keys from this device. Plays that were not sent yet are kept."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los cambios se aplican al guardar. Desactivar un servicio elimina sus credenciales y conserva en este dispositivo las escuchas pendientes."
+            "value": "Los cambios se aplican al guardar. Al desactivar un servicio se borran sus claves de este dispositivo. Las escuchas aún no enviadas se conservan."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les modifications prennent effet à l’enregistrement. Désactiver un service supprime ses identifiants tout en conservant les écoutes en attente sur cet appareil."
+            "value": "Les modifications prennent effet à l’enregistrement. Désactiver un service supprime ses clés de cet appareil. Les écoutes pas encore envoyées sont conservées."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "変更は保存時に反映されます。サービスを無効にすると認証情報は削除され、未送信の再生履歴はこのデバイスに残ります。"
+            "value": "変更は保存時に反映されます。サービスをオフにすると、そのキーはこのデバイスから削除されます。まだ送信していない再生履歴は残ります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "변경 사항은 저장 시 적용됩니다. 서비스를 비활성화하면 인증 정보가 삭제되지만 대기 중인 감상 기록은 이 기기에 보관됩니다."
+            "value": "변경 사항은 저장할 때 적용됩니다. 서비스를 끄면 해당 키가 이 기기에서 삭제됩니다. 아직 보내지 않은 감상 기록은 유지됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "更改将在保存后生效。停用服务会清除其凭据，并将待同步的播放记录保留在此设备上。"
+            "value": "更改将在保存后生效。关闭某项服务会从此设备删除其密钥，尚未发送的播放记录会保留。"
           }
         }
       }
@@ -38681,48 +38681,48 @@
         }
       }
     },
-    "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.": {
+    "Choose what happens when you swipe a song in a list. In your own playlists, swiping left removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen am Ende den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver."
+            "value": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt Wischen nach links den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver."
+            "value": "Choose what happens when you swipe a song in a list. In your own playlists, swiping left removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, el deslizamiento final quita la canción de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver."
+            "value": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, deslizar a la izquierda quita la canción de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
+            "value": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, balayer vers la gauche retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、末尾側のスワイプで曲をプレイリストから外します。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。"
+            "value": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、左にスワイプすると曲をプレイリストから外します。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 뒤쪽 쓸어넘기기로 노래를 플레이리스트에서 제거합니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용합니다. 이 동작은 VoiceOver에서도 사용할 수 있습니다."
+            "value": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 왼쪽으로 쓸어넘기면 노래를 플레이리스트에서 제거합니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용합니다. 이 동작은 VoiceOver에서도 사용할 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，尾随轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合旁白使用这些操作。"
+            "value": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，向左轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合旁白使用这些操作。"
           }
         }
       }
@@ -54590,48 +54590,48 @@
         }
       }
     },
-    "Customize artwork gestures in Now Playing. Enable album swipe for Poweramp-style next/previous album skipping. Always free.": {
+    "Choose what happens when you tap, hold or swipe the cover in Now Playing. Swiping can also go to the next or previous album instead of the next song.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passe Cover-Gesten in „Aktueller Titel“ an. Aktiviere das Album-Wischen zum direkten Wechsel zum nächsten/vorherigen Album. Immer kostenlos."
+            "value": "Wähle, was passiert, wenn du in „Aktueller Titel“ auf das Cover tippst, es hältst oder darüber wischst. Wischen kann statt zum nächsten Titel auch zum nächsten oder vorherigen Album wechseln."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Customize artwork gestures in Now Playing. Enable album swipe for Poweramp-style next/previous album skipping. Always free."
+            "value": "Choose what happens when you tap, hold or swipe the cover in Now Playing. Swiping can also go to the next or previous album instead of the next song."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personaliza los gestos sobre la carátula en En reproducción. Activa el deslizamiento para cambiar al álbum siguiente o anterior al estilo Poweramp. Siempre gratis."
+            "value": "Elige qué ocurre al tocar, mantener pulsada o deslizar la carátula en En reproducción. Al deslizar también puedes pasar al álbum siguiente o anterior en lugar de a la siguiente canción."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personnalisez les gestes sur la pochette dans À l’écoute. Activez le balayage d’album pour passer à l’album suivant ou précédent façon Poweramp. Toujours gratuit."
+            "value": "Choisissez ce qui se passe lorsque vous touchez, maintenez ou balayez la pochette dans À l’écoute. Le balayage peut aussi passer à l’album suivant ou précédent plutôt qu’au morceau suivant."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再生中画面のアートワーク操作をカスタマイズします。アルバムスワイプを有効にすると、Poweramp風に前後のアルバムへスキップできます。常に無料です。"
+            "value": "再生中画面のアートワークをタップ、長押し、スワイプしたときの動作を選択します。スワイプで次の曲ではなく、前後のアルバムに移動することもできます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "지금 재생 중 화면의 아트워크 제스처를 사용자화하세요. Poweramp 스타일의 다음/이전 앨범 건너뛰기를 사용하려면 앨범 스와이프를 활성화하세요. 항상 무료입니다."
+            "value": "지금 재생 중 화면에서 아트워크를 탭하거나 길게 누르거나 쓸어넘길 때의 동작을 선택하세요. 쓸어넘겨 다음 노래 대신 다음 또는 이전 앨범으로 이동할 수도 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自定义“正在播放”页面的封面手势。开启专辑滑动即可像 Poweramp 一样切换上/下一张专辑。永久免费。"
+            "value": "选择在“正在播放”页面轻点、按住或轻扫封面时执行的操作。轻扫也可以切换到上一张或下一张专辑，而不是下一首歌曲。"
           }
         }
       }
@@ -68518,49 +68518,49 @@
         }
       }
     },
-    "Enter an HTTPS ListenBrainz server URL without credentials, query or fragment.": {
+    "Enter only the address of your ListenBrainz server. It has to begin with https://.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gib eine HTTPS-Adresse für den ListenBrainz-Server ein, ohne Zugangsdaten, Abfrage oder Fragment."
+            "value": "Gib nur die Adresse deines ListenBrainz-Servers ein. Sie muss mit https:// beginnen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter an HTTPS ListenBrainz server URL without credentials, query or fragment."
+            "value": "Enter only the address of your ListenBrainz server. It has to begin with https://."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Introduce una dirección HTTPS del servidor ListenBrainz sin credenciales, consulta ni fragmento."
+            "value": "Introduce solo la dirección de tu servidor ListenBrainz. Tiene que empezar por https://."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saisissez une adresse HTTPS de serveur ListenBrainz, sans identifiants, requête ni fragment."
+            "value": "Saisissez uniquement l’adresse de votre serveur ListenBrainz. Elle doit commencer par https://."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "認証情報、クエリ、フラグメントを含まないListenBrainzサーバのHTTPS URLを入力してください。"
+            "value": "ListenBrainzサーバのアドレスだけを入力してください。https://で始まる必要があります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자격 증명, 쿼리, 프래그먼트가 없는 ListenBrainz 서버 HTTPS 주소를 입력하세요."
+            "value": "ListenBrainz 서버 주소만 입력하세요. https://로 시작해야 합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请输入 ListenBrainz 服务器的 HTTPS 地址，不含凭据、查询或片段。"
+            "value": "请只输入你的 ListenBrainz 服务器地址，且必须以 https:// 开头。"
           }
         }
       }
@@ -69777,48 +69777,48 @@
         }
       }
     },
-    "Estimated from your Night Contour reference SPL, hardware volume, and fine digital trim using NIOSH (85 dB / 8h) and WHO-ITU (80 dB / 40h week) 3 dB exchange models. Stored locally only.": {
+    "Estimated from the volume of this device and the reference level in Night Contour, with the limits of NIOSH (85 dB for 8 hours a day) and WHO-ITU (80 dB for 40 hours a week). Stored only on this device.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geschätzt aus Referenz-SPL der Nachtkontur, Gerätelautstärke und digitalem Feintrimm nach NIOSH (85 dB / 8 Std.) und WHO-ITU (80 dB / 40-Std.-Woche) mit 3-dB-Halbierungsparameter. Nur lokal gespeichert."
+            "value": "Geschätzt aus der Lautstärke dieses Geräts und dem Referenzpegel der Nachtkontur, mit den Grenzwerten von NIOSH (85 dB für 8 Stunden am Tag) und WHO-ITU (80 dB für 40 Stunden pro Woche). Nur auf diesem Gerät gespeichert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimated from your Night Contour reference SPL, hardware volume, and fine digital trim using NIOSH (85 dB / 8h) and WHO-ITU (80 dB / 40h week) 3 dB exchange models. Stored locally only."
+            "value": "Estimated from the volume of this device and the reference level in Night Contour, with the limits of NIOSH (85 dB for 8 hours a day) and WHO-ITU (80 dB for 40 hours a week). Stored only on this device."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimado a partir de tu SPL de referencia del Contorno nocturno, el volumen del hardware y el ajuste digital fino con modelos de intercambio de 3 dB de NIOSH (85 dB / 8 h) y OMS-UIT (80 dB / 40 h semanales). Guardado solo en local."
+            "value": "Estimación a partir del volumen de este dispositivo y del nivel de referencia del Contorno nocturno, con los límites de NIOSH (85 dB durante 8 horas al día) y OMS-UIT (80 dB durante 40 horas a la semana). Se guarda solo en este dispositivo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimé à partir du niveau SPL de référence du Contour nocturne, du volume matériel et du réglage fin numérique selon les modèles NIOSH (85 dB / 8 h) et OMS-UIT (80 dB / 40 h par semaine) à taux d’échange de 3 dB. Stocké uniquement en local."
+            "value": "Estimation d’après le volume de cet appareil et le niveau de référence du Contour nocturne, avec les limites NIOSH (85 dB pendant 8 heures par jour) et OMS-UIT (80 dB pendant 40 heures par semaine). Enregistrée uniquement sur cet appareil."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ナイトコンターの基準SPL、ハードウェア音量、微調整デジタルトリムから、NIOSH（85 dB / 8時間）およびWHO-ITU（80 dB / 週40時間）の3 dB交換率モデルで推定します。データはこのデバイスのみに保存されます。"
+            "value": "このデバイスの音量とナイトコンターの基準レベルから、NIOSH（85 dBで1日8時間）とWHO-ITU（80 dBで週40時間）の限度をもとに推定します。このデバイスにのみ保存されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "나이트 컨투어 기준 SPL, 하드웨어 음량 및 정밀 디지털 트림을 바탕으로 NIOSH(85 dB / 8시간) 및 WHO-ITU(80 dB / 주 40시간) 3 dB 교환 모델을 적용해 추정합니다. 기기 로컬에만 저장됩니다."
+            "value": "이 기기의 음량과 나이트 컨투어의 기준 레벨을 바탕으로 NIOSH(85 dB, 하루 8시간) 및 WHO-ITU(80 dB, 주 40시간) 한도에 따라 추정합니다. 이 기기에만 저장됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "结合你的夜间等响度参考声压级、硬件音量与精细数字衰减，采用 NIOSH（85 dB / 8 小时）与 WHO-ITU（80 dB / 每周 40 小时）3 dB 交换率模型估算。仅保存在本地。"
+            "value": "根据此设备的音量和夜间等响度曲线中的参考声级，按 NIOSH（85 dB，每天 8 小时）与 WHO-ITU（80 dB，每周 40 小时）的限值估算。仅保存在此设备上。"
           }
         }
       }
@@ -72060,48 +72060,48 @@
         }
       }
     },
-    "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3, and DSD64/128/256 (.dsf, .dff via pure-Swift PCM decimation) play gaplessly on device. WMA (.wma) is not supported on iPhone and iPad.": {
+    "SonoKeep plays FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 and DSD64/128/256 (.dsf, .dff) without gaps between songs. DSD is converted to PCM while it plays. WMA (.wma) is not supported on iPhone and iPad.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 und DSD64/128/256 (.dsf, .dff per reiner Swift-PCM-Dezimierung) spielen lokal unterbrechungsfrei ab. WMA (.wma) wird auf iPhone und iPad nicht unterstützt."
+            "value": "SonoKeep spielt FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 und DSD64/128/256 (.dsf, .dff) ohne Pausen zwischen den Titeln. DSD wird beim Abspielen in PCM umgewandelt. WMA (.wma) wird auf iPhone und iPad nicht unterstützt."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3, and DSD64/128/256 (.dsf, .dff via pure-Swift PCM decimation) play gaplessly on device. WMA (.wma) is not supported on iPhone and iPad."
+            "value": "SonoKeep plays FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 and DSD64/128/256 (.dsf, .dff) without gaps between songs. DSD is converted to PCM while it plays. WMA (.wma) is not supported on iPhone and iPad."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 y DSD64/128/256 (.dsf, .dff mediante decimación PCM en Swift puro) se reproducen sin pausas en el dispositivo. WMA (.wma) no es compatible en iPhone ni iPad."
+            "value": "SonoKeep reproduce FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 y DSD64/128/256 (.dsf, .dff) sin pausas entre canciones. El DSD se convierte a PCM durante la reproducción. WMA (.wma) no es compatible en iPhone ni iPad."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les formats FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 et DSD64/128/256 (.dsf, .dff par décimation PCM en pur Swift) sont lus sans coupure sur l’appareil. Le format WMA (.wma) n’est pas pris en charge sur iPhone et iPad."
+            "value": "SonoKeep lit les formats FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 et DSD64/128/256 (.dsf, .dff) sans coupure entre les morceaux. Le DSD est converti en PCM pendant la lecture. Le format WMA (.wma) n’est pas pris en charge sur iPhone et iPad."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "FLAC、ALAC、WAV、AIFF、WavPack、APE、Ogg Vorbis、Opus、AAC、MP3、およびDSD64/128/256（純Swift製PCMデシメーションによる.dsf/.dff）をデバイス上でギャップレス再生できます。WMA（.wma）はiPhoneおよびiPadでは非対応です。"
+            "value": "FLAC、ALAC、WAV、AIFF、WavPack、APE、Ogg Vorbis、Opus、AAC、MP3、DSD64/128/256（.dsf、.dff）を曲間の途切れなく再生できます。DSDは再生中にPCMへ変換されます。WMA（.wma）はiPhoneおよびiPadでは非対応です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 및 DSD64/128/256(순수 Swift PCM 데시메이션을 통한 .dsf, .dff) 파일을 기기에서 갭리스로 재생합니다. WMA(.wma)는 iPhone 및 iPad에서 지원되지 않습니다."
+            "value": "SonoKeep은 FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 및 DSD64/128/256(.dsf, .dff)을 노래 사이 끊김 없이 재생합니다. DSD는 재생 중에 PCM으로 변환됩니다. WMA(.wma)는 iPhone 및 iPad에서 지원되지 않습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "支持在设备上无缝播放 FLAC、ALAC、WAV、AIFF、WavPack、APE、Ogg Vorbis、Opus、AAC、MP3 及 DSD64/128/256（.dsf、.dff 经纯 Swift PCM 抽取解码）。iPhone 和 iPad 不支持 WMA (.wma)。"
+            "value": "SonoKeep 可无缝播放 FLAC、ALAC、WAV、AIFF、WavPack、APE、Ogg Vorbis、Opus、AAC、MP3 及 DSD64/128/256（.dsf、.dff）。DSD 会在播放时转换为 PCM。iPhone 和 iPad 不支持 WMA (.wma)。"
           }
         }
       }
@@ -77022,48 +77022,48 @@
         }
       }
     },
-    "For a custom ListenBrainz server, enter its HTTPS base URL before entering your token.": {
+    "If you use your own ListenBrainz server, enter its address (https://…) before your token.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gib für einen eigenen ListenBrainz-Server zuerst dessen HTTPS-Basis-URL ein, bevor du dein Token einträgst."
+            "value": "Wenn du einen eigenen ListenBrainz-Server nutzt, gib zuerst seine Adresse (https://…) und dann dein Token ein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For a custom ListenBrainz server, enter its HTTPS base URL before entering your token."
+            "value": "If you use your own ListenBrainz server, enter its address (https://…) before your token."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para un servidor ListenBrainz personalizado, introduce su URL base HTTPS antes de añadir tu token."
+            "value": "Si usas tu propio servidor ListenBrainz, introduce su dirección (https://…) antes que tu token."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour un serveur ListenBrainz personnalisé, saisissez son URL de base HTTPS avant d’entrer votre jeton."
+            "value": "Si vous utilisez votre propre serveur ListenBrainz, saisissez son adresse (https://…) avant votre jeton."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "カスタムListenBrainzサーバを使う場合は、トークンを入力する前にHTTPSベースURLを入力してください。"
+            "value": "自分のListenBrainzサーバを使う場合は、トークンの前にそのアドレス（https://…）を入力してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사용자 지정 ListenBrainz 서버를 사용하는 경우 토큰을 입력하기 전에 HTTPS 기본 URL을 먼저 입력하세요."
+            "value": "직접 운영하는 ListenBrainz 서버를 사용하는 경우 토큰보다 먼저 서버 주소(https://…)를 입력하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "如使用自建 ListenBrainz 服务器，请先填写其 HTTPS 基础 URL，再输入令牌。"
+            "value": "如果使用自己的 ListenBrainz 服务器，请先输入其地址（https://…），再输入令牌。"
           }
         }
       }
@@ -78699,48 +78699,48 @@
         }
       }
     },
-    "Full-screen StandBy display with large artwork, live lyrics, and telemetry.": {
+    "Full-screen display with a large cover, live lyrics and sound levels.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vollbild-StandBy-Anzeige mit großem Cover, Live-Songtexten und Telemetrie."
+            "value": "Vollbildanzeige mit großem Cover, Live-Songtext und Pegeln."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Full-screen StandBy display with large artwork, live lyrics, and telemetry."
+            "value": "Full-screen display with a large cover, live lyrics and sound levels."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pantalla completa En reposo con carátula grande, letra en directo y telemetría."
+            "value": "Pantalla completa con carátula grande, letra en directo y niveles de sonido."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Affichage plein écran En veille avec pochette grand format, paroles en direct et télémétrie."
+            "value": "Affichage plein écran avec grande pochette, paroles en direct et niveaux sonores."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "大型アートワーク、ライブ歌詞、テレメトリを備えたフルスクリーンのスタンバイ表示。"
+            "value": "大きなアートワーク、ライブ歌詞、音量レベルを表示する全画面表示です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대형 아트워크, 실시간 가사 및 텔레메트리를 표시하는 전체 화면 스탠바이 디스플레이입니다."
+            "value": "큰 아트워크, 실시간 가사, 소리 레벨을 보여주는 전체 화면입니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "全屏待机显示，呈现大尺寸封面、实时歌词与音频遥测。"
+            "value": "全屏显示大封面、实时歌词和音量电平。"
           }
         }
       }
@@ -95520,48 +95520,48 @@
         }
       }
     },
-    "Last.fm requires all three keys to sign submissions. Credentials stay in this device’s Keychain.": {
+    "Last.fm accepts your plays only with all three keys. They stay in this device’s Keychain.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last.fm benötigt alle drei Schlüssel zum Signieren von Übermittlungen. Zugangsdaten bleiben im Schlüsselbund dieses Geräts."
+            "value": "Last.fm nimmt deine Wiedergaben nur mit allen drei Schlüsseln an. Sie bleiben im Schlüsselbund dieses Geräts."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last.fm requires all three keys to sign submissions. Credentials stay in this device’s Keychain."
+            "value": "Last.fm accepts your plays only with all three keys. They stay in this device’s Keychain."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last.fm requiere las tres claves para firmar los envíos. Las credenciales permanecen en el Llavero de este dispositivo."
+            "value": "Last.fm solo acepta tus escuchas con las tres claves. Se quedan en el Llavero de este dispositivo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last.fm nécessite les trois clés pour signer les envois. Les identifiants restent dans le Trousseau de cet appareil."
+            "value": "Last.fm n’accepte vos écoutes qu’avec les trois clés. Elles restent dans le Trousseau de cet appareil."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last.fmへの送信署名には3つのキーすべてが必要です。認証情報はこのデバイスのキーチェーンにのみ保存されます。"
+            "value": "Last.fmに再生履歴を送るには、3つのキーがすべて必要です。キーはこのデバイスのキーチェーンに保存されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last.fm 제출에 서명하려면 세 가지 키가 모두 필요합니다. 인증 정보는 이 기기의 키체인에 안전하게 보관됩니다."
+            "value": "Last.fm에 감상 기록을 보내려면 세 가지 키가 모두 필요합니다. 키는 이 기기의 키체인에 보관됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last.fm 需要全部三个密钥以签署提交。凭据仅保存在此设备的钥匙串中。"
+            "value": "需要全部三个密钥，Last.fm 才会接收你的播放记录。密钥保存在此设备的钥匙串中。"
           }
         }
       }
@@ -95940,49 +95940,49 @@
         }
       }
     },
-    "Leading Swipe": {
+    "Swipe Right": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wischen am Anfang"
+            "value": "Nach rechts wischen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leading Swipe"
+            "value": "Swipe Right"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deslizamiento inicial"
+            "value": "Deslizar a la derecha"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Balayage de début"
+            "value": "Balayer vers la droite"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "先頭側のスワイプ"
+            "value": "右にスワイプ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "앞쪽 쓸어넘기기"
+            "value": "오른쪽으로 쓸어넘기기"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "前导轻扫"
+            "value": "向右轻扫"
           }
         }
       }
@@ -99935,48 +99935,48 @@
         }
       }
     },
-    "Lock Screen skip replaces Next/Previous buttons with ±10/15/30 s jump controls. Bluetooth auto-resume is strictly opt-in per device.": {
+    "The Lock Screen can show buttons that jump 10, 15 or 30 seconds instead of Next and Previous. With auto-resume, music goes on by itself when a Bluetooth device connects, but only on the devices you turn on here.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Überspringen auf dem Sperrbildschirm ersetzt Vor/Zurück durch ±10/15/30-s-Sprungtasten. Automatische Bluetooth-Fortsetzung ist pro Gerät strikt optional."
+            "value": "Der Sperrbildschirm kann statt „Vor“ und „Zurück“ Tasten zeigen, die 10, 15 oder 30 Sekunden springen. Mit dem automatischen Fortsetzen läuft die Musik weiter, sobald sich ein Bluetooth-Gerät verbindet, aber nur bei Geräten, die du hier einschaltest."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lock Screen skip replaces Next/Previous buttons with ±10/15/30 s jump controls. Bluetooth auto-resume is strictly opt-in per device."
+            "value": "The Lock Screen can show buttons that jump 10, 15 or 30 seconds instead of Next and Previous. With auto-resume, music goes on by itself when a Bluetooth device connects, but only on the devices you turn on here."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El salto en la pantalla de bloqueo sustituye los botones Siguiente/Anterior por controles de ±10/15/30 s. La reanudación automática por Bluetooth es estrictamente opcional por dispositivo."
+            "value": "La pantalla de bloqueo puede mostrar botones que saltan 10, 15 o 30 segundos en lugar de Siguiente y Anterior. Con la reanudación automática, la música sigue sola al conectar un dispositivo Bluetooth, pero solo en los que actives aquí."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le saut sur l’écran verrouillé remplace Suivant/Précédent par des sauts de ±10/15/30 s. La reprise automatique Bluetooth est strictement optionnelle par appareil."
+            "value": "L’écran verrouillé peut afficher des boutons qui sautent 10, 15 ou 30 secondes au lieu de Suivant et Précédent. Avec la reprise automatique, la musique repart à la connexion d’un appareil Bluetooth, mais seulement pour ceux que vous activez ici."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ロック画面スキップを有効にすると、次へ/前へボタンが±10/15/30秒のジャンプ操作に置き換わります。Bluetooth自動再開はデバイスごとのオプトイン制です。"
+            "value": "ロック画面に、次へ/前へボタンの代わりに10秒、15秒、30秒ジャンプするボタンを表示できます。自動再開は、Bluetoothデバイスが接続されると音楽の続きを再生する機能です。ここでオンにしたデバイスでのみ働きます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "잠금 화면 건너뛰기를 사용하면 다음/이전 버튼이 ±10/15/30초 이동 버튼으로 대체됩니다. Bluetooth 자동 재생 재개는 기기별로 명시적으로 허용한 경우에만 작동합니다."
+            "value": "잠금 화면에 다음/이전 버튼 대신 10초, 15초 또는 30초를 이동하는 버튼을 표시할 수 있습니다. 자동 재개를 사용하면 Bluetooth 기기가 연결될 때 음악이 이어서 재생됩니다. 여기에서 켠 기기에서만 작동합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "锁屏快进/快退会将上/下一首按钮替换为 ±10/15/30 秒跳转控制。蓝牙自动续播需按设备逐一手动开启。"
+            "value": "锁屏可以显示跳转 10、15 或 30 秒的按钮，以代替上一首/下一首。开启自动续播后，蓝牙设备连接时音乐会自动继续播放，但仅限你在此处打开的设备。"
           }
         }
       }
@@ -122825,48 +122825,48 @@
         }
       }
     },
-    "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens.": {
+    "Off by default. When you turn on a service and save, it receives your song titles, artists, albums and listening times, including plays that are still waiting to be sent.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Standardmäßig deaktiviert und ohne Netzwerkverkehr. Beim Speichern eines aktiven Dienstes werden Titel, Künstler, Alben und Hörzeiten inkl. vorgemerkter Wiedergaben an diesen Dienst übermittelt."
+            "value": "Standardmäßig aus. Wenn du einen Dienst einschaltest und sicherst, erhält er deine Titel, Künstler, Alben und Hörzeiten, auch von Wiedergaben, die noch auf das Senden warten."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens."
+            "value": "Off by default. When you turn on a service and save, it receives your song titles, artists, albums and listening times, including plays that are still waiting to be sent."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desactivado por defecto con cero tráfico de red si no se activa. Guardar un servicio activado comparte títulos de canciones, artistas, álbumes y horas de escucha con ese servicio, incluidas las escuchas en cola."
+            "value": "Desactivado por defecto. Cuando activas un servicio y guardas, recibe tus títulos de canciones, artistas, álbumes y horas de escucha, incluidas las escuchas que aún están pendientes de envío."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Désactivé par défaut, sans aucun trafic réseau tant qu’il reste inactif. L’enregistrement d’un service activé partage les titres, artistes, albums et horaires d’écoute avec ce service, y compris les écoutes en attente."
+            "value": "Désactivé par défaut. Lorsque vous activez un service et enregistrez, il reçoit vos titres de morceaux, artistes, albums et heures d’écoute, y compris les écoutes encore en attente d’envoi."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デフォルトではオフで、有効にしない限り一切通信しません。有効にしたサービスを保存すると、保留中の再生履歴を含め、曲名・アーティスト・アルバム・再生時刻がそのサービスへ送信されます。"
+            "value": "デフォルトではオフです。サービスをオンにして保存すると、曲名、アーティスト、アルバム、再生時刻がそのサービスに送信されます。まだ送信されていない再生履歴も含まれます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기본적으로 꺼져 있으며 활성화하지 않으면 네트워크 트래픽이 전혀 발생하지 않습니다. 활성화된 서비스를 저장하면 대기 중인 기록을 포함해 노래 제목, 아티스트, 앨범 및 감상 시각이 해당 서비스로 전송됩니다."
+            "value": "기본적으로 꺼져 있습니다. 서비스를 켜고 저장하면 노래 제목, 아티스트, 앨범, 감상 시각이 해당 서비스로 전송되며, 아직 보내지 않은 감상 기록도 포함됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "默认关闭且零网络流量。启用并保存某项服务后，系统会将歌曲标题、艺人、专辑与播放时间（含离线队列中的记录）同步至该服务。"
+            "value": "默认关闭。打开某项服务并保存后，它会收到你的歌曲标题、艺人、专辑和播放时间，包括尚未发送的播放记录。"
           }
         }
       }
@@ -151962,48 +151962,48 @@
         }
       }
     },
-    "Requests iOS to match your connected USB-C DAC's hardware sample rate to each song's native rate up to 192 kHz when supported by the DAC.": {
+    "Asks iOS to run your USB-C DAC at the sample rate of each song, up to 192 kHz, if the DAC supports it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fordert iOS auf, die Hardware-Abtastrate deines verbundenen USB-C-DACs an die native Abtastrate jedes Titels bis 192 kHz anzupassen, sofern vom DAC unterstützt."
+            "value": "Bittet iOS, deinen USB-C-DAC mit der Abtastrate des jeweiligen Titels zu betreiben, bis 192 kHz und sofern der DAC es unterstützt."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Requests iOS to match your connected USB-C DAC's hardware sample rate to each song's native rate up to 192 kHz when supported by the DAC."
+            "value": "Asks iOS to run your USB-C DAC at the sample rate of each song, up to 192 kHz, if the DAC supports it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solicita a iOS igualar la frecuencia de muestreo del DAC USB-C conectado a la frecuencia nativa de cada canción hasta 192 kHz si el DAC es compatible."
+            "value": "Pide a iOS que use tu DAC USB-C con la frecuencia de muestreo de cada canción, hasta 192 kHz, si el DAC lo admite."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demande à iOS d’adapter la fréquence d’échantillonnage matérielle de votre DAC USB-C connecté à celle native de chaque morceau jusqu’à 192 kHz lorsque le DAC le prend en charge."
+            "value": "Demande à iOS d’utiliser votre DAC USB-C à la fréquence d’échantillonnage de chaque morceau, jusqu’à 192 kHz, si le DAC le permet."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "接続中のUSB-C DACが対応している場合、各曲のネイティブサンプルレート（最大192 kHz）にハードウェア出力レートを合わせるようiOSに要求します。"
+            "value": "DACが対応している場合、USB-C DACを各曲のサンプルレート（最大192 kHz）で動かすようiOSに依頼します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "DAC가 지원하는 경우 연결된 USB-C DAC의 하드웨어 샘플레이트를 각 노래의 원본 샘플레이트(최대 192 kHz)에 맞추도록 iOS에 요청합니다."
+            "value": "DAC가 지원하는 경우 USB-C DAC를 각 노래의 샘플레이트(최대 192 kHz)로 작동하도록 iOS에 요청합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请求 iOS 将已连接的 USB-C 解码器硬件采样率匹配至每首歌曲的原始采样率（解码器支持时最高可达 192 kHz）。"
+            "value": "如果解码器支持，会请求 iOS 让 USB-C 解码器按每首歌曲的采样率运行，最高 192 kHz。"
           }
         }
       }
@@ -158050,7 +158050,7 @@
         }
       }
     },
-    "Save Queue Session…": {
+    "Save Queue…": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -158061,13 +158061,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save Queue Session…"
+            "value": "Save Queue…"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardar sesión de cola…"
+            "value": "Guardar cola…"
           }
         },
         "fr": {
@@ -158079,19 +158079,19 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "キューセッションを保存…"
+            "value": "キューを保存…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대기열 세션 저장…"
+            "value": "대기열 저장…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "保存队列会话…"
+            "value": "保存队列…"
           }
         }
       }
@@ -158929,53 +158929,6 @@
         }
       }
     },
-    "Saved Queue Session": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gesicherte Warteschlangen-Sitzung"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved Queue Session"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesión de cola guardada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session de file d’attente enregistrée"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存したキューセッション"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장된 대기열 세션"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已存储的队列会话"
-          }
-        }
-      }
-    },
     "Saved Queue · %lld %@": {
       "localizations": {
         "de": {
@@ -159157,52 +159110,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存服务器"
-          }
-        }
-      }
-    },
-    "Saved Sessions": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gespeicherte Sitzungen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved Sessions"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sesiones guardadas"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sessions enregistrées"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存済みセッション"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장된 세션"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已保存会话"
           }
         }
       }
@@ -160372,49 +160279,49 @@
         }
       }
     },
-    "Scrobbling needs an available library database.": {
+    "Scrobbling can’t start because your library could not be opened. Close SonoKeep and open it again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scrobbling benötigt eine verfügbare Mediathek-Datenbank."
+            "value": "Scrobbling kann nicht starten, weil deine Mediathek nicht geöffnet werden konnte. Schließe SonoKeep und öffne es erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scrobbling needs an available library database."
+            "value": "Scrobbling can’t start because your library could not be opened. Close SonoKeep and open it again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El scrobbling requiere que la base de datos de la biblioteca esté disponible."
+            "value": "El scrobbling no puede empezar porque no se ha podido abrir tu biblioteca. Cierra SonoKeep y vuelve a abrirlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le scrobbling nécessite une base de données de bibliothèque disponible."
+            "value": "Le scrobbling ne peut pas démarrer, car votre bibliothèque n’a pas pu être ouverte. Fermez SonoKeep, puis rouvrez-le."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スクロブルにはライブラリのデータベースが必要です。"
+            "value": "ライブラリを開けなかったため、スクロブルを開始できません。SonoKeepを終了して、もう一度開いてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "스크로블링하려면 라이브러리 데이터베이스를 사용할 수 있어야 합니다."
+            "value": "라이브러리를 열 수 없어 스크로블링을 시작할 수 없습니다. SonoKeep을 종료한 다음 다시 여십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scrobble 同步需要可用的资料库数据库。"
+            "value": "无法打开资料库，因此无法开始 Scrobble。请关闭 SonoKeep 后重新打开。"
           }
         }
       }
@@ -176786,48 +176693,48 @@
         }
       }
     },
-    "Start playback to display artwork, live lyrics, and real-time audio telemetry.": {
+    "Play a song to see its cover, live lyrics and sound levels here.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Starte die Wiedergabe für Cover, Live-Songtexte und Echtzeit-Audiotelemetrie."
+            "value": "Spiele einen Titel ab, um hier Cover, Live-Songtext und Pegel zu sehen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start playback to display artwork, live lyrics, and real-time audio telemetry."
+            "value": "Play a song to see its cover, live lyrics and sound levels here."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inicia la reproducción para mostrar la carátula, letra en directo y telemetría de audio en tiempo real."
+            "value": "Reproduce una canción para ver aquí su carátula, la letra en directo y los niveles de sonido."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lancez la lecture pour afficher la pochette, les paroles en direct et la télémétrie audio en temps réel."
+            "value": "Lancez un morceau pour voir ici sa pochette, les paroles en direct et les niveaux sonores."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再生を開始すると、アートワーク、ライブ歌詞、リアルタイムのオーディオテレメトリが表示されます。"
+            "value": "曲を再生すると、アートワーク、ライブ歌詞、音量レベルがここに表示されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아트워크, 실시간 가사 및 실시간 오디오 텔레메트리를 표시하려면 재생을 시작하세요."
+            "value": "노래를 재생하면 아트워크, 실시간 가사, 소리 레벨이 여기에 표시됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开始播放音乐以展示专辑封面、实时歌词与音频遥测。"
+            "value": "播放歌曲后，这里会显示封面、实时歌词和音量电平。"
           }
         }
       }
@@ -181286,49 +181193,49 @@
         }
       }
     },
-    "Submission failed. Check your connection and credentials. Listens remain queued.": {
+    "Your plays could not be sent. Check your internet connection and your keys. SonoKeep keeps the plays until they are sent.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Übermittlung fehlgeschlagen. Prüfe deine Verbindung und Zugangsdaten. Die Wiedergaben bleiben in der Warteschlange."
+            "value": "Deine Wiedergaben konnten nicht gesendet werden. Prüfe deine Internetverbindung und deine Schlüssel. SonoKeep behält die Wiedergaben, bis sie gesendet sind."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Submission failed. Check your connection and credentials. Listens remain queued."
+            "value": "Your plays could not be sent. Check your internet connection and your keys. SonoKeep keeps the plays until they are sent."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error al enviar. Comprueba la conexión y las credenciales. Las escuchas siguen en cola."
+            "value": "No se han podido enviar tus escuchas. Comprueba tu conexión a internet y tus claves. SonoKeep las conserva hasta que se envíen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Échec de l’envoi. Vérifiez votre connexion et vos identifiants. Les écoutes restent en file d’attente."
+            "value": "Vos écoutes n’ont pas pu être envoyées. Vérifiez votre connexion internet et vos clés. SonoKeep les conserve jusqu’à leur envoi."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "送信に失敗しました。接続と認証情報を確認してください。再生記録はキューに残ります。"
+            "value": "再生履歴を送信できませんでした。インターネット接続とキーを確認してください。再生履歴は送信されるまで保存されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전송에 실패했습니다. 연결과 자격 증명을 확인하십시오. 감상 기록은 대기열에 남아 있습니다."
+            "value": "감상 기록을 보낼 수 없었습니다. 인터넷 연결과 키를 확인하십시오. SonoKeep은 감상 기록을 보낼 때까지 보관합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "提交失败。请检查网络连接和凭据。收听记录仍在队列中。"
+            "value": "无法发送播放记录。请检查网络连接和密钥。SonoKeep 会保留这些记录，直到发送成功。"
           }
         }
       }
@@ -181565,48 +181472,48 @@
         }
       }
     },
-    "Supported edits sync back to your Mac under its Library Only or Safe Tag Writing setting.": {
+    "If you sync with a Mac, most of your changes go there too. The Mac writes them into its files only with the setting “Safe Tag Writing”, not with “Library Only”.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unterstützte Bearbeitungen werden entsprechend der Mac-Einstellung „Nur Mediathek“ oder „Sicheres Tag-Schreiben“ zurücksynchronisiert."
+            "value": "Wenn du mit einem Mac synchronisierst, kommen die meisten Änderungen auch dorthin. In die Dateien schreibt der Mac sie nur mit der Einstellung „Sicheres Tag-Schreiben“, nicht mit „Nur Mediathek“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supported edits sync back to your Mac under its Library Only or Safe Tag Writing setting."
+            "value": "If you sync with a Mac, most of your changes go there too. The Mac writes them into its files only with the setting “Safe Tag Writing”, not with “Library Only”."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las ediciones compatibles se sincronizan con tu Mac según su ajuste Solo biblioteca o Escritura segura de etiquetas."
+            "value": "Si sincronizas con un Mac, la mayoría de tus cambios también llegan allí. El Mac los escribe en sus archivos solo con el ajuste «Escritura segura de etiquetas», no con «Solo biblioteca»."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les modifications prises en charge sont synchronisées vers votre Mac selon son réglage Bibliothèque uniquement ou Écriture sécurisée des tags."
+            "value": "Si vous synchronisez avec un Mac, la plupart de vos modifications y sont aussi envoyées. Il ne les écrit dans ses fichiers qu’avec le réglage « Écriture sécurisée des tags », pas avec « Bibliothèque uniquement »."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "対応する編集内容は、Mac側の「ライブラリのみ」または「安全なタグ書き込み」設定に従ってMacへ同期されます。"
+            "value": "Macと同期している場合、ほとんどの変更はMacにも送られます。Macのファイルに書き込まれるのは「安全なタグ書き込み」設定のときだけで、「ライブラリのみ」では書き込まれません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "지원되는 편집 내용은 Mac의 '라이브러리 전용' 또는 '안전한 태그 쓰기' 설정에 따라 Mac으로 다시 동기화됩니다."
+            "value": "Mac과 동기화하는 경우 대부분의 변경 사항이 Mac에도 전달됩니다. Mac은 '안전한 태그 쓰기' 설정에서만 파일에 기록하며, '라이브러리 전용'에서는 기록하지 않습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "受支持的元数据修改将依据 Mac 端的“仅限资料库”或“安全标签写入”设置同步回你的 Mac。"
+            "value": "如果你与 Mac 同步，大部分更改也会传到 Mac。只有在 Mac 设置为“安全标签写入”时才会写入文件，“仅限资料库”时不会写入。"
           }
         }
       }
@@ -197080,49 +196987,49 @@
         }
       }
     },
-    "Trailing Swipe": {
+    "Swipe Left": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wischen am Ende"
+            "value": "Nach links wischen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trailing Swipe"
+            "value": "Swipe Left"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deslizamiento final"
+            "value": "Deslizar a la izquierda"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Balayage de fin"
+            "value": "Balayer vers la gauche"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "末尾側のスワイプ"
+            "value": "左にスワイプ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "뒤쪽 쓸어넘기기"
+            "value": "왼쪽으로 쓸어넘기기"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "尾随轻扫"
+            "value": "向左轻扫"
           }
         }
       }
@@ -197765,48 +197672,48 @@
         }
       }
     },
-    "Transitions use acoustic similarity when both songs have profiles and metadata otherwise.": {
+    "Songs next to each other sound alike when both were analyzed. Otherwise SonoKeep goes by their tags, such as genre and tempo.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Übergänge nutzen akustische Ähnlichkeit, wenn beide Titel Profile haben, und sonst Metadaten."
+            "value": "Aufeinanderfolgende Titel klingen ähnlich, wenn beide analysiert sind. Sonst richtet sich SonoKeep nach ihren Tags, zum Beispiel Genre und Tempo."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transitions use acoustic similarity when both songs have profiles and metadata otherwise."
+            "value": "Songs next to each other sound alike when both were analyzed. Otherwise SonoKeep goes by their tags, such as genre and tempo."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las transiciones usan similitud acústica cuando ambas canciones tienen perfiles y metadatos en caso contrario."
+            "value": "Las canciones seguidas suenan parecido si ambas están analizadas. Si no, SonoKeep se guía por sus etiquetas, como el género y el tempo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les transitions utilisent la similarité acoustique lorsque les deux morceaux disposent de profils, et les métadonnées sinon."
+            "value": "Les morceaux qui se suivent se ressemblent si les deux ont été analysés. Sinon, SonoKeep se fie à leurs tags, comme le genre et le tempo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "両方の曲に音響プロファイルがある場合は音響的類似度を、ない場合はメタデータを使用してつなぎます。"
+            "value": "両方の曲が解析済みなら、似た響きの曲が続きます。そうでない場合は、ジャンルやテンポなどのタグをもとに選びます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "두 노래 모두 음향 프로필이 있으면 음향 유사도를 사용하고, 그렇지 않으면 메타데이터를 사용해 전환합니다."
+            "value": "두 노래가 모두 분석되었으면 소리가 비슷한 노래가 이어집니다. 그렇지 않으면 장르, 템포 같은 태그를 기준으로 합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "若两首歌曲均有声学配置文件，将依据声学相似度衔接；否则使用元数据匹配。"
+            "value": "如果两首歌曲都已分析，相邻歌曲的声音会相近；否则会依据流派、速度等标签选择。"
           }
         }
       }
@@ -204794,142 +204701,142 @@
         }
       }
     },
-    "Using genre, era and artist. Acoustic radio needs %@ eligible songs.": {
+    "Chosen by genre, era and artist. To choose by sound, SonoKeep needs at least %@ songs in your library.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auswahl nach Genre, Ära und Künstler. Das akustische Radio braucht %@ geeignete Titel."
+            "value": "Ausgewählt nach Genre, Ära und Künstler. Für eine Auswahl nach Klang braucht SonoKeep mindestens %@ Titel in deiner Mediathek."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Using genre, era and artist. Acoustic radio needs %@ eligible songs."
+            "value": "Chosen by genre, era and artist. To choose by sound, SonoKeep needs at least %@ songs in your library."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se usan género, época y artista. La radio acústica necesita %@ canciones aptas."
+            "value": "Elegidas por género, época y artista. Para elegir por sonido, SonoKeep necesita al menos %@ canciones en tu biblioteca."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sélection par genre, époque et artiste. La radio acoustique nécessite %@ morceaux admissibles."
+            "value": "Choix par genre, époque et artiste. Pour choisir d’après le son, SonoKeep a besoin d’au moins %@ morceaux dans votre bibliothèque."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ジャンル、年代、アーティストを使用しています。音響ラジオには対象の曲が%@曲必要です。"
+            "value": "ジャンル、年代、アーティストで選んでいます。サウンドで選ぶには、ライブラリに%@曲以上が必要です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "장르, 시대, 아티스트를 사용 중입니다. 음향 라디오에는 적합한 노래 %@곡이 필요합니다."
+            "value": "장르, 시대, 아티스트로 선택했습니다. 소리로 선택하려면 라이브러리에 노래가 %@곡 이상 있어야 합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在按流派、年代和艺人选曲。声学电台需要 %@ 首符合条件的歌曲。"
+            "value": "按流派、年代和艺人选曲。若要按声音选曲，资料库中至少需要 %@ 首歌曲。"
           }
         }
       }
     },
-    "Using genre, era and artist. Acoustic radio needs a matching seed profile and %@ analyzed songs.": {
+    "Chosen by genre, era and artist. To choose by sound, SonoKeep needs this song and %@ songs in your library to be analyzed.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auswahl nach Genre, Ära und Künstler. Das akustische Radio braucht ein passendes Ausgangsprofil und %@ analysierte Titel."
+            "value": "Ausgewählt nach Genre, Ära und Künstler. Für eine Auswahl nach Klang müssen dieser Titel und %@ Titel deiner Mediathek analysiert sein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Using genre, era and artist. Acoustic radio needs a matching seed profile and %@ analyzed songs."
+            "value": "Chosen by genre, era and artist. To choose by sound, SonoKeep needs this song and %@ songs in your library to be analyzed."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se usan género, época y artista. La radio acústica necesita un perfil de partida coincidente y %@ canciones analizadas."
+            "value": "Elegidas por género, época y artista. Para elegir por sonido, SonoKeep necesita que estén analizadas esta canción y %@ canciones de tu biblioteca."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sélection par genre, époque et artiste. La radio acoustique nécessite un profil de départ correspondant et %@ morceaux analysés."
+            "value": "Choix par genre, époque et artiste. Pour choisir d’après le son, ce morceau et %@ morceaux de votre bibliothèque doivent être analysés."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ジャンル、年代、アーティストを使用しています。音響ラジオには対応する起点プロファイルと解析済みの曲%@曲が必要です。"
+            "value": "ジャンル、年代、アーティストで選んでいます。サウンドで選ぶには、この曲とライブラリの%@曲の解析が必要です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "장르, 시대, 아티스트를 사용 중입니다. 음향 라디오에는 일치하는 시작 프로필과 분석된 노래 %@곡이 필요합니다."
+            "value": "장르, 시대, 아티스트로 선택했습니다. 소리로 선택하려면 이 노래와 라이브러리의 노래 %@곡이 분석되어 있어야 합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在按流派、年代和艺人选曲。声学电台需要匹配的种子特征和 %@ 首已分析的歌曲。"
+            "value": "按流派、年代和艺人选曲。若要按声音选曲，需要先分析此歌曲和资料库中的 %@ 首歌曲。"
           }
         }
       }
     },
-    "Using local metadata such as genre, tempo, era and mood. Sync acoustic profiles from your Mac for more detail.": {
+    "Chosen by the genre, tempo, era and mood in your tags. If your Mac has analyzed your music, sync with it to choose by sound too.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nutzt lokale Metadaten wie Genre, Tempo, Epoche und Stimmung. Synchronisiere Akustikprofile von deinem Mac für mehr Details."
+            "value": "Ausgewählt nach Genre, Tempo, Epoche und Stimmung in deinen Tags. Wenn dein Mac deine Musik analysiert hat, synchronisiere mit ihm, um auch nach Klang auszuwählen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Using local metadata such as genre, tempo, era and mood. Sync acoustic profiles from your Mac for more detail."
+            "value": "Chosen by the genre, tempo, era and mood in your tags. If your Mac has analyzed your music, sync with it to choose by sound too."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se usan metadatos locales como género, tempo, época y ambiente. Sincroniza los perfiles acústicos desde tu Mac para mayor detalle."
+            "value": "Elegidas por el género, tempo, época y ambiente de tus etiquetas. Si tu Mac ha analizado tu música, sincroniza con él para elegir también por sonido."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Utilise les métadonnées locales (genre, tempo, époque et ambiance). Synchronisez les profils acoustiques depuis votre Mac pour plus de précision."
+            "value": "Choix d’après le genre, le tempo, l’époque et l’ambiance de vos tags. Si votre Mac a analysé votre musique, synchronisez-vous avec lui pour choisir aussi d’après le son."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ジャンル、テンポ、年代、ムードなどのローカルメタデータを使用しています。さらに高精度にするにはMacから音響プロファイルを同期してください。"
+            "value": "タグのジャンル、テンポ、年代、ムードで選んでいます。Macで音楽を解析済みなら、同期するとサウンドでも選べます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "장르, 템포, 시대 및 분위기 같은 로컬 메타데이터를 사용 중입니다. 더 정밀한 결과를 위해 Mac에서 음향 프로필을 동기화하세요."
+            "value": "태그의 장르, 템포, 시대, 분위기로 선택합니다. Mac에서 음악을 분석했다면 동기화하여 소리로도 선택할 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前依据流派、节拍、年代与情绪等本地元数据匹配。从 Mac 同步声学配置文件可获得更精细的结果。"
+            "value": "按标签中的流派、节拍、年代与情绪选曲。如果 Mac 已分析过你的音乐，同步后还可以按声音选曲。"
           }
         }
       }

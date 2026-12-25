@@ -292,7 +292,7 @@ public struct MobilePlaybackSettingsView: View {
         } header: {
             Text("USB-C DAC & High-Resolution Output")
         } footer: {
-            Text("Requests iOS to match your connected USB-C DAC's hardware sample rate to each song's native rate up to 192 kHz when supported by the DAC.")
+            Text("Asks iOS to run your USB-C DAC at the sample rate of each song, up to 192 kHz, if the DAC supports it.")
         }
     }
 
@@ -363,7 +363,7 @@ public struct MobilePlaybackSettingsView: View {
         } header: {
             Text("Now Playing Gestures")
         } footer: {
-            Text("Customize artwork gestures in Now Playing. Enable album swipe for Poweramp-style next/previous album skipping. Always free.")
+            Text("Choose what happens when you tap, hold or swipe the cover in Now Playing. Swiping can also go to the next or previous album instead of the next song.")
         }
     }
 
@@ -414,7 +414,7 @@ public struct MobilePlaybackSettingsView: View {
                 Text("Audio Engine")
                 MobileInfoPopoverButton(
                     title: String(localized: "Supported Audio Formats"),
-                    message: String(localized: "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3, and DSD64/128/256 (.dsf, .dff via pure-Swift PCM decimation) play gaplessly on device. WMA (.wma) is not supported on iPhone and iPad.")
+                    message: String(localized: "SonoKeep plays FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 and DSD64/128/256 (.dsf, .dff) without gaps between songs. DSD is converted to PCM while it plays. WMA (.wma) is not supported on iPhone and iPad.")
                 )
             }
         }
@@ -804,7 +804,7 @@ private struct PlaybackHardwareAndLockScreenSection: View {
         } header: {
             Text("Lock Screen, Volume & Bluetooth")
         } footer: {
-            Text("Lock Screen skip replaces Next/Previous buttons with ±10/15/30 s jump controls. Bluetooth auto-resume is strictly opt-in per device.")
+            Text("The Lock Screen can show buttons that jump 10, 15 or 30 seconds instead of Next and Previous. With auto-resume, music goes on by itself when a Bluetooth device connects, but only on the devices you turn on here.")
         }
     }
 }
@@ -865,7 +865,7 @@ private struct PlaybackHearingDoseSection: View {
                 Text("Hearing Safety (On-Device)")
                 MobileInfoPopoverButton(
                     title: String(localized: "On-Device Hearing Safety"),
-                    message: String(localized: "Estimated from your Night Contour reference SPL, hardware volume, and fine digital trim using NIOSH (85 dB / 8h) and WHO-ITU (80 dB / 40h week) 3 dB exchange models. Stored locally only.")
+                    message: String(localized: "Estimated from the volume of this device and the reference level in Night Contour, with the limits of NIOSH (85 dB for 8 hours a day) and WHO-ITU (80 dB for 40 hours a week). Stored only on this device.")
                 )
             }
         }

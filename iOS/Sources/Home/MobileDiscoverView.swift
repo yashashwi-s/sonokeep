@@ -159,10 +159,10 @@ public struct MobileDiscoverView: View {
                         .mobileButtonLabel()
                 }
                 if profiles.vectors.isEmpty {
-                    Text("Using local metadata such as genre, tempo, era and mood. Sync acoustic profiles from your Mac for more detail.")
+                    Text("Chosen by the genre, tempo, era and mood in your tags. If your Mac has analyzed your music, sync with it to choose by sound too.")
                         .foregroundStyle(.secondary)
                 } else if tab == .journey {
-                    Text("Transitions use acoustic similarity when both songs have profiles and metadata otherwise.")
+                    Text("Songs next to each other sound alike when both were analyzed. Otherwise SonoKeep goes by their tags, such as genre and tempo.")
                         .foregroundStyle(.secondary)
                 }
             } else {
@@ -601,9 +601,9 @@ private actor DiscoveryWorker {
             case .sonic:
                 detail = String(localized: "Matching acoustic profiles on this device.")
             case .metadata(.libraryUnderThreshold, _, _):
-                detail = String(localized: "Using genre, era and artist. Acoustic radio needs \(minimum) eligible songs.")
+                detail = String(localized: "Chosen by genre, era and artist. To choose by sound, SonoKeep needs at least \(minimum) songs in your library.")
             case .metadata:
-                detail = String(localized: "Using genre, era and artist. Acoustic radio needs a matching seed profile and \(minimum) analyzed songs.")
+                detail = String(localized: "Chosen by genre, era and artist. To choose by sound, SonoKeep needs this song and \(minimum) songs in your library to be analyzed.")
             }
             return DiscoveryPreview(request: request, name: String(localized: "\(title) Radio"),
                                     items: radio.items.map { .init(track: $0.track, reason: $0.reason) },

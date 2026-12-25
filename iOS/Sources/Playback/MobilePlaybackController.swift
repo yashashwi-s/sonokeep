@@ -5072,7 +5072,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         scrobbleMessage = nil
         scrobbleBaseline = playSessionAccumulatedSeconds
         guard let database else {
-            scrobbleMessage = String(localized: "Scrobbling needs an available library database.")
+            scrobbleMessage = String(localized: "Scrobbling can’t start because your library could not be opened. Close SonoKeep and open it again.")
             return
         }
         if !settings.activeServices.isEmpty {
@@ -5147,7 +5147,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 guard !Task.isCancelled, self.scrobbleGeneration == generation else { return }
                 self.pendingScrobbles = remaining
                 self.scrobbleMessage = result.failedCount > 0
-                    ? String(localized: "Submission failed. Check your connection and credentials. Listens remain queued.")
+                    ? String(localized: "Your plays could not be sent. Check your internet connection and your keys. SonoKeep keeps the plays until they are sent.")
                     : (result.submittedCount > 0 ? String(localized: "Sent \(countText(result.submittedCount, "scrobble")).") : nil)
             } catch {
                 if !Task.isCancelled, self.scrobbleGeneration == generation {
@@ -6320,7 +6320,7 @@ struct MobileScrobbleSettings: Codable, Equatable, Sendable {
         case server, lastFM, listenBrainz, keychain
         var errorDescription: String? {
             switch self {
-            case .server: String(localized: "Enter an HTTPS ListenBrainz server URL without credentials, query or fragment.")
+            case .server: String(localized: "Enter only the address of your ListenBrainz server. It has to begin with https://.")
             case .lastFM: String(localized: "Enter your Last.fm API key, API secret and session key.")
             case .listenBrainz: String(localized: "Enter your ListenBrainz user token.")
             case .keychain: String(localized: "Couldn’t save credentials in Keychain. Unlock your device and try again.")

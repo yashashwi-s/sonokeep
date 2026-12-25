@@ -754,7 +754,7 @@ public struct MobileTagEditorSheet: View {
         Section {
             EmptyView()
         } footer: {
-            Text("Supported edits sync back to your Mac under its Library Only or Safe Tag Writing setting.")
+            Text("If you sync with a Mac, most of your changes go there too. The Mac writes them into its files only with the setting “Safe Tag Writing”, not with “Library Only”.")
         }
     }
 

@@ -865,12 +865,12 @@ private struct NavigationAndGesturesSection: View {
                     Label("iPhone Tab Bar", systemImage: "rectangle.bottomthird.inset.filled")
                 }
             }
-            swipePicker(String(localized: "Leading Swipe"), selection: $leading, fromLeft: direction == .leftToRight)
-            swipePicker(String(localized: "Trailing Swipe"), selection: $trailing, fromLeft: direction != .leftToRight)
+            swipePicker(String(localized: "Swipe Right"), selection: $leading, fromLeft: direction == .leftToRight)
+            swipePicker(String(localized: "Swipe Left"), selection: $trailing, fromLeft: direction != .leftToRight)
         } header: {
             Text("Navigation & Gestures")
         } footer: {
-            Text("Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.")
+            Text("Choose what happens when you swipe a song in a list. In your own playlists, swiping left removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.")
         }
     }
 
@@ -1015,7 +1015,7 @@ private struct MobileScrobblePreferences: View {
                     Text("Status")
                     MobileInfoPopoverButton(
                         title: String(localized: "Scrobbling Privacy"),
-                        message: String(localized: "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens.")
+                        message: String(localized: "Off by default. When you turn on a service and save, it receives your song titles, artists, albums and listening times, including plays that are still waiting to be sent.")
                     )
                 }
             } footer: {
@@ -1036,7 +1036,7 @@ private struct MobileScrobblePreferences: View {
                     SecureField("User token", text: $draft.configuration.listenBrainzToken)
                 }
             } footer: {
-                Text("For a custom ListenBrainz server, enter its HTTPS base URL before entering your token.")
+                Text("If you use your own ListenBrainz server, enter its address (https://…) before your token.")
             }
 
             Section {
@@ -1047,7 +1047,7 @@ private struct MobileScrobblePreferences: View {
                     SecureField("Session key", text: $draft.configuration.lastFMSessionKey)
                 }
             } footer: {
-                Text("Last.fm requires all three keys to sign submissions. Credentials stay in this device’s Keychain.")
+                Text("Last.fm accepts your plays only with all three keys. They stay in this device’s Keychain.")
             }
 
             Section {
@@ -1066,7 +1066,7 @@ private struct MobileScrobblePreferences: View {
                 }
                 if let message { Text(message).font(.footnote) }
             } footer: {
-                Text("Changes take effect when you save. Disabling a service removes its credentials and keeps pending listens on this device.")
+                Text("Changes take effect when you save. Turning off a service deletes its keys from this device. Plays that were not sent yet are kept.")
             }
 
             Section("Offline Queue") {

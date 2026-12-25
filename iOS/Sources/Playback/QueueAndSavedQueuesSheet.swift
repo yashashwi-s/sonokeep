@@ -358,7 +358,7 @@ public struct QueueAndSavedQueuesSheet: View {
                     }
                     .disabled(isArrangingFlow || controller.currentQueueIndex + 2 >= controller.queue.count)
                     Divider()
-                    Button("Save Queue Session…", systemImage: "plus.rectangle.on.folder") {
+                    Button("Save Queue…", systemImage: "plus.rectangle.on.folder") {
                         newQueueName = defaultNewQueueName()
                         isShowingSaveAlert = true
                     }
@@ -835,7 +835,7 @@ public struct QueueAndSavedQueuesSheet: View {
                     }
                 }
             } else {
-                Section("Saved Sessions") {
+                Section("Saved Queues") {
                     ForEach(controller.savedQueues) { saved in
                         let isActive = (controller.activeSavedQueueID == saved.id)
                         let layout = dynamicTypeSize.isAccessibilitySize
