@@ -2206,7 +2206,9 @@ public struct IPadDefaultUpNextPanel: View {
         .listRowBackground(Color.clear)
         .mobilePointerHover(.highlight)
         .mobileDraggableTrack(track, fromQueue: true)
-        .contextMenu { queueRowMenu(index: index, isCurrent: isCurrent) } // a mouse cannot swipe a row
+        .contextMenu { // a mouse cannot swipe a row
+            IPadQueueRowMenu(index: index, state: state, actions: actions, canRemove: !isCurrent)
+        }
         .focused($focusedQueueIndex, equals: index)
         .id(entry.id)
         .accessibilityLabel("\(MobileDesignTokens.trackDisplayTitle(for: track)) by \(artist)")
@@ -2214,14 +2216,30 @@ public struct IPadDefaultUpNextPanel: View {
     }
 }
 
-private extension IPadDefaultUpNextPanel {
-    @ViewBuilder
-    func queueRowMenu(index: Int, isCurrent: Bool) -> some View {
+/// The menu of a song in both queues of the iPad.
+struct IPadQueueRowMenu: View {
+    let index: Int
+    let state: IPadNowPlayingState
+    let actions: IPadNowPlayingActions
+    var canRemove = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
         Button("Play", systemImage: "play") {
             guard state.queue.indices.contains(index) else { return }
             actions.onSelectQueueIndex(index)
         }
-        if !isCurrent {
+        if QueuePlayNext.isOffered(for: index, current: state.currentQueueIndex) {
+            Button("Play Next", systemImage: "text.insert") {
+                guard state.queue.indices.contains(index) else { return }
+                actions.onMoveQueueItems(
+                    IndexSet(integer: index), QueuePlayNext.destination(current: state.currentQueueIndex)
+                )
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            }
+        }
+        if canRemove {
+            Divider()
             Button("Remove", systemImage: "trash", role: .destructive) {
                 guard state.queue.indices.contains(index) else { return }
                 actions.onRemoveQueueItems(IndexSet(integer: index))
@@ -2315,8 +2333,15 @@ public struct IPadDefaultSavedQueuesPanel: View {
                         .buttonStyle(.plain)
                         .listRowBackground(Color.clear)
                         .mobilePointerHover(.highlight)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) { queueActions(saved) }
-                        .contextMenu { queueActions(saved) }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            deleteButton(saved) // the first one lies at the edge
+                            renameButton(saved)
+                        }
+                        .contextMenu {
+                            renameButton(saved)
+                            Divider()
+                            deleteButton(saved)
+                        }
                         .accessibilityLabel(saved.name)
                         .accessibilityValue(isActive ? String(localized: "Active queue, \(countLabel)") : countLabel)
                     }
@@ -2370,11 +2395,14 @@ public struct IPadDefaultSavedQueuesPanel: View {
         }
     }
 
-    @ViewBuilder
-    private func queueActions(_ saved: SavedQueue) -> some View {
+    private func deleteButton(_ saved: SavedQueue) -> some View {
         Button(role: .destructive) { pendingDeleteQueue = saved } label: {
             Label("Delete", systemImage: "trash")
         }
+    }
+
+    @ViewBuilder
+    private func renameButton(_ saved: SavedQueue) -> some View {
         if actions.onRenameSavedQueue != nil {
             Button {
                 editedName = saved.name

@@ -915,6 +915,7 @@ public struct MobileHomeView: View {
                         } label: {
                             Label("Resume Queue", systemImage: "play")
                         }
+                        Divider()
                         Button(role: .destructive) {
                             queuePendingDeletion = queue
                         } label: {
