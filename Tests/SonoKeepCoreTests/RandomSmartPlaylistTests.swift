@@ -16,4 +16,11 @@ final class RandomSmartPlaylistTests: XCTestCase {
         let untitled = SmartRulePredicate(field: .title, op: .isEmpty)
         XCTAssertTrue(SmartPlaylistEvaluator().matches(predicate: untitled, track: track), "It still has no title")
     }
+
+    func testAPatternLooksAtOneFieldAtATime() {
+        let track = Track(filePath: "/disk/1.flac", title: "Blue", artists: ["Anna", "Night Choir"], album: "Night")
+        XCTAssertEqual(found("/blue.*night/", in: track), [false, false])
+        XCTAssertEqual(found("-/blue.*night/", in: track), [true, true])
+        XCTAssertEqual(found("/anna.*night/", in: track), [true, true], "The artists are shown together")
+    }
 }
