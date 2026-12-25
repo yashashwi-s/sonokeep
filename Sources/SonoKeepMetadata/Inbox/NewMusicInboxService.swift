@@ -211,6 +211,11 @@ public enum PureSwiftZipExtractor {
             let normalizedRel = rawName.replacingOccurrences(of: "\\", with: "/")
             guard !normalizedRel.isEmpty else { continue }
 
+            // Skip harmless archive root directory entry ("./") while still rejecting file entries named "."
+            if normalizedRel == "./" {
+                continue
+            }
+
             // Skip macOS archive clutter cleanly
             if isMacOSJunkEntry(normalizedRel) {
                 skippedMacOSCount += 1
@@ -572,36 +577,66 @@ public enum PureSwiftZipExtractor {
     }
 
     internal static func maxSafeUncompressedBytes(forCompressedSize compressedSize: UInt64) -> UInt64 {
-        let (product, overflow) = compressedSize.multipliedReportingOverflow(by: 100)
+        let floorBytes: UInt64 = 128 * 1024 * 1024 // 128 MiB floor allows legitimate silent uncompressed WAV/BMP tracks (~1000:1)
+        let (product, overflow) = compressedSize.multipliedReportingOverflow(by: 1000)
         let scaled = overflow ? UInt64.max : product
-        return max(64 * 1024, scaled)
+        return max(floorBytes, scaled)
     }
 
-    private static func resolvedPathViaDeepestExistingAncestor(for url: URL) -> String {
+    /// Resolves symlinks on the deepest existing ancestor (or dangling symlink chain) of `url`,
+    /// expanding up to 16 hops and returning `nil` if a cycle or excessive hop count is encountered.
+    private static func resolvedPathViaDeepestExistingAncestor(for url: URL) -> String? {
         let fm = FileManager.default
-        var current = url.standardizedFileURL
-        var trailing: [String] = []
-        while !fm.fileExists(atPath: current.path) {
-            if let linkDest = try? fm.destinationOfSymbolicLink(atPath: current.path) {
-                let target = linkDest.hasPrefix("/")
-                    ? URL(fileURLWithPath: linkDest)
-                    : current.deletingLastPathComponent().appendingPathComponent(linkDest)
-                var resolved = target.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL
-                for comp in trailing.reversed() {
-                    resolved.appendPathComponent(comp)
+        let maxSymlinkHops = 16
+        var candidate = url.standardizedFileURL
+        var visited: Set<String> = []
+
+        for _ in 0...maxSymlinkHops {
+            var current = candidate.standardizedFileURL
+            var trailing: [String] = []
+            var hitDanglingSymlink = false
+
+            while !fm.fileExists(atPath: current.path) {
+                if let linkDest = try? fm.destinationOfSymbolicLink(atPath: current.path) {
+                    guard visited.insert(current.path).inserted else {
+                        return nil
+                    }
+                    let target = linkDest.hasPrefix("/")
+                        ? URL(fileURLWithPath: linkDest)
+                        : current.deletingLastPathComponent().appendingPathComponent(linkDest)
+                    var nextURL = target.standardizedFileURL
+                    for comp in trailing.reversed() {
+                        nextURL.appendPathComponent(comp)
+                    }
+                    candidate = nextURL.standardizedFileURL
+                    hitDanglingSymlink = true
+                    break
                 }
-                return resolved.standardizedFileURL.path
+                let parent = current.deletingLastPathComponent()
+                if parent.path == current.path { break }
+                trailing.append(current.lastPathComponent)
+                current = parent
             }
-            let parent = current.deletingLastPathComponent()
-            if parent.path == current.path { break }
-            trailing.append(current.lastPathComponent)
-            current = parent
+
+            if hitDanglingSymlink {
+                continue
+            }
+
+            var resolved = current.resolvingSymlinksInPath().standardizedFileURL
+            for comp in trailing.reversed() {
+                resolved.appendPathComponent(comp)
+            }
+            let finalURL = resolved.standardizedFileURL
+            if finalURL.path == candidate.path {
+                return finalURL.path
+            }
+            guard visited.insert(candidate.path).inserted else {
+                return nil
+            }
+            candidate = finalURL
         }
-        var resolved = current.resolvingSymlinksInPath().standardizedFileURL
-        for comp in trailing.reversed() {
-            resolved.appendPathComponent(comp)
-        }
-        return resolved.standardizedFileURL.path
+
+        return nil
     }
 
     internal static func validatedDestinationURL(
@@ -616,13 +651,16 @@ public enum PureSwiftZipExtractor {
         if components.contains("..") {
             throw SonoKeepError.corruptFile(String(localized: "ZIP entry attempts directory traversal (Zip-Slip): '\(relativePath)'"))
         }
-        let resolvedRoot = destRoot.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL
-        let resolvedRootPath = resolvedRoot.path
+        guard let resolvedRootPath = resolvedPathViaDeepestExistingAncestor(for: destRoot) else {
+            throw SonoKeepError.corruptFile(String(localized: "ZIP destination directory could not be resolved"))
+        }
+        let resolvedRoot = URL(fileURLWithPath: resolvedRootPath)
         let resolvedRootPrefix = resolvedRootPath.hasSuffix("/") ? resolvedRootPath : (resolvedRootPath + "/")
 
         let candidate = resolvedRoot.appendingPathComponent(relativePath).standardizedFileURL
-        let candidatePath = resolvedPathViaDeepestExistingAncestor(for: candidate)
-        guard candidatePath != resolvedRootPath, candidatePath.hasPrefix(resolvedRootPrefix) else {
+        guard let candidatePath = resolvedPathViaDeepestExistingAncestor(for: candidate),
+              candidatePath != resolvedRootPath,
+              candidatePath.hasPrefix(resolvedRootPrefix) else {
             throw SonoKeepError.corruptFile(String(localized: "ZIP entry escapes destination directory: '\(relativePath)'"))
         }
         return URL(fileURLWithPath: candidatePath)

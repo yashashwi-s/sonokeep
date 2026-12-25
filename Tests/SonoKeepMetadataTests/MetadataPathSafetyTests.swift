@@ -130,9 +130,24 @@ final class MetadataPathSafetyTests: XCTestCase {
         let symlinkDir = destRoot.appendingPathComponent("linked_sub", isDirectory: true)
         try FileManager.default.createSymbolicLink(at: symlinkDir, withDestinationURL: outsideDir)
 
+        // Two-hop dangling symlink chain pointing outside destRoot
+        let hop2 = destRoot.appendingPathComponent("hop2")
+        let hop1 = destRoot.appendingPathComponent("hop1")
+        try FileManager.default.createSymbolicLink(
+            at: hop2,
+            withDestinationURL: root.appendingPathComponent("missing_outside")
+        )
+        try FileManager.default.createSymbolicLink(at: hop1, withDestinationURL: hop2)
+
+        // Symlink cycle inside destRoot
+        let cycleA = destRoot.appendingPathComponent("cycleA")
+        let cycleB = destRoot.appendingPathComponent("cycleB")
+        try FileManager.default.createSymbolicLink(at: cycleA, withDestinationURL: cycleB)
+        try FileManager.default.createSymbolicLink(at: cycleB, withDestinationURL: cycleA)
+
         let destRootPath = destRoot.path.hasSuffix("/") ? destRoot.path : (destRoot.path + "/")
 
-        // Root dot entries must be rejected
+        // Root dot entries must be rejected by validatedDestinationURL
         XCTAssertThrowsError(try PureSwiftZipExtractor.validatedDestinationURL(
             relativePath: ".",
             destRoot: destRoot,
@@ -144,9 +159,40 @@ final class MetadataPathSafetyTests: XCTestCase {
             destRootPath: destRootPath
         ))
 
-        // Paths traversing through an existing symlink ancestor outside destRoot must be rejected
+        // Harmless root "./" directory entry is skipped cleanly during extraction, while "." file entry is rejected
+        let rootDirZip = try PureSwiftZipExtractor.createZip(entries: [
+            ("./", Data()),
+            ("ok.txt", Data("hello".utf8))
+        ], compress: false)
+        let okRecord = try PureSwiftZipExtractor.extract(
+            archiveData: rootDirZip,
+            archiveURL: root.appendingPathComponent("rootdir.zip"),
+            to: destRoot
+        )
+        XCTAssertEqual(okRecord.extractedFiles.count, 1)
+
+        let dotFileZip = try PureSwiftZipExtractor.createZip(entries: [
+            (".", Data("bad".utf8))
+        ], compress: false)
+        XCTAssertThrowsError(try PureSwiftZipExtractor.extract(
+            archiveData: dotFileZip,
+            archiveURL: root.appendingPathComponent("dot.zip"),
+            to: destRoot
+        ))
+
+        // Single-hop, multi-hop dangling, and cyclic symlink ancestors must be rejected
         XCTAssertThrowsError(try PureSwiftZipExtractor.validatedDestinationURL(
             relativePath: "linked_sub/nested/track.flac",
+            destRoot: destRoot,
+            destRootPath: destRootPath
+        ))
+        XCTAssertThrowsError(try PureSwiftZipExtractor.validatedDestinationURL(
+            relativePath: "hop1/nested/track.flac",
+            destRoot: destRoot,
+            destRootPath: destRootPath
+        ))
+        XCTAssertThrowsError(try PureSwiftZipExtractor.validatedDestinationURL(
+            relativePath: "cycleA/track.flac",
             destRoot: destRoot,
             destRootPath: destRootPath
         ))
@@ -161,19 +207,20 @@ final class MetadataPathSafetyTests: XCTestCase {
         ))
         XCTAssertFalse(FileManager.default.fileExists(atPath: outsideDir.appendingPathComponent("nested/track.txt").path))
 
-        // Normal nested path inside destRoot succeeds
+        // Non-existent destRoot still validates normal relative paths symmetrically
+        let newDestRoot = root.appendingPathComponent("not-created-yet", isDirectory: true)
         let safeURL = try PureSwiftZipExtractor.validatedDestinationURL(
             relativePath: "Album/01 Track.flac",
-            destRoot: destRoot,
-            destRootPath: destRootPath
+            destRoot: newDestRoot,
+            destRootPath: newDestRoot.path + "/"
         )
         XCTAssertTrue(safeURL.path.hasSuffix("/Album/01 Track.flac"))
     }
 
-    func testZipExpansionLimitRejectsSmallCompressedPayloadWithLargeExpansion() throws {
-        // Under 1024 compressed bytes: floor is 64 KB, so 1 MB expansion must exceed the limit
-        XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: 512), 64 * 1024)
-        XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: 2048), 204_800)
+    func testZipExpansionLimitAllowsSilentWAVAndRejectsExtremeLargeExpansion() throws {
+        let floorBytes: UInt64 = 128 * 1024 * 1024
+        XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: 512), floorBytes)
+        XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: 200_000), 200_000_000)
         // Overflow-safe for huge sizes
         XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: UInt64.max), UInt64.max)
 
@@ -181,15 +228,20 @@ final class MetadataPathSafetyTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let destDir = root.appendingPathComponent("out", isDirectory: true)
 
-        // 256 KB of zeroes compresses well under 1024 bytes with DEFLATE and exceeds 64 KB limit
-        let zeroes = Data(count: 256 * 1024)
-        let archive = try PureSwiftZipExtractor.createZip(entries: [("zeros.bin", zeroes)], compress: true)
-        XCTAssertLessThan(archive.count, 1024)
-        XCTAssertThrowsError(try PureSwiftZipExtractor.extract(
-            archiveData: archive,
-            archiveURL: root.appendingPathComponent("zeros.zip"),
+        // Real 10-second 44.1 kHz 16-bit stereo silent WAV (~1.76 MB -> ~1.7 KB compressed, ~1000:1) must extract cleanly
+        let silentPayload = Data(count: 44 + 44_100 * 4 * 10)
+        let silentZip = try PureSwiftZipExtractor.createZip(entries: [("silence.wav", silentPayload)], compress: true)
+        XCTAssertLessThan(silentZip.count, 4096)
+        let record = try PureSwiftZipExtractor.extract(
+            archiveData: silentZip,
+            archiveURL: root.appendingPathComponent("silence.zip"),
             to: destDir
-        ))
+        )
+        XCTAssertEqual(record.extractedFiles.count, 1)
+        XCTAssertEqual(record.extractedFiles[0].uncompressedBytes, silentPayload.count)
+
+        // Claiming > 128 MiB from a tiny compressed payload must be rejected
+        XCTAssertGreaterThan(UInt64(200 * 1024 * 1024), PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: 512))
     }
 
     // MARK: - FileOrganizer Path Component Sanitization
