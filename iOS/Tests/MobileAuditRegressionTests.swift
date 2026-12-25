@@ -84,6 +84,14 @@ private final class LoopbackRemoteStatusServer: @unchecked Sendable {
         active?.cancel()
     }
 
+    func drainQueue() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            queue.async {
+                continuation.resume()
+            }
+        }
+    }
+
     private func handle(connection: NWConnection) {
         connection.start(queue: queue)
         connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] _, _, _, _ in
@@ -425,7 +433,10 @@ final class MobileAuditRegressionTests: XCTestCase {
         XCTAssertTrue(SupporterProduct.isFamilyShareable)
 
         let storeDir = Self.iosRootURL.appendingPathComponent("Sources/Store", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: storeDir.path) else { return }
+        try XCTSkipUnless(
+            FileManager.default.fileExists(atPath: storeDir.path),
+            "Host iOS Store sources are not available on this device"
+        )
 
         let supporterViewText = try String(contentsOf: storeDir.appendingPathComponent("SupporterView.swift"), encoding: .utf8)
         let storeManagerText = try String(contentsOf: storeDir.appendingPathComponent("SupporterStoreManager.swift"), encoding: .utf8)
@@ -1129,13 +1140,40 @@ final class MobileAuditRegressionTests: XCTestCase {
 
     // MARK: - 10. MobileRemoteControlClient Background Polling Suspend & Resume
 
+    private final class InMemoryRemotePairingStore: RemotePairingStoring, @unchecked Sendable {
+        private let lock = NSLock()
+        private var record: RemotePairingRecord?
+
+        var stored: RemotePairingRecord? {
+            lock.withLock { record }
+        }
+
+        func read() throws -> RemotePairingRecord? {
+            lock.withLock { record }
+        }
+
+        func save(_ pairing: RemotePairingRecord) throws {
+            lock.withLock { record = pairing }
+        }
+
+        func forget() -> Bool {
+            lock.withLock { record = nil }
+            return true
+        }
+    }
+
     @MainActor
     func testRemoteControlClientSuspendsPollingInBackgroundAndResumesInForeground() async throws {
         let server = LoopbackRemoteStatusServer()
         let port = try await server.start()
         defer { server.stop() }
 
-        let client = MobileRemoteControlClient()
+        let pairingStore = InMemoryRemotePairingStore()
+        let client = MobileRemoteControlClient(
+            pollingInterval: .milliseconds(50),
+            pairingStore: pairingStore,
+            userDefaults: makeIsolatedDefaults()
+        )
         defer { client.forgetMac() }
 
         client.hostAddress = "127.0.0.1"
@@ -1147,14 +1185,17 @@ final class MobileAuditRegressionTests: XCTestCase {
             client.isConnected && server.requestCount >= 1
         }
         XCTAssertTrue(connected, "Remote client should connect and complete initial status poll against loopback server")
+        XCTAssertEqual(pairingStore.stored?.token, "audit-loopback-token")
 
         // Suspend polling for background: active connection state stays intact and polling pauses.
         client.suspendPollingForBackground()
+        await client.waitForSuspendedPollToSettle()
+        await server.drainQueue()
         XCTAssertTrue(client.isConnected, "Suspending polling for background must preserve connected state")
         let countAfterSuspend = server.requestCount
 
-        // Wait slightly longer than the 1.5 s polling cadence to verify zero background polls fire.
-        try await Task.sleep(for: .milliseconds(1_750))
+        // Wait 4x the 50 ms polling interval to verify zero background polls fire.
+        try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(
             server.requestCount,
             countAfterSuspend,
@@ -1174,6 +1215,9 @@ final class MobileAuditRegressionTests: XCTestCase {
         XCTAssertEqual(client.connectionState, .disconnected)
         client.resumePollingFromBackground()
         XCTAssertEqual(client.connectionState, .disconnected)
+
+        client.forgetMac()
+        XCTAssertNil(pairingStore.stored)
     }
 
     // MARK: - 11. CarPlayTemplateBuilder Pagination Beyond effectiveItemLimit
@@ -1264,14 +1308,17 @@ final class MobileAuditRegressionTests: XCTestCase {
             XCTAssertEqual(Set(seenTrackTitles).count, trackCount, "Pagination must never duplicate tracks across pages")
 
             // Step back one page using Previous Page control.
-            if let prevItem = allItems(in: template).first(where: { $0.text == "Previous Page" }) {
-                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    prevItem.handler?(prevItem) {
-                        continuation.resume()
-                    }
+            let prevItem = try XCTUnwrap(
+                allItems(in: template).first(where: { $0.text == "Previous Page" }),
+                "Last page of paginated album must expose a Previous Page control"
+            )
+            let prevHandler = try XCTUnwrap(prevItem.handler, "Previous Page item must provide a selection handler")
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                prevHandler(prevItem) {
+                    continuation.resume()
                 }
-                XCTAssertTrue(allItems(in: template).contains(where: { $0.text == "Next Page" }))
             }
+            XCTAssertTrue(allItems(in: template).contains(where: { $0.text == "Next Page" }))
         }
 
         // B. Deterministic folder browser pagination with explicit itemLimit = 6, sectionLimit = 2.

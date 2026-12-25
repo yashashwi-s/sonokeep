@@ -88,6 +88,252 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertEqual(row.playCount, 1)
     }
 
+    func testRedoRefusedInReadOnlyModeIsReofferedAndRespectsFileMoves() async throws {
+        let undoManager = UndoManager()
+        state.undoManager = undoManager
+        let url = try writeSong("song.wav", title: "Original")
+        await state.scanSource(source)
+        state.preferences.tagWritePolicy = .canWriteTags
+        await state.reloadTracksFromDatabase()
+        let track = try await onlyRow()
+
+        // Part A: Disk-writing tag edit undone, then Redo attempted in .neverModifyFiles mode.
+        try await commit(track, "Edit Title") { $0.title = "Edited" }
+        undoManager.undo()
+        await waitForTitle("Original", of: track.id)
+        XCTAssertTrue(undoManager.canRedo)
+
+        state.preferences.tagWritePolicy = .neverModifyFiles
+        state.toast = nil
+        undoManager.redo()
+        let reofferedTagRedo = await eventually {
+            undoManager.canRedo && !undoManager.canUndo && undoManager.redoActionName == "Edit Title"
+        }
+        XCTAssertTrue(reofferedTagRedo, "Refused disk Redo must be re-offered on UndoManager")
+        XCTAssertEqual(state.toast?.title, "Library Only Mode")
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.title, "Original")
+        let rowAfterRefusedTagRedo = try await onlyRow()
+        XCTAssertEqual(rowAfterRefusedTagRedo.title, "Original")
+
+        // Turning Safe Tag Writing back on allows the re-offered Redo to succeed.
+        state.preferences.tagWritePolicy = .canWriteTags
+        undoManager.redo()
+        await waitForTitle("Edited", of: track.id)
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.title, "Edited")
+
+        // Part B: Transaction with fileMoves (even if modifiedFilesOnDisk were false) must also be refused and re-offered in .neverModifyFiles mode.
+        undoManager.removeAllActions()
+        let movedURL = musicDir.appendingPathComponent("Moved/song.wav")
+        let move = FileMoveRecord(trackID: track.id, sourcePath: url.path, destinationPath: movedURL.path)
+        let current = try await onlyRow()
+        var movedTrack = current
+        movedTrack.filePath = movedURL.path
+        let moveTx = TagEditTransaction(
+            id: UUID(),
+            operationName: "Move Song",
+            snapshots: [TagSnapshot(transactionID: UUID(), trackID: current.id, filePath: movedURL.path, operationName: "Move Song", previousTrack: current)],
+            fileMoves: [move],
+            writePolicyAtCommit: .canWriteTags,
+            modifiedFilesOnDisk: false
+        )
+        // Put Move Song on the Redo stack directly by registering a one-shot undo and undoing it.
+        final class Step: NSObject {}
+        let step = Step()
+        withExtendedLifetime(step) {
+            undoManager.registerUndo(withTarget: step) { [step, state = self.state!] _ in
+                _ = step
+                state.registerTagCommitRedo(
+                    transaction: moveTx,
+                    redoTracks: [movedTrack],
+                    operationName: "Move Song",
+                    artworkEdits: [:],
+                    forceLibraryOnly: true,
+                    on: undoManager
+                )
+            }
+            undoManager.undo()
+        }
+        XCTAssertTrue(undoManager.canRedo)
+
+        state.preferences.tagWritePolicy = .neverModifyFiles
+        state.toast = nil
+        undoManager.redo()
+        let reofferedMoveRedo = await eventually {
+            undoManager.canRedo && !undoManager.canUndo && undoManager.redoActionName == "Move Song"
+        }
+        XCTAssertTrue(reofferedMoveRedo, "Refused file-move Redo must be re-offered on UndoManager")
+        XCTAssertEqual(state.toast?.title, "Library Only Mode")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: movedURL.path))
+    }
+
+    func testUndoRedoUndoUsesNewTransactionForDiskTagEdit() async throws {
+        let undoManager = UndoManager()
+        state.undoManager = undoManager
+        let url = try writeSong("song.wav", title: "Original")
+        await state.scanSource(source)
+        state.preferences.tagWritePolicy = .canWriteTags
+        await state.reloadTracksFromDatabase()
+        let track = try await onlyRow()
+
+        try await commit(track, "Edit Title") { $0.title = "Edited" }
+        let firstTx = try XCTUnwrap(state.tagTransactions.first { $0.operationName == "Edit Title" })
+        XCTAssertFalse(firstTx.isRestored)
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.title, "Edited")
+
+        // First Undo
+        undoManager.undo()
+        await waitForTitle("Original", of: track.id)
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.title, "Original")
+        XCTAssertEqual(state.tagTransactions.first(where: { $0.id == firstTx.id })?.isRestored, true)
+
+        // Redo must create a fresh transaction and re-bind Undo to that new transaction
+        undoManager.redo()
+        await waitForTitle("Edited", of: track.id)
+        let managerKey = ObjectIdentifier(undoManager)
+        let reboundToNewTx = await eventually { [self] in
+            guard let second = state.tagTransactions.first(where: { $0.operationName == "Edit Title" && $0.id != firstTx.id }) else {
+                return false
+            }
+            return state.undoTransactionStackByManager[managerKey]?.last == second.id && !second.isRestored
+        }
+        XCTAssertTrue(reboundToNewTx, "Redo must bind UndoManager to the newly created transaction")
+        let secondTx = try XCTUnwrap(state.tagTransactions.first { $0.operationName == "Edit Title" && $0.id != firstTx.id })
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.title, "Edited")
+
+        // Second Undo (Undo -> Redo -> Undo) must restore the NEW transaction cleanly
+        undoManager.undo()
+        await waitForTitle("Original", of: track.id)
+        let secondRestored = await eventually { [self] in
+            state.tagTransactions.first(where: { $0.id == secondTx.id })?.isRestored == true
+        }
+        XCTAssertTrue(secondRestored, "Second Undo must restore the new Redo transaction rather than the stale restored one")
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.title, "Original")
+        let rowAfterSecondUndo = try await onlyRow()
+        XCTAssertEqual(rowAfterSecondUndo.title, "Original")
+
+        // Second Redo works cleanly too
+        undoManager.redo()
+        await waitForTitle("Edited", of: track.id)
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.title, "Edited")
+    }
+
+    func testUndoRedoUndoReappliesFileMovesAndRollsBackOnCollision() async throws {
+        let undoManager = UndoManager()
+        state.undoManager = undoManager
+        let originalURL = try writeSong("song.wav", title: "Original")
+        await state.scanSource(source)
+        state.preferences.tagWritePolicy = .canWriteTags
+        await state.reloadTracksFromDatabase()
+        let track = try await onlyRow()
+
+        let movedURL = musicDir.appendingPathComponent("Artist/Album/Moved.wav")
+        let move = FileMoveRecord(trackID: track.id, sourcePath: originalURL.path, destinationPath: movedURL.path)
+        _ = try FileOrganizer.executeMoves([move], createDirectories: true, removeEmptySourceDirs: false, policy: .canWriteTags)
+        var edited = try XCTUnwrap(state.tracksByID[track.id])
+        edited.filePath = movedURL.path
+        edited.title = "Moved Title"
+        let committed = await state.commitTagEdits(updatedTracks: [edited], operationName: "Move And Retag", fileMoves: [move])
+        XCTAssertTrue(committed)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: movedURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: originalURL.path))
+        XCTAssertEqual(try MetadataIO.readTrack(at: movedURL).track.title, "Moved Title")
+
+        // First Undo moves file back and restores tags
+        undoManager.undo()
+        await waitForTitle("Original", of: track.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: originalURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: movedURL.path))
+        let rowAfterFirstUndo = try await onlyRow()
+        XCTAssertEqual(rowAfterFirstUndo.filePath, originalURL.path)
+        XCTAssertEqual(try MetadataIO.readTrack(at: originalURL).track.title, "Original")
+
+        // Redo re-applies both the file move AND the tag edit
+        undoManager.redo()
+        await waitForTitle("Moved Title", of: track.id)
+        let movedBack = await eventually { [self] in
+            FileManager.default.fileExists(atPath: movedURL.path)
+                && !FileManager.default.fileExists(atPath: originalURL.path)
+                && state.tracksByID[track.id]?.filePath == movedURL.path
+        }
+        XCTAssertTrue(movedBack, "Redo must re-apply fileMoves on disk and update track filePath")
+        let rowAfterRedo = try await onlyRow()
+        XCTAssertEqual(rowAfterRedo.filePath, movedURL.path)
+        XCTAssertEqual(try MetadataIO.readTrack(at: movedURL).track.title, "Moved Title")
+
+        // Second Undo (Undo -> Redo -> Undo) moves file back again using the new Redo transaction
+        undoManager.undo()
+        await waitForTitle("Original", of: track.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: originalURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: movedURL.path))
+        let rowAfterSecondUndo = try await onlyRow()
+        XCTAssertEqual(rowAfterSecondUndo.filePath, originalURL.path)
+        XCTAssertEqual(try MetadataIO.readTrack(at: originalURL).track.title, "Original")
+
+        // If another file now occupies the destination, Redo fails safely without overwriting it and re-offers Redo
+        try FileManager.default.createDirectory(at: movedURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let blockerData = Data("do-not-overwrite".utf8)
+        try blockerData.write(to: movedURL)
+        state.toast = nil
+        undoManager.redo()
+        let failedAndReoffered = await eventually { [self] in
+            state.toast?.title == "Tag Write Failed" && undoManager.canRedo && undoManager.redoActionName == "Move And Retag"
+        }
+        XCTAssertTrue(failedAndReoffered, "Failed file-move Redo must report failure and re-offer Redo")
+        XCTAssertEqual(try Data(contentsOf: movedURL), blockerData, "Existing file at destination must never be overwritten")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: originalURL.path))
+        let rowAfterCollision = try await onlyRow()
+        XCTAssertEqual(rowAfterCollision.filePath, originalURL.path)
+    }
+
+    func testFailedRedoDoesNotUndoNewerEditWithSameName() async throws {
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        state.undoManager = undoManager
+        let firstURL = try writeSong("1.wav", title: "First Original")
+        let secondURL = try writeSong("2.wav", title: "Second Original")
+        await state.scanSource(source)
+        state.preferences.tagWritePolicy = .canWriteTags
+        await state.reloadTracksFromDatabase()
+
+        let rowsBefore = try await allRows()
+        let first = try XCTUnwrap(rowsBefore.first { $0.filePath == firstURL.path })
+        let second = try XCTUnwrap(rowsBefore.first { $0.filePath == secondURL.path })
+
+        undoManager.beginUndoGrouping()
+        try await commit(first, "Edit Title") { $0.title = "First Edited" }
+        undoManager.endUndoGrouping()
+
+        undoManager.beginUndoGrouping()
+        try await commit(second, "Edit Title") { $0.title = "Second Edited" }
+        undoManager.endUndoGrouping()
+
+        // Undo both edits so Redo stack has [First Edit Title, Second Edit Title] (First on top)
+        undoManager.undo()
+        await waitForTitle("Second Original", of: second.id)
+        undoManager.undo()
+        await waitForTitle("First Original", of: first.id)
+
+        // Remove the first file so the first Redo fails asynchronously while the second Redo succeeds.
+        try FileManager.default.removeItem(at: firstURL)
+
+        // Trigger both Redos back-to-back before the first async Redo completes.
+        undoManager.redo()
+        undoManager.redo()
+
+        await waitForTitle("Second Edited", of: second.id)
+        let managerKey = ObjectIdentifier(undoManager)
+        let settled = await eventually { [self] in
+            state.undoTransactionStackByManager[managerKey]?.count == 1
+                && state.tracksByID[second.id]?.title == "Second Edited"
+        }
+        XCTAssertTrue(settled, "Failed first Redo must clean up only its own undo entry without undoing the newer same-named edit")
+        XCTAssertEqual(try MetadataIO.readTrack(at: secondURL).track.title, "Second Edited")
+        let rowsAfter = try await allRows()
+        let secondAfter = try XCTUnwrap(rowsAfter.first { $0.id == second.id })
+        XCTAssertEqual(secondAfter.title, "Second Edited")
+    }
+
     func testEditWritesOnlyTheChangedFieldToTheFile() async throws {
         let url = try writeSong("song.wav", title: "Original", artist: "Artist", lyrics: "Words")
         await state.scanSource(source)
