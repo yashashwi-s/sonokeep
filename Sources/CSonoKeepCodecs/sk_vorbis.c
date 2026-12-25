@@ -376,6 +376,14 @@ typedef struct {
     int64_t pkt_page_offset;
 } SKOggState;
 
+/* One song of a chained file: its place in the file and in the sound. */
+typedef struct {
+    int64_t start;
+    int64_t end;
+    int64_t first_frame;
+    int64_t frames;
+} SKVorbisPart;
+
 struct SKVorbisDecoder {
     FILE *fp;
     int64_t file_size;
@@ -444,6 +452,11 @@ struct SKVorbisDecoder {
     int64_t pending_discard;                    /* samples to discard (first page trim / seek) */
     bool first_page_trim_done;
     bool eof;
+
+    /* A chained file: songs one after another, each a stream of its own. NULL when there is only one. */
+    SKVorbisPart *parts;
+    size_t part_count;
+    size_t part_index;
 };
 
 /* ============================================================================
@@ -2348,6 +2361,8 @@ static bool sk_build_page_index(SKVorbisDecoder *dec, int64_t start_offset) {
     int64_t off = start_offset;
     uint8_t hdr[27];
     uint8_t segs[255];
+    bool past_first_pages = false;
+    bool ended = false;
 
     while (off + 27 <= dec->file_size) {
         size_t payload_len = 0;
@@ -2366,16 +2381,20 @@ static bool sk_build_page_index(SKVorbisDecoder *dec, int64_t start_offset) {
             break;
         }
         uint32_t serial = sk_read_u32_le(hdr + 14);
-        if (serial == dec->serial_number) {
-            uint8_t htype = hdr[5];
+        uint8_t htype = hdr[5];
+        if ((htype & 0x02U) == 0U) {
+            past_first_pages = true;
+        } else if (past_first_pages) {
+            dec->file_size = off; /* The next song of a chained file begins here. */
+            break;
+        }
+        if (serial == dec->serial_number && !ended) {
             uint64_t gp_raw = sk_read_u64_le(hdr + 6);
             int64_t gp = (gp_raw == 0xFFFFFFFFFFFFFFFFULL) ? -1 : (int64_t)gp_raw;
             if (!sk_append_page_index(dec, off, gp, htype)) {
                 return false;
             }
-            if ((htype & 0x04U) != 0U) {
-                break; /* EOS for this logical Vorbis bitstream */
-            }
+            ended = (htype & 0x04U) != 0U; /* EOS for this logical Vorbis bitstream */
         }
         off = next_off;
     }
@@ -2448,13 +2467,8 @@ static void sk_calibrate_initial_granule(SKVorbisDecoder *dec) {
  * Public API Implementation
  * ============================================================================ */
 
-void sk_vorbis_close(SKVorbisDecoder *dec) {
-    if (dec == NULL) {
-        return;
-    }
-    if (dec->fp != NULL) {
-        fclose(dec->fp);
-    }
+/* Everything but the open file and the list of parts. */
+static void sk_vorbis_free_contents(SKVorbisDecoder *dec) {
     free(dec->pages);
     free(dec->ogg.pkt_buf);
     if (dec->codebooks != NULL) {
@@ -2489,7 +2503,326 @@ void sk_vorbis_close(SKVorbisDecoder *dec) {
     free(dec->res_class_buf);
     free(dec->vq_temp);
     free(dec->pcm_fifo);
+}
+
+static void sk_vorbis_free_part(SKVorbisDecoder *dec) {
+    sk_vorbis_free_contents(dec);
     free(dec);
+}
+
+void sk_vorbis_close(SKVorbisDecoder *dec) {
+    if (dec == NULL) {
+        return;
+    }
+    if (dec->fp != NULL) {
+        fclose(dec->fp);
+    }
+    free(dec->parts);
+    sk_vorbis_free_part(dec);
+}
+
+/* Opens the first Vorbis stream between two places of the file. The caller keeps `fp`, also when this fails. */
+static SKVorbisDecoder *sk_vorbis_open_part(FILE *fp, int64_t start_offset, int64_t end_offset, SKCodecInfo *out_info, SKCodecError *out_err) {
+    SKVorbisDecoder *dec = (SKVorbisDecoder *)calloc(1, sizeof(SKVorbisDecoder));
+    if (dec == NULL) {
+        if (out_err != NULL) {
+            *out_err = SK_CODEC_ERR_OOM;
+        }
+        return NULL;
+    }
+    dec->fp = fp;
+    dec->file_size = end_offset;
+
+    /* Compute Floor 1 inverse dB table (Vorbis I Spec Section 7.2.4) */
+    for (int i = 0; i < 256; i++) {
+        dec->floor1_db_table[i] = (float)exp((double)(i - 255) * (140.0 / 256.0) * (SK_LN10 / 20.0));
+    }
+
+    /* Locate first BOS page containing a Vorbis identification header */
+    int64_t bos_offset = 0;
+    bool found_vorbis_bos = false;
+    {
+        int64_t scan_off = 0;
+        if (!sk_ogg_find_next_page(fp, end_offset, start_offset, &scan_off)) {
+            sk_vorbis_free_part(dec);
+            if (out_err != NULL) {
+                *out_err = SK_CODEC_ERR_FORMAT;
+            }
+            return NULL;
+        }
+        int64_t off = scan_off;
+        for (int tries = 0; tries < 64 && off + 27 <= end_offset; tries++) {
+            uint8_t hdr[27];
+            uint8_t segs[255];
+            size_t plen = 0;
+            int64_t next_off = 0;
+            if (!sk_ogg_read_page_header_at(fp, off, hdr, segs, &plen, &next_off) || next_off > end_offset) {
+                break;
+            }
+            if ((hdr[5] & 0x02U) == 0U) {
+                break; /* Past BOS pages */
+            }
+            if (plen >= 30) {
+                uint8_t ident_probe[30];
+                if (fread(ident_probe, 1, 30, fp) == 30 &&
+                    ident_probe[0] == 1 &&
+                    memcmp(ident_probe + 1, "vorbis", 6) == 0) {
+                    dec->serial_number = sk_read_u32_le(hdr + 14);
+                    bos_offset = off;
+                    found_vorbis_bos = true;
+                    break;
+                }
+            }
+            off = next_off;
+        }
+    }
+
+    if (!found_vorbis_bos) {
+        sk_vorbis_free_part(dec);
+        if (out_err != NULL) {
+            *out_err = SK_CODEC_ERR_FORMAT;
+        }
+        return NULL;
+    }
+
+    /* Build Ogg page index for this logical Vorbis bitstream */
+    if (!sk_build_page_index(dec, bos_offset)) {
+        sk_vorbis_free_part(dec);
+        if (out_err != NULL) {
+            *out_err = SK_CODEC_ERR_CORRUPT;
+        }
+        return NULL;
+    }
+
+    /* Seek to BOS page and parse the 3 Vorbis header packets */
+    if (fseeko(dec->fp, (off_t)bos_offset, SEEK_SET) != 0) {
+        sk_vorbis_free_part(dec);
+        if (out_err != NULL) {
+            *out_err = SK_CODEC_ERR_IO;
+        }
+        return NULL;
+    }
+    sk_ogg_reset_stream_state(&dec->ogg);
+
+    /* Packet 0: Identification header */
+    if (sk_ogg_next_packet(dec, SK_VORBIS_MAX_HEADER_PACKET, false) != 1 ||
+        !sk_parse_ident_header(dec, dec->ogg.pkt_buf, dec->ogg.pkt_len)) {
+        sk_vorbis_free_part(dec);
+        if (out_err != NULL) {
+            *out_err = SK_CODEC_ERR_FORMAT;
+        }
+        return NULL;
+    }
+
+    /* Packet 1: Comment header */
+    if (sk_ogg_next_packet(dec, SK_VORBIS_MAX_HEADER_PACKET, false) != 1 ||
+        !sk_parse_comment_header(dec->ogg.pkt_buf, dec->ogg.pkt_len)) {
+        sk_vorbis_free_part(dec);
+        if (out_err != NULL) {
+            *out_err = SK_CODEC_ERR_CORRUPT;
+        }
+        return NULL;
+    }
+
+    /* Packet 2: Setup header */
+    if (sk_ogg_next_packet(dec, SK_VORBIS_MAX_HEADER_PACKET, false) != 1 ||
+        !sk_parse_setup_header(dec, dec->ogg.pkt_buf, dec->ogg.pkt_len)) {
+        sk_vorbis_free_part(dec);
+        if (out_err != NULL) {
+            *out_err = SK_CODEC_ERR_CORRUPT;
+        }
+        return NULL;
+    }
+
+    /* Record the index of the first audio page (page immediately after setup header's final page) */
+    int64_t setup_end_page_off = dec->ogg.pkt_page_offset;
+    dec->first_audio_page_idx = dec->page_count;
+    for (size_t i = 0; i < dec->page_count; i++) {
+        if (dec->pages[i].file_offset > setup_end_page_off) {
+            dec->first_audio_page_idx = i;
+            break;
+        }
+    }
+
+    /* Initialize IMDCT plans, windows, and scratch buffers */
+    if (!sk_imdct_plan_init(&dec->imdct[0], dec->blocksize[0]) ||
+        !sk_imdct_plan_init(&dec->imdct[1], dec->blocksize[1])) {
+        sk_vorbis_free_part(dec);
+        if (out_err != NULL) {
+            *out_err = SK_CODEC_ERR_OOM;
+        }
+        return NULL;
+    }
+
+    dec->win_short = sk_vorbis_build_window(dec->blocksize[0], dec->blocksize[0], 0, 0, 0);
+    if (dec->win_short == NULL) {
+        sk_vorbis_free_part(dec);
+        if (out_err != NULL) {
+            *out_err = SK_CODEC_ERR_OOM;
+        }
+        return NULL;
+    }
+    for (int p = 0; p < 2; p++) {
+        for (int n = 0; n < 2; n++) {
+            dec->win_long[p][n] = sk_vorbis_build_window(dec->blocksize[1], dec->blocksize[0], 1, p, n);
+            if (dec->win_long[p][n] == NULL) {
+                sk_vorbis_free_part(dec);
+                if (out_err != NULL) {
+                    *out_err = SK_CODEC_ERR_OOM;
+                }
+                return NULL;
+            }
+        }
+    }
+
+    for (int ch = 0; ch < dec->channels; ch++) {
+        dec->ch_buf[ch] = (float *)calloc((size_t)dec->blocksize[1], sizeof(float));
+        dec->prev_buf[ch] = (float *)calloc((size_t)(dec->blocksize[1] / 2), sizeof(float));
+        if (dec->ch_buf[ch] == NULL || dec->prev_buf[ch] == NULL) {
+            sk_vorbis_free_part(dec);
+            if (out_err != NULL) {
+                *out_err = SK_CODEC_ERR_OOM;
+            }
+            return NULL;
+        }
+    }
+
+    dec->imdct_re = (float *)calloc((size_t)(dec->blocksize[1] / 4), sizeof(float));
+    dec->imdct_im = (float *)calloc((size_t)(dec->blocksize[1] / 4), sizeof(float));
+    dec->pcm_fifo_cap_frames = dec->blocksize[1];
+    dec->pcm_fifo = (float *)calloc((size_t)dec->pcm_fifo_cap_frames * (size_t)dec->channels, sizeof(float));
+    if (dec->imdct_re == NULL || dec->imdct_im == NULL || dec->pcm_fifo == NULL) {
+        sk_vorbis_free_part(dec);
+        if (out_err != NULL) {
+            *out_err = SK_CODEC_ERR_OOM;
+        }
+        return NULL;
+    }
+
+    /* Calibrate first audio page leading trim / start granule */
+    sk_calibrate_initial_granule(dec);
+
+    /* Compute total_frames from final Ogg page granule_position */
+    int64_t final_granule = -1;
+    for (size_t i = dec->page_count; i > dec->first_audio_page_idx; i--) {
+        if (dec->pages[i - 1].granule_pos >= 0) {
+            final_granule = dec->pages[i - 1].granule_pos;
+            break;
+        }
+    }
+    if (final_granule >= dec->start_granule) {
+        dec->total_frames = final_granule - dec->start_granule;
+    } else {
+        dec->total_frames = 0;
+    }
+
+    /* Position cleanly at the first audio page */
+    dec->has_prev = false;
+    dec->prev_blocksize = 0;
+    dec->pcm_fifo_read = 0;
+    dec->pcm_fifo_avail = 0;
+    dec->current_frame = 0;
+    dec->pending_discard = dec->first_page_trim;
+    dec->first_page_trim_done = true;
+    dec->eof = (dec->first_audio_page_idx >= dec->page_count || dec->total_frames == 0);
+
+    if (!dec->eof) {
+        if (fseeko(dec->fp, (off_t)dec->pages[dec->first_audio_page_idx].file_offset, SEEK_SET) != 0) {
+            sk_vorbis_free_part(dec);
+            if (out_err != NULL) {
+                *out_err = SK_CODEC_ERR_IO;
+            }
+            return NULL;
+        }
+        sk_ogg_reset_stream_state(&dec->ogg);
+    }
+
+    if (out_info != NULL) {
+        memset(out_info, 0, sizeof(*out_info));
+        out_info->sample_rate = dec->sample_rate;
+        out_info->channels = dec->channels;
+        out_info->bit_depth = 32;
+        out_info->total_frames = dec->total_frames;
+        snprintf(out_info->codec_name, sizeof(out_info->codec_name), "%s", "Ogg Vorbis");
+    }
+
+    return dec;
+}
+
+/* Where the song that begins at `offset` ends: at the first page of the next one, or at the end of the file. */
+static int64_t sk_ogg_end_of_song(FILE *fp, int64_t file_size, int64_t offset) {
+    uint8_t hdr[27];
+    uint8_t segs[255];
+    bool past_first_pages = false;
+    while (offset + 27 <= file_size) {
+        int64_t next_off = 0;
+        if (!sk_ogg_read_page_header_at(fp, offset, hdr, segs, NULL, &next_off)) {
+            if (!sk_ogg_find_next_page(fp, file_size, offset + 1, &offset)) {
+                break;
+            }
+            continue;
+        }
+        if ((hdr[5] & 0x02U) == 0U) {
+            past_first_pages = true;
+        } else if (past_first_pages) {
+            return offset;
+        }
+        offset = next_off;
+    }
+    return file_size;
+}
+
+/*
+ * Lists the songs of a chained file behind the first one. Songs of another rate or channel count, and ones that cannot
+ * be read, are left out of the length and of the sound.
+ */
+static void sk_vorbis_find_parts(SKVorbisDecoder *dec, int64_t file_size) {
+    int64_t start = dec->file_size;
+    size_t cap = 0;
+    while (start < file_size) {
+        int64_t end = sk_ogg_end_of_song(dec->fp, file_size, start);
+        SKCodecInfo info;
+        SKVorbisDecoder *part = sk_vorbis_open_part(dec->fp, start, end, &info, NULL);
+        if (part != NULL) {
+            sk_vorbis_free_part(part);
+            if (info.sample_rate == dec->sample_rate && info.channels == dec->channels && info.total_frames > 0) {
+                if (dec->part_count + 1 >= cap) {
+                    cap = cap == 0 ? 8U : cap * 2U;
+                    SKVorbisPart *np = (SKVorbisPart *)realloc(dec->parts, cap * sizeof(SKVorbisPart));
+                    if (np == NULL) {
+                        break;
+                    }
+                    dec->parts = np;
+                }
+                if (dec->part_count == 0) {
+                    dec->parts[0] = (SKVorbisPart){ 0, dec->file_size, 0, dec->total_frames };
+                    dec->part_count = 1;
+                }
+                SKVorbisPart last = dec->parts[dec->part_count - 1];
+                dec->parts[dec->part_count++] = (SKVorbisPart){ start, end, last.first_frame + last.frames, info.total_frames };
+            }
+        }
+        start = end;
+    }
+    /* Opening the others has moved the place in the file. */
+    if (!dec->eof) {
+        (void)fseeko(dec->fp, (off_t)dec->pages[dec->first_audio_page_idx].file_offset, SEEK_SET);
+    }
+}
+
+/* Makes the decoder one for another song of a chained file, at its beginning. */
+static bool sk_vorbis_enter_part(SKVorbisDecoder *dec, size_t index) {
+    SKVorbisDecoder *part = sk_vorbis_open_part(dec->fp, dec->parts[index].start, dec->parts[index].end, NULL, NULL);
+    if (part == NULL) {
+        return false;
+    }
+    part->parts = dec->parts;
+    part->part_count = dec->part_count;
+    part->part_index = index;
+    sk_vorbis_free_contents(dec);
+    *dec = *part;
+    free(part);
+    return true;
 }
 
 SKVorbisDecoder *sk_vorbis_open_file(const char *path, SKCodecInfo *out_info, SKCodecError *out_err) {
@@ -2527,234 +2860,22 @@ SKVorbisDecoder *sk_vorbis_open_file(const char *path, SKCodecInfo *out_info, SK
         return NULL;
     }
 
-    SKVorbisDecoder *dec = (SKVorbisDecoder *)calloc(1, sizeof(SKVorbisDecoder));
+    SKVorbisDecoder *dec = sk_vorbis_open_part(fp, 0, file_size, out_info, out_err);
     if (dec == NULL) {
         fclose(fp);
-        if (out_err != NULL) {
-            *out_err = SK_CODEC_ERR_OOM;
-        }
         return NULL;
     }
-    dec->fp = fp;
-    dec->file_size = file_size;
-
-    /* Compute Floor 1 inverse dB table (Vorbis I Spec Section 7.2.4) */
-    for (int i = 0; i < 256; i++) {
-        dec->floor1_db_table[i] = (float)exp((double)(i - 255) * (140.0 / 256.0) * (SK_LN10 / 20.0));
-    }
-
-    /* Locate first BOS page containing a Vorbis identification header */
-    int64_t bos_offset = 0;
-    bool found_vorbis_bos = false;
-    {
-        int64_t scan_off = 0;
-        if (!sk_ogg_find_next_page(fp, file_size, 0, &scan_off)) {
-            sk_vorbis_close(dec);
-            if (out_err != NULL) {
-                *out_err = SK_CODEC_ERR_FORMAT;
-            }
-            return NULL;
-        }
-        int64_t off = scan_off;
-        for (int tries = 0; tries < 64 && off + 27 <= file_size; tries++) {
-            uint8_t hdr[27];
-            uint8_t segs[255];
-            size_t plen = 0;
-            int64_t next_off = 0;
-            if (!sk_ogg_read_page_header_at(fp, off, hdr, segs, &plen, &next_off) || next_off > file_size) {
-                break;
-            }
-            if ((hdr[5] & 0x02U) == 0U) {
-                break; /* Past BOS pages */
-            }
-            if (plen >= 30) {
-                uint8_t ident_probe[30];
-                if (fread(ident_probe, 1, 30, fp) == 30 &&
-                    ident_probe[0] == 1 &&
-                    memcmp(ident_probe + 1, "vorbis", 6) == 0) {
-                    dec->serial_number = sk_read_u32_le(hdr + 14);
-                    bos_offset = off;
-                    found_vorbis_bos = true;
-                    break;
-                }
-            }
-            off = next_off;
+    if (dec->file_size < file_size) {
+        sk_vorbis_find_parts(dec, file_size);
+        if (dec->part_count > 0 && out_info != NULL) {
+            SKVorbisPart last = dec->parts[dec->part_count - 1];
+            out_info->total_frames = last.first_frame + last.frames;
         }
     }
-
-    if (!found_vorbis_bos) {
-        sk_vorbis_close(dec);
-        if (out_err != NULL) {
-            *out_err = SK_CODEC_ERR_FORMAT;
-        }
-        return NULL;
-    }
-
-    /* Build Ogg page index for this logical Vorbis bitstream */
-    if (!sk_build_page_index(dec, bos_offset)) {
-        sk_vorbis_close(dec);
-        if (out_err != NULL) {
-            *out_err = SK_CODEC_ERR_CORRUPT;
-        }
-        return NULL;
-    }
-
-    /* Seek to BOS page and parse the 3 Vorbis header packets */
-    if (fseeko(dec->fp, (off_t)bos_offset, SEEK_SET) != 0) {
-        sk_vorbis_close(dec);
-        if (out_err != NULL) {
-            *out_err = SK_CODEC_ERR_IO;
-        }
-        return NULL;
-    }
-    sk_ogg_reset_stream_state(&dec->ogg);
-
-    /* Packet 0: Identification header */
-    if (sk_ogg_next_packet(dec, SK_VORBIS_MAX_HEADER_PACKET, false) != 1 ||
-        !sk_parse_ident_header(dec, dec->ogg.pkt_buf, dec->ogg.pkt_len)) {
-        sk_vorbis_close(dec);
-        if (out_err != NULL) {
-            *out_err = SK_CODEC_ERR_FORMAT;
-        }
-        return NULL;
-    }
-
-    /* Packet 1: Comment header */
-    if (sk_ogg_next_packet(dec, SK_VORBIS_MAX_HEADER_PACKET, false) != 1 ||
-        !sk_parse_comment_header(dec->ogg.pkt_buf, dec->ogg.pkt_len)) {
-        sk_vorbis_close(dec);
-        if (out_err != NULL) {
-            *out_err = SK_CODEC_ERR_CORRUPT;
-        }
-        return NULL;
-    }
-
-    /* Packet 2: Setup header */
-    if (sk_ogg_next_packet(dec, SK_VORBIS_MAX_HEADER_PACKET, false) != 1 ||
-        !sk_parse_setup_header(dec, dec->ogg.pkt_buf, dec->ogg.pkt_len)) {
-        sk_vorbis_close(dec);
-        if (out_err != NULL) {
-            *out_err = SK_CODEC_ERR_CORRUPT;
-        }
-        return NULL;
-    }
-
-    /* Record the index of the first audio page (page immediately after setup header's final page) */
-    int64_t setup_end_page_off = dec->ogg.pkt_page_offset;
-    dec->first_audio_page_idx = dec->page_count;
-    for (size_t i = 0; i < dec->page_count; i++) {
-        if (dec->pages[i].file_offset > setup_end_page_off) {
-            dec->first_audio_page_idx = i;
-            break;
-        }
-    }
-
-    /* Initialize IMDCT plans, windows, and scratch buffers */
-    if (!sk_imdct_plan_init(&dec->imdct[0], dec->blocksize[0]) ||
-        !sk_imdct_plan_init(&dec->imdct[1], dec->blocksize[1])) {
-        sk_vorbis_close(dec);
-        if (out_err != NULL) {
-            *out_err = SK_CODEC_ERR_OOM;
-        }
-        return NULL;
-    }
-
-    dec->win_short = sk_vorbis_build_window(dec->blocksize[0], dec->blocksize[0], 0, 0, 0);
-    if (dec->win_short == NULL) {
-        sk_vorbis_close(dec);
-        if (out_err != NULL) {
-            *out_err = SK_CODEC_ERR_OOM;
-        }
-        return NULL;
-    }
-    for (int p = 0; p < 2; p++) {
-        for (int n = 0; n < 2; n++) {
-            dec->win_long[p][n] = sk_vorbis_build_window(dec->blocksize[1], dec->blocksize[0], 1, p, n);
-            if (dec->win_long[p][n] == NULL) {
-                sk_vorbis_close(dec);
-                if (out_err != NULL) {
-                    *out_err = SK_CODEC_ERR_OOM;
-                }
-                return NULL;
-            }
-        }
-    }
-
-    for (int ch = 0; ch < dec->channels; ch++) {
-        dec->ch_buf[ch] = (float *)calloc((size_t)dec->blocksize[1], sizeof(float));
-        dec->prev_buf[ch] = (float *)calloc((size_t)(dec->blocksize[1] / 2), sizeof(float));
-        if (dec->ch_buf[ch] == NULL || dec->prev_buf[ch] == NULL) {
-            sk_vorbis_close(dec);
-            if (out_err != NULL) {
-                *out_err = SK_CODEC_ERR_OOM;
-            }
-            return NULL;
-        }
-    }
-
-    dec->imdct_re = (float *)calloc((size_t)(dec->blocksize[1] / 4), sizeof(float));
-    dec->imdct_im = (float *)calloc((size_t)(dec->blocksize[1] / 4), sizeof(float));
-    dec->pcm_fifo_cap_frames = dec->blocksize[1];
-    dec->pcm_fifo = (float *)calloc((size_t)dec->pcm_fifo_cap_frames * (size_t)dec->channels, sizeof(float));
-    if (dec->imdct_re == NULL || dec->imdct_im == NULL || dec->pcm_fifo == NULL) {
-        sk_vorbis_close(dec);
-        if (out_err != NULL) {
-            *out_err = SK_CODEC_ERR_OOM;
-        }
-        return NULL;
-    }
-
-    /* Calibrate first audio page leading trim / start granule */
-    sk_calibrate_initial_granule(dec);
-
-    /* Compute total_frames from final Ogg page granule_position */
-    int64_t final_granule = -1;
-    for (size_t i = dec->page_count; i > dec->first_audio_page_idx; i--) {
-        if (dec->pages[i - 1].granule_pos >= 0) {
-            final_granule = dec->pages[i - 1].granule_pos;
-            break;
-        }
-    }
-    if (final_granule >= dec->start_granule) {
-        dec->total_frames = final_granule - dec->start_granule;
-    } else {
-        dec->total_frames = 0;
-    }
-
-    /* Position cleanly at the first audio page */
-    dec->has_prev = false;
-    dec->prev_blocksize = 0;
-    dec->pcm_fifo_read = 0;
-    dec->pcm_fifo_avail = 0;
-    dec->current_frame = 0;
-    dec->pending_discard = dec->first_page_trim;
-    dec->first_page_trim_done = true;
-    dec->eof = (dec->first_audio_page_idx >= dec->page_count || dec->total_frames == 0);
-
-    if (!dec->eof) {
-        if (fseeko(dec->fp, (off_t)dec->pages[dec->first_audio_page_idx].file_offset, SEEK_SET) != 0) {
-            sk_vorbis_close(dec);
-            if (out_err != NULL) {
-                *out_err = SK_CODEC_ERR_IO;
-            }
-            return NULL;
-        }
-        sk_ogg_reset_stream_state(&dec->ogg);
-    }
-
-    if (out_info != NULL) {
-        memset(out_info, 0, sizeof(*out_info));
-        out_info->sample_rate = dec->sample_rate;
-        out_info->channels = dec->channels;
-        out_info->bit_depth = 32;
-        out_info->total_frames = dec->total_frames;
-        snprintf(out_info->codec_name, sizeof(out_info->codec_name), "%s", "Ogg Vorbis");
-    }
-
     return dec;
 }
 
-int64_t sk_vorbis_read_f32(SKVorbisDecoder *dec, float *interleaved_out, int64_t max_frames, SKCodecError *out_err) {
+static int64_t sk_vorbis_read_part(SKVorbisDecoder *dec, float *interleaved_out, int64_t max_frames, SKCodecError *out_err) {
     if (out_err != NULL) {
         *out_err = SK_CODEC_OK;
     }
@@ -2843,7 +2964,7 @@ int64_t sk_vorbis_read_f32(SKVorbisDecoder *dec, float *interleaved_out, int64_t
     return frames_written;
 }
 
-SKCodecError sk_vorbis_seek(SKVorbisDecoder *dec, int64_t target_frame) {
+static SKCodecError sk_vorbis_seek_part(SKVorbisDecoder *dec, int64_t target_frame) {
     if (dec == NULL) {
         return SK_CODEC_ERR_INVALID_ARG;
     }
@@ -2995,4 +3116,42 @@ SKCodecError sk_vorbis_seek(SKVorbisDecoder *dec, int64_t target_frame) {
     dec->current_frame = target_frame;
     dec->pending_discard = 0;
     return SK_CODEC_OK;
+}
+
+int64_t sk_vorbis_read_f32(SKVorbisDecoder *dec, float *interleaved_out, int64_t max_frames, SKCodecError *out_err) {
+    int64_t frames = sk_vorbis_read_part(dec, interleaved_out, max_frames, out_err);
+    while (frames >= 0 && frames < max_frames && dec->eof && dec->part_index + 1 < dec->part_count) {
+        if (!sk_vorbis_enter_part(dec, dec->part_index + 1)) {
+            if (frames == 0) {
+                if (out_err != NULL) {
+                    *out_err = SK_CODEC_ERR_CORRUPT;
+                }
+                return -1;
+            }
+            break;
+        }
+        int64_t more = sk_vorbis_read_part(dec, interleaved_out + (size_t)frames * (size_t)dec->channels, max_frames - frames, out_err);
+        if (more < 0) {
+            return frames > 0 ? frames : more;
+        }
+        frames += more;
+    }
+    return frames;
+}
+
+SKCodecError sk_vorbis_seek(SKVorbisDecoder *dec, int64_t target_frame) {
+    if (dec == NULL || dec->part_count == 0) {
+        return sk_vorbis_seek_part(dec, target_frame);
+    }
+    if (target_frame < 0) {
+        return SK_CODEC_ERR_SEEK;
+    }
+    size_t index = dec->part_count - 1;
+    while (index > 0 && target_frame < dec->parts[index].first_frame) {
+        index--;
+    }
+    if (index != dec->part_index && !sk_vorbis_enter_part(dec, index)) {
+        return SK_CODEC_ERR_CORRUPT;
+    }
+    return sk_vorbis_seek_part(dec, target_frame - dec->parts[index].first_frame);
 }

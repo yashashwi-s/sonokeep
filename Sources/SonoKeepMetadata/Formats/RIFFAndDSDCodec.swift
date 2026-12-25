@@ -34,6 +34,8 @@ public enum RIFFAndDSDCodec {
 
         var byteRate: Int = 0
         var dataChunkSize: Int = 0
+        var compressedSamples = 0
+        var isPacked = false
         var sawFmt = false
         var sawData = false
         var offset = 12
@@ -87,7 +89,11 @@ public enum RIFFAndDSDCodec {
                         track.codecName = "WAV PCM"
                     }
                     track.isLossless = (audioFormat == 1 || audioFormat == 3 || audioFormat == 0xFFFE)
+                    // Neither samples as they are nor A-law and µ-law, which take one byte each.
+                    isPacked = !track.isLossless && audioFormat != 6 && audioFormat != 7
                 }
+            case "fact":
+                if payload.count >= 4 { compressedSamples = Int(readUInt32LE(payload, at: 0)) }
             case "data":
                 sawData = true
                 dataChunkSize = chunkSize
@@ -132,9 +138,37 @@ public enum RIFFAndDSDCodec {
             }
         }
 
+        // MP3 or ADPCM in a WAV: programs write any number for the bytes in a second, but here the samples are counted.
+        if isPacked, dataChunkSize > 0, compressedSamples > 0, compressedSamples < sizeIsElsewhere, track.sampleRate > 0 {
+            track.durationSeconds = Double(compressedSamples) / Double(track.sampleRate)
+            track.bitrateKbps = Int(clamped: (Double(dataChunkSize) * 8.0 / track.durationSeconds / 1000.0).rounded())
+        }
+
         track.isHiRes = track.isLossless && (track.sampleRate > 48000 || track.bitDepth > 16)
         ImageInspectHelper.applyArtworkSummary(artworks: artworks, to: &track)
         return (track, artworks)
+    }
+
+    /// How long a WAV was before its end was cut off, or nil when all of its sound is there.
+    static func secondsOfCutWAV(_ data: Data) -> Double? {
+        guard isWAV(data) else { return nil }
+        var bytesPerSecond = 0, largeSize: UInt64?, offset = 12
+        while offset + 8 <= data.count {
+            var size = UInt64(readUInt32LE(data, at: offset + 4))
+            let payload = offset + 8, available = UInt64(data.count - payload)
+            switch String(decoding: data[offset..<(offset + 4)], as: UTF8.self) {
+            case "ds64" where size >= 16 && size <= available: largeSize = readUInt64LE(data, at: payload + 8)
+            case "fmt " where size >= 16 && size <= available: bytesPerSecond = Int(readUInt32LE(data, at: payload + 8))
+            case "data":
+                // Programs that write into a pipe do not know the length and put the largest number they can.
+                if size == 0xFFFF_FFFF { size = largeSize ?? 0 } else if size >= 0x7FFF_0000 { return nil }
+                return size > available && bytesPerSecond > 0 ? Double(size) / Double(bytesPerSecond) : nil
+            default: break
+            }
+            guard size <= available else { return nil }
+            offset = payload + Int(size) + Int(size & 1)
+        }
+        return nil
     }
 
     /// `RF64` and `BW64` are WAV files that can be larger than 4 GB.
@@ -624,7 +658,9 @@ public enum RIFFAndDSDCodec {
                 if payload.count >= 18 {
                     sawComm = true
                     let channels = Int(readUInt16BE(payload, at: 0))
-                    let numSampleFrames = readUInt32BE(payload, at: 2)
+                    // This kind counts packets of 64 samples.
+                    let isPacked = formType == "AIFC" && payload.count >= 22 && String(decoding: payload[18..<22], as: UTF8.self) == "ima4"
+                    let numSampleFrames = Int(readUInt32BE(payload, at: 2)) * (isPacked ? 64 : 1)
                     let sampleSize = Int(readUInt16BE(payload, at: 6))
                     let sr = decodeIEEE80Extended(payload, at: 8)
 
