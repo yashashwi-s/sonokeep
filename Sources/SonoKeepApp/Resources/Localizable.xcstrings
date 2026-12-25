@@ -329425,6 +329425,53 @@
         }
       }
     },
+    "Wi-Fi Sync Stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WLAN-Sync gestoppt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi Sync Stopped"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronización Wi-Fi detenida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchro Wi-Fi arrêtée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi同期は停止しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi 동기화 중지됨"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi 同步已停止"
+          }
+        }
+      }
+    },
     "Wide": {
       "extractionState": "manual",
       "localizations": {
@@ -337127,6 +337174,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS 拒绝将 %@ 注册为全局快捷键（已被系统或其他 App 占用）。已保留原有快捷键。"
+          }
+        }
+      }
+    },
+    "macOS stopped Wi-Fi Sync, and it stays off for now. It starts again when you choose Sync Now or pair a device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat den WLAN-Sync gestoppt, er bleibt vorerst aus. Er startet wieder, wenn du „Jetzt synchronisieren“ wählst oder ein Gerät koppelst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS stopped Wi-Fi Sync, and it stays off for now. It starts again when you choose Sync Now or pair a device."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS ha detenido la sincronización Wi-Fi y por ahora sigue desactivada. Se inicia de nuevo cuando eliges «Sincronizar ahora» o enlazas un dispositivo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS a arrêté la synchro Wi-Fi, qui reste désactivée pour l’instant. Elle redémarre lorsque vous choisissez « Synchroniser maintenant » ou jumelez un appareil."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOSがWi-Fi同期を停止したため、現在はオフです。「今すぐ同期」を選ぶか、デバイスをペアリングすると再開します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS가 Wi-Fi 동기화를 중지하여 지금은 꺼져 있습니다. ‘지금 동기화’를 선택하거나 기기를 페어링하면 다시 시작됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 停止了 Wi-Fi 同步，目前保持关闭。选择“立即同步”或配对设备后会重新启动。"
           }
         }
       }

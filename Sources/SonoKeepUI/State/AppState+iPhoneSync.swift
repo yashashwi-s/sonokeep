@@ -137,6 +137,9 @@ public final class MacIPhoneSyncController: ObservableObject {
     private var scopeDebounceTask: Task<Void, Never>?
     private var mutationRefreshTask: Task<Void, Never>?
     private var hasBootstrapped = false
+    private var restartTask: Task<Void, Never>?
+    private var lastRestart: Date?
+    private var advertisesBonjour: Bool?
 
     private var isActiveForBoundLibrary: Bool {
         guard !isPermanentlyRetired, let state = appState else { return false }
@@ -372,6 +375,11 @@ public final class MacIPhoneSyncController: ObservableObject {
                         retryable: true
                     )
                 }
+            },
+            onUnexpectedStop: { error in
+                await MainActor.run {
+                    weakController.value?.serverDidStop(error)
+                }
             }
         )
 
@@ -385,6 +393,7 @@ public final class MacIPhoneSyncController: ObservableObject {
         pairingCountdownTask?.cancel()
         scopeDebounceTask?.cancel()
         mutationRefreshTask?.cancel()
+        restartTask?.cancel()
     }
 
     /// Currently selected paired peer record (defaults to first paired peer).
@@ -431,8 +440,10 @@ public final class MacIPhoneSyncController: ObservableObject {
     public func startServerIfNeeded(advertiseBonjour: Bool? = nil) async {
         guard !isServerRunning, isActiveForBoundLibrary else { return }
         isTornDown = false
+        let advertises = advertiseBonjour ?? advertiseBonjourDefault
+        advertisesBonjour = advertises
         do {
-            let port = try await server.start(advertiseBonjour: advertiseBonjour ?? advertiseBonjourDefault)
+            let port = try await server.start(advertiseBonjour: advertises)
             guard isActiveForBoundLibrary, !isTornDown else {
                 await server.stop()
                 self.isServerRunning = false
@@ -448,6 +459,36 @@ public final class MacIPhoneSyncController: ObservableObject {
         }
     }
 
+    /// macOS ended the running server, for example because the network went away. It is started again once by itself,
+    /// after a second, so that the network can settle. If it stops again within a minute, it stays off and says so.
+    private func serverDidStop(_ error: Error) {
+        guard isServerRunning, !isTornDown, isActiveForBoundLibrary else { return }
+        isServerRunning = false
+        syncPort = nil
+        let startsAgain = lastRestart.map { Date().timeIntervalSince($0) > 60 } ?? true
+        if startsAgain { lastRestart = Date() }
+        restartTask?.cancel()
+        restartTask = Task { [weak self] in
+            if startsAgain {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled, let self, !self.isTornDown, !self.isServerRunning else { return }
+                await self.startServerIfNeeded(advertiseBonjour: self.advertisesBonjour)
+            }
+            guard !Task.isCancelled, let self, !self.isTornDown, !self.isServerRunning, self.isActiveForBoundLibrary else { return }
+            await self.sayServerStaysOff(error)
+        }
+    }
+
+    private func sayServerStaysOff(_ error: Error) async {
+        // Its code would lead nowhere.
+        if activePairingSession != nil { await cancelPairingSession() }
+        guard !isServerRunning, !isTornDown else { return }
+        let text = String(localized: "macOS stopped Wi-Fi Sync, and it stays off for now. It starts again when you choose Sync Now or pair a device.")
+        statusError = text
+        recordActivity(title: String(localized: "Wi-Fi Sync Stopped"), detail: error.plainText, isError: true)
+        appState?.showToast(String(localized: "Wi-Fi Sync Stopped"), detail: text, isError: true)
+    }
+
     /// Permanently retires this controller during a library switch so it can never be restarted against an outgoing DB (H6b).
     public func retireForLibrarySwitch() async {
         isPermanentlyRetired = true
@@ -457,6 +498,8 @@ public final class MacIPhoneSyncController: ObservableObject {
     /// Stops the Wi-Fi Sync server and cancels any open pairing session.
     public func stopServer() async {
         isTornDown = true
+        restartTask?.cancel()
+        restartTask = nil
         pairingCountdownTask?.cancel()
         pairingCountdownTask = nil
         scopeDebounceTask?.cancel()
