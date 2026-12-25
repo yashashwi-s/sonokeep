@@ -328,7 +328,7 @@ final class MobileNeonSpeedTests: XCTestCase {
 
     func testScopedTagEditGroupingMatchesFullLibraryGroupingAcrossScenarios() {
         let t1 = Track(filePath: "/Music/Comp/01.flac", durationSeconds: 200, title: "A", artists: ["Art 1"], album: "Shared Hits", isCompilation: false)
-        let t2 = Track(filePath: "/Music/Comp/02.flac", durationSeconds: 210, title: "B", artists: ["Art 2"], album: "Shared Hits", isCompilation: false)
+        let t2 = Track(filePath: "/Music/Comp/02.flac", durationSeconds: 210, title: "B", artists: ["A|B"], album: "Shared Hits", isCompilation: false)
         let t3 = Track(filePath: "/Music/Other/01.flac", durationSeconds: 220, title: "C", artists: ["Solo"], album: "Solo LP", trackNumber: 1)
         let t4 = Track(filePath: "/Music/Other/02.flac", durationSeconds: 230, title: "D", artists: ["Solo"], album: "Solo LP", trackNumber: 2)
         let t5 = Track(filePath: "/Music/Other/03.flac", durationSeconds: 240, title: "E", artists: ["Solo"], album: "Solo LP", trackNumber: 3)
@@ -437,5 +437,28 @@ final class MobileNeonSpeedTests: XCTestCase {
         let lovedHits = await store.search(query: "Miles", limitPerCategory: 10, filter: .loved)
         XCTAssertEqual(lovedHits.artists.map(\.name), ["Miles Davis"])
         XCTAssertEqual(lovedHits.composers.map(\.name), ["Miles Davis"])
+    }
+
+    func testSurgicalPatchRefreshesTopNCacheSnapshotsWithoutFullRecompute() async throws {
+        let track = Track(
+            filePath: "/Music/Artist/Album/01.flac",
+            durationSeconds: 200,
+            title: "Cached Song",
+            artists: ["Artist"],
+            album: "Album",
+            rating: 20,
+            playCount: 5,
+            lastPlayed: Date(timeIntervalSince1970: 1_700_000_000),
+            isLoved: true
+        )
+        let store = try await makeStore([track])
+
+        store.applySurgicalTrackPatches(trackIDs: [track.id]) {
+            $0.rating = 100
+        }
+
+        XCTAssertEqual(store.lovedTracks(limit: 10).first { $0.id == track.id }?.rating, 100)
+        XCTAssertEqual(store.mostPlayedTracks(limit: 10).first { $0.id == track.id }?.rating, 100)
+        XCTAssertEqual(store.recentlyAddedTracks(limit: 10).first { $0.id == track.id }?.rating, 100)
     }
 }

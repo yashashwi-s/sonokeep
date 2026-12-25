@@ -1660,7 +1660,7 @@ public final class MobileLibraryStore: ObservableObject {
         let ranked = needsAll ? favoriteArtists(limit: max(1, artists.count)) : favoriteArtists(limit: rule.limit)
         let resolved = resolveHomeGroups(ranked, rule: rule, now: now, title: { $0.name }) { artist, visit in
             for snapshot in artist.songs {
-                visit((tracksByID.shared(snapshot.id) ?? snapshot).song)
+                if visit(tracksByID.shared(snapshot.id) ?? snapshot) { break }
             }
         }
         cachedHomeArtistShelves[item] = resolved
@@ -1676,7 +1676,7 @@ public final class MobileLibraryStore: ObservableObject {
         let resolved = resolveHomeGroups(savedQueues, rule: item.rule, now: now, title: { $0.name }) { queue, visit in
             for id in queue.trackIDs {
                 if let shared = tracksByID.shared(id) {
-                    visit(shared.song)
+                    if visit(shared) { break }
                 }
             }
         }
@@ -1705,11 +1705,12 @@ public final class MobileLibraryStore: ObservableObject {
         rule: HomeSectionFilterRule,
         now: Date,
         title: (Item) -> String,
-        forEachTrack: (Item, (Track) -> Void) -> Void
+        forEachSong: (Item, (SharedSong) -> Bool) -> Void
     ) -> [Item] {
         let cutoff = rule.excludePlayedWithinDays.map { now.addingTimeInterval(-Double($0) * 86_400) }
         let filtering = cutoff != nil || rule.losslessOnly || rule.hiResOnly || rule.lovedOnly
         if !filtering && rule.sort == .default { return Array(items.prefix(rule.limit)) }
+        let needsAggregate = rule.sort != .default && rule.sort != .titleAscending
         var groups: [(item: Item, score: Double)] = []
         groups.reserveCapacity(items.count)
         for item in items {
@@ -1718,28 +1719,32 @@ public final class MobileLibraryStore: ObservableObject {
             var latestPlayed = Date.distantPast
             var maxYear = 0
             var totalPlays = 0
-            forEachTrack(item) { track in
+            forEachSong(item) { shared in
                 if !matchedFilter {
-                    let hiRes = track.isHiRes || track.sampleRate > 48_000 || track.bitDepth > 16
-                        || track.format == .dsf || track.format == .dff
-                    if (!rule.losslessOnly || track.isLossless) && (!rule.hiResOnly || hiRes)
-                        && (!rule.lovedOnly || track.isLoved)
-                        && (cutoff.map { (track.lastPlayed ?? .distantPast) < $0 } ?? true) {
+                    let hiRes = shared.song.isHiRes || shared.song.sampleRate > 48_000 || shared.song.bitDepth > 16
+                        || shared.song.format == .dsf || shared.song.format == .dff
+                    if (!rule.losslessOnly || shared.song.isLossless) && (!rule.hiResOnly || hiRes)
+                        && (!rule.lovedOnly || shared.song.isLoved)
+                        && (cutoff.map { (shared.song.lastPlayed ?? .distantPast) < $0 } ?? true) {
                         matchedFilter = true
                     }
+                }
+                if !needsAggregate {
+                    return matchedFilter
                 }
                 switch rule.sort {
                 case .default, .titleAscending:
                     break
                 case .recentlyAdded:
-                    if track.dateAdded > latestAdded { latestAdded = track.dateAdded }
+                    if shared.song.dateAdded > latestAdded { latestAdded = shared.song.dateAdded }
                 case .recentlyPlayed:
-                    if let lp = track.lastPlayed, lp > latestPlayed { latestPlayed = lp }
+                    if let lp = shared.song.lastPlayed, lp > latestPlayed { latestPlayed = lp }
                 case .yearDescending:
-                    if let y = track.year, y > maxYear { maxYear = y }
+                    if let y = shared.song.year, y > maxYear { maxYear = y }
                 case .mostPlayed, .leastPlayed:
-                    totalPlays += track.playCount
+                    totalPlays += shared.song.playCount
                 }
+                return false
             }
             guard matchedFilter else { continue }
             let score: Double
@@ -2772,6 +2777,7 @@ public final class MobileLibraryStore: ObservableObject {
         for id in trackIDs {
             guard var updated = tracksByID[id] else { continue }
             let wasLoved = updated.isLoved
+            let oldLovedUpdatedAt = updated.lovedUpdatedAt
             let oldRating = updated.rating
             let oldPlayCount = updated.playCount
             let oldLastPlayed = updated.lastPlayed
@@ -2783,7 +2789,7 @@ public final class MobileLibraryStore: ObservableObject {
                 || oldGain != updated.replayGainTrackDb || oldPeak != updated.replayGainTrackPeak {
                 trackIDsNewerThanLists.insert(id)
             }
-            if wasLoved != updated.isLoved { loveChanged = true }
+            if wasLoved != updated.isLoved || oldLovedUpdatedAt != updated.lovedUpdatedAt { loveChanged = true }
             if oldPlayCount != updated.playCount || oldLastPlayed != updated.lastPlayed {
                 playStatsChanged = true
             }
@@ -2954,6 +2960,22 @@ public final class MobileLibraryStore: ObservableObject {
             backgroundSmartRefreshGeneration &+= 1
         }
 
+        // Keep the small (<= 128) Home top-N caches free of stale Track copies even when their sort order did not change.
+        if !cachedRecentlyAddedTracks.isEmpty {
+            cachedRecentlyAddedTracks = replacing(touchedTrackIDSet, in: cachedRecentlyAddedTracks)
+        }
+        if !playStatsChanged {
+            if !cachedRecentlyPlayedTracks.isEmpty {
+                cachedRecentlyPlayedTracks = replacing(touchedTrackIDSet, in: cachedRecentlyPlayedTracks)
+            }
+            if !cachedMostPlayedTracks.isEmpty {
+                cachedMostPlayedTracks = replacing(touchedTrackIDSet, in: cachedMostPlayedTracks)
+            }
+        }
+        if !loveChanged && !cachedLovedTracks.isEmpty {
+            cachedLovedTracks = replacing(touchedTrackIDSet, in: cachedLovedTracks)
+        }
+
         // Refresh lightweight Home top-N caches incrementally on background priority if large,
         // or immediately for small libraries.
         if tracks.count <= 2_500 {
@@ -3023,12 +3045,12 @@ public final class MobileLibraryStore: ObservableObject {
                     guard let self, self.backgroundPatchRecomputeGeneration == generation else { return }
                     if let rp, let mp {
                         self.playCachesAwaitRefresh = false
-                        self.cachedRecentlyPlayedTracks = rp
-                        self.cachedMostPlayedTracks = mp
+                        self.cachedRecentlyPlayedTracks = rp.map { self.tracksByID[$0.id] ?? $0 }
+                        self.cachedMostPlayedTracks = mp.map { self.tracksByID[$0.id] ?? $0 }
                     }
                     if let lv {
                         self.lovedCacheAwaitsRefresh = false
-                        self.cachedLovedTracks = lv
+                        self.cachedLovedTracks = lv.map { self.tracksByID[$0.id] ?? $0 }
                     }
                     // Not when a playlist changed meanwhile: that worked them out again with the new rules.
                     if let nextSmart, self.smartPlaylistsAwaitRefresh {
@@ -3219,14 +3241,23 @@ public final class MobileLibraryStore: ObservableObject {
             }
         }
 
-        func albumTitleKey(fromAlbumID albumID: String) -> String {
-            guard let bar = albumID.firstIndex(of: "|") else { return albumID }
-            return String(albumID[albumID.index(after: bar)...])
-        }
-
         func albumTitleKey(forAlbumTitle raw: String) -> String {
             let base = AlbumGrouper.stripDiscSuffix(from: raw).baseTitle
             return AlbumGrouper.normalizeGroupingToken(base.isEmpty ? "Unknown Album" : base)
+        }
+
+        func albumTitleKey(for album: GroupedAlbum) -> String {
+            if let bar = album.id.firstIndex(of: "|") {
+                let tail = album.id[album.id.index(after: bar)...]
+                // When the artist name contains no "|", the suffix after the first "|" is exact.
+                if !tail.contains("|") {
+                    return String(tail)
+                }
+            }
+            if let sample = album.tracks.first {
+                return albumTitleKey(forAlbumTitle: sample.album)
+            }
+            return albumTitleKey(forAlbumTitle: album.title)
         }
 
         var patchedByID: [UUID: Track] = [:]
@@ -3237,15 +3268,15 @@ public final class MobileLibraryStore: ObservableObject {
             patchedByID[original.id] = patched
             affectedTitleKeys.insert(albumTitleKey(forAlbumTitle: original.album))
             affectedTitleKeys.insert(albumTitleKey(forAlbumTitle: patched.album))
-            if let oldID = albumsBefore[original.id] {
-                affectedTitleKeys.insert(albumTitleKey(fromAlbumID: oldID))
+            if let oldID = albumsBefore[original.id], let oldAlbum = albumsByID[oldID] {
+                affectedTitleKeys.insert(albumTitleKey(for: oldAlbum))
             }
         }
 
         var scopedTracks: [Track] = []
         var seenTrackIDs = Set<UUID>()
         for album in groupedAlbums {
-            guard affectedTitleKeys.contains(albumTitleKey(fromAlbumID: album.id)) else { continue }
+            guard affectedTitleKeys.contains(albumTitleKey(for: album)) else { continue }
             for track in album.tracks where seenTrackIDs.insert(track.id).inserted {
                 scopedTracks.append(patchedByID[track.id] ?? track)
             }
@@ -4296,6 +4327,11 @@ public final class MobileLibraryStore: ObservableObject {
                 break
             }
         }
+        // Root-only paths ("/", "///") behave differently on Darwin (`URL` yields "/..") vs Linux ("/"),
+        // so delegate them to Foundation `URL` for exact platform parity.
+        guard end > afterRoot else {
+            return normalizeDirPath(URL(fileURLWithPath: filePath).deletingLastPathComponent().path)
+        }
         var cursor = utf8.startIndex
         var lastSlash = utf8.startIndex
         var prevWasSlash = false
@@ -4429,7 +4465,7 @@ public final class MobileLibraryStore: ObservableObject {
         var updatedNodes = nodes
         for i in updatedNodes.indices {
             let node = updatedNodes[i]
-            guard ancestorPaths.contains(node.path) else { continue }
+            guard node.path.isEmpty || ancestorPaths.contains(node.path) else { continue }
             var localChanged = false
             var newSongs = node.songs
             if targetFolderPaths.contains(node.path) {
