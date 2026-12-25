@@ -805,9 +805,10 @@ public struct DigitalBookletWindowView: View {
                                     .controlSize(.regular)
                             }
                         }
+                        // With the edge, exactly the window: larger, "Fit" left scroll bars and cut the page.
                         .frame(
-                            minWidth: geo.size.width,
-                            minHeight: geo.size.height
+                            minWidth: max(0, geo.size.width - 2 * SKTokens.space24),
+                            minHeight: max(0, geo.size.height - 2 * SKTokens.space24)
                         )
                         .padding(SKTokens.space24)
                     }
