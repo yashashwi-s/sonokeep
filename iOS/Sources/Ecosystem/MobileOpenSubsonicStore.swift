@@ -173,6 +173,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private static let rollingFolderName = "Rolling"
     private static let snapshotFilename = "catalog-snapshot.json"
     private static let manifestFilename = "cache-manifest.json"
+    private static let downloadStorageReserveBytes: Int64 = 64 * 1024 * 1024 // 64 MiB
+    private static let maxErrorBodyInspectionBytes = 65_536
 
     @Published public private(set) var profiles: [MobileOpenSubsonicServerProfile] = []
     @Published public private(set) var activeProfileID: UUID? = nil
@@ -230,6 +232,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private var snapshotWrites: Task<Void, Never>?
     private var listDownloadTask: Task<Void, Never>?
     private var songDownloadTasks: [String: Task<Void, Never>] = [:]
+    private var activeDownloadCounts: [String: Int] = [:]
+    internal var availableBytesProviderForTesting: (@Sendable (URL) -> Int64?)?
     /// Goes up each time the app is left, so a broken connection can be told from a server that does not answer.
     private var timesLeft = 0
     private var leavingObserver: AnyCancellable?
@@ -946,8 +950,17 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             return makeTrack(from: song, localURL: existing)
         }
 
+        activeDownloadCounts[song.id, default: 0] += 1
         downloadingSongIDs.insert(song.id)
-        defer { downloadingSongIDs.remove(song.id) }
+        defer {
+            let remaining = (activeDownloadCounts[song.id] ?? 1) - 1
+            if remaining <= 0 {
+                activeDownloadCounts.removeValue(forKey: song.id)
+                downloadingSongIDs.remove(song.id)
+            } else {
+                activeDownloadCounts[song.id] = remaining
+            }
+        }
 
         isServerInUse = true
         Task { await fetchCover(forID: song.coverArt) }
@@ -1006,6 +1019,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 throw CancellationError()
             } catch {
                 failure = failure ?? error
+                if Self.isOutOfSpaceError(error) { break }
             }
         }
         if failure != nil { pinnedAlbumIDs.remove(album.id) }
@@ -1033,8 +1047,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 } catch {
                     if Task.isCancelled || error is CancellationError { break }
                     firstError = firstError ?? error
-                    // Without a connection the next song would fail as well.
-                    if error is URLError { break }
+                    // Without a connection or free storage the next song would fail as well.
+                    if error is URLError || Self.isOutOfSpaceError(error) { break }
                 }
             }
             guard let self, !Task.isCancelled else { return }
@@ -1247,6 +1261,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         cancelPrefetch()
         let fm = FileManager.default
         if includePinned {
+            stopAllDownloads()
             snapshotWrites?.cancel()
             if let profileID = activeProfile?.id {
                 try? fm.removeItem(at: profileCacheDirectory(for: profileID))
@@ -1289,20 +1304,26 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         var liveStems = Set<String>()
 
         // 1. Scan rolling directory and legacy root audio files
+        let now = Date()
         let rollingDirs = [activeServerCacheDirectory, rollingCacheDirectory]
         for dir in rollingDirs {
             guard let items = try? fm.contentsOfDirectory(
                 at: dir,
-                includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey],
                 options: [.skipsHiddenFiles]
             ) else { continue }
             for url in items {
-                let vals = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                let vals = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey])
                 guard vals?.isRegularFile == true else { continue }
                 let lowerName = url.lastPathComponent.lowercased()
+                if lowerName.hasSuffix(".skpart") {
+                    if let modified = vals?.contentModificationDate, now.timeIntervalSince(modified) > 3_600 {
+                        try? fm.removeItem(at: url)
+                    }
+                    continue
+                }
                 if lowerName == Self.snapshotFilename
-                    || lowerName == Self.manifestFilename
-                    || lowerName.hasSuffix(".skpart") { continue }
+                    || lowerName == Self.manifestFilename { continue }
                 let stem = url.deletingPathExtension().lastPathComponent
                 let songID = stemToSongIDManifest[stem] ?? stem
                 liveStems.insert(stem)
@@ -1320,14 +1341,20 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         // 2. Scan permanent pinned directory (overrides rolling entry if both exist)
         if let pinnedItems = try? fm.contentsOfDirectory(
             at: pinnedCacheDirectory,
-            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey],
             options: [.skipsHiddenFiles]
         ) {
             for url in pinnedItems {
-                let vals = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                let vals = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey])
                 guard vals?.isRegularFile == true else { continue }
                 let lowerName = url.lastPathComponent.lowercased()
-                if lowerName == Self.manifestFilename || lowerName.hasSuffix(".skpart") { continue }
+                if lowerName.hasSuffix(".skpart") {
+                    if let modified = vals?.contentModificationDate, now.timeIntervalSince(modified) > 3_600 {
+                        try? fm.removeItem(at: url)
+                    }
+                    continue
+                }
+                if lowerName == Self.manifestFilename { continue }
                 let stem = url.deletingPathExtension().lastPathComponent
                 let songID = stemToSongIDManifest[stem] ?? stem
                 liveStems.insert(stem)
@@ -1430,6 +1457,59 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         }
     }
 
+    internal nonisolated static func sanitizedCacheExtension(_ raw: String?) -> String {
+        guard let raw else { return "flac" }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              !trimmed.contains("/"),
+              !trimmed.contains("\\"),
+              !trimmed.contains("..") else {
+            return "flac"
+        }
+        let stripped = trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
+        let filtered = stripped.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.lowercased()
+        guard !filtered.isEmpty, filtered.count <= 10 else { return "flac" }
+        return filtered
+    }
+
+    internal nonisolated static func resolveAvailableVolumeBytes(important: Int64?, regular: Int64?) -> Int64? {
+        if let important, important > 0 { return important }
+        if let regular, regular >= 0 { return regular }
+        if let important, important == 0 { return 0 }
+        return nil
+    }
+
+    private nonisolated static func availableVolumeBytes(for directory: URL) -> Int64? {
+        let values = try? directory.resourceValues(forKeys: [
+            .volumeAvailableCapacityForImportantUsageKey,
+            .volumeAvailableCapacityKey
+        ])
+        return resolveAvailableVolumeBytes(
+            important: values?.volumeAvailableCapacityForImportantUsage,
+            regular: values?.volumeAvailableCapacity.map(Int64.init)
+        )
+    }
+
+    private nonisolated static func isOutOfSpaceError(_ error: Error) -> Bool {
+        if let cocoa = error as? CocoaError, cocoa.code == .fileWriteOutOfSpace {
+            return true
+        }
+        if let posix = error as? POSIXError, posix.code == .ENOSPC {
+            return true
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileWriteOutOfSpaceError {
+            return true
+        }
+        if nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(ENOSPC) {
+            return true
+        }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isOutOfSpaceError(underlying)
+        }
+        return false
+    }
+
     private func downloadAudioStream(
         from url: URL,
         song: OpenSubsonicSong,
@@ -1438,10 +1518,10 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     ) async throws -> URL {
         let fm = FileManager.default
         let profileID = activeProfile?.id
-        let ext = transcode.fileExtensionOverride ?? ((song.suffix?.isEmpty == false) ? song.suffix! : "flac")
+        let ext = Self.sanitizedCacheExtension(transcode.fileExtensionOverride ?? song.suffix)
         let stem = Self.cacheStem(forSongID: song.id)
         let targetURL = directory.appendingPathComponent("\(stem).\(ext)")
-        let partURL = directory.appendingPathComponent("\(stem).\(ext).skpart")
+        let partURL = directory.appendingPathComponent("\(stem).\(UUID().uuidString).skpart")
 
         let (tempURL, response) = try await urlSession.download(from: url, delegate: redirectGuard)
         defer { try? fm.removeItem(at: tempURL) }
@@ -1450,7 +1530,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         }
         // A Subsonic server reports a failed `stream` with HTTP 200 and a JSON or XML error instead of audio.
         if let mime = response.mimeType?.lowercased(), mime.contains("json") || mime.contains("xml") || mime.hasPrefix("text/") {
-            let body = (try? Data(contentsOf: tempURL)) ?? Data()
+            let body: Data = {
+                guard let handle = try? FileHandle(forReadingFrom: tempURL) else { return Data() }
+                defer { try? handle.close() }
+                return (try? handle.read(upToCount: Self.maxErrorBodyInspectionBytes)) ?? Data()
+            }()
             let envelope = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["subsonic-response"] as? [String: Any]
             let failure = envelope?["error"] as? [String: Any]
             throw OpenSubsonicError.serverError(
@@ -1458,18 +1542,30 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 message: failure?["message"] as? String ?? String(localized: "The server didn’t send this song.")
             )
         }
+        let downloadedSize = (try? tempURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+            ?? ((try? fm.attributesOfItem(atPath: tempURL.path)[.size] as? NSNumber)?.int64Value ?? 0)
+        guard downloadedSize > 0 else {
+            throw URLError(.zeroByteResource)
+        }
+        if response.expectedContentLength > 0 && downloadedSize < response.expectedContentLength {
+            throw URLError(.networkConnectionLost)
+        }
         // The server may have been removed or changed meanwhile. Its folder must not come back.
         try Task.checkCancellation()
         guard activeProfile?.id == profileID else { throw CancellationError() }
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        if fm.fileExists(atPath: partURL.path) {
-            try? fm.removeItem(at: partURL)
+        let freeBytes = availableBytesProviderForTesting?(directory) ?? Self.availableVolumeBytes(for: directory)
+        if let freeBytes,
+           freeBytes <= Self.downloadStorageReserveBytes || downloadedSize > freeBytes - Self.downloadStorageReserveBytes {
+            throw CocoaError(.fileWriteOutOfSpace)
         }
+        defer { try? fm.removeItem(at: partURL) }
         try fm.moveItem(at: tempURL, to: partURL)
         if fm.fileExists(atPath: targetURL.path) {
-            try fm.removeItem(at: targetURL)
+            _ = try fm.replaceItemAt(targetURL, withItemAt: partURL)
+        } else {
+            try fm.moveItem(at: partURL, to: targetURL)
         }
-        try fm.moveItem(at: partURL, to: targetURL)
         stemToSongIDManifest[stem] = song.id
         saveCacheManifest()
         return targetURL
