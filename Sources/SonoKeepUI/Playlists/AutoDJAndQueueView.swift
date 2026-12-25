@@ -995,11 +995,12 @@ public struct PlayQueueView: View {
             if queueEntries.isEmpty {
                 VStack(spacing: 6) {
                     Text("Queue Is Empty")
-                        .font(.subheadline)
-                        .foregroundStyle(palette.secondaryInk)
+                        .font(SKTokens.bodyFont(appState.preferences.textSize).weight(.semibold))
+                        .foregroundStyle(palette.ink)
                     Text("Play any track, album, playlist, or Auto-DJ mix to populate the queue.")
-                        .font(.caption)
-                        .foregroundStyle(palette.tertiaryInk)
+                        .font(SKTokens.bodyFont(appState.preferences.textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
