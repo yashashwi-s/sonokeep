@@ -38,6 +38,8 @@ IOS-78 to IOS-87 are all in the newest check of this branch; the run of claude/i
 
 Then, 10:50: IOS-86 (8c0e3b70, 6ecbb5a2) and IOS-87 (ba37132e); tests in MobileLateAnswerTests. Music that has to be fetched first takes `player.beginMusicRequest()` when it is tapped and plays only if `isNewest(request)` when it is there. Restoring the last session is no request.
 Left: Hand Off from the Mac could use the same (it answers within a second at home).
+Left: of several files opened at once only the last one plays; if that one is refused, none does.
+All commits of this morning were read again by another helper: two small faults found and repaired.
 
 ## State (25 December, 09:00, end of the sixth cloud run)
 

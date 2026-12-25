@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T05:05:35Z",
+ "updated": "2026-12-25T05:10:39Z",
  "now": "Twenty-one repairs of this morning wait for one check on the Macs.",
  "limits": {
-  "at": "2026-12-25T05:05:22Z",
-  "window": 15,
+  "at": "2026-12-25T05:10:02Z",
+  "window": 18,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 54
+  "week": 55
  },
  "cards": [
   {
@@ -1256,14 +1256,15 @@
    "media": [],
    "comments": [],
    "commits": [
-    "52185693"
+    "52185693",
+    "523409c4"
    ],
    "id": "IOS-78",
    "title": "The small player says why a song is not heard",
    "type": "bug",
    "status": "testing",
    "note": "A tap on a song whose file is missing or still in iCloud only changed the title in the small player. The reason stood in the full player alone. Now it stands in the small player too. The check on the Macs is running; how it looks was not seen in a picture.",
-   "updated": "2026-12-25T04:57:47Z"
+   "updated": "2026-12-25T05:10:39Z"
   },
   {
    "media": [],
@@ -1372,14 +1373,15 @@
    "comments": [],
    "commits": [
     "8c0e3b70",
-    "6ecbb5a2"
+    "6ecbb5a2",
+    "fa140305"
    ],
    "id": "IOS-86",
    "title": "Music that took long to arrive no longer interrupts what you started since",
    "type": "bug",
    "status": "testing",
    "note": "A song from a slow music server, or a file opened from Files, could replace an album or a radio station started meanwhile. Songs of a server album could also join the downloads. Now only the newest wish plays; a late file stays in the library. The check is waiting.",
-   "updated": "2026-12-25T05:05:35Z"
+   "updated": "2026-12-25T05:10:39Z"
   },
   {
    "media": [],
