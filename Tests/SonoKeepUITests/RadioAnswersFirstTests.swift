@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepAudio
@@ -55,6 +56,14 @@ final class RadioAnswersFirstTests: XCTestCase {
         turnOn()
         state.performCommand(.stop, triggeredGlobally: true)
         XCTAssertNil(state.internetRadioPlayer.systemStation)
+    }
+
+    /// Import .pls / .m3u: the panel must not show such files in grey.
+    func testStationListsCanBeChosen() throws {
+        for ending in ["pls", "m3u", "m3u8", "txt"] {
+            let type = try XCTUnwrap(UTType(filenameExtension: ending))
+            XCTAssertTrue(InternetRadioTunerView.stationListTypes.contains { type.conforms(to: $0) }, ending)
+        }
     }
 
     /// "Pause when headphones are unplugged" counts for the radio too.
