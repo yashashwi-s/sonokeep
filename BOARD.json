@@ -1,7 +1,7 @@
 {
  "area": "film",
  "now": "Clip 7 is finished and clip 1 nearly. Clips 2, 3, 6 and 8 are recorded once more after the critic.",
- "updated": "2026-12-25T01:20:00Z",
+ "updated": "2026-12-25T01:33:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -19,7 +19,7 @@
    "title": "The same song twice: which file is really lossless?",
    "type": "film",
    "status": "testing",
-   "note": "13 seconds became the whole story: list, first picture, second picture, both side by side with the app's own verdict. The critic gave 7 of 10 and named two changes, both are made. One more look follows. In January a real lossless recording would make it stronger.",
+   "note": "14 seconds: list, first picture, second picture, both side by side with the app's own verdict. The critic gave 7 of 10 and named two changes, both are made. One more look follows. In January a real lossless recording would make it stronger.",
    "commits": [],
    "media": [
     {
@@ -67,12 +67,12 @@
    "id": "CLIP-5",
    "title": "The iPad in landscape, with keyboard and finger",
    "type": "film",
-   "status": "todo",
-   "note": "In the first recording the finger touched the wrong places, because the iPad lies on its side. Repaired, waits for a Mac.",
+   "status": "testing",
+   "note": "Recorded in an iPad simulator, the robot went through every step. It is being cut and looked at now.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T00:06:00Z"
+   "updated": "2026-12-25T01:33:00Z"
   },
   {
    "id": "CLIP-6",
@@ -148,9 +148,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T01:14:15Z",
-  "window": 52,
+  "at": "2026-12-25T01:32:01Z",
+  "window": 61,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 47
+  "week": 48
  }
 }
