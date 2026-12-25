@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "The last clip in work, one song in a quiet and a loud version, waits for a free Mac to be recorded.",
- "updated": "2026-12-25T11:23:29Z",
+ "now": "The recording of the last clip is done, it is being cut.",
+ "updated": "2026-12-25T12:01:44Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -201,9 +201,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T11:23:19Z",
-  "window": 62,
+  "at": "2026-12-25T12:01:34Z",
+  "window": 83,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 72
+  "week": 75
  }
 }
