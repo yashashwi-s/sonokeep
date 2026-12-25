@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "The blind test clip showed what may be a fault in the app: one of the two songs stayed silent once. A second recording is waiting for a free Mac and will show whether it happens again.",
- "updated": "2026-12-25T10:38:23Z",
+ "now": "The blind test clip has a first version on the board. The clip with the quiet and the loud version of a song is being recorded again.",
+ "updated": "2026-12-25T11:00:53Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -175,12 +175,17 @@
    "id": "CLIP-13",
    "type": "film",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "clip-13-blind-test-preview.mp4",
+     "caption": "A blind test, taken by guessing only: 4 of 8 right"
+    }
+   ],
    "comments": [],
    "title": "A blind test: is X the lossless file or the MP3?",
    "status": "testing",
-   "note": "The first recording has a good story: whoever only guesses gets 5 of 8 right, and that proves nothing. But one of the two songs stayed silent once when it was pressed. That may be a fault in the app, or in the recording. It is written down with its times, and a second recording will tell more.",
-   "updated": "2026-12-25T10:38:23Z"
+   "note": "First version. It explains in 19 seconds how a blind test works and why a few right answers prove nothing. In the first of two recordings one song stayed silent once when it was pressed; the second time it was heard. So the app may have a fault there that comes now and then; the times are written down for the sound team.",
+   "updated": "2026-12-25T11:00:53Z"
   },
   {
    "id": "CLIP-14",
@@ -190,15 +195,15 @@
    "comments": [],
    "title": "One song, quiet original and loud remaster, at equal loudness",
    "status": "doing",
-   "note": "In the first recording the robot did not find one menu. That is repaired, the second recording waits for a free Mac.",
-   "updated": "2026-12-25T10:38:23Z"
+   "note": "The comparison at equal loudness works. The app warned that the two versions may be different recordings, although they are the same: its check has trouble with a steady beat. That is written down for the app. With a livelier song it is being recorded again.",
+   "updated": "2026-12-25T11:00:53Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T10:37:03Z",
-  "window": 34,
+  "at": "2026-12-25T10:59:38Z",
+  "window": 45,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 69
+  "week": 70
  }
 }
