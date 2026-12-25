@@ -525,6 +525,12 @@ public enum SyncMergeEngine {
             onlyHere[entry.trackID]?.removeLast()
         }
 
+        // Both show the same songs in the same order, so there is nothing to decide, and the other side's order keys stay.
+        // A device that stopped before it had saved the entries has made up its own, and mixing the two changes the order.
+        let theirsIsDeleted = Dictionary(remote.entries.map { ($0.entryID, $0.isDeleted) }, uniquingKeysWith: { $0 || $1 })
+        let isSameList = local.liveTrackIDs == remote.liveTrackIDs
+            && !local.entries.contains { $0.isDeleted != theirsIsDeleted[$0.entryID, default: $0.isDeleted] }
+
         for remoteEntry in remote.entries {
             guard let localEntry = byEntryID[remoteEntry.entryID] else {
                 byEntryID[remoteEntry.entryID] = remoteEntry
@@ -542,7 +548,7 @@ public enum SyncMergeEngine {
                 continue
             }
 
-            let remoteWins = shouldIncomingWin(
+            let remoteWins = (isSameList && !remoteEntry.isDeleted) || shouldIncomingWin(
                 localTimestamp: localEntry.effectiveTimestamp,
                 localOrigin: localEntry.originDeviceID,
                 incomingTimestamp: remoteEntry.effectiveTimestamp,

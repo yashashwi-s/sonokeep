@@ -21,12 +21,17 @@ final class RandomPhoneSyncTests: XCTestCase {
         try await play(crashes: true, rounds: 6)
     }
 
-    private func play(crashes: Bool, rounds: Int) async throws {
+    /// A second phone with the same Mac, now and then in the middle of the first one's sync.
+    func testTwoPhonesAndTheirMacStayEqual() async throws {
+        try await play(crashes: true, phones: 2, rounds: 4)
+    }
+
+    private func play(crashes: Bool, phones: Int = 1, rounds: Int) async throws {
         let environment = ProcessInfo.processInfo.environment
         let rounds = environment["SONOKEEP_SYNC_ROUNDS"].flatMap(Int.init) ?? rounds
         let first = environment["SONOKEEP_SYNC_SEED"].flatMap(UInt64.init) ?? 1
         for seed in first..<(first + UInt64(rounds)) {
-            let world = try await SyncWorld(seed: seed, crashes: crashes)
+            let world = try await SyncWorld(seed: seed, crashes: crashes, phones: phones)
             let problems = try await world.run()
             world.cleanUp()
             XCTAssertTrue(problems.isEmpty, "seed \(seed):\n" + problems.prefix(40).joined(separator: "\n"))
@@ -519,13 +524,15 @@ private final class SyncWorld {
     var dice: Dice
     let time = Clock(offset: 0)
     let mac: Device
-    let phone: Phone
+    let phones: [Phone]
     var server: MacCompanionSyncServer
     let folder: URL
     let crashes: Bool
     let writesTags: Bool
     var tracks: [UUID] = []
     var problems: [String] = []
+    /// The last connection of each phone.
+    var links: [Link] = []
     /// Values that somebody has seen and replaced. None of them may be the last one.
     var replaced: [String: Set<String>] = [:]
     var deletedOnce = Set<String>()
@@ -547,7 +554,7 @@ private final class SyncWorld {
     /// The times of the tag edits that replaced a value.
     var tagTimes: [String: [String: Date]] = [:]
 
-    init(seed: UInt64, crashes: Bool) async throws {
+    init(seed: UInt64, crashes: Bool, phones count: Int) async throws {
         self.seed = seed
         self.crashes = crashes
         dice = Dice(state: seed &* 7_919)
@@ -558,15 +565,22 @@ private final class SyncWorld {
         let phoneID = seed % 2 == 0 ? "00000000-PHONE" : "FFFFFFFF-PHONE"
         let macID = "88888888-MAC"
         mac = try await Device(folder: folder.appendingPathComponent("mac"), clock: Clock(offset: offset(&dice), shared: time))
-        phone = try await Phone(
-            folder: folder.appendingPathComponent("phone"), clock: Clock(offset: offset(&dice), shared: time), peerID: phoneID, macID: macID
-        )
+        var phones: [Phone] = []
+        for index in 0..<count {
+            phones.append(try await Phone(
+                folder: folder.appendingPathComponent("phone\(index)"), clock: Clock(offset: offset(&dice), shared: time),
+                peerID: index == 0 ? phoneID : "\(seed % 3 == 0 ? "1" : "E")-SECOND-PHONE", macID: macID
+            ))
+        }
+        self.phones = phones
         writesTags = seed % 3 == 0
         server = try await Self.startServer(on: mac, writesTags: writesTags, pageBytes: seed % 5 == 0 ? 6_000 : 5_500_000)
-        try await mac.database.upsertSyncPeer(SyncPeerRecord(
-            peerID: phoneID, displayName: "Phone", scope: SyncScopeConfiguration(syncEntireLibrary: true)
-        ))
-        try await phone.database.upsertSyncPeer(SyncPeerRecord(peerID: macID, displayName: "Mac"))
+        for phone in phones {
+            try await mac.database.upsertSyncPeer(SyncPeerRecord(
+                peerID: phone.peerID, displayName: "Phone", scope: SyncScopeConfiguration(syncEntireLibrary: true)
+            ))
+            try await phone.database.upsertSyncPeer(SyncPeerRecord(peerID: macID, displayName: "Mac"))
+        }
         var songs: [Track] = []
         for index in 0..<6 {
             let id = uuid()
@@ -578,11 +592,11 @@ private final class SyncWorld {
             songs.append(song)
         }
         try await mac.database.upsertTracks(songs)
-        try await phone.database.upsertTracks(songs.map { var song = $0; song.playCountSyncedBaseline = song.playCount; return song }, originDeviceID: macID)
+        for phone in phones { try await phone.database.upsertTracks(songs.map { var song = $0; song.playCountSyncedBaseline = song.playCount; return song }, originDeviceID: macID) }
         for (index, id) in tracks.enumerated() { plays[id] = index }
         if crashes {
             try await mac.database.watch(mac.power)
-            try await phone.database.watch(phone.power)
+            for phone in phones { try await phone.database.watch(phone.power) }
         }
     }
 
@@ -601,23 +615,25 @@ private final class SyncWorld {
     }
 
     /// Starts again whatever has stopped.
-    func startAgain(_ link: Link) async throws {
-        if phone.power.isOff || mac.power.isOff { unsure.formUnion(link.listsOnTheWay) }
-        if phone.power.isOff {
+    func startAgain() async throws {
+        if mac.power.isOff { for link in links { unsure.formUnion(link.listsOnTheWay) } }
+        for (phone, link) in zip(phones, links) {
+            guard phone.power.isOff else { try phone.power.start(); continue }
+            unsure.formUnion(link.listsOnTheWay)
             let before = phone.snapshots
             try await phone.startAgain()
             unsure.formUnion(before.filter {
                 let saved = phone.snapshots[$0.key]
                 return saved?.liveTrackIDs != $0.value.liveTrackIDs || saved?.name != $0.value.name
             }.keys)
-        } else { try phone.power.start() }
+        }
         if mac.power.isOff {
             try await mac.startAgain()
             server = try await Self.startServer(on: mac, writesTags: writesTags, pageBytes: seed % 5 == 0 ? 6_000 : 5_500_000)
         } else { try mac.power.start() }
     }
 
-    func link(_ dice: Dice, trouble: Int) -> Link {
+    func link(_ phone: Phone, _ dice: Dice, trouble: Int) -> Link {
         Link(server: server, mac: mac.power, phone: phone.power, phoneID: phone.peerID, dice: dice, trouble: trouble)
     }
 
@@ -942,42 +958,65 @@ private final class SyncWorld {
         return all
     }
 
-    func run() async throws -> [String] {
-        var link = link(Dice(state: dice.next()), trouble: 0)
-        for _ in 0..<(4 + dice.below(10)) {
-            for _ in 0..<dice.below(8) { try await edit(dice.chance(50) ? mac : phone) }
-            let late = link.late, lateNotes = link.lateNotes
-            link = self.link(Dice(state: dice.next()), trouble: dice.below(3) * 12)
-            link.useMacDuringPush = { try await self.useMac() }
-            if dice.chance(50) {
-                for message in late { _ = try await server.handleMutationPush(message, fromPeerID: phone.peerID) }
-                for message in lateNotes { _ = try await server.handleSidecarSync(message, fromPeerID: phone.peerID) }
-            } else {
-                link.late = late
-                link.lateNotes = lateNotes
-            }
-            for device in [mac, phone] where crashes && dice.chance(40) {
-                device.power.willFail(after: dice.below(dice.chance(50) ? 6 : 30), countingTheLast: dice.chance(50))
-            }
-            do {
-                try await phone.sync(link) {
-                    if self.dice.chance(25) { try await self.edit(self.dice.chance(50) ? self.mac : self.phone) }
-                }
-            } catch is Broken {} catch where phone.power.isOff {}
-            try await startAgain(link)
+    var someDevice: Device { dice.chance(50) ? mac : phones.count == 1 ? phones[0] : phones[dice.below(phones.count)] }
+
+    func sync(_ index: Int, isInner: Bool = false) async throws {
+        let phone = phones[index], late = links[index].late, lateNotes = links[index].lateNotes
+        let link = link(phone, Dice(state: dice.next()), trouble: dice.below(3) * 12)
+        link.listsOnTheWay = isInner ? links[index].listsOnTheWay : []
+        link.useMacDuringPush = { try await self.useMac() }
+        links[index] = link
+        if !isInner, dice.chance(50) {
+            for message in late { _ = try await server.handleMutationPush(message, fromPeerID: phone.peerID) }
+            for message in lateNotes { _ = try await server.handleSidecarSync(message, fromPeerID: phone.peerID) }
+        } else {
+            link.late = late
+            link.lateNotes = lateNotes
         }
-        for message in link.late { _ = try await server.handleMutationPush(message, fromPeerID: phone.peerID) }
-        for message in link.lateNotes { _ = try await server.handleSidecarSync(message, fromPeerID: phone.peerID) }
-        for _ in 0..<3 { try await phone.sync(self.link(Dice(state: 1), trouble: 0)) {} }
-        let onMac = try await contents(mac), onPhone = try await contents(phone)
-        for key in Set(onMac.keys).union(onPhone.keys).sorted() where onMac[key] != onPhone[key] {
-            problems.append("different: \(key): Mac \(onMac[key] ?? "nothing"), phone \(onPhone[key] ?? "nothing")")
+        for device in isInner ? [] : [mac, phone] where crashes && dice.chance(40) {
+            device.power.willFail(after: dice.below(dice.chance(50) ? 6 : 30), countingTheLast: dice.chance(50))
+        }
+        do {
+            try await phone.sync(link) {
+                if self.dice.chance(25) { try await self.edit(self.someDevice) }
+                if !isInner, self.phones.count > 1, self.dice.chance(25), !self.mac.power.isOff {
+                    try await self.sync(1 - index, isInner: true)
+                }
+            }
+        } catch is Broken {} catch where phone.power.isOff {}
+    }
+
+    func calmSync(_ phone: Phone) async throws { try await phone.sync(link(phone, Dice(state: 1), trouble: 0)) {} }
+
+    func run() async throws -> [String] {
+        for phone in phones { links.append(link(phone, Dice(state: dice.next()), trouble: 0)) }
+        for _ in 0..<(4 + dice.below(10)) {
+            for _ in 0..<dice.below(8) { try await edit(someDevice) }
+            try await sync(phones.count == 1 ? 0 : dice.below(phones.count))
+            try await startAgain()
+        }
+        for (phone, link) in zip(phones, links) {
+            for message in link.late { _ = try await server.handleMutationPush(message, fromPeerID: phone.peerID) }
+            for message in link.lateNotes { _ = try await server.handleSidecarSync(message, fromPeerID: phone.peerID) }
+        }
+        for _ in 0..<3 { for phone in phones { try await calmSync(phone) } }
+        let onMac = try await contents(mac)
+        var before: [[String: String]] = []
+        for (index, phone) in phones.enumerated() {
+            let onPhone = try await contents(phone)
+            before.append(onPhone)
+            for key in Set(onMac.keys).union(onPhone.keys).sorted() where onMac[key] != onPhone[key] {
+                if key.hasPrefix("album|"), crashes { continue } // See below.
+                problems.append("different: \(key): Mac \(onMac[key] ?? "nothing"), phone \(index) \(onPhone[key] ?? "nothing")")
+            }
         }
         let sequence = try await mac.database.latestChangeLogSeq()
-        try await phone.sync(self.link(Dice(state: 1), trouble: 0)) {}
-        let macAgain = try await contents(mac), phoneAgain = try await contents(phone)
+        for phone in phones { try await calmSync(phone) }
         let after = try await mac.database.latestChangeLogSeq()
-        if macAgain != onMac || phoneAgain != onPhone { problems.append("a repeated sync changed something") }
+        if try await contents(mac) != onMac { problems.append("a repeated sync changed something on the Mac") }
+        for (phone, before) in zip(phones, before) where try await contents(phone) != before {
+            problems.append("a repeated sync changed something on a phone")
+        }
         if after != sequence { problems.append("a repeated sync wrote \(after - sequence) changes") }
 
         let finalTagTimes = Dictionary(uniqueKeysWithValues: try await mac.database.fetchTracks(ids: tracks).map {

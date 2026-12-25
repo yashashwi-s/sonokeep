@@ -189,6 +189,18 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: onMac, remote: shorter).liveTrackIDs, [b, a, c])
     }
 
+    /// The same, when the phone had an older order of the playlist.
+    func testAPlaylistTakenOverBeforeThePhoneAppEndedKeepsItsOrder() {
+        let (a, b, c, d) = (UUID(), UUID(), UUID(), UUID())
+        let both = list([a, b, c])
+        let longer = both.reconciled(with: edit(both, [d, a, b, c], after: 10), originDeviceID: "mac")
+        let mac = longer.reconciled(with: edit(both, [c, d, a, b], after: 20), originDeviceID: "mac")
+        let phone = both.reconciled(with: mac.toManualPlaylist(), originDeviceID: "phone")
+        XCTAssertEqual(phone.liveTrackIDs, [c, d, a, b])
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: phone, remote: mac).liveTrackIDs, [c, d, a, b])
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: mac, remote: phone).liveTrackIDs, [c, d, a, b])
+    }
+
     func testDeletingASongFromThePhoneLeavesItInTheMacsPlaylist() {
         let (a, b, c) = (UUID(), UUID(), UUID())
         let both = list([a, b])
