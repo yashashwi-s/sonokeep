@@ -1,0 +1,11 @@
+mac: build failure, tests skipped
+     |                                                `- error: cannot infer contextual base in reference to member 'fileChunkResp'
+     |                                              `- error: extra argument 'timeoutSeconds' in call
+     |         `- error: type 'SyncFramedConnection' does not conform to protocol 'SyncDataLane'
+     | |- error: type 'SyncFramedConnection' does not conform to protocol 'SyncDataLane'
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepSync/SyncServiceEndpoints.swift:848:9: error: type 'SyncFramedConnection' does not conform to protocol 'SyncDataLane'
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepSync/SyncTransferTransport.swift:558:1: error: type 'SyncFramedConnection' does not conform to protocol 'SyncDataLane'
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepSync/SyncTransferTransport.swift:824:46: error: extra argument 'timeoutSeconds' in call
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepSync/SyncTransferTransport.swift:826:48: error: cannot infer contextual base in reference to member 'fileChunkResp'
+error: emit-module command failed with exit code 1 (use -v to see invocation)
+No crash report was written: the tests failed without a crash.
