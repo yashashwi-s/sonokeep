@@ -192,6 +192,31 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertTrue(isCounted, "11 plays before and one since")
     }
 
+    /// Opening the page of a device put the preset of its kind over the options chosen for it, and saved that.
+    func testOpeningADevicePageKeepsItsOptions() async throws {
+        let folder = try makeFolder()
+        func device(_ name: String, _ kind: PortableDeviceKind, _ rule: PortableTranscodeRule) -> PairedDeviceDescriptor {
+            var profile = PortableSyncProfile.defaultProfile(for: kind, name: name, destinationURL: folder)
+            profile.transcodeRule = rule
+            profile.fat32SafeFilenames = false
+            return PairedDeviceDescriptor(name: name, kind: .portableFolder, mountURL: folder, portableProfile: profile)
+        }
+        let car = device("Car", .carDrive, .keepOriginal)
+        let player = device("Player", .rockboxIPod, .transcodeLosslessToAAC(bitrateKbps: 192))
+        let robot = try await MacRobot(tracks: MacRobot.songs(3)) { $0.updatePairedDevices([car, player]) }
+        defer { robot.close() }
+        for shown in [car, player, car] {
+            robot.state.destination = .device(shown.id)
+            await robot.settle(0.6)
+            for saved in [car, player] {
+                let now = try XCTUnwrap(robot.state.pairedDevices.first { $0.id == saved.id }?.portableProfile)
+                XCTAssertEqual(now.deviceKind, saved.portableProfile?.deviceKind)
+                XCTAssertEqual(now.transcodeRule, saved.portableProfile?.transcodeRule, saved.name)
+                XCTAssertFalse(now.fat32SafeFilenames, saved.name)
+            }
+        }
+    }
+
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTools-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
