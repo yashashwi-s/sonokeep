@@ -87,12 +87,12 @@ public struct AlbumDetailView: View {
                 )
             }
         }
-        .navigationTitle(album?.title ?? String(localized: "Album"))
+        .navigationTitle(album?.title.shownName ?? String(localized: "Album"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // The page opens with the title in large letters under the cover. The bar repeats it only once that is gone.
             ToolbarItem(placement: .principal) {
-                Text(album?.title ?? "")
+                Text(album?.title.shownName ?? "")
                     .font(.headline)
                     .lineLimit(1)
                     .opacity(largeTitleShows ? 0 : 1)
@@ -470,7 +470,7 @@ public struct AlbumDetailView: View {
                     NavigationLink {
                         AlbumDetailView(albumID: related.id, store: store)
                     } label: {
-                        creditLabel(related.title, item: item)
+                        creditLabel(related.title.shownName, item: item)
                     }
                 } else if let track = store.track(by: item.track.id) {
                     Button { store.play(tracks: [track]) } label: {
