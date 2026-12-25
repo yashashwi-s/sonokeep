@@ -26,6 +26,31 @@ final class NarrowWindowTests: XCTestCase {
         return list.convert(list.bounds, to: nil).maxX <= content.convert(content.bounds, to: nil).maxX - 280
     }
 
+    /// A panel opened while the one before still slid out was closed again by the system's late "closed".
+    func testAPanelOpenedRightAfterClosingStays() async throws {
+        let robot = try await MacRobot(size: NSSize(width: 1_200, height: 760), tracks: MacRobot.songs(80)) { $0.destination = .allTracks }
+        defer { robot.close() }
+        await robot.show()
+        let state = robot.state
+        state.setStudioRightPanel(.artworkInspector)
+        let isThere = await eventually(within: 4) { await robot.settle(0.05); return Self.panelIsIn(robot) }
+        XCTAssertTrue(isThere)
+        for pause in [0.0, 0.03, 0.08, 0.15, 0.25, 0.35] {
+            state.toggleStudioRightPanel()
+            if pause > 0 { await robot.settle(pause) }
+            state.toggleStudioRightPanel()
+            await robot.settle(1)
+            XCTAssertFalse(state.studioWorkspace.rightPanelSlots.isEmpty, "closed again, opened after \(pause) s")
+            let isBack = await eventually(within: 3) { await robot.settle(0.05); return Self.panelIsIn(robot) }
+            XCTAssertTrue(isBack, "does not show, opened after \(pause) s")
+        }
+        // Closing it later still works.
+        state.toggleStudioRightPanel()
+        let isGone = await eventually(within: 3) { await robot.settle(0.05); return !Self.panelIsIn(robot) }
+        XCTAssertTrue(isGone)
+        XCTAssertTrue(state.studioWorkspace.rightPanelSlots.isEmpty)
+    }
+
     /// Before, the window needed 1,238 points as soon as the right panel was open. In a smaller one the panel lay outside.
     func testTheRightPanelIsInsideASmallWindow() async throws {
         let robot = try await MacRobot(size: NSSize(width: 900, height: 600), tracks: MacRobot.songs(120)) { state in
