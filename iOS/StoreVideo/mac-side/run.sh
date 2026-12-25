@@ -15,6 +15,7 @@ program=$(swift build --package-path "$here" --scratch-path "$build" --show-bin-
 root=(env); if [ "${GITHUB_ACTIONS:-}" = true ]; then root=(sudo -n env); fi
 old=$(cat "$state/pid.txt" 2>/dev/null || true)
 if [ -n "$old" ] && ps -p "$old" -o comm= | grep -q StudioMac; then "${root[@]}" kill "$old"; sleep 1; fi
+"${root[@]}" pkill -x StudioMac 2>/dev/null && sleep 2 || true  # one from another page or language would show up as a second Mac
 rm -f "$state/code.txt" "$state/pid.txt"
 
 nohup "${root[@]}" CODE="${CODE:-}" MAC_CHOOSES="${MAC_CHOOSES:-}" "$program" "$songs" "$state" < /dev/null > "$state/log.txt" 2>&1 &

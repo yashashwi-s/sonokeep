@@ -1,3 +1,5 @@
-# 25 December, 07:45
-iphone en lyrics
-ipad en main equalizer classical hires-dac mac-sync own-your-music lyrics
+# 25 December, 09:15
+mac en probe
+iphone ja main equalizer mac-sync
+iphone es main equalizer own-your-music lyrics classical hires-dac mac-sync
+iphone fr main equalizer own-your-music lyrics classical hires-dac mac-sync

@@ -22,8 +22,8 @@ if [ -n "$record" ]; then
     /usr/libexec/PlistBuddy -c 'Set CFBundleIdentifier audio.sonokeep.storevideo' "$app/Contents/Info.plist"
     codesign --force --deep --sign - "$app" 2>&1 | tail -1
   fi
-  # Refuse when this app does not know the option that names its library.
-  grep -q -a -e '--data-dir' "$app/Contents/MacOS/SonoKeep" || { echo "This app has no --data-dir. Nothing was started."; exit 1; }
+  # Refuse when this app does not know the option that names its library (short words cannot be found in the finished program, so in its source).
+  grep -rq -e '"--data-dir"' Sources --include='*.swift' || { echo "This app has no --data-dir. Nothing was started."; exit 1; }
   swiftc -O -swift-version 5 -import-objc-header "$here/recorder/sharp.h" "$here/recorder/main.swift" "$here/recorder/screen.swift" -o mac-video-app/person
   "$here/../collection.sh" songs
   if [ -n "${CI:-}" ]; then # a machine that is thrown away: a sharp screen, no Dock, something that plays
