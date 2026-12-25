@@ -1280,7 +1280,7 @@ private struct MobileDeepLinkDestinationView: View {
     }
 
     private var lovedList: some View {
-        let lovedTracks = store.tracks.filter(\.isLoved)
+        let lovedTracks = store.allLovedTracks
         return List {
             if lovedTracks.isEmpty {
                 ContentUnavailableView(

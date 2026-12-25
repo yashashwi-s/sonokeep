@@ -469,7 +469,20 @@ public final class MobileLibraryStore: ObservableObject {
     /// Not `@Published`, because that copies all songs when one of them changes: at 50,000 songs more than 50 MB for
     /// each heart. Whoever writes to `allTracks` calls `objectWillChange.send()` first.
     public var tracks: [Track] { allTracks }
-    private var allTracks: [Track] = []
+    private var allTracks: [Track] = [] {
+        // Without the old value here, one song still changes in place.
+        didSet { lovedSongsInOrder = nil }
+    }
+    private var lovedSongsInOrder: [Track]?
+
+    /// Every loved song in the order of the library. The page of loved songs asks for it whenever it is drawn, so the
+    /// library is only gone through again after a song changed.
+    var allLovedTracks: [Track] {
+        if let lovedSongsInOrder { return lovedSongsInOrder }
+        let loved = allTracks.filter(\.isLoved)
+        lovedSongsInOrder = loved
+        return loved
+    }
     @Published public private(set) var groupedAlbums: [GroupedAlbum] = []
     @Published public private(set) var artists: [MobileArtistGroup] = []
     @Published public private(set) var genres: [MobileCategoryGroup] = []
