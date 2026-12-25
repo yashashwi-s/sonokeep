@@ -430,7 +430,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     leftover.file, reason: reason, filename: leftover.file.lastPathComponent
                 ))
                 copies.remove(leftover.note)
-                if isVolumeExhausted { break }
+                if isVolumeExhausted {
+                    for rest in leftovers.dropFirst(index + 1) {
+                        report.failedItems.append(
+                            MobileImportFailedItem(filename: rest.file.lastPathComponent, reason: reason, stagedFilePath: nil)
+                        )
+                    }
+                    break
+                }
             }
         }
         guard !tracks.isEmpty || !report.failedItems.isEmpty else { return }
@@ -649,7 +656,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 if !alreadyInMusicDir, case .imported(let track) = outcome { managedCopies.insert(track.id) }
                 applySingleOutcome(outcome, filename: rawURL.lastPathComponent, to: &report, newlyImported: &newlyImportedTracks)
                 await saveOnTheWay(&newlyImportedTracks, cursor: &flushCursor, in: database)
-                if case .outOfSpace(_, true) = outcome {
+                if case .outOfSpace(let reason, true) = outcome {
+                    for rest in urls.dropFirst(index + 1) {
+                        report.failedCount += 1
+                        report.failedItems.append(
+                            MobileImportFailedItem(filename: rest.lastPathComponent, reason: reason, stagedFilePath: nil)
+                        )
+                    }
                     break
                 }
             }
@@ -1645,7 +1658,16 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     }
                 }
             }
-            if case .outOfSpace(_, true) = outcome {
+            if case .outOfSpace(let reason, true) = outcome {
+                for rest in files.dropFirst(index + 1) {
+                    let restName = Self.stripInboxTimestampPrefix(from: rest.lastPathComponent)
+                    let existingRetryPath = rest.deletingLastPathComponent().standardizedFileURL == retryDirectory.standardizedFileURL
+                        ? rest.path
+                        : nil
+                    report.failedItems.append(
+                        MobileImportFailedItem(filename: restName, reason: reason, stagedFilePath: existingRetryPath)
+                    )
+                }
                 break
             }
         }
@@ -1842,8 +1864,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
             applySingleOutcome(outcome, filename: fileURL.lastPathComponent, to: &report, newlyImported: &tracks)
             await saveOnTheWay(&tracks, cursor: &flushCursor, in: database)
-            if case .outOfSpace(_, true) = outcome {
+            if case .outOfSpace(let reason, true) = outcome {
                 hitVolumeExhaustion = true
+                for rest in candidates.dropFirst(idx + 1) {
+                    report.failedCount += 1
+                    report.failedItems.append(
+                        MobileImportFailedItem(filename: rest.url.lastPathComponent, reason: reason, stagedFilePath: nil)
+                    )
+                }
                 break
             }
         }

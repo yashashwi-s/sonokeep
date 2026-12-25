@@ -173,7 +173,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private static let rollingFolderName = "Rolling"
     private static let snapshotFilename = "catalog-snapshot.json"
     private static let manifestFilename = "cache-manifest.json"
-    private static let downloadStorageReserveBytes: Int64 = 64 * 1024 * 1024 // 64 MiB
+    internal nonisolated static let downloadStorageReserveBytes: Int64 = 64 * 1024 * 1024 // 64 MiB
     private static let maxErrorBodyInspectionBytes = 65_536
 
     @Published public private(set) var profiles: [MobileOpenSubsonicServerProfile] = []
@@ -1501,6 +1501,27 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         )
     }
 
+    internal nonisolated static func areOnSameVolume(_ lhs: URL, _ rhs: URL) -> Bool {
+        let lhsVol = (try? lhs.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier) as? NSObject
+        let rhsVol = (try? rhs.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier) as? NSObject
+        guard let lhsVol, let rhsVol else { return false }
+        return lhsVol.isEqual(rhsVol)
+    }
+
+    internal nonisolated static func hasEnoughFreeSpaceForMove(
+        freeBytes: Int64?,
+        fileSize: Int64,
+        sameVolume: Bool
+    ) -> Bool {
+        guard let freeBytes else { return true }
+        let reserve = Self.downloadStorageReserveBytes
+        guard freeBytes >= reserve else { return false }
+        if sameVolume {
+            return true
+        }
+        return fileSize <= freeBytes - reserve
+    }
+
     private nonisolated static func isOutOfSpaceError(_ error: Error) -> Bool {
         if let cocoa = error as? CocoaError, cocoa.code == .fileWriteOutOfSpace {
             return true
@@ -1556,18 +1577,24 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         let downloadedSize = (try? tempURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
             ?? ((try? fm.attributesOfItem(atPath: tempURL.path)[.size] as? NSNumber)?.int64Value ?? 0)
         guard downloadedSize > 0 else {
-            throw URLError(.zeroByteResource)
+            throw OpenSubsonicError.serverError(
+                code: 0,
+                message: String(localized: "The server didn’t send this song.")
+            )
         }
         if response.expectedContentLength > 0 && downloadedSize < response.expectedContentLength {
-            throw URLError(.networkConnectionLost)
+            throw OpenSubsonicError.serverError(
+                code: 0,
+                message: String(localized: "The server didn’t send this song.")
+            )
         }
         // The server may have been removed or changed meanwhile. Its folder must not come back.
         try Task.checkCancellation()
         guard activeProfile?.id == profileID else { throw CancellationError() }
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let freeBytes = availableBytesProviderForTesting?(directory) ?? Self.availableVolumeBytes(for: directory)
-        if let freeBytes,
-           freeBytes <= Self.downloadStorageReserveBytes || downloadedSize > freeBytes - Self.downloadStorageReserveBytes {
+        let sameVolume = Self.areOnSameVolume(tempURL, directory)
+        if !Self.hasEnoughFreeSpaceForMove(freeBytes: freeBytes, fileSize: downloadedSize, sameVolume: sameVolume) {
             throw CocoaError(.fileWriteOutOfSpace)
         }
         defer { try? fm.removeItem(at: partURL) }

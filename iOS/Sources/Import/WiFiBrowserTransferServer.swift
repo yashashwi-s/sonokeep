@@ -1745,7 +1745,8 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             guard !hexToken.isEmpty,
                   hexToken.allSatisfy(\.isHexDigit),
                   let chunkSize = Int(hexToken, radix: 16),
-                  chunkSize >= 0 else {
+                  chunkSize >= 0,
+                  chunkSize <= (1 << 50) else {
                 throw SonoKeepError.corruptFile("Invalid HTTP chunked transfer size")
             }
             if chunkSize == 0 {

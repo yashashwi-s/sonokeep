@@ -194,6 +194,16 @@ final class MobileNeonImportTests: XCTestCase {
         let overlongChunkStatus = try await sendRawHTTPAndReadStatus(Data(overlongChunkReq.utf8), port: info.port)
         XCTAssertEqual(overlongChunkStatus, 400)
 
+        // 4. Huge hex chunk size (> 1 << 50, e.g. 7fffffffffffffff) -> HTTP 400 Bad Request without Int64 overflow.
+        let overflowChunkReq = "POST /upload?filename=OverflowChunk.flac HTTP/1.1\r\nHost: 127.0.0.1\r\nX-SonoKeep-PIN: \(info.sessionPIN)\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n7fffffffffffffff\r\nx"
+        let overflowChunkStatus = try await sendRawHTTPAndReadStatus(Data(overflowChunkReq.utf8), port: info.port)
+        XCTAssertEqual(overflowChunkStatus, 400)
+
+        let directOverflowReq = "POST /upload?filename=DirectOverflow.flac HTTP/1.1\r\nHost: 127.0.0.1\r\nX-SonoKeep-PIN: \(info.sessionPIN)\r\nTransfer-Encoding: chunked\r\n\r\n7fffffffffffffff\r\n"
+        let directOverflowStatus = try await sendRawHTTPAndReadStatus(Data(directOverflowReq.utf8), port: info.port)
+        XCTAssertEqual(directOverflowStatus, 400)
+
+        XCTAssertTrue(server.isRunning)
         XCTAssertEqual(importCount.get(), 0)
     }
 
@@ -309,9 +319,82 @@ final class MobileNeonImportTests: XCTestCase {
         XCTAssertEqual(requestCount.get(), 1, "downloadList must stop immediately on out-of-space instead of downloading remaining songs")
     }
 
+    @MainActor
+    func testOpenSubsonicZeroByteSongDoesNotAbortAlbumDownload() async throws {
+        let store = try makeStubbedSubsonicStore()
+        let validWAV = makeMinimalWAVData(frequencyHz: 440)
+        NeonStubURLProtocol.handler = { req in
+            let songID = URLComponents(url: req.url!, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "id" })?.value
+            let resp = HTTPURLResponse(
+                url: req.url!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "audio/wav"]
+            )!
+            if songID == "album-1" {
+                return (resp, Data())
+            }
+            return (resp, validWAV)
+        }
+
+        let song1 = try decodeSubsonicSong(id: "album-1", suffix: "wav")
+        let song2 = try decodeSubsonicSong(id: "album-2", suffix: "wav")
+        let savedIDs = LockedBox<[String]>([])
+        store.downloadList([song1, song2], missing: [song1, song2]) { saved in
+            savedIDs.modify { $0.append(saved.id) }
+        }
+
+        for _ in 0..<40 where store.listDownload != nil {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertNil(store.listDownload)
+        XCTAssertFalse(store.isSongCachedOffline("album-1"), "0-byte song must not be cached")
+        XCTAssertTrue(store.isSongCachedOffline("album-2"), "A 0-byte song must fail cleanly without aborting the rest of the album")
+        XCTAssertEqual(savedIDs.get(), ["album-2"])
+        XCTAssertNotNil(store.listDownloadFailure)
+    }
+
+    @MainActor
+    func testOpenSubsonicSameVolumeMoveDoesNotDoubleCountFileSize() async throws {
+        let reserve = MobileOpenSubsonicStore.downloadStorageReserveBytes
+        let wavData = makeMinimalWAVData(frequencyHz: 520)
+        XCTAssertGreaterThan(wavData.count, 1024)
+
+        XCTAssertTrue(MobileOpenSubsonicStore.hasEnoughFreeSpaceForMove(
+            freeBytes: reserve + 1024, fileSize: Int64(wavData.count), sameVolume: true
+        ))
+        XCTAssertFalse(MobileOpenSubsonicStore.hasEnoughFreeSpaceForMove(
+            freeBytes: reserve + 1024, fileSize: Int64(wavData.count), sameVolume: false
+        ))
+        XCTAssertFalse(MobileOpenSubsonicStore.hasEnoughFreeSpaceForMove(
+            freeBytes: reserve - 1, fileSize: 128, sameVolume: true
+        ))
+        XCTAssertFalse(MobileOpenSubsonicStore.hasEnoughFreeSpaceForMove(
+            freeBytes: 0, fileSize: 128, sameVolume: true
+        ))
+
+        let store = try makeStubbedSubsonicStore()
+        store.availableBytesProviderForTesting = { _ in reserve + 1024 }
+        NeonStubURLProtocol.handler = { req in
+            let resp = HTTPURLResponse(
+                url: req.url!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "audio/wav"]
+            )!
+            return (resp, wavData)
+        }
+
+        let song = try decodeSubsonicSong(id: "fits-same-vol", suffix: "wav")
+        let track = try await store.downloadSongForOffline(song, pinned: true)
+        XCTAssertTrue(store.isSongCachedOffline("fits-same-vol"), "Same-volume move must not double-count already downloaded temp file size")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: track.filePath))
+    }
+
     // MARK: - Commit 3: Zero-Free-Space Guards, Monotonic saveOnTheWay, Sidecar Artwork Cache
 
-    func testZeroFreeSpaceIsNeverTreatedAsUnknownAndOverflowIsSafe() {
+    func testZeroFreeSpaceIsNeverTreatedAsUnknownAndOverflowIsSafe() async throws {
         XCTAssertEqual(WiFiBrowserTransferServer.resolveAvailableVolumeBytes(important: 0, regular: 0), 0)
         XCTAssertEqual(MobileImportManager.resolveAvailableVolumeBytes(important: 0, regular: 0), 0)
         XCTAssertEqual(MobileOpenSubsonicStore.resolveAvailableVolumeBytes(important: 0, regular: 0), 0)
@@ -321,10 +404,33 @@ final class MobileNeonImportTests: XCTestCase {
         XCTAssertEqual(MobileImportManager.resolveAvailableVolumeBytes(important: 0, regular: 128), 128)
         XCTAssertNil(MobileImportManager.resolveAvailableVolumeBytes(important: nil, regular: nil))
 
-        XCTAssertTrue(AppleMusicAppImporter.isStorageFull(freeBytes: 0, forBytes: 1))
+        XCTAssertTrue(AppleMusicAppImporter.isStorageFull(freeBytes: 0, forBytes: 1024))
         XCTAssertTrue(AppleMusicAppImporter.isStorageFull(freeBytes: 50_000_000_000, forBytes: Int64.max / 2))
         XCTAssertFalse(AppleMusicAppImporter.isStorageFull(freeBytes: 50_000_000_000, forBytes: 1_000_000))
         XCTAssertFalse(AppleMusicAppImporter.isStorageFull(freeBytes: nil, forBytes: 1_000_000))
+
+        let stagingDir = tempRootURL.appendingPathComponent("WiFiZeroFreeStaging", isDirectory: true)
+        let importCount = LockedBox<Int>(0)
+        let server = WiFiBrowserTransferServer(
+            stagingDirectory: stagingDir,
+            availableBytesProvider: { 0 },
+            ioIdleTimeoutSeconds: 2.0,
+            onFileReceived: { _, _ in
+                importCount.modify { $0 += 1 }
+                return .imported(title: "Never", artist: "Never")
+            }
+        )
+        let info = try await server.start(preferredPort: 0)
+        defer { server.stop() }
+
+        let body = Data(repeating: 0x55, count: 1024)
+        var req = Data(
+            "POST /upload?filename=ZeroFree.wav HTTP/1.1\r\nHost: 127.0.0.1\r\nX-SonoKeep-PIN: \(info.sessionPIN)\r\nContent-Type: application/octet-stream\r\nContent-Length: \(body.count)\r\n\r\n".utf8
+        )
+        req.append(body)
+        let status = try await sendRawHTTPAndReadStatus(req, port: info.port)
+        XCTAssertEqual(status, 507, "WiFiBrowserTransferServer must respond HTTP 507 when availableBytesProvider reports 0")
+        XCTAssertEqual(importCount.get(), 0)
     }
 
     @MainActor
@@ -339,11 +445,86 @@ final class MobileNeonImportTests: XCTestCase {
         }
 
         let manager = makeManager()
-        manager.availableBytesProviderForTesting = { _ in 0 }
+        let probeCount = LockedBox<Int>(0)
+        manager.availableBytesProviderForTesting = { _ in
+            probeCount.modify { $0 += 1 }
+            return 0
+        }
         await manager.importFileURLs([folder], linkFolderIfPossible: false)
 
         XCTAssertEqual(manager.lastImportReport?.importedCount, 0)
-        XCTAssertEqual(manager.lastImportReport?.failedCount, 1, "Volume exhaustion must stop after the first failure rather than hashing all remaining files")
+        XCTAssertEqual(manager.lastImportReport?.failedCount, 12, "All 12 files in the batch must be counted as failed")
+        XCTAssertEqual(manager.lastImportReport?.failedItems.count, 12)
+        XCTAssertEqual(probeCount.get(), 2, "Volume exhaustion must break after the first failure without probing or copying remaining files")
+    }
+
+    @MainActor
+    func testOutOfSpaceBreakOnSecondFileReportsAllRemainingFiles() async throws {
+        // 1. performImportFileURLs: breaking on file #2 of 10 reports all 9 remaining songs without probing #3..#10.
+        let fileBatchDir = tempRootURL.appendingPathComponent("FileBatchFull", isDirectory: true)
+        try FileManager.default.createDirectory(at: fileBatchDir, withIntermediateDirectories: true)
+        var fileURLs: [URL] = []
+        for i in 1...10 {
+            let url = fileBatchDir.appendingPathComponent(String(format: "%02d Direct.wav", i))
+            try writeMinimalWAV(to: url, frequencyHz: 210 + Double(i) * 12)
+            fileURLs.append(url)
+        }
+
+        let manager = makeManager()
+        let fileProbes = LockedBox<Int>(0)
+        manager.availableBytesProviderForTesting = { _ in
+            var count = 0
+            fileProbes.modify {
+                $0 += 1
+                count = $0
+            }
+            return count == 1 ? 500_000_000 : 0
+        }
+        await manager.importFileURLs(fileURLs, linkFolderIfPossible: false)
+
+        let fileReport = try XCTUnwrap(manager.lastImportReport)
+        XCTAssertEqual(fileReport.importedCount, 1)
+        XCTAssertEqual(fileReport.failedCount, 9)
+        XCTAssertEqual(fileReport.failedItems.count, 9)
+        XCTAssertEqual(
+            Set(fileReport.failedItems.map(\.filename)),
+            Set(fileURLs.dropFirst().map(\.lastPathComponent)),
+            "Breaking on file #2 of 10 must name all 9 remaining songs in failedItems"
+        )
+        XCTAssertEqual(Set(fileReport.failedItems.map(\.reason)).count, 1)
+        XCTAssertEqual(fileProbes.get(), 3, "Only file #1 (1 probe) and file #2 (2 probes) may be attempted before breaking")
+
+        // 2. processStagedFiles (ShareInbox): breaking on file #2 of 10 reports all 9 remaining songs
+        //    and leaves the 8 unprocessed ShareInbox files untouched on disk.
+        var stagedURLs: [URL] = []
+        for i in 1...10 {
+            let url = shareInboxDirURL.appendingPathComponent(String(format: "%08d__%02d Shared.wav", i, i))
+            try writeMinimalWAV(to: url, frequencyHz: 600 + Double(i) * 12)
+            stagedURLs.append(url)
+        }
+
+        let inboxProbes = LockedBox<Int>(0)
+        manager.availableBytesProviderForTesting = { _ in
+            var count = 0
+            inboxProbes.modify {
+                $0 += 1
+                count = $0
+            }
+            return count == 1 ? 500_000_000 : 0
+        }
+        await manager.ingestShareExtensionInbox()
+
+        let inboxReport = try XCTUnwrap(manager.lastImportReport)
+        XCTAssertEqual(inboxReport.importedCount, 1)
+        XCTAssertEqual(inboxReport.failedCount, 9)
+        XCTAssertEqual(inboxReport.failedItems.count, 9)
+        XCTAssertEqual(inboxProbes.get(), 3, "ShareInbox batch must break after file #2 without probing remaining files")
+        for untouched in stagedURLs.dropFirst(2) {
+            XCTAssertTrue(
+                FileManager.default.fileExists(atPath: untouched.path),
+                "Unprocessed ShareInbox file \(untouched.lastPathComponent) must remain untouched on disk"
+            )
+        }
     }
 
     @MainActor
@@ -468,7 +649,7 @@ final class MobileNeonImportTests: XCTestCase {
         return parts.count >= 2 ? (Int(parts[1]) ?? 0) : 0
     }
 
-    private func writeMinimalWAV(to url: URL, frequencyHz: Double) throws {
+    private func makeMinimalWAVData(frequencyHz: Double) -> Data {
         let sampleRate = 44_100
         let channels = 1
         let frameCount = 4_410 // 0.1s
@@ -489,7 +670,11 @@ final class MobileNeonImportTests: XCTestCase {
             var v = Int16((sample * 32_767.0).rounded()).littleEndian
             wav.append(Data(bytes: &v, count: 2))
         }
-        try wav.write(to: url, options: .atomic)
+        return wav
+    }
+
+    private func writeMinimalWAV(to url: URL, frequencyHz: Double) throws {
+        try makeMinimalWAVData(frequencyHz: frequencyHz).write(to: url, options: .atomic)
     }
 
     // Minimal valid 1x1 RGB PNG.
