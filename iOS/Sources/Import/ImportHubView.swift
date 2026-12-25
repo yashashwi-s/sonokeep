@@ -333,6 +333,8 @@ public struct ImportHubView: View {
                     .mobilePointerHover(.highlight)
                 } header: {
                     Text(wm("flight.count"))
+                } footer: {
+                    Text("To remove them later, open Songs, tap Select, mark them and choose “Remove from Device”.")
                 }
             }
 
