@@ -88652,6 +88652,147 @@
         }
       }
     },
+    "The library is only taken off this list. Its folder %@ stays, because it holds other files or SonoKeep did not create it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Mediathek wird nur aus dieser Liste genommen. Ihr Ordner %@ bleibt, weil er andere Dateien enthält oder nicht von SonoKeep angelegt wurde."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library is only taken off this list. Its folder %@ stays, because it holds other files or SonoKeep did not create it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La biblioteca solo se quita de esta lista. Su carpeta %@ se queda, porque contiene otros archivos o no la creó SonoKeep."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bibliothèque est seulement retirée de cette liste. Son dossier %@ reste, car il contient d’autres fichiers ou n’a pas été créé par SonoKeep."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリはこのリストから外れるだけです。ほかのファイルが入っているか、SonoKeepが作成したものではないため、フォルダ%@は残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "라이브러리가 이 목록에서만 제거됩니다. 다른 파일이 들어 있거나 SonoKeep이 만든 폴더가 아니므로 폴더 %@은(는) 그대로 유지됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该资料库只会从此列表中移除。其文件夹 %@ 会保留，因为其中有其他文件，或者它不是由 SonoKeep 创建的。"
+          }
+        }
+      }
+    },
+    "The library is only taken off this list. Its folder %@ was not found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Mediathek wird nur aus dieser Liste genommen. Ihr Ordner %@ wurde nicht gefunden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library is only taken off this list. Its folder %@ was not found."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La biblioteca solo se quita de esta lista. No se ha encontrado su carpeta %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bibliothèque est seulement retirée de cette liste. Son dossier %@ est introuvable."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリはこのリストから外れるだけです。フォルダ%@は見つかりませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "라이브러리가 이 목록에서만 제거됩니다. 폴더 %@을(를) 찾을 수 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该资料库只会从此列表中移除。未找到其文件夹 %@。"
+          }
+        }
+      }
+    },
+    "The library’s playlists, ratings, history and album notes go to the Trash with its folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Playlists, Bewertungen, der Verlauf und die Albumnotizen der Mediathek kommen mit ihrem Ordner in den Papierkorb."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library’s playlists, ratings, history and album notes go to the Trash with its folder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las listas, las valoraciones, el historial y las notas de álbumes de la biblioteca van a la papelera junto con su carpeta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les listes de lecture, les notes, l’historique et les notes d’album de la bibliothèque sont placés dans la corbeille avec son dossier."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このライブラリのプレイリスト、評価、履歴、アルバムノートは、フォルダごとゴミ箱に入ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 라이브러리의 플레이리스트, 별점, 기록, 앨범 노트는 폴더와 함께 휴지통으로 이동합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该资料库的播放列表、评分、历史记录和专辑笔记会随其文件夹一起移到废纸篓。"
+          }
+        }
+      }
+    },
     "The time of track %lld cannot be read. Write it like 03:25:00 (minutes, seconds, frames).": {
       "extractionState": "manual",
       "localizations": {
@@ -235347,6 +235488,53 @@
         }
       }
     },
+    "Remove…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제거…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除…"
+          }
+        }
+      }
+    },
     "Reset Theater Mode and Mini Player": {
       "extractionState": "manual",
       "localizations": {
@@ -331112,6 +331300,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "X 是 B"
+          }
+        }
+      }
+    },
+    "Your music files stay where they are.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Musikdateien bleiben, wo sie sind."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your music files stay where they are."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus archivos de música se quedan donde están."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos fichiers musicaux restent où ils sont."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音楽ファイルは今の場所にそのまま残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악 파일은 지금 위치에 그대로 유지됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的音乐文件会留在原处。"
           }
         }
       }
