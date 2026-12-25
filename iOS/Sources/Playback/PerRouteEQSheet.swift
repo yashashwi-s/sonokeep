@@ -428,11 +428,11 @@ public struct PerRouteEQSheet: View {
             // The file describes the whole curve, so the sliders must not add to it.
             updated.graphicGainsDb = Array(repeating: 0, count: 10)
             updated.parametricBands = Array(parsed.bands.prefix(max(1, EqualizerDSP.maxActiveBands - 10)))
-            let saved = controller.saveCustomEQPreset(name: parsed.name, from: updated)
+            let saved = controller.saveImportedEQPreset(name: parsed.name, from: updated)
             updated.presetID = saved.id
             controller.updateEQSettings(updated, for: selectedRoute, deviceName: activeDeviceName)
             let warnText = parsed.warnings.isEmpty ? "" : " (\(countText(parsed.warnings.count, "warning")))"
-            apoStatusMessage = String(localized: "Imported \"\(parsed.name)\" with \(updated.parametricBands.count) bands and \(formatDb(updated.preampDb)) preamp\(warnText).")
+            apoStatusMessage = String(localized: "Imported \"\(saved.name)\" with \(updated.parametricBands.count) bands and \(formatDb(updated.preampDb)) preamp\(warnText).")
         } catch {
             apoStatusMessage = error.plainText
         }

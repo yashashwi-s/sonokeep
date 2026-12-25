@@ -2911,6 +2911,32 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return preset
     }
 
+    /// Many files are simply called "ParametricEQ". The second one gets a name of its own and does not take the place
+    /// of a preset that is already there. The same file again changes nothing.
+    @discardableResult
+    func saveImportedEQPreset(name: String, from settings: EQSettings) -> EQPreset {
+        func sounds(_ bands: [EQBand]) -> [EQBand] {
+            let anyID = settings.parametricBands.first?.id ?? UUID()
+            return bands.map { band in
+                var plain = band
+                plain.id = anyID
+                return plain
+            }
+        }
+        let wanted = sounds(settings.parametricBands)
+        var free = name
+        var number = 2
+        while let taken = customEQPreset(named: free) {
+            let isTheSame = taken.preampDb == settings.preampDb
+                && taken.graphicGainsDb == settings.graphicGainsDb
+                && sounds(taken.parametricBands) == wanted
+            if isTheSame { return taken }
+            free = "\(name) \(number)"
+            number += 1
+        }
+        return saveCustomEQPreset(name: free, from: settings)
+    }
+
     public func deleteCustomEQPreset(id: String) {
         customEQPresets.removeAll { $0.id == id }
     }

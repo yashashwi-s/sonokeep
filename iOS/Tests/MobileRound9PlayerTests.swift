@@ -101,4 +101,24 @@ final class MobileRound9PlayerTests: XCTestCase {
         await player.refreshPracticeLoopsForCurrentTrack()
         XCTAssertEqual(player.currentTrackPracticeLoops.map(\.name), ["Bridge"])
     }
+
+    /// Files for the equalizer often have the same name. Importing the second one removed the first preset unasked.
+    func testAnImportedEqualizerFileDoesNotReplaceAPresetOfTheSameName() throws {
+        let player = try makePlayer()
+        var bass = EQSettings.flat
+        bass.parametricBands = [EQBand(frequencyHz: 80, gainDb: 4)]
+        var treble = EQSettings.flat
+        treble.parametricBands = [EQBand(frequencyHz: 8_000, gainDb: -3)]
+
+        let first = player.saveImportedEQPreset(name: "ParametricEQ", from: bass)
+        let second = player.saveImportedEQPreset(name: "ParametricEQ", from: treble)
+        XCTAssertEqual(first.name, "ParametricEQ")
+        XCTAssertEqual(second.name, "ParametricEQ 2")
+        XCTAssertEqual(player.customEQPresets.map(\.name), ["ParametricEQ", "ParametricEQ 2"])
+
+        // The bands are read anew each time and have other identities, but sound the same.
+        treble.parametricBands = [EQBand(frequencyHz: 8_000, gainDb: -3)]
+        XCTAssertEqual(player.saveImportedEQPreset(name: "ParametricEQ", from: treble).id, second.id)
+        XCTAssertEqual(player.customEQPresets.count, 2)
+    }
 }
