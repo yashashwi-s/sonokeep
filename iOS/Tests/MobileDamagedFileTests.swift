@@ -97,4 +97,19 @@ final class MobileDamagedFileTests: XCTestCase {
         // The head of an album page adds the lengths up.
         XCTAssertTrue(MobileOpenSubsonicStore.totalSeconds(of: [song, song]).isFinite)
     }
+
+    // MARK: - Collection files
+
+    /// The import read such a date without trouble; the next export stopped the app, and the copy stayed in the library.
+    func testACopyWithAnImpossibleDateCanBeExported() throws {
+        let id = UUID().uuidString
+        let backup = """
+        {"formatVersion": 1, "links": [], "editions": [{"id": "\(id)", "artist": "A", "title": "Al", "format": "lp12",
+         "matrixRunout": [], "createdAt": 8.1e27, "updatedAt": -8.1e27, "acquiredOn": 1e300}]}
+        """
+        let archive = try PhysicalShelfExporter.importJSON(Data(backup.utf8))
+        XCTAssertEqual(archive.editions.count, 1)
+        let text = PhysicalShelfExporter.exportCSV(editions: archive.editions, links: archive.links)
+        XCTAssertEqual(try PhysicalShelfExporter.importCSV(text).editions.first?.title, "Al")
+    }
 }
