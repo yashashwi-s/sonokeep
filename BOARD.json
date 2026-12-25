@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T01:16:56Z",
- "now": "One check on the Mac stood still in a player test. Looking for the reason, while scanning, moving files and the phone sync are tested.",
+ "updated": "2026-12-25T01:18:11Z",
+ "now": "An important repair of the phone sync goes to the Macs: songs and playlists in folders could not arrive on the phone.",
  "cards": [
   {
    "id": "SND-1",
@@ -387,6 +387,37 @@
    "updated": "2026-12-25T01:16:56Z",
    "commits": [
     "c4e1271b"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-28",
+   "title": "The phone could not take songs or playlists that are in a folder on the Mac",
+   "type": "bug",
+   "status": "testing",
+   "note": "Important for 1.1: the phone's library refuses anything in a folder it does not know, and the Mac sent its folders along. By the code, this ended a sync at the first new song, and nearly every song on a Mac is in a music folder. It went unnoticed because no sync test we found used songs in a folder. Now the Mac leaves the folder out, and the phone ignores it. Proved in the test lab with the real library code of both sides; the check on a simulated iPhone is still to come. Please try one sync between your own Mac and iPhone before the launch.",
+   "updated": "2026-12-25T01:18:11Z",
+   "commits": [
+    "5205c464",
+    "af608d37"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-29",
+   "title": "Deleted songs, plays and playlists stay right when a phone sync is cut",
+   "type": "bug",
+   "status": "testing",
+   "note": "A song deleted on the phone came back when the next syncs were cut, or came back without its file. A song that returned was missing in its playlists, and could then leave them on the Mac too. One play was counted too many when a song was played during a sync. Half-loaded files stayed on the phone for good. Repaired and proved in the test lab; the check on a simulated iPhone is still to come.",
+   "updated": "2026-12-25T01:18:11Z",
+   "commits": [
+    "ee1efdba",
+    "8a574ff9",
+    "be84b833",
+    "4fcd2080",
+    "863e5c41"
    ],
    "media": [],
    "comments": []

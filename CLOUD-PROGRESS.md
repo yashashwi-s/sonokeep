@@ -83,6 +83,11 @@
 | 8432c9e | a tag corrected on the Mac was undone on the phone for good, when the phone had edited it and the Mac had written it into the file (dates lose digits on the way) | own test, lab; check to come |
 | 9992183f | album notes: the file keeps whole seconds, so an edit in the same second, or on the slower clock, lost after a restart | own test and seed 1063 failed before, 300 rounds pass; check to come |
 | cd06e24 | (no bug found) songs on the way to the phone: cuts, damaged and repeated pieces, file changed or gone on the Mac, full disk | RandomSongTransferTests with the real download loop and server; lab 420 rounds |
+| **5205c464, af608d37** | **phone sync: the Mac sent the IDs of its music and playlist folders; the phone's database refuses them (`source_id` and `folder_id` are foreign keys, `foreign_keys = ON`), so by the code a sync ended at the first new song, and before any song when a playlist was in a folder.** No sync test found had songs in a folder. The Mac leaves the IDs out, the phone ignores them, and a smart playlist edited on the phone keeps its folder on the Mac | own tests with the real server and database: refused before, saved now; iPhone check to come. **Try it once on a real iPhone** |
+| ee1efdba | phone sync: one play too many when a song was played between push and pull and again while its file arrived; now `SyncMergeEngine.playCounts` | 4 of 27 cases wrong before; lab |
+| 8a574ff9, be84b833 | a song deleted on the phone came back when the next syncs were cut, or without its file | `testSongsComeAndGo` (songs new, deleted, drive away, other choice of music): 6 of 120 rounds failed for the second reason, 860 pass now; check to come |
+| 4fcd2080 | a song that comes back to the phone was missing in playlists outside the new choice, and an edit there then took it out on the Mac | 6 of 520 rounds failed before, 0 now; check to come |
+| 863e5c41 | half-loaded files (`SyncStaging/*.skpart`) of songs changed or gone on the Mac stayed for good; deleted after a complete sync, never while a second Mac is known | own test, lab; check to come |
 
 **Mac and iPhone checks of effb3f2: both green, nothing is waiting for a check.** claude/sound-library-wip-signs is merged.
 
@@ -110,10 +115,10 @@ In `AppState.performScan` (lines of this branch): 6996 the number is sent every 
 - Phone notes: two bookmarks set on Mac and phone at the same tenth of a second of a song stay different on both sides (`SidecarMergeEngine.merge`). Very rare, nothing is lost.
 - `iOS/Sources/Sync/MobileSyncScheduler.swift` about line 699: when a song's tags change on the Mac, the phone loads the new file and keeps the old one, which nobody sees any more. Retagging a library can fill the phone. Deleting it at once can break the song that is next in the queue (the queue remembers the old path); sweeping the folder later can delete music when paths are out of date after a reinstall. Needs a decision after launch.
 - Lists and smart playlists, seen while testing, left as they are: `orchestra:x` saved as a smart playlist becomes "any text contains x" (needs a new rule and a new visible text); `custom:edition:>7` saved also lists words such as "Live"; before the full read the column browser has no "(No Genre)" row; a smart playlist limited to 5 minutes is empty when its first song is longer; `CollectionFocusFilter.toSmartPlaylist` is too wide for 16-bit, but nothing calls it.
-- Phone sync, one play too many, proven only with a copy of the formula: `MobileSyncScheduler.makeCommittedLocalTrack` falls back to `remoteTrack.playCount`, which already holds the phone's own plays (song with 0 plays on the Mac, played between push and pull and again while its file arrives: 3 instead of 2).
 - Phone sync: the Mac stops in the milliseconds between saving a phone's change and noting it; a removal or new name made there before the phone sends again is undone (seeds 186, 4167). Needs one transaction for the batch: too risky before launch.
-- Phone, by reading only: half-loaded files (`SyncStaging/*.skpart`) of songs that changed or went on the Mac seem never to be deleted.
 - When joining claude/iphone-ipad: it has its own `MobileSyncManager.applyRemoteChanges`; keep `savePersistedState()` right after the manual playlists there too.
+- Phone sync, by reading: a song played or rated on the phone and deleted there before the next sync loses those plays and ratings for the Mac. Seen in the test and accepted: a song put into a playlist on the phone and then deleted there before the next sync never reaches the Mac's playlist.
+- When joining claude/iphone-ipad: it has its own repair for deleted songs (`removedOnDeviceTrackIDs`), but not the one for folders: keep `sourceID` and `folderID` out there too.
 1. (fixed in 178bd82)
 2. (fixed in 4240e1a)
 3. (fixed, crossfade with a file that is shorter than it says)
@@ -126,7 +131,7 @@ In `AppState.performScan` (lines of this branch): 6996 the number is sent every 
 
 ## Not started
 - Player: random tests of the play counts at app level (read, no fault found).
-- Syncing with a phone, not in the random test: only part of the music chosen, songs deleted or new, covers, AAC conversion, large batches, pairing.
+- Syncing with a phone, not in the random test: "most played" and other automatic choices, the space limit, covers, AAC conversion, large batches, pairing.
 
 ## The owner's newest wish (24 December, 14:47; newer than the task text, and it wins where the two differ)
 1. **Obvious things that are missing may be added now.** Test for "obvious": somebody coming from another good player looks for it in the first hour and wonders why it is not there. Write the candidates with a reason into this file first, then take the most useful and smallest ones. Each must be finished, tested and translated in one go, work with what the app already stores (no change of the database format), and need no new permission, account, service or outside code. No streaming services. Nothing half-built, nothing hidden behind a switch, no decoration. One commit each (`feat: …`), so that it can be taken out again. After 25 December 12:00 no more new things, only repairs and polish.
