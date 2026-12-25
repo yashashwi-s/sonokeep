@@ -753,6 +753,12 @@ public final class MobileIntentRouter: ObservableObject {
 
     var isRadioOnAir: Bool { stationOnAir != nil }
 
+    /// A station that was paused last. Play, heart and bookmark outside the app still mean it, not the song before it.
+    var isRadioPaused: Bool {
+        guard let radio = (playbackController as? MobilePlaybackController)?.liveRadio else { return false }
+        return !radio.isOn && radio.player.systemStation != nil
+    }
+
     /// Heart and bookmark in CarPlay: `nil` while no station is on or paused, else whether its song is on the Heard List.
     var isStationSongSaved: Bool? {
         guard let radio = (playbackController as? MobilePlaybackController)?.liveRadio,

@@ -37,7 +37,14 @@ private func openPlayer() async throws {
 
 /// The heart and bookmarks belong to songs. While the radio plays, they would change the song paused before it.
 private func requireNoRadio() async throws {
-    let isRadioOn = await MainActor.run { MobileIntentRouter.shared.isRadioOnAir }
+    let (isRadioOn, isRadioPaused) = await MainActor.run {
+        (MobileIntentRouter.shared.isRadioOnAir, MobileIntentRouter.shared.isRadioPaused)
+    }
+    if isRadioPaused {
+        throw SonoKeepIntentError.notFound(
+            String(localized: "A radio station is paused. This works only with songs. Play a song first.")
+        )
+    }
     guard isRadioOn else { return }
     throw SonoKeepIntentError.notFound(String(localized: "The radio is playing. This works only with songs from your library."))
 }
