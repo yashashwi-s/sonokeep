@@ -16,12 +16,14 @@ For this branch: The iPhone and iPad app.
 
 ## State (25 December, 07:10, fifth cloud run)
 
-Waiting for the check of the whole round (see the newest commit without [skip ci]); tickets IOS-56 to IOS-65. Tests: MobileShelfImportTests, MobileToolPagesTests, MobileTwoWindowsTests, MobileHomeSearchSettingsTests, and one each in MobileScanSafetyTests and MobileCloudImportTests.
-Read completely in this round: Home, Search, Settings, Design, Store, iPad, App, Intents, Shared, Widgets, ShareExtension, Ecosystem, WaveM, WaveN, TagEditor, Remote.
+First half (IOS-56 to IOS-65): in the check of ded40e0. Second half (IOS-66 to IOS-71, everything after it): goes to a check as soon as that one has ended. Tests: MobileShelfImportTests, MobileToolPagesTests, MobileTwoWindowsTests, MobileHomeSearchSettingsTests, MobilePlayerCombinationsTests, MobileLibraryCombinationsTests, and one each in MobileScanSafetyTests and MobileCloudImportTests.
+If the second check does not build, look first at `saveSyncedSong` (MobileSyncScheduler.swift) and `tellPlayerAboutMovedSongs` (MobileLibraryStore.swift).
+**Rules from this round:** changes that arrive from the Mac are merged and saved in one step on the database (`savePulledSongs`, `saveSyncedSong`, `saveMergedPlaylist`). Removed files of linked folders count for every folder (`RemovedLinkedSongs.allPaths`), because one can lie inside another.
+Read completely in this round: Home, Search, Settings, Design, Store, iPad, App, Intents, Shared, Widgets, ShareExtension, Ecosystem, WaveM, WaveN, TagEditor, Remote, Playback, Artwork, Import, Sync, Library. Not read: MobileChromaticArchive, MobileLibraryView, MobileRecordRackView, MobileReverseSleeveView, MobileListeningFlightView.
 Decision: a Discogs file read again only fills empty fields of copies that are on the shelf (Library/ShelfImportMerge.swift). The Mac still replaces them (AppState+WaveL.swift:1833).
 Decision: library windows prefer links with "sonokeep:" and "file:" (`handlesExternalEvents`, App/MobileWindowLinks.swift), as Apple describes it. If an iPad opens windows it should not, or a link goes to the wrong one, take out that one line.
 Needs a real iPad: two library windows, then only the player window, each with a tap on a widget and a file from Files.
-Doubts, not changed: the sound map's scan waits while the device is hot without saying why (MobileSoundMap.swift:534); the server form loses a typed address when it is swiped down; Play in the long-press menu of an album on Home does not stop a mix that is still being put together; changing an option while a picture is exported drops the export silently (MobileArchiveEditionSheet.swift:241); after a refund of Studio Pass a chosen app icon stays.
+Doubts, not changed: the sound map's scan waits while the device is hot without saying why (MobileSoundMap.swift:534); Play in the long-press menu of an album on Home does not stop a mix that is still being put together; after a refund of Studio Pass a chosen app icon stays; two USB drives with the same name and path can be taken for one folder (linkFolder, needs a real device); a second copy of a removed song elsewhere in a linked folder comes back as a new song; a sync that fails before its first song leaves saved tag changes unseen until the next reload; Save in the smart playlist editor or on the shelf overwrites what came from the Mac while it was open; a timed sleep timer goes on counting after the queue has ended; a rating that can't be saved gives no message.
 
 ## State (25 December, 07:00, end of the fourth cloud run)
 
