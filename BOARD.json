@@ -1,6 +1,6 @@
 {
  "area": "ios",
- "updated": "2026-12-25T07:10:04Z",
+ "updated": "2026-12-25T07:14:46Z",
  "now": "The first minutes, Settings, the iPad and the player are being checked on the Macs.",
  "limits": {
   "at": "2026-12-25T07:09:42Z",
@@ -1545,14 +1545,15 @@
     "6e158dcf",
     "d09f5419",
     "007e9009",
-    "aad913bd"
+    "aad913bd",
+    "ca57ccb5"
    ],
    "id": "IOS-96",
    "title": "The iPad works better in narrow windows and with keyboard and pointer",
    "type": "polish",
    "status": "testing",
    "note": "Command-U shows the queue in a narrow window instead of closing the player. A wide side panel no longer squeezes the page on an upright iPad. Escape closes the Living-Room Display. More buttons answer to the pointer, and lists keep a readable width on large iPads. Waits for a check; Escape there needs a real iPad with a keyboard.",
-   "updated": "2026-12-25T06:55:25Z"
+   "updated": "2026-12-25T07:14:46Z"
   },
   {
    "media": [],
@@ -1564,14 +1565,15 @@
     "05c665b2",
     "87d4ac47",
     "9e075b96",
-    "2906ba0b"
+    "2906ba0b",
+    "35957c04"
    ],
    "id": "IOS-97",
    "title": "The player shows what counts first",
    "type": "polish",
    "status": "testing",
    "note": "The sleep timer opens with the minutes. After the last song Next is pale, and Drive Mode no longer stops the music there. The Sound button lights up for everything that changes the music. On small iPhones the queue opens at full height, before it showed about one song. The card on the Lock Screen has room for the format and the sleep timer. Waits for a check; the Lock Screen card has to be seen on a real iPhone.",
-   "updated": "2026-12-25T07:10:04Z"
+   "updated": "2026-12-25T07:14:46Z"
   }
  ],
  "replies": []

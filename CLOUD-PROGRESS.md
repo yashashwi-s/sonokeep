@@ -69,6 +69,7 @@ GREEN on both, everything: 76415551 (492 iPhone tests, 2 skipped; all Mac tests)
 Left: an import that finishes while Servers or Radio is open from the empty page probably closes that page; dragging a song from the queue over the queue shows "Add to Queue" although it is refused; on a German keyboard "[" is Option-5, which also rates five stars; the overnight switch in Settings does not say when Background App Refresh is off (the Mac Sync page does).
 Needs a real iPad: Escape in the Living-Room Display must leave the player below it open.
 
+Everything after 76415551 was read by another helper: four small faults, repaired in ca57ccb5 and 35957c04 (Command-U with lyrics as the stage, the words EQ On, Fine Trim, the hint for the sample albums).
 Then, 12:50: IOS-97 (804008fa to 2906ba0b), the player; tests in MobilePlayerPolishTests.
 To see on a real iPhone: the Lock Screen card with a running sleep timer, the queue on an iPhone SE, the format text in the opened Dynamic Island (probably cut). Left: the small widget's "Warteschlange fortsetzen" probably breaks inside the word.
 
