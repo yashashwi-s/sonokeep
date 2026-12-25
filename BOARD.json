@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T01:34:04Z",
- "now": "The first repairs of the fifth round are being checked on a Mac. The servers and tools are read and six faults there are repaired; Home, Search, Settings and two windows are still being read.",
+ "updated": "2026-12-25T01:35:07Z",
+ "now": "The first repairs of the fifth round are being checked on a Mac. Tools and windows are read and repaired; Home, Search and Settings are still being read.",
  "limits": {
-  "at": "2026-12-25T01:33:50Z",
-  "window": 62,
+  "at": "2026-12-25T01:34:40Z",
+  "window": 63,
   "reset": "2026-12-25T04:50:00Z",
   "week": 48
  },
@@ -1010,6 +1010,36 @@
    "status": "testing",
    "note": "Analyze Library stayed on screen for songs it cannot analyze. Follow in Session Lines failed when one song was missing; it now leaves that song out. Stop beside Contacting Server works again after you left the page. A practice loop no longer starts after you closed its page.",
    "updated": "2026-12-25T01:34:04Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "e9f64f2d",
+    "b0653de3",
+    "11d13e66",
+    "e82a756e"
+   ],
+   "id": "IOS-62",
+   "title": "Two windows on the iPad, and links from widgets",
+   "type": "bug",
+   "status": "testing",
+   "note": "An error message now shows in one window, also when only the player window is open. A tap on a widget opens the page in the window that comes to the front, and no longer gets lost in the player window. Library in the widget goes back to the first page when an album was open, on the iPhone too. A tap on the Dynamic Island opens the player. Whether the iPad picks the window as Apple describes needs a real iPad.",
+   "updated": "2026-12-25T01:35:07Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "d0f40a19",
+    "e0cc6693"
+   ],
+   "id": "IOS-63",
+   "title": "Sharing songs with a dot in the name",
+   "type": "bug",
+   "status": "testing",
+   "note": "A song called Symphony No.5 could be refused in the share sheet, because the 5 was taken for the kind of file. Only the syntax was checked so far; no test can run in the share sheet.",
+   "updated": "2026-12-25T01:35:07Z"
   }
  ],
  "replies": []
