@@ -77,6 +77,8 @@ tap {Library}
 sleep 1
 tap~ {Albums},
 sleep 2
+# On a slow machine the page before is still there, and it shows a date.
+? see 10 Raven
 clip arrive
 sleep 0.5
 mark arrive

@@ -83,7 +83,7 @@
   },
   {
    "clip": "presets",
-   "from": "second",
+   "from": "third-1.9",
    "len": 2,
    "say": "preset",
    "fade": 0.1
