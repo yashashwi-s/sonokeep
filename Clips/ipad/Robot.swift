@@ -81,7 +81,10 @@ final class Robot: XCTestCase {
                 let candidate = matches.element(boundBy: index)
                 guard candidate.exists else { continue }
                 let place = candidate.frame
-                guard place.width > 1, place.height > 1, screen.contains(CGPoint(x: place.midX, y: place.midY)), candidate.isHittable else { continue }
+                guard place.width > 1, place.height > 1, screen.contains(CGPoint(x: place.midX, y: place.midY)) else { continue }
+                // Not isHittable: for a cover at the edge it ends the whole test with an error. The player covers the lowest 85 points;
+                // covers and songs are looked for by a part of their name, the buttons of the player by their whole name.
+                if partly, place.midY > screen.height - 85 { continue }
                 return candidate
             }
         }
