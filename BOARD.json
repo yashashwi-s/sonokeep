@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T01:58:14Z",
- "now": "One line kept the app from building in the first check. It is corrected, and all repairs of this round are being built and tested together on a Mac now.",
+ "updated": "2026-12-25T02:37:28Z",
+ "now": "The fifth round is built and all 444 iPhone tests that can run in a simulator passed. The Mac half of the check is still running; nothing in the Mac app was changed.",
  "limits": {
-  "at": "2026-12-25T01:59:00Z",
-  "window": 70,
+  "at": "2026-12-25T02:37:28Z",
+  "window": 82,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 49
+  "week": 51
  },
  "cards": [
   {
@@ -940,9 +940,9 @@
    "id": "IOS-56",
    "title": "Two leftovers of adding music",
    "type": "bug",
-   "status": "testing",
-   "note": "When iOS ended the app while the sample songs were added, their files stayed and took up space. They are now cleared away the next time. A song removed while a linked folder was being read again could come back as a new song; it stays removed now. Not proved yet: the check has not run.",
-   "updated": "2026-12-25T01:30:53Z"
+   "status": "done",
+   "note": "When iOS ended the app while the sample songs were added, their files stayed and took up space. They are now cleared away the next time. A song removed while a linked folder was being read again could come back as a new song; it stays removed now. Proved by a test for each.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -951,9 +951,9 @@
    "id": "IOS-57",
    "title": "Read the pages that were only looked over so far",
    "type": "test",
-   "status": "testing",
-   "note": "Every file of Home, Search, Settings, the looks, the windows of the iPad, widgets, Siri, sharing, servers and tools was read line by line. What was wrong is in the tickets IOS-56 to IOS-65.",
-   "updated": "2026-12-25T01:36:28Z"
+   "status": "done",
+   "note": "Every file of Home, Search, Settings, the looks, the windows of the iPad, widgets, Siri, sharing, servers and tools was read line by line. What was wrong is in the tickets IOS-56 to IOS-65. What was found was built and tested.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -964,9 +964,9 @@
    "id": "IOS-58",
    "title": "Read a Discogs file a second time without losing your own entries",
    "type": "bug",
-   "status": "testing",
-   "note": "Reading the same Discogs file again replaced the grades, notes and song links you had entered on the Physical Shelf. Now they stay, and the file only fills what is still empty. The page says how many copies were already there. The Mac still replaces them. Not proved yet: the check is running.",
-   "updated": "2026-12-25T01:32:37Z"
+   "status": "done",
+   "note": "Reading the same Discogs file again replaced the grades, notes and song links you had entered on the Physical Shelf. Now they stay, and the file only fills what is still empty. The page says how many copies were already there. The Mac still replaces them. Proved by tests.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -978,9 +978,9 @@
    "id": "IOS-59",
    "title": "Unknown Album in your own language",
    "type": "polish",
-   "status": "testing",
-   "note": "An album without a name was still called Unknown Album in English in the bar of its page and in the list of related albums. Not proved yet: the check is running.",
-   "updated": "2026-12-25T01:32:37Z"
+   "status": "done",
+   "note": "An album without a name was still called Unknown Album in English in the bar of its page and in the list of related albums. Built; the words themselves are not tested.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -992,9 +992,9 @@
    "id": "IOS-60",
    "title": "Comparing two recordings: fair and in step",
    "type": "bug",
-   "status": "testing",
-   "note": "The blind test turned the quieter song up, which can distort; now the louder one is turned down, and the page shows by how much. In Compare Editions the line kept running when a call came or the headphones were pulled out; now it waits for the call and stops with the headphones. Calls and headphones need a real iPhone to be proved.",
-   "updated": "2026-12-25T01:34:04Z"
+   "status": "done",
+   "note": "The blind test turned the quieter song up, which can distort; now the louder one is turned down, and the page shows by how much. In Compare Editions the line kept running when a call came or the headphones were pulled out; now it waits for the call and stops with the headphones. The rules are proved by tests. Real calls and headphones need a real iPhone.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -1008,9 +1008,9 @@
    "id": "IOS-61",
    "title": "Tool pages: buttons that did nothing",
    "type": "bug",
-   "status": "testing",
-   "note": "Analyze Library stayed on screen for songs it cannot analyze. Follow in Session Lines failed when one song was missing; it now leaves that song out. Stop beside Contacting Server works again after you left the page. A practice loop no longer starts after you closed its page.",
-   "updated": "2026-12-25T01:34:04Z"
+   "status": "done",
+   "note": "Analyze Library stayed on screen for songs it cannot analyze. Follow in Session Lines failed when one song was missing; it now leaves that song out. Stop beside Contacting Server works again after you left the page. A practice loop no longer starts after you closed its page. Proved by tests, except the practice loop, which has none.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -1025,9 +1025,9 @@
    "id": "IOS-62",
    "title": "Two windows on the iPad, and links from widgets",
    "type": "bug",
-   "status": "testing",
-   "note": "An error message now shows in one window, also when only the player window is open. A tap on a widget opens the page in the window that comes to the front, and no longer gets lost in the player window. Library in the widget goes back to the first page when an album was open, on the iPhone too. A tap on the Dynamic Island opens the player. Whether the iPad picks the window as Apple describes needs a real iPad.",
-   "updated": "2026-12-25T01:35:07Z"
+   "status": "done",
+   "note": "An error message now shows in one window, also when only the player window is open. A tap on a widget opens the page in the window that comes to the front, and no longer gets lost in the player window. Library in the widget goes back to the first page when an album was open, on the iPhone too. A tap on the Dynamic Island opens the player. The rules are proved by tests. Which window an iPad picks needs a real iPad.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -1039,9 +1039,9 @@
    "id": "IOS-63",
    "title": "Sharing songs with a dot in the name",
    "type": "bug",
-   "status": "testing",
-   "note": "A song called Symphony No.5 could be refused in the share sheet, because the 5 was taken for the kind of file. Only the syntax was checked so far; no test can run in the share sheet.",
-   "updated": "2026-12-25T01:35:07Z"
+   "status": "done",
+   "note": "A song called Symphony No.5 could be refused in the share sheet, because the 5 was taken for the kind of file. It was built, but no test can run in the share sheet.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -1056,9 +1056,9 @@
    "id": "IOS-64",
    "title": "Home and Search do what you tapped",
    "type": "bug",
-   "status": "testing",
-   "note": "Add to Playlist and Edit Tags could open without songs the first time. In a very large library a mix that was still being put together could start over the song you tapped after it. A pinned playlist now takes its new name when you rename it, and has a heading when you clear the title. Rescan Linked Folders in Settings answers to the whole row.",
-   "updated": "2026-12-25T01:36:28Z"
+   "status": "done",
+   "note": "Add to Playlist and Edit Tags could open without songs the first time. In a very large library a mix that was still being put together could start over the song you tapped after it. A pinned playlist now takes its new name when you rename it, and has a heading when you clear the title. Rescan Linked Folders in Settings answers to the whole row. Tested: Add to Playlist, the new name and the heading. The mix and the button in Settings are built, without a test.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -1070,9 +1070,9 @@
    "id": "IOS-65",
    "title": "A new look is not lost, and speaks your language",
    "type": "bug",
-   "status": "testing",
-   "note": "When you chose a look and then changed another setting, the look of the Mac could come back at the next sync. A few English words in the studio and on the Studio Pass page are translated.",
-   "updated": "2026-12-25T01:36:28Z"
+   "status": "done",
+   "note": "When you chose a look and then changed another setting, the look of the Mac could come back at the next sync. A few English words in the studio and on the Studio Pass page are translated. The look is proved by tests, the words partly.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -1086,9 +1086,9 @@
    "id": "IOS-66",
    "title": "Small answers on the tool pages",
    "type": "polish",
-   "status": "testing",
-   "note": "A half-filled server form no longer closes when you pull it down. The options of an Archive Edition wait while its picture is prepared, so the picture is not lost. Adding songs from the Sound Map gives a small tap. These three wait for the next check.",
-   "updated": "2026-12-25T01:37:32Z"
+   "status": "done",
+   "note": "A half-filled server form no longer closes when you pull it down. The options of an Archive Edition wait while its picture is prepared, so the picture is not lost. Adding songs from the Sound Map gives a small tap. Built; there is no test for these.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -1097,9 +1097,9 @@
    "id": "IOS-67",
    "title": "Two things at once: player, adding, syncing",
    "type": "test",
-   "status": "testing",
-   "note": "The player, adding music and syncing were read again for what happens when two things meet. What was wrong is in the tickets IOS-68 to IOS-71.",
-   "updated": "2026-12-25T01:50:38Z"
+   "status": "done",
+   "note": "The player, adding music and syncing were read again for what happens when two things meet. What was wrong is in the tickets IOS-68 to IOS-71. What was found was built and tested.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -1116,9 +1116,9 @@
    "id": "IOS-68",
    "title": "Player: when two things meet",
    "type": "bug",
-   "status": "testing",
-   "note": "A song that cannot be played no longer shows the cover and lyrics of the song before. An album session keeps the shuffle of a saved queue, and Undo ends the session. A swipe over the cover at the last song no longer stops the music. A repeating passage near the end of a song stays in that song, also with crossfade. Undo in the queue takes back what it names. Waits for the next check.",
-   "updated": "2026-12-25T01:44:39Z"
+   "status": "done",
+   "note": "A song that cannot be played no longer shows the cover and lyrics of the song before. An album session keeps the shuffle of a saved queue, and Undo ends the session. A swipe over the cover at the last song no longer stops the music. A repeating passage near the end of a song stays in that song, also with crossfade. Undo in the queue takes back what it names. Tested, except the Undo note in the queue. The swipe itself was not tried, only its rule.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -1135,9 +1135,9 @@
    "id": "IOS-69",
    "title": "Folders inside folders, and renamed folders",
    "type": "bug",
-   "status": "testing",
-   "note": "When one linked folder lies inside another, a removed song could come back, a changed song could appear twice, and unlinking one of them could cost hearts and ratings of songs that are still linked. A new folder with the name of a renamed one is no longer mistaken for it. Two songs with the same very long name are both added. Waits for the next check.",
-   "updated": "2026-12-25T01:50:38Z"
+   "status": "done",
+   "note": "When one linked folder lies inside another, a removed song could come back, a changed song could appear twice, and unlinking one of them could cost hearts and ratings of songs that are still linked. A new folder with the name of a renamed one is no longer mistaken for it. Two songs with the same very long name are both added. Proved by tests, with one exception: the test for a new folder with the name of a renamed one was skipped, because the simulator cannot tell them apart. A real iPhone has to show that.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -1155,9 +1155,9 @@
    "id": "IOS-70",
    "title": "Nothing you do during a sync gets lost",
    "type": "bug",
-   "status": "testing",
-   "note": "A heart, a rating, a play or a song added to a playlist at the moment the changes of the Mac arrive now stays. A playlist changed on the Mac shows at once. Songs that leave with a sync or a folder leave the queue too. With two Macs in reach, both get their turn. Waits for the next check; two real Macs were not tried.",
-   "updated": "2026-12-25T01:50:38Z"
+   "status": "done",
+   "note": "A heart, a rating, a play or a song added to a playlist at the moment the changes of the Mac arrive now stays. A playlist changed on the Mac shows at once. Songs that leave with a sync or a folder leave the queue too. With two Macs in reach, both get their turn. Proved by tests, except the line about skipped files. Two real Macs were not tried.",
+   "updated": "2026-12-25T02:37:28Z"
   },
   {
    "media": [],
@@ -1170,9 +1170,9 @@
    "id": "IOS-71",
    "title": "Pages that stay open while names change",
    "type": "bug",
-   "status": "testing",
-   "note": "An open album or artist page no longer says that it is gone after you rename it, and the notes and physical copies of an album come along with its new name. Waits for the next check.",
-   "updated": "2026-12-25T01:50:38Z"
+   "status": "done",
+   "note": "An open album or artist page no longer says that it is gone after you rename it, and the notes and physical copies of an album come along with its new name. Notes and the search for the artist are proved by tests; the open pages themselves have none.",
+   "updated": "2026-12-25T02:37:28Z"
   }
  ],
  "replies": []

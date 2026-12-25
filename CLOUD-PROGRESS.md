@@ -14,10 +14,9 @@
 
 For this branch: The iPhone and iPad app.
 
-## State (25 December, 07:10, fifth cloud run)
+## State (25 December, 08:10, end of the fifth cloud run)
 
-Tickets IOS-56 to IOS-71, all waiting for one check (the newest commit without [skip ci]). ded40e0 did not build because of one line, corrected since. Tests: MobileShelfImportTests, MobileToolPagesTests, MobileTwoWindowsTests, MobileHomeSearchSettingsTests, MobilePlayerCombinationsTests, MobileLibraryCombinationsTests, and one each in MobileScanSafetyTests and MobileCloudImportTests.
-If the second check does not build, look first at `saveSyncedSong` (MobileSyncScheduler.swift) and `tellPlayerAboutMovedSongs` (MobileLibraryStore.swift).
+GREEN on the iPhone: efd0707 (446 tests, 0 failed, 2 skipped: file protection, and testANewFolderWithTheNameOfARenamedOneIsAnotherFolder, because the simulator resolves a bookmark by its path first; so 0f1eb25 is not proved). Tickets IOS-56 to IOS-71. No file of the Mac app or the shared code was changed in this round. Tests: MobileShelfImportTests, MobileToolPagesTests, MobileTwoWindowsTests, MobileHomeSearchSettingsTests, MobilePlayerCombinationsTests, MobileLibraryCombinationsTests, and one each in MobileScanSafetyTests and MobileCloudImportTests.
 **Rules from this round:** changes that arrive from the Mac are merged and saved in one step on the database (`savePulledSongs`, `saveSyncedSong`, `saveMergedPlaylist`). Removed files of linked folders count for every folder (`RemovedLinkedSongs.allPaths`), because one can lie inside another.
 Read completely in this round: Home, Search, Settings, Design, Store, iPad, App, Intents, Shared, Widgets, ShareExtension, Ecosystem, WaveM, WaveN, TagEditor, Remote, Playback, Artwork, Import, Sync, Library.
 Decision: a Discogs file read again only fills empty fields of copies that are on the shelf (Library/ShelfImportMerge.swift). The Mac still replaces them (AppState+WaveL.swift:1833).
