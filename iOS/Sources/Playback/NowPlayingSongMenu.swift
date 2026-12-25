@@ -46,12 +46,22 @@ struct NowPlayingSongMenu: View {
         }
     }
 
+    /// Playlists, hearts, stars and tags belong to songs in the library. For one from a music server they looked as if
+    /// they worked, and were gone at the next start.
+    private var keepsChanges: Bool {
+        !QueueKeeping(queue: [track], library: store).isImpossible
+    }
+
     private var showsPage: Bool { customizing || destination != nil }
 
     var body: some View {
         Menu {
             // What people do every day comes first. The list is longer than the screen of a small iPhone.
-            dailyActions
+            if keepsChanges {
+                dailyActions
+            } else {
+                Text("This song plays from a server and is not in your library.")
+            }
             Divider()
             pages
             stopAfterCurrent
@@ -156,10 +166,12 @@ struct NowPlayingSongMenu: View {
 
     @ViewBuilder
     private var fileActions: some View {
-        Button {
-            destination = .tags(track)
-        } label: {
-            Label("Edit Tags", systemImage: "tag")
+        if keepsChanges {
+            Button {
+                destination = .tags(track)
+            } label: {
+                Label("Edit Tags", systemImage: "tag")
+            }
         }
         ShareSongFileButton(track: track)
         Button {

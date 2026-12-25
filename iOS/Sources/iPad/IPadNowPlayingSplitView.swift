@@ -1997,6 +1997,7 @@ public struct IPadDefaultUpNextPanel: View {
     @Environment(\.playerWindowID) private var windowID
     @State private var editMode: EditMode = .inactive
     @State private var showingSavePrompt = false
+    @State private var keeping = QueueKeeping()
     @State private var showingClearConfirm = false
     @State private var newQueueName = ""
     @State private var queueRows = QueueRows()
@@ -2165,17 +2166,25 @@ public struct IPadDefaultUpNextPanel: View {
             return true
         }
         .alert("Save Queue", isPresented: $showingSavePrompt) {
-            TextField("Queue name", text: $newQueueName)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") {
-                let trimmed = newQueueName.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-                actions.onSaveCurrentQueue(trimmed)
+            if keeping.isImpossible {
+                Button("OK", role: .cancel) {}
+            } else {
+                TextField("Queue name", text: $newQueueName)
+                Button("Cancel", role: .cancel) {}
+                Button("Save") {
+                    let trimmed = newQueueName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+                    actions.onSaveCurrentQueue(trimmed)
+                }
+                .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
-            Text("Store this song order and playback position so you can return to it later.")
+            if let note = keeping.note {
+                Text(note)
+            } else {
+                Text("Store this song order and playback position so you can return to it later.")
+            }
         }
         .confirmationDialog(
             "Clear Queue?",
@@ -2226,6 +2235,7 @@ public struct IPadDefaultUpNextPanel: View {
         Group {
             Button("Save Queue") {
                 newQueueName = defaultQueueName
+                keeping = QueueKeeping(queue: state.queue, library: library)
                 showingSavePrompt = true
             }
             Button(editMode == .active ? "Done" : "Reorder") {
@@ -2335,6 +2345,7 @@ public struct IPadDefaultSavedQueuesPanel: View {
     public let actions: IPadNowPlayingActions
 
     @State private var showingSavePrompt = false
+    @State private var keeping = QueueKeeping()
     @State private var newQueueName = ""
     @State private var pendingDeleteQueue: SavedQueue?
     @State private var pendingRenameQueue: SavedQueue?
@@ -2342,6 +2353,7 @@ public struct IPadDefaultSavedQueuesPanel: View {
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.nowPlayingLibrary) private var library
 
     public init(state: IPadNowPlayingState, actions: IPadNowPlayingActions) {
         self.state = state
@@ -2365,6 +2377,7 @@ public struct IPadDefaultSavedQueuesPanel: View {
                 if !state.queue.isEmpty {
                     Button {
                         newQueueName = defaultQueueName
+                        keeping = QueueKeeping(queue: state.queue, library: library)
                         showingSavePrompt = true
                     } label: {
                         Label("Save Queue", systemImage: "plus")
@@ -2432,17 +2445,25 @@ public struct IPadDefaultSavedQueuesPanel: View {
             }
         }
         .alert("Save Queue", isPresented: $showingSavePrompt) {
-            TextField("Queue name", text: $newQueueName)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") {
-                let trimmed = newQueueName.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-                actions.onSaveCurrentQueue(trimmed)
+            if keeping.isImpossible {
+                Button("OK", role: .cancel) {}
+            } else {
+                TextField("Queue name", text: $newQueueName)
+                Button("Cancel", role: .cancel) {}
+                Button("Save") {
+                    let trimmed = newQueueName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+                    actions.onSaveCurrentQueue(trimmed)
+                }
+                .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .disabled(newQueueName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
-            Text("Store this song order and playback position so you can return to it later.")
+            if let note = keeping.note {
+                Text(note)
+            } else {
+                Text("Store this song order and playback position so you can return to it later.")
+            }
         }
         .alert("Rename Saved Queue", isPresented: Binding(
             get: { pendingRenameQueue != nil },

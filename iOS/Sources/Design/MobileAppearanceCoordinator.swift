@@ -884,6 +884,39 @@ extension EnvironmentValues {
     }
 }
 
+/// The part of the look that belongs to one window of an iPad: arrangement, split and dock.
+struct StudioWindowLayout: Equatable {
+    /// iPadOS forgets what a window stored when the window is closed or the app is swiped away. The next window then
+    /// starts with the layout chosen last, instead of the standard one.
+    static let lastKey = "mobile.studio.window.last.v1"
+
+    let arrangement: StudioIPadArrangement
+    let dock: StudioTransportHeight
+    let split: Double
+
+    init(_ listening: StudioListeningPreferences) {
+        arrangement = listening.iPadArrangement
+        dock = listening.iPadDockHeight
+        split = listening.iPadSplitRatio
+    }
+
+    /// What this window stored, otherwise what was chosen last in any window.
+    static func saved(window: Data?, last: Data?) -> StudioWindowLayout? {
+        for data in [window, last] {
+            if let data, let found = try? JSONDecoder().decode(StudioListeningPreferences.self, from: data) {
+                return StudioWindowLayout(found)
+            }
+        }
+        return nil
+    }
+
+    func apply(to listening: inout StudioListeningPreferences) {
+        listening.iPadArrangement = arrangement
+        listening.iPadDockHeight = dock
+        listening.iPadSplitRatio = split
+    }
+}
+
 struct StudioSceneModifier: ViewModifier {
     @ObservedObject var library: MobileLibraryStore
     @ObservedObject var store: SupporterStoreManager
@@ -894,6 +927,8 @@ struct StudioSceneModifier: ViewModifier {
     /// When the look in storage was last changed.
     @State private var lastLookChange: Date?
     @State private var studioDocumentImportError: String?
+    /// The layout this window was given. Only another one was chosen here.
+    @State private var knownLayout: StudioWindowLayout?
     @SceneStorage("mobile.studio.window.v1") private var window: Data?
     @AppStorage("mobile.studio.preferences.v1") private var committed: Data?
 
@@ -907,16 +942,22 @@ struct StudioSceneModifier: ViewModifier {
                     return
                 }
                 var saved = data.flatMap { try? JSONDecoder().decode(MobileStudioSettings.self, from: $0) } ?? .migrated(library.cosmetics)
-                if let window, let local = try? JSONDecoder().decode(StudioListeningPreferences.self, from: window) {
-                    saved.listening.iPadArrangement = local.iPadArrangement
-                    saved.listening.iPadDockHeight = local.iPadDockHeight
-                    saved.listening.iPadSplitRatio = local.iPadSplitRatio
-                }
+                // An open window keeps its layout when another one changes the look or its own arrangement.
+                let last = UserDefaults.standard.data(forKey: StudioWindowLayout.lastKey)
+                let layout = knownLayout ?? StudioWindowLayout.saved(window: window, last: last)
+                layout?.apply(to: &saved.listening)
+                knownLayout = StudioWindowLayout(saved.listening)
                 studio.configure(saved, owned: store.isSupporter, playback: playback)
                 publishWidgetSkinDefaults(settings: saved, owned: store.isSupporter, reloadTimelines: false)
             }
             .onChange(of: studio.saved) { oldSettings, settings in
-                window = try? JSONEncoder().encode(settings.listening)
+                let listening = try? JSONEncoder().encode(settings.listening)
+                window = listening
+                let layout = StudioWindowLayout(settings.listening)
+                if layout != knownLayout {
+                    knownLayout = layout
+                    UserDefaults.standard.set(listening, forKey: StudioWindowLayout.lastKey)
+                }
                 var shared = settings.stamped(after: oldSettings, lastLook: lastLookChange)
                 shared.listening = .init(mobileStage: settings.listening.mobileStage)
                 lastLookChange = shared.updatedAt
