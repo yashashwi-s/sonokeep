@@ -1,5 +1,18 @@
+import SQLite3
 import XCTest
 @testable import SonoKeepCore
+
+private extension LibraryDatabase {
+    /// -1, 0 or 1, as the sorted columns of the database see two texts.
+    func order(of left: String, and right: String) throws -> Int {
+        let statement = try prepare("SELECT (?1 > ?2 COLLATE MAC_LOCALIZED) - (?1 < ?2 COLLATE MAC_LOCALIZED);")
+        defer { sqlite3_finalize(statement) }
+        Self.bindText(statement, 1, left)
+        Self.bindText(statement, 2, right)
+        guard sqlite3_step(statement) == SQLITE_ROW else { throw CancellationError() }
+        return Self.columnInt(statement, 0)
+    }
+}
 
 /// The quick ways through large libraries have to give exactly the answers of the slow, plain way.
 final class QuickAnswerTests: XCTestCase {
@@ -61,6 +74,51 @@ final class QuickAnswerTests: XCTestCase {
             XCTAssertEqual(AlbumGrouper.cleanDisplayString(long), words.joined(separator: " "))
             XCTAssertEqual(AlbumGrouper.normalizeGroupingToken(long), words.joined(separator: " ").lowercased())
         }
+    }
+
+    /// Identifiers and lists are read straight from the database's memory, with the answers of Foundation.
+    func testIdentifiersAndListsAreReadLikeFoundationReadsThem() throws {
+        var dice = Dice(state: 7)
+        for _ in 0..<3_000 {
+            let id = UUID(uuid: withUnsafeBytes(of: (dice.next(), dice.next())) { $0.load(as: uuid_t.self) })
+            var written = Bool.random(using: &dice) ? id.uuidString : id.uuidString.lowercased()
+            if Bool.random(using: &dice) {
+                let place = written.index(written.startIndex, offsetBy: Int.random(in: 0..<36, using: &dice))
+                switch Int.random(in: 0..<4, using: &dice) {
+                case 0: written.remove(at: place)
+                case 1: written.insert(contentsOf: ["-", "0", " "].randomElement(using: &dice)!, at: place)
+                case 2: written = String(written[..<place])
+                default: written.replaceSubrange(place...place, with: ["g", "-", "é", "7"].randomElement(using: &dice)!)
+                }
+            }
+            let quick = written.withCString { $0.withMemoryRebound(to: UInt8.self, capacity: written.utf8.count + 1, LibraryDatabase.plainUUID) }
+            XCTAssertEqual(quick ?? UUID(uuidString: written), UUID(uuidString: written), written)
+            if written == id.uuidString { XCTAssertEqual(quick, id) }
+
+            let texts = (0..<Int.random(in: 0...3, using: &dice)).map { _ in text(&dice, 0...4) }
+            XCTAssertEqual(LibraryDatabase.decodeStringArray(LibraryDatabase.encodeStringArray(texts)).map { Array($0.utf8) }, texts.map { Array($0.utf8) })
+            let foundation = String(decoding: try JSONSerialization.data(withJSONObject: texts), as: UTF8.self)
+            XCTAssertEqual(LibraryDatabase.decodeStringArray(foundation).map { Array($0.utf8) }, texts.map { Array($0.utf8) }, foundation)
+            let damaged = String(foundation.unicodeScalars.filter { _ in Int.random(in: 0..<9, using: &dice) > 0 }.map(Character.init))
+            if let list = try? JSONSerialization.jsonObject(with: Data(damaged.utf8)) as? [String] {
+                XCTAssertEqual(LibraryDatabase.decodeStringArray(damaged).map { Array($0.utf8) }, list.map { Array($0.utf8) }, damaged)
+            }
+        }
+    }
+
+    /// The database compares texts itself where it can.
+    func testTheDatabaseComparesTextsLikeFoundation() async throws {
+        var dice = Dice(state: 8)
+        var tests = (0..<2_000).map { _ in (Bool.random(using: &dice) ? "" : text(&dice, 0...3), Bool.random(using: &dice) ? "" : text(&dice, 0...3)) }
+        // Signs that follow a letter and belong to it.
+        tests += ["a\u{301}", "7\u{20E3}", "Z\u{200D}", "x\u{0}"].flatMap { [($0, ""), ("", $0)] }
+        let db = try LibraryDatabase.inMemory()
+        for (left, right) in tests {
+            let expected = left.utf8.elementsEqual(right.utf8) ? 0 : left.localizedStandardCompare(right).rawValue
+            let found = try await db.order(of: left, and: right)
+            XCTAssertEqual(found, expected, "\(left.debugDescription) \(right.debugDescription)")
+        }
+        await db.close()
     }
 
     func testSmartPlaylistsKeepTheirOrder() {
@@ -136,6 +194,71 @@ final class QuickAnswerTests: XCTestCase {
                 XCTAssertEqual(TrackListSorter.sorted(library, by: column, ascending: ascending).map(\.id), expected.map(\.id), "\(column) \(ascending)")
             }
         }
+    }
+
+    /// Before a large library is read whole, the column browser asks the database. It has to list what the songs show afterwards,
+    /// or a value picked there finds nothing.
+    func testTheColumnBrowserListsWhatTheSongsShow() async throws {
+        var dice = Dice(state: 6)
+        var library = songs(300, &dice)
+        for index in library.indices {
+            library[index].genres = (0..<Int.random(in: 0...2, using: &dice)).map { _ in ["Rock", "rock", "Jazz", " Pop", "Track 10", "Track 9"].randomElement(using: &dice)! }
+            library[index].format = [.mp3, .flac, .dsf, .dff, .wavpack].randomElement(using: &dice)!
+            library[index].isLossless = Bool.random(using: &dice)
+            library[index].sampleRate = Bool.random(using: &dice) ? 96_000 : 44_100
+            library[index].isCompilation = index % 9 == 0
+            library[index].artworkHash = index % 3 == 0 ? "cover \(index)" : nil
+        }
+        let db = try LibraryDatabase.inMemory()
+        try await db.upsertTracks(library)
+        let fields: [(BrowserPaneField, (Track) -> [String])] = [
+            (.genre, { $0.genres }), (.albumArtist, { [$0.albumArtistDisplay] }), (.artist, { $0.artists }), (.album, { [$0.album] }),
+            (.year, { [$0.year.map(String.init) ?? ""] }), (.decade, { [$0.year.map { "\($0 / 10 * 10)s" } ?? ""] }), (.format, { [$0.format.displayName] }),
+            (.hiRes, { [$0.computedIsHiRes ? "Hi-Res" : $0.isLossless ? "CD Lossless" : "Lossy"] })
+        ]
+        let lists = try await db.fetchDistinctBrowserFacets(fields: fields.map(\.0), sourceID: nil)
+        let covers = try await db.fetchFacetRepresentativeArtwork(fields: fields.map(\.0), sourceID: nil)
+        for (index, (field, values)) in fields.enumerated() {
+            var shown = Set(library.flatMap(values).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+            if field == .genre { shown.remove("rock") }
+            XCTAssertEqual(Set(lists[index]), shown, "\(field)")
+            XCTAssertEqual(lists[index].count, shown.count, "\(field) names a value twice")
+            for (first, second) in zip(lists[index], lists[index].dropFirst()) {
+                XCTAssertNotEqual(first.localizedStandardCompare(second), .orderedDescending, "\(field): \(first) before \(second)")
+            }
+            if [.genre, .albumArtist, .artist, .album].contains(field) {
+                XCTAssertEqual(shown.filter { covers[index][$0] == nil }, [], "\(field) without a cover")
+            }
+        }
+        await db.close()
+    }
+
+    /// Many artists have an album of the same name from the same year. Reading the page in parts must not lose or repeat one.
+    func testAlbumPagesPutTogetherAreTheWholeList() async throws {
+        var dice = Dice(state: 9)
+        let library = (0..<400).map { index in
+            var track = Track(filePath: "/Music/\(index).flac", format: .flac, durationSeconds: 100, title: "Song \(index)", album: ["Greatest Hits", "greatest hits", "Live"].randomElement(using: &dice)!)
+            track.albumArtists = ["Artist \(Int.random(in: 0..<90, using: &dice))"]
+            track.year = Bool.random(using: &dice) ? 1999 : nil
+            track.dateAdded = Date(timeIntervalSince1970: 1_000_000)
+            return track
+        }
+        let db = try LibraryDatabase.inMemory()
+        try await db.upsertTracks(library)
+        for sort in AlbumSortOrder.allCases {
+            let whole = try await db.fetchAlbumSummaries(sort: sort).map(\.id)
+            var parts: [String] = []
+            for start in stride(from: 0, to: whole.count, by: 17) { parts += try await db.fetchAlbumSummaries(sort: sort, limit: 17, offset: start).map(\.id) }
+            XCTAssertEqual(Set(parts).count, whole.count, "\(sort) loses or repeats albums")
+            XCTAssertEqual(parts, whole, "\(sort)")
+        }
+        let songs = Dictionary(grouping: library) { "\($0.albumArtistDisplay.lowercased())|\($0.album.lowercased())" }
+        for row in try await db.fetchAlbumSummaries() {
+            let found = try await db.fetchTracksForAlbum(album: row.album, albumArtist: row.albumArtist)
+            XCTAssertEqual(Set(found.map(\.id)), Set(songs[row.id]?.map(\.id) ?? []), row.id)
+            XCTAssertEqual(row.trackCount, found.count, row.id)
+        }
+        await db.close()
     }
 
     func testFolderTreeCountsEverySong() {

@@ -205,9 +205,11 @@ public actor LocalAlbumNotesStore {
 
         // Older than the stored note means an edit made here to a note from a device whose clock runs ahead
         // (a sync never writes an older note), so it has to count as the later one.
-        var updatedAt = updatedAt
-        if let stored = self.note(forKey: albumKey)?.updatedAt, updatedAt < stored {
-            updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: stored, now: updatedAt)
+        // The file keeps whole seconds. The same time has to hold here and after the app starts again, or the old text wins.
+        var updatedAt = Date(timeIntervalSince1970: updatedAt.timeIntervalSince1970.rounded(.up))
+        if let stored = self.note(forKey: albumKey), updatedAt < stored.updatedAt
+            || (updatedAt == stored.updatedAt && (trimmedNote != stored.note || trimmedAcquired != stored.acquiredNote)) {
+            updatedAt = Date(timeIntervalSince1970: stored.updatedAt.timeIntervalSince1970.rounded(.up) + 1)
         }
 
         let cleanTitle = AlbumGrouper.stripDiscSuffix(from: albumTitle).baseTitle

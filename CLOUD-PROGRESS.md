@@ -74,6 +74,15 @@
 | aad299e | Mac: Play after "Add to Queue" or "Play Next" with nothing played yet replaced the queue by the list on the screen (`continueStoppedQueue` gave up without a current song, and the songs just added were still selected) | two tests in EverydayUseRegressionTests, Mac check to come |
 | 8d0f5ee | (no bug found) both loudness meters: the ten signals of EBU Tech 3341 and 3342 at up to 4 sample rates at most 0.04 LU off; 60 random signals against ffmpeg `ebur128` | lab; LoudnessReferenceSignalsTests, Mac check to come. Known: the loudness range takes the lower rank (`floor`) where Tech 3342 rounds, up to 0.7 LU from ffmpeg on short or very uneven clips; under 400 ms the player's meter shows nothing while ReplayGain measures the clip as one block |
 | (no change) | when a play is counted (`AppState`, `checkScrobbleThresholdIfNeeded`, `handleTrackDidFinish`) | read only, no fault found |
+| ce4cee4, 245a83e | large library: pages sorted or searched by a custom tag stayed old after the tag was edited, or after a rating, heart, play or skip that the tag looks at | RandomListChangesTests (23 sort orders, two stores, changes while pages are read), lab: failed before, 300 rounds pass; Mac check to come |
+| 92d1884, ad4abaf, 783566f, fed3073 | a smart playlist saved from a search differed: songs without a title, patterns across two fields, `source:` matching a hidden UUID, `custom:` numbers with `-` and `!=` | RandomSmartPlaylistTests, lab: 1,800 rounds; Mac check to come |
+| bd487b2 | column browser before the library is read whole: album artists missing, a DSD row that finds nothing, 10 before 9, genres twice, covers missing; years now upwards as after the full read | QuickAnswerTests, lab; Mac check to come |
+| ef549e0, 58c0fab | 50,000 songs, release build in the lab, ms: all songs by album 654 -> 520, by title 839 -> 708; album names 369 -> 137; album page by artist 349 -> 128, by year 243 -> 127; songs of one album 238 -> 179. (The "1482 -> 482" in the message of ef549e0 is misleading: it was mostly a slowdown of bd487b2 itself) | same output for 50,000 songs and 6,246 albums; Mac check to come |
+| d6c57f1, d25a154, 1706a95, acab717b | phone sync, app ended in the middle: the phone saved a playlist at once but its entries only at the end, so the next sync doubled all songs, kept removed ones or changed the order. Now the merge joins such doubles, and `MobileSyncManager` saves right after the playlists. Changed on purpose: a song added on both sides stands once in the playlist | RandomPhoneSyncTests (either app killed between two commits, two phones, late and doubled messages), lab with a model of the phone: 8 of 120 rounds failed before; Mac and iPhone check to come |
+| b3e3bda | a smart playlist deleted on the Mac but edited on a phone came back with an old date, so a second phone kept its own version | own test, lab; check to come |
+| 8432c9e | a tag corrected on the Mac was undone on the phone for good, when the phone had edited it and the Mac had written it into the file (dates lose digits on the way) | own test, lab; check to come |
+| 9992183f | album notes: the file keeps whole seconds, so an edit in the same second, or on the slower clock, lost after a restart | own test and seed 1063 failed before, 300 rounds pass; check to come |
+| cd06e24 | (no bug found) songs on the way to the phone: cuts, damaged and repeated pieces, file changed or gone on the Mac, full disk | RandomSongTransferTests with the real download loop and server; lab 420 rounds |
 
 **Mac and iPhone checks of effb3f2: both green, nothing is waiting for a check.** claude/sound-library-wip-signs is merged.
 
@@ -99,6 +108,11 @@ In `AppState.performScan` (lines of this branch): 6996 the number is sent every 
 - `AppState.performScan` (UI): two files that swap names while the app is closed (01.mp3 and 02.mp3) also swap ratings, plays and playlist places, because a row is found by its path first. Finding rows by size and time first would touch every scan; not before launch.
 - Phone notes: two bookmarks set on Mac and phone at the same tenth of a second of a song stay different on both sides (`SidecarMergeEngine.merge`). Very rare, nothing is lost.
 - `iOS/Sources/Sync/MobileSyncScheduler.swift` about line 699: when a song's tags change on the Mac, the phone loads the new file and keeps the old one, which nobody sees any more. Retagging a library can fill the phone. Deleting it at once can break the song that is next in the queue (the queue remembers the old path); sweeping the folder later can delete music when paths are out of date after a reinstall. Needs a decision after launch.
+- Lists and smart playlists, seen while testing, left as they are: `orchestra:x` saved as a smart playlist becomes "any text contains x" (needs a new rule and a new visible text); `custom:edition:>7` saved also lists words such as "Live"; before the full read the column browser has no "(No Genre)" row; a smart playlist limited to 5 minutes is empty when its first song is longer; `CollectionFocusFilter.toSmartPlaylist` is too wide for 16-bit, but nothing calls it.
+- Phone sync, one play too many, proven only with a copy of the formula: `MobileSyncScheduler.makeCommittedLocalTrack` falls back to `remoteTrack.playCount`, which already holds the phone's own plays (song with 0 plays on the Mac, played between push and pull and again while its file arrives: 3 instead of 2).
+- Phone sync: the Mac stops in the milliseconds between saving a phone's change and noting it; a removal or new name made there before the phone sends again is undone (seeds 186, 4167). Needs one transaction for the batch: too risky before launch.
+- Phone, by reading only: half-loaded files (`SyncStaging/*.skpart`) of songs that changed or went on the Mac seem never to be deleted.
+- When joining claude/iphone-ipad: it has its own `MobileSyncManager.applyRemoteChanges`; keep `savePersistedState()` right after the manual playlists there too.
 1. (fixed in 178bd82)
 2. (fixed in 4240e1a)
 3. (fixed, crossfade with a file that is shorter than it says)
@@ -111,7 +125,7 @@ In `AppState.performScan` (lines of this branch): 6996 the number is sent every 
 
 ## Not started
 - Player: random tests of the play counts at app level (read, no fault found).
-- Syncing with a phone: cuts at every step (merge rules and the retry of a cut push read and found right).
+- Syncing with a phone, not in the random test: only part of the music chosen, songs deleted or new, covers, AAC conversion, large batches, pairing.
 
 ## The owner's newest wish (24 December, 14:47; newer than the task text, and it wins where the two differ)
 1. **Obvious things that are missing may be added now.** Test for "obvious": somebody coming from another good player looks for it in the first hour and wonders why it is not there. Write the candidates with a reason into this file first, then take the most useful and smallest ones. Each must be finished, tested and translated in one go, work with what the app already stores (no change of the database format), and need no new permission, account, service or outside code. No streaming services. Nothing half-built, nothing hidden behind a switch, no decoration. One commit each (`feat: …`), so that it can be taken out again. After 25 December 12:00 no more new things, only repairs and polish.

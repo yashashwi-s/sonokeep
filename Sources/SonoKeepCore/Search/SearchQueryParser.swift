@@ -679,10 +679,9 @@ public struct SearchQuery: Sendable, Hashable {
                 if let sourceName, matcher.matches(sourceName) {
                     return true
                 }
-                if let sourceID = track.sourceID?.uuidString, matcher.matches(sourceID) {
-                    return true
-                }
-                return false
+                // Nobody sees the number of a folder, so two of its letters are no match. The whole number is.
+                guard case .contains(let text) = matcher, let sourceID = track.sourceID else { return false }
+                return UUID(uuidString: text) == sourceID
             case .label:
                 return matcher.matches(track.recordLabel ?? "")
             case .comment:
@@ -1194,15 +1193,12 @@ public struct SearchQuery: Sendable, Hashable {
             }
 
         case .virtualTag(let key, let matcher, let numeric):
-            if let numeric {
-                return convertNumericConstraint(field: .virtualTag, fieldKey: key, constraint: numeric, negated: negated)
-            }
+            if let numeric { return convertLabelNumber(field: .virtualTag, fieldKey: key, constraint: numeric, negated: negated) }
             return convertTextMatcher(field: .virtualTag, fieldKey: key, matcher: matcher, negated: negated)
 
         case .customField(let key, let matcher, let numeric):
-            if let numeric {
-                return convertNumericConstraint(field: .customField, fieldKey: key, constraint: numeric, negated: negated)
-            }
+            if case .equal = numeric { return convertTextMatcher(field: .customField, fieldKey: key, matcher: matcher, negated: negated) }
+            if let numeric { return convertLabelNumber(field: .customField, fieldKey: key, constraint: numeric, negated: negated) }
             return convertTextMatcher(field: .customField, fieldKey: key, matcher: matcher, negated: negated)
         }
     }
@@ -1229,6 +1225,18 @@ public struct SearchQuery: Sendable, Hashable {
                 value: formatRegexForSmartRule(spec)
             ))
         }
+    }
+
+    /// Numbers in custom tags and fields. Songs without one match none of these searches, and all of the opposite ones.
+    private func convertLabelNumber(field: SmartRuleField, fieldKey: String, constraint: SearchNumericConstraint, negated: Bool) -> SmartRuleNode {
+        var rule = convertNumericConstraint(field: field, fieldKey: fieldKey, constraint: constraint, negated: false)
+        if case .notEqual(let value) = constraint {
+            rule = .group(SmartRuleGroup(matchMode: .any, children: [
+                convertNumericConstraint(field: field, fieldKey: fieldKey, constraint: .lessThan(value), negated: false),
+                convertNumericConstraint(field: field, fieldKey: fieldKey, constraint: .greaterThan(value), negated: false)
+            ]))
+        }
+        return negated ? .group(SmartRuleGroup(matchMode: .none, children: [rule])) : rule
     }
 
     private func convertNumericConstraint(
