@@ -325,6 +325,7 @@ public struct MobileABXView: View {
             .padding(12)
             .frame(minHeight: 56)
             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -387,6 +388,7 @@ public struct MobileABXView: View {
                                 RoundedRectangle(cornerRadius: 6)
                                     .stroke(selected ? palette.primaryInk.color : palette.steelReference.color.opacity(0.6), lineWidth: selected ? 1.5 : hairline)
                             )
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Play \(slot.rawValue), \(slotCaption(slot))")
@@ -400,6 +402,7 @@ public struct MobileABXView: View {
                         .font(.subheadline.weight(.medium))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!isAuditioning)
@@ -541,6 +544,7 @@ public struct MobileABXView: View {
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }

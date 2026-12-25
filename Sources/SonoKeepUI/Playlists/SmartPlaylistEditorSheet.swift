@@ -35,6 +35,11 @@ public struct SmartPlaylistEditorSheet: View {
     @State private var limitUnit: SmartLimitUnit
     @State private var wholeAlbumsMode: Bool
     @State private var excludeOffline: Bool
+    /// What is typed in the limit field. A field for numbers would keep it to itself until Return, and Save would miss it.
+    @State private var limitText: String
+    /// One id for the whole time the sheet is open, so that saving twice does not make two playlists.
+    @State private var draftID: UUID
+    @State private var isSaving: Bool = false
     @State private var showDiscardConfirmation: Bool = false
 
     // Debounced live preview state (never evaluates 200k tracks synchronously in body)
@@ -96,6 +101,8 @@ public struct SmartPlaylistEditorSheet: View {
         _sortAscending = State(initialValue: initialSortAscending)
         _limitEnabled = State(initialValue: initialLimitEnabled)
         _limitAmount = State(initialValue: initialLimitAmount)
+        _limitText = State(initialValue: String(initialLimitAmount))
+        _draftID = State(initialValue: existing?.id ?? UUID())
         _limitUnit = State(initialValue: initialLimitUnit)
         _wholeAlbumsMode = State(initialValue: initialWholeAlbums)
         _excludeOffline = State(initialValue: initialExcludeOffline)
@@ -194,7 +201,7 @@ public struct SmartPlaylistEditorSheet: View {
 
     private var draftPlaylist: SmartPlaylist {
         SmartPlaylist(
-            id: existing?.id ?? UUID(),
+            id: draftID,
             name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? String(localized: "Untitled Smart Playlist") : name.trimmingCharacters(in: .whitespacesAndNewlines),
             folderID: folderID,
             rootGroup: rootGroup,
@@ -279,7 +286,10 @@ public struct SmartPlaylistEditorSheet: View {
                                     .toggleStyle(.checkbox)
                                     .font(.caption)
 
-                                TextField("50", value: $limitAmount, format: .number)
+                                TextField("50", text: $limitText)
+                                    .onChange(of: limitText) { _, typed in
+                                        limitAmount = Int(typed.filter { $0.isASCII && $0.isNumber }) ?? 0
+                                    }
                                     .textFieldStyle(.roundedBorder)
                                     .controlSize(.small)
                                     .frame(width: 64)
@@ -403,10 +413,15 @@ public struct SmartPlaylistEditorSheet: View {
                 Spacer()
 
                 Button(existing == nil ? "Create Smart Playlist" : "Save") {
+                    guard !isSaving else { return }
+                    isSaving = true
                     let saved = draftPlaylist
                     let count = previewTotalCount
                     Task {
-                        guard await appState.upsertSmartPlaylist(saved) else { return }
+                        guard await appState.upsertSmartPlaylist(saved) else {
+                            isSaving = false
+                            return
+                        }
                         appState.destination = .smartPlaylist(saved.id)
                         appState.showToast(String(localized: "Smart Playlist Saved"), detail: "\(saved.name) (\(countText(count, "track")))")
                         dismiss()

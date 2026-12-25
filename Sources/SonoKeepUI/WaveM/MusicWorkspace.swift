@@ -41,6 +41,9 @@ final class MusicPage {
     let bench = HoldInstrument()
     let lines = CreditJourney()
     let deck = RehearsalDeck()
+    /// The cover in `art`, and whether the one of `track` is still missing because another song was chosen meanwhile.
+    private var artHash: String?
+    private var awaitsArt = false
 
     init(_ route: WorkspaceRoute) {
         surface = route.surface
@@ -49,14 +52,16 @@ final class MusicPage {
     }
 
     func hydrate(_ db: LibraryDatabase) async {
-        guard let id = selection?.trackID, track?.id != id else { return }
+        guard let id = selection?.trackID, track?.id != id || awaitsArt else { return }
         do {
-            guard let item = try await db.fetchTrack(id: id) else { throw MusicWorkspaceError.unavailable }
-            guard !Task.isCancelled, selection?.trackID == id else { return }
-            let previousHash = track?.artworkHash
-            track = item
-            if let hash = item.artworkHash {
-                if hash != previousHash || art == nil {
+            if track?.id != id {
+                guard let item = try await db.fetchTrack(id: id) else { throw MusicWorkspaceError.unavailable }
+                guard !Task.isCancelled, selection?.trackID == id else { return }
+                awaitsArt = true
+                track = item
+            }
+            if let hash = track?.artworkHash {
+                if hash != artHash || art == nil {
                     if let data = try await db.fetchArtwork(hash: hash)?.data,
                        !Task.isCancelled, selection?.trackID == id {
                         let decoded = await Task.detached(priority: .userInitiated) {
@@ -64,13 +69,19 @@ final class MusicPage {
                         }.value
                         if !Task.isCancelled, selection?.trackID == id {
                             art = decoded
+                            artHash = hash
+                            awaitsArt = false
                         }
                     } else if !Task.isCancelled, selection?.trackID == id {
                         art = nil
+                        awaitsArt = false
                     }
+                } else {
+                    awaitsArt = false
                 }
             } else {
                 art = nil
+                awaitsArt = false
             }
         } catch {
             if !Task.isCancelled, selection?.trackID == id { message = error.plainText }
@@ -130,7 +141,8 @@ final class MusicWorkspace: MusicRouting {
     func returnToOrigin() {
         stopPreview()
         _ = stack.popLast()
-        state.showsMusicWorkspace = !stack.isEmpty
+        // Back and Esc on the last page leave the workspace like Done, so the music does not stay slowed down.
+        if stack.isEmpty { close() }
     }
 
     func close() {

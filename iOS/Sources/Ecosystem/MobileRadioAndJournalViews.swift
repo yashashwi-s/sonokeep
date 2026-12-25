@@ -221,6 +221,10 @@ private struct AddRadioStationSheet: View {
     @State private var playlist = ""
     @State private var message: String?
 
+    private var hasEdits: Bool {
+        [name, streamURL, genre, playlist].contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
     private var containsCleartextHTTP: Bool {
         if importPlaylist {
             return playlist.range(of: "http://", options: [.caseInsensitive]) != nil
@@ -235,7 +239,7 @@ private struct AddRadioStationSheet: View {
                     Text("Stream URL").tag(false)
                     Text("Playlist").tag(true)
                 }
-                .pickerStyle(.segmented)
+                .mobileSegments()
                 .onChange(of: importPlaylist) { _, _ in message = nil }
 
                 if importPlaylist {
@@ -294,6 +298,8 @@ private struct AddRadioStationSheet: View {
                 }
             }
         }
+        // Pulling the form to scroll it closes it easily, and everything typed would be gone.
+        .interactiveDismissDisabled(hasEdits)
     }
 }
 

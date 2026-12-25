@@ -136,8 +136,11 @@ struct RehearsalView: View {
             }
         }
         .task(id: page.track?.id) {
-            guard let track = page.track, deck.sourceID != track.id else { return }
-            deck.load(track, selection: page.selection)
+            guard let track = page.track else { return }
+            let isSame = deck.sourceID == track.id
+            // Leaving the page stops the reading of the waveform, so it goes on when the page is shown again.
+            if isSame, deck.waveform != nil { return }
+            if !isSame { deck.load(track, selection: page.selection) }
             let db = workspace.state.database
             deck.loops = (try? await db.fetchPracticeLoops(forTrackID: track.id)) ?? []
             if engine.armedPracticeLoop?.trackID == track.id {

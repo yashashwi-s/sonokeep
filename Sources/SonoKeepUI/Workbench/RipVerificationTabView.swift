@@ -650,9 +650,12 @@ public struct RipVerificationTabView: View {
             title: String(localized: "Choose EAC or XLD Rip Log Files"),
             allowedExtensions: ["log", "txt"]
         )
-        for url in urls {
+        // The error about one of several files must not go with the next one that is fine.
+        let errors = urls.compactMap { url -> String? in
             parseLog(at: url)
+            return errorBanner
         }
+        if !errors.isEmpty { errorBanner = errors.joined(separator: "\n") }
     }
 
     private func parseLog(at url: URL) {
@@ -699,8 +702,11 @@ public struct RipVerificationTabView: View {
         batchTotal = albums.count
         errorBanner = nil
         defer {
-            isBatchVerifying = false
-            batchTask = nil
+            // After Cancel another run may have begun already.
+            if !Task.isCancelled {
+                isBatchVerifying = false
+                batchTask = nil
+            }
         }
 
         var tally = RipVerificationTally()

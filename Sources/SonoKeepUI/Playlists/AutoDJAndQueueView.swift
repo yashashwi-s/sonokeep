@@ -654,7 +654,7 @@ public struct PlayQueueView: View {
     @State private var handledJournalNonce: UInt64 = 0
     @State private var queueEntries: [QueueRow] = []
     @StateObject private var queueLength = QueueLength()
-    @State private var selectedEntryID: UUID?
+    @State private var selectedEntryID: QueueRow.ID?
     @FocusState private var isListFocused: Bool
     @State private var showSavePlaylistPopover: Bool = false
     @State private var showSaveSessionPopover: Bool = false
@@ -778,10 +778,11 @@ public struct PlayQueueView: View {
     private var headerBar: some View {
         RowOrStack(spacing: 12) {
             queueTitle
-            queueModes
+            queueModes.measuredOnce()
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .measuredOnce()
     }
 
     /// A long queue is still being added up for a moment.
@@ -976,11 +977,12 @@ public struct PlayQueueView: View {
     private var upNextTab: some View {
         VStack(spacing: 0) {
             RowOrStack(spacing: 10) {
-                queueStops
-                queueActions
+                queueStops.measuredOnce()
+                queueActions.measuredOnce()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
+            .measuredOnce()
             .background(palette.surface)
 
             Divider()

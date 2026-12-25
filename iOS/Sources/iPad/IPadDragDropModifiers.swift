@@ -543,9 +543,10 @@ public extension View {
     @ViewBuilder
     func mobileDraggableTracks(_ tracks: [Track], fromQueue: Bool = false) -> some View {
         if let first = tracks.first {
-            let others = tracks.dropFirst().map(\.id)
-            let payload = MobileDraggableTrack(track: first, additionalTrackIDs: others, fromQueue: fromQueue)
-            draggable(payload) { MobileStackedTracksDragPreview(tracks: tracks) }
+            // Written in the call, the payload is only made when a drag begins. The queue can hold 50,000 songs.
+            draggable(
+                MobileDraggableTrack(track: first, additionalTrackIDs: tracks.dropFirst().map(\.id), fromQueue: fromQueue)
+            ) { MobileStackedTracksDragPreview(tracks: tracks) }
         } else {
             self
         }

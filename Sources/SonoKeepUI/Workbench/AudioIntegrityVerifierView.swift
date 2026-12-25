@@ -12,13 +12,11 @@ public struct AudioIntegrityVerifierView: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
 
-    @State private var report: AudioIntegrityBatchReport? = nil
-    @State private var isRunning: Bool = false
-    @State private var progressCompleted: Int = 0
-    @State private var progressTotal: Int = 0
+    @ObservedObject private var run = AudioIntegrityRun.shared
     @State private var filterProblemsOnly: Bool = false
-    @State private var scanTask: Task<Void, Never>? = nil
-    @State private var activeRunID: UUID = UUID()
+
+    private var report: AudioIntegrityBatchReport? { run.report(for: appState) }
+    private var isRunning: Bool { run.isRunning }
 
     public init() {}
 
@@ -44,22 +42,17 @@ public struct AudioIntegrityVerifierView: View {
                 Spacer()
 
                 if isRunning {
-                    Button("Stop") {
-                        activeRunID = UUID()
-                        scanTask?.cancel()
-                        scanTask = nil
-                        isRunning = false
-                    }
-                    .controlSize(.small)
+                    Button("Stop") { run.stop() }
+                        .controlSize(.small)
                 } else {
                     if !appState.selectedTracks.isEmpty {
                         Button("Verify Selected (\(appState.selectedTracks.count))") {
-                            startVerification(tracks: appState.selectedTracks)
+                            run.start(appState.selectedTracks, in: appState)
                         }
                         .controlSize(.small)
                     }
                     Button("Verify Library (\(appState.allTracks.count.formatted()))") {
-                        startVerification(tracks: appState.allTracks)
+                        run.start(appState.allTracks, in: appState)
                     }
                     .prominentButton()
                     .controlSize(.small)
@@ -68,12 +61,16 @@ public struct AudioIntegrityVerifierView: View {
             }
 
             if isRunning {
-                HStack(spacing: 10) {
-                    ProgressView(value: Double(progressCompleted), total: Double(max(1, progressTotal)))
-                        .tint(palette.accent)
-                    Text("\(progressCompleted) / \(progressTotal)")
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.secondaryInk)
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                    let done = run.work?.count.done ?? 0
+                    let total = run.work?.count.total ?? 0
+                    HStack(spacing: 10) {
+                        ProgressView(value: Double(min(done, max(1, total))), total: Double(max(1, total)))
+                            .tint(palette.accent)
+                        Text("\(done) / \(total)")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
                 }
             }
 
@@ -132,12 +129,6 @@ public struct AudioIntegrityVerifierView: View {
             }
         }
         .padding(14)
-        .onDisappear {
-            activeRunID = UUID()
-            scanTask?.cancel()
-            scanTask = nil
-            isRunning = false
-        }
     }
 
     private func summaryBadge(_ label: String, count: Int, color: Color) -> some View {
@@ -172,31 +163,6 @@ public struct AudioIntegrityVerifierView: View {
             Image(systemName: "questionmark.circle.fill")
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Missing file")
-        }
-    }
-
-    private func startVerification(tracks: [Track]) {
-        scanTask?.cancel()
-        let runID = UUID()
-        activeRunID = runID
-        isRunning = true
-        progressCompleted = 0
-        progressTotal = tracks.count
-        scanTask = Task.detached(priority: .utility) {
-            let result = await AudioIntegrityVerifier.verifyBatch(tracks: tracks) { done, total in
-                Task { @MainActor in
-                    guard self.activeRunID == runID else { return }
-                    self.progressCompleted = done
-                    self.progressTotal = total
-                }
-            }
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard self.activeRunID == runID else { return }
-                self.report = result
-                self.isRunning = false
-                self.scanTask = nil
-            }
         }
     }
 
