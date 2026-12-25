@@ -10,6 +10,9 @@ import AppKit
 @MainActor
 final class NeonMemorySpeedTests: XCTestCase {
     private func makeState() async throws -> AppState {
+        #if os(macOS)
+        _ = NSApplication.shared
+        #endif
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("SonoKeepNeonMemory-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -173,6 +176,7 @@ final class NeonMemorySpeedTests: XCTestCase {
         )
         let slot = AudioUnitChainSlot(descriptor: descriptor)
         state.audioUnitSlots = [slot]
+        defer { state.closeAudioUnitEditorWindow(slotID: slot.id) }
 
         // 1. User-initiated close (panel.close()) must clear both window entry and NotificationCenter observer.
         state.openAudioUnitEditorWindow(slotID: slot.id)
