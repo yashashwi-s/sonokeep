@@ -1,0 +1,24 @@
+mac: build success, tests cancelled
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.282 (0.283) seconds
+	 Executed 10 tests, with 0 failures (0 unexpected) in 57.240 (57.242) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.839 (0.841) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 1.647 (1.649) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.048 (0.050) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.781 (0.784) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.821 (1.822) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 0.157 (0.160) seconds
+	 Executed 22 tests, with 0 failures (0 unexpected) in 0.237 (0.240) seconds
+	 Executed 23 tests, with 0 failures (0 unexpected) in 8.283 (8.288) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.034 (0.035) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.667 (0.667) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 43.679 (43.681) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 46.288 (46.288) seconds
+	 Executed 30 tests, with 0 failures (0 unexpected) in 10.124 (10.141) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.022 (0.022) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.032 (0.033) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.006 (0.007) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.016 (0.017) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.044 (0.045) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.505 (0.507) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.152 (0.154) seconds
