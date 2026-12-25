@@ -519,8 +519,9 @@ public final class EqualizerDSP: @unchecked Sendable {
     private static let dryScratchCapacity = 4096
     private static let bypassCrossfadeSeconds = 0.015
     private static let coefficientSmoothingSeconds = 0.010
-    /// Coefficients that change by more than this fade instead of moving.
-    private static let largestCoefficientStep = 0.3
+    /// Coefficients that change by more than this at 48 kHz fade instead of moving. Twice the rate halves the distance
+    /// between two bass filters, so the limit goes down with it.
+    private static let largestCoefficientStep = 0.05
 
     private struct StagedBand {
         var coefficients: BiquadCoefficients = .identity
@@ -1503,6 +1504,7 @@ public final class EqualizerDSP: @unchecked Sendable {
     /// Whether the staged bands are too far from the ones in use to move there within 10 ms. Audio thread, staging lock held.
     @inline(__always)
     private func needsFade(previousCount: Int) -> Bool {
+        let largestStep = Self.largestCoefficientStep * min(1, 48_000 / audioSampleRate)
         for i in 0..<max(previousCount, staged.bandCount) {
             let old = i < previousCount ? audioFilters[i].activeCoefficients : .identity
             let new = i < staged.bandCount ? staged.bands[i].coefficients : .identity
@@ -1511,7 +1513,7 @@ public final class EqualizerDSP: @unchecked Sendable {
                 return true
             }
             let distance = max(abs(old.b0 - new.b0), abs(old.b1 - new.b1), abs(old.b2 - new.b2), abs(old.a1 - new.a1), abs(old.a2 - new.a2))
-            if distance > Self.largestCoefficientStep { return true }
+            if distance > largestStep { return true }
         }
         return false
     }
