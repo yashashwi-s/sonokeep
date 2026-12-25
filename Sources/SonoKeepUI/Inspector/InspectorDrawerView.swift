@@ -2994,7 +2994,7 @@ internal struct InspectorLyricsTab: View {
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
                     StudioSegmentedControl(
-                        options: LyricsMode.allCases.map { ($0, $0.rawValue) },
+                        options: LyricsMode.allCases.map { ($0, NSLocalizedString($0.rawValue, comment: "")) },
                         selection: $mode
                     )
                     .accessibilityLabel("Lyrics Mode")

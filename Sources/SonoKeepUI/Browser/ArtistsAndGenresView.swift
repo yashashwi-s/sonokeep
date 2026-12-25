@@ -58,6 +58,7 @@ public struct ArtistsView: View {
     @State private var albumsTask: Task<Void, Never>?
     @State private var actionTask: Task<Void, Never>?
     @State private var pendingFallbackArtistLookup: String?
+    @State private var artistToScrollTo: String?
 
     public init() {}
 
@@ -237,6 +238,14 @@ public struct ArtistsView: View {
                                 guard filteredEntries.indices.contains(anchor.firstRowIndex) else { return }
                                 artistProxy.scrollTo(filteredEntries[anchor.firstRowIndex].name, anchor: .top)
                             }
+                        }
+                        .task(id: artistToScrollTo) {
+                            guard let name = artistToScrollTo else { return }
+                            // The list needs a moment to have the row.
+                            try? await Task.sleep(for: .milliseconds(60))
+                            guard !Task.isCancelled else { return }
+                            artistProxy.scrollTo(name, anchor: .center)
+                            artistToScrollTo = nil
                         }
                     }
                 }
@@ -601,6 +610,7 @@ public struct ArtistsView: View {
             selectedArtist = match.name
             selectedAlbumFilterID = nil
             pendingFallbackArtistLookup = nil
+            bringIntoView(match)
             refreshSelection()
             return
         }
@@ -795,6 +805,16 @@ public struct ArtistsView: View {
         refreshSelection()
     }
 
+    /// For an artist that was asked for by name, not clicked in the list: it can be hidden by the filter or far down.
+    private func bringIntoView(_ entry: ArtistEntry) {
+        if !filteredEntries.contains(where: { $0.name == entry.name }) {
+            artistSearch = ""
+            filteredEntries = allEntries
+            rebuildArtistAlphabetAnchors()
+        }
+        artistToScrollTo = entry.name
+    }
+
     private func refreshSelection() {
         albumsTask?.cancel()
         albumsTask = nil
@@ -803,6 +823,7 @@ public struct ArtistsView: View {
             if let match = allEntries.first(where: { $0.name.caseInsensitiveCompare(pending) == .orderedSame }) {
                 selectedArtist = match.name
                 pendingFallbackArtistLookup = nil
+                bringIntoView(match)
             } else if useAlbumArtistsOnly && !allEntries.isEmpty && artistExistsInAllArtistsMode(pending) {
                 useAlbumArtistsOnly = false
                 return
@@ -851,6 +872,7 @@ public struct ArtistsView: View {
 
             if tracks.count <= 4_000 {
                 activeArtistAlbums = LibraryDatabase.buildAlbums(from: tracks)
+                leaveAlbumThatIsGone()
                 refreshActiveTableTracks()
             } else {
                 activeArtistAlbums = []
@@ -862,6 +884,7 @@ public struct ArtistsView: View {
                     await MainActor.run {
                         guard self.activeEntry?.name == resolvedName else { return }
                         self.activeArtistAlbums = albums
+                        self.leaveAlbumThatIsGone()
                         self.refreshActiveTableTracks()
                     }
                 }
@@ -871,8 +894,15 @@ public struct ArtistsView: View {
             activeArtistAlbums = []
             activeArtistTopSongs = []
             activeArtistCollaborators = []
+            leaveAlbumThatIsGone()
             refreshActiveTableTracks()
         }
+    }
+
+    /// Another artist is shown, or the album got another name: "All Albums" is the choice again, and not no album at all.
+    private func leaveAlbumThatIsGone() {
+        guard let id = selectedAlbumFilterID, !activeArtistAlbums.contains(where: { $0.id == id }) else { return }
+        selectedAlbumFilterID = nil
     }
 
     private func refreshActiveTableTracks() {
@@ -1401,6 +1431,7 @@ public struct GenresView: View {
             activeGenreTracks = tracks
             if tracks.count <= 4_000 {
                 activeGenreAlbums = LibraryDatabase.buildAlbums(from: tracks)
+                leaveAlbumThatIsGone()
                 refreshActiveTableTracks()
             } else {
                 activeGenreAlbums = []
@@ -1412,6 +1443,7 @@ public struct GenresView: View {
                     await MainActor.run {
                         guard self.activeEntry?.name == resolvedName else { return }
                         self.activeGenreAlbums = albums
+                        self.leaveAlbumThatIsGone()
                         self.refreshActiveTableTracks()
                     }
                 }
@@ -1419,8 +1451,15 @@ public struct GenresView: View {
         } else {
             activeGenreTracks = []
             activeGenreAlbums = []
+            leaveAlbumThatIsGone()
             refreshActiveTableTracks()
         }
+    }
+
+    /// Another genre is shown, or the album got another name: "All Albums" is the choice again, and not no album at all.
+    private func leaveAlbumThatIsGone() {
+        guard let id = selectedAlbumFilterID, !activeGenreAlbums.contains(where: { $0.id == id }) else { return }
+        selectedAlbumFilterID = nil
     }
 
     private func refreshActiveTableTracks() {

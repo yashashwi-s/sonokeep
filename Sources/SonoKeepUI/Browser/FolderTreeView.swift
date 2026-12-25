@@ -280,6 +280,10 @@ public struct FolderTreeView: View {
             if let newPath {
                 selectedFolderPath = newPath
                 appState.pendingFolderPath = nil
+                if Self.findNode(path: newPath, in: filteredOutlineRoots) == nil,
+                   Self.findNode(path: newPath, in: baseOutlineRoots) != nil {
+                    folderFilter = ""
+                }
             }
         }
         .onChange(of: tracksToken) { _, _ in
@@ -443,10 +447,8 @@ public struct FolderTreeView: View {
         } else {
             filteredOutlineRoots = baseOutlineRoots.compactMap { Self.filterTree($0, matching: needle) }
         }
-        if let sel = selectedFolderPath,
-           Self.findNode(path: sel, in: filteredOutlineRoots) == nil {
-            selectedFolderPath = filteredOutlineRoots.first?.path
-        }
+        // A chosen folder that a filter or a search hides stays chosen, and comes back with the next change of the list.
+        // Until then `resolvedActivePath` shows the first folder there is.
     }
 
     private static func filterTree(_ node: FolderOutlineItem, matching needle: String) -> FolderOutlineItem? {

@@ -1313,7 +1313,7 @@ public struct AlbumGridView: View {
         }
         .menuStyle(.button).buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .help("Sort: \(sortOption.rawValue)")
+        .help("Sort: \(NSLocalizedString(sortOption.rawValue, comment: ""))")
         .accessibilityLabel("Sort albums")
         .accessibilityValue(sortOption.rawValue)
     }

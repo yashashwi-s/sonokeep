@@ -458,6 +458,7 @@ public struct FormatsAndHiResView: View {
         case lossy = "Lossy"
         case dsd = "DSD"
         var id: String { rawValue }
+        var title: String { NSLocalizedString(rawValue, comment: "") }
     }
 
     private enum SampleRateBucket: String, CaseIterable, Identifiable, Sendable {
@@ -504,10 +505,11 @@ public struct FormatsAndHiResView: View {
 
     private enum BitrateTier: String, CaseIterable, Identifiable, Sendable {
         case low = "< 192 kbps"
-        case medium = "192 to 255 kbps"
-        case high = "256 to 320 kbps"
+        case medium = "192–255 kbps"
+        case high = "256–320 kbps"
         case lossless = "Lossless (> 320)"
         var id: String { rawValue }
+        var title: String { NSLocalizedString(rawValue, comment: "") }
 
         nonisolated static func bucket(for track: Track) -> BitrateTier? {
             if track.isLossless || track.format.isLossless || track.bitrateKbps > 340 {
@@ -603,7 +605,7 @@ public struct FormatsAndHiResView: View {
                         HStack(spacing: 4) {
                             ForEach(QualityTier.allCases) { tier in
                                 filterToggle(
-                                    title: tier.rawValue,
+                                    title: tier.title,
                                     count: tier == .all && appState.isVirtualizedLibraryMode && histograms.total == 0
                                         ? appState.effectiveDisplayedTrackCount
                                         : histograms.count(for: tier),
@@ -729,7 +731,7 @@ public struct FormatsAndHiResView: View {
                                 let count = histograms.bitrates[tier, default: 0]
                                 let isSelected = selectedBitrateTiers.contains(tier)
                                 filterToggle(
-                                    title: tier.rawValue,
+                                    title: tier.title,
                                     count: count,
                                     isSelected: isSelected,
                                     dimmed: count == 0 && !isSelected
