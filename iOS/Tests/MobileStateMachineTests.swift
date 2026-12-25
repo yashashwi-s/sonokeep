@@ -77,6 +77,38 @@ final class MobileStateMachineTests: XCTestCase {
             report(player, name)
         }
     }
+
+    /// The first piece after a jump or skip lasts less than a tenth of a second. The rest has to be there by then, also when
+    /// the device takes large blocks as it does with a locked screen.
+    func testNoHoleFollowsAJumpOrSkip() async throws {
+        let songs = try songs([130_000, 130_000, 130_000], albums: 9)
+        let player = try await OfflinePhone(songs: songs, in: folder)
+        defer { player.close() }
+        player.blockFrames = 4_096
+        for name in ["seek", "next", "seek again"] {
+            await player.listen(30_000)
+            try await Task.sleep(for: .milliseconds(250)) // The buffer is full.
+            if name == "next" {
+                await player.controller.nextTrack()
+            } else {
+                player.controller.seek(to: 0.3)
+            }
+            for _ in 0..<2_000 where player.controller.engine.renderContext?.isPlayingFlag.load(ordering: .acquiring) != true {
+                try await Task.sleep(for: .milliseconds(1))
+            }
+            try await Task.sleep(for: .milliseconds(40))
+            // Two blocks as fast as a phone takes them.
+            let start = player.left.count
+            for _ in 0..<2 {
+                player.takeBlock()
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            let silent = player.right[(start + 480)...].filter { $0 == 0 }.count
+            XCTAssertEqual(silent, 0, "\(name): frames of silence in the middle of the music")
+        }
+        player.checkSteps(below: 0.02)
+        report(player, "jump")
+    }
 }
 
 struct RepeatableRandom: RandomNumberGenerator {

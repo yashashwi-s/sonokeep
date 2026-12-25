@@ -3091,7 +3091,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
             while cancelGen.load(ordering: .acquiring) == generation {
                 let free = context.ringBuffer.availableToWrite
-                if free < lowWatermarkFree {
+                // After a jump or skip the old music keeps its room until the device asks for its next block. Waiting for that
+                // room here could take longer than the first piece of the new music lasts, so a third of a second goes in
+                // now. The rest stays free for the first piece of another jump.
+                let isNewMusicShort = context.ringBuffer.isFlushPending && free >= 4 * chunkFrames
+                    && context.ringBuffer.availableToRead < context.ringBuffer.capacityFrames / 8
+                if free < lowWatermarkFree, !isNewMusicShort {
                     // Ring buffer is comfortably filled (>66% of 2.5s); wait on condition variable so
                     // cancel/seek wakes in 0 ms while steady-state playback uses <=5 wakeups/sec instead of 67/sec.
                     let waitInterval = context.isPlayingFlag.load(ordering: .acquiring) ? 0.20 : 0.40
