@@ -105,6 +105,7 @@ final class PlayerEnduranceTests: XCTestCase {
         XCTAssertGreaterThan(player.engine.liveCurrentTimeSeconds, 0.6)
         let repeats = player.runs().dropFirst().filter { $0.at > cleared + 11_025 && $0.frame < 6_000 }
         XCTAssertTrue(repeats.isEmpty, "\(repeats.count) repeats after the loop was cleared at \(cleared)")
+        XCTAssertEqual(player.problems, [])
         XCTAssertLessThan(player.biggestStep().step, 0.05)
         player.close()
     }
