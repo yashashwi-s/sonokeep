@@ -91,6 +91,54 @@ final class ZZPictureTests: XCTestCase {
 
     private let small = NSSize(width: 900, height: 600)
 
+    override func setUp() async throws {
+        try await super.setUp()
+        // The window asks the Studio Pass itself, so setting it in the state would not last.
+        StudioPassManager.shared.setOwnedForTesting(true)
+    }
+
+    override func tearDown() async throws {
+        StudioPassManager.shared.setOwnedForTesting(false)
+        try await super.tearDown()
+    }
+
+    func testPagesOfListening() async throws {
+        let robot = try await library(NSSize(width: 1_000, height: 700))
+        defer { robot.close() }
+        let state = robot.state
+        state.queueManager.replaceQueue(state.allTracks.map(\.id), startAt: 3, tracksByID: state.tracksByID)
+        state.syncQueueSnapshot()
+        for (name, page) in [("home", SidebarDestination.home), ("queue-full", .playQueue), ("radio", .radio), ("equalizer", .eqAndDSP),
+                             ("insights", .insights(.overview)), ("years", .yearsAndDecades), ("devices", .devices)] {
+            state.destination = page
+            await robot.settle(1.5)
+            send(robot, name)
+        }
+    }
+
+    func testPagesOfWork() async throws {
+        let robot = try await library(NSSize(width: 1_000, height: 700))
+        defer { robot.close() }
+        robot.state.editLook { $0.scheme = .dark }
+        for (name, page) in [("dark-workbench", SidebarDestination.tagWorkbench), ("dark-health", .libraryHealth),
+                             ("dark-duplicates", .duplicateFinder), ("dark-inbox", .inbox)] {
+            robot.state.destination = page
+            await robot.settle(1.5)
+            send(robot, name)
+        }
+    }
+
+    func testAnEmptyLibrary() async throws {
+        let robot = try await MacRobot(size: small, tracks: []) { $0.destination = .allTracks }
+        defer { robot.close() }
+        await robot.show()
+        for (name, page) in [("empty-songs", SidebarDestination.allTracks), ("empty-home", .home), ("empty-artists", .artists)] {
+            robot.state.destination = page
+            await robot.settle(1.2)
+            send(robot, name)
+        }
+    }
+
     func testBrowsePages() async throws {
         let robot = try await library(small)
         defer { robot.close() }
