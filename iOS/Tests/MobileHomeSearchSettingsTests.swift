@@ -92,4 +92,15 @@ final class MobileHomeSearchSettingsTests: XCTestCase {
         badges.badges.rating = true
         XCTAssertNil(badges.stamped(after: start, lastLook: nil).updatedAt)
     }
+
+    func testTheChoicesOfTheStudioAreTranslated() throws {
+        for language in ["de", "es", "fr", "ja", "ko", "zh-Hans"] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"))
+            let bundle = try XCTUnwrap(Bundle(path: path))
+            for word in SmartShelfVisibility.allCases.map(\.rawValue.capitalized) + ["iPad Workspace"] {
+                let shown = bundle.localizedString(forKey: word, value: nil, table: nil)
+                XCTAssertNotEqual(shown, word, language)
+            }
+        }
+    }
 }

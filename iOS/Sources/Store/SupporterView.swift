@@ -109,6 +109,7 @@ private struct StudioPassShowcase: View {
     @State private var selectionID: StudioCollectionID = .braunArchive
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var selectedRecipe: StudioCollectionRecipe {
         StudioCollectionRecipe.recipe(for: selectionID)
@@ -147,14 +148,14 @@ private struct StudioPassShowcase: View {
                                         .foregroundStyle(palette.accentColor)
                                 }
                             }
-                            Text(recipe.displayName)
+                            Text(LocalizedStringKey(recipe.displayName))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(palette.primaryInk)
-                                .lineLimit(1)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                             Text(recipe.materialSummary.components(separatedBy: " · ").last ?? "")
                                 .font(.caption2)
                                 .foregroundStyle(palette.secondaryInk)
-                                .lineLimit(1)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                         }
                         .padding(10)
                         .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
