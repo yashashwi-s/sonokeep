@@ -890,7 +890,7 @@ struct StudioWindowLayout: Equatable {
     /// starts with the layout chosen last, instead of the standard one.
     static let lastKey = "mobile.studio.window.last.v1"
 
-    let arrangement: StudioIPadArrangement
+    var arrangement: StudioIPadArrangement
     let dock: StudioTransportHeight
     let split: Double
 
@@ -900,14 +900,17 @@ struct StudioWindowLayout: Equatable {
         split = listening.iPadSplitRatio
     }
 
-    /// What this window stored, otherwise what was chosen last in any window.
+    /// What this window stored, otherwise split and dock as they were chosen last in any window. Not the arrangement:
+    /// "Player" would put the player over a library window that was just opened.
     static func saved(window: Data?, last: Data?) -> StudioWindowLayout? {
-        for data in [window, last] {
-            if let data, let found = try? JSONDecoder().decode(StudioListeningPreferences.self, from: data) {
-                return StudioWindowLayout(found)
-            }
+        func read(_ data: Data?) -> StudioWindowLayout? {
+            guard let data, let found = try? JSONDecoder().decode(StudioListeningPreferences.self, from: data) else { return nil }
+            return StudioWindowLayout(found)
         }
-        return nil
+        if let own = read(window) { return own }
+        guard var layout = read(last) else { return nil }
+        layout.arrangement = StudioListeningPreferences().iPadArrangement
+        return layout
     }
 
     func apply(to listening: inout StudioListeningPreferences) {

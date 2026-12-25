@@ -29,10 +29,11 @@ struct QueueKeeping {
         leavesSongsOut = keptIDs.count < queue.count
     }
 
-    /// While the library is still being read, nobody knows which songs are missing in it.
+    /// While the library is still being read, or could not be read, nobody knows which songs are missing in it.
     @MainActor
     init(queue: [Track], library: MobileLibraryStore?) {
-        guard let library, library.hasCompletedInitialLoad else {
+        let couldNotRead = library.map { $0.isEmpty && $0.lastErrorMessage != nil } ?? false
+        guard let library, library.hasCompletedInitialLoad, !couldNotRead else {
             self.init(queue: queue, isInLibrary: { _ in true })
             return
         }

@@ -66,13 +66,13 @@ final class MobileRound9AgainTests: XCTestCase {
         ))
         var listening = StudioListeningPreferences()
         StudioWindowLayout.saved(window: nil, last: last)?.apply(to: &listening)
-        XCTAssertEqual(listening.iPadArrangement, .reading)
+        XCTAssertEqual(listening.iPadArrangement, .library, "The player must not cover a window that was just opened")
         XCTAssertEqual(listening.iPadSplitRatio, 0.6, accuracy: 0.001)
         XCTAssertEqual(listening.iPadDockHeight, .studio)
 
         let own = try JSONEncoder().encode(StudioListeningPreferences(iPadArrangement: .player))
         XCTAssertEqual(StudioWindowLayout.saved(window: own, last: last)?.arrangement, .player)
-        XCTAssertEqual(StudioWindowLayout.saved(window: Data("?".utf8), last: last)?.arrangement, .reading)
+        XCTAssertEqual(StudioWindowLayout.saved(window: Data("?".utf8), last: last)?.dock, .studio)
         XCTAssertNil(StudioWindowLayout.saved(window: nil, last: nil))
     }
 
