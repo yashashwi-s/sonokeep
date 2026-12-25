@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T07:35:23Z",
- "now": "The test Mac checks the last repairs and takes 24 pictures of pages nobody has seen lately.",
+ "updated": "2026-12-25T07:50:12Z",
+ "now": "A side panel opened right after closing one could vanish: repaired, the test Mac checks it. It also takes 24 pictures of pages nobody has seen lately.",
  "limits": {
-  "at": "2026-12-25T07:26:48Z",
-  "window": 60,
+  "at": "2026-12-25T07:49:58Z",
+  "window": 66,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 60
+  "week": 61
  },
  "cards": [
   {
@@ -1204,6 +1204,19 @@
     "c4433ce3",
     "fff28fb3",
     "9f323e77"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-74",
+   "title": "A side panel opened right after closing one stays open",
+   "type": "fix",
+   "status": "testing",
+   "note": "Closing the panel on the right and opening one again at once could leave the window without a panel. Found by a test on 25 December, 13:17. Repaired with a new test, not checked yet.",
+   "updated": "2026-12-25T07:50:12Z",
+   "commits": [
+    "d0cb63ba"
    ],
    "media": [],
    "comments": []
