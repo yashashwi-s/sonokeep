@@ -210,7 +210,13 @@ extension AppState {
         guard beginWriteOperation() else { return 0 }
         defer { endWriteOperation() }
         let matchByID = Dictionary(matches.map { ($0.trackID, $0) }, uniquingKeysWith: { first, _ in first })
-        let rows = try await database.fetchTracks(ids: matches.map(\.trackID), includeBlobs: true)
+        // The list of matches may be older than the library. A song that is back where it was stays there, and so does
+        // one whose match is gone again.
+        let rows = try await database.fetchTracks(ids: matches.map(\.trackID), includeBlobs: true).filter { row in
+            guard let match = matchByID[row.id] else { return false }
+            return !FileManager.default.fileExists(atPath: row.filePath)
+                && FileManager.default.fileExists(atPath: match.candidatePath)
+        }
         let operationName = String(localized: "Relink Moved Files (\(rows.count))")
         var transaction = TagEditTransaction(operationName: operationName, modifiedFilesOnDisk: false)
         var updated: [UUID: Track] = [:]

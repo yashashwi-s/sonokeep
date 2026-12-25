@@ -809,9 +809,8 @@ public extension AppState {
                   isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                 return
             }
-            for (id, analysis) in fetched {
-                harmonicAnalysesByTrackID[id] = analysis
-            }
+            // Assigned once: every change draws the pages that show keys again.
+            if !fetched.isEmpty { harmonicAnalysesByTrackID.merge(fetched) { _, new in new } }
         }
     }
 
@@ -988,6 +987,10 @@ public extension AppState {
     /// Library key counts across all 24 keys (real measured + tagged counts for the Braun Camelot dial).
     /// Reads every song, so it runs away from the main thread.
     func libraryHarmonicKeyCounts() async -> [HarmonicKey: Int] {
+        if allTracks.isEmpty, libraryStats.totalTracks > 0 {
+            // A large library is not in memory.
+            return (try? await database.countSongsByKey(minimumConfidence: EffectiveHarmonics.minimumConfidence)) ?? [:]
+        }
         let tracks = allTracks, analyses = harmonicAnalysesByTrackID
         return await Task.detached(priority: .utility) {
             var counts: [HarmonicKey: Int] = [:]

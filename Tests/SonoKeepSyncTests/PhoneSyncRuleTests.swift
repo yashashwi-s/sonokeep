@@ -311,4 +311,42 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertEqual(Set(SyncMergeEngine.mergePlaylist(local: both, remote: phone).liveTrackIDs), [a, b, c])
         XCTAssertEqual(both.reconciled(with: edit(both, [a], after: 10), originDeviceID: "phone", absentTrackIDs: [b]), both)
     }
+
+    /// Songs played or rated on the phone and deleted there before the next sync took that with them.
+    func testPlaysAndRatingsOfADeletedSongStillReachTheMac() async throws {
+        let phone = try LibraryDatabase.inMemory()
+        let gone = Track(filePath: "/a.flac", format: .flac), here = Track(filePath: "/b.flac", format: .flac)
+        try await phone.upsertTracks([gone, here])
+        for song in [gone, here] {
+            try await phone.recordPlay(trackID: song.id, completed: true, durationPlayed: 100)
+            try await phone.recordPlay(trackID: song.id, completed: true, durationPlayed: 100)
+            try await phone.recordPlay(trackID: song.id, completed: false, durationPlayed: 5)
+            try await phone.setRating(trackID: song.id, rating: 40)
+            try await phone.setRating(trackID: song.id, rating: 80)
+        }
+        _ = try await phone.deleteMobileTracks(ids: [gone.id], managedDirectory: nil)
+        let events = try await phone.fetchPlayStatChanges(since: nil)
+        let unsent = SyncMergeEngine.unsentChanges(ofDeletedSongsIn: events, besides: [here.id], originDeviceID: "phone")
+        XCTAssertEqual(unsent.plays.map(\.trackID), [gone.id])
+        XCTAssertEqual(unsent.plays.map(\.playCountDelta), [2])
+        XCTAssertEqual(unsent.plays.map(\.skipCountDelta), [1])
+        XCTAssertEqual(unsent.ratings.map(\.trackID), [gone.id])
+        XCTAssertEqual(unsent.ratings.map(\.rating), [80])
+    }
+
+    func testSkipsOnTheMacReachAnAlreadySyncedSongOnThePhone() {
+        var phone = Track(filePath: "/phone/a.flac", title: "Song")
+        phone.skipCount = 1
+        var mac = phone
+        mac.filePath = "/mac/a.flac"
+        mac.skipCount = 4
+
+        let pulled = SyncMergeEngine.mergePulledTrack(local: phone, localPeerID: "phone", remote: mac, remoteOrigin: "mac")
+        XCTAssertEqual(pulled.skipCount, 4, "Skips recorded on the Mac must sync to an already-synced phone track")
+
+        var localAhead = phone
+        localAhead.skipCount = 6
+        let kept = SyncMergeEngine.mergePulledTrack(local: localAhead, localPeerID: "phone", remote: mac, remoteOrigin: "mac")
+        XCTAssertEqual(kept.skipCount, 6, "Pulling an older Mac skip count must never decrease local skips")
+    }
 }

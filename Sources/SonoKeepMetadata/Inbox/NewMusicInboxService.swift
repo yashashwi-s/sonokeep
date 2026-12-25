@@ -799,6 +799,9 @@ public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable 
     public var isUndone: Bool
     /// The folder of the library the album was filed into. Nil in journals of older versions.
     public var library: String?
+    /// Destination library root folder used when filing this album, so Undo can tell whether the
+    /// drive or library folder itself is away vs. a single file deleted by the user. Nil in older journals.
+    public var destinationRoot: String?
 
     public init(
         id: UUID = UUID(),
@@ -810,7 +813,8 @@ public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable 
         sidecarMoves: [FileMoveRecord] = [],
         filedTracks: [Track] = [],
         isUndone: Bool = false,
-        library: String? = nil
+        library: String? = nil,
+        destinationRoot: String? = nil
     ) {
         self.id = id
         self.filedAt = filedAt
@@ -822,6 +826,7 @@ public struct InboxFilingTransaction: Codable, Sendable, Hashable, Identifiable 
         self.filedTracks = filedTracks
         self.isUndone = isUndone
         self.library = library
+        self.destinationRoot = destinationRoot
     }
 }
 
@@ -1507,7 +1512,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     sidecarMoves: executedSidecarMoves,
                     filedTracks: filedTracks,
                     isUndone: false,
-                    library: library
+                    library: library,
+                    destinationRoot: libraryRoot.standardizedFileURL.path
                 ))
             }
         } catch {
@@ -1534,10 +1540,34 @@ public final class NewMusicInboxService: @unchecked Sendable {
         return finalTransactions
     }
 
+    /// Returns the unavailable drive or library folder path when the destination root (or its `/Volumes/<name>`
+    /// mount for older journals without `destinationRoot`) is absent. Returns `nil` when the library folder is online.
+    private static func unavailableDestinationLocation(
+        for destinationPath: String,
+        destinationRoot: String?,
+        fileManager fm: FileManager
+    ) -> String? {
+        if let root = destinationRoot, !root.isEmpty {
+            return fm.fileExists(atPath: root) ? nil : root
+        }
+        let std = URL(fileURLWithPath: destinationPath).standardizedFileURL.path
+        if std.hasPrefix("/Volumes/") {
+            let remainder = std.dropFirst("/Volumes/".count)
+            if let slashIdx = remainder.firstIndex(of: "/") {
+                let volumeRoot = "/Volumes/" + remainder[..<slashIdx]
+                if !fm.fileExists(atPath: volumeRoot) {
+                    return volumeRoot
+                }
+            }
+        }
+        return nil
+    }
+
     /// P1-A: Undoes a list of file moves resiliently, skipping entries already reverted on disk
     /// and collecting any remaining per-file failures instead of wedging the undo stack on the first error.
     private static func undoMovesResiliently(
         _ moves: [FileMoveRecord],
+        destinationRoot: String?,
         policy: TagWritePolicy
     ) -> [Error] {
         let fm = FileManager.default
@@ -1550,7 +1580,15 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 continue
             }
             if !dstExists && !srcExists {
-                // Both ends gone (user moved/deleted externally); do not wedge the remaining moves.
+                // Only fail and keep the undo record when the drive or library folder itself is away;
+                // a single file deleted by the user must not block undoing this or earlier filings.
+                if let missingLocation = unavailableDestinationLocation(
+                    for: move.destinationPath,
+                    destinationRoot: destinationRoot,
+                    fileManager: fm
+                ) {
+                    errors.append(SonoKeepError.fileNotFound(missingLocation))
+                }
                 continue
             }
             do {
@@ -1588,10 +1626,18 @@ public final class NewMusicInboxService: @unchecked Sendable {
         for tx in batch.reversed() {
             var txErrors: [Error] = []
             if !tx.sidecarMoves.isEmpty {
-                txErrors.append(contentsOf: Self.undoMovesResiliently(tx.sidecarMoves, policy: policy))
+                txErrors.append(contentsOf: Self.undoMovesResiliently(
+                    tx.sidecarMoves,
+                    destinationRoot: tx.destinationRoot,
+                    policy: policy
+                ))
             }
             if !tx.trackMoves.isEmpty {
-                txErrors.append(contentsOf: Self.undoMovesResiliently(tx.trackMoves, policy: policy))
+                txErrors.append(contentsOf: Self.undoMovesResiliently(
+                    tx.trackMoves,
+                    destinationRoot: tx.destinationRoot,
+                    policy: policy
+                ))
             }
             collectedErrors.append(contentsOf: txErrors)
             if txErrors.isEmpty {

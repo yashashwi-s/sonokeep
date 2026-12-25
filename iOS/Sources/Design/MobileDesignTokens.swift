@@ -635,7 +635,7 @@ public struct MobileAlphabetJumpMenu: View {
                         onSelect(anchor)
                     } label: {
                         if current == anchor.letter {
-                            Label(anchor.letter, systemImage: "checkmark")
+                            Label(anchor.letter, systemImage: "checkmark").labelStyle(.titleAndIcon)
                         } else {
                             Text(anchor.letter)
                         }
@@ -1220,6 +1220,15 @@ public extension View {
     /// column: it leaves a wide gap, and a button that measures its words gets none at all.
     func mobileButtonLabel() -> some View {
         labelStyle(MobileButtonLabelStyle())
+    }
+
+    /// Segments for a `Picker`, or a menu where the longest word does not fit into its segment. All segments are as wide
+    /// as each other and cut their words, which nobody can read any more in German, Spanish or French on a narrow iPhone.
+    func mobileSegments() -> some View {
+        ViewThatFits(in: .horizontal) {
+            pickerStyle(.segmented)
+            pickerStyle(.menu)
+        }
     }
 
     /// A fixed icon column that grows with the reader's text size, so a larger icon never touches its label.

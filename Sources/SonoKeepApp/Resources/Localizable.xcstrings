@@ -436,6 +436,100 @@
         }
       }
     },
+    " Left %@ in place because the drive is not connected.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " Nicht verschoben: %@, da das Laufwerk nicht verbunden ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " Left %@ in place because the drive is not connected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " Sin tocar: %@. La unidad no está conectada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " Laissé en place : %@, car le disque n’est pas connecté."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドライブが接続されていないため、%@はそのままにしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " 드라이브가 연결되어 있지 않아 %@는 그대로 두었습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由于驱动器未连接，%@保留在原处。"
+          }
+        }
+      }
+    },
+    " Left %@ in place because the copy to keep could not be found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " Nicht verschoben: %@, da die zu behaltende Kopie nicht gefunden wurde."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " Left %@ in place because the copy to keep could not be found."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " Sin tocar: %@. No se ha encontrado la copia que se iba a conservar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " Laissé en place : %@, car la copie à conserver est introuvable."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残すコピーが見つからないため、%@はそのままにしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " 보관할 사본을 찾을 수 없어 %@는 그대로 두었습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由于找不到要保留的副本，%@保留在原处。"
+          }
+        }
+      }
+    },
     " Lossless copy preferred over lossy %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -88590,6 +88684,194 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法解析 CUE 表。"
+          }
+        }
+      }
+    },
+    "The library is only taken off this list. Its folder %@ stays, because it holds other files or SonoKeep did not create it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Mediathek wird nur aus dieser Liste entfernt. Der Ordner %@ bleibt erhalten, weil er andere Dateien enthält oder nicht von SonoKeep angelegt wurde."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library is only taken off this list. Its folder %@ stays, because it holds other files or SonoKeep did not create it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La biblioteca solo se quita de esta lista. Su carpeta %@ se conserva, porque contiene otros archivos o porque no la creó SonoKeep."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bibliothèque est seulement retirée de cette liste. Son dossier %@ est conservé, car il contient d’autres fichiers ou n’a pas été créé par SonoKeep."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリはこのリストから外れるだけです。ほかのファイルが入っているか、SonoKeepが作成したものではないため、フォルダ「%@」は残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "라이브러리가 이 목록에서만 제거됩니다. 다른 파일이 들어 있거나 SonoKeep이 만든 폴더가 아니므로 폴더(%@)는 그대로 유지됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该资料库只会从此列表中移除。其文件夹 %@ 会保留，因为其中有其他文件，或者它不是由 SonoKeep 创建的。"
+          }
+        }
+      }
+    },
+    "The library is only taken off this list. Its folder %@ was not found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Mediathek wird nur aus dieser Liste entfernt. Der Ordner %@ wurde nicht gefunden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library is only taken off this list. Its folder %@ was not found."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La biblioteca solo se quita de esta lista. No se ha encontrado su carpeta %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bibliothèque est seulement retirée de cette liste. Son dossier %@ est introuvable."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブラリはこのリストから外れるだけです。フォルダ「%@」は見つかりませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "라이브러리가 이 목록에서만 제거됩니다. 폴더(%@)를 찾을 수 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该资料库只会从此列表中移除。未找到其文件夹 %@。"
+          }
+        }
+      }
+    },
+    "The library’s playlists, ratings, history and album notes go to the Trash with its folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlists, Bewertungen, Verlauf und Albumnotizen der Mediathek werden mit ihrem Ordner in den Papierkorb gelegt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library’s playlists, ratings, history and album notes go to the Trash with its folder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las listas, las valoraciones, el historial y las notas de álbumes de la biblioteca van a la papelera junto con su carpeta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les listes de lecture, les notes, l’historique et les notes d’album de la bibliothèque sont placés dans la corbeille avec son dossier."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このライブラリのプレイリスト、評価、履歴、アルバムノートは、フォルダごとゴミ箱に入ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 라이브러리의 플레이리스트, 별점, 기록, 앨범 노트는 폴더와 함께 휴지통으로 이동합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该资料库的播放列表、评分、历史记录和专辑笔记会随其文件夹一起移到废纸篓。"
+          }
+        }
+      }
+    },
+    "The time of track %lld cannot be read. Write it like 03:25:00 (minutes, seconds, frames).": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Zeit von Titel %lld ist nicht lesbar. Schreib sie so: 03:25:00 (Minuten, Sekunden, Frames)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The time of track %lld cannot be read. Write it like 03:25:00 (minutes, seconds, frames)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede leer el tiempo de la pista %lld. Escríbelo así: 03:25:00 (minutos, segundos, frames)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le temps de la piste %lld est illisible. Écrivez-le ainsi : 03:25:00 (minutes, secondes, trames)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トラック%lldの時間を読み取れません。03:25:00（分、秒、フレーム）のように入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "트랙 %lld의 시간을 읽을 수 없습니다. 03:25:00(분, 초, 프레임)처럼 입력하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取曲目 %lld 的时间。请按 03:25:00（分、秒、帧）的格式填写。"
           }
         }
       }
@@ -207502,7 +207784,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abrir Estudio de personalización…"
+            "value": "Abrir estudio de personalización…"
           }
         },
         "fr": {
@@ -207520,7 +207802,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "실시간 사용자화 스튜디오 열기…"
+            "value": "사용자화 스튜디오 열기…"
           }
         },
         "zh-Hans": {
@@ -234973,6 +235255,53 @@
         }
       }
     },
+    "Remove…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제거…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除…"
+          }
+        }
+      }
+    },
     "Reset Theater Mode and Mini Player": {
       "extractionState": "manual",
       "localizations": {
@@ -246174,19 +246503,19 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitadas"
+            "value": "Quitada"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supprimés"
+            "value": "Retirée"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "削除"
+            "value": "削除しました"
           }
         },
         "ko": {
@@ -275099,49 +275428,49 @@
         }
       }
     },
-    "Show a lightweight floating Now Playing card near your pointer (⌥⌘P) without stealing focus.": {
+    "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeigt eine kleine Karte „Jetzt läuft“ in der Nähe des Zeigers (⌥⌘P). Die App, die du gerade nutzt, bleibt im Vordergrund."
+            "value": "Zeigt eine kleine Karte „Jetzt läuft“ in der Nähe des Zeigers (⌃⌥P). Die App, die du gerade nutzt, bleibt im Vordergrund."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show a lightweight floating Now Playing card near your pointer (⌥⌘P) without stealing focus."
+            "value": "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Muestra una pequeña tarjeta flotante con lo que suena junto al puntero (⌥⌘P), sin cambiar de ventana."
+            "value": "Muestra una pequeña tarjeta flotante con lo que suena junto al puntero (⌃⌥P), sin cambiar de ventana."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Affiche une petite carte « À l’écoute » près du pointeur (⌥⌘P). L’app que vous utilisez reste au premier plan."
+            "value": "Affiche une petite carte « À l’écoute » près du pointeur (⌃⌥P). L’app que vous utilisez reste au premier plan."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ポインタの近くに小さな「再生中」カードを表示します（⌥⌘P）。使用中のアプリは手前に表示されたままです。"
+            "value": "ポインタの近くに小さな「再生中」カードを表示します（⌃⌥P）。使用中のアプリは手前に表示されたままです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 앱을 쓰는 중에도 포인터 근처에 작은 ‘지금 재생 중’ 카드를 띄웁니다(⌥⌘P)."
+            "value": "다른 앱을 쓰는 중에도 포인터 근처에 작은 ‘지금 재생 중’ 카드를 띄웁니다(⌃⌥P)."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在指针附近显示小巧的“正在播放”卡片（⌥⌘P），正在使用的 App 保持在最前。"
+            "value": "在指针附近显示小巧的“正在播放”卡片（⌃⌥P），正在使用的 App 保持在最前。"
           }
         }
       }
@@ -300179,19 +300508,19 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’égaliseur augmente le volume de la musique d’environ %@ dB. Plus fort paraît souvent meilleur."
+            "value": "L’égaliseur augmente le volume de la musique d’environ %@ dB. Un son plus fort paraît souvent meilleur."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "イコライザによって音楽が約%@ dB大きくなります。大きい音は良く聞こえがちです。"
+            "value": "イコライザで音が約%@ dB大きくなっています。音が大きいほど、良く聞こえがちです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이퀄라이저 때문에 음악이 약 %@ dB 더 커집니다. 소리가 크면 더 좋게 들리는 경우가 많습니다."
+            "value": "이퀄라이저 때문에 소리가 약 %@ dB 더 커집니다. 소리가 크면 더 좋게 들리는 경우가 많습니다."
           }
         },
         "zh-Hans": {
@@ -331114,6 +331443,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "X 是 B"
+          }
+        }
+      }
+    },
+    "Your music files stay where they are.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Musikdateien bleiben, wo sie sind."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your music files stay where they are."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus archivos de música se quedan donde están."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos fichiers musicaux restent là où ils sont."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音楽ファイルは今の場所にそのまま残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악 파일은 지금 위치에 그대로 유지됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的音乐文件会留在原处。"
           }
         }
       }

@@ -730,6 +730,8 @@ public final class InboxSessionStore: ObservableObject {
     private var lastFiledGroupsFiling: UUID?
     @Published public var restoredGroupsFromUndo: [InboxAlbumGroup] = []
     @Published public var lastUndoRevision: Int = 0
+    /// Files are being moved into the library or back. One at a time: a second filing would reach for the same files.
+    @Published private(set) var isMovingFiles = false
     /// The folder chosen for a library without music folders, by the library's own folder.
     @Published private var customDestinations: [String: URL] = [:]
 
@@ -755,6 +757,43 @@ public final class InboxSessionStore: ObservableObject {
         self.inboxService = inboxService
     }
 
+    /// Archives unpacked since the app was opened. They stay in the download folder, but not in the list beside their album.
+    private var unpackedArchives: Set<PendingInboxZipArchive> = []
+
+    func noteUnpacked(_ archive: PendingInboxZipArchive) { unpackedArchives.insert(archive) }
+
+    func notUnpacked(_ archives: [PendingInboxZipArchive]) -> [PendingInboxZipArchive] {
+        archives.filter { !unpackedArchives.contains($0) }
+    }
+
+    /// What lies in the folders, by name and date: enough to see whether a download arrived, without reading any song.
+    nonisolated static func contents(of folders: [URL]) -> Set<String> {
+        var found = Set<String>()
+        for folder in folders {
+            let items = (try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]
+            )) ?? []
+            for item in items {
+                let date = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                found.insert("\(item.path)\n\(date?.timeIntervalSinceReferenceDate ?? 0)")
+            }
+        }
+        return found
+    }
+
+    /// Albums found again keep their ids, so what is selected, opened or in focus stays that way.
+    static func recognized(_ found: [InboxAlbumGroup], from known: [InboxAlbumGroup]) -> [InboxAlbumGroup] {
+        func key(_ group: InboxAlbumGroup) -> String { "\(group.sourceDirectory.standardizedFileURL.path)\n\(group.album)" }
+        var ids = Dictionary(known.map { (key($0), $0.id) }, uniquingKeysWith: { first, _ in first })
+        var used = Set<UUID>()
+        return found.map { group in
+            var group = group
+            if let id = ids.removeValue(forKey: key(group)) { group.id = id }
+            if !used.insert(group.id).inserted { group.id = UUID() }
+            return group
+        }
+    }
+
     func customDestination(for appState: AppState) -> URL? { customDestinations[appState.openLibraryKey] }
 
     func setCustomDestination(_ folder: URL, for appState: AppState) { customDestinations[appState.openLibraryKey] = folder }
@@ -764,11 +803,15 @@ public final class InboxSessionStore: ObservableObject {
         inboxService.lastFiling(inLibrary: appState.openLibraryKey) != nil
     }
 
-    /// Moves the albums into the open library and gives Edit > Undo the way back.
+    /// Moves the albums into the open library and gives Edit > Undo the way back. False when files are being moved already.
+    @discardableResult
     func file(
         _ groups: [InboxAlbumGroup], to destination: URL, pattern: String, appState: AppState, undoManager: UndoManager?,
         onProgress: (@Sendable (_ filed: Int, _ total: Int) throws -> Void)? = nil
-    ) async throws {
+    ) async throws -> Bool {
+        guard !isMovingFiles else { return false }
+        isMovingFiles = true
+        defer { isMovingFiles = false }
         let service = inboxService, library = appState.openLibraryKey, policy = appState.preferences.tagWritePolicy
         try await appState.musicRoot.fileSongs {
             try service.fileIntoLibrary(
@@ -783,10 +826,10 @@ public final class InboxSessionStore: ObservableObject {
                 onProgress: onProgress
             ).flatMap(\.filedTracks)
         }
-        guard appState.openLibraryKey == library, let filing = service.lastFiling(inLibrary: library) else { return }
+        guard appState.openLibraryKey == library, let filing = service.lastFiling(inLibrary: library) else { return true }
         lastFiledGroupsBackup = groups
         lastFiledGroupsFiling = filing
-        guard let undoManager else { return }
+        guard let undoManager else { return true }
         // Opening another library empties these.
         appState.musicRoot.trackRegisteredUndoManager(undoManager)
         let mark = FilingMark(filing)
@@ -799,6 +842,7 @@ public final class InboxSessionStore: ObservableObject {
             }
         }
         undoManager.setActionName(String(localized: "File Albums into Library"))
+        return true
     }
 
     public func saveBookmark(for url: URL) {
@@ -851,9 +895,14 @@ public final class InboxSessionStore: ObservableObject {
     /// The last filing of the open library, or only `filing` if it is one of that library.
     @discardableResult
     public func undoLastFiling(appState: AppState, filing: UUID? = nil) async -> (undoneCount: Int, error: String?) {
+        // A second click on the button would take back the filing before, too. Edit > Undo names its filing, so it waits.
+        guard !isMovingFiles || filing != nil else { return (0, nil) }
+        while isMovingFiles { try? await Task.sleep(for: .milliseconds(20)) }
         guard appState.beginWriteOperation() else {
             return (0, String(localized: "Cannot organize files while a library switch is in progress."))
         }
+        isMovingFiles = true
+        defer { isMovingFiles = false }
         defer { appState.endWriteOperation() }
         let resolvedWatch = resolveScopedURLs(for: appState.preferences.inboxWatchFolders)
         let destRoot: URL? = {
@@ -931,6 +980,13 @@ public struct NewMusicInboxView: View {
     @State private var sidecarDimensionCache: [URL: Int] = [:]
 
     @State private var isScanning: Bool = false
+    /// Only the newest scan counts: an older one still lists what was filed meanwhile.
+    @State private var scanNumber = 0
+    @State private var ruleScanTask: Task<Void, Never>?
+    /// What lay in the watch folders at the last scan.
+    @State private var scannedContents: Set<String> = []
+    /// Albums whose suggested fixes were accepted. The fixes are not in the files yet, so every scan needs them again.
+    @State private var fixedGroupIDs: Set<UUID> = []
     @State private var isFiling: Bool = false
     @State private var extractingArchiveID: String?
     @State private var showWatchFoldersSheet: Bool = false
@@ -1070,15 +1126,26 @@ public struct NewMusicInboxView: View {
                 Task { await scanWatchFolders() }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await scanIfSomethingArrived() }
+        }
         .onChange(of: appState.preferences.inboxWatchFolders) { _, _ in
             Task { await scanWatchFolders() }
         }
         .onChange(of: appState.preferences.organizationRuleTemplate) { _, _ in
-            Task { await scanWatchFolders() }
+            // Not for every letter typed.
+            ruleScanTask?.cancel()
+            ruleScanTask = Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                await scanWatchFolders()
+            }
         }
         .onChange(of: appState.activeLibraryGeneration) { _, _ in
             // It speaks of the library before, and so does its Undo button.
             filingToastMessage = nil
+            // Where the albums go and which of them are there already is different now.
+            Task { await scanWatchFolders() }
         }
         .onChange(of: sessionStore.lastUndoRevision) { _, _ in
             if !sessionStore.restoredGroupsFromUndo.isEmpty {
@@ -1089,6 +1156,8 @@ public struct NewMusicInboxView: View {
                 if !toInsert.isEmpty {
                     albumGroups.insert(contentsOf: toInsert, at: 0)
                 }
+                // A scan that runs since before does not know them.
+                if isScanning { Task { await scanWatchFolders() } }
                 appState.musicRoot.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
             } else {
                 Task { await scanWatchFolders() }
@@ -1904,9 +1973,24 @@ public struct NewMusicInboxView: View {
         appState.savePreferences()
     }
 
+    /// Back from the browser: the download that was just saved shows without a click on Rescan.
+    private func scanIfSomethingArrived() async {
+        let paths = appState.preferences.inboxWatchFolders
+        guard !paths.isEmpty, !isScanning, !sessionStore.isMovingFiles else { return }
+        let resolved = sessionStore.resolveScopedURLs(for: paths)
+        let folders = resolved.urls
+        let now = await Task.detached(priority: .utility) { InboxSessionStore.contents(of: folders) }.value
+        for handle in resolved.scopedHandles { handle.stopAccessingSecurityScopedResource() }
+        guard now != scannedContents, !isScanning, !sessionStore.isMovingFiles else { return }
+        await scanWatchFolders()
+    }
+
     private func scanWatchFolders() async {
         let rawPaths = appState.preferences.inboxWatchFolders
+        scanNumber += 1
+        let number = scanNumber
         guard !rawPaths.isEmpty else {
+            isScanning = false
             albumGroups = []
             pendingArchives = []
             appState.musicRoot.inboxWatchAlbumCount = 0
@@ -1915,7 +1999,7 @@ public struct NewMusicInboxView: View {
 
         isScanning = true
         errorMessage = nil
-        defer { isScanning = false }
+        defer { if number == scanNumber { isScanning = false } }
 
         let resolved = sessionStore.resolveScopedURLs(for: rawPaths)
         defer {
@@ -1931,6 +2015,8 @@ public struct NewMusicInboxView: View {
         let service = inboxService
 
         do {
+            let contents = await Task.detached(priority: .utility) { InboxSessionStore.contents(of: folders) }.value
+            if number == scanNumber { scannedContents = contents }
             let existingTracks = try await appState.wholeLibraryTracks()
             // Discover ZIP files WITHOUT extracting (Opus Spec §3: never auto-extract)
             let zips = discoverPendingZipArchives(in: folders)
@@ -1951,16 +2037,18 @@ public struct NewMusicInboxView: View {
                     autoExtractZips: false
                 )
             }.value
+            guard number == scanNumber else { return }
 
-            pendingArchives = zips
-            albumGroups = result.albumGroups
+            pendingArchives = sessionStore.notUnpacked(zips)
+            albumGroups = InboxSessionStore.recognized(result.albumGroups, from: albumGroups)
+                .map { fixedGroupIDs.contains($0.id) ? Self.withSuggestedFixes($0) : $0 }
             appState.musicRoot.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
             if focusedGroupID == nil || !visibleAlbumGroups.contains(where: { $0.id == focusedGroupID }) {
                 focusedGroupID = visibleAlbumGroups.first?.id
             }
 
             // Populate any pre-known verdicts from track metadata
-            for group in result.albumGroups {
+            for group in albumGroups {
                 for item in group.tracks {
                     if let raw = item.track.spectralVerdict, let parsed = SpectralVerdict(rawValue: raw) {
                         verdictsByTrackID[item.track.id] = parsed
@@ -1998,6 +2086,7 @@ public struct NewMusicInboxView: View {
                     }
                     return (thumbs, dims)
                 }.value
+                guard number == scanNumber else { return }
                 var nsThumbs: [URL: NSImage] = [:]
                 for (url, cgImg) in decoded.0 {
                     nsThumbs[url] = NSImage(cgImage: cgImg, size: NSSize(width: 88, height: 88))
@@ -2009,6 +2098,7 @@ public struct NewMusicInboxView: View {
                 sidecarDimensionCache = [:]
             }
         } catch {
+            guard number == scanNumber else { return }
             errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not scan Inbox watch folders."))
         }
     }
@@ -2057,6 +2147,7 @@ public struct NewMusicInboxView: View {
             if !sessionStore.extractedStagingDirs.contains(stagingRoot) {
                 sessionStore.extractedStagingDirs.append(stagingRoot)
             }
+            sessionStore.noteUnpacked(archive)
             pendingArchives.removeAll { $0.id == archive.id }
             await scanWatchFolders()
         } catch {
@@ -2066,7 +2157,8 @@ public struct NewMusicInboxView: View {
 
     private func fileGroupsIntoLibrary(_ groups: [InboxAlbumGroup]) async {
         let ready = groups.filter(\.isReadyToFile)
-        guard !ready.isEmpty else { return }
+        // Command-Return pressed twice.
+        guard !ready.isEmpty, !isFiling, !sessionStore.isMovingFiles else { return }
 
         guard canModifyFiles else {
             errorMessage = String(localized: "Library Only mode is active. Switch from Library Only in Settings to move files into your library.")
@@ -2103,17 +2195,19 @@ public struct NewMusicInboxView: View {
         defer { running.end(work) }
 
         do {
-            try await sessionStore.file(
+            guard try await sessionStore.file(
                 ready, to: destinationRoot, pattern: pattern, appState: appState, undoManager: undoManager,
                 onProgress: { filed, total in
                     try work.throwIfStopped()
                     work.set(done: filed, total: total)
                 }
-            )
+            ) else { return }
 
             let filedIDs = Set(ready.map(\.id))
             albumGroups.removeAll { filedIDs.contains($0.id) }
             selectedGroupIDs.subtract(filedIDs)
+            // A scan that runs since before still lists them.
+            if isScanning { Task { await scanWatchFolders() } }
             focusedGroupID = visibleAlbumGroups.first?.id
             appState.musicRoot.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
 
@@ -2368,7 +2462,13 @@ public struct NewMusicInboxView: View {
 
     private func applySuggestedTagFixes(for group: InboxAlbumGroup) {
         guard let idx = albumGroups.firstIndex(where: { $0.id == group.id }) else { return }
-        var updatedGroup = albumGroups[idx]
+        fixedGroupIDs.insert(group.id)
+        albumGroups[idx] = Self.withSuggestedFixes(albumGroups[idx])
+        showFilingToast(String(localized: "Applied suggested tag fixes to \(group.album)."), canUndo: false)
+    }
+
+    private static func withSuggestedFixes(_ group: InboxAlbumGroup) -> InboxAlbumGroup {
+        var updatedGroup = group
         for tIdx in updatedGroup.tracks.indices {
             if updatedGroup.tracks[tIdx].track.albumArtists.isEmpty && !updatedGroup.artist.isEmpty {
                 updatedGroup.tracks[tIdx].track.albumArtists = [updatedGroup.artist]
@@ -2379,7 +2479,6 @@ public struct NewMusicInboxView: View {
                 updatedGroup.tracks[tIdx].track.trackNumber = parsed.trackNumber
             }
         }
-        albumGroups[idx] = updatedGroup
-        showFilingToast(String(localized: "Applied suggested tag fixes to \(group.album)."), canUndo: false)
+        return updatedGroup
     }
 }

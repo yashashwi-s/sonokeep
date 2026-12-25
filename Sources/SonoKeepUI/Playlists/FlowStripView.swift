@@ -11,6 +11,8 @@ public struct FlowStripView: View {
     /// Optional explicit tracks for previews or snapshot testing; defaults to active queue tracks.
     public let overrideTracks: [Track]?
     public let isSnapshotMode: Bool
+    /// For tests: called with the place of every column that is built.
+    var columnBuilt: ((Int) -> Void)? = nil
 
     @State private var shape: HarmonicFlowShape = .arc
     /// The place in the queue of the song before the chosen mark. The part of the queue shown here moves on with the music.
@@ -252,15 +254,24 @@ public struct FlowStripView: View {
             .frame(width: max(colWidth, totalW), height: 22)
             .accessibilityHidden(true)
 
-            HStack(alignment: .center, spacing: 0) {
-                ForEach(Array(songs.enumerated()), id: \.element.place) { idx, song in
-                    let prof = profs[idx]
-                    flowColumn(track: song.track, profile: prof, index: song.place, width: colWidth, px: px)
+            let columns = ForEach(Array(songs.enumerated()), id: \.element.place) { idx, song in
+                HStack(alignment: .center, spacing: 0) {
+                    flowColumn(track: song.track, profile: profs[idx], index: song.place, width: colWidth, px: px)
 
                     if idx < transitions.count {
                         transitionMark(transitions[idx], place: song.place, width: gapWidth)
                     }
                 }
+                .onAppear { columnBuilt?(song.place) }
+            }
+            if isSnapshotMode {
+                HStack(alignment: .center, spacing: 0) { columns }
+            } else {
+                // Only the columns in sight. A hundred of them with their marks are several hundred views, and the page waited for all.
+                LazyHStack(alignment: .center, spacing: 0) { columns }
+                    .frame(width: max(colWidth, totalW), alignment: .leading)
+                    // A lazy row takes all the height it is offered, and the list below lost it.
+                    .heightOfItsOwn()
             }
         }
         .padding(.vertical, 2)
@@ -279,10 +290,17 @@ public struct FlowStripView: View {
                     .monospacedDigit()
                     .foregroundStyle(surface.secondaryInk)
             }
-            Text(track.displayTitle)
+            // Every column is equally high, also with signs from a taller font, so the strip does not grow while it is scrolled.
+            Text(verbatim: "M")
                 .font(.system(size: 10, weight: isCurrent ? .semibold : .regular))
-                .foregroundStyle(surface.primaryInk)
-                .lineLimit(1)
+                .hidden()
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .leading) {
+                    Text(track.displayTitle)
+                        .font(.system(size: 10, weight: isCurrent ? .semibold : .regular))
+                        .foregroundStyle(surface.primaryInk)
+                        .lineLimit(1)
+                }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 5)

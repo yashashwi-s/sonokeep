@@ -1006,10 +1006,16 @@ public struct ImportWizardSheet: View {
     }
 
     private func commitImport() async {
-        guard let url = state.primaryFileURL, let summary = state.dryRunSummary else { return }
-        isApplyingImport = true
+        guard let url = state.primaryFileURL, let summary = state.dryRunSummary, !isApplyingImport else { return }
         errorMessage = nil
         applyCompletedMessage = nil
+        // Matched against this library, so it must not be saved into another one.
+        guard appState.beginWriteOperation() else {
+            errorMessage = String(localized: "Library switch in progress.")
+            return
+        }
+        defer { appState.endWriteOperation() }
+        isApplyingImport = true
         defer { isApplyingImport = false }
         let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
         defer { appState.musicRoot.runningWork.end(work) }

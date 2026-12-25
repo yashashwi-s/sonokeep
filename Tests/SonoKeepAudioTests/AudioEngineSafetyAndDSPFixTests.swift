@@ -952,6 +952,42 @@ final class AudioEngineSafetyAndDSPFixTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(loopWraps, 2)
     }
 
+    /// The end of a loop hardly ever fits its start. Each repeat was a jump of up to twice the level.
+    func testARepeatingSectionDoesNotClick() throws {
+        let rate = 44_100
+        let song = try CountedSong(number: 1, frames: 60_000, album: "Album", in: tempDir)
+        for keepsSamples in [false, true] {
+            for startsBehindTheEnd in [false, true] {
+                let feeder = GaplessStreamFeeder(track: song.track, decoder: try AudioDecoderFactory.open(track: song.track), outputSampleRate: Double(rate))
+                feeder.setProtectedOutputBypass(keepsSamples)
+                var left: [Float] = [], right: [Float] = []
+                func read(_ count: Int) throws {
+                    var l = [Float](repeating: 0, count: count), r = l
+                    let frames = try l.withUnsafeMutableBufferPointer { a in
+                        try r.withUnsafeMutableBufferPointer { b in
+                            try feeder.readStereoFrames(left: a.baseAddress!, right: b.baseAddress!, maxFrames: count).frames
+                        }
+                    }
+                    left += l.prefix(frames)
+                    right += r.prefix(frames)
+                }
+                if startsBehindTheEnd { try read(14_111) }
+                feeder.setLoopRange(startSeconds: 0.1, endSeconds: 0.3)
+                for count in [100, 2_048, 57, 4_096, 9_999, 2_048, 13_000] { try read(count) }
+                let step = zip(left, left.dropFirst()).map { abs($1 - $0) }.max() ?? 0
+                if keepsSamples {
+                    XCTAssertGreaterThan(step, 0.1, "bit-perfect playback leaves the samples alone")
+                    XCTAssertEqual(left[startsBehindTheEnd ? 14_111 : 13_230], song.left[4_410])
+                } else {
+                    XCTAssertLessThan(step, 0.02)
+                    XCTAssertLessThanOrEqual(left.map(abs).max() ?? 0, 0.5001)
+                    // Behind the fade the samples are those of the file again.
+                    XCTAssertEqual(left[(startsBehindTheEnd ? 14_111 : 13_230) + 200], song.left[4_610])
+                }
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func renderNonInterleaved(renderState: AudioRenderState, left: inout [Float], right: inout [Float]) {

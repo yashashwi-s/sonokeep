@@ -186,7 +186,7 @@ public final class MobileRemoteControlClient: ObservableObject {
     }
 
     private func restoreMatchingToken() {
-        if let savedPairing, savedPairing.host == hostAddress, savedPairing.port == UInt16(portText) {
+        if let savedPairing, savedPairing.host == hostAddress, savedPairing.port == UInt16(portText.withPlainDigits) {
             pairingToken = savedPairing.token
         } else if pairingToken == savedPairing?.token {
             pairingToken = ""
@@ -320,7 +320,7 @@ public final class MobileRemoteControlClient: ObservableObject {
     private func prepareConnection() -> Bool {
         let host = hostAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         let token = pairingToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        let port = UInt16(portText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        let port = UInt16(portText.withPlainDigits.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
         var pairing = RemotePairing(host: host, port: port, token: token)
         if let picked, picked.host == host {
             pairing.serviceName = picked.name

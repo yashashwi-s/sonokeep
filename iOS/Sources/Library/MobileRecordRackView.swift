@@ -500,13 +500,14 @@ struct MobileRecordRackView: View {
                             Image(systemName: "play.fill")
                         }
                         .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Play")
                     Button { reverse = album } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath").frame(width: 44, height: 44)
+                        Image(systemName: "arrow.triangle.2.circlepath").frame(width: 44, height: 44).contentShape(Rectangle())
                     }.accessibilityLabel("Reverse Sleeve")
                     Button { selection = nil } label: {
-                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                        Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
                     }.accessibilityLabel("Close inspection")
                 }
             }
