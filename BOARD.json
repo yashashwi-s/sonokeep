@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-25T10:43:28Z",
- "now": "STORE: Spanish, French, German and Japanese for the iPhone are here to watch. Korean, Chinese and the Mac app are being recorded, then the iPad in German and Japanese.",
+ "updated": "2026-12-25T10:46:53Z",
+ "now": "STORE: the iPhone videos are here in all seven languages, only the French main page and the Spanish classical page are being recorded once more. The first film of the Mac app is cut and gets a better recording now.",
  "cards": [
   {
    "id": "STORE-0",
@@ -22,7 +22,7 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 22 seconds. Albums arrive and fill the library, an even scroll, a song plays, Home is arranged and really changes, light turns dark. Checked: Apple's format, loudness, every step of the scroll.",
-   "updated": "2026-12-25T09:53:26Z",
+   "updated": "2026-12-25T10:46:53Z",
    "commits": [],
    "media": [
     {
@@ -44,6 +44,14 @@
     {
      "file": "store-main-iphone-ja-preview.mp4",
      "caption": "iPhone, Japanese"
+    },
+    {
+     "file": "store-main-iphone-ko-preview.mp4",
+     "caption": "iPhone, Korean"
+    },
+    {
+     "file": "store-main-iphone-zh-Hans-preview.mp4",
+     "caption": "iPhone, Chinese"
     }
    ],
    "comments": [
@@ -56,7 +64,7 @@
    "type": "film",
    "status": "testing",
    "note": "iPhone and iPad, 21 seconds. The library, songs arriving from a browser, the album is there, the search finds it, it plays. Checked: Apple's format, loudness, even scrolling. On the iPad the help text that names other platforms is never shown.",
-   "updated": "2026-12-25T09:53:26Z",
+   "updated": "2026-12-25T10:46:53Z",
    "commits": [],
    "media": [
     {
@@ -82,6 +90,14 @@
     {
      "file": "store-own-your-music-iphone-fr-preview.mp4",
      "caption": "iPhone, French"
+    },
+    {
+     "file": "store-own-your-music-iphone-ko-preview.mp4",
+     "caption": "iPhone, Korean"
+    },
+    {
+     "file": "store-own-your-music-iphone-zh-Hans-preview.mp4",
+     "caption": "iPhone, Chinese"
     }
    ],
    "comments": [
@@ -94,7 +110,7 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 20 seconds. A curve is drawn, AirPods get their own setting, two presets, before and after with one tap, and it ends on the curve. The warning that flickered in the first version is gone. Checked: Apple's format and loudness.",
-   "updated": "2026-12-25T09:53:26Z",
+   "updated": "2026-12-25T10:46:53Z",
    "commits": [],
    "media": [
     {
@@ -120,6 +136,14 @@
     {
      "file": "store-equalizer-iphone-ja-preview.mp4",
      "caption": "iPhone, Japanese"
+    },
+    {
+     "file": "store-equalizer-iphone-ko-preview.mp4",
+     "caption": "iPhone, Korean"
+    },
+    {
+     "file": "store-equalizer-iphone-zh-Hans-preview.mp4",
+     "caption": "iPhone, Chinese"
     }
    ],
    "comments": [
@@ -132,7 +156,7 @@
    "type": "film",
    "status": "testing",
    "note": "iPhone and iPad, 22 seconds. The words follow the song, a tap jumps to a line, light turns dark in the middle of the song. Checked: Apple's format and loudness.",
-   "updated": "2026-12-25T09:53:26Z",
+   "updated": "2026-12-25T10:46:53Z",
    "commits": [],
    "media": [
     {
@@ -158,6 +182,14 @@
     {
      "file": "store-lyrics-iphone-fr-preview.mp4",
      "caption": "iPhone, French"
+    },
+    {
+     "file": "store-lyrics-iphone-ko-preview.mp4",
+     "caption": "iPhone, Korean"
+    },
+    {
+     "file": "store-lyrics-iphone-zh-Hans-preview.mp4",
+     "caption": "iPhone, Chinese"
     }
    ],
    "comments": [
@@ -170,7 +202,7 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 18 seconds. Ten composers, five works by Beethoven, three recordings of the Seventh, the movements, and the second movement runs into the third. No empty screens any more. Checked: Apple's format and loudness.",
-   "updated": "2026-12-25T09:53:26Z",
+   "updated": "2026-12-25T10:46:53Z",
    "commits": [],
    "media": [
     {
@@ -192,6 +224,14 @@
     {
      "file": "store-classical-iphone-fr-preview.mp4",
      "caption": "iPhone, French"
+    },
+    {
+     "file": "store-classical-iphone-ko-preview.mp4",
+     "caption": "iPhone, Korean"
+    },
+    {
+     "file": "store-classical-iphone-zh-Hans-preview.mp4",
+     "caption": "iPhone, Chinese"
     }
    ],
    "comments": [
@@ -204,7 +244,7 @@
    "type": "film",
    "status": "testing",
    "note": "Second version, 16 seconds. Another album than the other videos. The signal path opens after two seconds and fills the screen, step by step. No external device is shown, because none can be recorded. Checked: Apple's format and loudness.",
-   "updated": "2026-12-25T09:53:26Z",
+   "updated": "2026-12-25T10:46:53Z",
    "commits": [],
    "media": [
     {
@@ -230,6 +270,14 @@
     {
      "file": "store-hires-dac-iphone-fr-preview.mp4",
      "caption": "iPhone, French"
+    },
+    {
+     "file": "store-hires-dac-iphone-ko-preview.mp4",
+     "caption": "iPhone, Korean"
+    },
+    {
+     "file": "store-hires-dac-iphone-zh-Hans-preview.mp4",
+     "caption": "iPhone, Chinese"
     }
    ],
    "comments": [
@@ -242,7 +290,7 @@
    "type": "film",
    "status": "testing",
    "note": "First version, 19 seconds. A real sync: the iPhone finds the Mac, the code is typed, the albums arrive with their covers. Recorded with a small helper that runs the Mac app's own sync. Checked: Apple's format and loudness.",
-   "updated": "2026-12-25T09:53:26Z",
+   "updated": "2026-12-25T10:46:53Z",
    "commits": [],
    "media": [
     {
@@ -268,8 +316,29 @@
     {
      "file": "store-mac-sync-iphone-ja-preview.mp4",
      "caption": "iPhone, Japanese"
+    },
+    {
+     "file": "store-mac-sync-iphone-ko-preview.mp4",
+     "caption": "iPhone, Korean"
+    },
+    {
+     "file": "store-mac-sync-iphone-zh-Hans-preview.mp4",
+     "caption": "iPhone, Chinese"
     }
    ],
+   "comments": [
+    "cmy1fzbtn2vll"
+   ]
+  },
+  {
+   "id": "STORE-8",
+   "title": "STORE-8: App Store video, the Mac app",
+   "type": "film",
+   "status": "doing",
+   "note": "25 seconds, landscape. Albums land in a folder and appear, a scroll through the covers, search, a song plays, three layouts, light and dark. Recorded with the real app at 60 pictures a second, with a library of its own, never yours. The first cut is done; it is being recorded again with covers over the whole window.",
+   "updated": "2026-12-25T10:46:53Z",
+   "commits": [],
+   "media": [],
    "comments": [
     "cmy1fzbtn2vll"
    ]
