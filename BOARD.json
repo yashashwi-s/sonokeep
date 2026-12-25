@@ -1,16 +1,16 @@
 {
   "area": "all",
   "by": "neon",
-  "now": "All faults of the first list are repaired but for small rests. Word-by-word lyrics are next.",
-  "updated": "2026-12-25T11:33:25Z",
+  "now": "All faults of the first list are repaired but for small rests. Saving timed lyrics safely is next.",
+  "updated": "2026-12-25T11:58:51Z",
   "cards": [
     {
       "id": "NSF-1",
       "title": "The whole app is checked for safety, crashes and missing tests",
       "type": "test",
       "status": "doing",
-      "note": "Ready for the first check on a Mac: Redo of tag edits takes back only its own edit, lyrics timed by hand are kept in the library in the standard setting, the display on a TV no longer locks itself out, and many new tests. Not ready yet: in word-by-word lyrics the words can move when the lyrics are saved, and copying to a drive that has linked folders. Nothing of this is in the app yet, and nothing is proved on a Mac.",
-      "updated": "2026-12-25T11:33:25Z",
+      "note": "Ready for the first check on a Mac: Redo of tag edits takes back only its own edit, lyrics timed by hand are kept in the library in the standard setting, the display on a TV no longer locks itself out, and many new tests. Not ready yet: saving lyrics that are only half timed would lose the rest of the text, in word-by-word lyrics the words can move when the lyrics are saved, and songs whose name begins with \"~\" would not be copied to a drive. Nothing of this is in the app yet, and nothing is proved on a Mac.",
+      "updated": "2026-12-25T11:58:51Z",
       "commits": [],
       "media": [],
       "comments": []
