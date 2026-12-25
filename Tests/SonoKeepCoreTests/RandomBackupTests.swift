@@ -240,6 +240,43 @@ final class RandomBackupTests: XCTestCase {
             XCTAssertEqual(paths, Dictionary(uniqueKeysWithValues: songs.values.map { ($0.id.uuidString, $0.filePath) }), "round \(round): search index")
         }
     }
+
+    /// "Save Library Backup" may be pointed at the backup of last month, or at the library itself.
+    func testSavingABackupNeverCostsTheOneBeforeOrTheLibrary() async throws {
+        var random = Random(2)
+        let url = folder.appendingPathComponent("library.sqlite"), backup = folder.appendingPathComponent("backup.sqlite")
+        var db = try LibraryDatabase(url: url)
+        try await fill(db, &random, songs: 400)
+        try await db.createBackup(to: backup)
+        await db.close()
+
+        var data = try Data(contentsOf: url)
+        let pages = data.count / 4096
+        for page in stride(from: pages / 4, to: pages, by: 3) {
+            data.replaceSubrange(page * 4096..<(page + 1) * 4096, with: Data(repeating: 0xA5, count: 4096))
+        }
+        let damaged = folder.appendingPathComponent("damaged.sqlite")
+        try data.write(to: damaged)
+        db = try LibraryDatabase(url: damaged)
+        do {
+            try await db.createBackup(to: backup)
+            XCTFail("A damaged library was saved as a backup")
+        } catch {}
+        await db.close()
+        XCTAssertTrue(LibraryDatabase.isIntactLibrary(at: backup), "The backup of before is gone")
+
+        db = try LibraryDatabase(url: url)
+        try? await db.createBackup(to: url)
+        let late = song(999, &random)
+        try await db.upsertTracks([late])
+        await db.close()
+        db = try LibraryDatabase(url: url)
+        let found = try await db.fetchTrack(id: late.id)
+        XCTAssertNotNil(found, "A song added after the backup is gone at the next start")
+        await db.close()
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix(".") }
+        XCTAssertEqual(left, [], "No unfinished copies stay behind")
+    }
 }
 
 extension LibraryDatabase {

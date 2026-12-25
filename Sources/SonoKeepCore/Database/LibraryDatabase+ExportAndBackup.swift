@@ -15,13 +15,17 @@ extension LibraryDatabase {
     /// to a temporary sibling file, then atomically moves it into `destinationURL`.
     public func createBackup(to destinationURL: URL) throws {
         let sourceHandle = try requireHandle()
+        // The open library would go on in the file that was replaced, and everything from then on would be lost.
+        if let own = databaseURL, CanonicalPath.key(own.resolvingSymlinksInPath().path) == CanonicalPath.key(destinationURL.resolvingSymlinksInPath().path) {
+            throw SonoKeepError.databaseError(String(localized: "Backup Unavailable"))
+        }
 
         let parentDir = destinationURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: parentDir, withIntermediateDirectories: true)
 
         let tempURL = parentDir.appendingPathComponent(".\(destinationURL.lastPathComponent).tmp-\(UUID().uuidString)")
         defer {
-            try? FileManager.default.removeItem(at: tempURL)
+            for ending in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: tempURL.path + ending) }
         }
 
         var destHandle: OpaquePointer?
@@ -67,6 +71,8 @@ extension LibraryDatabase {
         if let backupError {
             throw backupError
         }
+        // A copy of a damaged library must not take the place of an earlier good backup.
+        guard Self.isIntactLibrary(at: tempURL) else { throw LibraryFileDamagedError() }
 
         if FileManager.default.fileExists(atPath: destinationURL.path) {
             // Keeps the old backup until the new one is in place.
