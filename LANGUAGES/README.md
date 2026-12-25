@@ -45,3 +45,6 @@ Trees in this order: mac-app, iphone-ipad, sound-library, main, audiophile, all.
 The 45 texts that still differ between the branches are almost all buttons the iPhone work shortened on purpose: its text stays.
 Open, all in the source: the end of `missing.md` (words that need two keys, frames too narrow, numbers with words around them, songs counted twice after a scan). Nothing has been seen on a real screen.
 The captions of the store videos (claude/store 2ba279e) were read too, once: natural in all six languages.
+
+06:00: no new texts on any branch since the third reading (mac-app 9c10c57, iphone-ipad 3c03467, sound-library d8a7783, audiophile 8180d35, all cb6b469, main 11fe693). The corrections were put into copies of the five claude branches again: `check_tree.py` finds no problem. Every text the shared code looks up was compared with both text files: what the iPhone file lacks is used on the Mac only, and what neither has are product names, formats and examples, or is listed in `missing.md` already.
+Coming: two texts on claude/audiophile-wip-phone (“The headphone correction is not included.”, “Turned down by %@ dB, so that no peak is cut off”). Read them when they reach claude/audiophile; French and Japanese should use the usual word for clipping there (écrêtage, クリップ).
