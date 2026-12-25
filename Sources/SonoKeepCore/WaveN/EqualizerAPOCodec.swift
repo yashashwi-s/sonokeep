@@ -406,7 +406,7 @@ public enum EqualizerAPOCodec: Sendable {
         if !isKilohertz, parts.count == 2, last.count == 3, let joined = Double(parts.joined()), joined <= 24_000 { return joined }
         guard parts.count > 1 else { return parseDecimal(token).map { isKilohertz ? $0 * 1_000.0 : $0 } }
         parts.removeLast()
-        return Double(parts.joined() + "." + last).map { isKilohertz ? $0 * 1_000.0 : $0 }
+        return usable(Double(parts.joined() + "." + last)).map { isKilohertz ? $0 * 1_000.0 : $0 }
     }
 
     private static func extractMetadataName(from commentBody: String) -> String? {
@@ -427,8 +427,13 @@ public enum EqualizerAPOCodec: Sendable {
     private static func parseDecimal(_ text: String) -> Double? {
         var number = String(text.prefix { !$0.isWhitespace }).replacingOccurrences(of: ",", with: ".")
         while let last = number.last, last.isLetter || last == "/" { number.removeLast() }
-        guard let value = Double(number), value.isFinite else { return nil }
-        return value
+        return usable(Double(number))
+    }
+
+    /// Sums and powers of numbers like 1e308 or 1e-320 are no numbers any more, and would silence the music.
+    private static func usable(_ value: Double?) -> Double? {
+        guard let value, abs(value) <= 1e9 else { return nil }
+        return abs(value) < 1e-9 ? 0 : value
     }
 
     private static func apoCode(for filterType: EQFilterType) -> String {

@@ -3219,7 +3219,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let dspActive = auditionGainActive
             || equalizerDSP.isEffectivelyActive
             || nightContourDSP.isAudioThreadEngaged
-            || convolutionEngine.isAudioThreadActive
+            || convolutionEngine.isAudioThreadEngaged
             || stereoMatrixDSP.isAudioThreadEngaged
             || crossfeedDSP.isActive
         replayGainProcessor.processLimiterStereo(
