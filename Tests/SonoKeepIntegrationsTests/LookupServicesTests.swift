@@ -358,9 +358,11 @@ final class LookupServicesTests: XCTestCase {
     // MARK: - CoverArtArchiveClient Tests
 
     func testCoverArtArchiveManifestCategorizationAndImageDownload() async throws {
+        let releaseID = "11111111-2222-3333-4444-555555555555"
+        let missingID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
         let manifestJSON = """
         {
-          "release": "https://musicbrainz.org/release/rel-caa-1",
+          "release": "https://musicbrainz.org/release/\(releaseID)",
           "images": [
             {
               "id": "101",
@@ -368,11 +370,11 @@ final class LookupServicesTests: XCTestCase {
               "front": true,
               "back": false,
               "comment": "Original front sleeve",
-              "image": "http://coverartarchive.org/release/rel-caa-1/101.png",
+              "image": "http://coverartarchive.org/release/\(releaseID)/101.png",
               "thumbnails": {
-                "250": "http://coverartarchive.org/release/rel-caa-1/101-250.jpg",
-                "500": "http://coverartarchive.org/release/rel-caa-1/101-500.jpg",
-                "1200": "http://coverartarchive.org/release/rel-caa-1/101-1200.jpg"
+                "250": "http://coverartarchive.org/release/\(releaseID)/101-250.jpg",
+                "500": "http://coverartarchive.org/release/\(releaseID)/101-500.jpg",
+                "1200": "http://coverartarchive.org/release/\(releaseID)/101-1200.jpg"
               }
             },
             {
@@ -381,7 +383,7 @@ final class LookupServicesTests: XCTestCase {
               "front": false,
               "back": true,
               "comment": "Back tray",
-              "image": "https://coverartarchive.org/release/rel-caa-1/102.jpg"
+              "image": "https://coverartarchive.org/release/\(releaseID)/102.jpg"
             },
             {
               "id": "103",
@@ -389,7 +391,7 @@ final class LookupServicesTests: XCTestCase {
               "front": false,
               "back": false,
               "comment": "Page 1",
-              "image": "https://coverartarchive.org/release/rel-caa-1/103.jpg"
+              "image": "https://coverartarchive.org/release/\(releaseID)/103.jpg"
             },
             {
               "id": "104",
@@ -397,7 +399,7 @@ final class LookupServicesTests: XCTestCase {
               "front": false,
               "back": false,
               "comment": "Disc surface",
-              "image": "https://coverartarchive.org/release/rel-caa-1/104.jpg"
+              "image": "https://coverartarchive.org/release/\(releaseID)/104.jpg"
             }
           ]
         }
@@ -407,22 +409,22 @@ final class LookupServicesTests: XCTestCase {
 
         let mockHTTP = MockHTTPClient { req in
             let urlStr = req.url?.absoluteString ?? ""
-            if urlStr == "https://coverartarchive.org/release/rel-caa-1" {
+            if urlStr == "https://coverartarchive.org/release/\(releaseID)" {
                 return MockHTTPClient.jsonResponse(manifestJSON, url: req.url)
-            } else if urlStr == "https://coverartarchive.org/release/rel-caa-1/101.png" {
+            } else if urlStr == "https://coverartarchive.org/release/\(releaseID)/101.png" {
                 return HTTPResponse(statusCode: 200, headers: ["Content-Type": "image/png"], data: pngBytes, url: req.url)
-            } else if urlStr.contains("missing-release") {
+            } else if urlStr.contains(missingID) {
                 return HTTPResponse(statusCode: 404, url: req.url)
             }
             return HTTPResponse(statusCode: 404, url: req.url)
         }
 
         let client = CoverArtArchiveClient(httpClient: mockHTTP)
-        let manifest = try await client.fetchManifest(releaseMBID: "rel-caa-1")
+        let manifest = try await client.fetchManifest(releaseMBID: releaseID)
         XCTAssertEqual(manifest.images.count, 4)
         XCTAssertEqual(manifest.frontCover?.kind, .frontCover)
         XCTAssertEqual(manifest.frontCover?.fullImageURL.scheme, "https")
-        XCTAssertEqual(manifest.frontCover?.thumbnail500URL?.absoluteString, "https://coverartarchive.org/release/rel-caa-1/101-500.jpg")
+        XCTAssertEqual(manifest.frontCover?.thumbnail500URL?.absoluteString, "https://coverartarchive.org/release/\(releaseID)/101-500.jpg")
         XCTAssertEqual(manifest.backCover?.kind, .backCover)
         XCTAssertEqual(manifest.bookletPages.count, 1)
         XCTAssertEqual(manifest.mediaImages.count, 1)
@@ -435,7 +437,7 @@ final class LookupServicesTests: XCTestCase {
         XCTAssertEqual(embedded.height, 3)
         XCTAssertEqual(embedded.description, "Original front sleeve")
 
-        let emptyManifest = try await client.fetchManifest(releaseMBID: "missing-release")
+        let emptyManifest = try await client.fetchManifest(releaseMBID: missingID)
         XCTAssertTrue(emptyManifest.images.isEmpty)
     }
 
