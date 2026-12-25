@@ -135,4 +135,21 @@ final class BrowsePageTests: XCTestCase {
         }
         XCTAssertTrue(isThere, "row \(list(robot)?.selectedRow ?? -2)")
     }
+
+    /// With all music on a drive that is away, Home said "Preparing your local shelves…" for ever.
+    func testHomeIsReadyWithAllMusicAway() async throws {
+        let songs = MacRobot.songs(6, albums: 3).map { song in
+            var song = song
+            song.isOffline = true
+            return song
+        }
+        let robot = try await MacRobot(tracks: songs) { $0.destination = .home }
+        defer { robot.close() }
+        XCTAssertEqual(robot.state.allTracks.count, 6)
+        let isReady = await eventually {
+            await robot.settle(0.05)
+            return robot.views(NSProgressIndicator.self).allSatisfy(\.isHiddenOrHasHiddenAncestor)
+        }
+        XCTAssertTrue(isReady)
+    }
 }
