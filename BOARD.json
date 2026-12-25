@@ -1,10 +1,10 @@
 {
  "area": "mac",
- "updated": "2026-12-25T03:19:29Z",
- "now": "This morning's check is green. One last look at the names in Insights, then small polish.",
+ "updated": "2026-12-25T03:54:19Z",
+ "now": "Waiting for the test Mac to check the last small repairs.",
  "limits": {
-  "at": "2026-12-25T03:19:02Z",
-  "window": 86,
+  "at": "2026-12-25T03:54:18Z",
+  "window": 89,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
  },
