@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T09:59:56Z",
- "now": "Three helpers look for faults: iPad pages, library, player. The first minutes are finished and wait for the next check.",
+ "updated": "2026-12-25T10:02:00Z",
+ "now": "Everything of the first hour passed on both machines. The repairs of the first minutes go to the Macs now, three helpers look for more faults.",
  "limits": {
-  "at": "2026-12-25T10:00:00Z",
-  "window": 10,
+  "at": "2026-12-25T10:02:05Z",
+  "window": 12,
   "reset": "2026-12-25T14:50:00Z",
   "week": 66
  },
@@ -1620,9 +1620,9 @@
    "id": "IOS-100",
    "title": "Small leftovers on four pages",
    "type": "polish",
-   "status": "testing",
-   "note": "Studio Link says that it connects, and connecting can be stopped. The blind listening test explains itself in plain words. Bookmarks in Listening Modes can be deleted with a long press too. Settings says when syncing at night can't work because Background App Refresh is off. Not proved yet: the check is running.",
-   "updated": "2026-12-25T09:01:04Z",
+   "status": "done",
+   "note": "Studio Link says that it connects, and connecting can be stopped. The blind listening test explains itself in plain words. Bookmarks in Listening Modes can be deleted with a long press too. Settings says when syncing at night cannot work because Background App Refresh is off. Proved: the app was built and all 505 iPhone tests passed.",
+   "updated": "2026-12-25T10:02:00Z",
    "commits": [
     "819a8801",
     "bffe20f5",
@@ -1634,7 +1634,7 @@
   },
   {
    "type": "bug",
-   "status": "testing",
+   "status": "done",
    "commits": [
     "2a5346b2",
     "3405d43f"
@@ -1643,12 +1643,12 @@
    "comments": [],
    "id": "IOS-101",
    "title": "A bookmark or loop that cannot be saved says so",
-   "note": "When the library could not keep a bookmark or a saved loop, for example on a full device, the player and Siri still said it was added. Now they say that it did not work. Songs with bookmarks are also sorted like everywhere else. Written with a test, not checked on a Mac yet.",
-   "updated": "2026-12-25T09:02:25Z"
+   "note": "When the library could not keep a bookmark or a saved loop, for example on a full device, the player and Siri still said it was added. Now they say that it did not work. Songs with bookmarks are also sorted like everywhere else. Proved: a test that refuses to save, and all 505 iPhone tests passed.",
+   "updated": "2026-12-25T10:02:00Z"
   },
   {
    "type": "bug",
-   "status": "testing",
+   "status": "done",
    "commits": [
     "4f3c8e6d"
    ],
@@ -1656,8 +1656,8 @@
    "comments": [],
    "id": "IOS-102",
    "title": "Internet Radio stays open when the first import ends",
-   "note": "Somebody who adds music for the first time and opens Internet Radio or Servers while waiting was probably thrown back to the start when the import ended. Now the page belongs to the tab and stays. Seen by reading the code, not on a device; there is no test for it.",
-   "updated": "2026-12-25T09:03:53Z"
+   "note": "Somebody who adds music for the first time and opens Internet Radio or Servers while waiting was probably thrown back to the start when the import ended. Now the page belongs to the tab and stays. The app was built and all 505 iPhone tests passed, but none of them covers this; it was only read in the code.",
+   "updated": "2026-12-25T10:02:00Z"
   },
   {
    "type": "bug",
