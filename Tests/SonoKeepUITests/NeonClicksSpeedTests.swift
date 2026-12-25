@@ -1,4 +1,5 @@
 import Combine
+import SonoKeepTestSupport
 import XCTest
 #if os(macOS)
 import AppKit
@@ -8,6 +9,13 @@ import AppKit
 
 @MainActor
 final class NeonClicksSpeedTests: XCTestCase {
+    #if os(macOS)
+    override func setUp() async throws {
+        try await super.setUp()
+        _ = NSApplication.shared
+    }
+    #endif
+
     func testCompareUUIDBytesMatchesUUIDStringOrdering() {
         var ids = (0..<2_000).map { _ in UUID() }
         ids.append(UUID(uuidString: "00000000-0000-0000-0000-000000000000")!)
@@ -123,7 +131,7 @@ final class NeonClicksSpeedTests: XCTestCase {
         XCTAssertEqual(state.queueTidyCount, tidiesBefore, "Pruning over 2,000 must not increment queueTidyCount")
     }
 
-    func testUndoManagerRatingAndLovedRegistrationHasNoRetainCycleAndCapsLevelsOfUndo() {
+    func testUndoManagerRatingAndLovedRegistrationHasNoRetainCycle() {
         let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
         let trackID = UUID()
         weak var weakRatingUndo: UndoManager?
@@ -132,16 +140,19 @@ final class NeonClicksSpeedTests: XCTestCase {
 
         autoreleasepool {
             let ratingUndo = UndoManager()
-            XCTAssertEqual(ratingUndo.levelsOfUndo, 0)
+            ratingUndo.groupsByEvent = false
+            ratingUndo.beginUndoGrouping()
             state.registerRatingUndo(previous: [(trackID, 0)], next: [(trackID, 80)], on: ratingUndo)
-            XCTAssertEqual(ratingUndo.levelsOfUndo, 30)
+            ratingUndo.endUndoGrouping()
             weakRatingUndo = ratingUndo
             deadKey = ObjectIdentifier(ratingUndo)
             state.undoTransactionStackByManager[deadKey] = [UUID()]
 
             let lovedUndo = UndoManager()
+            lovedUndo.groupsByEvent = false
+            lovedUndo.beginUndoGrouping()
             state.registerLovedUndo(previous: [(trackID, false)], next: [(trackID, true)], on: lovedUndo)
-            XCTAssertEqual(lovedUndo.levelsOfUndo, 30)
+            lovedUndo.endUndoGrouping()
             weakLovedUndo = lovedUndo
         }
 
@@ -289,6 +300,20 @@ final class NeonClicksSpeedTests: XCTestCase {
         let secondaryByAlbum = state.makeSecondaryBrowserState()
         secondaryByAlbum.sortSpec = TrackSortSpec(field: "album", ascending: true)
 
+        // Wait for all 3 windows' initial filterTasks to settle before snapshotting revisions
+        await state.filterTask?.value
+        await secondaryByRating.filterTask?.value
+        await secondaryByAlbum.filterTask?.value
+        let settled = await eventually {
+            state.virtualizedRowCount == 24
+                && secondaryByRating.virtualizedRowCount == 24
+                && secondaryByAlbum.virtualizedRowCount == 24
+        }
+        XCTAssertTrue(settled)
+        await state.filterTask?.value
+        await secondaryByRating.filterTask?.value
+        await secondaryByAlbum.filterTask?.value
+
         // Prefetch page 0 so in-place mark update is observable
         _ = try await state.virtualizedTrackStore.fetchPage(offset: 0, limit: 24, sort: state.virtualizedActiveSortSpec)
 
@@ -306,6 +331,10 @@ final class NeonClicksSpeedTests: XCTestCase {
 
         XCTAssertEqual(secondaryByAlbum.virtualizedQueryRevision, albumSecQueryRevBefore, "Album-sorted secondary window takes marks fast path")
         XCTAssertEqual(secondaryByAlbum.virtualizedMarksRevision, albumSecMarksRevBefore + 1)
+        let ratingSecRequeried = await eventually {
+            secondaryByRating.virtualizedQueryRevision > ratingSecQueryRevBefore
+        }
+        XCTAssertTrue(ratingSecRequeried, "Rating-sorted secondary window must re-query its own sort")
         XCTAssertGreaterThan(secondaryByRating.virtualizedQueryRevision, ratingSecQueryRevBefore, "Rating-sorted secondary window must re-query its own sort")
 
         // Verify TrackTableView reloads visible rows only when virtualizedMarksRevision bumps

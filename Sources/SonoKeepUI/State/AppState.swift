@@ -754,9 +754,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     internal func trackRegisteredUndoManager(_ manager: UndoManager?) {
         guard let manager else { return }
-        if manager.levelsOfUndo == 0 {
-            manager.levelsOfUndo = 30
-        }
         if !registeredUndoManagers.contains(manager) {
             registeredUndoManagers.add(manager)
         }
@@ -3689,6 +3686,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.reloadTracksFromDatabase()
             return
         }
+        lastOptimisticMarkTracks.removeAll(keepingCapacity: false)
         do {
             virtualizedTrackStore.invalidate()
             let stats = try await database.fetchLibraryStats()
@@ -3806,9 +3804,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.libraryStats = refreshedStats
             }
             queueManager.updateTrackMetadata(upserted)
-            lastLibraryRefreshKind = refresh
-            lastLibraryRefreshMarksAlreadyApplied = marksAlreadyApplied
-            raiseLibraryDataRevision(after: refresh)
+            publishLibraryDataRevision(after: refresh, marksAlreadyApplied: marksAlreadyApplied)
             if canUseVirtualizedMarksFastPath(for: refresh) {
                 if !marksAlreadyApplied {
                     virtualizedMarksRevision &+= 1
@@ -3843,9 +3839,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let refreshedStats {
             self.libraryStats = refreshedStats
         }
-        lastLibraryRefreshKind = refresh
-        lastLibraryRefreshMarksAlreadyApplied = marksAlreadyApplied
-        raiseLibraryDataRevision(after: refresh)
+        publishLibraryDataRevision(after: refresh, marksAlreadyApplied: marksAlreadyApplied)
         if canUseVirtualizedMarksFastPath(for: refresh) {
             if !marksAlreadyApplied {
                 virtualizedMarksRevision &+= 1
@@ -3872,6 +3866,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private nonisolated static func marksMoveSongs(in sort: TrackSortSpec) -> Bool {
         sort.field.hasPrefix("virtual:")
             || ["rating", "loved", "isLoved", "is_loved", "playCount", "play_count", "skipCount", "skip_count", "lastPlayed", "last_played"].contains(sort.field)
+    }
+
+    private func publishLibraryDataRevision(after refresh: LargeLibraryRefresh, marksAlreadyApplied: Bool) {
+        lastLibraryRefreshKind = refresh
+        lastLibraryRefreshMarksAlreadyApplied = marksAlreadyApplied
+        defer {
+            lastLibraryRefreshKind = .readAgain
+            lastLibraryRefreshMarksAlreadyApplied = false
+        }
+        raiseLibraryDataRevision(after: refresh)
     }
 
     /// Ratings, loved marks and play counts say nothing about composers, genres or the Inbox, so what was found out by
@@ -3903,6 +3907,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         guard !deletedIDs.isEmpty else { return }
+        lastOptimisticMarkTracks.removeAll(keepingCapacity: false)
         virtualizedTrackStore.invalidate()
         // One assignment per published collection; see `applyUpsertedTracks`.
         var remainingByID = tracksByID
@@ -4248,11 +4253,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return
             }
 
-            if largeLibraryHydrationTask == nil {
-                largeLibraryHydrationTask = Task(priority: .userInitiated) { [weak self] in
-                    await self?.ensureAllTracksHydratedIfNeeded()
-                }
-            }
+            _ = startLargeLibraryHydrationIfNeeded()
             return
         }
 
@@ -9992,6 +9993,71 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         savePreferences()
     }
 
+    /// Starts or returns the in-flight full-library hydration task so concurrent callers join the same DB read
+    /// instead of cancelling/duplicating work, while explicit cancellation (e.g. `switchLibrary`, `reloadTracksFromDatabase`) still aborts it.
+    @discardableResult
+    private func startLargeLibraryHydrationIfNeeded() -> Task<Void, Never>? {
+        if let primary = primaryState {
+            return primary.startLargeLibraryHydrationIfNeeded()
+        }
+        guard isVirtualizedLibraryMode, allTracks.isEmpty, libraryStats.totalTracks > 0 else {
+            largeLibraryHydrationTask = nil
+            isHydratingLargeLibrary = false
+            return nil
+        }
+        if let existing = largeLibraryHydrationTask {
+            return existing
+        }
+        // P2-2: Guard state cleanup with a monotonic generation token so a cancelled hydration task never clears a newer one.
+        hydrationGeneration &+= 1
+        let gen = hydrationGeneration
+        isHydratingLargeLibrary = true
+        let db = database
+        let currentSort = sortSpec
+        let queue = queueManager
+        let task = Task(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.hydrationGeneration == gen {
+                    self.isHydratingLargeLibrary = false
+                    self.largeLibraryHydrationTask = nil
+                }
+            }
+            do {
+                // Indexing 500k rows takes seconds, so the main thread only publishes the result.
+                var tracks: [Track] = []
+                var dict: [UUID: Track] = [:]
+                for _ in 0..<Self.libraryReadAttempts {
+                    let revision = self.libraryDataRevision
+                    (tracks, dict) = try await Task.detached(priority: .userInitiated) { () -> ([Track], [UUID: Track]) in
+                        let tracks = try await db.fetchAllTracks(sort: currentSort, limit: nil, offset: 0)
+                        var dict: [UUID: Track] = [:]
+                        dict.reserveCapacity(tracks.count)
+                        for t in tracks { dict[t.id] = t }
+                        // In parts, because the queue is locked during each call.
+                        for start in stride(from: 0, to: tracks.count, by: 2_000) {
+                            queue.updateTrackMetadata(Array(tracks[start..<min(start + 2_000, tracks.count)]))
+                        }
+                        return (tracks, dict)
+                    }.value
+                    guard !Task.isCancelled, self.hydrationGeneration == gen else { return }
+                    // See `reloadTracksFromDatabase`: changes made during the read are newer than these rows.
+                    if self.libraryDataRevision == revision { break }
+                }
+                self.allTracks = tracks
+                self.tracksByID = dict
+                self.libraryDataRevision &+= 1
+                self.recomputeDisplayedTracks()
+            } catch is CancellationError {
+                return
+            } catch {
+                self.showToast(String(localized: "Library Hydration Error"), detail: error.plainText, isError: true)
+            }
+        }
+        largeLibraryHydrationTask = task
+        return task
+    }
+
     /// P0-1: Hydrates `allTracks` and `tracksByID` on demand when a virtualized (> 10k track) library opens a
     /// non-virtualized browse view, smart playlist, Column Browser selection, or v2 tool (Radio, Insights, Duplicates, Devices, Workbench).
     public func ensureAllTracksHydratedIfNeeded() async {
@@ -10003,51 +10069,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.ensureAllTracksHydratedIfNeeded()
             return
         }
-        guard isVirtualizedLibraryMode, allTracks.isEmpty, libraryStats.totalTracks > 0 else {
-            largeLibraryHydrationTask = nil
-            isHydratingLargeLibrary = false
-            return
-        }
-        // P2-2: Guard state cleanup with a monotonic generation token so a cancelled hydration task never clears a newer one.
-        hydrationGeneration &+= 1
-        let gen = hydrationGeneration
-        isHydratingLargeLibrary = true
-        defer {
-            if self.hydrationGeneration == gen {
-                self.isHydratingLargeLibrary = false
-                self.largeLibraryHydrationTask = nil
-            }
-        }
-        let db = database
-        let currentSort = sortSpec
-        let queue = queueManager
-        do {
-            // Indexing 500k rows takes seconds, so the main thread only publishes the result.
-            var tracks: [Track] = []
-            var dict: [UUID: Track] = [:]
-            for _ in 0..<Self.libraryReadAttempts {
-                let revision = libraryDataRevision
-                (tracks, dict) = try await Task.detached(priority: .userInitiated) { () -> ([Track], [UUID: Track]) in
-                    let tracks = try await db.fetchAllTracks(sort: currentSort, limit: nil, offset: 0)
-                    var dict: [UUID: Track] = [:]
-                    dict.reserveCapacity(tracks.count)
-                    for t in tracks { dict[t.id] = t }
-                    // In parts, because the queue is locked during each call.
-                    for start in stride(from: 0, to: tracks.count, by: 2_000) {
-                        queue.updateTrackMetadata(Array(tracks[start..<min(start + 2_000, tracks.count)]))
-                    }
-                    return (tracks, dict)
-                }.value
-                guard !Task.isCancelled, self.hydrationGeneration == gen else { return }
-                // See `reloadTracksFromDatabase`: changes made during the read are newer than these rows.
-                if libraryDataRevision == revision { break }
-            }
-            self.allTracks = tracks
-            self.tracksByID = dict
-            self.libraryDataRevision &+= 1
-            recomputeDisplayedTracks()
-        } catch {
-            showToast(String(localized: "Library Hydration Error"), detail: error.plainText, isError: true)
+        if let task = startLargeLibraryHydrationIfNeeded() {
+            await task.value
         }
     }
 
