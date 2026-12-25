@@ -791,7 +791,7 @@ private struct ServerSongRows: View {
                 } else {
                     // A prefetched song may already have audio but no entry in Downloads.
                     Button { download(song) } label: {
-                        Image(systemName: cached ? "arrow.down.circle.fill" : "pin.circle").font(.title3)
+                        Image(systemName: cached ? "arrow.down.circle.fill" : "arrow.down.circle").font(.title3)
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
