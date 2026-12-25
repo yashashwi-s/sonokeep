@@ -129,7 +129,7 @@ public final class PracticeRatePipeline {
         if !stretch.isIdentity {
             // Flush through the transform, never through the legacy raw tail.
             if final {
-                let padding = min(4, Int(ceil(sampleRate / 48000))) * 4096
+                let padding = min(8, max(1, Int(ceil(sampleRate / 48000)))) * 4096
                 pcm.left.append(contentsOf: repeatElement(0, count: padding))
                 pcm.right.append(contentsOf: repeatElement(0, count: padding))
             }
