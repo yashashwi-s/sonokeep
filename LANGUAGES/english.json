@@ -1917,7 +1917,7 @@
    "zh-Hans": "Studio Link 目前无法控制播放。"
   },
   "places": [
-   "Sources/SonoKeepIntegrations/Sync/MacCompanionSyncServer.swift:1385"
+   "Sources/SonoKeepIntegrations/Sync/MacCompanionSyncServer.swift:1404"
   ]
  },
  {
@@ -1938,7 +1938,7 @@
    "zh-Hans": "Studio Link 目前无法接力播放。"
   },
   "places": [
-   "Sources/SonoKeepIntegrations/Sync/MacCompanionSyncServer.swift:1412"
+   "Sources/SonoKeepIntegrations/Sync/MacCompanionSyncServer.swift:1431"
   ]
  },
  {
@@ -1960,7 +1960,7 @@
    "zh-Hans": "在 Mac 上未找到此曲目（%@）。"
   },
   "places": [
-   "Sources/SonoKeepIntegrations/Sync/MacCompanionSyncServer.swift:1740"
+   "Sources/SonoKeepIntegrations/Sync/MacCompanionSyncServer.swift:1759"
   ]
  },
  {
@@ -1982,7 +1982,7 @@
    "zh-Hans": "Mac 正在切换到其他资料库，同步已停止。"
   },
   "places": [
-   "Sources/SonoKeepIntegrations/Sync/MacCompanionSyncServer.swift:1841"
+   "Sources/SonoKeepIntegrations/Sync/MacCompanionSyncServer.swift:1862"
   ]
  },
  {
@@ -2458,8 +2458,8 @@
    "Sources/SonoKeepUI/Browser/FolderTreeView.swift:402",
    "Sources/SonoKeepUI/Browser/SongPlacesMenu.swift:42",
    "Sources/SonoKeepUI/Browser/SongPlacesMenu.swift:96",
-   "Sources/SonoKeepUI/Browser/TrackTableView.swift:846",
-   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5792",
+   "Sources/SonoKeepUI/Browser/TrackTableView.swift:855",
+   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5801",
    "Sources/SonoKeepUI/Chrome/SidebarView.swift:683",
    "Sources/SonoKeepUI/Inspector/InspectorDrawerView.swift:3671",
    "Sources/SonoKeepUI/Settings/PreferencesView.swift:2760",
@@ -2563,7 +2563,7 @@
    "de": "%lld Titel aus der Datei aktualisiert"
   },
   "places": [
-   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5566"
+   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5575"
   ]
  },
  {
@@ -2585,7 +2585,7 @@
    "de": "%lld Titel aus den Dateien aktualisiert"
   },
   "places": [
-   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5566"
+   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5575"
   ]
  },
  {
@@ -2606,7 +2606,7 @@
    "zh-Hans": "已从磁盘重新载入 1 首曲目"
   },
   "places": [
-   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5566"
+   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5575"
   ]
  },
  {
@@ -5696,7 +5696,7 @@
   "why": "one name: the same question elsewhere",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:717"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:712"
   ]
  },
  {
@@ -5718,7 +5718,7 @@
    "zh-Hans": "待播清单"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:810"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:791"
   ]
  },
  {
@@ -5736,7 +5736,7 @@
    "fr": "%@ entrées"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:814"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:795"
   ]
  },
  {
@@ -5754,7 +5754,7 @@
    "fr": "1 entrée"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:814"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:795"
   ]
  },
  {
@@ -5769,7 +5769,7 @@
   "why": "\"playhead\" is jargon",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:918"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:899"
   ]
  },
  {
@@ -7241,7 +7241,7 @@
    "zh-Hans": "写入标签期间你切换了资料库。请检查这些曲目，然后重试。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+TagWritingAndSnapshots.swift:377"
+   "Sources/SonoKeepUI/State/AppState+TagWritingAndSnapshots.swift:402"
   ]
  },
  {
@@ -7263,7 +7263,7 @@
    "zh-Hans": "更改存储前你切换了资料库。请切换回去，然后重试。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+TagWritingAndSnapshots.swift:646"
+   "Sources/SonoKeepUI/State/AppState+TagWritingAndSnapshots.swift:578"
   ]
  },
  {
@@ -7799,8 +7799,8 @@
    "zh-Hans": "Mac 已切换资料库。请重新同步。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:200",
-   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:214"
+   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:203",
+   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:217"
   ]
  },
  {
@@ -7822,7 +7822,7 @@
    "zh-Hans": "Mac 已切换资料库。请重试。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:301"
+   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:304"
   ]
  },
  {
@@ -7844,7 +7844,7 @@
    "zh-Hans": "Mac 已切换资料库。请重新打开仪表。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:316"
+   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:319"
   ]
  },
  {
@@ -7866,7 +7866,7 @@
    "zh-Hans": "Mac 已切换资料库。请重试。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:337"
+   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:340"
   ]
  },
  {
@@ -7888,7 +7888,7 @@
    "zh-Hans": "Mac 已切换资料库。请重新同步。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:356"
+   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:359"
   ]
  },
  {
@@ -7910,7 +7910,7 @@
    "zh-Hans": "同步期间 Mac 切换了资料库。请重新同步。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:371"
+   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:374"
   ]
  },
  {
@@ -7932,7 +7932,7 @@
    "zh-Hans": "密钥已存储到钥匙串。此配对码不能再次使用。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:691"
+   "Sources/SonoKeepUI/State/AppState+iPhoneSync.swift:734"
   ]
  },
  {
@@ -7950,7 +7950,7 @@
    "ja": "%@の接続が解除されました。ほかに使用できる出力がありません"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:3408"
+   "Sources/SonoKeepUI/State/AppState.swift:3458"
   ]
  },
  {
@@ -7969,7 +7969,7 @@
    "ja": "オーディオ出力の接続が解除されました。ほかに使用できる出力がありません"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:3409"
+   "Sources/SonoKeepUI/State/AppState.swift:3459"
   ]
  },
  {
@@ -7991,7 +7991,7 @@
    "zh-Hans": "无法读取资料库"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:3599"
+   "Sources/SonoKeepUI/State/AppState.swift:3649"
   ]
  },
  {
@@ -8010,7 +8010,7 @@
    "ja": "ライブラリを読み込めませんでした"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:9721"
+   "Sources/SonoKeepUI/State/AppState.swift:9804"
   ]
  },
  {
@@ -8030,7 +8030,7 @@
    "zh-Hans": "无法将登录信息存储到钥匙串"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:10089"
+   "Sources/SonoKeepUI/State/AppState.swift:10172"
   ]
  },
  {
@@ -8045,7 +8045,7 @@
   "why": "no list is called Play Next",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:5267"
+   "Sources/SonoKeepUI/State/AppState.swift:5347"
   ]
  },
  {
@@ -8065,7 +8065,7 @@
    "ja": "サンプルライブラリを作成中…"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6440"
+   "Sources/SonoKeepUI/State/AppState.swift:6522"
   ]
  },
  {
@@ -8095,7 +8095,7 @@
   "why": "clumsy \"(undoable)\"",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6819"
+   "Sources/SonoKeepUI/State/AppState.swift:6902"
   ]
  },
  {
@@ -8114,7 +8114,7 @@
    "de": "Titel auf %@ sind wieder verfügbar"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:9190"
+   "Sources/SonoKeepUI/State/AppState.swift:9273"
   ]
  },
  {
@@ -8134,7 +8134,7 @@
    "ko": "%3$@: %1$lld곡 추가 또는 업데이트됨(총 %2$lld곡). %4$@"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:8137",
+   "Sources/SonoKeepUI/State/AppState.swift:8220",
    "Sources/SonoKeepUI/State/AppState.swift:7298"
   ]
  },
@@ -8155,7 +8155,7 @@
    "ko": "%3$@: %1$lld곡 추가 또는 업데이트됨(총 %2$lld곡)"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:8153",
+   "Sources/SonoKeepUI/State/AppState.swift:8236",
    "Sources/SonoKeepUI/State/AppState.swift:7305"
   ]
  },
@@ -8175,7 +8175,7 @@
    "zh-Hans": "A–B 循环已清除"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:7161"
+   "Sources/SonoKeepUI/State/AppState.swift:7244"
   ]
  },
  {
@@ -8294,8 +8294,8 @@
    "ja": "%@の曲はオフラインです。削除はされていません。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:7557",
-   "Sources/SonoKeepUI/State/AppState.swift:9160"
+   "Sources/SonoKeepUI/State/AppState.swift:7640",
+   "Sources/SonoKeepUI/State/AppState.swift:9243"
   ]
  },
  {
@@ -14359,7 +14359,7 @@
   "why": "convolves playback is jargon",
   "translations": {},
   "places": [
-   "iOS/Sources/Playback/PerRouteEQSheet.swift:1427"
+   "iOS/Sources/Playback/PerRouteEQSheet.swift:1432"
   ]
  },
  {
@@ -15311,8 +15311,8 @@
   "why": "one word: move, not promote",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6834",
-   "Sources/SonoKeepUI/State/AppState.swift:6964"
+   "Sources/SonoKeepUI/State/AppState.swift:6917",
+   "Sources/SonoKeepUI/State/AppState.swift:7047"
   ]
  },
  {
@@ -15327,7 +15327,7 @@
   "why": "one word: move, not promote",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6919"
+   "Sources/SonoKeepUI/State/AppState.swift:7002"
   ]
  },
  {
@@ -15342,7 +15342,7 @@
   "why": "one word: move, not promote",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6862"
+   "Sources/SonoKeepUI/State/AppState.swift:6945"
   ]
  },
  {
@@ -15357,7 +15357,7 @@
   "why": "one word: move, not promote",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6819"
+   "Sources/SonoKeepUI/State/AppState.swift:6902"
   ]
  },
  {
@@ -15372,7 +15372,7 @@
   "why": "one word: move, not promote",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:6935"
+   "Sources/SonoKeepUI/State/AppState.swift:7018"
   ]
  },
  {
@@ -15638,7 +15638,7 @@
    "zh-Hans": "存储当前队列…"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:882"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:863"
   ]
  },
  {
@@ -15660,7 +15660,7 @@
    "zh-Hans": "存储队列"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:916"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:897"
   ]
  },
  {
@@ -15682,7 +15682,7 @@
    "zh-Hans": "存储队列"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:930"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:911"
   ]
  },
  {
@@ -15704,7 +15704,7 @@
    "zh-Hans": "队列 %@"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:883"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:864"
   ]
  },
  {
@@ -15726,7 +15726,7 @@
    "zh-Hans": "队列名称"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:921"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:902"
   ]
  },
  {
@@ -15748,7 +15748,7 @@
    "zh-Hans": "存储的队列"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:908"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:889"
   ]
  },
  {
@@ -15770,7 +15770,7 @@
    "zh-Hans": "存储的队列（%lld）"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:909"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:890"
   ]
  },
  {
@@ -15792,8 +15792,8 @@
    "zh-Hans": "删除存储的队列"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:899",
-   "Sources/SonoKeepUI/State/AppState.swift:5251"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:880",
+   "Sources/SonoKeepUI/State/AppState.swift:5331"
   ]
  },
  {
@@ -15815,7 +15815,7 @@
    "zh-Hans": "队列已存储"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:5140"
+   "Sources/SonoKeepUI/State/AppState.swift:5220"
   ]
  },
  {
@@ -15837,7 +15837,7 @@
    "zh-Hans": "无法存储队列"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:5143"
+   "Sources/SonoKeepUI/State/AppState.swift:5223"
   ]
  },
  {
@@ -15859,7 +15859,7 @@
    "zh-Hans": "播放队列已恢复"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:5200"
+   "Sources/SonoKeepUI/State/AppState.swift:5280"
   ]
  },
  {
@@ -15881,7 +15881,7 @@
    "zh-Hans": "存储的队列不可用"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:5164"
+   "Sources/SonoKeepUI/State/AppState.swift:5244"
   ]
  },
  {
@@ -16229,6 +16229,67 @@
   },
   "places": [
    "Sources/SonoKeepUI/Support/SonoKeepHelpView.swift:115"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Turned down by %@ dB, so that no peak is cut off",
+  "key_changes": true,
+  "form": "",
+  "old": "Turned down by %@ dB, so that no peak is cut off",
+  "new": "Turned down by %@ dB to avoid clipping",
+  "why": "the usual word, shorter",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Workbench/CueAndConverterView.swift:795"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass.",
+  "key_changes": true,
+  "form": "",
+  "old": "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass.",
+  "new": "Raises bass (80 Hz) and treble (10 kHz) when you listen below your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter may take back some of the bass.",
+  "why": "“listen more quietly than a level” is clumsy",
+  "translations": {},
+  "places": [
+   "iOS/Sources/WaveN/MobileNightContourView.swift:154"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless.",
+  "key_changes": true,
+  "form": "",
+  "old": "Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless.",
+  "new": "Trims silence at the start and end of songs, but keeps quiet music and soft fade-outs. Consecutive songs on an album stay gapless.",
+  "why": "“stay” twice; trims as in Silence Trimmer",
+  "translations": {},
+  "places": [
+   "iOS/Sources/Settings/MobilePlaybackSettingsView.swift:647"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "An estimate of how much of a safe day’s listening you have used. 100% is the limit; for WHO that is one seventh of a week. It is worked out from the Reference SPL you set, the volume, and how loud the song is. Nothing is measured, so it is only as good as that level. Not medical advice.",
+  "key_changes": true,
+  "form": "",
+  "old": "An estimate of how much of a safe day’s listening you have used. 100% is the limit; for WHO that is one seventh of a week. It is worked out from the Reference SPL you set, the volume, and how loud the song is. Nothing is measured, so it is only as good as that level. Not medical advice.",
+  "new": "An estimate of how much of a safe day’s listening you have used. 100% is the daily limit; for the WHO, that is one seventh of the weekly limit. The estimate is worked out from the Reference SPL you set, the volume, and how loud the song is. Nothing is measured, so it is only as accurate as that Reference SPL. Not medical advice.",
+  "why": "“as good as that level” is unclear",
+  "translations": {},
+  "places": [
+   "iOS/Sources/Settings/MobilePlaybackSettingsView.swift:786",
+   "iOS/Sources/WaveN/MobileNightContourView.swift:483"
   ]
  }
 ]
