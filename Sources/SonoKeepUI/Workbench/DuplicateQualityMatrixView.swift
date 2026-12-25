@@ -581,51 +581,35 @@ public struct DuplicateQualityMatrixView: View {
             headerControls
             Divider()
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: SKTokens.space16) {
-                    if let statusBanner {
-                        WorkbenchNoticeBar(message: statusBanner, isError: false) {
-                            self.statusBanner = nil
-                        }
-                    }
-                    if let errorBanner {
-                        WorkbenchNoticeBar(message: errorBanner, isError: true) {
-                            self.errorBanner = nil
-                        }
-                    }
+            if clusters.isEmpty && !isScanning {
+                emptyPage
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: SKTokens.space16) {
+                        notices
 
-                    if isScanning {
-                        HStack(spacing: SKTokens.space8) {
-                            ProgressView().controlSize(.small)
-                            Text("Scanning \(appState.allTracks.count) tracks for duplicates…")
-                                .font(SKTokens.captionFont(textSize))
-                                .foregroundStyle(palette.secondaryInk)
-                            Spacer()
-                        }
-                        .padding(SKTokens.space12)
-                        .skCard(padding: SKTokens.space8)
-                    } else if clusters.isEmpty {
-                        // P1-14: distinguish never-scanned vs clean scan; keep single Scan primary action in header
-                        VStack(spacing: SKTokens.space8) {
-                            Text(sessionStore.hasScanned
-                                 ? "No duplicate clusters found."
-                                 : "Scan your library to find duplicates.")
-                                .font(SKTokens.bodyFont(textSize))
-                                .foregroundStyle(palette.secondaryInk)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, SKTokens.space32)
-                    } else {
-                        summaryBar
+                        if isScanning {
+                            HStack(spacing: SKTokens.space8) {
+                                ProgressView().controlSize(.small)
+                                Text("Scanning \(appState.allTracks.count) tracks for duplicates…")
+                                    .font(SKTokens.captionFont(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                                Spacer()
+                            }
+                            .padding(SKTokens.space12)
+                            .skCard(padding: SKTokens.space8)
+                        } else {
+                            summaryBar
 
-                        LazyVStack(spacing: SKTokens.space16) {
-                            ForEach(Array(clusters.enumerated()), id: \.element.id) { cIdx, cluster in
-                                clusterMatrixCard(cluster, clusterIndex: cIdx)
+                            LazyVStack(spacing: SKTokens.space16) {
+                                ForEach(Array(clusters.enumerated()), id: \.element.id) { cIdx, cluster in
+                                    clusterMatrixCard(cluster, clusterIndex: cIdx)
+                                }
                             }
                         }
                     }
+                    .padding(SKTokens.space16)
                 }
-                .padding(SKTokens.space16)
             }
         }
         .background(palette.background)
@@ -703,6 +687,49 @@ public struct DuplicateQualityMatrixView: View {
         .sheet(item: $spectrogramTrack) { track in
             SpectrogramSheetView(track: track)
                 .skThemedPresentation(appState: appState)
+        }
+    }
+
+    // MARK: - Notices and Empty Page
+
+    @ViewBuilder
+    private var notices: some View {
+        if let statusBanner {
+            WorkbenchNoticeBar(message: statusBanner, isError: false) {
+                self.statusBanner = nil
+            }
+        }
+        if let errorBanner {
+            WorkbenchNoticeBar(message: errorBanner, isError: true) {
+                self.errorBanner = nil
+            }
+        }
+    }
+
+    /// Like the empty Inbox: in the middle of the page, before the first scan with the button that starts it.
+    private var emptyPage: some View {
+        VStack(spacing: SKTokens.space12) {
+            Text(sessionStore.hasScanned
+                 ? "No duplicate clusters found."
+                 : "Scan your library to find duplicates.")
+                .font(SKTokens.bodyFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+                .multilineTextAlignment(.center)
+            if !sessionStore.hasScanned {
+                Button("Scan") {
+                    startDuplicateScan()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(palette.buttonTint)
+                .controlSize(.regular)
+                .disabled(appState.allTracks.isEmpty)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(SKTokens.space32)
+        .overlay(alignment: .top) {
+            VStack(spacing: SKTokens.space16) { notices }
+                .padding(SKTokens.space16)
         }
     }
 

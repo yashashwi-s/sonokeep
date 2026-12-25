@@ -91,11 +91,15 @@ public struct ImportExportView: View {
                     ForEach(ToolSection.allCases) { section in
                         Text(LocalizedStringKey(section.rawValue))
                             .font(.caption)
+                            .chosenListRow(activeSection == section)
+                            .listRowSeparator(.hidden)
                             .tag(section)
                     }
                 }
             }
-            .listStyle(.sidebar)
+            .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            .background(palette.surface)
             .frame(minWidth: 180, idealWidth: 200, maxWidth: 230)
 
             VStack(spacing: 0) {
@@ -156,20 +160,18 @@ public struct ImportExportView: View {
                                     )
                                 }
 
-                                HStack(spacing: SKTokens.space8) {
-                                    ReimportSourceCardView(
-                                        source: .musicBee,
-                                        lastImportedAt: nil
-                                    ) {
-                                        appState.activeSheet = .importWizard(step: .source, source: .musicBee, fileURL: nil)
-                                    }
+                                ReimportSourceCardView(
+                                    source: .musicBee,
+                                    lastImportedAt: nil
+                                ) {
+                                    appState.activeSheet = .importWizard(step: .source, source: .musicBee, fileURL: nil)
+                                }
 
-                                    ReimportSourceCardView(
-                                        source: .foobar2000,
-                                        lastImportedAt: nil
-                                    ) {
-                                        appState.activeSheet = .importWizard(step: .source, source: .foobar2000, fileURL: nil)
-                                    }
+                                ReimportSourceCardView(
+                                    source: .foobar2000,
+                                    lastImportedAt: nil
+                                ) {
+                                    appState.activeSheet = .importWizard(step: .source, source: .foobar2000, fileURL: nil)
                                 }
                             }
                         }
