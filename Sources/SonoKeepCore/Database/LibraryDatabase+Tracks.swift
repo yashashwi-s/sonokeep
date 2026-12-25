@@ -162,6 +162,30 @@ extension LibraryDatabase {
                 track.playCount = max(track.playCount, now.playCount)
                 track.skipCount = max(track.skipCount, now.skipCount)
                 track.lastPlayed = [track.lastPlayed, now.lastPlayed].compactMap { $0 }.max()
+                track.playCountSyncedBaseline = max(track.playCountSyncedBaseline, now.playCountSyncedBaseline)
+                track.resumePositionSeconds = now.resumePositionSeconds
+                track.isSkippedInAutomation = now.isSkippedInAutomation
+                let fileUnchanged = track.fileSize == now.fileSize
+                    && abs(track.dateModified.timeIntervalSince(now.dateModified)) < 0.001
+                if let dr = now.dynamicRangeDR, fileUnchanged || track.dynamicRangeDR == nil {
+                    track.dynamicRangeDR = dr
+                }
+                if let plr = now.peakToLoudnessRatio, fileUnchanged || track.peakToLoudnessRatio == nil {
+                    track.peakToLoudnessRatio = plr
+                }
+                if let verdict = now.spectralVerdict, fileUnchanged || track.spectralVerdict == nil {
+                    track.spectralVerdict = verdict
+                }
+                if let cutoff = now.effectiveCutoffHz, fileUnchanged || track.effectiveCutoffHz == nil {
+                    track.effectiveCutoffHz = cutoff
+                }
+                if track.albumType == nil {
+                    track.albumType = now.albumType
+                }
+                if fileUnchanged {
+                    if track.fileHash == nil { track.fileHash = now.fileHash }
+                    if track.audioFingerprint == nil { track.audioFingerprint = now.audioFingerprint }
+                }
                 if isNewer(now.ratingUpdatedAt, than: track.ratingUpdatedAt) {
                     track.rating = now.rating
                     track.ratingUpdatedAt = now.ratingUpdatedAt
