@@ -121,7 +121,7 @@ private final class BadLane: SyncDataLane, @unchecked Sendable {
         if lock.withLock({ isBroken }) { throw SyncTransferError.connectionClosed }
     }
 
-    func request(_ frame: SyncFrame) async throws -> SyncFrame {
+    func request(_ frame: SyncFrame, timeoutSeconds: TimeInterval) async throws -> SyncFrame {
         try mayBreak()
         if song.breaks() { try? await song.change() }
         for _ in 0..<song.below(4) { await Task.yield() }
