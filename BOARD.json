@@ -1,7 +1,7 @@
 {
  "area": "mac",
- "updated": "2026-12-25T05:47:01Z",
- "now": "The test Mac checks the changes of this morning; renaming and removing a library is being built.",
+ "updated": "2026-12-25T05:47:25Z",
+ "now": "The test Mac checks the changes of this morning.",
  "limits": {
   "at": "2026-12-25T05:47:01Z",
   "window": 31,
@@ -1115,6 +1115,19 @@
     "93f5df05",
     "fe74ca32",
     "ba6b55e3"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-71",
+   "title": "Libraries can be renamed and removed",
+   "type": "feature",
+   "status": "testing",
+   "note": "In the list of libraries, with the … button or a right-click. Removing asks first and moves only the library's own folder to the Trash; your music files are never touched. The open library and the main one cannot be removed. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:47:25Z",
+   "commits": [
+    "530fdd43"
    ],
    "media": [],
    "comments": []
