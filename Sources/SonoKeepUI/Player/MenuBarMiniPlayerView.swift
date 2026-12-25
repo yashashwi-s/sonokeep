@@ -713,7 +713,7 @@ private struct MiniPlayerTimelineView: View {
 
 /// Manages the native macOS `NSStatusItem` and `NSPopover` hosting `MenuBarMiniPlayerView`.
 @MainActor
-public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
+public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     private let appState: AppState
     private var statusItem: NSStatusItem?
     private let popover: NSPopover
@@ -722,6 +722,9 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
     public private(set) var isEnabled: Bool = false
     public var onOpenMainWindow: (() -> Void)?
 
+    internal var popoverForTesting: NSPopover { popover }
+    internal var hasAttachedPopoverContentForTesting: Bool { popover.contentViewController != nil }
+
     public init(appState: AppState) {
         self.appState = appState
         self.popover = NSPopover()
@@ -729,8 +732,13 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
 
         self.popover.behavior = .transient
         self.popover.animates = true
+        self.popover.delegate = self
 
         observePlaybackState()
+    }
+
+    internal func ensurePopoverContentLoadedForTesting() {
+        ensurePopoverContentLoaded()
     }
 
     private func ensurePopoverContentLoaded() {
@@ -748,6 +756,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
     }
 
     private func syncPopoverAppearance() {
+        guard popover.isShown || popover.contentViewController != nil else { return }
         let palette = SKTokens.palette(
             appearance: appState.studioAppearance,
             dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
@@ -809,6 +818,11 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
         if popover.isShown {
             popover.performClose(nil)
         }
+    }
+
+    public func popoverDidClose(_ notification: Notification) {
+        guard !popover.isShown else { return }
+        popover.contentViewController = nil
     }
 
     @objc private func statusItemClicked(_ sender: AnyObject?) {
@@ -1144,6 +1158,10 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
     private var previousStyle: StudioMiniPlayerStyle?
     private var previousDock: StudioMiniPlayerDock = .floating
     private var lastFloatingFrame: NSRect?
+    private var savedPanelFrameOnDetach: NSRect?
+
+    internal var panelForTesting: NSPanel? { panel }
+    internal var hasAttachedContentForTesting: Bool { panel?.contentViewController != nil }
 
     private func loadPersistedFloatingFrame() -> NSRect? {
         guard let raw = UserDefaults.standard.string(forKey: Self.floatingFrameKey) else { return nil }
@@ -1185,6 +1203,10 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
     public func windowDidEndLiveResize(_ notification: Notification) {
         guard !isProgrammaticFrameUpdate, let panel, appState.studioListening.miniPlayerDock == .floating else { return }
         persistFloatingFrame(panel.frame)
+    }
+
+    public func windowWillClose(_ notification: Notification) {
+        detachContentPreservingFrame()
     }
 
         /// Converts a saved outer floating window frame through `contentRect` and `frameRect` consistently so
@@ -1243,9 +1265,9 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
             return frame
         }
 
-        private func resizePanel() {
-            guard let panel else { return }
-            syncPanelAppearance()
+        private func resizePanel(force: Bool = false) {
+            guard let panel, force || panel.isVisible else { return }
+            syncPanelAppearance(force: force)
             isProgrammaticFrameUpdate = true
             defer { isProgrammaticFrameUpdate = false }
 
@@ -1326,14 +1348,39 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
             previousDock = .floating
         }
 
-    private func syncPanelAppearance() {
+    private func syncPanelAppearance(force: Bool = false) {
+        guard let panel, force || panel.isVisible else { return }
         let palette = SKTokens.palette(
             appearance: appState.studioAppearance,
             dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
             seed: appState.activeArtworkSeed
         )
         SKTokens.syncWindowAppearance(panel, for: palette)
-        panel?.backgroundColor = palette.backgroundNSColor
+        panel.backgroundColor = palette.backgroundNSColor
+    }
+
+    private func attachContent(to targetPanel: NSPanel) {
+        let hosting = NSHostingController(
+            rootView: FloatingPlayerView(openLibrary: { [weak self] in
+                self?.onOpenMainWindow?()
+                NSApp.activateAppCompat()
+            })
+            .skThemedPresentation(appState: appState)
+        )
+        hosting.sizingOptions = []
+        targetPanel.contentViewController = hosting
+    }
+
+    private func detachContentPreservingFrame() {
+        guard let panel, panel.contentViewController != nil else { return }
+        let savedFrame = panel.frame
+        savedPanelFrameOnDetach = savedFrame
+        if appState.studioListening.miniPlayerDock == .floating, previousDock == .floating {
+            persistFloatingFrame(savedFrame)
+        }
+        isProgrammaticFrameUpdate = true
+        panel.contentViewController = nil
+        isProgrammaticFrameUpdate = false
     }
 
     public var isVisible: Bool {
@@ -1342,7 +1389,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
 
     public func toggle() {
         if let panel, panel.isVisible {
-            panel.orderOut(nil)
+            close()
             return
         }
         show()
@@ -1351,6 +1398,14 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
     public func show() {
         let targetPanel: NSPanel
         if let existing = panel {
+            if existing.contentViewController == nil {
+                attachContent(to: existing)
+                if let restoredFrame = savedPanelFrameOnDetach ?? lastFloatingFrame {
+                    isProgrammaticFrameUpdate = true
+                    existing.setFrame(restoredFrame, display: false)
+                    isProgrammaticFrameUpdate = false
+                }
+            }
             targetPanel = existing
         } else {
             let newPanel = ConstrainedMiniPlayerPanel(
@@ -1370,15 +1425,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
             newPanel.standardWindowButton(.zoomButton)?.isEnabled = false
             newPanel.delegate = self
 
-            let hosting = NSHostingController(
-                rootView: FloatingPlayerView(openLibrary: { [weak self] in
-                    self?.onOpenMainWindow?()
-                    NSApp.activateAppCompat()
-                })
-                .skThemedPresentation(appState: appState)
-            )
-            hosting.sizingOptions = []
-            newPanel.contentViewController = hosting
+            attachContent(to: newPanel)
 
             if let saved = loadPersistedFloatingFrame() {
                 newPanel.setFrame(saved, display: false)
@@ -1394,16 +1441,19 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
                 newPanel.setFrameOrigin(origin)
             }
             self.panel = newPanel
-            syncPanelAppearance()
             targetPanel = newPanel
         }
 
-        resizePanel()
+        resizePanel(force: true)
         appState.refreshAudioDevices()
         targetPanel.orderFrontRegardless()
     }
 
     public func close() {
-        panel?.orderOut(nil)
+        guard let panel else { return }
+        if panel.isVisible {
+            panel.orderOut(nil)
+        }
+        detachContentPreservingFrame()
     }
 }

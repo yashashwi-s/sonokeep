@@ -18,6 +18,10 @@ public final class QuickPeekHUDController {
         panel?.isVisible == true
     }
 
+    internal var hasAttachedContentForTesting: Bool {
+        panel?.contentView != nil
+    }
+
     public init() {}
 
     /// Shows the Quick Peek HUD near the current mouse pointer and dismisses automatically after `autoHideAfter` seconds.
@@ -44,12 +48,13 @@ public final class QuickPeekHUDController {
         dismiss()
     }
 
-    /// Dismisses the Quick Peek HUD immediately.
+    /// Dismisses the Quick Peek HUD immediately and detaches its SwiftUI hosting view.
     public func dismiss() {
         autoHideTask?.cancel()
         autoHideTask = nil
         isHoldActive = false
         panel?.orderOut(nil)
+        panel?.contentView = nil
     }
 
     /// Pure geometry helper computing a screen-clamped top-left/bottom-left origin near `cursorPoint`.
