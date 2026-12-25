@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T23:57:29Z",
- "now": "STORE: the main page, Mac Sync and Hi-res are here to watch, all in new versions. Being recorded now: Own your music and Lyrics once more, the iPad, then German and Japanese.",
+ "updated": "2026-12-25T00:38:11Z",
+ "now": "STORE: five of the seven iPhone videos in English are ready to watch, improved after a second round of criticism. The iPad is being recorded; German, Japanese and a first try with the Mac app follow.",
  "cards": [
   {
    "id": "STORE-0",
@@ -152,9 +152,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T23:52:41Z",
-  "window": 4,
+  "at": "2026-12-25T00:38:02Z",
+  "window": 43,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 40
+  "week": 45
  }
 }
