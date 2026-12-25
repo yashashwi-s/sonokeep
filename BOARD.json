@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T08:35:11Z",
- "now": "The last check had red tests, but their names were cut off. That is corrected and the test Mac runs again. The new pictures look in order.",
+ "updated": "2026-12-25T09:06:38Z",
+ "now": "Waiting for the new usage window at 15:20. Everything is saved, and the test Mac's check is waiting for its turn.",
  "limits": {
-  "at": "2026-12-25T08:34:58Z",
-  "window": 77,
+  "at": "2026-12-25T09:06:27Z",
+  "window": 87,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 62
+  "week": 64
  },
  "cards": [
   {
