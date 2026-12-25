@@ -14,6 +14,11 @@
 
 For this branch: The iPhone and iPad app.
 
+## State (25 December, 09:10, seventh cloud run)
+
+Waiting for one check: IOS-76 (48827415), R-97 of REVIEW.md. Every page that looks for Macs now has its own number for each window (MobileRemoteControlClient `beginViewing(viewerID:)`, MobileSyncManager `beginDiscovery(for: UUID)`). Tests: two in MobileTwoWindowsTests.
+Not changed: the page of loved songs (SonoKeepMobileApp.swift, `lovedList`) goes through all songs whenever it is drawn; `cachedLovedTracks` can't serve it, it has another order and ends at 128 songs. Not measured.
+
 ## State (25 December, 09:00, end of the sixth cloud run)
 
 GREEN on both, everything: a760485f (448 iPhone tests, 2 skipped; all Mac tests), with IOS-72 to IOS-75. Tests: MobilePlayerCombinationsTests, and the disk-full test in MobileSyncClientTests. IOS-74 has none.

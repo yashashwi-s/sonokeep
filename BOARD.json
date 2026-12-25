@@ -1,9 +1,9 @@
 {
  "area": "ios",
- "updated": "2026-12-25T03:31:11Z",
- "now": "The sixth round is finished: built, and every test that can run passed on the iPhone and the Mac.",
+ "updated": "2026-12-25T03:32:50Z",
+ "now": "The seventh round: Mac Remote in two iPad windows is repaired and goes to the Macs for a check.",
  "limits": {
-  "at": "2026-12-25T03:31:00Z",
+  "at": "2026-12-25T03:32:24Z",
   "window": 87,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
@@ -1225,6 +1225,19 @@
    "status": "done",
    "note": "When a sync stopped before its first song, for example because the device was full, changed playlists and song details were saved but not shown until later. Now they appear at once. Proved by a test.",
    "updated": "2026-12-25T03:31:11Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "48827415"
+   ],
+   "id": "IOS-76",
+   "title": "Mac Remote keeps working in one iPad window when the other is closed",
+   "type": "bug",
+   "status": "testing",
+   "note": "With Mac Remote open in two windows, closing one froze the song, the time and the list of Macs in the other. The search for Macs on the sync pages had the same fault. Two tests are written; the check on the Macs is running.",
+   "updated": "2026-12-25T03:32:50Z"
   }
  ],
  "replies": []
