@@ -124,7 +124,7 @@ struct MobileListeningFlightView: View {
             .frame(maxWidth: 480)
             .padding(.horizontal, 20)
             .padding(.top, 10)
-            Text("To remove them later, open Songs, tap Select, mark them and choose “Remove from Device”.")
+            Text("To remove them later, open Songs, tap Select, mark them and tap the trash.")
                 .font(.caption)
                 .foregroundStyle(palette.secondaryInk.color)
                 .multilineTextAlignment(.center)

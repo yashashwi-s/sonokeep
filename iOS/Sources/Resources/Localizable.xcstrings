@@ -225519,48 +225519,48 @@
         }
       }
     },
-    "To remove them later, open Songs, tap Select, mark them and choose “Remove from Device”.": {
+    "To remove them later, open Songs, tap Select, mark them and tap the trash.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um sie später zu entfernen, öffne „Titel“, tippe auf „Auswählen“, markiere sie und wähle „Vom Gerät entfernen“."
+            "value": "Um sie später zu entfernen, öffne „Titel“, tippe auf „Auswählen“, markiere sie und tippe auf den Papierkorb."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To remove them later, open Songs, tap Select, mark them and choose “Remove from Device”."
+            "value": "To remove them later, open Songs, tap Select, mark them and tap the trash."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para quitarlas más adelante, abre Canciones, toca Seleccionar, márcalas y elige «Quitar del dispositivo»."
+            "value": "Para quitarlas más adelante, abre Canciones, toca Seleccionar, márcalas y toca la papelera."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour les retirer plus tard, ouvrez Morceaux, touchez Sélectionner, cochez-les et choisissez « Retirer de l’appareil »."
+            "value": "Pour les retirer plus tard, ouvrez Morceaux, touchez Sélectionner, cochez-les et touchez la corbeille."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "あとで削除するには、「曲」を開いて「選択」をタップし、曲を選んで「デバイスから削除」を選びます。"
+            "value": "あとで削除するには、「曲」を開いて「選択」をタップし、曲を選んでゴミ箱をタップします。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "나중에 제거하려면 노래를 열고 선택을 탭한 다음, 해당 노래를 표시하고 ‘기기에서 제거’를 선택하세요."
+            "value": "나중에 제거하려면 노래를 열고 선택을 탭한 다음, 해당 노래를 표시하고 휴지통을 탭합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "以后如需移除，请打开“歌曲”，轻点“选择”，选中它们，然后选择“从设备移除”。"
+            "value": "以后如需移除，请打开“歌曲”，轻点“选择”，选中它们，然后轻点废纸篓。"
           }
         }
       }

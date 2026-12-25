@@ -5386,6 +5386,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             && (activeEQSettings.isEffectivelyActive || toneConsoleSettings.isEffectivelyActive)
         return equalizer || nightContourSettings.isEffectivelyActive
             || stereoMatrixSettings.isEffectivelyActive || convolutionSettings.isEffectivelyActive
+            || fineDigitalTrimDb < -0.05
     }
 
     /// Previews a live EQ configuration (such as dragging a Mastering EQ node or graphic band)

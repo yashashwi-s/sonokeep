@@ -60,6 +60,8 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     public var lyrics: LyricsData?
     public var syncedLines: [SyncedLyricLine]?
     public var isEQEnabled = false
+    /// Also for everything else on the Sound page. The words only speak about the equalizer.
+    var changesSound = false
     public var isMiniPlayerDismissed: Bool = false
     public var canUndoQueue: Bool = false
     public var canRedoQueue: Bool = false
@@ -141,8 +143,6 @@ public struct IPadNowPlayingState: Sendable, Equatable {
                 deviceName: playback.telemetry.outputRouteName
             )
         let isBypassed = concrete?.isEQBypassedForCompare ?? false
-        let stereoMatrixActive = concrete?.stereoMatrixSettings.isEffectivelyActive ?? false
-        let convolutionActive = concrete?.convolutionSettings.isEffectivelyActive ?? false
         self.init(
             currentTrack: playback.currentTrack,
             isPlaying: playback.isPlaying,
@@ -165,8 +165,9 @@ public struct IPadNowPlayingState: Sendable, Equatable {
         queueError = concrete?.queueError
         lyrics = concrete?.currentLyrics
         syncedLines = concrete?.parsedSyncedLyrics
-        isEQEnabled = concrete?.changesSound
-            ?? ((!isBypassed && eqSettings.isEffectivelyActive) || stereoMatrixActive || convolutionActive)
+        isEQEnabled = !isBypassed
+            && (eqSettings.isEffectivelyActive || concrete?.toneConsoleSettings.isEffectivelyActive == true)
+        changesSound = concrete?.changesSound ?? isEQEnabled
         isMiniPlayerDismissed = concrete?.isMiniPlayerDismissed ?? false
         canUndoQueue = concrete?.canUndoQueueMutation ?? false
         canRedoQueue = concrete?.canRedoQueueMutation ?? false
@@ -1737,7 +1738,7 @@ public struct IPadNowPlayingSplitView<
             Label(state.isEQEnabled ? "EQ On" : "EQ", systemImage: "slider.horizontal.3")
                 .font(.subheadline)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
-                .modifier(PlayerUtilityCapsule(isActive: state.isEQEnabled))
+                .modifier(PlayerUtilityCapsule(isActive: state.changesSound))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Per-output equalizer")

@@ -26,6 +26,11 @@ final class MobilePlayerPolishTests: XCTestCase {
         XCTAssertTrue(player.changesSound)
         player.isEQBypassedForCompare = true
         XCTAssertFalse(player.changesSound, "Compare A/B leaves the Tone Console out too")
+
+        player.stereoMatrixSettings.isEnabled = true
+        let state = IPadNowPlayingState(from: player)
+        XCTAssertFalse(state.isEQEnabled, "The iPad only says EQ On for the equalizer")
+        XCTAssertEqual(state.changesSound, player.changesSound)
     }
 
     /// 647, 728 and 860 points are what the player gets on an iPhone SE, an iPhone 13 mini and an iPhone 16 Pro Max.

@@ -334,7 +334,7 @@ public struct ImportHubView: View {
                 } header: {
                     Text(wm("flight.count"))
                 } footer: {
-                    Text("To remove them later, open Songs, tap Select, mark them and choose “Remove from Device”.")
+                    Text("To remove them later, open Songs, tap Select, mark them and tap the trash.")
                 }
             }
 
