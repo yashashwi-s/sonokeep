@@ -30551,7 +30551,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages."
+            "value": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages."
           }
         },
         "ja": {
@@ -39246,7 +39246,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen am Ende den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver."
+            "value": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen von rechts den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver."
           }
         },
         "en": {
@@ -39258,31 +39258,31 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, el deslizamiento final quita la canción de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver."
+            "value": "Elige qué ocurre al deslizar una canción en una lista. En tus propias listas de reproducción, al deslizar desde la derecha la canción se quita de la lista. En el iPad, las tablas anchas y las páginas de artistas y géneros no admiten deslizamientos: usa allí el menú junto a la canción. También puedes usar estas acciones con VoiceOver."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage de fin retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
+            "value": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage depuis la droite retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、末尾側のスワイプで曲をプレイリストから外します。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。"
+            "value": "リストで曲をスワイプしたときの動作を選択します。自分で作ったプレイリストでは、右端からスワイプすると曲がプレイリストから削除されます。iPadの幅の広い表と、アーティストやジャンルのページではスワイプを使えません。曲の横のメニューを使ってください。VoiceOverでも同じ操作が可能です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 뒤쪽 쓸어넘기기로 노래를 플레이리스트에서 제거합니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용합니다. 이 동작은 VoiceOver에서도 사용할 수 있습니다."
+            "value": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 오른쪽에서 쓸어넘기면 노래가 플레이리스트에서 제거됩니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용하세요. 이 동작은 VoiceOver에서도 사용할 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，尾随轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合旁白使用这些操作。"
+            "value": "选择在列表中轻扫歌曲时执行的操作。在你自己的播放列表中，从右侧轻扫会将歌曲从播放列表中移除。在 iPad 上，宽表格以及艺人和流派页面不支持轻扫，请使用歌曲旁边的菜单。你也可以配合“旁白”使用这些操作。"
           }
         }
       }
@@ -230943,7 +230943,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hörst du den Unterschied? Wähle zwei Fassungen eines Titels. SonoKeep spielt sie ab, ohne zu verraten, welche es ist, und du sagst, was du hörst."
+            "value": "Hörst du den Unterschied? Wähle zwei Versionen eines Titels. SonoKeep spielt sie ab, ohne zu verraten, welche gerade läuft, und du sagst, was du hörst."
           }
         },
         "es": {
@@ -230955,19 +230955,19 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entendez-vous la différence ? Choisissez deux versions d’un morceau. SonoKeep les lit sans dire laquelle est laquelle, et vous dites ce que vous entendez."
+            "value": "Entendez-vous la différence ? Choisissez deux versions d’un morceau. SonoKeep les lit sans dire laquelle est laquelle, et vous dites ce que vous entendez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "違いを聴き分けられますか？1つの曲の2つのバージョンを選んでください。SonoKeepはどちらかを伏せて再生します。聴こえたほうを答えます。"
+            "value": "違いを聴き分けられますか？1つの曲の2つのバージョンを選んでください。SonoKeepがどちらかを伏せて再生するので、どちらに聴こえたかを答えてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "차이를 들을 수 있나요? 한 곡의 두 가지 버전을 선택하세요. SonoKeep이 어느 쪽인지 알려 주지 않고 재생하면, 들은 쪽을 답합니다."
+            "value": "차이가 들리나요? 한 곡의 두 가지 버전을 선택하세요. SonoKeep이 어떤 버전인지 숨긴 채 재생하면, 어느 쪽인지 맞혀 보세요."
           }
         },
         "zh-Hans": {
@@ -231059,13 +231059,13 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 곡으로 돌아가기"
+            "value": "이 노래로 돌아가기"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "回到这首歌"
+            "value": "返回这首歌曲"
           }
         }
       }
@@ -231075,7 +231075,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Album-Sitzung spielt der Reihe nach."
+            "value": "Eine Album-Sitzung spielt alle Titel der Reihe nach."
           }
         },
         "en": {
@@ -231093,7 +231093,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une session d’album se lit dans l’ordre."
+            "value": "Une session d’album s’écoute dans l’ordre."
           }
         },
         "ja": {
@@ -231105,13 +231105,13 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "앨범 세션은 순서대로 재생합니다."
+            "value": "앨범 감상은 순서대로 재생됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "专辑会话按顺序播放。"
+            "value": "专辑聆听会按曲目顺序播放。"
           }
         }
       }
@@ -231139,19 +231139,19 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une station de radio est en pause. Cela fonctionne uniquement avec les morceaux. Lancez d’abord un morceau."
+            "value": "Une station de radio est en pause. Cette action n’est possible qu’avec des morceaux. Lancez d’abord un morceau."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ラジオ局を一時停止中です。この操作は曲でのみ使えます。先に曲を再生してください。"
+            "value": "ラジオを一時停止中です。この操作は曲でのみ使えます。先に曲を再生してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "라디오 방송국이 일시 정지되어 있습니다. 이 기능은 노래에서만 사용할 수 있습니다. 먼저 노래를 재생하십시오."
+            "value": "라디오가 일시 정지되어 있습니다. 이 기능은 노래에만 사용할 수 있습니다. 먼저 노래를 재생하세요."
           }
         },
         "zh-Hans": {
@@ -231197,7 +231197,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 이어서 재생할 노래가 없습니다. 먼저 SonoKeep에서 노래를 선택하십시오."
+            "value": "아직 이어서 재생할 노래가 없습니다. 먼저 SonoKeep에서 노래를 선택하세요."
           }
         },
         "zh-Hans": {
@@ -231225,7 +231225,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo reproducir la lista"
+            "value": "No se ha podido reproducir la lista"
           }
         },
         "fr": {
@@ -231249,7 +231249,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法播放播放列表"
+            "value": "无法播放此播放列表"
           }
         }
       }
