@@ -2935,6 +2935,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         protectedOutputDSPStatus.isBypassed
     }
 
+    /// Pause gives the device free and Resume takes it back. What the reader buffers in between, seconds of it after a jump,
+    /// is heard on the untouched output again.
+    private var protectionReturnsOnResume = false
+    private var isReadingForProtectedOutput: Bool {
+        isProtectedOutputBypassingDSP || (protectionReturnsOnResume && status == .paused)
+    }
+
     /// Effective speed rate currently applied to the audio stream (`1.0` when bypassed on protected output).
     public var effectivePlaybackSpeedRate: Double {
         isProtectedOutputBypassingDSP ? 1.0 : playbackSpeedRate
@@ -3147,8 +3154,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     private func syncLiveSpeedConfig() {
         let bypassed = isProtectedOutputBypassingDSP
-        liveSpeedConfig.update(rate: playbackSpeedRate, preservePitch: preservePitchOnSpeedChange, bypassed: bypassed)
-        livePracticeBox.setBypassed(bypassed)
+        let readerBypassed = isReadingForProtectedOutput
+        liveSpeedConfig.update(rate: playbackSpeedRate, preservePitch: preservePitchOnSpeedChange, bypassed: readerBypassed)
+        livePracticeBox.setBypassed(readerBypassed)
         if bypassed {
             effectivePracticeRatios = DriveRatios(
                 coupledResampleRatio: 1.0,
@@ -3174,7 +3182,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             recomputeCurrentReplayGain()
         }
         feederLock.lock()
-        activeFeeder?.setProtectedOutputBypass(bypassed)
+        activeFeeder?.setProtectedOutputBypass(readerBypassed)
         feederLock.unlock()
     }
 
@@ -4399,6 +4407,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
            (perDeviceSettings[dev.uid]?.exclusiveModeEnabled ?? false),
            dev.supportsHogMode {
             isExclusiveModeActive = (try? deviceManager.acquireHogMode(deviceID: dev.deviceID)) != nil
+            protectionReturnsOnResume = false
             if isExclusiveModeActive, pinnedOutputDeviceUID == nil { exclusiveDefaultDeviceUID = dev.uid }
         }
 
@@ -4597,7 +4606,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
         let preserveCountdownFade = (sleepTimer.mode == .countdown)
         let seekMediaRate: Double = {
-            if isProtectedOutputBypassingDSP || isDoPActive { return 1.0 }
+            if isReadingForProtectedOutput || isDoPActive { return 1.0 }
             if practiceController.session.active { return effectivePracticeRatios.effectiveMediaRate }
             return effectivePlaybackSpeedRate
         }()
@@ -5098,6 +5107,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         closeFadingOutput()
         didTemporarilyResumeMainOutputForPrivateReplay = false
         isPrivateOnlyAVEngineRunning = false
+        protectionReturnsOnResume = false
         removeAVEngineConfigObserver()
 
         let output = FadingOutput(hal: halOutputStream, engine: avEngine, node: sourceNode)
@@ -5785,6 +5795,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         halOutputStream?.pause()
         avEngine?.pause()
         stopRenderEventTimer()
+        if isProtectedOutputBypassingDSP { protectionReturnsOnResume = true }
         deviceManager.releaseAllHogModes()
         isExclusiveModeActive = false
         refreshBitPerfectAndSignalPath()

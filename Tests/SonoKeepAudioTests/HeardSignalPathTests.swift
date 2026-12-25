@@ -50,4 +50,32 @@ final class HeardSignalPathTests: XCTestCase {
         XCTAssertFalse(shown.contains { !$0.crossfade && $0.at > start + late && $0.at < end - 2_048 }, "heard and not shown")
         XCTAssertFalse(shown.contains { $0.crossfade && $0.at > end + late }, "shown when it is over")
     }
+
+    /// Pause gives the device free for other apps. Music read during that time is still for the untouched output.
+    func testMusicReadInPauseStaysUntouchedInExclusiveMode() async throws {
+        let song = try CountedSong(number: 1, frames: 130_000, album: "Album", in: folder)
+        let player = OfflinePlayer(songs: [song])
+        defer { player.close() }
+        let engine = player.engine
+        engine.playbackSpeedRate = 1.25
+        let dac = AudioDeviceInfo(
+            deviceID: 42, uid: "dac", name: "DAC", manufacturer: "", transportType: .usb, nominalSampleRate: 44_100,
+            supportedSampleRates: [44_100], outputChannels: 2, supportsHogMode: true, isDefault: false
+        )
+        await player.play([song])
+        engine.configureProtectedOutputForTesting(device: dac, bitPerfectEnabled: true, isExclusiveModeActive: true, isDoPActive: false)
+        await player.listen(4_096)
+        engine.pause()
+        await player.listen(20_000)
+        XCTAssertFalse(engine.isExclusiveModeActive)
+        try await engine.seek(to: 0.5)
+        try await Task.sleep(for: .milliseconds(300)) // The reader fills the buffer.
+        engine.resume()
+        engine.configureProtectedOutputForTesting(device: dac, bitPerfectEnabled: true, isExclusiveModeActive: true, isDoPActive: false)
+        let start = player.left.count
+        await player.listen(60_000)
+        XCTAssertEqual(engine.status, .playing)
+        // After the short fade every sample is the one in the file.
+        XCTAssertGreaterThan(player.runs().filter { $0.end > start + 10_000 }.map(\.count).max() ?? 0, 50_000)
+    }
 }
