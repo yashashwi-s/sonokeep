@@ -200,7 +200,13 @@ struct SongFileBytes {
         if isText("DSD ", at: 0) { return try loadDSF() }
         if isText("wvpk", at: 0) {
             try need(0, 8 + Int(number(4, bytes: 4, littleEndian: true)))
-            return try loadTagsAtEnd()
+            guard try loadTagsAtEnd() else { return false }
+            // Without a length in the first block the last one has to tell it.
+            if size >= 32, number(12, bytes: 4) == 0xFFFF_FFFF || number(12, bytes: 4) == 0 {
+                let end = APEv2Codec.soundEnd(in: Data(bytesNoCopy: bytes, count: size, deallocator: .none))
+                try need(max(0, end - APEv2Codec.lastBlockSearch), end)
+            }
+            return true
         }
         if isText("MAC ", at: 0) {
             let header = Int(number(8, bytes: 4, littleEndian: true))
@@ -226,7 +232,11 @@ struct SongFileBytes {
             try need(start, position)
             if isLast { break }
         }
-        try need(position, position + 2)
+        try need(position, position + 16)
+        // Without a length in the header the last frame has to tell it.
+        if start + 26 <= size, byte(start + 4) & 0x7F == 0, number(start + 18, bytes: 8) & 0xF_FFFF_FFFF == 0 {
+            try need(max(0, size - FLACVorbisCodec.lastFrameSearch), size)
+        }
         return true
     }
 

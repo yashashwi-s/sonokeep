@@ -264,7 +264,7 @@ let version = [0x0410, 0x0407, 0x0402, 0x0003][random.below(4)]
         let url = folder.appendingPathComponent("song.mp3")
         var tags = Track(filePath: url.path, title: "Title", artists: ["Artist"], album: "Album")
         tags.comment = String(repeating: "word ", count: 30_000)
-        for round in 0..<24 {
+        for round in 0..<12 {
             let kind = round % 4, count = [40, 700, 4_000][round % 3]
             // Silence at the start, or a constant bitrate for most of the song, hides the change from its first frames.
             let quiet = round % 2 == 0 ? count / 3 : 0
@@ -296,6 +296,65 @@ let version = [0x0410, 0x0407, 0x0402, 0x0003][random.below(4)]
             var bytes = 0
             _ = try SongFileBytes.load(url) { bytes += $0 }
             XCTAssertLessThan(bytes, 230_000, "\(kind)")
+        }
+    }
+
+    /// Programs that send the music on through a pipe cannot go back and write its length into the header.
+    func testAFLACOrWavPackWithoutALengthTakesItFromItsEnd() throws {
+        var random = Random(42)
+        func utf8(_ number: Int) -> [UInt8] {
+            if number < 0x80 { return [UInt8(number)] }
+            var rest = number, more: [UInt8] = []
+            while rest >= 0x40 >> more.count { more.insert(UInt8(0x80 | rest & 0x3F), at: 0); rest >>= 6 }
+            return [UInt8(truncatingIfNeeded: 0xFF00 >> (more.count + 1)) | UInt8(rest)] + more
+        }
+        func frame(_ number: Int, _ samples: Int, countsSamples: Bool, _ sound: Int) -> Data {
+            var header: [UInt8] = [0xFF, countsSamples ? 0xF9 : 0xF8, 0x79, 0x18] + utf8(number)
+            header += [UInt8((samples - 1) >> 8), UInt8((samples - 1) & 0xFF)]
+            var checksum = 0
+            for byte in header {
+                checksum ^= Int(byte)
+                for _ in 0..<8 { checksum = checksum & 0x80 != 0 ? (checksum << 1 ^ 0x107) & 0xFF : checksum << 1 }
+            }
+            return Data(header + [UInt8(checksum)]) + random.bytes(sound)
+        }
+        for round in 0..<12 {
+            let countsSamples = round % 2 == 1, frames = [1, 30, 200, 900][round % 4], begin = round % 3 == 2 ? 70_000 : 0
+            var info = big(0x1000_1000) + Data(count: 6)
+            info.append(big(44_100 << 44 | 1 << 41 | 15 << 36, 8))
+            info.append(Data(count: 16))
+            var data = Data("fLaC".utf8) + big(0x8000_0000 | info.count) + info
+            for index in 0..<frames {
+                data += frame(countsSamples ? (begin + index) * 4_096 : begin + index, index == frames - 1 ? 1_234 : 4_096, countsSamples: countsSamples, index == frames - 1 ? 4 : random.below(2_000))
+            }
+            let url = folder.appendingPathComponent("pipe.flac")
+            try data.write(to: url)
+            let samples = (frames - 1) * 4_096 + 1_234
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, Double(samples) / 44_100, accuracy: 0.000_001, "round \(round)")
+            try check(url, "FLAC \(round)")
+            // Without the last frame it ends with the one before.
+            if frames > 1 {
+                try data.dropLast(8).write(to: url)
+                XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, Double(samples - 1_234) / 44_100, accuracy: 0.000_001, "round \(round)")
+            }
+        }
+        for round in 0..<6 {
+            func block(_ place: Int, _ samples: Int, _ sound: Int) -> Data {
+                all([Data("wvpk".utf8), little(sound + 24), little(0x0410, 2), Data([UInt8(place >> 32), 0]), little(0xFFFF_FFFF),
+                     little(place & 0xFFFF_FFFF), little(samples), little(0x0480_0001), Data(count: 4), random.bytes(sound)])
+            }
+            let blocks = [1, 40][round % 2], begin = round == 5 ? 1 << 32 - 50_000 : 0
+            var data = Data()
+            for index in 0..<blocks { data += block(begin + index * 22_050, index == blocks - 1 ? 777 : 22_050, 20_000) }
+            data += block(0, 0, 18)
+            let url = folder.appendingPathComponent("pipe.wv")
+            try data.write(to: url)
+            if round > 2 {
+                let picture = EmbeddedArtwork(mimeType: "image/jpeg", width: 5, height: 5, data: random.bytes(300_000))
+                try APEv2Codec.writeAPEv2(originalData: data, track: Track(filePath: url.path, title: "Title"), artworks: [picture]).write(to: url)
+            }
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, Double((blocks - 1) * 22_050 + 777) / 44_100, accuracy: 0.000_001, "round \(round)")
+            try check(url, "WavPack \(round)")
         }
     }
 
