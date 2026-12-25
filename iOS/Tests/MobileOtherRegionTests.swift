@@ -58,4 +58,21 @@ final class MobileOtherRegionTests: XCTestCase {
             XCTAssertEqual(index.search(query: words).songs.map(\.title), [title], words)
         }
     }
+
+    func testLyricsAreFoundInTheMiddleOfAPhraseWithoutSpaces() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        defer { database.closeSynchronously() }
+        try await database.upsertTracks([
+            Track(filePath: "/Music/1.flac", format: .flac,
+                  lyricsPlain: "一行目\nさくら舞い散る夜の桜が綺麗だから", title: "Japanese"),
+            Track(filePath: "/Music/2.flac", format: .flac, lyricsPlain: "我爱你中国 明天", title: "Chinese"),
+            Track(filePath: "/Music/3.flac", format: .flac, lyricsPlain: "Lanterns fade", title: "English")
+        ])
+        for (words, title) in [("桜", "Japanese"), ("綺麗", "Japanese"), ("中国", "Chinese"), ("lanterns", "English")] {
+            let found = try await database.searchLyricsMatches(query: words)
+            XCTAssertEqual(found.map(\.title), [title], words)
+        }
+        let nothing = try await database.searchLyricsMatches(query: "100%桜")
+        XCTAssertTrue(nothing.isEmpty)
+    }
 }

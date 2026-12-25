@@ -1542,44 +1542,66 @@ extension LibraryDatabase {
         let candidateCap = max(300, cap * 4)
         let sqlLimit = trackFilter == nil ? candidateCap : max(2_000, candidateCap * 4)
 
-        let stmt = try prepare("""
-        SELECT t.id, t.title, t.artist_display, t.album, t.album_artist_display, t.artwork_hash, lf.lyrics_text, t.file_path
-        FROM tracks_lyrics_fts lf
-        JOIN tracks t ON t.rowid = lf.rowid
-        WHERE tracks_lyrics_fts MATCH ?
-        LIMIT ?;
-        """)
-        defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, ftsMatchExpr)
-        sqlite3_bind_int(stmt, 2, Int32(clamping: sqlLimit))
-
         var candidates: [FuzzyTrackRecord] = []
         var seen = Set<UUID>()
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            guard let id = UUID(uuidString: Self.columnString(stmt, 0)),
-                  seen.insert(id).inserted else { continue }
-            if let trackFilter, !trackFilter(id) { continue }
-            let rawTitle = Self.columnString(stmt, 1)
-            let filePath = Self.columnString(stmt, 7)
-            let resolvedTitle = rawTitle.isEmpty
-                ? URL(fileURLWithPath: filePath).deletingPathExtension().lastPathComponent
-                : rawTitle
-            candidates.append(FuzzyTrackRecord(
-                id: id,
-                title: resolvedTitle,
-                artist: Self.columnString(stmt, 2),
-                album: Self.columnString(stmt, 3),
-                albumArtist: Self.columnString(stmt, 4),
-                composers: [],
-                artworkHash: Self.columnOptionalString(stmt, 5),
-                lyricsText: Self.columnOptionalString(stmt, 6)
-            ))
-            if candidates.count >= candidateCap { break }
+        func collect(where condition: String, values: [String]) throws {
+            let stmt = try prepare("""
+            SELECT t.id, t.title, t.artist_display, t.album, t.album_artist_display, t.artwork_hash, lf.lyrics_text, t.file_path
+            FROM tracks_lyrics_fts lf
+            JOIN tracks t ON t.rowid = lf.rowid
+            WHERE \(condition)
+            LIMIT ?;
+            """)
+            defer { sqlite3_finalize(stmt) }
+            for (index, value) in values.enumerated() { Self.bindText(stmt, Int32(index + 1), value) }
+            sqlite3_bind_int(stmt, Int32(values.count + 1), Int32(clamping: sqlLimit))
+
+            while candidates.count < candidateCap, sqlite3_step(stmt) == SQLITE_ROW {
+                guard let id = UUID(uuidString: Self.columnString(stmt, 0)),
+                      seen.insert(id).inserted else { continue }
+                if let trackFilter, !trackFilter(id) { continue }
+                let rawTitle = Self.columnString(stmt, 1)
+                let filePath = Self.columnString(stmt, 7)
+                let resolvedTitle = rawTitle.isEmpty
+                    ? URL(fileURLWithPath: filePath).deletingPathExtension().lastPathComponent
+                    : rawTitle
+                candidates.append(FuzzyTrackRecord(
+                    id: id,
+                    title: resolvedTitle,
+                    artist: Self.columnString(stmt, 2),
+                    album: Self.columnString(stmt, 3),
+                    albumArtist: Self.columnString(stmt, 4),
+                    composers: [],
+                    artworkHash: Self.columnOptionalString(stmt, 5),
+                    lyricsText: Self.columnOptionalString(stmt, 6)
+                ))
+            }
         }
+
+        // Japanese, Chinese and Thai have no spaces: the index takes a whole phrase for one word and finds only its beginning.
+        if query.unicodeScalars.contains(where: Self.isWrittenWithoutSpaces) {
+            let patterns = query.split(whereSeparator: \.isWhitespace).map { word in
+                let literal = word.reduce(into: "") { text, character in
+                    if "%_\\".contains(character) { text.append("\\") }
+                    text.append(character)
+                }
+                return "%\(literal)%"
+            }
+            let condition = Array(repeating: "lf.lyrics_text LIKE ? ESCAPE '\\'", count: patterns.count).joined(separator: " AND ")
+            try collect(where: condition, values: patterns)
+        }
+        try collect(where: "tracks_lyrics_fts MATCH ?", values: [ftsMatchExpr])
 
         guard !candidates.isEmpty else { return [] }
         let miniIndex = FuzzyLibrarySearchIndex(tracks: candidates, playlists: [])
         return miniIndex.search(query: query, limitPerCategory: cap).lyricsMatches
+    }
+
+    private static func isWrittenWithoutSpaces(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x0E00...0x0E7F, 0x3040...0x30FF, 0x3400...0x9FFF, 0xF900...0xFAFF, 0x20000...0x3FFFF: return true
+        default: return false
+        }
     }
 
     public func upsertInboxItem(_ item: InboxItemRecord) throws {
