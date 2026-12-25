@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "Clip 12 has a better version. Two new clips wait for a free Mac at GitHub: a blind listening test, and one song in a quiet and a loud version.",
- "updated": "2026-12-25T10:19:16Z",
+ "now": "The blind test clip showed what may be a fault in the app: one of the two songs stayed silent once. A second recording is waiting for a free Mac and will show whether it happens again.",
+ "updated": "2026-12-25T10:38:23Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -178,9 +178,9 @@
    "media": [],
    "comments": [],
    "title": "A blind test: is X the lossless file or the MP3?",
-   "status": "doing",
-   "note": "New idea. You hear A, B and X and guess along. In the end the app says what the score is worth. First recording is under way, nothing proved yet.",
-   "updated": "2026-12-25T09:58:44Z"
+   "status": "testing",
+   "note": "The first recording has a good story: whoever only guesses gets 5 of 8 right, and that proves nothing. But one of the two songs stayed silent once when it was pressed. That may be a fault in the app, or in the recording. It is written down with its times, and a second recording will tell more.",
+   "updated": "2026-12-25T10:38:23Z"
   },
   {
    "id": "CLIP-14",
@@ -190,15 +190,15 @@
    "comments": [],
    "title": "One song, quiet original and loud remaster, at equal loudness",
    "status": "doing",
-   "note": "New idea. First the loud one wins, then the app plays both equally loud. First recording is under way, nothing proved yet.",
-   "updated": "2026-12-25T09:58:44Z"
+   "note": "In the first recording the robot did not find one menu. That is repaired, the second recording waits for a free Mac.",
+   "updated": "2026-12-25T10:38:23Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T10:11:59Z",
-  "window": 19,
+  "at": "2026-12-25T10:37:03Z",
+  "window": 34,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 67
+  "week": 69
  }
 }
