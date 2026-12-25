@@ -280,6 +280,27 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertEqual(keys, ["custom_tag", "custom_tag_2", "custom_tag_3"])
     }
 
+    /// Playlists lost every song whose copy went to the Trash, although the song was kept.
+    func testAKeptSongTakesThePlaceOfItsCopyInPlaylists() {
+        let kept = UUID(), copy = UUID(), secondCopy = UUID(), before = UUID(), after = UUID(), added = UUID()
+        let map = [copy: kept, secondCopy: kept]
+        typealias Store = DuplicateUndoSessionStore
+        XCTAssertEqual(Store.replacing(map, in: [before, copy, after]), [before, kept, after])
+        XCTAssertEqual(Store.replacing(map, in: [copy, before, kept]), [before, kept], "Already in the playlist")
+        XCTAssertEqual(Store.replacing(map, in: [copy, before, secondCopy]), [kept, before])
+        XCTAssertEqual(Store.replacing(map, in: [copy, before, copy]), [kept, before, kept], "In it twice on purpose")
+
+        // Undo, also after the playlist was changed.
+        for entries in [[before, copy, after], [copy, before, kept], [copy, before, secondCopy], [copy, before, copy]] {
+            let now = Store.replacing(map, in: entries)
+            XCTAssertEqual(Store.restoringReplaced(map, removed: [copy, secondCopy], of: entries, into: now), entries)
+        }
+        XCTAssertEqual(
+            Store.restoringReplaced(map, removed: [copy, secondCopy], of: [before, copy, after], into: [after, kept, added]),
+            [after, copy, added]
+        )
+    }
+
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTools-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

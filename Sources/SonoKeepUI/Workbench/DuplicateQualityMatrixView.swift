@@ -45,6 +45,8 @@ public struct TrashedDuplicateUndoBatch: Identifiable, Sendable {
     public let previousKeptTracks: [Track]
     public let mergedKeptTracks: [Track]
     public let previousPlaylists: [ManualPlaylist]
+    /// The kept song that took the place of each removed one in playlists.
+    var keptByRemoved: [UUID: UUID] = [:]
     public let previousGroups: [DuplicateGroup]
     /// The library the songs were taken out of.
     let library: String
@@ -57,6 +59,7 @@ public struct TrashedDuplicateUndoBatch: Identifiable, Sendable {
         previousKeptTracks: [Track],
         mergedKeptTracks: [Track] = [],
         previousPlaylists: [ManualPlaylist] = [],
+        keptByRemoved: [UUID: UUID] = [:],
         previousGroups: [DuplicateGroup],
         library: String
     ) {
@@ -67,6 +70,7 @@ public struct TrashedDuplicateUndoBatch: Identifiable, Sendable {
         self.previousKeptTracks = previousKeptTracks
         self.mergedKeptTracks = mergedKeptTracks
         self.previousPlaylists = previousPlaylists
+        self.keptByRemoved = keptByRemoved
         self.previousGroups = previousGroups
         self.library = library
     }
@@ -416,17 +420,48 @@ public final class DuplicateUndoSessionStore: ObservableObject {
         let removedIDs = Set(batch.removedTracks.map(\.id))
         for previous in batch.previousPlaylists {
             guard var playlist = try? await appState.database.fetchManualPlaylist(id: previous.id) else { continue }
-            playlist.trackIDs = Self.restoringEntries(removedIDs, of: previous.trackIDs, into: playlist.trackIDs)
+            playlist.trackIDs = Self.restoringReplaced(
+                batch.keptByRemoved, removed: removedIDs, of: previous.trackIDs, into: playlist.trackIDs
+            )
             playlist.dateModified = Date()
             try? await appState.database.upsertManualPlaylist(playlist)
         }
         if !batch.previousPlaylists.isEmpty {
-            appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
+            appState.musicRoot.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
         }
         appState.musicRoot.latestDuplicateGroups = batch.previousGroups
         let status = String(localized: "Restored \(countText(restoredFiles, "file")) and \(countText(batch.removedTracks.count, "library entry", plural: "library entries")).")
         appState.showToast(String(localized: "Undo Move to Trash"), detail: status, isError: lastError != nil)
         return (status, lastError)
+    }
+
+    /// The entries of a playlist after duplicates were removed: the kept song stands where its copy stood, unless it is
+    /// in the playlist already.
+    static func replacing(_ keptByRemoved: [UUID: UUID], in entries: [UUID]) -> [UUID] {
+        let before = Set(entries)
+        var stoodFor: [UUID: UUID] = [:]
+        return entries.compactMap { entry in
+            guard let kept = keptByRemoved[entry] else { return entry }
+            guard !before.contains(kept) else { return nil }
+            // Two copies of one song become one entry.
+            if let other = stoodFor[kept], other != entry { return nil }
+            stoodFor[kept] = entry
+            return kept
+        }
+    }
+
+    /// The way back, also when the playlist was changed since.
+    static func restoringReplaced(
+        _ keptByRemoved: [UUID: UUID], removed: Set<UUID>, of previous: [UUID], into current: [UUID]
+    ) -> [UUID] {
+        if current == replacing(keptByRemoved, in: previous) { return previous }
+        let before = Set(previous)
+        var firstRemovedByKept: [UUID: UUID] = [:]
+        for entry in previous {
+            guard let kept = keptByRemoved[entry], !before.contains(kept), firstRemovedByKept[kept] == nil else { continue }
+            firstRemovedByKept[kept] = entry
+        }
+        return restoringEntries(removed, of: previous, into: current.map { firstRemovedByKept[$0] ?? $0 })
     }
 
     /// Puts the `removed` entries of a playlist back after the entry they followed, and keeps later changes to the playlist.
@@ -1407,12 +1442,31 @@ public struct DuplicateQualityMatrixView: View {
         }
 
         let removeIDs = actuallyRemovedIDs
+        let keptByRemoved = Dictionary(
+            choices.flatMap { choice in
+                choice.duplicates.filter { removeIDs.contains($0.id) }.map { ($0.id, choice.keptID) }
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
         let previousPlaylists = appState.manualPlaylists.filter { playlist in
             playlist.trackIDs.contains(where: { removeIDs.contains($0) })
         }
         if !removeIDs.isEmpty {
             // Moving the files to the Trash has an undo of its own, which brings these back too.
             await appState.removeTracksFromLibrary(removeIDs, undoable: false)
+            // The song is still there, so it stays in its playlists.
+            for previous in previousPlaylists {
+                guard var playlist = try? await appState.database.fetchManualPlaylist(id: previous.id),
+                      playlist.trackIDs == previous.trackIDs.filter({ !removeIDs.contains($0) }) else { continue }
+                let entries = DuplicateUndoSessionStore.replacing(keptByRemoved, in: previous.trackIDs)
+                guard entries != playlist.trackIDs else { continue }
+                playlist.trackIDs = entries
+                playlist.dateModified = Date()
+                try? await appState.database.upsertManualPlaylist(playlist)
+            }
+            if !previousPlaylists.isEmpty {
+                appState.musicRoot.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
+            }
         } else if !updatedKeptTracks.isEmpty {
             await appState.reloadTracksFromDatabase()
         }
@@ -1423,6 +1477,7 @@ public struct DuplicateQualityMatrixView: View {
             previousKeptTracks: previousKeptTracks,
             mergedKeptTracks: updatedKeptTracks,
             previousPlaylists: previousPlaylists,
+            keptByRemoved: keptByRemoved,
             previousGroups: previousGroups,
             library: appState.openLibraryKey
         )
