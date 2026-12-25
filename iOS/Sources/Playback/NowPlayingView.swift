@@ -148,21 +148,17 @@ private struct NowPlayingStage: View {
         controller.activeEQSettings
     }
 
-    private var isActiveRouteDSPActive: Bool {
-        (!controller.isEQBypassedForCompare && activeRouteEQSettings.isEffectivelyActive)
-            || controller.stereoMatrixSettings.isEffectivelyActive
-            || controller.convolutionSettings.isEffectivelyActive
-    }
-
     private var activeRouteDSPAccessibilityValue: String {
         let settings = activeRouteEQSettings
         var activeParts: [String] = []
         if controller.stereoMatrixSettings.isEffectivelyActive { activeParts.append(String(localized: "Stereo matrix on")) }
         if controller.convolutionSettings.isEffectivelyActive { activeParts.append(String(localized: "Convolution on")) }
+        if controller.nightContourSettings.isEffectivelyActive { activeParts.append(String(localized: "Equal-Loudness Contour")) }
         if controller.isEQBypassedForCompare {
             return (activeParts + [String(localized: "Equalizer bypassed")]).joined(separator: ", ")
         }
         if settings.isEnabled { activeParts.append(String(localized: "Equalizer on")) }
+        if controller.toneConsoleSettings.isEffectivelyActive { activeParts.append(String(localized: "Tone Console")) }
         if settings.headphoneProfileID != nil { activeParts.append(String(localized: "Headphone profile on")) }
         if settings.crossfeedPreset != .off { activeParts.append(String(localized: "Crossfeed on")) }
         return activeParts.isEmpty ? String(localized: "Off") : activeParts.joined(separator: ", ")
@@ -1404,7 +1400,7 @@ private struct NowPlayingStage: View {
             } label: {
                 Image(systemName: "slider.horizontal.3")
                     .font(.body)
-                    .foregroundStyle(isActiveRouteDSPActive ? palette.playerAccent : palette.secondaryInk)
+                    .foregroundStyle(controller.changesSound ? palette.playerAccent : palette.secondaryInk)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }

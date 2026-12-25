@@ -5380,6 +5380,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return effective
     }
 
+    /// Whether anything on the Sound page changes the music right now. The button that opens the page shows it.
+    var changesSound: Bool {
+        let equalizer = !isEQBypassedForCompare
+            && (activeEQSettings.isEffectivelyActive || toneConsoleSettings.isEffectivelyActive)
+        return equalizer || nightContourSettings.isEffectivelyActive
+            || stereoMatrixSettings.isEffectivelyActive || convolutionSettings.isEffectivelyActive
+    }
+
     /// Previews a live EQ configuration (such as dragging a Mastering EQ node or graphic band)
     /// without persisting or mutating Undo history, while merging active `toneConsoleSettings`
     /// and honoring Compare A/B bypass.
