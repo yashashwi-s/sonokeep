@@ -237,6 +237,33 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertEqual(open(2027, true).year, 2027, "Nothing in the year before either")
     }
 
+    /// Choosing another part of Library Health ended the check of the whole library, and Stop threw its results away.
+    func testTheAudioCheckOutlivesItsPageAndKeepsWhatItFound() async throws {
+        let folder = try makeFolder()
+        let state = AppState(inMemory: true)
+        await state.ensureBootstrapped()
+        let songs = try (0..<40).map { number in
+            let file = folder.appendingPathComponent("\(number).wav")
+            try TestFixtures.writeTaggedWAV(to: file, title: "Song \(number)", durationSeconds: 2)
+            return Track(filePath: file.path, title: "Song \(number)")
+        }
+        let run = AudioIntegrityRun.shared
+        run.start(songs, in: state)
+        XCTAssertTrue(run.isRunning)
+        let work = try XCTUnwrap(run.work)
+        let hasBegun = await eventually { work.count.done >= 2 }
+        XCTAssertTrue(hasBegun)
+        run.stop()
+        let isStopped = await eventually { !run.isRunning }
+        XCTAssertTrue(isStopped)
+        XCTAssertGreaterThanOrEqual(run.report(for: state)?.results.count ?? 0, 2)
+
+        run.start(Array(songs.prefix(3)), in: state)
+        let isDone = await eventually { !run.isRunning }
+        XCTAssertTrue(isDone)
+        XCTAssertEqual(run.report(for: state)?.results.count, 3)
+    }
+
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTools-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

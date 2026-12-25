@@ -1307,6 +1307,7 @@ extension AppState {
             self.latestDuplicateGroups = []
             self.latestYearInReviewReport = nil
             DuplicateUndoSessionStore.shared.hasScanned = false
+            AudioIntegrityRun.shared.stop()
 
             let updatedEntry = LibraryCatalogEntry(
                 id: entry.id,
