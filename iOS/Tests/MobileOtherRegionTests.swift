@@ -28,4 +28,24 @@ final class MobileOtherRegionTests: XCTestCase {
         XCTAssertTrue(canSave("١٢٠٫٥".asStoredNumber(locale: german)))
         XCTAssertEqual("1,200".asStoredNumber(locale: Locale(identifier: "en_US")), "1,200", "There the comma is not a decimal one")
     }
+
+    // MARK: - Searching
+
+    /// Search finds "Björk" for "bjork"; the search fields of the pages have to do the same.
+    func testPagesFindNamesTypedWithoutTheirAccents() {
+        let songs = [
+            Track(filePath: "/Music/1.flac", format: .flac, title: "Jóga", artists: ["Björk"], album: "Homogenic"),
+            Track(filePath: "/Music/2.flac", format: .flac, title: "Halo", artists: ["Beyoncé"], album: "Für Elise")
+        ]
+        let albums = AlbumGrouper.group(tracks: songs)
+        func found(_ words: String) -> [String] {
+            AlbumGridQuery(filter: .all, sort: .title, version: 0, search: words).compute(from: albums).map(\.title)
+        }
+        XCTAssertEqual(found("bjork"), ["Homogenic"])
+        XCTAssertEqual(found("BJÖRK"), ["Homogenic"])
+        XCTAssertEqual(found("fur elise"), ["Für Elise"])
+        XCTAssertEqual(found("bjorn"), [])
+        XCTAssertEqual(ScopeAlbumMatches().albums(albums, matching: "beyonce").map(\.title), ["Für Elise"])
+        XCTAssertEqual(ScopeArtistNames().names(in: ["Björk", "Beyoncé"], chosen: [], matching: "bjork"), ["Björk"])
+    }
 }

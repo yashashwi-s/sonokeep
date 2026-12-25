@@ -1266,9 +1266,9 @@ private struct PlaylistTrackPickerSheet: View {
                     var matches: [Track] = []
                     for track in library {
                         if Task.isCancelled { return [] }
-                        if track.displayTitle.localizedCaseInsensitiveContains(query)
-                            || track.artistDisplay.localizedCaseInsensitiveContains(query)
-                            || track.album.localizedCaseInsensitiveContains(query) {
+                        if track.displayTitle.localizedStandardContains(query)
+                            || track.artistDisplay.localizedStandardContains(query)
+                            || track.album.localizedStandardContains(query) {
                             matches.append(track)
                         }
                     }

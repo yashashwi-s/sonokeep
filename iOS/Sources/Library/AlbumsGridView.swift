@@ -89,8 +89,8 @@ struct AlbumGridQuery: Hashable, Sendable {
     func compute(from albums: [GroupedAlbum]) -> [GroupedAlbum] {
         guard !Task.isCancelled else { return [] }
         let base = albums.filter {
-            filter.matches($0) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)
-                || $0.albumArtist.localizedCaseInsensitiveContains(search))
+            filter.matches($0) && (search.isEmpty || $0.title.localizedStandardContains(search)
+                || $0.albumArtist.localizedStandardContains(search))
         }
         guard !Task.isCancelled else { return [] }
         switch sort {

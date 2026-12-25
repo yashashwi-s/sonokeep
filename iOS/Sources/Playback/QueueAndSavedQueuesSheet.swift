@@ -1040,9 +1040,9 @@ enum QueueListWork {
         for index in first..<tracks.count {
             if Task.isCancelled { return [] }
             let track = tracks[index]
-            if track.displayTitle.localizedCaseInsensitiveContains(query)
-                || track.artistDisplay.localizedCaseInsensitiveContains(query)
-                || track.album.localizedCaseInsensitiveContains(query) {
+            if track.displayTitle.localizedStandardContains(query)
+                || track.artistDisplay.localizedStandardContains(query)
+                || track.album.localizedStandardContains(query) {
                 found.append(index)
             }
         }

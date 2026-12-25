@@ -66,12 +66,12 @@ public struct MobilePhysicalShelfView: View {
                 return false
             }
             guard !query.isEmpty else { return true }
-            return item.title.localizedCaseInsensitiveContains(query)
-                || item.artist.localizedCaseInsensitiveContains(query)
-                || (item.catalogNumber?.localizedCaseInsensitiveContains(query) ?? false)
-                || (item.label?.localizedCaseInsensitiveContains(query) ?? false)
-                || (item.barcode?.localizedCaseInsensitiveContains(query) ?? false)
-                || item.matrixRunout.contains(where: { $0.localizedCaseInsensitiveContains(query) })
+            return item.title.localizedStandardContains(query)
+                || item.artist.localizedStandardContains(query)
+                || (item.catalogNumber?.localizedStandardContains(query) ?? false)
+                || (item.label?.localizedStandardContains(query) ?? false)
+                || (item.barcode?.localizedStandardContains(query) ?? false)
+                || item.matrixRunout.contains(where: { $0.localizedStandardContains(query) })
         }
     }
 
