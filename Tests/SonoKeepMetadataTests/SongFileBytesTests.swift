@@ -246,6 +246,191 @@ let version = [0x0410, 0x0407, 0x0402, 0x0003][random.below(4)]
         }
     }
 
+    /// Old encoders wrote MP3s whose bitrate varies without a word about their length. The bitrate of the first frame made
+    /// 3 seconds of a song of 20, and all songs of a CUE sheet behind that were missing.
+    func testAnMP3WithoutALengthIsCountedWhenItsBitrateVaries() throws {
+        // The second byte of a frame, its sample rate and what one frame holds: MPEG 1, 2 and 2.5 layer III, MPEG 1 layer II.
+        let kinds: [(start: UInt8, third: UInt8, rate: Int, samples: Int, bitrates: [Int])] = [
+            (0xFB, 0x00, 44_100, 1_152, [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]),
+            (0xF3, 0x04, 24_000, 576, [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]),
+            (0xE3, 0x08, 8_000, 576, [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]),
+            (0xFD, 0x08, 32_000, 1_152, [32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384])
+        ]
+        func frame(_ kind: Int, _ index: Int) -> Data {
+            let (start, third, rate, samples, bitrates) = kinds[kind]
+            return Data([0xFF, start, UInt8(index + 1) << 4 | third, 0x44]) + Data(repeating: 0x55, count: samples * 125 * bitrates[index] / rate - 4)
+        }
+        var random = Random(41)
+        let url = folder.appendingPathComponent("song.mp3")
+        var tags = Track(filePath: url.path, title: "Title", artists: ["Artist"], album: "Album")
+        tags.comment = String(repeating: "word ", count: 30_000)
+        for round in 0..<12 {
+            let kind = round % 4, count = [40, 700, 4_000][round % 3]
+            // Silence at the start, or a constant bitrate for most of the song, hides the change from its first frames.
+            let quiet = round % 2 == 0 ? count / 3 : 0
+            var data = Data()
+            for index in 0..<count { data.append(frame(kind, index < quiet ? 0 : 1 + random.below(13))) }
+            var seconds = Double(count * kinds[kind].samples) / Double(kinds[kind].rate)
+            if round % 5 == 1 {
+                // Two songs joined with everything that stood between them.
+                data += random.bytes(3_000) + ID3TagCodec.buildID3v2(from: tags, artworks: [])
+                for _ in 0..<50 { data.append(frame((kind + 1) % 4, random.below(14))) }
+                seconds += Double(50 * kinds[(kind + 1) % 4].samples) / Double(kinds[(kind + 1) % 4].rate)
+            }
+            let soundBytes = data.count
+            if round % 3 == 0 { data = ID3TagCodec.buildID3v2(from: tags, artworks: []) + data }
+            if round % 4 == 1 { data = APEv2Codec.writeAPEv2(originalData: data, track: tags, artworks: []) }
+            if round % 2 == 1 { data += ID3TagCodec.buildID3v1(from: tags) }
+            try data.write(to: url)
+            let song = try MetadataIO.readTrack(at: url).track
+            XCTAssertEqual(song.durationSeconds, seconds, accuracy: 0.000_001, "round \(round)")
+            XCTAssertEqual(Double(song.bitrateKbps), Double(soundBytes) * 8 / seconds / 1_000, accuracy: 0.51, "round \(round)")
+            XCTAssertFalse(song.isCorrupt, "round \(round)")
+            try check(url, "round \(round)")
+        }
+        // The same bitrate all along needs no counting, and only a few bytes of the sound.
+        for (kind, index) in [(0, 8), (0, 13), (1, 7), (3, 13)] {
+            let data = Data((0..<3_000).map { _ in frame(kind, index) }.joined())
+            try data.write(to: url)
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, Double(data.count) / Double(kinds[kind].bitrates[index] * 125), "\(kind)")
+            var bytes = 0
+            _ = try SongFileBytes.load(url) { bytes += $0 }
+            XCTAssertLessThan(bytes, 230_000, "\(kind)")
+        }
+    }
+
+    /// Programs that send the music on through a pipe cannot go back and write its length into the header.
+    func testAFLACOrWavPackWithoutALengthTakesItFromItsEnd() throws {
+        var random = Random(42)
+        func utf8(_ number: Int) -> [UInt8] {
+            if number < 0x80 { return [UInt8(number)] }
+            var rest = number, more: [UInt8] = []
+            while rest >= 0x40 >> more.count { more.insert(UInt8(0x80 | rest & 0x3F), at: 0); rest >>= 6 }
+            return [UInt8(truncatingIfNeeded: 0xFF00 >> (more.count + 1)) | UInt8(rest)] + more
+        }
+        func frame(_ number: Int, _ samples: Int, countsSamples: Bool, _ sound: Int) -> Data {
+            var header: [UInt8] = [0xFF, countsSamples ? 0xF9 : 0xF8, 0x79, 0x18] + utf8(number)
+            header += [UInt8((samples - 1) >> 8), UInt8((samples - 1) & 0xFF)]
+            var checksum = 0
+            for byte in header {
+                checksum ^= Int(byte)
+                for _ in 0..<8 { checksum = checksum & 0x80 != 0 ? (checksum << 1 ^ 0x107) & 0xFF : checksum << 1 }
+            }
+            return Data(header + [UInt8(checksum)]) + random.bytes(sound)
+        }
+        for round in 0..<12 {
+            let countsSamples = round % 2 == 1, frames = [1, 30, 200, 900][round % 4], begin = round % 3 == 2 ? 70_000 : 0
+            var info = big(0x1000_1000) + Data(count: 6)
+            info.append(big(44_100 << 44 | 1 << 41 | 15 << 36, 8))
+            info.append(Data(count: 16))
+            var data = Data("fLaC".utf8) + big(0x8000_0000 | info.count) + info
+            for index in 0..<frames {
+                data += frame(countsSamples ? (begin + index) * 4_096 : begin + index, index == frames - 1 ? 1_234 : 4_096, countsSamples: countsSamples, index == frames - 1 ? 4 : random.below(2_000))
+            }
+            let url = folder.appendingPathComponent("pipe.flac")
+            try data.write(to: url)
+            let samples = (frames - 1) * 4_096 + 1_234
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, Double(samples) / 44_100, accuracy: 0.000_001, "round \(round)")
+            try check(url, "FLAC \(round)")
+            // Without the last frame it ends with the one before.
+            if frames > 1 {
+                try data.dropLast(8).write(to: url)
+                XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, Double(samples - 1_234) / 44_100, accuracy: 0.000_001, "round \(round)")
+            }
+        }
+        for round in 0..<6 {
+            func block(_ place: Int, _ samples: Int, _ sound: Int) -> Data {
+                all([Data("wvpk".utf8), little(sound + 24), little(0x0410, 2), Data([UInt8(place >> 32), 0]), little(0xFFFF_FFFF),
+                     little(place & 0xFFFF_FFFF), little(samples), little(0x0480_0001), Data(count: 4), random.bytes(sound)])
+            }
+            let blocks = [1, 40][round % 2], begin = round == 5 ? 1 << 32 - 50_000 : 0
+            var data = Data()
+            for index in 0..<blocks { data += block(begin + index * 22_050, index == blocks - 1 ? 777 : 22_050, 20_000) }
+            data += block(0, 0, 18)
+            let url = folder.appendingPathComponent("pipe.wv")
+            try data.write(to: url)
+            if round > 2 {
+                let picture = EmbeddedArtwork(mimeType: "image/jpeg", width: 5, height: 5, data: random.bytes(300_000))
+                try APEv2Codec.writeAPEv2(originalData: data, track: Track(filePath: url.path, title: "Title"), artworks: [picture]).write(to: url)
+            }
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, Double((blocks - 1) * 22_050 + 777) / 44_100, accuracy: 0.000_001, "round \(round)")
+            try check(url, "WavPack \(round)")
+        }
+    }
+
+    /// MP3 or ADPCM in a WAV, and Apple's old IMA kind of AIFF: the samples are counted in the file.
+    func testPackedSoundInWAVAndAIFFHasItsRealLength() throws {
+        func chunk(_ name: String, _ payload: Data) -> Data { all([Data(name.utf8), little(payload.count), payload]) }
+        for (kind, seconds) in [(2, 20.0), (0x55, 20.0), (7, 40_000.0 / 88_200), (1, 40_000.0 / 88_200)] {
+            let format = chunk("fmt ", all([little(kind, 2), little(2, 2), little(44_100), little(88_200), little(4, 2), little(4, 2)]))
+            let body = all([Data("WAVE".utf8), format, chunk("fact", little(882_000)), chunk("data", Data(count: 40_000))])
+            let url = folder.appendingPathComponent("packed.wav")
+            try all([Data("RIFF".utf8), little(body.count), body]).write(to: url)
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, seconds, accuracy: 0.000_001, "\(kind)")
+        }
+        let common = all([big(2, 2), big(13_782), big(16, 2), Data([0x40, 0x0E, 0xAC, 0x44, 0, 0, 0, 0, 0, 0]), Data("ima4".utf8), Data(count: 2)])
+        let body = all([Data("AIFCCOMM".utf8), big(common.count), common, Data("SSND".utf8), big(13_782 * 68 + 8), Data(count: 13_782 * 68 + 8)])
+        let url = folder.appendingPathComponent("packed.aifc")
+        try all([Data("FORM".utf8), big(body.count), body]).write(to: url)
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, 20, accuracy: 0.01)
+    }
+
+    /// The recording of a radio stream goes on with the clock of the station: a second of music was read as many hours.
+    func testAVorbisFileThatBeginsLateHasItsRealLength() throws {
+        let song = try XCTUnwrap(Data(base64Encoded: Self.vorbisSecond, options: .ignoreUnknownCharacters))
+        let url = folder.appendingPathComponent("radio.ogg")
+        for late: UInt64 in [0, 20_000, 1 << 33] {
+            var data = Data()
+            for (index, page) in try OggOpusCodec.parsePages(from: song).enumerated() {
+                var page = page
+                if index > 1 { page.granulePosition += late }
+                data += page.serializeWithValidCRC()
+            }
+            try data.write(to: url)
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, 1, accuracy: 0.000_001, "\(late)")
+            let reader = try NativeSandboxAudioReader(url: url)
+            XCTAssertEqual(reader.format.totalFrames, 8_000, "\(late)")
+            reader.close()
+        }
+    }
+
+    /// One second of a tone, 8 kHz, in five pages.
+    private static let vorbisSecond = """
+        T2dnUwACAAAAAAAAAAAAAAAAAAAAAOEUWLYBHgF2b3JiaXMAAAAAAUAfAAAAAAAAgFcAAAAAAACZAU9nZ1MAAAAAAAAAAAAAAAAAAAEAAADSMjkZCzD///////////+1A3ZvcmJpcwYA
+        AABmZm1wZWcBAAAAFgAAAGVuY29kZXI9TGF2YyBsaWJ2b3JiaXMBBXZvcmJpcxJCQ1YBAAABAAxSFCElGVNKYwiVUlIpBR1jUFtHHWPUOUYhZBBTiEkZpXtPKpVYSsgRUlgpRR1TTFNJ
+        lVKWKUUdYxRTSCFT1jFloXMUS4ZJCSVsTa50FkvomWOWMUYdY85aSp1j1jFFHWNSUkmhcxg6ZiVkFDpGxehifDA6laJCKL7H3lLpLYWKW4q91xpT6y2EGEtpwQhhc+211dxKasUYY4wx
+        xsXiUyiC0JBVAAABAABABAFCQ1YBAAoAAMJQDEVRgNCQVQBABgCAABRFcRTHcRxHkiTLAkJDVgEAQAAAAgAAKI7hKJIjSZJkWZZlWZameZaouaov+64u667t6roOhIasBADIAAAYhiGH
+        3knMkFOQSSYpVcw5CKH1DjnlFGTSUsaYYoxRzpBTDDEFMYbQKYUQ1E45pQwiCENInWTOIEs96OBi5zgQGrIiAIgCAACMQYwhxpBzDEoGIXKOScggRM45KZ2UTEoorbSWSQktldYi55yU
+        TkompbQWUsuklNZCKwUAAAQ4AAAEWAiFhqwIAKIAABCDkFJIKcSUYk4xh5RSjinHkFLMOcWYcowx6CBUzDHIHIRIKcUYc0455iBkDCrmHIQMMgEAAAEOAAABFkKhISsCgDgBAIMkaZql
+        aaJoaZooeqaoqqIoqqrleabpmaaqeqKpqqaquq6pqq5seZ5peqaoqp4pqqqpqq5rqqrriqpqy6ar2rbpqrbsyrJuu7Ks256qyrapurJuqq5tu7Js664s27rkearqmabreqbpuqrr2rLq
+        urLtmabriqor26bryrLryratyrKua6bpuqKr2q6purLtyq5tu7Ks+6br6rbqyrquyrLu27au+7KtC7vourauyq6uq7Ks67It67Zs20LJ81TVM03X9UzTdVXXtW3VdW1bM03XNV1XlkXV
+        dWXVlXVddWVb90zTdU1XlWXTVWVZlWXddmVXl0XXtW1Vln1ddWVfl23d92VZ133TdXVblWXbV2VZ92Vd94VZt33dU1VbN11X103X1X1b131htm3fF11X11XZ1oVVlnXf1n1lmHWdMLqu
+        rqu27OuqLOu+ruvGMOu6MKy6bfyurQvDq+vGseu+rty+j2rbvvDqtjG8um4cu7Abv+37xrGpqm2brqvrpivrumzrvm/runGMrqvrqiz7uurKvm/ruvDrvi8Mo+vquirLurDasq/Lui4M
+        u64bw2rbwu7aunDMsi4Mt+8rx68LQ9W2heHVdaOr28ZvC8PSN3a+AACAAQcAgAATykChISsCgDgBAAYhCBVjECrGIIQQUgohpFQxBiFjDkrGHJQQSkkhlNIqxiBkjknIHJMQSmiplNBK
+        KKWlUEpLoZTWUmotptRaDKG0FEpprZTSWmopttRSbBVjEDLnpGSOSSiltFZKaSlzTErGoKQOQiqlpNJKSa1lzknJoKPSOUippNJSSam1UEproZTWSkqxpdJKba3FGkppLaTSWkmptdRS
+        ba21WiPGIGSMQcmck1JKSamU0lrmnJQOOiqZg5JKKamVklKsmJPSQSglg4xKSaW1kkoroZTWSkqxhVJaa63VmFJLNZSSWkmpxVBKa621GlMrNYVQUgultBZKaa21VmtqLbZQQmuhpBZL
+        KjG1FmNtrcUYSmmtpBJbKanFFluNrbVYU0s1lpJibK3V2EotOdZaa0ot1tJSjK21mFtMucVYaw0ltBZKaa2U0lpKrcXWWq2hlNZKKrGVklpsrdXYWow1lNJiKSm1kEpsrbVYW2w1ppZi
+        bLHVWFKLMcZYc0u11ZRai621WEsrNcYYa2415VIAAMCAAwBAgAlloNCQlQBAFAAAYAxjjEFoFHLMOSmNUs45JyVzDkIIKWXOQQghpc45CKW01DkHoZSUQikppRRbKCWl1losAACgwAEA
+        IMAGTYnFAQoNWQkARAEAIMYoxRiExiClGIPQGKMUYxAqpRhzDkKlFGPOQcgYc85BKRljzkEnJYQQQimlhBBCKKWUAgAAChwAAAJs0JRYHKDQkBUBQBQAAGAMYgwxhiB0UjopEYRMSiel
+        kRJaCylllkqKJcbMWomtxNhICa2F1jJrJcbSYkatxFhiKgAA7MABAOzAQig0ZCUAkAcAQBijFGPOOWcQYsw5CCE0CDHmHIQQKsaccw5CCBVjzjkHIYTOOecghBBC55xzEEIIoYMQQgil
+        lNJBCCGEUkrpIIQQQimldBBCCKGUUgoAACpwAAAIsFFkc4KRoEJDVgIAeQAAgDFKOSclpUYpxiCkFFujFGMQUmqtYgxCSq3FWDEGIaXWYuwgpNRajLV2EFJqLcZaQ0qtxVhrziGl1mKs
+        NdfUWoy15tx7ai3GWnPOuQAA3AUHALADG0U2JxgJKjRkJQCQBwBAIKQUY4w5h5RijDHnnENKMcaYc84pxhhzzjnnFGOMOeecc4wx55xzzjnGmHPOOeecc84556CDkDnnnHPQQeicc845
+        CCF0zjnnHIQQCgAAKnAAAAiwUWRzgpGgQkNWAgDhAACAMZRSSimllFJKqKOUUkoppZRSAiGllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWU
+        UkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimVUkoppZRSSimllFJKKaUAIN8KBwD/BxtnWEk6KxwNLjRkJQAQDgAAGMMYhIw5JyWlhjEI
+        pXROSkklNYxBKKVzElJKKYPQWmqlpNJSShmElGILIZWUWgqltFZrKam1lFIoKcUaS0qppdYy5ySkklpLrbaYOQelpNZaaq3FEEJKsbXWUmuxdVJSSa211lptLaSUWmstxtZibCWlllpr
+        qcXWWkyptRZbSy3G1mJLrcXYYosxxhoLAOBucACASLBxhpWks8LR4EJDVgIAIQEABDJKOeecgxBCCCFSijHnoIMQQgghREox5pyDEEIIIYSMMecghBBCCKGUkDHmHIQQQgghhFI65yCE
+        UEoJpZRSSucchBBCCKWUUkoJIYQQQiillFJKKSGEEEoppZRSSiklhBBCKKWUUkoppYQQQiillFJKKaWUEEIopZRSSimllBJCCKGUUkoppZRSQgillFJKKaWUUkooIYRSSimllFJKCSWU
+        UkoppZRSSikhlFJKKaWUUkoppQAAgAMHAIAAI+gko8oibDThwgMQAAAAAgACTACBAYKCUQgChBEIAAAAAAAIAPgAAEgKgIiIaOYMDhASFBYYGhweICIkAAAAAAAAAAAAAAAABE9nZ1MA
+        AAAGAAAAAAAAAAAAAAIAAADqVcsiBxYTEhMTEhOKlJlZ4RUA/GIEAACEFAl3ypjyMt5FkpaZ3Y1XAPBUAQAAAARCLs2nFJaWmX0brwBAVQAAAICQQioDNJKWmd2NVwDwWQUAAAAAEW/P
+        rxSWlpndySsA9O8pAAAAABs++s8ClpaZcyevAND/XgAAAAA2nMI2lpaZ3ckrAPTvEwAAAAAbPreeJE9nZ1MAAAANAAAAAAAAAAAAAAMAAAA5inVXBxMTFBMTExOSlpndjVcA8FklAAAA
+        kMhoJ1yqlpaZfRuvAEBVAQAAgBRSuB4iLZKWmd2NVwDwVBUAAABIIcVyc0oFlpaZ3ckrAOzf6gAAAACwD/ZLBZaWmXMnrwCw/x0AAABAINgtexySlpnt5BUA9r8jAAAAAMFub90IlpaZ
+        3ckrAPiuAgAAAADOR/1WAU9nZ1MAAAAUAAAAAAAAAAAAAAQAAAAnurptBxMUExMTExSWlpl9G68AYKsCAAAAhBSyFbk0lpaZfRuvAOCqCgAAABBSyOJHpwaWlpndySsA+F0BAAAAgHD/
+        /qMAkpaZ7eQVAPrfMwAAAAAbTrN9AZKWme3kFQD63wcAAAAAG071jgSWlpndySsA+F0JAAAAgPBw+lQBkpaZ3Y1XAHBVFQAAAEghRWnRoQVPZ2dTAAAAGwAAAAAAAAAAAAAFAAAA2920
+        wgcTExMTExMSlpaZfRuvAGCrCgAAAKSQIuGYWpaWmd3JKwD4rhIAAAAA5nk4pAKSlpnt5BUA9r9jAAAAAMHu3F1IlpaZcyevALD/rQEAAAAEu2VvA5aWmd3JKwDs32oAAAAAsPf8VQCS
+        lpndjVcA8FQBAAAABEIuzacUlpaZfRuvAEBVAAAAgJBCKgM0T2dnUwAEQB8AAAAAAAAAAAAABgAAAKAWyMAFExMSFi+SlpndjVcA8FkFAAAAABFvz68UlpaZ3ckrAPTvKQAAAAAbPvrP
+        ApaWmXMnrwDQ/14AAAAANpzCNo6VmVnhFQD69wkAAGCKtlMMy+f3kypyx5NAmK9XAOivVAdUKgA4IbKui8Zd35dLUeGKqIhSVERFVJgiKiKxdEtZuqVbCg==
+        """
+
     /// A song on a network drive: only its two ends cross the network, not 40 MB of sound.
     func testTheSoundIsNotRead() throws {
         var random = Random(1)
@@ -256,13 +441,14 @@ let version = [0x0410, 0x0407, 0x0402, 0x0003][random.below(4)]
             case "wav": data = data.prefix(data.range(of: Data("data".utf8))!.upperBound) + little(sound.count) + sound
             case "aiff": data = data.prefix(data.range(of: Data("SSND".utf8))!.upperBound) + big(sound.count) + sound
             case "m4a": data = atom("ftyp", Data("M4A ".utf8) + big(0)) + atom("mdat", sound) + atom("moov", atom("mvhd", Data(count: 100)))
+            case "mp3": data = mp3Sound() + sound
             default: data += sound
             }
             let url = folder.appendingPathComponent("song.\(kind)")
             try data.write(to: url)
             var reads = 0, bytes = 0
             _ = try SongFileBytes.load(url) { reads += 1; bytes += $0 }
-            XCTAssertLessThanOrEqual(reads, 5, kind)
+            XCTAssertLessThanOrEqual(reads, 6, kind)
             XCTAssertLessThan(bytes, 500_000, kind)
         }
     }
