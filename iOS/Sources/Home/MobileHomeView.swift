@@ -152,10 +152,7 @@ public struct MobileHomeView: View {
             }
         }
         .onDisappear {
-            mixBuildTask?.cancel()
-            mixBuildTask = nil
-            mixNumber &+= 1
-            buildingMix = nil
+            forgetMix()
         }
         .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileLibraryDidChange)) { _ in
             if showsBookmarks {
@@ -418,7 +415,10 @@ public struct MobileHomeView: View {
                 sectionHeader(title: item.displayTitle, subtitle: nil) {
                     if item.kind == .recentlyAdded {
                         if let only = albums.first, albums.count == 1 {
-                            sectionTrailingButton("Play") { store.playAlbum(only, shuffled: false) }
+                            sectionTrailingButton("Play") {
+                                forgetMix()
+                                store.playAlbum(only, shuffled: false)
+                            }
                         }
                         NavigationLink {
                             AlbumsGridView(store: store, initialSort: .recentlyAdded)
@@ -480,6 +480,7 @@ public struct MobileHomeView: View {
                             }
                         }
                         renderTracks(preview.songs, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
+                            forgetMix()
                             playQueue(store.tracks(for: playlist), startingAt: index, title: pinned.title)
                         }
                     }
@@ -498,7 +499,7 @@ public struct MobileHomeView: View {
                             }
                         }
                         renderTracks(previewTracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
-                            mixBuildTask?.cancel()
+                            forgetMix()
                             let targetNode = node
                             let title = pinned.title
                             mixBuildTask = Task {
@@ -668,10 +669,16 @@ public struct MobileHomeView: View {
         playQueue(tracks, startingAt: 0, title: title)
     }
 
-    private func runOffMainMix(title: String, build: @escaping @Sendable ([Track]) -> [Track]) {
+    /// Whatever is tapped after a mix counts. A mix that is still being put together must not start over it.
+    private func forgetMix() {
         mixBuildTask?.cancel()
+        mixBuildTask = nil
         mixNumber &+= 1
         buildingMix = nil
+    }
+
+    private func runOffMainMix(title: String, build: @escaping @Sendable ([Track]) -> [Track]) {
+        forgetMix()
         let number = mixNumber
         let snapshot = store.tracks
         mixBuildTask = Task {
@@ -693,6 +700,7 @@ public struct MobileHomeView: View {
     }
 
     private func play(_ tracks: [Track], index: Int, section: HomeSectionItem) {
+        forgetMix()
         guard tracks.indices.contains(index) else { return }
         guard let playback else {
             store.play(tracks: tracks, startingAt: index)
@@ -756,6 +764,7 @@ public struct MobileHomeView: View {
                     if let track = store.track(by: bookmark.trackID) {
                         Button {
                             guard let playback else { return }
+                            forgetMix()
                             Task {
                                 await playback.play(
                                     tracks: [track],
@@ -863,6 +872,7 @@ public struct MobileHomeView: View {
 
                 adaptiveCardList(items: queues, dividerLeading: 62) { _, queue in
                     Button {
+                        forgetMix()
                         store.activateSavedQueue(queue)
                     } label: {
                         HStack(spacing: 12) {
@@ -898,6 +908,7 @@ public struct MobileHomeView: View {
                     .mobilePointerHover(.highlight)
                     .contextMenu {
                         Button {
+                            forgetMix()
                             store.activateSavedQueue(queue)
                         } label: {
                             Label("Resume Queue", systemImage: "play")
