@@ -221,6 +221,30 @@ extension LibraryDatabase {
         return Self.columnInt(stmt, 0)
     }
 
+    /// How many songs have which key, without reading the songs themselves. A measurement below `minimumConfidence`
+    /// never replaces a key from the tags.
+    public func countSongsByKey(minimumConfidence: Double) throws -> [HarmonicKey: Int] {
+        let stmt = try prepare("""
+        SELECT t.musical_key, h.key_index, h.confidence >= ?, COUNT(*)
+        FROM tracks t
+        LEFT JOIN track_harmonic_analysis h ON h.track_id = t.id
+        WHERE t.musical_key IS NOT NULL OR h.key_index IS NOT NULL
+        GROUP BY 1, 2, 3;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_double(stmt, 1, minimumConfidence)
+        var counts: [HarmonicKey: Int] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let tagged = sqlite3_column_type(stmt, 0) == SQLITE_NULL ? nil : HarmonicKey.parse(Self.columnString(stmt, 0))
+            let measured = sqlite3_column_type(stmt, 1) == SQLITE_NULL ? nil : HarmonicKey(keyIndex: Self.columnInt(stmt, 1))
+            let isSure = sqlite3_column_int(stmt, 2) != 0
+            if let key = tagged == nil || isSure ? measured ?? tagged : tagged {
+                counts[key, default: 0] += Self.columnInt(stmt, 3)
+            }
+        }
+        return counts
+    }
+
     public func deleteHarmonicAnalysis(trackID: UUID) throws {
         let handle = try requireHandle()
         let stmt = try prepare("DELETE FROM track_harmonic_analysis WHERE track_id = ?;")
