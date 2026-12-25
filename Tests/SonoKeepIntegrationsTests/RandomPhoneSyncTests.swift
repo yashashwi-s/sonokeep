@@ -425,6 +425,7 @@ private final class Phone: Device {
             try await database.deleteManualPlaylist(id: id, originDeviceID: macID)
             snapshots.removeValue(forKey: id)
         }
+        try saveState()
         for playlist in remoteSmart.values {
             deletedSmart.remove(playlist.id)
             if let mine = try await database.fetchSmartPlaylist(id: playlist.id), playlist.dateModified < mine.dateModified { continue }
@@ -604,9 +605,9 @@ private final class SyncWorld {
     var maybeGone: [UUID: Set<UUID>] = [:]
     /// Songs taken out of a playlist before it was deleted. The device that brings it back may not know of that yet.
     var mayReturn: [UUID: Set<UUID>] = [:]
-    /// Playlists whose entries were not saved when an app stopped (MobileSyncManager saves them at the end of a sync, the
-    /// Mac a moment after the playlist), or that are sent again because the Mac's answer was not saved. What is removed,
-    /// renamed or deleted there before the next sync may come back.
+    /// Playlists on their way when an app stopped: the Mac saves their entries a moment after the playlist, or they are sent
+    /// again because the Mac's answer was not saved. What is removed, renamed or deleted there before the next sync may
+    /// come back.
     var unsure = Set<UUID>()
     /// The times of the tag edits that replaced a value.
     var tagTimes: [String: [String: Date]] = [:]
@@ -679,12 +680,7 @@ private final class SyncWorld {
         for (phone, link) in zip(phones, links) {
             guard phone.power.isOff else { try phone.power.start(); continue }
             unsure.formUnion(link.listsOnTheWay)
-            let before = phone.snapshots
             try await phone.startAgain()
-            unsure.formUnion(before.filter {
-                let saved = phone.snapshots[$0.key]
-                return saved?.liveTrackIDs != $0.value.liveTrackIDs || saved?.name != $0.value.name
-            }.keys)
         }
         if mac.power.isOff {
             try await mac.startAgain()
@@ -1067,7 +1063,6 @@ private final class SyncWorld {
             let onPhone = try await contents(phone)
             before.append(onPhone)
             for key in Set(onMac.keys).union(onPhone.keys).sorted() where onMac[key] != onPhone[key] {
-                if key.hasPrefix("album|"), crashes { continue } // See below.
                 // Rarely the order stays different when the Mac's was changed again before the phone's next sync.
                 if key.hasPrefix("songs|"), unsure.contains(UUID(uuidString: String(key.suffix(36)))!),
                    onMac[key]?.split(separator: " ").sorted() == onPhone[key]?.split(separator: " ").sorted() { continue }
@@ -1090,8 +1085,6 @@ private final class SyncWorld {
             // An edit brings back a playlist that the other device deleted, with the name the editor knew.
             if key.hasPrefix("playlist|"), deletedOnce.contains(key) { continue }
             if key.hasPrefix("playlist|") || key.hasPrefix("smart|"), unsure.contains(UUID(uuidString: String(key.suffix(36)))!) { continue }
-            // The file with the album notes keeps whole seconds, so an edit on a slower clock can lose after a restart.
-            if key.hasPrefix("album|"), crashes { continue }
             if untimed.contains(key) { continue }
             // Tags have one time for the whole song: a later edit of another field on the other device wins.
             if let last = onMac[key], let edit = tagTimes[key]?[last], edit < finalTagTimes[key.suffix(36).description] ?? .distantPast {
