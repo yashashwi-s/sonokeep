@@ -1379,30 +1379,33 @@ static void sk_floor_packet_decode(SKVorbisDecoder *dec,
     }
 }
 
-static int sk_render_point(int x0, int y0, int x1, int y1, int x) {
-    int dy = y1 - y0;
-    int adx = x1 - x0;
-    int ady = dy < 0 ? -dy : dy;
-    int err = ady * (x - x0);
-    int off = err / adx;
+static int64_t sk_render_point(int x0, int64_t y0, int x1, int64_t y1, int x) {
+    int64_t dy = y1 - y0;
+    int64_t adx = (int64_t)x1 - (int64_t)x0;
+    if (adx == 0) {
+        return y0;
+    }
+    int64_t ady = dy < 0 ? -dy : dy;
+    int64_t err = ady * ((int64_t)x - (int64_t)x0);
+    int64_t off = err / adx;
     return (dy < 0) ? (y0 - off) : (y0 + off);
 }
 
-static void sk_render_line(int x0, int y0, int x1, int y1, float *v, int limit, const float db_table[256]) {
-    int dy = y1 - y0;
-    int adx = x1 - x0;
+static void sk_render_line(int x0, int64_t y0, int x1, int64_t y1, float *v, int limit, const float db_table[256]) {
+    int64_t dy = y1 - y0;
+    int64_t adx = (int64_t)x1 - (int64_t)x0;
     if (adx <= 0) {
         return;
     }
-    int ady = dy < 0 ? -dy : dy;
-    int base = dy / adx;
-    int sy = (dy < 0) ? (base - 1) : (base + 1);
+    int64_t ady = dy < 0 ? -dy : dy;
+    int64_t base = dy / adx;
+    int64_t sy = (dy < 0) ? (base - 1) : (base + 1);
     int x = x0;
-    int y = y0;
-    int err = 0;
+    int64_t y = y0;
+    int64_t err = 0;
     ady -= (base < 0 ? -base : base) * adx;
 
-    int yc = y < 0 ? 0 : (y > 255 ? 255 : y);
+    int yc = y < 0 ? 0 : (y > 255 ? 255 : (int)y);
     if (x >= 0 && x < limit) {
         v[x] *= db_table[yc];
     }
@@ -1414,7 +1417,7 @@ static void sk_render_line(int x0, int y0, int x1, int y1, float *v, int limit, 
         } else {
             y += base;
         }
-        yc = y < 0 ? 0 : (y > 255 ? 255 : y);
+        yc = y < 0 ? 0 : (y > 255 ? 255 : (int)y);
         if (x >= 0) {
             v[x] *= db_table[yc];
         }
@@ -1484,23 +1487,23 @@ static void sk_floor_apply(const SKVorbisDecoder *dec,
     } else {
         const SKFloor1 *f1 = &fl->u.f1;
         static const int range_table[4] = { 256, 128, 86, 64 };
-        int range = range_table[f1->multiplier - 1];
-        int final_y[SK_VORBIS_MAX_FLOOR1_VALUES];
+        int64_t range = (int64_t)range_table[f1->multiplier - 1];
+        int64_t final_y[SK_VORBIS_MAX_FLOOR1_VALUES];
         uint8_t step2_flag[SK_VORBIS_MAX_FLOOR1_VALUES];
 
         step2_flag[0] = 1;
         step2_flag[1] = 1;
-        final_y[0] = st->f1_y[0];
-        final_y[1] = st->f1_y[1];
+        final_y[0] = (int64_t)st->f1_y[0];
+        final_y[1] = (int64_t)st->f1_y[1];
 
         for (int i = 2; i < (int)f1->values; i++) {
             int lo = f1->low_neighbor[i];
             int hi = f1->high_neighbor[i];
-            int predicted = sk_render_point(f1->x_list[lo], final_y[lo], f1->x_list[hi], final_y[hi], f1->x_list[i]);
-            int val = st->f1_y[i];
-            int highroom = range - predicted;
-            int lowroom = predicted;
-            int room = (highroom < lowroom ? highroom : lowroom) * 2;
+            int64_t predicted = sk_render_point(f1->x_list[lo], final_y[lo], f1->x_list[hi], final_y[hi], f1->x_list[i]);
+            int64_t val = (int64_t)st->f1_y[i];
+            int64_t highroom = range - predicted;
+            int64_t lowroom = predicted;
+            int64_t room = (highroom < lowroom ? highroom : lowroom) * 2;
             if (val != 0) {
                 step2_flag[lo] = 1;
                 step2_flag[hi] = 1;
@@ -1526,11 +1529,11 @@ static void sk_floor_apply(const SKVorbisDecoder *dec,
 
         int hx = 0;
         int lx = 0;
-        int ly = final_y[0] * (int)f1->multiplier;
+        int64_t ly = final_y[0] * (int64_t)f1->multiplier;
         for (int i = 1; i < (int)f1->values; i++) {
             int idx = f1->sorted_order[i];
             if (step2_flag[idx] != 0U) {
-                int hy = final_y[idx] * (int)f1->multiplier;
+                int64_t hy = final_y[idx] * (int64_t)f1->multiplier;
                 hx = f1->x_list[idx];
                 sk_render_line(lx, ly, hx, hy, out, n2, dec->floor1_db_table);
                 lx = hx;
@@ -2799,7 +2802,10 @@ static void sk_vorbis_find_parts(SKVorbisDecoder *dec, int64_t file_size) {
                     dec->part_count = 1;
                 }
                 SKVorbisPart last = dec->parts[dec->part_count - 1];
-                dec->parts[dec->part_count++] = (SKVorbisPart){ start, end, last.first_frame + last.frames, info.total_frames };
+                int64_t next_first_frame = (last.frames > INT64_MAX - last.first_frame)
+                                               ? INT64_MAX
+                                               : (last.first_frame + last.frames);
+                dec->parts[dec->part_count++] = (SKVorbisPart){ start, end, next_first_frame, info.total_frames };
             }
         }
         start = end;
@@ -2869,7 +2875,9 @@ SKVorbisDecoder *sk_vorbis_open_file(const char *path, SKCodecInfo *out_info, SK
         sk_vorbis_find_parts(dec, file_size);
         if (dec->part_count > 0 && out_info != NULL) {
             SKVorbisPart last = dec->parts[dec->part_count - 1];
-            out_info->total_frames = last.first_frame + last.frames;
+            out_info->total_frames = (last.frames > INT64_MAX - last.first_frame)
+                                         ? INT64_MAX
+                                         : (last.first_frame + last.frames);
         }
     }
     return dec;
