@@ -496,14 +496,26 @@ public struct MobilePhysicalShelfView: View {
 
                 switch parsed {
                 case .jsonArchive(let archive):
+                    guard !archive.editions.isEmpty else {
+                        statusMessage = Self.noCopiesMessage
+                        return
+                    }
                     try await persistArchive(archive)
                     statusMessage = String(localized: "Imported \(countText(archive.editions.count, "copy", plural: "copies")) from JSON backup.")
                     MobileHaptics.selectionConfirmed()
                 case .sonoKeepCSV(let archive):
+                    guard !archive.editions.isEmpty else {
+                        statusMessage = Self.noCopiesMessage
+                        return
+                    }
                     try await persistArchive(archive)
                     statusMessage = String(localized: "Imported \(countText(archive.editions.count, "copy", plural: "copies")) from SonoKeep CSV.")
                     MobileHaptics.selectionConfirmed()
                 case .discogsCSV(let imported):
+                    guard !imported.editions.isEmpty else {
+                        statusMessage = Self.noCopiesMessage
+                        return
+                    }
                     let merged = ShelfImportMerge(
                         imported: imported,
                         shelf: try await store.database.fetchAllPhysicalEditions(),
@@ -533,6 +545,9 @@ public struct MobilePhysicalShelfView: View {
             }
         }
     }
+
+    /// A list with headings only, for example of an empty collection. Nothing said so, it only felt like a success.
+    private static var noCopiesMessage: String { String(localized: "This file contains no copies.") }
 
     private func persistArchive(_ archive: PhysicalShelfArchive) async throws {
         let grouped = Dictionary(grouping: archive.links, by: \.editionID)

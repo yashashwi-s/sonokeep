@@ -113140,13 +113140,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nueva ficha de colección"
+            "value": "Nueva ficha"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nouvelle fiche d’inventaire"
+            "value": "Nouvelle fiche"
           }
         },
         "ja": {
@@ -186546,7 +186546,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zum Synchronisieren tippen"
+            "value": "Zeiten setzen"
           }
         },
         "en": {
@@ -186558,13 +186558,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tocar para sincronizar"
+            "value": "Marcar tiempos"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toucher pour synchroniser"
+            "value": "Minutage"
           }
         },
         "ja": {
@@ -190730,6 +190730,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "此下载项已不可用。"
+          }
+        }
+      }
+    },
+    "This file contains no copies.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei enthält keine Exemplare."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file contains no copies."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este archivo no contiene ningún ejemplar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce fichier ne contient aucun exemplaire."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このファイルには登録できる盤がありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일에는 음반이 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件中没有唱片。"
           }
         }
       }
