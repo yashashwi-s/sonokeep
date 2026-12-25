@@ -1007,6 +1007,9 @@ private final class SyncWorld {
             before.append(onPhone)
             for key in Set(onMac.keys).union(onPhone.keys).sorted() where onMac[key] != onPhone[key] {
                 if key.hasPrefix("album|"), crashes { continue } // See below.
+                // Rarely the order stays different when the Mac's was changed again before the phone's next sync.
+                if key.hasPrefix("songs|"), unsure.contains(UUID(uuidString: String(key.suffix(36)))!),
+                   onMac[key]?.split(separator: " ").sorted() == onPhone[key]?.split(separator: " ").sorted() { continue }
                 problems.append("different: \(key): Mac \(onMac[key] ?? "nothing"), phone \(index) \(onPhone[key] ?? "nothing")")
             }
         }
