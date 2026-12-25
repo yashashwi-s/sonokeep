@@ -5047,7 +5047,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         currentTrack = track
         stoppedBecauseSongEnded = false
         // Play means this song now, whatever was selected before.
-        selectionWhenStopped = selectedTrackIDs
+        for window in [self] + otherWindows { window.selectionWhenStopped = window.selectedTrackIDs }
         placeToStart = seconds > 0 ? (track.id, seconds) : nil
         playbackProgress.currentTimeSeconds = seconds
         playbackProgress.durationSeconds = track.effectiveDurationSeconds
