@@ -266,6 +266,7 @@ public struct PlaylistsView: View {
             }
         }
         .navigationTitle("Playlists")
+        .opensSongPages(store: store)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

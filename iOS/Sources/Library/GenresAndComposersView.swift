@@ -61,6 +61,8 @@ public struct ComposersListView: View {
                                 }
                             }
                         }
+                        .mobilePointerHover(.highlight)
+                        .songGroupMenu(store: store) { composer.trackIDs.compactMap { store.track(by: $0) } }
                     }.mobileGroupedListSurface()
                 }
             } else {
@@ -68,6 +70,7 @@ public struct ComposersListView: View {
             }
         }
         .navigationTitle("Composers")
+        .opensSongPages(store: store)
         .iPadNowPlayingToolbarItem()
         .task(id: store.searchIndexVersion) {
             let version = store.searchIndexVersion

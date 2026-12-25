@@ -239,6 +239,7 @@ public struct MobileLibraryView: View {
         .listStyle(.insetGrouped)
         .mobileGroupedListSurface()
         .navigationTitle("Library")
+        .opensSongPages(store: store)
         .refreshable {
             await store.reload()
         }

@@ -1386,12 +1386,14 @@ private struct MobileDeepLinkDestinationView: View {
                         }
                     }
                     .mobilePointerHover(.highlight)
+                    .songGroupMenu(store: store) { album.tracks }
                 }
             }
         }
         .listStyle(.insetGrouped)
         .mobileGroupedListSurface()
         .navigationTitle("Recently Added")
+        .opensSongPages(store: store)
         .iPadNowPlayingToolbarItem()
     }
 }
