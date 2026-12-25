@@ -960,14 +960,25 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     /// Preserve the original, explicitly requested sample library and its classical
     /// metadata. A preview always keeps the actual seven files that were auditioned.
     public func importSampleMusic() async {
-        do { _ = try await keepFlight(nil) }
-        catch is CancellationError { lastImportSummary = String(localized: "Stopped before the end.") }
-        catch { lastImportSummary = error.plainText }
+        _ = try? await keepFlight(nil)
     }
 
+    /// The page that asked for the songs may be closed when it fails, so "Add Music" can say it too.
     @discardableResult
     func keepFlight(
         _ flight: ListeningFlight?, onStep: @escaping @MainActor @Sendable (Int, Int) -> Void = { _, _ in }
+    ) async throws -> FlightReceipt {
+        do {
+            return try await addFlight(flight, onStep: onStep)
+        } catch {
+            lastImportSummary = error is CancellationError
+                ? String(localized: "Stopped before the end.") : error.plainText
+            throw error
+        }
+    }
+
+    private func addFlight(
+        _ flight: ListeningFlight?, onStep: @escaping @MainActor @Sendable (Int, Int) -> Void
     ) async throws -> FlightReceipt {
         try await runSerializedImport {
             try Task.checkCancellation()
