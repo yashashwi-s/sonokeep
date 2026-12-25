@@ -356,6 +356,17 @@ public struct HarmonicKeyAnalyzer: Sendable {
         var magSq = [Float](repeating: 0, count: halfN)
         var mag = [Float](repeating: 0, count: halfN)
 
+        let tuningLowBin = max(2, Int(ceil(tuningMinHz / binHz)))
+        let tuningHighBin = min(halfN - 2, Int(floor(tuningMaxHz / binHz)))
+        let canEstimateTuning = tuningHighBin >= tuningLowBin
+        let sqrtStart = canEstimateTuning ? max(0, tuningLowBin - 1) : 0
+        let sqrtEnd = canEstimateTuning ? min(halfN - 1, tuningHighBin + 1) : -1
+        let sqrtCount = canEstimateTuning ? Int32(sqrtEnd - sqrtStart + 1) : Int32(0)
+
+        let chromaLowBin = max(1, Int(floor(chromaMinHz / binHz)))
+        let chromaHighBin = min(halfN - 1, Int(ceil(chromaMaxHz / binHz)))
+        let chromaBinCount = chromaHighBin >= chromaLowBin ? (chromaHighBin - chromaLowBin + 1) : 0
+
         func computeFrameSpectrum(from source: [Float], offset: Int, validCount: Int) {
             if validCount == n {
                 source.withUnsafeBufferPointer { ptr in
@@ -384,42 +395,68 @@ public struct HarmonicKeyAnalyzer: Sendable {
                 }
             }
             magSq[0] = realBuf[0] * realBuf[0]
-            var countInt = Int32(halfN)
-            vvsqrtf(&mag, magSq, &countInt)
+            if canEstimateTuning {
+                var countInt = sqrtCount
+                mag.withUnsafeMutableBufferPointer { mPtr in
+                    magSq.withUnsafeBufferPointer { sPtr in
+                        vvsqrtf(
+                            mPtr.baseAddress!.advanced(by: sqrtStart),
+                            sPtr.baseAddress!.advanced(by: sqrtStart),
+                            &countInt
+                        )
+                    }
+                }
+            }
         }
 
-        // MARK: Pass 1 — Parabolic Log-Magnitude Spectral Peak Tuning Estimation (110...1760 Hz)
-        let tuningLowBin = max(2, Int(ceil(tuningMinHz / binHz)))
-        let tuningHighBin = min(halfN - 2, Int(floor(tuningMaxHz / binHz)))
+        // MARK: Pass 1 — Single-Pass FFT + Tuning Estimation (110...1760 Hz) + Per-Segment Chroma Spectrum Cache
+        struct CachedSegment {
+            var magSqFlat: [Float] // frameIndex * chromaBinCount + (bin - chromaLowBin)
+            var frameWeights: [Double]
+        }
+
+        var cachedSegments: [CachedSegment] = []
+        cachedSegments.reserveCapacity(windows.count)
 
         var tuningCosSum = 0.0
         var tuningSinSum = 0.0
 
-        if tuningHighBin >= tuningLowBin {
-            for segment in windows where segment.count >= 1024 {
-                let frameOffsets: [(offset: Int, count: Int)]
-                if segment.count >= n {
-                    var list: [(Int, Int)] = []
-                    list.reserveCapacity((segment.count - n) / hop + 1)
-                    var off = 0
-                    while off + n <= segment.count {
-                        list.append((off, n))
-                        off += hop
-                    }
-                    frameOffsets = list
-                } else {
-                    frameOffsets = [(0, segment.count)]
+        for segment in windows where segment.count >= 1024 {
+            let frameOffsets: [(offset: Int, count: Int)]
+            if segment.count >= n {
+                var list: [(Int, Int)] = []
+                list.reserveCapacity((segment.count - n) / hop + 1)
+                var off = 0
+                while off + n <= segment.count {
+                    list.append((off, n))
+                    off += hop
                 }
+                frameOffsets = list
+            } else {
+                frameOffsets = [(0, segment.count)]
+            }
 
-                for (off, validCount) in frameOffsets {
-                    var frameRMS: Float = 0
-                    segment.withUnsafeBufferPointer { ptr in
-                        vDSP_rmsqv(ptr.baseAddress!.advanced(by: off), 1, &frameRMS, vDSP_Length(validCount))
-                    }
-                    guard frameRMS.isFinite, frameRMS >= silenceThresholdLinear else { continue }
+            var cached = CachedSegment(magSqFlat: [], frameWeights: [])
+            cached.frameWeights.reserveCapacity(frameOffsets.count)
+            if chromaBinCount > 0 {
+                cached.magSqFlat.reserveCapacity(frameOffsets.count * chromaBinCount)
+            }
 
-                    computeFrameSpectrum(from: segment, offset: off, validCount: validCount)
+            for (off, validCount) in frameOffsets {
+                var frameRMS: Float = 0
+                segment.withUnsafeBufferPointer { ptr in
+                    vDSP_rmsqv(ptr.baseAddress!.advanced(by: off), 1, &frameRMS, vDSP_Length(validCount))
+                }
+                guard frameRMS.isFinite, frameRMS >= silenceThresholdLinear else { continue }
 
+                computeFrameSpectrum(from: segment, offset: off, validCount: validCount)
+
+                if chromaBinCount > 0 {
+                    cached.magSqFlat.append(contentsOf: magSq[chromaLowBin...chromaHighBin])
+                }
+                cached.frameWeights.append(Double(frameRMS))
+
+                if canEstimateTuning {
                     var frameMaxMag: Float = 0
                     for k in tuningLowBin...tuningHighBin {
                         if mag[k] > frameMaxMag { frameMaxMag = mag[k] }
@@ -455,6 +492,10 @@ public struct HarmonicKeyAnalyzer: Sendable {
                     }
                 }
             }
+
+            if !cached.frameWeights.isEmpty {
+                cachedSegments.append(cached)
+            }
         }
 
         let tuningCents: Double
@@ -468,12 +509,10 @@ public struct HarmonicKeyAnalyzer: Sendable {
 
         // MARK: Pass 2 — Tuning-Compensated 12-Bin Chromagram (55...1760 Hz) + 5-Frame Median Filter
         let referenceA4Hz = 440.0 * pow(2.0, tuningCents / 1200.0)
-        let chromaLowBin = max(1, Int(floor(chromaMinHz / binHz)))
-        let chromaHighBin = min(halfN - 1, Int(ceil(chromaMaxHz / binHz)))
 
         var binWeights: [ChromaBinWeight] = []
         if chromaHighBin >= chromaLowBin {
-            binWeights.reserveCapacity(chromaHighBin - chromaLowBin + 1)
+            binWeights.reserveCapacity(chromaBinCount)
             for k in chromaLowBin...chromaHighBin {
                 let freqHz = Double(k) * binHz
                 guard freqHz >= chromaMinHz && freqHz <= chromaMaxHz else { continue }
@@ -482,56 +521,32 @@ public struct HarmonicKeyAnalyzer: Sendable {
                 let semitoneDiff = midi - Double(nearest)
                 let weight = exp(-0.5 * pow(semitoneDiff / 0.35, 2.0))
                 let pitchClass = ((nearest % 12) + 12) % 12
-                binWeights.append(ChromaBinWeight(bin: k, pitchClass: pitchClass, weight: weight))
+                binWeights.append(ChromaBinWeight(bin: k - chromaLowBin, pitchClass: pitchClass, weight: weight))
             }
         }
 
         var weightedChromaSum = [Double](repeating: 0.0, count: 12)
         var totalEnergyWeight = 0.0
 
-        for segment in windows where segment.count >= 1024 {
-            let frameOffsets: [(offset: Int, count: Int)]
-            if segment.count >= n {
-                var list: [(Int, Int)] = []
-                list.reserveCapacity((segment.count - n) / hop + 1)
-                var off = 0
-                while off + n <= segment.count {
-                    list.append((off, n))
-                    off += hop
-                }
-                frameOffsets = list
-            } else {
-                frameOffsets = [(0, segment.count)]
-            }
+        for cached in cachedSegments {
+            let activeCount = cached.frameWeights.count
+            guard activeCount > 0 else { continue }
 
             var rawFrames: [[Double]] = []
-            var frameWeights: [Double] = []
-            rawFrames.reserveCapacity(frameOffsets.count)
-            frameWeights.reserveCapacity(frameOffsets.count)
+            rawFrames.reserveCapacity(activeCount)
 
-            for (off, validCount) in frameOffsets {
-                var frameRMS: Float = 0
-                segment.withUnsafeBufferPointer { ptr in
-                    vDSP_rmsqv(ptr.baseAddress!.advanced(by: off), 1, &frameRMS, vDSP_Length(validCount))
-                }
-                guard frameRMS.isFinite, frameRMS >= silenceThresholdLinear else { continue }
-
-                computeFrameSpectrum(from: segment, offset: off, validCount: validCount)
-
+            for t in 0..<activeCount {
+                let base = t * chromaBinCount
                 var binPower = [Double](repeating: 0.0, count: 12)
                 for entry in binWeights {
-                    binPower[entry.pitchClass] += Double(magSq[entry.bin]) * entry.weight
+                    binPower[entry.pitchClass] += Double(cached.magSqFlat[base + entry.bin]) * entry.weight
                 }
                 var chromaFrame = [Double](repeating: 0.0, count: 12)
                 for pc in 0..<12 {
                     chromaFrame[pc] = sqrt(binPower[pc])
                 }
                 rawFrames.append(chromaFrame)
-                frameWeights.append(Double(frameRMS))
             }
-
-            let activeCount = rawFrames.count
-            guard activeCount > 0 else { continue }
 
             // 5-frame temporal median filter per pitch class within each contiguous window.
             var scratch = [Double]()
@@ -539,7 +554,7 @@ public struct HarmonicKeyAnalyzer: Sendable {
             for t in 0..<activeCount {
                 let lo = max(0, t - 2)
                 let hi = min(activeCount - 1, t + 2)
-                let w = frameWeights[t]
+                let w = cached.frameWeights[t]
                 totalEnergyWeight += w
 
                 for pc in 0..<12 {
