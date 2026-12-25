@@ -1025,7 +1025,8 @@ extension AppState {
             // Preserve currently playing track and manual queue entries ahead of Auto-DJ additions (B4).
             queueManager.append(result.tracks.map(\.id))
             // If the queue had idle manual entries with no current index selected, select the first manual entry before playback.
-            if queueManager.currentIndex == nil && !queueManager.queue.isEmpty {
+            // While a song that was taken out of the queue still plays, the first entry is the next one.
+            if playbackStatus == .stopped, queueManager.currentIndex == nil, !queueManager.queue.isEmpty {
                 _ = queueManager.jumpTo(index: 0)
             }
             syncQueueSnapshot()
