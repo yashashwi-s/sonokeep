@@ -282,6 +282,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         sampleTask?.cancel()
     }
 
+    /// The user deleted every song. "Added 7 songs." on the page of the empty library would be about songs that are gone.
+    func forgetLastResult() {
+        lastImportSummary = nil
+        lastRefusalMessage = nil
+    }
+
     private func showProgress(_ text: String, _ step: Int, of total: Int) {
         guard !stopRequested else { return }
         importProgressText = text
@@ -903,14 +909,22 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     public func unlinkFolder(id: UUID, removeTracks: Bool = true) async {
         // After a running scan. It could not save what it found any more, not even the songs of other folders.
         await runSerializedImport {
-            if removeTracks, let database, await !handOverSongs(of: id, in: database) { return }
+            if let database {
+                do {
+                    if removeTracks, await !handOverSongs(of: id, in: database) { throw MobileMusicError.busy }
+                    try await database.deleteSource(id: id, deleteTracks: removeTracks)
+                } catch {
+                    // The folder stays linked: without it, its songs would stay in the library and could not be played.
+                    lastImportSummary = String(localized: "Couldn’t save to the library.")
+                    return
+                }
+            }
             linkedFoldersStore.remove(id: id)
             linkedCopies.save([:], folder: id)
             linkedFolders = linkedFoldersStore.allRecords()
             RemovedLinkedSongs.handOver(from: id, to: linkedFolders)
-            guard let database else { return }
-            try? await database.deleteSource(id: id, deleteTracks: removeTracks)
-            if removeTracks {
+            if removeTracks, let database {
+                if (try? await database.fetchTrackCount()) == 0 { forgetLastResult() }
                 NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
             }
         }
@@ -960,14 +974,25 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     /// Preserve the original, explicitly requested sample library and its classical
     /// metadata. A preview always keeps the actual seven files that were auditioned.
     public func importSampleMusic() async {
-        do { _ = try await keepFlight(nil) }
-        catch is CancellationError { lastImportSummary = String(localized: "Stopped before the end.") }
-        catch { lastImportSummary = error.plainText }
+        _ = try? await keepFlight(nil)
     }
 
+    /// The page that asked for the songs may be closed when it fails, so "Add Music" can say it too.
     @discardableResult
     func keepFlight(
         _ flight: ListeningFlight?, onStep: @escaping @MainActor @Sendable (Int, Int) -> Void = { _, _ in }
+    ) async throws -> FlightReceipt {
+        do {
+            return try await addFlight(flight, onStep: onStep)
+        } catch {
+            lastImportSummary = error is CancellationError
+                ? String(localized: "Stopped before the end.") : error.plainText
+            throw error
+        }
+    }
+
+    private func addFlight(
+        _ flight: ListeningFlight?, onStep: @escaping @MainActor @Sendable (Int, Int) -> Void
     ) async throws -> FlightReceipt {
         try await runSerializedImport {
             try Task.checkCancellation()

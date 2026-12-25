@@ -39,6 +39,14 @@ final class SonoKeepMobileAppDelegate: NSObject, UIApplicationDelegate {
 final class MobileScenePresentationState: ObservableObject {
     /// The sample albums are an extra. A first start always opens on "Add your music".
     @Published var showingListeningRoom = false
+
+    /// The sample songs are heard on the page of the empty library. When a sync or a shared file brings the first
+    /// songs meanwhile, that page stays until Done. It went away in the middle of a song, and was still open much
+    /// later, when all songs had been deleted.
+    func showsEmptyLibraryPage(isLoaded: Bool, isEmpty: Bool) -> Bool {
+        isLoaded && (isEmpty || showingListeningRoom)
+    }
+
     @Published var activeSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var compactNestedSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var isCompactSheetPresented = false
@@ -192,7 +200,10 @@ final class MobileAppContainer: ObservableObject {
 
             library.attachPlaybackController(playback)
             library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
-            library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
+            library.onTracksDeleted = { [weak playback, weak sync, weak library, weak importer] deletedIDs in
+                if let library, library.tracks.allSatisfy({ deletedIDs.contains($0.id) }) {
+                    importer?.forgetLastResult()
+                }
                 playback?.removeTracks(withIDs: deletedIDs)
                 sync?.noteTracksRemovedOnDevice(deletedIDs)
             }
@@ -290,7 +301,10 @@ final class MobileAppContainer: ObservableObject {
             radioStore.attach(playback: playback)
             library.attachPlaybackController(playback)
             library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
-            library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
+            library.onTracksDeleted = { [weak playback, weak sync, weak library, weak importer] deletedIDs in
+                if let library, library.tracks.allSatisfy({ deletedIDs.contains($0.id) }) {
+                    importer?.forgetLastResult()
+                }
                 playback?.removeTracks(withIDs: deletedIDs)
                 sync?.noteTracksRemovedOnDevice(deletedIDs)
             }
@@ -748,7 +762,9 @@ private struct SonoKeepMainSceneRoot: View {
     private var mainShellContent: some View {
         MobileAdaptiveShellView(
             isLoadingInitialLibrary: !libraryStore.hasCompletedInitialLoad,
-            isLibraryEmpty: libraryStore.hasCompletedInitialLoad && libraryStore.isEmpty,
+            isLibraryEmpty: presentation.showsEmptyLibraryPage(
+                isLoaded: libraryStore.hasCompletedInitialLoad, isEmpty: libraryStore.isEmpty
+            ),
             cosmetics: libraryStore.cosmetics,
             entitlement: supporter.entitlement,
             sidebarPlaylists: libraryStore.manualPlaylists,
@@ -1360,9 +1376,8 @@ private struct MobileDeepLinkDestinationView: View {
                 .listRowBackground(Color.clear)
             } else {
                 ForEach(recent) { album in
-                    NavigationLink {
-                        AlbumDetailView(albumID: album.id, store: store)
-                    } label: {
+                    // By value: the album stays open when an import moves its row off this list.
+                    NavigationLink(value: IPadPageRoute.album(album.id)) {
                         HStack(spacing: 12) {
                             MobileArtworkImage(
                                 artworkHash: album.artworkHash,
