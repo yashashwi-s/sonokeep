@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T02:38:46Z",
- "now": "Faster scans and safer tag edits are being checked on a real Mac and a simulated iPhone. Plain AAC files come next.",
+ "updated": "2026-12-25T02:49:59Z",
+ "now": "The hanging test is explained: the test player was at fault, not the app. The repaired test and plain AAC files are checked next.",
  "cards": [
   {
    "id": "SND-1",
@@ -356,9 +356,9 @@
    "id": "SND-25",
    "title": "Corrections of tags and album notes were undone by a phone sync",
    "type": "bug",
-   "status": "testing",
-   "note": "Two rare cases: a tag corrected on the Mac after it had been edited on the phone stayed old on the phone, and an album note changed twice within a second could fall back to the old text. Proved in the test lab, it passed on a simulated iPhone; on the Mac one older test expected the exact time of a note and is corrected, that check runs again.",
-   "updated": "2026-12-25T01:54:19Z",
+   "status": "done",
+   "note": "Two rare cases: a tag corrected on the Mac after it had been edited on the phone stayed old on the phone, and an album note changed twice within a second could fall back to the old text. Proved in the test lab, it also passed on a real Mac and a simulated iPhone.",
+   "updated": "2026-12-25T02:49:59Z",
    "commits": [
     "8432c9e",
     "9992183f"
@@ -383,11 +383,12 @@
    "id": "SND-27",
    "title": "A test of the player stood still once on the test Mac",
    "type": "bug",
-   "status": "doing",
-   "note": "One check hung for over an hour, most likely in the test that plays for a long time, and was cut off. It happened once; checks before and after it, also of the other parts, went through. It is not known yet whether the player or only the test is at fault, and reading the code did not show it. From now on such a hang stops by itself and shows where it happened. The next check of the Mac went through all tests without a hang.",
-   "updated": "2026-12-25T01:54:19Z",
+   "status": "testing",
+   "note": "One check hung for over an hour, a later one failed in the test of a cleared A-B loop. Explained: after a jump the test player waited for sound before taking its next block, while the app waited for that block. By the code, a real device always takes the next block, so this should not happen in the app. Repeated with the app's own buffer in the test lab: 100 of 200 tries got stuck before, none with the repaired test player. The check on a real Mac is still to come.",
+   "updated": "2026-12-25T02:49:59Z",
    "commits": [
-    "c4e1271b"
+    "c4e1271b",
+    "d40521d4"
    ],
    "media": [],
    "comments": []
@@ -427,9 +428,9 @@
    "id": "SND-30",
    "title": "Scanning reads only the tags of a song, not the whole song",
    "type": "speed",
-   "status": "testing",
-   "note": "Matters most for WAV, AIFF and FLAC on network and external drives. In the test lab, 24 songs of 7 minutes needed 14 MB to be read instead of 372, and 300 songs with large covers took 2.2 seconds of work instead of 5.7. All 3,324 test songs gave the same tags and covers as before. How much is gained on a Mac is not measured; on its own disk probably less. The check on a real Mac is still to come.",
-   "updated": "2026-12-25T01:54:19Z",
+   "status": "done",
+   "note": "Matters most for WAV, AIFF and FLAC on network and external drives. In the test lab, 24 songs of 7 minutes needed 14 MB to be read instead of 372, and 300 songs with large covers took 2.2 seconds of work instead of 5.7. All 3,324 test songs gave the same tags and covers as before. How much is gained on a Mac is not measured; on its own disk probably less. All tests of this part passed on a real Mac and a simulated iPhone.",
+   "updated": "2026-12-25T02:49:59Z",
    "commits": [
     "951f0546"
    ],
@@ -441,8 +442,8 @@
    "title": "A tag edit no longer overwrites what another app has just saved",
    "type": "bug",
    "status": "testing",
-   "note": "When another app replaced, deleted or renamed a song in the moment SonoKeep prepared its edit, the old song was written over it. Now the file is left alone and a message says so. Also: a song moved to another drive could be lost when its original disappeared at the last moment. A song that another app cuts short while SonoKeep edits it could also end the app; that is prevented now. Large songs on drives without quick copies need some time and space for a private copy. Proved in the test lab, the check on a real Mac is still to come.",
-   "updated": "2026-12-25T02:38:46Z",
+   "note": "When another app replaced, deleted or renamed a song in the moment SonoKeep prepared its edit, the old song was written over it. Now the file is left alone and a message says so. Also: a song moved to another drive could be lost when its original disappeared at the last moment. A song that another app cuts short while SonoKeep edits it could also end the app; that is prevented now. Large songs on drives without quick copies need some time and space for a private copy. Proved in the test lab; the first two repairs also on a real Mac, the check of the last one is still to come.",
+   "updated": "2026-12-25T02:49:59Z",
    "commits": [
     "6d2ba66c",
     "224c5aca",
@@ -467,8 +468,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T02:38:30Z",
-  "window": 82,
+  "at": "2026-12-25T02:48:27Z",
+  "window": 83,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
  }
