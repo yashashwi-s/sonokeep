@@ -3443,20 +3443,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     @discardableResult
     public func renamePracticeLoop(id: UUID, name: String) async -> Bool {
+        guard let loop = currentTrackPracticeLoops.first(where: { $0.id == id }) else { return false }
+        return await renamePracticeLoop(loop, name: name)
+    }
+
+    /// The song may have ended while the new name was typed. The loop is renamed all the same.
+    @discardableResult
+    func renamePracticeLoop(_ loop: TrackPracticeLoop, name: String) async -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let index = currentTrackPracticeLoops.firstIndex(where: { $0.id == id }) else {
-            return false
-        }
-        var updated = currentTrackPracticeLoops[index]
-        updated.name = trimmed
-        updated.updatedAt = Date()
+        guard !trimmed.isEmpty else { return false }
+        var renamed = loop
+        renamed.name = trimmed
+        renamed.updatedAt = Date()
         if let database {
-            let renamed = updated
-            guard await keepsMark({ try await database.upsertPracticeLoop(renamed) }) else { return false }
+            let saved = renamed
+            guard await keepsMark({ try await database.upsertPracticeLoop(saved) }) else { return false }
             await refreshPracticeLoopsForCurrentTrack()
-        } else {
-            currentTrackPracticeLoops[index] = updated
+        } else if let index = currentTrackPracticeLoops.firstIndex(where: { $0.id == loop.id }) {
+            currentTrackPracticeLoops[index] = renamed
         }
         return true
     }

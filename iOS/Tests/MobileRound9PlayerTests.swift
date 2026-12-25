@@ -82,4 +82,23 @@ final class MobileRound9PlayerTests: XCTestCase {
         player.repeatMode = .all
         XCTAssertEqual(player.nextAlbumIndex, 0)
     }
+
+    /// The question for the new name closed when the next song began, and the typed name was gone.
+    func testALoopCanBeRenamedAfterItsSongHasEnded() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let one = try writeSong("One"), two = try writeSong("Two")
+        await player.play(tracks: [one, two], startingAt: 0)
+        player.setABLoopStart(at: 10)
+        XCTAssertTrue(player.setABLoopEnd(at: 20))
+        let saved = await player.saveCurrentPracticeLoop(name: "Solo")
+        let loop = try XCTUnwrap(saved)
+        await player.playQueueIndex(1)
+        let renamed = await player.renamePracticeLoop(loop, name: " Bridge ")
+        XCTAssertTrue(renamed)
+        XCTAssertFalse(player.currentTrackPracticeLoops.contains { $0.id == loop.id })
+        await player.playQueueIndex(0)
+        await player.refreshPracticeLoopsForCurrentTrack()
+        XCTAssertEqual(player.currentTrackPracticeLoops.map(\.name), ["Bridge"])
+    }
 }

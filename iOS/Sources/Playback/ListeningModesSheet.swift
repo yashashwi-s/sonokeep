@@ -246,8 +246,7 @@ struct MobilePracticePanel: View {
         .onChange(of: controller.currentTrack?.id) { _, _ in
             bookmarkName = ""
             loopEndWasRefused = false
-            showingSaveLoopAlert = false
-            renamingLoop = nil
+            showingSaveLoopAlert = false // it names a passage of the song before
         }
         .alert("Save Practice Loop", isPresented: $showingSaveLoopAlert) {
             TextField("Loop name", text: $saveLoopNameDraft)
@@ -275,7 +274,7 @@ struct MobilePracticePanel: View {
             TextField("Loop name", text: $renameLoopDraft)
             Button("Save") {
                 let updatedName = renameLoopDraft
-                Task { _ = await controller.renamePracticeLoop(id: target.id, name: updatedName) }
+                Task { _ = await controller.renamePracticeLoop(target, name: updatedName) }
                 renamingLoop = nil
                 renameLoopDraft = ""
             }
