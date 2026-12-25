@@ -322,10 +322,6 @@ extension LibraryDatabase {
     }
 
     internal nonisolated static func csvEscape(_ field: String) -> String {
-        if field.contains(",") || field.contains("\"") || field.contains("\n") || field.contains("\r") {
-            let escaped = field.replacingOccurrences(of: "\"", with: "\"\"")
-            return "\"\(escaped)\""
-        }
-        return field
+        RFC4180CSV.escape(field)
     }
 }

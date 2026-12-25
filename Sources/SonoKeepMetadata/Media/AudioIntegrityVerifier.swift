@@ -80,10 +80,7 @@ public struct AudioIntegrityBatchReport: Codable, Sendable {
     }
 
     private func csvEscape(_ s: String) -> String {
-        if s.contains(",") || s.contains("\"") || s.contains("\n") {
-            return "\"\(s.replacingOccurrences(of: "\"", with: "\"\""))\""
-        }
-        return s
+        RFC4180CSV.escape(s)
     }
 }
 
