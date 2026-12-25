@@ -116,8 +116,8 @@ public final class SafeTagWriter: Sendable {
             return (false, String(localized: "SonoKeep does not have read/write permission for \(url.lastPathComponent)."))
         }
         do {
-            let mapped = try Data(contentsOf: url, options: .mappedIfSafe)
-            if let payload = try Self.extractTagRegionBackup(from: mapped, fileExtension: url.pathExtension) {
+            let parts = try SongFileBytes.load(url)
+            if let payload = try Self.extractTagRegionBackup(from: parts, fileExtension: url.pathExtension) {
                 let encoded = try Self.encodeTagRegionBackup(payload)
                 guard Self.decodeTagRegionBackupIfValid(encoded) != nil else {
                     return (false, String(localized: "Could not validate rollback snapshot encoding for \(url.lastPathComponent)."))
@@ -175,7 +175,7 @@ public final class SafeTagWriter: Sendable {
         case .tagRegionOnly:
             let txDir = snapshotDirectory.appendingPathComponent(transactionID.uuidString, isDirectory: true)
             try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
-            let mappedData = try Data(contentsOf: url, options: .mappedIfSafe)
+            let mappedData = try SongFileBytes.whole(url)
             if let tagPayload = try Self.extractTagRegionBackup(from: mappedData, fileExtension: url.pathExtension) {
                 let encoded = try Self.encodeTagRegionBackup(tagPayload)
                 guard Self.decodeTagRegionBackupIfValid(encoded) != nil else {
@@ -194,7 +194,7 @@ public final class SafeTagWriter: Sendable {
             // Raw-tag writes always require an actual rollback backup on disk even if caller configured `.none`.
             let txDir = snapshotDirectory.appendingPathComponent(transactionID.uuidString, isDirectory: true)
             try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
-            let mappedData = try Data(contentsOf: url, options: .mappedIfSafe)
+            let mappedData = try SongFileBytes.whole(url)
             if let tagPayload = try Self.extractTagRegionBackup(from: mappedData, fileExtension: url.pathExtension) {
                 let encoded = try Self.encodeTagRegionBackup(tagPayload)
                 let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).sktagbak")
@@ -319,8 +319,9 @@ public final class SafeTagWriter: Sendable {
         let finalArtworks = artworks ?? existingArtworks
         // FLAC headers are usually updated in place, without rewriting the music.
         let isFLAC = MetadataIO.detectFormat(at: url) == .flac
+        let originalData = try isFLAC ? SongFileBytes.load(url) : SongFileBytes.whole(url)
         let updatedData = isFLAC ? nil : try MetadataIO.serializeUpdatedFile(
-            originalData: Data(contentsOf: url, options: .mappedIfSafe),
+            originalData: originalData,
             fileExtension: url.pathExtension,
             track: track,
             artworks: finalArtworks,
@@ -342,9 +343,8 @@ public final class SafeTagWriter: Sendable {
         case .tagRegionOnly:
             let txDir = snapshotDirectory.appendingPathComponent(transactionID.uuidString, isDirectory: true)
             try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
-            let mappedData = try Data(contentsOf: url, options: .mappedIfSafe)
-            if let tagPayload = try Self.extractTagRegionBackup(from: mappedData, fileExtension: url.pathExtension),
-               updatedData.map({ Self.canRestore(mappedData, from: tagPayload, after: $0) }) ?? true {
+            if let tagPayload = try Self.extractTagRegionBackup(from: originalData, fileExtension: url.pathExtension),
+               updatedData.map({ Self.canRestore(originalData, from: tagPayload, after: $0) }) ?? true {
                 let encoded = try Self.encodeTagRegionBackup(tagPayload)
                 let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).sktagbak")
                 try encoded.write(to: backupURL, options: [.atomic])
@@ -721,7 +721,7 @@ public final class SafeTagWriter: Sendable {
                     } else {
                         // Full-file legacy backup: verify audio format matches target before replacing.
                         let backupFormat = MetadataIO.detectFormat(data: backupBytes, fileExtension: targetURL.pathExtension)
-                        let targetHead = (try? Data(contentsOf: targetURL, options: .mappedIfSafe).prefix(64)) ?? Data()
+                        let targetHead = (try? FileHandle(forReadingFrom: targetURL).read(upToCount: 64)) ?? Data()
                         let targetFormat = MetadataIO.detectFormat(data: Data(targetHead), fileExtension: targetURL.pathExtension)
                         guard backupFormat == targetFormat && backupFormat != .unknown else {
                             throw SonoKeepError.tagWriteFailure(
@@ -737,7 +737,7 @@ public final class SafeTagWriter: Sendable {
                     let (currentTrack, existingArtworks) = try MetadataIO.readTrack(at: targetURL)
                     var previousTrack = snapshot.previousTrack
                     Self.keepOmittedLyrics(in: &previousTrack, from: currentTrack)
-                    let currentData = try Data(contentsOf: targetURL, options: .mappedIfSafe)
+                    let currentData = try SongFileBytes.whole(targetURL)
                     let revertedData = try MetadataIO.serializeUpdatedFile(
                         originalData: currentData,
                         fileExtension: targetURL.pathExtension,
@@ -916,7 +916,8 @@ public final class SafeTagWriter: Sendable {
 
     private static func restoreTagRegionBackup(_ payload: TagRegionBackupPayload, into targetURL: URL) throws {
         let stamp = FileStamp(of: targetURL)
-        let currentData = try Data(contentsOf: targetURL, options: .mappedIfSafe)
+        // Of a FLAC only the header is looked at, the music is copied in pieces.
+        let currentData = try payload.kind == .flacHeader ? SongFileBytes.load(targetURL) : SongFileBytes.whole(targetURL)
         switch payload.kind {
         case .flacHeader:
             let currentAudioStart = try FLACVorbisCodec.locateAudioStartOffset(in: currentData)
@@ -939,12 +940,12 @@ public final class SafeTagWriter: Sendable {
                 try stamp?.check(targetURL)
                 _ = try fm.replaceItemAt(targetURL, withItemAt: tmpURL, backupItemName: nil, options: [])
             } else {
-                var restored = Data(capacity: payload.leadingBytes.count + max(0, currentData.count - currentAudioStart))
-                restored.append(payload.leadingBytes)
-                if currentAudioStart < currentData.count {
-                    restored.append(currentData[currentAudioStart..<currentData.count])
-                }
-                try atomicReplace(at: targetURL, with: restored, ifStill: stamp)
+                let tmpURL = temporarySiblingURL(for: targetURL, marker: "sk-restore")
+                defer { try? FileManager.default.removeItem(at: tmpURL) }
+                try SongFileBytes.write(payload.leadingBytes, andRestOf: targetURL, from: currentAudioStart, to: tmpURL)
+                DriveFlush.keepOrder(tmpURL)
+                try stamp?.check(targetURL)
+                _ = try FileManager.default.replaceItemAt(targetURL, withItemAt: tmpURL, backupItemName: nil, options: [])
             }
         default:
             try atomicReplace(at: targetURL, with: restoredFile(payload, from: currentData), ifStill: stamp)
