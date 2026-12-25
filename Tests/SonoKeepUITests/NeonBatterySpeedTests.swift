@@ -205,4 +205,73 @@ final class NeonBatterySpeedTests: XCTestCase {
 
         await state.database.close()
     }
+
+    func testFloatingMiniPlayerUpdatesWhileHiddenWithAttachedContentAndSkipsWhenClosed() async throws {
+        let (state, dir) = try await makeTestAppState()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let savedKey = "SonoKeepFloatingMiniPlayer.floatingFrame.v2"
+        let priorSaved = UserDefaults.standard.string(forKey: savedKey)
+        defer {
+            if let priorSaved {
+                UserDefaults.standard.set(priorSaved, forKey: savedKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: savedKey)
+            }
+        }
+        UserDefaults.standard.removeObject(forKey: savedKey)
+
+        let controller = FloatingMiniPlayerController(appState: state)
+        defer { controller.close() }
+        controller.show()
+        guard let panel = controller.panelForTesting else {
+            XCTFail("Expected FloatingMiniPlayerController to create panel on show()")
+            await state.database.close()
+            return
+        }
+
+        // Simulate app hidden with Command-H: panel is ordered out (!isVisible),
+        // but its SwiftUI contentViewController remains attached (open mini player).
+        panel.orderOut(nil)
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertTrue(controller.hasAttachedContentForTesting)
+
+        // Mutate panel background to a sentinel color and change dock/appearance while hidden.
+        panel.backgroundColor = .magenta
+        controller.syncPanelAppearanceForTesting()
+        XCTAssertNotEqual(
+            panel.backgroundColor,
+            .magenta,
+            "syncPanelAppearance must update an open mini player even when hidden (e.g. Command-H)"
+        )
+
+        let widthBeforeResize = panel.frame.width
+        state.listeningBinding(\.miniPlayerDock).wrappedValue = .topEdge
+        controller.resizePanelForTesting()
+        XCTAssertEqual(
+            panel.frame.height,
+            52.0,
+            accuracy: 1.0,
+            "resizePanel must update a docked/open mini player even when hidden (e.g. Command-H)"
+        )
+        XCTAssertTrue(panel.styleMask.contains(.borderless))
+        if let screen = panel.screen ?? NSScreen.main, screen.visibleFrame.width > widthBeforeResize {
+            XCTAssertGreaterThan(panel.frame.width, widthBeforeResize)
+        }
+
+        // Now genuinely close the mini player -> contentViewController becomes nil -> both must be no-ops.
+        controller.close()
+        XCTAssertFalse(controller.hasAttachedContentForTesting)
+
+        panel.backgroundColor = .magenta
+        let closedFrame = panel.frame
+        state.listeningBinding(\.miniPlayerDock).wrappedValue = .floating
+        controller.syncPanelAppearanceForTesting()
+        controller.resizePanelForTesting()
+
+        XCTAssertEqual(panel.backgroundColor, .magenta, "syncPanelAppearance must be a no-op when closed/detached")
+        XCTAssertEqual(panel.frame, closedFrame, "resizePanel must be a no-op when closed/detached")
+
+        await state.database.close()
+    }
 }

@@ -1162,6 +1162,8 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
 
     internal var panelForTesting: NSPanel? { panel }
     internal var hasAttachedContentForTesting: Bool { panel?.contentViewController != nil }
+    internal func syncPanelAppearanceForTesting() { syncPanelAppearance() }
+    internal func resizePanelForTesting() { resizePanel() }
 
     private func loadPersistedFloatingFrame() -> NSRect? {
         guard let raw = UserDefaults.standard.string(forKey: Self.floatingFrameKey) else { return nil }
@@ -1266,7 +1268,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
         }
 
         private func resizePanel(force: Bool = false) {
-            guard let panel, force || panel.isVisible else { return }
+            guard let panel, force || panel.contentViewController != nil else { return }
             syncPanelAppearance(force: force)
             isProgrammaticFrameUpdate = true
             defer { isProgrammaticFrameUpdate = false }
@@ -1349,7 +1351,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
         }
 
     private func syncPanelAppearance(force: Bool = false) {
-        guard let panel, force || panel.isVisible else { return }
+        guard let panel, force || panel.contentViewController != nil else { return }
         let palette = SKTokens.palette(
             appearance: appState.studioAppearance,
             dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
@@ -1377,6 +1379,9 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
         savedPanelFrameOnDetach = savedFrame
         if appState.studioListening.miniPlayerDock == .floating, previousDock == .floating {
             persistFloatingFrame(savedFrame)
+        }
+        if panel.isVisible {
+            panel.orderOut(nil)
         }
         isProgrammaticFrameUpdate = true
         panel.contentViewController = nil
@@ -1451,9 +1456,9 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
 
     public func close() {
         guard let panel else { return }
+        detachContentPreservingFrame()
         if panel.isVisible {
             panel.orderOut(nil)
         }
-        detachContentPreservingFrame()
     }
 }
