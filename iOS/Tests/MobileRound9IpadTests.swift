@@ -1,0 +1,106 @@
+import XCTest
+@testable import SonoKeepAudio
+import SonoKeepCore
+@testable import SonoKeep
+
+/// The tool pages, the Mac Remote and the keyboard of the iPad, ninth round.
+@MainActor
+final class MobileRound9IpadTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepRound9Ipad-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+        try await super.tearDown()
+    }
+
+    private func makeDefaults() throws -> UserDefaults {
+        try XCTUnwrap(UserDefaults(suiteName: "audio.sonokeep.tests.round9ipad.\(UUID().uuidString)"))
+    }
+
+    /// Ten seconds of silence.
+    private func writeSong(_ title: String) throws -> Track {
+        let size = 10 * 16_000
+        var file = Data()
+        func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + size)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+        number(UInt32(8_000)); number(UInt32(16_000)); number(UInt16(2)); number(UInt16(16))
+        text("data"); number(UInt32(size))
+        file.append(Data(count: size))
+        let url = folder.appendingPathComponent("\(title).wav")
+        try file.write(to: url)
+        return Track(filePath: url.path, format: .wav, sampleRate: 8_000, bitDepth: 16, channels: 1,
+                     durationSeconds: 10, title: title, artists: ["Artist"], album: "Album")
+    }
+
+    private func makeWorkspace(songs: [Track]) async throws -> MobileMusicWorkspace {
+        let database = try LibraryDatabase(inMemory: true)
+        try await database.upsertTracks(songs)
+        let store = MobileLibraryStore(database: database, inMemory: true, musicDirectoryURL: folder,
+                                       userDefaults: try makeDefaults())
+        await store.reload()
+        let player = MobilePlaybackController(
+            database: database, engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: folder, userDefaults: try makeDefaults(), enableSystemIntegration: false
+        )
+        let importer = MobileImportManager(
+            database: database,
+            musicDirectoryURL: folder,
+            artworkCacheDirectoryURL: folder.appendingPathComponent("Artwork", isDirectory: true),
+            shareInboxDirectoryURL: folder.appendingPathComponent("Inbox", isDirectory: true),
+            linkedFoldersStore: LinkedFoldersStore(storageURL: folder.appendingPathComponent("links.json")),
+            preferredWiFiPort: 0
+        )
+        return MobileMusicWorkspace(store: store, player: player, importer: importer)
+    }
+
+    /// The bench shows its Play button also while the music is paused. It put the one song in the place of the queue.
+    func testPlayOnTheBenchGoesOnWithAPausedQueue() async throws {
+        let songs = [try writeSong("First"), try writeSong("Second")]
+        let workspace = try await makeWorkspace(songs: songs)
+        let player = workspace.player
+        defer { player.stopPlayback() }
+        await player.play(tracks: songs, startingAt: 1)
+        player.pausePlayback()
+        XCTAssertFalse(player.isPlaying)
+
+        workspace.open(.bench)
+        XCTAssertEqual(workspace.selection?.trackID, songs[1].id)
+        await workspace.playSelection()
+        XCTAssertEqual(player.queue.map(\.id), songs.map(\.id))
+        XCTAssertEqual(player.currentQueueIndex, 1)
+        XCTAssertTrue(player.isPlaying)
+    }
+
+    /// A song whose file is gone left the page as it was, without a word.
+    func testPlayOnTheBenchSaysWhyNothingIsHeard() async throws {
+        let song = try writeSong("Gone")
+        let workspace = try await makeWorkspace(songs: [song])
+        defer { workspace.player.stopPlayback() }
+        try FileManager.default.removeItem(atPath: song.filePath)
+        workspace.select(song.id)
+        await workspace.playSelection()
+        XCTAssertNotNil(workspace.error)
+    }
+
+    func testTheWorkspaceKnowsThePageOnTop() async throws {
+        let workspace = try await makeWorkspace(songs: [try writeSong("Only")])
+        XCTAssertNil(workspace.shownSurface)
+        workspace.open(.map)
+        XCTAssertEqual(workspace.shownSurface, .map)
+        workspace.open(.lines)
+        XCTAssertEqual(workspace.shownSurface, .lines)
+        workspace.returnToOrigin()
+        XCTAssertEqual(workspace.shownSurface, .map)
+    }
+}

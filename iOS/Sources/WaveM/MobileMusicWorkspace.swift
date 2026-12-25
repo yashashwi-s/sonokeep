@@ -72,6 +72,9 @@ final class MobileMusicWorkspace: ObservableObject, MusicRouting {
         if root == nil { root = route } else { path.append(route) }
     }
 
+    /// The page on top.
+    var shownSurface: MusicSurface? { (path.last ?? root)?.surface }
+
     func returnToOrigin() {
         stopListening()
         if !path.isEmpty {
@@ -124,6 +127,17 @@ final class MobileMusicWorkspace: ObservableObject, MusicRouting {
             player.privateListen.release(token)
             if request == auditionRevision { throw error }
         }
+    }
+
+    /// The song at hand. One that is only paused goes on where it stands, and its queue stays.
+    func playSelection() async {
+        guard let id = selection?.trackID, let track = store.track(by: id) else { return }
+        if player.currentTrack?.id == id {
+            player.resumePlayback()
+            return
+        }
+        await player.play(tracks: [track], startingAt: 0)
+        if let problem = player.lastPlaybackError { error = problem }
     }
 
     /// The songs of a list that `commit` accepts, in the same order.
@@ -243,7 +257,8 @@ private struct MusicHost: ViewModifier {
         content.environment(\.presentMusicWorkspace, { presented = true })
             .environment(\.showsMusicWorkspace, presented)
             .focusedSceneValue(\.musicCommand, { surface in
-                guard let workspace else { return }
+                // Its key pressed twice must not put the same page on top of itself.
+                guard let workspace, !presented || workspace.shownSurface != surface else { return }
                 workspace.open(surface)
                 presented = true
             })
