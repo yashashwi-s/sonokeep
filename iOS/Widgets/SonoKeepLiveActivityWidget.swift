@@ -84,22 +84,19 @@ struct SonoKeepPlaybackLiveActivity: Widget {
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
-                    sessionSideLine(state, opacity: 0.68)
-                }
-
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-
-                VStack(alignment: .trailing, spacing: 4) {
-                    if let sleepPill = LiveActivitySleepTimerSnapshot.loadActive() {
-                        sleepTimerPill(sleepPill)
-                    }
+                    // Beside the title there is no room for it: "FLAC · 24-bit / 96 kHz · AirPods Pro" is as wide as the card.
                     if state.displaySessionSideLabel == nil, let format = state.displayFormatBadge {
                         Text(format)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.82))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.68))
                             .lineLimit(1)
                     }
+                    sessionSideLine(state, opacity: 0.68)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let sleepPill = LiveActivitySleepTimerSnapshot.loadActive() {
+                    sleepTimerPill(sleepPill)
                 }
             }
 
