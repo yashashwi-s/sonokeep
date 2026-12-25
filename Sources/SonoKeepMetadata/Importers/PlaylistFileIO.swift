@@ -373,7 +373,14 @@ public enum PlaylistFileIO {
                 } else if trackDepth == 1 && parent == "track" {
                     switch tag {
                     case "location":
-                        if curLocation.isEmpty && !text.isEmpty { curLocation = text }
+                        if !text.isEmpty {
+                            if curLocation.isEmpty {
+                                curLocation = text
+                            } else if !PlaylistFileIO.isLocalXSPFLocation(curLocation),
+                                      PlaylistFileIO.isLocalXSPFLocation(text) {
+                                curLocation = text
+                            }
+                        }
                     case "title":
                         if !text.isEmpty { curTitle = text }
                     case "creator":
@@ -472,6 +479,27 @@ public enum PlaylistFileIO {
     }
 
     // MARK: - Path Resolution & XML Escaping Helpers
+
+    /// Returns true if an XSPF `<location>` string refers to a local file path or `file://` URI
+    /// rather than a remote/network URI scheme (such as `http://`, `https://`, `ftp://`).
+    internal static func isLocalXSPFLocation(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if let schemeRange = trimmed.range(of: "://") {
+            let scheme = trimmed[..<schemeRange.lowerBound]
+            if let first = scheme.unicodeScalars.first,
+               (first.value >= 0x41 && first.value <= 0x5A) || (first.value >= 0x61 && first.value <= 0x7A),
+               scheme.unicodeScalars.allSatisfy({
+                   ($0.value >= 0x41 && $0.value <= 0x5A)
+                   || ($0.value >= 0x61 && $0.value <= 0x7A)
+                   || ($0.value >= 0x30 && $0.value <= 0x39)
+                   || $0 == "+" || $0 == "-" || $0 == "."
+               }) {
+                return scheme.lowercased() == "file"
+            }
+        }
+        return true
+    }
 
     internal static func resolvePath(_ raw: String, relativeTo baseDirectory: URL) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)

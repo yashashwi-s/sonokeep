@@ -986,7 +986,14 @@ public enum MusicBeeImporter {
                 } else if trackDepth == 1 && parent == "track" {
                     switch tag {
                     case "location":
-                        if curLocation.isEmpty && !text.isEmpty { curLocation = text }
+                        if !text.isEmpty {
+                            if curLocation.isEmpty {
+                                curLocation = text
+                            } else if !PlaylistFileIO.isLocalXSPFLocation(curLocation),
+                                      PlaylistFileIO.isLocalXSPFLocation(text) {
+                                curLocation = text
+                            }
+                        }
                     case "title":
                         if !text.isEmpty { curTitle = text }
                     case "creator":

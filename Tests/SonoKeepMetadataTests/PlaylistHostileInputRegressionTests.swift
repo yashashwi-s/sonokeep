@@ -189,4 +189,53 @@ final class PlaylistHostileInputRegressionTests: XCTestCase {
         XCTAssertEqual(result.imported.entries[0].title, "So What")
         XCTAssertNil(result.imported.entries[0].durationSeconds)
     }
+
+    func testXSPFPrefersFirstLocalLocationOverPrecedingRemoteStream() throws {
+        func makeXSPF(_ locations: [String]) -> String {
+            let locs = locations.map { "<location>\($0)</location>" }.joined()
+            return """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <playlist version="1" xmlns="http://xspf.org/ns/0/">
+              <title>Two places</title>
+              <trackList><track>\(locs)<title>So What</title></track></trackList>
+            </playlist>
+            """
+        }
+
+        // file:// after https://
+        let fileAfterHTTP = try PlaylistFileIO.importPlaylist(
+            from: try writePlaylist(makeXSPF(["https://example.com/stream/1.mp3", "file:///Music/Miles/So%20What.flac", "file:///Music/Miles/Second.flac"]), ext: "xspf")
+        )
+        XCTAssertEqual(fileAfterHTTP.entries.map(\.filePath), ["/Music/Miles/So What.flac"])
+
+        // relative local path after http://
+        let relAfterHTTP = try PlaylistFileIO.importPlaylist(
+            from: try writePlaylist(makeXSPF(["http://example.com/stream/1.mp3", "Miles/Nardis.flac"]), ext: "xspf")
+        )
+        XCTAssertEqual(relAfterHTTP.entries.count, 1)
+        XCTAssertTrue(relAfterHTTP.entries[0].filePath.hasSuffix("/\(dir.lastPathComponent)/Miles/Nardis.flac"))
+
+        // MusicBeeImporter also prefers local file after https://
+        let songID = UUID()
+        let mbResult = try MusicBeeImporter.importPlaylistData(
+            Data(makeXSPF(["https://example.com/stream/1.mp3", "file:///Music/Miles/So%20What.flac"]).utf8),
+            format: .xspf,
+            defaultName: "list",
+            baseDirectory: dir,
+            existingTracksByPath: ["/Music/Miles/So What.flac": songID]
+        )
+        XCTAssertEqual(mbResult.playlist.trackIDs, [songID])
+        XCTAssertEqual(mbResult.imported.entries.map(\.filePath), ["/Music/Miles/So What.flac"])
+
+        // When first is already local or all are remote, keep the first location
+        let twoLocals = try PlaylistFileIO.importPlaylist(
+            from: try writePlaylist(makeXSPF(["file:///Music/a.flac", "file:///Music/b.flac"]), ext: "xspf")
+        )
+        XCTAssertEqual(twoLocals.entries.map(\.filePath), ["/Music/a.flac"])
+
+        let twoRemotes = try PlaylistFileIO.importPlaylist(
+            from: try writePlaylist(makeXSPF(["https://example.com/a.mp3", "https://example.com/b.mp3"]), ext: "xspf")
+        )
+        XCTAssertEqual(twoRemotes.entries.map { ($0.filePath as NSString).lastPathComponent }, ["a.mp3"])
+    }
 }
