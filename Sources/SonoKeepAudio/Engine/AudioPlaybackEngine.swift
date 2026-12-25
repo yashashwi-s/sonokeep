@@ -6487,13 +6487,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     return
                 }
 
-                // Read wait-free atomic crossfade state without contending on feeder I/O lock
-                let xfade: Bool = {
-                    self.feederLock.lock()
-                    let feeder = self.activeFeeder
-                    self.feederLock.unlock()
-                    return feeder?.isCrossfading ?? false
-                }()
+                // What is heard, not what the reader is mixing seconds ahead of it.
+                let xfade = self.renderState.heardCrossfade.isAudible(at: self.ringBuffer.currentReadFrame)
                 if xfade != self.isCurrentlyCrossfading {
                     self.isCurrentlyCrossfading = xfade
                     self.refreshBitPerfectAndSignalPath()
