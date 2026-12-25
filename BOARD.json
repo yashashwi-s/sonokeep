@@ -1,16 +1,16 @@
 {
   "area": "mac",
   "by": "neon",
-  "now": "The first look at the speed of the Mac app is finished. Repairs that save battery are being written; none is finished yet.",
-  "updated": "2026-12-25T05:41:43Z",
+  "now": "Merged the newest shared branch and four helpers are writing and measuring Mac speed repairs in parallel; the first four repairs are written on work branches and none has gone to the Macs yet.",
+  "updated": "2026-12-25T09:11:00Z",
   "cards": [
     {
       "id": "NSP-1",
       "title": "Clicks, Select All, ratings and song lists react faster in large libraries",
       "type": "speed",
       "status": "doing",
-      "note": "Seven places were found that may make the app wait in a very large library, for example Select All and changing a rating. Each is checked a second time before anything is changed. Nothing is repaired yet.",
-      "updated": "2026-12-25T05:41:43Z",
+      "note": "Writing the first repair for jumping to a song and counting totals in a 500,000-song library without reading every song ID. Not yet pushed to the main branch or checked by the Macs.",
+      "updated": "2026-12-25T09:11:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -20,8 +20,8 @@
       "title": "The Mac app is ready to use sooner after opening",
       "type": "speed",
       "status": "todo",
-      "note": "The app seems to read more at the start than the first page needs. This is checked a second time before anything is changed. Nothing is repaired yet.",
-      "updated": "2026-12-25T05:41:43Z",
+      "note": "Confirmed on a second look: opening the app loads album notes, integrity history and repeated database checks before the first songs appear. Waiting in line right after the album grid and column browser repairs.",
+      "updated": "2026-12-25T09:11:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -31,8 +31,8 @@
       "title": "The Mac app does not use more and more memory",
       "type": "speed",
       "status": "doing",
-      "note": "Nine places were found where the app may keep memory it no longer needs, for example after Select All or after closing extra windows. Each is being checked a second time. Nothing is repaired yet.",
-      "updated": "2026-12-25T05:41:43Z",
+      "note": "Written on a work branch: closed extra windows now let go of their Undo memory instead of holding it forever. Writing repairs for Audio Unit windows, queue album data and extra album copies next. Not yet checked by the Macs.",
+      "updated": "2026-12-25T09:11:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -42,8 +42,8 @@
       "title": "The app saves battery while music is paused or its window is hidden",
       "type": "speed",
       "status": "doing",
-      "note": "A second look confirmed that some moving displays, the sleep timer and closed mini players go on working when nobody can see them. The repairs are being written. None is finished or measured yet.",
-      "updated": "2026-12-25T05:41:43Z",
+      "note": "Written on a work branch: Hold Bench stops waking 166 times a second when paused, frozen or hidden, and covered windows stop turning the vinyl or ticking the sleep timer every second. Finishing closed mini players next before sending to the Macs.",
+      "updated": "2026-12-25T09:11:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -53,8 +53,8 @@
       "title": "Song lists and album covers scroll more smoothly",
       "type": "speed",
       "status": "todo",
-      "note": "Some lists and covers seem to do more work than needed in a large library. This is checked a second time before anything is changed. Nothing is repaired yet.",
-      "updated": "2026-12-25T05:41:43Z",
+      "note": "Written on a work branch: album grid cards no longer redraw on unrelated changes or decode cover edge colours twice; finishing the column browser speedup next. Not yet checked by the Macs.",
+      "updated": "2026-12-25T09:11:00Z",
       "commits": [],
       "media": [],
       "comments": []
