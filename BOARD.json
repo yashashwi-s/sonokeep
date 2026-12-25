@@ -1,15 +1,15 @@
 {
   "area": "all",
-  "now": "The third check of the Neon team is finished. All five parts have been silent for more than two hours, so please wake them up (ticket NCK-1).",
-  "updated": "2026-12-25T07:42:16Z",
+  "now": "Neon is awake again and has handed in its first real code. It was read completely: most of it is sound, twelve new faults are written down for Neon to repair.",
+  "updated": "2026-12-25T08:48:30Z",
   "cards": [
     {
       "id": "NCK-1",
       "title": "Is the Neon team at work, and what has it finished?",
       "type": "test",
       "status": "you",
-      "note": "Neon stopped on all five parts: speed, library, audio, safety and mobile. Open antigravity.google.com on the phone, open the conversation about each part and send: go on. If time is short, begin with library: it says that three repairs are written, but they are not handed in and could be lost. The last signs of life were from 10:36 to 11:02 Indian time. Finished repairs until now: 0. Without an answer nothing breaks and the other teams go on, but Neon's part of the work does not happen. The website stays as it is, because there is no proven number yet.",
-      "updated": "2026-12-25T07:42:16Z",
+      "note": "Neon stopped on safety. Open antigravity.google.com on the phone, open the conversation about safety and send: go on. The other four parts (speed, library, audio, mobile) work again. Written until now, but not yet proved on a Mac or iPhone: about 20 repairs, most of them for the iPhone and iPad (battery, imports, syncing, speed with 50,000 songs) and some for the Mac library. Finished and proved: 0. Without an answer nothing breaks, only the safety part does not happen. The website stays as it is until the first number is proved.",
+      "updated": "2026-12-25T08:48:30Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -19,8 +19,8 @@
       "title": "Faults in the work of Neon",
       "type": "test",
       "status": "doing",
-      "note": "Nothing you would feel in the app: no change to the app has arrived from Neon, so there was none to test. Two small faults in Neon's notes are still open. The list of repairs that the other teams have already made is up to date again, so that Neon does nothing twice when it goes on.",
-      "updated": "2026-12-25T07:42:16Z",
+      "note": "Nothing of this is in the app yet, so you feel none of it. In the new code 12 faults were found by reading, and Neon has the list. The ones you would notice: Undo in the inbox can get stuck after a filed song was deleted; the player on the iPhone comes back from the lock screen in the wrong colours for a moment; on a full iPhone an import names only one missing song instead of all; an old queue can come back instead of the newest one. Of the two older small faults in the notes, one is repaired.",
+      "updated": "2026-12-25T08:48:30Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -28,9 +28,9 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T07:42:21Z",
-    "window": 63,
+    "at": "2026-12-25T08:48:35Z",
+    "window": 81,
     "reset": "2026-12-25T09:50:00Z",
-    "week": 61
+    "week": 63
   }
 }
