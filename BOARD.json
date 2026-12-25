@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T01:36:28Z",
- "now": "All pages that were only looked over so far are read. About twenty small repairs are being built and tested on a Mac now.",
+ "updated": "2026-12-25T01:37:32Z",
+ "now": "About twenty small repairs are being built and tested on a Mac. Two helpers read the player, and adding and syncing music, looking for things that go wrong when two things happen at once.",
  "limits": {
-  "at": "2026-12-25T01:36:12Z",
-  "window": 63,
+  "at": "2026-12-25T01:37:20Z",
+  "window": 64,
   "reset": "2026-12-25T04:50:00Z",
   "week": 48
  },
@@ -1071,6 +1071,32 @@
    "status": "testing",
    "note": "When you chose a look and then changed another setting, the look of the Mac could come back at the next sync. A few English words in the studio and on the Studio Pass page are translated.",
    "updated": "2026-12-25T01:36:28Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "c54f0952",
+    "8244d2a1",
+    "63e43159"
+   ],
+   "id": "IOS-66",
+   "title": "Small answers on the tool pages",
+   "type": "polish",
+   "status": "testing",
+   "note": "A half-filled server form no longer closes when you pull it down. The options of an Archive Edition wait while its picture is prepared, so the picture is not lost. Adding songs from the Sound Map gives a small tap. These three wait for the next check.",
+   "updated": "2026-12-25T01:37:32Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [],
+   "id": "IOS-67",
+   "title": "Two things at once: player, adding, syncing",
+   "type": "test",
+   "status": "doing",
+   "note": "Two helpers follow what happens when a call, a sync, an import or an edit meets something else.",
+   "updated": "2026-12-25T01:37:32Z"
   }
  ],
  "replies": []
