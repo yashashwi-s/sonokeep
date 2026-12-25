@@ -1,0 +1,19 @@
+iphone: build success, tests failure
+	 Executed 15 tests, with 0 failures (0 unexpected) in 3.899 (3.910) seconds
+	 Executed 17 tests, with 0 failures (0 unexpected) in 10.632 (10.643) seconds
+	 Executed 189 tests, with 2 failures (0 unexpected) in 169.016 (172.257) seconds
+	 Executed 189 tests, with 2 failures (0 unexpected) in 169.016 (172.259) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 17.049 (17.058) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 6.847 (6.858) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.969 (0.970) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 2.167 (2.168) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 25.543 (25.635) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.378 (0.379) seconds
+	 Executed 51 tests, with 0 failures (0 unexpected) in 15.711 (15.736) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 16.584 (16.587) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.180 (0.182) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 12.198 (12.201) seconds
+	 Executed 8 tests, with 2 failures (0 unexpected) in 23.085 (23.090) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 33.639 (33.647) seconds
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileStateMachineTests.swift:56: error: -[SonoKeepMobileTests.MobileStateMachineTests testAnAlbumIsHeardSampleBySample] : XCTAssertEqual failed: ("[576, 576, 480, 480]") is not equal to ("[0, 0, 0, 0]")
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileStateMachineTests.swift:57: error: -[SonoKeepMobileTests.MobileStateMachineTests testAnAlbumIsHeardSampleBySample] : XCTAssertEqual failed: ("[47424, 99425, 29531, 69520]") is not equal to ("[48000, 100001, 30011, 70000]")
