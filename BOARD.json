@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T11:09:22Z",
- "now": "The five small repairs are proved. The last red test led to a real mistake: a title typed in the song list could vanish in a large library. Repaired, the test Mac checks it.",
+ "updated": "2026-12-25T11:46:00Z",
+ "now": "Waiting for the test Mac. It checks the scroll bar of the albums and typing a title in the song list.",
  "limits": {
-  "at": "2026-12-25T11:09:22Z",
-  "window": 51,
+  "at": "2026-12-25T11:46:00Z",
+  "window": 74,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 71
+  "week": 74
  },
  "cards": [
   {
