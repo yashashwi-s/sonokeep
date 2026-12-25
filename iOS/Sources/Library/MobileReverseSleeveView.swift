@@ -6,12 +6,16 @@ private struct MobileSleeveCorner: ViewModifier {
     let album: GroupedAlbum?
     /// On a thumbnail the full-size badge would hide most of the cover.
     let compact: Bool
+    /// For a page that shows the sleeve itself, because the cover may be built anew while it is open.
+    var onOpen: ((GroupedAlbum) -> Void)?
     @State private var presented: GroupedAlbum?
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottomTrailing) {
             if let album, let store {
-                Button { presented = album } label: {
+                Button {
+                    if let onOpen { onOpen(album) } else { presented = album }
+                } label: {
                     Image(systemName: "arrow.triangle.2.circlepath")
                         .font(compact ? .system(size: 10, weight: .semibold) : .body.weight(.medium))
                         .foregroundStyle(.primary)
@@ -34,8 +38,11 @@ private struct MobileSleeveCorner: ViewModifier {
 }
 
 extension View {
-    func mobileSleeveCorner(album: GroupedAlbum?, store: MobileLibraryStore?, compact: Bool = false) -> some View {
-        modifier(MobileSleeveCorner(store: store, album: album, compact: compact))
+    func mobileSleeveCorner(
+        album: GroupedAlbum?, store: MobileLibraryStore?, compact: Bool = false,
+        onOpen: ((GroupedAlbum) -> Void)? = nil
+    ) -> some View {
+        modifier(MobileSleeveCorner(store: store, album: album, compact: compact, onOpen: onOpen))
     }
 
     func mobileSleeveCorner(track: Track?, store: MobileLibraryStore?, compact: Bool = false) -> some View {

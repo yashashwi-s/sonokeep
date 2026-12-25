@@ -527,32 +527,37 @@ struct SmartRuleRows: View {
 
     // MARK: - Rule Row Editor
 
+    /// The rule for another field, with values that fit it.
+    static func rule(_ rule: SmartRulePredicate, asking field: SmartRuleField) -> SmartRulePredicate {
+        var next = rule
+        next.field = field
+        next.fieldKey = nil
+        next.secondaryValue = nil
+        let ops = operators(for: field)
+        if !ops.contains(next.op), let first = ops.first { next.op = first }
+        if isBooleanField(field) {
+            next.value = "true"
+        } else if field == .rating {
+            next.value = "0"
+        } else if field == .integrity {
+            next.value = "suspect"
+        } else if isDateField(field) {
+            let isRelative = next.op == .inLastDays || next.op == .notInLastDays
+            next.value = isRelative ? "30" : formatCalendarDate(Date())
+            // The page shows today for an empty end of the range, so the rule has to say it too.
+            if next.op == .between { next.secondaryValue = next.value }
+        } else {
+            next.value = ""
+        }
+        return next
+    }
+
     private func fieldPicker(for predicate: Binding<SmartRulePredicate>) -> some View {
         Picker("Field", selection: Binding(
             get: { predicate.wrappedValue.field },
             set: { nextField in
                 guard nextField != predicate.wrappedValue.field else { return }
-                predicate.wrappedValue.field = nextField
-                predicate.wrappedValue.fieldKey = nil
-                predicate.wrappedValue.secondaryValue = nil
-                let ops = Self.operators(for: nextField)
-                if !ops.contains(predicate.wrappedValue.op), let first = ops.first {
-                    predicate.wrappedValue.op = first
-                }
-                if Self.isBooleanField(nextField) {
-                    predicate.wrappedValue.value = "true"
-                } else if nextField == .rating {
-                    predicate.wrappedValue.value = "0"
-                } else if nextField == .integrity {
-                    predicate.wrappedValue.value = "suspect"
-                } else if Self.isDateField(nextField) {
-                    let op = predicate.wrappedValue.op
-                    predicate.wrappedValue.value = (op == .inLastDays || op == .notInLastDays)
-                        ? "30"
-                        : Self.formatCalendarDate(Date())
-                } else {
-                    predicate.wrappedValue.value = ""
-                }
+                predicate.wrappedValue = Self.rule(predicate.wrappedValue, asking: nextField)
             }
         )) {
             ForEach(Self.groupedFields, id: \.section) { group in
