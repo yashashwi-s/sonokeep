@@ -493,6 +493,9 @@ extension AppState {
             if !selectionChangedSinceStop, continueStoppedQueue() { return }
             if let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) ?? allTracks.first(where: { !$0.isOffline }) {
                 await playTrack(first)
+            } else {
+                // The list of a large library is not in memory; the button in the window knows where to look.
+                togglePlayPause()
             }
         }
     }
