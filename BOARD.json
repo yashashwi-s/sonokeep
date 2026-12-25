@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-25T11:26:00Z",
-  "now": "The eighth version still waits for a Mac. Meanwhile seven faults were found that only exist where the work of two runs meets; five are repaired in the ninth version.",
+  "updated": "2026-12-25T11:53:03Z",
+  "now": "The eighth version is green on iPhone and iPad in every test. The Mac is still testing it. The ninth version is joined and follows at seven minutes past seven.",
   "limits": {
-    "at": "2026-12-25T11:24:00Z",
-    "window": 62,
+    "at": "2026-12-25T11:53:03Z",
+    "window": 79,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 73
+    "week": 75
   },
   "cards": [
     {

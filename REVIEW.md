@@ -1,6 +1,6 @@
 # Second pair of eyes: what the other runs broke or missed
 
-**Last green commit of claude/all: none yet.** Best so far: e6c4bb7f, the sixth version (checked 25 December, 10:05): iPhone and iPad green in every test; on the Mac one single test is red, repaired since (R-99). The seventh, 15c8da68 (13:05), builds everywhere: on the iPhone one of 500 tests is red (R-101, repaired), on the Mac two tests and a test that ended the run (R-102), see "Put together".
+**Last green commit of claude/all: none yet on both.** The eighth version, 183cd506 (25 December, 17:09), is green on iPhone and iPad in all 533 tests and builds on the Mac, whose tests are still running. Before that: e6c4bb7f, the sixth version (checked 25 December, 10:05): iPhone and iPad green in every test; on the Mac one single test is red, repaired since (R-99). The seventh, 15c8da68 (13:05), builds everywhere: on the iPhone one of 500 tests is red (R-101, repaired), on the Mac two tests and a test that ended the run (R-102), see "Put together".
 
 How to use this file: the runs read it and repair their own area; this branch checks the repair afterwards.
 States: open, fixed in <commit>, wrong (looked like a fault and is none).
@@ -202,7 +202,7 @@ Doubts without proof: album notes hang on artist and album name, renaming the al
 For the owner, not a fault of the app: website/vercel.json has its "git" section twice on this branch and on others; the second one counts. The website is not touched here.
 
 ## Next
-- The eighth version (183cd506) is with the Macs since 16:07. It was still waiting for a machine at 16:38. sound-library 981c8f24 is green on Mac and iPhone meanwhile.
+- The eighth version (183cd506) is with the Macs since 16:07. iPhone and iPad are green, the Mac tests still run at 17:25. sound-library 981c8f24 is green on Mac and iPhone meanwhile.
 - The ninth version, with everything up to 16:10, is joined on claude/all-wip-merge, not checked by a Mac. It goes to the Macs at 19:07, or whoever goes on pushes it. Not in it: claude/neon-mobile, whose check has not run yet.
 
 ## Unfinished work
