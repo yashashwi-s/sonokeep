@@ -375,6 +375,7 @@ public struct IPadNowPlayingSplitView<
         return max(1, width) // behind an open sheet, two columns can stand in a window that is too narrow for them
     }
     @State private var showingInstruments = false
+    @State private var reverseSleeve: GroupedAlbum?
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobilePlaybackController) private var playback
     @State private var showingSignalPath = false
@@ -566,6 +567,7 @@ public struct IPadNowPlayingSplitView<
                 SignalPathSheet(controller: controller).mobileSheetTheme()
             }
         }
+        .reverseSleeveSheet($reverseSleeve, store: library)
         .fullScreenCover(isPresented: $showingLivingRoomDisplay) {
             if let controller = playback ?? studio.playback {
                 MobileLivingRoomDisplayView(controller: controller)
@@ -965,7 +967,7 @@ public struct IPadNowPlayingSplitView<
                         preferences: gesturePrefs,
                         perform: performIPadArtworkAction
                     ))
-                    .mobileSleeveCorner(track: state.currentTrack, store: library)
+                    .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 if activePlayerSkin == .compactStudio { technicalTelemetryGrid }
                 trackMetadataHeader
             }
@@ -1106,7 +1108,7 @@ public struct IPadNowPlayingSplitView<
     private func stageCover(edge: CGFloat, liveImage: UIImage?, gesturePreferences: MobileGesturePreferences) -> some View {
         framedIPadArtwork(edge: edge, cornerRadius: palette.radius, liveImage: liveImage)
             .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-            .mobileSleeveCorner(track: state.currentTrack, store: library)
+            .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
     }
 
     /// The width a machine and the cover share when they stand one above the other, or nil when side by side is larger.
@@ -1144,12 +1146,12 @@ public struct IPadNowPlayingSplitView<
                         .frame(width: (width - 16) * 0.62)
                     framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 }
             } else {
                 framedIPadArtwork(edge: artworkEdge, cornerRadius: palette.radius, liveImage: liveImage)
                     .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                    .mobileSleeveCorner(track: state.currentTrack, store: library)
+                    .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
             }
             trackMetadataHeader
 
@@ -1162,7 +1164,7 @@ public struct IPadNowPlayingSplitView<
                 HStack(alignment: .center, spacing: 24) {
                     framedIPadArtwork(edge: splitArtEdge, cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                     iPadEditorialMetadata(hairline: hairline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -1179,7 +1181,7 @@ public struct IPadNowPlayingSplitView<
             VStack(spacing: 16) {
                 iPadVinylStageArtwork(width: stageW, liveImage: liveImage)
                     .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                    .mobileSleeveCorner(track: state.currentTrack, store: library)
+                    .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
 
                 VStack(spacing: 4) {
                     HStack(spacing: 8) {
@@ -1209,7 +1211,7 @@ public struct IPadNowPlayingSplitView<
             VStack(spacing: 0) {
                 framedIPadArtwork(edge: printEdge, cornerRadius: palette.radius, liveImage: liveImage)
                     .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                    .mobileSleeveCorner(track: state.currentTrack, store: library)
+                    .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                     .padding(.bottom, 12)
 
                 Rectangle()
@@ -1277,7 +1279,7 @@ public struct IPadNowPlayingSplitView<
                     .frame(width: (width - 16) * 0.64)
                     framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 }
             } else {
                 VStack(spacing: 12) {
@@ -1289,7 +1291,7 @@ public struct IPadNowPlayingSplitView<
                     .frame(maxWidth: min(available, 420))
                     framedIPadArtwork(edge: min(artworkEdge, 140), cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 }
             }
             trackMetadataHeader
@@ -1329,7 +1331,7 @@ public struct IPadNowPlayingSplitView<
                     .frame(width: discWidth)
                     framedIPadArtwork(edge: side, cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 }
             } else {
                 VStack(spacing: 12) {
@@ -1346,7 +1348,7 @@ public struct IPadNowPlayingSplitView<
                     .frame(maxWidth: min(available, 320))
                     framedIPadArtwork(edge: min(artworkEdge, 140), cornerRadius: palette.radius, liveImage: liveImage)
                         .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
+                        .mobileSleeveCorner(track: state.currentTrack, store: library) { reverseSleeve = $0 }
                 }
             }
             trackMetadataHeader

@@ -1297,10 +1297,7 @@ private struct AlbumHeaderSheets: ViewModifier {
                 .mobileSheetTheme()
                 .mobilePresentationSizingPage()
             }
-            .sheet(item: $reverseSleeve) { album in
-                MobileReverseSleeveView(album: album, store: store)
-                    .mobileSheetTheme()
-            }
+            .reverseSleeveSheet($reverseSleeve, store: store)
     }
 }
 

@@ -95,6 +95,7 @@ private struct NowPlayingStage: View {
     }
     @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
     @State private var lyricCard: UIImage?
+    @State private var reverseSleeve: GroupedAlbum?
     @State private var showingDrive = false
     @State private var showingLivingRoomDisplay = false
     @State private var showingPractice = false
@@ -111,7 +112,7 @@ private struct NowPlayingStage: View {
     }
 
     private var isCovered: Bool {
-        if lyricCard != nil { return true }
+        if lyricCard != nil || reverseSleeve != nil { return true }
         return showingInstruments || showingDrive || showingLivingRoomDisplay || showingPractice
             || showingLinerNotes || showingSignalPath || showingEQSheet || showingSleepTimerSheet
             || showingQueue.wrappedValue || syncSource != nil || jumpDestination != nil
@@ -228,8 +229,11 @@ private struct NowPlayingStage: View {
             MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
         }
         .sheet(isPresented: showingLyricCard) {
-            if let lyricCard { LyricShareCardSheet(image: lyricCard) }
+            if let lyricCard {
+                LyricShareCardSheet(image: lyricCard).modifier(HoldsWindowLayout(isActive: true))
+            }
         }
+        .reverseSleeveSheet($reverseSleeve, store: library)
         .fullScreenCover(isPresented: $showingDrive) {
             MobileDriveModeView(controller: controller)
         }
@@ -752,7 +756,7 @@ private struct NowPlayingStage: View {
             }
         }
         .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
-        .mobileSleeveCorner(track: controller.currentTrack, store: library)
+        .mobileSleeveCorner(track: controller.currentTrack, store: library) { reverseSleeve = $0 }
     }
 
     private var liveLyrics: some View {
@@ -987,7 +991,7 @@ private struct NowPlayingStage: View {
                     .aspectRatio(1, contentMode: .fit)
                     .frame(maxWidth: min(edge, 280), maxHeight: min(edge, 280))
                     .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
-                    .mobileSleeveCorner(track: controller.currentTrack, store: library)
+                    .mobileSleeveCorner(track: controller.currentTrack, store: library) { reverseSleeve = $0 }
             }
         }
     }
@@ -1081,7 +1085,9 @@ private struct NowPlayingStage: View {
         )
         .frame(maxWidth: maxDimension, maxHeight: maxDimension)
         .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
-        .mobileSleeveCorner(track: controller.currentTrack, store: library, compact: maxDimension <= 110)
+        .mobileSleeveCorner(track: controller.currentTrack, store: library, compact: maxDimension <= 110) {
+            reverseSleeve = $0
+        }
     }
 
     private func compactHeaderForLyrics(track: Track) -> some View {
