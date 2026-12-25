@@ -1993,7 +1993,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 playlistSnapshots.append(snapshot)
             }
         }
-        let deletedManualList = Array(deletedManualPlaylistIDs)
+        // After pairing again the whole change log counts as new. A playlist that was deleted here long ago and came back
+        // from the Mac since then is not deleted.
+        let manualPlaylistsHere = Set(try await database.fetchManualPlaylists(ids: Array(deletedManualPlaylistIDs)).map(\.id))
+        let deletedManualList = Array(deletedManualPlaylistIDs.subtracting(manualPlaylistsHere))
         for deletedID in deletedManualList {
             persistedState.playlistSnapshots.removeValue(forKey: deletedID)
         }
@@ -2004,7 +2007,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 smartPlaylistsToPush.append(sp)
             }
         }
-        let deletedSmartList = Array(deletedSmartPlaylistIDs)
+        var deletedSmartList: [UUID] = []
+        for deletedID in deletedSmartPlaylistIDs where try await database.fetchSmartPlaylist(id: deletedID) == nil {
+            deletedSmartList.append(deletedID)
+        }
 
         let outboundStudio: SyncedStudioCustomisation? = await {
             let candidate: SyncedStudioCustomisation?
