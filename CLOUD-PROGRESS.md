@@ -40,6 +40,9 @@ Left: "… is not in range" stays after the Mac is back while automatic sync is 
 IOS-103 to IOS-108 were read by another helper: a wrong test, a page shown twice by Back, and rows that reacted only on their words; repaired in a4e2065f and abfae2c9. IOS-109 too: a widget could call repeating music stopped, repaired in 3d39b3c9. All of it is in one check.
 IOS-110 (85e2b530 to 2a8d3fa7), small open points; tests in MobileRound9LeftTests; not in a check yet.
 Left on purpose: after a whole album was renamed and an iPad window changed its width, Back can lead to one page "not found". Left: when iOS ends the app after Stop After Current or a sleep timer, Play repeats the finished song (tests want that place).
+IOS-111 (48a5c210 to b2d8ac20), actions tapped twice or left midway, in every page; tests in MobileRound9ActionsTests; not in a check yet.
+Rule: what ends after its page was left says so with `MobileIntentRouter.shared.say(_:title:)`; `PagePresence` knows whether the page is still there.
+Left: errors from deleting a physical copy or a bookmark, Save in Discover and in Years & Formats, and single server downloads are still lost when the page is gone.
 Decision: the queued check of 34a2fc84 is not replaced any more, the Macs are busy and a new push goes to the end of the line.
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 

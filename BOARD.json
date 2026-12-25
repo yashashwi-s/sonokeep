@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T10:20:40Z",
- "now": "Most of today's repairs wait for a free Mac. One helper checks what happens when a button is tapped twice or a page is left too early.",
+ "updated": "2026-12-25T10:22:45Z",
+ "now": "All repairs of the ninth round are together. They wait for a free Mac, and one more reader goes through the newest ones.",
  "limits": {
-  "at": "2026-12-25T10:20:44Z",
-  "window": 24,
+  "at": "2026-12-25T10:22:50Z",
+  "window": 25,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 67
+  "week": 68
  },
  "cards": [
   {
@@ -1818,6 +1818,25 @@
    "title": "Small open points in the player and on the iPad",
    "note": "After Stop After Current, Play goes on with the next song. Repeat and shuffle say why they are locked during an Album Session, on the iPhone, the iPad and with the keyboard. A bookmark on the iPad gets an answer. The Reverse Sleeve and the lyric card stay open when the player is laid out anew. A tool no longer comes up behind an open sheet. Written with tests, not checked on a Mac yet.",
    "updated": "2026-12-25T10:20:40Z"
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "48a5c210",
+    "a132e1db",
+    "150f0722",
+    "8807cc3c",
+    "8cb981f2",
+    "9b44cb16",
+    "b2d8ac20"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-111",
+   "title": "What was started ends with an answer, also when its page was left",
+   "note": "When a page was closed too early, errors of deleting, saving and importing were lost; the window says them now. Deleting files that could not be added deletes only those that were asked about. A mood mix without songs says so. With two Macs a paused sync goes on with the right one. Written with tests, not checked on a Mac yet.",
+   "updated": "2026-12-25T10:22:45Z"
   }
  ],
  "replies": []
