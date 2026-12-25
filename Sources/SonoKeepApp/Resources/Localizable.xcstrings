@@ -275508,49 +275508,49 @@
         }
       }
     },
-    "Show a lightweight floating Now Playing card near your pointer (⌥⌘P) without stealing focus.": {
+    "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeigt eine kleine schwebende Karte zum aktuellen Titel in der Nähe des Zeigers (⌥⌘P), ohne den Fokus zu übernehmen."
+            "value": "Zeigt eine kleine schwebende Karte zum aktuellen Titel in der Nähe des Zeigers (⌃⌥P), ohne den Fokus zu übernehmen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show a lightweight floating Now Playing card near your pointer (⌥⌘P) without stealing focus."
+            "value": "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Muestra una pequeña tarjeta flotante de En reproducción junto al puntero (⌥⌘P) sin robar el foco."
+            "value": "Muestra una pequeña tarjeta flotante de En reproducción junto al puntero (⌃⌥P) sin robar el foco."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Affiche une petite carte flottante « À l’écoute » près du pointeur (⌥⌘P) sans prendre le focus."
+            "value": "Affiche une petite carte flottante « À l’écoute » près du pointeur (⌃⌥P) sans prendre le focus."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フォーカスを奪わずに、ポインタの近くに小さな「再生中」カードを表示します（⌥⌘P）。"
+            "value": "フォーカスを奪わずに、ポインタの近くに小さな「再生中」カードを表示します（⌃⌥P）。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "포커스를 가져오지 않고 포인터 근처에 가벼운 ‘지금 재생 중’ 카드를 띄웁니다(⌥⌘P)."
+            "value": "포커스를 가져오지 않고 포인터 근처에 가벼운 ‘지금 재생 중’ 카드를 띄웁니다(⌃⌥P)."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在指针附近显示轻巧的“正在播放”浮动卡片（⌥⌘P），不抢占焦点。"
+            "value": "在指针附近显示轻巧的“正在播放”浮动卡片（⌃⌥P），不抢占焦点。"
           }
         }
       }

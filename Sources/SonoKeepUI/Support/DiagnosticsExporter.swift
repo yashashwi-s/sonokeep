@@ -336,10 +336,11 @@ public enum DiagnosticsExporter {
 /// Crisp native sheet for Help -> Report a Bug... and SonoKeep Help -> Troubleshooting.
 public struct ReportBugSheetView: View {
     @Environment(\.dismiss) private var dismiss
-    private let onExportDiagnostics: (() -> Void)?
+    /// Says whether a file was written.
+    private let onExportDiagnostics: (() -> Bool)?
     @State private var exportedSuccessfully: Bool = false
 
-    public init(onExportDiagnostics: (() -> Void)? = nil) {
+    public init(onExportDiagnostics: (() -> Bool)? = nil) {
         self.onExportDiagnostics = onExportDiagnostics
     }
 
@@ -374,8 +375,7 @@ public struct ReportBugSheetView: View {
             VStack(spacing: 8) {
                 if let onExportDiagnostics {
                     Button {
-                        onExportDiagnostics()
-                        exportedSuccessfully = true
+                        if onExportDiagnostics() { exportedSuccessfully = true }
                     } label: {
                         HStack {
                             Image(systemName: "doc.text")

@@ -6571,9 +6571,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         defer { isScanning = false; scanStatusText = ""; runningWork.end(work) }
         do {
             let targetDir = appDataDirectory
-            let result = try await Task.detached(priority: .userInitiated) {
+            // Loaded a second time: only one music folder can stand for a place, and its playlists and plays are here.
+            if let loaded = try await database.fetchSources().first(where: { isSampleFolder($0) }) {
+                await openSampleLibrary(again: loaded)
+                return
+            }
+            var result = try await Task.detached(priority: .userInitiated) {
                 try DemoLibraryGenerator().generate(in: targetDir)
             }.value
+            try await keepSampleRows(in: &result)
             try await database.upsertSource(result.source)
             for (_, art) in result.artworks {
                 try await database.saveArtwork(
@@ -6627,6 +6633,41 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } catch {
             showToast(String(localized: "Sample Library Error"), detail: error.plainText, isError: true)
         }
+    }
+
+    /// Finds the sample songs again that are missing, and shows them.
+    private func openSampleLibrary(again source: LibrarySource) async {
+        await scanSource(source)
+        if case .onboarding = activeSheet { activeSheet = nil }
+        if !preferences.hasCompletedOnboarding {
+            preferences.hasCompletedOnboarding = true
+            savePreferences()
+        }
+        showToast(String(localized: "Sample Library Ready"), detail: source.name)
+    }
+
+    /// After the music folder was removed, its songs may still be here and its smart playlists are:
+    /// they are taken up again instead of being added a second time.
+    private func keepSampleRows(in result: inout DemoLibraryGenerator.DemoGenerationResult) async throws {
+        var kept: [UUID: UUID] = [:]
+        for index in result.tracks.indices {
+            let song = result.tracks[index]
+            let rows = try await database.fetchTracks(filePath: song.filePath)
+            guard var row = rows.first(where: { $0.cueTrackNumber == song.cueTrackNumber }) else { continue }
+            kept[song.id] = row.id
+            row.sourceID = result.source.id
+            row.isOffline = false
+            result.tracks[index] = row
+        }
+        if !kept.isEmpty { result.playEvents = [] }
+        let manual = Set(try await database.fetchManualPlaylists().filter { !$0.trackIDs.isEmpty }.map(\.name))
+        result.manualPlaylists = result.manualPlaylists.filter { !manual.contains($0.name) }.map { playlist in
+            var playlist = playlist
+            playlist.trackIDs = playlist.trackIDs.map { kept[$0] ?? $0 }
+            return playlist
+        }
+        let smart = Set(try await database.fetchSmartPlaylists().map(\.name))
+        result.smartPlaylists.removeAll { smart.contains($0.name) }
     }
 
     /// Where the bookmark of a source leads now, with access to the folder.
@@ -7599,6 +7640,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
+        if deleteTracks { await forgetSampleListening(of: source, trackIDs: removedTrackIDs) }
         if deleteTracks && !removedTrackIDs.isEmpty {
             try? await spotlightIndexer.deleteTracks(ids: removedTrackIDs)
         }
@@ -7617,6 +7659,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             ? String(localized: "Removed \(countText(removedTrackIDs.count, "track")) from Library (files kept on disk)")
             : String(localized: "Songs from “\(source.name)” stay in the library. New files in the folder are no longer added.")
         showToast(String(localized: "Music Folder Removed"), detail: detail, durationSeconds: 6.0)
+    }
+
+    /// The sample library came with 180 made-up plays and a playlist. They go with its songs, otherwise Year in Review
+    /// and the journal tell of music nobody has heard.
+    private func forgetSampleListening(of source: LibrarySource, trackIDs: [UUID]) async {
+        guard isSampleFolder(source) else { return }
+        try? await database.deleteListening(ofTracks: trackIDs)
+        playHistory = (try? await database.fetchPlayHistory(limit: 200)) ?? playHistory
+        let gone = Set(trackIDs)
+        for playlist in manualPlaylists
+        where playlist.description == DemoLibraryGenerator.playlistDescription && playlist.trackIDs.allSatisfy(gone.contains) {
+            try? await database.deleteManualPlaylist(id: playlist.id)
+        }
+        manualPlaylists = (try? await database.fetchManualPlaylists()) ?? manualPlaylists
+    }
+
+    private func isSampleFolder(_ source: LibrarySource) -> Bool {
+        URL(fileURLWithPath: source.rootPath).standardizedFileURL.path
+            == DemoLibraryGenerator.folder(in: appDataDirectory).standardizedFileURL.path
     }
 
     public func scanSource(_ source: LibrarySource) async {

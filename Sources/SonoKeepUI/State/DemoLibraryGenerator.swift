@@ -37,9 +37,15 @@ public struct DemoLibraryGenerator {
 
     public init() {}
 
+    static let playlistDescription = "Curated multi-genre & classical demo showcase"
+
+    static func folder(in baseDirectory: URL) -> URL {
+        baseDirectory.appendingPathComponent("DemoLibrary", isDirectory: true)
+    }
+
     public func generate(in baseDirectory: URL) throws -> DemoGenerationResult {
         let fm = FileManager.default
-        let demoRoot = baseDirectory.appendingPathComponent("DemoLibrary", isDirectory: true)
+        let demoRoot = Self.folder(in: baseDirectory)
         try fm.createDirectory(at: demoRoot, withIntermediateDirectories: true)
 
         let sourceID = UUID()
@@ -495,7 +501,7 @@ public struct DemoLibraryGenerator {
         let favoritesPlaylist = ManualPlaylist(
             name: "Demo Highlights",
             trackIDs: Array(tracks.prefix(4).map(\.id)),
-            description: "Curated multi-genre & classical demo showcase"
+            description: Self.playlistDescription
         )
 
         let hiResSmart = SmartPlaylist(

@@ -121,7 +121,7 @@ public enum ShortcutCatalog {
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Seek Forward / Backward 10s"), keys: "⌥⌘→ / ⌥⌘←"),
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Volume Up / Down"), keys: "⌘↑ / ⌘↓"),
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Output Devices & AirPlay"), keys: "⌥⌘O"),
-        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Start Radio from Selection"), keys: "⌥⌘R"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Start Radio from Selection"), keys: "⌥⇧⌘R"),
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Rate 0 to 5 Stars"), keys: "⌘0 .. ⌘5"),
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Love or Unlove Track"), keys: "⇧⌘L"),
         ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "A-B Loop Set A / Set B / Clear"), keys: "[  ]  \\"),
@@ -164,13 +164,13 @@ public struct SonoKeepHelpView: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
-    private let onExportDiagnostics: (() -> Void)?
+    private let onExportDiagnostics: (() -> Bool)?
     @State private var searchQuery: String = ""
     @State private var isReportBugSheetPresented: Bool = false
 
     public init(
         navState: HelpWindowNavigationState,
-        onExportDiagnostics: (() -> Void)? = nil
+        onExportDiagnostics: (() -> Bool)? = nil
     ) {
         self.navState = navState
         self.onExportDiagnostics = onExportDiagnostics

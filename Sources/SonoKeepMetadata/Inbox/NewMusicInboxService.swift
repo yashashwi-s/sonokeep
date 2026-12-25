@@ -1349,6 +1349,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
         var previews: [InboxFilePreview] = []
         let fm = FileManager.default
         var claimedSidecarPaths: Set<String> = []
+        var claimedTrackPaths: Set<String> = []
 
         for group in groups {
             let tracks = group.tracks.map(\.track)
@@ -1356,7 +1357,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 tracks: tracks,
                 rootDirectory: libraryRoot,
                 pattern: organizePattern,
-                fat32Safe: fat32Safe
+                fat32Safe: fat32Safe,
+                reservedDestinations: &claimedTrackPaths
             )
             let destDir = plan.first.map { URL(fileURLWithPath: $0.destinationPath).deletingLastPathComponent() }
 

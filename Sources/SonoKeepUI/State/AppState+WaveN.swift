@@ -1521,14 +1521,13 @@ public extension AppState {
                 }
             }
 
+            // After Stop, too: what was checked until then is stored and belongs into the list.
             if let self,
-               !Task.isCancelled,
                self.waveNLibraryGeneration == expectedGen,
                ObjectIdentifier(self.database) == expectedDBID,
                self.vaultScanOperationID == operationID {
                 let refreshed = (try? await db.fetchLatestVaultLedgerEntries()) ?? recorded
-                if !Task.isCancelled,
-                   self.waveNLibraryGeneration == expectedGen,
+                if self.waveNLibraryGeneration == expectedGen,
                    ObjectIdentifier(self.database) == expectedDBID,
                    self.vaultScanOperationID == operationID {
                     self.vaultLedgerEntries = refreshed
