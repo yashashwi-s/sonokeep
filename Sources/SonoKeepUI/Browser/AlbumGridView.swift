@@ -1662,7 +1662,6 @@ private struct AlbumGridCard: View, Equatable {
         let canvasHex: String
         let matteHex: String
         let revision: Int
-        let shouldSample: Bool
     }
 
     private var isSelected: Bool {
@@ -1696,21 +1695,18 @@ private struct AlbumGridCard: View, Equatable {
     var body: some View {
         let canvasRGB = canvasSRGB
         let matteRGB = matteSRGB
-        let needsEdgeInk = (artworkFrame == .clean || isHovering)
         let edgeKey = EdgeInkKey(
             hash: album.artworkHash,
             canvasHex: canvasRGB.hexString,
             matteHex: matteRGB.hexString,
-            revision: artworkRevision,
-            shouldSample: needsEdgeInk
+            revision: artworkRevision
         )
-        let resolvedEdgeInk: ArtworkEdgeInkResult? = {
-            guard needsEdgeInk else { return nil }
-            let missingFallbackInk = ArtworkImageCache.missingArtworkEdgeInk(
-                canvasRGB: canvasRGB,
-                matteRGB: matteRGB,
-                overlayCorner: .bottomTrailing
-            )
+        let missingFallbackInk = ArtworkImageCache.missingArtworkEdgeInk(
+            canvasRGB: canvasRGB,
+            matteRGB: matteRGB,
+            overlayCorner: .bottomTrailing
+        )
+        let resolvedEdgeInk: ArtworkEdgeInkResult = {
             guard let hash = album.artworkHash, !hash.isEmpty else {
                 return missingFallbackInk
             }
@@ -1746,7 +1742,7 @@ private struct AlbumGridCard: View, Equatable {
                         matteColor: matteRGB.color,
                         fallbackTitle: album.displayAlbum,
                         fallbackSubtitle: album.displayArtist,
-                        computeEdgeSample: artworkFrame == .clean
+                        computeEdgeSample: true
                     )
                 }
 
@@ -1791,10 +1787,10 @@ private struct AlbumGridCard: View, Equatable {
                     .padding(6)
                 }
 
-                if isHovering, let hoverEdgeInk = resolvedEdgeInk {
+                if isHovering {
                     let useMonoInverted = (palette.preset == .studioMono && palette.accentColor == .system)
-                    let queueGlyphIsLight = hoverEdgeInk.overlayInkIsLight
-                    let queueNeedsOpaque = hoverEdgeInk.overlayNeedsBacking
+                    let queueGlyphIsLight = resolvedEdgeInk.overlayInkIsLight
+                    let queueNeedsOpaque = resolvedEdgeInk.overlayNeedsBacking
                     let queueGlyphColor: Color = queueGlyphIsLight ? .white : .black
                     let queueBackingColor: Color = queueNeedsOpaque
                         ? (queueGlyphIsLight ? Color(white: 0.12) : Color(white: 0.94))
@@ -1829,7 +1825,6 @@ private struct AlbumGridCard: View, Equatable {
                 isHovering = hovering
             }
             .task(id: edgeKey) {
-                guard edgeKey.shouldSample else { return }
                 guard let hash = album.artworkHash, !hash.isEmpty, let ctx = artworkContext else {
                     loadedEdgeInk = nil
                     return
@@ -2508,7 +2503,7 @@ private final class AlbumScrollVisibilityTracker {
                     hashes: hashes,
                     maxPixelSize: Int((artSize * 2).rounded()),
                     database: appState.database,
-                    computeEdgeSample: appState.studioArtworkFrame == .clean
+                    computeEdgeSample: true
                 )
             }
         }

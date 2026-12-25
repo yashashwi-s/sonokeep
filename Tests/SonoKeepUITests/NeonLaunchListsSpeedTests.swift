@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import Foundation
 import XCTest
 @testable import SonoKeepCore
@@ -8,6 +11,9 @@ final class NeonLaunchListsSpeedTests: XCTestCase {
     private var tempDir: URL!
 
     override func setUp() async throws {
+        #if os(macOS)
+        _ = NSApplication.shared
+        #endif
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("SonoKeep-NeonLaunchLists-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
