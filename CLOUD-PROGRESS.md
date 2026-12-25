@@ -14,12 +14,12 @@
 
 For this branch: The iPhone and iPad app.
 
-## State (25 December, 08:30, sixth cloud run)
+## State (25 December, 09:00, end of the sixth cloud run)
 
-Waiting for one check: IOS-72 to IOS-75. Tests: MobilePlayerCombinationsTests, and the disk-full test in MobileSyncClientTests. IOS-74 has none.
+GREEN on both, everything: a760485f (448 iPhone tests, 2 skipped; all Mac tests), with IOS-72 to IOS-75. Tests: MobilePlayerCombinationsTests, and the disk-full test in MobileSyncClientTests. IOS-74 has none.
 Decision: a timed sleep timer goes on counting after the queue has ended. Frozen, it would stop the music at some later day.
 Decision: Save in the smart playlist editor wins over a change that came from the Mac while it was open: the last one who saved counts.
-The changes of the fifth round in Import, Sync, Playback and MobileLibraryStore were read again: no fault found.
+The changes of the fifth round in Import, Sync, Playback and MobileLibraryStore were read again: no fault found. Force unwraps, index access, main-thread assumptions, purpose strings and privacy manifests of the app were gone through once more: nothing to repair.
 
 ## State (25 December, 08:10, end of the fifth cloud run)
 

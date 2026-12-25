@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T02:41:23Z",
- "now": "The sixth round: small leftovers of the last round are repaired and go to the Macs for a check.",
+ "updated": "2026-12-25T03:31:11Z",
+ "now": "The sixth round is finished: built, and every test that can run passed on the iPhone and the Mac.",
  "limits": {
-  "at": "2026-12-25T02:39:47Z",
-  "window": 82,
+  "at": "2026-12-25T03:31:00Z",
+  "window": 87,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
  },
@@ -1183,9 +1183,9 @@
    "id": "IOS-72",
    "title": "Stars that could not be saved are taken back",
    "type": "bug",
-   "status": "testing",
-   "note": "When a rating could not be saved, the player went on showing it, and it was gone later. Now the old stars come back with a message. A test is written; the check on the Macs is running.",
-   "updated": "2026-12-25T02:41:23Z"
+   "status": "done",
+   "note": "When a rating could not be saved, the player went on showing it, and it was gone later. Now the old stars come back with a message. Proved by a test.",
+   "updated": "2026-12-25T03:31:11Z"
   },
   {
    "media": [],
@@ -1196,9 +1196,9 @@
    "id": "IOS-73",
    "title": "The sound map says why it is waiting",
    "type": "polish",
-   "status": "testing",
-   "note": "Measuring songs for the sound map pauses while the device is hot or a passage repeats, and it looked stuck. Now a line says why. The check on the Macs is running.",
-   "updated": "2026-12-25T02:41:23Z"
+   "status": "done",
+   "note": "Measuring songs for the sound map pauses while the device is hot or a passage repeats, and it looked stuck. Now a line says why. A test proves when it waits and why; the line on the page was not looked at.",
+   "updated": "2026-12-25T03:31:11Z"
   },
   {
    "media": [],
@@ -1209,9 +1209,9 @@
    "id": "IOS-74",
    "title": "An album you play from its menu on Home keeps playing",
    "type": "bug",
-   "status": "testing",
-   "note": "If a mix was still being put together, it could start over the album you had just chosen in the long-press menu. Choosing an album now calls the mix off. This has no test of its own; the check on the Macs is running.",
-   "updated": "2026-12-25T02:41:23Z"
+   "status": "done",
+   "note": "If a mix was still being put together, it could start over the album you had just chosen in the long-press menu. Choosing an album now calls the mix off. It is built and all other tests pass, but it has no test of its own.",
+   "updated": "2026-12-25T03:31:11Z"
   },
   {
    "media": [],
@@ -1222,9 +1222,9 @@
    "id": "IOS-75",
    "title": "What the Mac sent is shown even if the sync ends early",
    "type": "bug",
-   "status": "testing",
-   "note": "When a sync stopped before its first song, for example because the device was full, changed playlists and song details were saved but not shown until later. Now they appear at once. A test is written; the check on the Macs is running.",
-   "updated": "2026-12-25T02:41:23Z"
+   "status": "done",
+   "note": "When a sync stopped before its first song, for example because the device was full, changed playlists and song details were saved but not shown until later. Now they appear at once. Proved by a test.",
+   "updated": "2026-12-25T03:31:11Z"
   }
  ],
  "replies": []
