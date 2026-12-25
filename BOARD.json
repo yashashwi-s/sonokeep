@@ -1,9 +1,9 @@
 {
  "area": "ios",
- "updated": "2026-12-25T02:37:44Z",
- "now": "The fifth round is finished: built, and every test that can run passed on the iPhone and the Mac. The next round looks for more.",
+ "updated": "2026-12-25T02:41:23Z",
+ "now": "The sixth round: small leftovers of the last round are repaired and go to the Macs for a check.",
  "limits": {
-  "at": "2026-12-25T02:37:43Z",
+  "at": "2026-12-25T02:39:47Z",
   "window": 82,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
@@ -1173,6 +1173,58 @@
    "status": "done",
    "note": "An open album or artist page no longer says that it is gone after you rename it, and the notes and physical copies of an album come along with its new name. Notes and the search for the artist are proved by tests; the open pages themselves have none.",
    "updated": "2026-12-25T02:37:28Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "2e0870d6"
+   ],
+   "id": "IOS-72",
+   "title": "Stars that could not be saved are taken back",
+   "type": "bug",
+   "status": "testing",
+   "note": "When a rating could not be saved, the player went on showing it, and it was gone later. Now the old stars come back with a message. A test is written; the check on the Macs is running.",
+   "updated": "2026-12-25T02:41:23Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "abbc6cd3"
+   ],
+   "id": "IOS-73",
+   "title": "The sound map says why it is waiting",
+   "type": "polish",
+   "status": "testing",
+   "note": "Measuring songs for the sound map pauses while the device is hot or a passage repeats, and it looked stuck. Now a line says why. The check on the Macs is running.",
+   "updated": "2026-12-25T02:41:23Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "efb433da"
+   ],
+   "id": "IOS-74",
+   "title": "An album you play from its menu on Home keeps playing",
+   "type": "bug",
+   "status": "testing",
+   "note": "If a mix was still being put together, it could start over the album you had just chosen in the long-press menu. Choosing an album now calls the mix off. This has no test of its own; the check on the Macs is running.",
+   "updated": "2026-12-25T02:41:23Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "2f03da8d"
+   ],
+   "id": "IOS-75",
+   "title": "What the Mac sent is shown even if the sync ends early",
+   "type": "bug",
+   "status": "testing",
+   "note": "When a sync stopped before its first song, for example because the device was full, changed playlists and song details were saved but not shown until later. Now they appear at once. A test is written; the check on the Macs is running.",
+   "updated": "2026-12-25T02:41:23Z"
   }
  ],
  "replies": []

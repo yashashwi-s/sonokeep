@@ -14,6 +14,13 @@
 
 For this branch: The iPhone and iPad app.
 
+## State (25 December, 08:30, sixth cloud run)
+
+Waiting for one check: IOS-72 to IOS-75. Tests: MobilePlayerCombinationsTests, and the disk-full test in MobileSyncClientTests. IOS-74 has none.
+Decision: a timed sleep timer goes on counting after the queue has ended. Frozen, it would stop the music at some later day.
+Decision: Save in the smart playlist editor wins over a change that came from the Mac while it was open: the last one who saved counts.
+The changes of the fifth round in Import, Sync, Playback and MobileLibraryStore were read again: no fault found.
+
 ## State (25 December, 08:10, end of the fifth cloud run)
 
 GREEN on both: efd0707 (all Mac tests; 446 iPhone tests, 0 failed, 2 skipped: file protection, and testANewFolderWithTheNameOfARenamedOneIsAnotherFolder, because the simulator resolves a bookmark by its path first; so 0f1eb25 is not proved). Tickets IOS-56 to IOS-71. No file of the Mac app or the shared code was changed in this round. Tests: MobileShelfImportTests, MobileToolPagesTests, MobileTwoWindowsTests, MobileHomeSearchSettingsTests, MobilePlayerCombinationsTests, MobileLibraryCombinationsTests, and one each in MobileScanSafetyTests and MobileCloudImportTests.
@@ -22,7 +29,7 @@ Read completely in this round: Home, Search, Settings, Design, Store, iPad, App,
 Decision: a Discogs file read again only fills empty fields of copies that are on the shelf (Library/ShelfImportMerge.swift). The Mac still replaces them (AppState+WaveL.swift:1833).
 Decision: library windows prefer links with "sonokeep:" and "file:" (`handlesExternalEvents`, App/MobileWindowLinks.swift), as Apple describes it. If an iPad opens windows it should not, or a link goes to the wrong one, take out that one line.
 Needs a real iPad: two library windows, then only the player window, each with a tap on a widget and a file from Files.
-Doubts, not changed: the sound map's scan waits while the device is hot without saying why (MobileSoundMap.swift:534); Play in the long-press menu of an album on Home does not stop a mix that is still being put together; after a refund of Studio Pass a chosen app icon stays; two USB drives with the same name and path can be taken for one folder (linkFolder, needs a real device); a second copy of a removed song elsewhere in a linked folder comes back as a new song; a sync that fails before its first song leaves saved tag changes unseen until the next reload; Save in the smart playlist editor or on the shelf overwrites what came from the Mac while it was open; a timed sleep timer goes on counting after the queue has ended; a rating that can't be saved gives no message.
+Doubts, not changed: after a refund of Studio Pass a chosen app icon stays; two USB drives with the same name and path can be taken for one folder (linkFolder, needs a real device); a second copy of a removed song elsewhere in a linked folder comes back as a new song; Save in the smart playlist editor or on the shelf overwrites what came from the Mac while it was open.
 
 ## State (25 December, 07:00, end of the fourth cloud run)
 
