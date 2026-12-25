@@ -1,10 +1,10 @@
 {
  "area": "mac",
- "updated": "2026-12-25T02:31:33Z",
- "now": "The newest check of the Mac app is green, every test passed. I am reading the last changes once more and looking for small faults.",
+ "updated": "2026-12-25T02:36:19Z",
+ "now": "Repairing tools that did nothing in libraries above 10,000 songs; the build on the test Mac is starting.",
  "limits": {
-  "at": "2026-12-25T02:30:28Z",
-  "window": 79,
+  "at": "2026-12-25T02:34:12Z",
+  "window": 81,
   "reset": "2026-12-25T04:50:00Z",
   "week": 50
  },
@@ -745,6 +745,59 @@
    ],
    "comments": [],
    "updated": "2026-12-25T02:03:00Z"
+  },
+  {
+   "id": "MAC-51",
+   "title": "Four tools did nothing in libraries above 10,000 songs",
+   "type": "bug",
+   "status": "testing",
+   "note": "Finding other editions of a song, checking files for damage, Needle Drop with an empty queue, and finding keys for the whole library looked in the wrong place for the songs. Written with tests, the check is still to come.",
+   "commits": [
+    "c9e229bb"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T02:36:19Z"
+  },
+  {
+   "id": "MAC-52",
+   "title": "The queue finds keys and tempos with one click",
+   "type": "polish",
+   "status": "testing",
+   "note": "The queue called every change of song \"workable\" although neither key nor tempo was known, and there was no way to find them for the whole queue. Now it says so and offers \"Find Keys and Tempos\". Written, the check is still to come.",
+   "commits": [
+    "c673c69f"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T02:36:19Z"
+  },
+  {
+   "id": "MAC-53",
+   "title": "Insights names the formats beside their bars",
+   "type": "bug",
+   "status": "testing",
+   "note": "The bars had numbers but no names. Repaired as I think it works; the next picture has to show it.",
+   "commits": [
+    "04acb288"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T02:36:19Z"
+  },
+  {
+   "id": "MAC-54",
+   "title": "Small gaps: renamed bookmarks and loops can be undone, time left in large libraries",
+   "type": "bug",
+   "status": "testing",
+   "note": "A renamed bookmark or practice loop comes back with Undo. In large libraries the note how much of a long recording is left is right as soon as you have listened. Written with tests, the check is still to come.",
+   "commits": [
+    "b7c99132",
+    "e8f9e47b"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T02:36:19Z"
   }
  ],
  "replies": []
