@@ -118,13 +118,11 @@ final class InspectorEditTests: XCTestCase {
         defer { robot.close() }
         let state = robot.state
         try await type("Renamed", into: "First Song", robot)
-        var failure: Error?
         state.onBeforeSavingTagsForTesting = { [weak state] in
             state?.onBeforeSavingTagsForTesting = nil
-            do { try await self.type("Other Album", into: "Album 0", robot) } catch { failure = error }
+            do { try await self.type("Other Album", into: "Album 0", robot) } catch { XCTFail("\(error)") }
         }
         _ = await state.inspectorTagsDraftCoordinator.apply()
-        XCTAssertNil(failure)
         await robot.settle(0.4)
         XCTAssertNotNil(field("Other Album", robot))
         XCTAssertEqual(state.inspectorTagsDraftCoordinator.currentDraft?()?.dirtyFields, ["album"])
@@ -152,5 +150,62 @@ final class InspectorEditTests: XCTestCase {
         XCTAssertTrue(draft.isLoved)
         XCTAssertEqual(draft.title, "Renamed")
         XCTAssertEqual(draft.dirtyFields, ["title"])
+    }
+
+    // MARK: - Songs removed while they are edited
+
+    private func library(_ count: Int, virtualized: Bool = false) async throws -> (state: AppState, songs: [Track]) {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        state.preferences.tagWritePolicy = .neverModifyFiles
+        state.preferences.hasAnsweredFirstTagEditPrompt = true
+        if virtualized { state.virtualizationThreshold = 2 }
+        let songs = (0..<count).map { Track(filePath: "/Music/\($0).flac", format: .flac, isLossless: true, title: "Song \($0)") }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        return (state, songs)
+    }
+
+    /// Saving held edits used to put a removed song back into the library, without its playlists.
+    func testEditsOfARemovedSongDoNotBringItBack() async throws {
+        let (state, songs) = try await library(3)
+        var draft = InspectorTagsDraftSnapshot.empty(for: Array(songs.prefix(2)))
+        draft.album = "New Album"
+        draft.dirtyFields = ["album"]
+        await state.removeTracksFromLibrary([songs[0].id])
+
+        let both = await state.commitPayload(of: draft)
+        let payload = try XCTUnwrap(both)
+        XCTAssertEqual(payload.tracks.map(\.id), [songs[1].id])
+        let isSaved = await state.commitTagEdits(updatedTracks: payload.tracks, operationName: "Album")
+        XCTAssertTrue(isSaved)
+        let left = try await state.database.fetchTracks(ids: songs.map(\.id))
+        XCTAssertEqual(Set(left.map(\.id)), [songs[1].id, songs[2].id])
+
+        draft.heldTracks = [songs[0]]
+        let none = await state.commitPayload(of: draft)
+        XCTAssertNil(none)
+        let gone = await state.rowToEdit(songs[0])
+        XCTAssertNil(gone, "the same for its lyrics")
+        let kept = await state.rowToEdit(songs[1])
+        XCTAssertEqual(kept?.album, "New Album")
+    }
+
+    /// In a large library a second window kept removed songs selected, and its inspector went on showing them.
+    func testRemovedSongsLeaveTheSelectionOfEveryWindow() async throws {
+        let (state, songs) = try await library(6, virtualized: true)
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        let second = state.makeSecondaryBrowserState()
+        for window in [state, second] {
+            window.selectedTrackIDs = [songs[0].id, songs[1].id]
+            let isRead = await eventually { window.resolvedSelectedTracks.count == 2 }
+            XCTAssertTrue(isRead)
+        }
+        await second.removeTracksFromLibrary([songs[0].id])
+        for (name, window) in [("first", state), ("second", second)] {
+            XCTAssertEqual(window.selectedTrackIDs, [songs[1].id], name)
+            XCTAssertNil(window.resolvedTrackCache[songs[0].id], name)
+            XCTAssertEqual(window.selectedTracks.map(\.id), [songs[1].id], name)
+        }
     }
 }

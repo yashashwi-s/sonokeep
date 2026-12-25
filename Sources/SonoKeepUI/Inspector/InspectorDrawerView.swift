@@ -176,6 +176,12 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         return (updatedTracks, opName)
     }
 
+    func onlySongs(in rows: [UUID: Track]) -> InspectorTagsDraftSnapshot {
+        var draft = self
+        draft.heldTracks.removeAll { rows[$0.id] == nil }
+        return draft
+    }
+
     /// What the user typed on field `key`, to see whether it changed.
     private func entry(_ key: String) -> [String] {
         switch key {
@@ -649,7 +655,10 @@ public struct InspectorDrawerView: View {
             // if they cancel, keep edits intact and reopen the inspector so no input is lost.
             if let draft {
                 Task {
-                    guard let payload = await appState.commitPayload(of: draft) else { return }
+                    guard let payload = await appState.commitPayload(of: draft) else {
+                        appState.showSongIsGone(draft.heldTracks.first)
+                        return
+                    }
                     _ = await appState.requestTagEditCommit(
                         updatedTracks: payload.tracks,
                         operationName: payload.operationName
@@ -1817,6 +1826,7 @@ private struct InspectorTagsEditorTab: View {
         defer { isApplying = false }
         let saving = captureDraftSnapshot()
         guard let payload = await appState.commitPayload(of: saving) else {
+            appState.showSongIsGone(saving.heldTracks.first)
             onComplete?(false)
             return .committed(false)
         }
@@ -3443,8 +3453,12 @@ internal struct InspectorLyricsTab: View {
         defer { isSaving = false }
 
         // A held song can have been played or rated since editing began, so start from its latest copy.
-        let row = try? await appState.database.fetchTrack(id: target.id)
-        var updated = row ?? appState.tracksByID[target.id] ?? appState.resolvedTrackCache[target.id] ?? target
+        // It can also have been removed from the library. Saving it would bring it back, without its playlists.
+        guard let row = await appState.rowToEdit(target) else {
+            appState.showSongIsGone(target)
+            return
+        }
+        var updated = row
         let cleanSynced = lyrics.syncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanPlain = lyrics.plainText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         updated.lyricsSyncedLRC = cleanSynced.isEmpty ? nil : cleanSynced
