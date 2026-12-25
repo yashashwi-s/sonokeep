@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-25T00:20:47Z",
+ "updated": "2026-12-25T00:23:16Z",
  "now": "The iPhone's own sound path is repaired. One more review is being finished, then all of it goes to Apple's machines.",
  "limits": {
-  "at": "2026-12-24T23:52:21Z",
-  "window": 3,
+  "at": "2026-12-25T00:20:54Z",
+  "window": 40,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 40
+  "week": 45
  },
  "cards": [
   {
@@ -97,8 +97,8 @@
    "title": "Loudness, peaks and ReplayGain against the official test cases",
    "type": "test",
    "status": "done",
-   "note": "All the official European test cases that can be made from tones: loudness is right within 0.05, loudness range is exact, true peaks are right within 0.03 dB. The scanner and the live meter agree. Songs in real files are still to be compared. The tests on a Mac pass too.",
-   "updated": "2026-12-24T14:53:46Z",
+   "note": "All the official European test cases that can be made from tones: loudness is right within 0.05, loudness range is exact, true peaks are right within 0.03 dB. The scanner and the live meter agree. Twelve made-up songs, very quiet to very loud, stereo and surround, give the same loudness as another well-known program (ffmpeg), to the last digit it shows. The tests on a Mac pass too.",
+   "updated": "2026-12-25T00:23:16Z",
    "commits": [],
    "media": [],
    "comments": []

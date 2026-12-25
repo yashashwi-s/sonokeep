@@ -73,6 +73,7 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; lab and Mac (ec9c0e1) |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
+| Integrated loudness of whole songs | 12 made-up songs of 40 s, -44 to -7 LUFS, 44.1 to 192 kHz, three of them 5.1: the same as ffmpeg's ebur128 to the 0.1 LU it prints; true peak within 0.3 dB, and never below the sample peak as ffmpeg's sometimes is | lab | right |
 | Short-term and momentary loudness | Tech 3341 cases 9 and 12: -22.98 and -22.96 at the worst rate, wanted -23 | lab | right |
 | Loudness range | Tech 3342 cases 1 to 4: exact at 4 rates | lab | right |
 | True peak | Tech 3341 cases 15 to 19, tones with a 20 ms fade: within 0.03 dB at 44.1, 48 and 192 kHz (allowed +0.2/-0.4) | lab | right |
