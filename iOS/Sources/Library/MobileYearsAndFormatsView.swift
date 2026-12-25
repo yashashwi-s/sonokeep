@@ -109,6 +109,9 @@ public struct MobileYearsAndFormatsView: View {
     @State private var name = ""
     @State private var message: String?
     @State private var saving = false
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var tracksToEditTags: [Track]?
+    @State private var removal: SongRemoval?
     @Environment(\.mobileThemePalette) private var palette
 
     public init(store: MobileLibraryStore) { self.store = store }
@@ -140,6 +143,9 @@ public struct MobileYearsAndFormatsView: View {
         .mobileGroupedListSurface()
         .navigationTitle("Years & Formats")
         .iPadNowPlayingToolbarItem()
+        .modifier(ChosenSongSheets(trackIDs: $trackIDsToAddToPlaylist, tracks: $tracksToEditTags, store: store))
+        .opensSongPages(store: store)
+        .confirmSongRemoval($removal, store: store)
         .task(id: store.searchIndexVersion) {
             let library = store.tracks
             let work = Task.detached(priority: .userInitiated) { () -> (CollectionFormatSummary, Int, Int) in
@@ -307,20 +313,11 @@ public struct MobileYearsAndFormatsView: View {
                 }.pickerStyle(.segmented)
                 if showingAlbums {
                     ForEach(results.albums) { album in
-                        NavigationLink {
-                            AlbumDetailView(albumID: album.id, store: store)
-                        } label: {
-                            resultLabel(album.title.shownName, album.albumArtist.shownName)
-                        }
+                        albumRow(album)
                     }
                 } else {
                     ForEach(NumberedRows(tracks)) { row in
-                        let index = row.index
-                        let track = row.item
-                        Button { store.play(tracks: tracks, startingAt: index) } label: {
-                            resultLabel(track.displayTitle, "\(track.artistDisplay) · \(track.album) · \(track.format.displayName)")
-                        }
-                        .buttonStyle(.plain)
+                        songRow(row.item, index: row.index, in: tracks)
                     }
                 }
             }
@@ -337,12 +334,35 @@ public struct MobileYearsAndFormatsView: View {
         }
     }
 
-    private func resultLabel(_ title: String, _ subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-            Text(subtitle).font(.caption).foregroundStyle(.secondary)
+    private func albumRow(_ album: GroupedAlbum) -> some View {
+        NavigationLink {
+            AlbumDetailView(albumID: album.id, store: store)
+        } label: {
+            AlbumListRow(album: album, store: store)
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        .mobilePointerHover(.highlight)
+        .contextMenu {
+            MobileAlbumActionsMenuContent(
+                album: album,
+                store: store,
+                onAddToPlaylist: { trackIDsToAddToPlaylist = $0.trackIDs },
+                onEditTags: { tracksToEditTags = $0.tracks },
+                onRequestRemoval: { removal = $0 }
+            )
+        }
+    }
+
+    private func songRow(_ track: Track, index: Int, in tracks: [Track]) -> some View {
+        let details = [track.artistDisplay, track.album, track.format.displayName].filter { !$0.isEmpty }
+        return MobileRichTrackRow(
+            track: track,
+            subtitle: details.joined(separator: " · "),
+            store: store,
+            onPlay: { store.play(tracks: tracks, startingAt: index) },
+            onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+            onEditTags: { tracksToEditTags = $0 },
+            onRequestRemoval: { removal = $0 }
+        )
     }
 }
 
