@@ -3,8 +3,8 @@
   "updated": "2026-12-25T03:03:13Z",
   "now": "Everything the other runs made until twenty past eight is read, without a new fault. It is being joined into the sixth version, which goes to the Macs at five past ten.",
   "limits": {
-    "at": "2026-12-25T03:02:37Z",
-    "window": 84,
+    "at": "2026-12-25T03:04:15Z",
+    "window": 85,
     "reset": "2026-12-25T04:50:00Z",
     "week": 51
   },
@@ -25,7 +25,7 @@
       "title": "Reading every change of the other runs for faults",
       "type": "test",
       "status": "doing",
-      "note": "96 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
+      "note": "97 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
       "updated": "2026-12-25T02:05:05Z",
       "commits": [],
       "media": [],
