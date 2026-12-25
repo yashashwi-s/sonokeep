@@ -78,6 +78,23 @@ final class MobileStateMachineTests: XCTestCase {
         }
     }
 
+    /// The next song is decoded two to three seconds ahead, so it is heard although Repeat One has been switched on.
+    func testRepeatOneInTheLastSecondsKeepsTheQueueAtTheSongThatIsHeard() async throws {
+        let songs = try songs([60_000, 60_000, 60_000], albums: 9)
+        let player = try await OfflinePhone(songs: songs, in: folder)
+        defer { player.close() }
+        let controller = player.controller
+        for _ in 0..<2_000 where controller.engine.decoderStream?.currentTrack.id != songs[1].track.id {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        controller.repeatMode = .one
+        await player.listen(80_000)
+        await player.checkWhatIsShown()
+        report(player, "repeat one")
+        XCTAssertEqual(controller.currentTrack?.id, songs[1].track.id)
+        XCTAssertEqual(controller.currentQueueIndex, 1)
+    }
+
     /// The first piece after a jump or skip lasts less than a tenth of a second. The rest has to be there by then, also when
     /// the device takes large blocks as it does with a locked screen.
     func testNoHoleFollowsAJumpOrSkip() async throws {
