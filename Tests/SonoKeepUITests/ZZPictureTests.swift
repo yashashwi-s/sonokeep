@@ -103,6 +103,11 @@ final class ZZPictureTests: XCTestCase {
         for (name, page) in [("folders-panel", SidebarDestination.folders), ("import-panel", .importExport)] {
             robot.state.destination = page
             await robot.settle(1.2)
+            // A page that opens together with the panel takes its narrow form when the panel has come to rest.
+            let start = Date()
+            await eventually(within: 5) { NarrowWindowTests.panesOutside(robot).isEmpty }
+            print("zprobe: error: \(name) fits after 1.2 s and \(Int(Date().timeIntervalSince(start) * 1_000)) ms")
+            await robot.settle(0.2)
             send(robot, name)
         }
     }

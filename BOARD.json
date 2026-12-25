@@ -1,7 +1,7 @@
 {
  "area": "mac",
- "updated": "2026-12-25T00:16:00Z",
- "now": "All of this morning's work is put together; waiting for its checks.",
+ "updated": "2026-12-25T00:22:00Z",
+ "now": "Only small things are red now; the check of this morning's work is next.",
  "limits": {
   "at": "2026-12-25T00:13:18Z",
   "window": 37,
@@ -289,8 +289,8 @@
    "title": "Nothing cut off or crowded, from the smallest window to a large screen",
    "type": "polish",
    "status": "doing",
-   "note": "The right panel stood outside every window narrower than 1238 points; the picture shows it inside now. Switches and menus no longer cut words in German, Spanish, French, Japanese or Korean, headers fit small windows, and movement names on Classical have room. The full check is still to come. Open after the check: on Artists and Folders the smallest window with the panel is 20 points too tight.",
-   "updated": "2026-12-24T19:47:00Z",
+   "note": "The right panel stood outside every window narrower than 1238 points; the picture shows it inside now. Switches and menus no longer cut words in German, Spanish, French, Japanese or Korean, headers fit small windows, and movement names on Classical have room. The full check is still to come. Open after the check: on Artists and Folders the smallest window with the panel is 20 points too tight. Artists, Genres and Folders fit beside the open right panel too (check of 25 December, 05:45); right after opening, Folders can still take a moment to find its narrow form.",
+   "updated": "2026-12-25T00:22:00Z",
    "commits": [
     "3656305"
    ],
@@ -306,6 +306,10 @@
     {
      "file": "MAC-22-after-albums.jpg",
      "caption": "After: the bar above the albums keeps its words whole"
+    },
+    {
+     "file": "MAC-22-folders-panel.jpg",
+     "caption": "Folders with the right panel in a small window"
     }
    ],
    "comments": []
@@ -435,14 +439,23 @@
    "id": "MAC-32",
    "title": "More room for the songs beside a list in a small window",
    "type": "polish",
-   "status": "testing",
-   "note": "On Artists, Genres, Folders and Classical the list at the left took half of a small window and the songs were cut off. It should now take about a third. Seen in the numbers of the check at 03:15 (the songs have 435 points instead of 350); its own test measured the wrong thing and is repaired.",
+   "status": "done",
+   "note": "On Artists, Genres, Folders and Classical the list at the left took half of a small window and the songs were cut off. It now takes about a third. Proved by the check of 25 December, 05:45.",
    "commits": [
     "de75cce"
    ],
-   "media": [],
+   "media": [
+    {
+     "file": "MAC-32-before.jpg",
+     "caption": "Before"
+    },
+    {
+     "file": "MAC-32-after.jpg",
+     "caption": "After"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-24T21:52:00Z"
+   "updated": "2026-12-25T00:22:00Z"
   },
   {
    "id": "MAC-33",

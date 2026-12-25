@@ -39,6 +39,8 @@ public struct TrackTableView: View {
     }
 
     @State private var availableWidth: CGFloat = 0
+    /// The width as it is right now; `availableWidth` follows in steps while a window or a panel moves.
+    @State private var measuredWidth: CGFloat = 0
     @State private var alphabetState = TrackTableAlphabetState()
     @StateObject private var orderedSongs = OrderedSongs()
 
@@ -438,6 +440,7 @@ public struct TrackTableView: View {
             .background(GeometryReader { geo in
                 Color.clear.onChange(of: geo.size.width, initial: true) { _, width in
                     let rounded = width.rounded()
+                    measuredWidth = rounded
                     if availableWidth == 0 || abs(rounded - availableWidth) >= 8 {
                         availableWidth = rounded
                     }
@@ -458,6 +461,12 @@ public struct TrackTableView: View {
         }
         .task(id: appState.activeLayout.id) {
             ensureIntegrityColumnPersistedIfMissing()
+        }
+        .task(id: measuredWidth) {
+            // The last few points, once nothing moves any more. Otherwise the columns stayed a little narrower than before.
+            guard measuredWidth > 0, measuredWidth != availableWidth else { return }
+            try? await Task.sleep(for: .milliseconds(200))
+            if !Task.isCancelled { availableWidth = measuredWidth }
         }
         .task(id: taskKey) {
             guard taskKey.enabled else {
