@@ -161,13 +161,17 @@ struct MobileSoundMap: View {
         }
     }
 
+    nonisolated static func isChooserEligibleTrack(_ track: Track) -> Bool {
+        !track.isSkippedInAutomation && !track.isOffline && !track.isCorrupt
+    }
+
     private var chooser: some View {
-        let used = Set(ids)
-        return MobileSongPickerSheet(
+        MobileSongPickerSheet(
             title: LocalizedStringKey(wm("map.add")),
-            tracks: store.tracks.filter {
-                !used.contains($0.id) && !$0.isSkippedInAutomation && !$0.isOffline && !$0.isCorrupt
-            },
+            tracks: store.tracks,
+            tracksVersion: store.searchIndexVersion,
+            excludedTrackIDs: Set(ids),
+            includeTrack: { Self.isChooserEligibleTrack($0) },
             onSelect: { row in
                 edit { $0.append(row.id) }
                 focus = row.id
@@ -524,8 +528,17 @@ struct MobileSoundMap: View {
             let analyzer = SonicAnalysisEngine()
             let db = store.database
             let active = workspace.selection?.trackID
-            let candidates = store.tracks.filter { map?.rowIndex(for: $0.id) == nil }
-                .sorted { $0.id == active && $1.id != active }
+            let libraryTracks = store.tracks
+            let currentMap = map
+            let candidateWorker = Task.detached(priority: .userInitiated) {
+                Self.scanCandidates(tracks: libraryTracks, map: currentMap, activeTrackID: active)
+            }
+            let candidates = await withTaskCancellationHandler {
+                await candidateWorker.value
+            } onCancel: {
+                candidateWorker.cancel()
+            }
+            guard !Task.isCancelled else { return }
             scanTotal = candidates.count
             do {
                 for row in candidates {
@@ -560,6 +573,39 @@ struct MobileSoundMap: View {
             catch { workspace.error = error.plainText }
             triggerLoad()
         }
+    }
+
+    nonisolated static func scanCandidates(
+        tracks: [Track],
+        map: SoundMap?,
+        activeTrackID: UUID?
+    ) -> [Track] {
+        var mappedIDs: Set<UUID> = []
+        if let map {
+            mappedIDs.reserveCapacity(map.rows.count)
+            for index in map.rows.indices {
+                if (index & 0xFF) == 0 && Task.isCancelled { return [] }
+                mappedIDs.insert(map.rows[index].trackID)
+            }
+        }
+        var activeMatches: [Track] = []
+        var others: [Track] = []
+        others.reserveCapacity(max(0, tracks.count - mappedIDs.count))
+        for index in tracks.indices {
+            if (index & 0xFF) == 0 && Task.isCancelled { return [] }
+            let track = tracks[index]
+            if !mappedIDs.isEmpty, mappedIDs.contains(track.id) { continue }
+            if let activeTrackID, track.id == activeTrackID {
+                activeMatches.append(track)
+            } else {
+                others.append(track)
+            }
+        }
+        if activeMatches.isEmpty {
+            return others
+        }
+        activeMatches.append(contentsOf: others)
+        return activeMatches
     }
 }
 

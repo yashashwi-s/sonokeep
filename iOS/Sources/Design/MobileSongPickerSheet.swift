@@ -13,17 +13,29 @@ struct MobileSongPickerSheet: View {
 
     let title: LocalizedStringKey
     let tracks: [Track]
+    var tracksVersion: Int = 0
     var suggestions: [Suggestion] = []
-    var excludedTrackID: UUID?
+    var excludedTrackID: UUID? = nil
+    var excludedTrackIDs: Set<UUID> = []
+    var includeTrack: (@Sendable (Track) -> Bool)? = nil
     let onSelect: (Track) -> Void
     let onCancel: () -> Void
 
     @State private var searchText = ""
     @State private var results: Results?
 
-    private struct Results: Sendable {
+    struct Results: Sendable {
         var suggestions: [Suggestion]
         var tracks: [Track]
+    }
+
+    struct SearchTaskID: Equatable {
+        let query: String
+        let tracksVersion: Int
+        let trackCount: Int
+        let suggestionIDs: [UUID]
+        let excludedTrackID: UUID?
+        let excludedTrackIDs: Set<UUID>
     }
 
     var body: some View {
@@ -50,7 +62,7 @@ struct MobileSongPickerSheet: View {
                     Button("Cancel", action: onCancel)
                 }
             }
-            .task(id: query) { await search() }
+            .task(id: searchTaskID) { await search() }
         }
         .mobileSheetTheme()
         .mobilePresentationSizingPage()
@@ -58,6 +70,35 @@ struct MobileSongPickerSheet: View {
 
     private var query: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var searchTaskID: SearchTaskID {
+        Self.searchTaskID(
+            query: query,
+            tracksVersion: tracksVersion,
+            tracks: tracks,
+            suggestions: suggestions,
+            excludedTrackID: excludedTrackID,
+            excludedTrackIDs: excludedTrackIDs
+        )
+    }
+
+    nonisolated static func searchTaskID(
+        query: String,
+        tracksVersion: Int,
+        tracks: [Track],
+        suggestions: [Suggestion] = [],
+        excludedTrackID: UUID? = nil,
+        excludedTrackIDs: Set<UUID> = []
+    ) -> SearchTaskID {
+        SearchTaskID(
+            query: query,
+            tracksVersion: tracksVersion,
+            trackCount: tracks.count,
+            suggestionIDs: suggestions.map(\.id),
+            excludedTrackID: excludedTrackID,
+            excludedTrackIDs: excludedTrackIDs
+        )
     }
 
     private func list(_ results: Results) -> some View {
@@ -107,10 +148,16 @@ struct MobileSongPickerSheet: View {
         let tracks = tracks
         let suggestions = suggestions
         let excluded = excludedTrackID
+        let excludedIDs = excludedTrackIDs
+        let include = includeTrack
         let search = Task.detached(priority: .userInitiated) {
-            Results(
-                suggestions: suggestions.filter { Self.matches($0.track, query) },
-                tracks: tracks.filter { $0.id != excluded && !Task.isCancelled && Self.matches($0, query) }
+            Self.filterResults(
+                tracks: tracks,
+                suggestions: suggestions,
+                excludedTrackID: excluded,
+                excludedTrackIDs: excludedIDs,
+                includeTrack: include,
+                query: query
             )
         }
         let found = await withTaskCancellationHandler {
@@ -118,8 +165,55 @@ struct MobileSongPickerSheet: View {
         } onCancel: {
             search.cancel()
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, let found else { return }
         results = found
+    }
+
+    nonisolated static func filterResults(
+        tracks: [Track],
+        suggestions: [Suggestion],
+        excludedTrackID: UUID? = nil,
+        excludedTrackIDs: Set<UUID> = [],
+        includeTrack: (@Sendable (Track) -> Bool)? = nil,
+        query: String,
+        isCancelled: @Sendable () -> Bool = { Task.isCancelled }
+    ) -> Results? {
+        if isCancelled() { return nil }
+        let matchedSuggestions: [Suggestion]
+        if query.isEmpty {
+            matchedSuggestions = suggestions
+        } else {
+            var filtered: [Suggestion] = []
+            filtered.reserveCapacity(suggestions.count)
+            for item in suggestions {
+                if isCancelled() { return nil }
+                if matches(item.track, query) {
+                    filtered.append(item)
+                }
+            }
+            matchedSuggestions = filtered
+        }
+
+        if query.isEmpty && excludedTrackID == nil && excludedTrackIDs.isEmpty && includeTrack == nil {
+            return Results(suggestions: matchedSuggestions, tracks: tracks)
+        }
+
+        var matchedTracks: [Track] = []
+        if query.isEmpty {
+            matchedTracks.reserveCapacity(tracks.count)
+        }
+        for index in tracks.indices {
+            if (index & 0xFF) == 0 && isCancelled() { return nil }
+            let track = tracks[index]
+            if let excludedTrackID, track.id == excludedTrackID { continue }
+            if !excludedTrackIDs.isEmpty, excludedTrackIDs.contains(track.id) { continue }
+            if let includeTrack, !includeTrack(track) { continue }
+            if query.isEmpty || matches(track, query) {
+                matchedTracks.append(track)
+            }
+        }
+        if isCancelled() { return nil }
+        return Results(suggestions: matchedSuggestions, tracks: matchedTracks)
     }
 
     private nonisolated static func matches(_ track: Track, _ query: String) -> Bool {
