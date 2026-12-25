@@ -231,4 +231,15 @@ final class MobileDamagedFileTests: XCTestCase {
             guard case SyncTransferError.storageFull = error else { return XCTFail("\(error)") }
         }
     }
+
+    // MARK: - Search
+
+    /// Every open bracket took more room on the stack until there was none left.
+    func testASearchWithThousandsOfBracketsIsReadAtOnce() throws {
+        for text in [String(repeating: "(", count: 200_000), String(repeating: "NOT ", count: 200_000) + "a"] {
+            XCTAssertEqual(SearchQueryParser.parse(text).rawQuery, text)
+        }
+        let usual = String(repeating: "(", count: 20) + "blue" + String(repeating: ")", count: 20)
+        XCTAssertNotNil(try SearchQueryParser.parseStrict(usual).root)
+    }
 }
