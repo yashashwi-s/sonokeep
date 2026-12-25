@@ -4956,9 +4956,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         if stopAfterCurrentTrack {
             stopAfterCurrentTrack = false
-            engine.stop()
+            if brokeOff {
+                engine.stop()
+                playbackStatus = .stopped
+            } else {
+                let endsSleepTimer = sleepTimerEndOfSong
+                    || sleepTimerMode == .endOfSong
+                    || sleepTimerRemainingSongs == 1
+                    || ((sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && nextTrackCandidate() == nil)
+                if endsSleepTimer {
+                    completeSleepTimerStop()
+                    return
+                }
+                // As after the sleep timer: the song was heard to its end, so Play goes on with the next one.
+                engine.pause()
+                playbackStatus = currentTrack == nil ? .stopped : .paused
+                if albumSessionController.isSessionActive { albumSessionController.handlePaused() }
+            }
             isPlaying = false
-            playbackStatus = .stopped
             currentTime = place
             persistActiveSavedQueueSnapshotAsync()
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
