@@ -1522,7 +1522,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         } else {
             do {
                 try fm.createDirectory(at: retryDirectory, withIntermediateDirectories: true)
-                let destination = retryDirectory.appendingPathComponent("\(UUID().uuidString.prefix(8))__\(name)")
+                let destination = retryDirectory.appendingPathComponent("\(UUID().uuidString.prefix(8))__\(Self.shortName(name))")
                 try fm.moveItem(at: url, to: destination)
                 retained = destination
             } catch {
@@ -2533,6 +2533,18 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         return (inOrder(results), inOrder(evicted), isIncomplete)
     }
 
+    /// A file name has room for 255 bytes. A second file with the same name gets "-2", and a file to try again a mark in
+    /// front, so a name that is nearly that long is cut. Names from Windows can be too long from the start.
+    nonisolated static func shortName(_ name: String) -> String {
+        let limit = 240
+        guard name.utf8.count > limit else { return name }
+        let ext = URL(fileURLWithPath: name).pathExtension
+        let ending = ext.isEmpty || ext.utf8.count > 10 ? "" : ".\(ext)"
+        var stem = String(name.dropLast(ending.count))
+        while !stem.isEmpty, stem.utf8.count + ending.utf8.count > limit { stem.removeLast() }
+        return stem + ending
+    }
+
     private nonisolated static func copyIntoMusicDirectory(
         sourceURL: URL,
         preferredFilename: String,
@@ -2562,7 +2574,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
 
-        let safeFileName = WiFiBrowserTransferServer.sanitizeFilename(preferredFilename)
+        let safeFileName = shortName(WiFiBrowserTransferServer.sanitizeFilename(preferredFilename))
         let baseStem = URL(fileURLWithPath: safeFileName).deletingPathExtension().lastPathComponent
         let ext = URL(fileURLWithPath: safeFileName).pathExtension
         let safeStem = baseStem.isEmpty ? UUID().uuidString : baseStem

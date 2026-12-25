@@ -265,6 +265,30 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         XCTAssertFalse(kept.isOffline)
     }
 
+    // MARK: - Names
+
+    @MainActor
+    func testTwoSongsWithTheSameVeryLongNameAreBothAdded() async throws {
+        let name = String(repeating: "a", count: 251) + ".wav"
+        let one = folder.appendingPathComponent("One", isDirectory: true)
+        let two = folder.appendingPathComponent("Two", isDirectory: true)
+        try writeTone(name, pitch: 300, in: one)
+        try writeTone(name, pitch: 900, in: two)
+        let importer = makeImporter()
+        await importer.importFileURLs(
+            [one.appendingPathComponent(name), two.appendingPathComponent(name)], linkFolderIfPossible: false
+        )
+        XCTAssertEqual(importer.lastImportReport?.importedCount, 2)
+        XCTAssertEqual(importer.lastImportReport?.failedItems, [])
+        let songs = try await database.fetchAllTracks()
+        XCTAssertTrue(songs.allSatisfy { FileManager.default.fileExists(atPath: $0.filePath) })
+
+        let emoji = MobileImportManager.shortName(String(repeating: "👩‍🎤", count: 40) + ".flac")
+        XCTAssertLessThanOrEqual(emoji.utf8.count, 240)
+        XCTAssertTrue(emoji.hasSuffix("👩‍🎤.flac"))
+        XCTAssertEqual(MobileImportManager.shortName(".Song é/1.mp3"), ".Song é/1.mp3")
+    }
+
     // MARK: - The queue
 
     @MainActor
