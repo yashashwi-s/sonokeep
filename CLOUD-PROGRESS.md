@@ -135,6 +135,8 @@
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
 
+**iPhone check of d0e40b26: all 181 earlier tests green; the 8 new MobileStateMachineTests: 7 could not start (`enableManualRenderingMode`, -80801, the engine was prepared already).** Corrected with `output.stop()` before it. Until these are green the repairs of the iPhone's player (a8ae65fa to 1d4ace95) are proven in the lab only: look at the checks of the newest commit, Mac too (`SeededRandom` has new rounds since d0e40b26).
+
 **Checks of f5e0fdc9: iPhone green; Mac: only the backup test of review R-104, which is sometimes red by chance (corrected).** So the three rows of Ogg and Opus are proven there.
 
 **Mac check of 981c8f24: green in every test, so every row up to 894da70b is proven there.** Its iPhone check too.

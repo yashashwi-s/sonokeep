@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T11:45:31Z",
-  "now": "Seven repairs of the iPhone's player go to the check with a simulated iPhone.",
+  "updated": "2026-12-25T12:10:29Z",
+  "now": "The last check of the day runs: does the new test of the iPhone's player work on a simulated iPhone? Nothing new is started.",
   "cards": [
     {
       "id": "SND-1",
@@ -753,8 +753,8 @@
       "title": "Faults in the player of iPhone and iPad",
       "type": "bug",
       "status": "testing",
-      "note": "Buttons were pressed in random order more than a thousand times and every sample was compared with the songs. Found and repaired: changing the speed jumped to another place in the song; two quick presses clicked; a jump or skip left a tenth of a second of silence; changing the queue during a crossfade broke the fade; Repeat One pressed near the end repeated the wrong song. Tried only here so far, the check with a simulated iPhone is next, and nobody has listened to it on a real iPhone. Open: when a song takes very long to open, the one before can still end with a click.",
-      "updated": "2026-12-25T11:25:04Z",
+      "note": "Buttons were pressed in random order more than a thousand times and every sample was compared with the songs. Found and repaired: changing the speed jumped to another place in the song; two quick presses clicked; a jump or skip left a tenth of a second of silence; changing the queue during a crossfade broke the fade; Repeat One pressed near the end repeated the wrong song. On a simulated iPhone all earlier tests still pass, but the new test itself could not start there because of a mistake in its preparation. That is corrected and is being checked again, so the repairs are proved only here so far. Nobody has listened to them on a real iPhone. Open: when a song takes very long to open, the one before can still end with a click.",
+      "updated": "2026-12-25T12:10:29Z",
       "commits": [
         "a8ae65fa",
         "5c970fbb",
@@ -771,9 +771,9 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T11:44:33Z",
-    "window": 72,
+    "at": "2026-12-25T12:10:17Z",
+    "window": 86,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 74
+    "week": 76
   }
 }

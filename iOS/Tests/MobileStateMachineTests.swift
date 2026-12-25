@@ -451,6 +451,7 @@ final class OfflinePhone {
         let mirrored = Mirror(reflecting: controller.engine).children.first { $0.label == "audioEngine" }?.value
         let output = try XCTUnwrap(mirrored as? AVAudioEngine)
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: Double(MarkedSong.sampleRate), channels: 2))
+        output.stop() // Preparing it has initialized it already, and then the mode cannot change (-80801).
         try output.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
         self.output = output
         press("play") { [controller] in controller.resumePlayback() }
