@@ -1,7 +1,7 @@
 {
  "area": "launch",
  "now": "The comparison pages now speak to everyone with music files and wait for your yes (WEB-1).",
- "updated": "2026-12-25T12:50:00Z",
+ "updated": "2026-12-25T13:13:00Z",
  "cards": [
   {
    "id": "WEB-1",
@@ -52,7 +52,7 @@
    "title": "The sixteen single comparisons get the same treatment",
    "type": "polish",
    "status": "done",
-   "note": "Each page starts with what a listener who uses that player gains with SonoKeep, says honestly what comes along when moving, and has its own thought. The two guides that compare players follow the same words and use the same table, so they cannot say something different. New pictures for sharing. A second reader checked every statement against its source and the mistakes found were corrected. New on December 25: both guides now also end with a first step to try and the button to the App Store. They go live together with WEB-1. New after your comment on WEB-1: the pages for Apple Music, Audirvana, Colibri, Doppler and Tonal and both guides speak about all formats, not mainly FLAC. New on December 25: the Vespertine page now says in its first sentence that SonoKeep plays your music and is free.",
+   "note": "Each page starts with what a listener who uses that player gains with SonoKeep, says honestly what comes along when moving, and has its own thought. The two guides that compare players follow the same words and use the same table, so they cannot say something different. New pictures for sharing. A second reader checked every statement against its source and the mistakes found were corrected. New on December 25: both guides now also end with a first step to try and the button to the App Store. They go live together with WEB-1. New after your comment on WEB-1: the pages for Apple Music, Audirvana, Colibri, Doppler and Tonal and both guides speak about all formats, not mainly FLAC. New on December 25: the Vespertine page now says in its first sentence that SonoKeep plays your music and is free. The Melody Haven and Trove pages now say it in their opening lines too.",
    "commits": [
     "3af7da7",
     "a6a1e97",
@@ -61,7 +61,8 @@
     "e2e71ee",
     "8b519f2",
     "ac0f401",
-    "ad79522"
+    "ad79522",
+    "044cfc1"
    ],
    "media": [
     {
@@ -110,7 +111,7 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-24T23:56:03Z"
+   "updated": "2026-12-25T13:13:00Z"
   },
   {
    "id": "WEB-3",
@@ -149,5 +150,5 @@
    "at": "2026-12-24T20:50:44Z"
   }
  ],
- "limits": {"at": "2026-12-25T12:47:31Z", "window": 90, "reset": "2026-12-25T14:50:00Z", "week": 76}
+ "limits": {"at": "2026-12-25T13:11:03Z", "window": 93, "reset": "2026-12-25T14:50:00Z", "week": 77}
 }
