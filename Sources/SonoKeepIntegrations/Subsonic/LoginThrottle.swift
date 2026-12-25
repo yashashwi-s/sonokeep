@@ -12,6 +12,13 @@ struct LoginThrottle {
         clients[client].map { $0.lockedUntil > now } ?? false
     }
 
+    func retryAfterSeconds(_ client: String, now: Date = Date()) -> Int? {
+        guard let until = clients[client]?.lockedUntil else { return nil }
+        let remaining = until.timeIntervalSince(now)
+        guard remaining > 0, remaining.isFinite else { return nil }
+        return max(1, Int(ceil(min(remaining, 300))))
+    }
+
     mutating func recordFailure(_ client: String, now: Date = Date()) {
         if clients.count >= Self.maxClients, clients[client] == nil { clients = clients.filter { $0.value.lockedUntil > now } }
         let failures = (clients[client]?.failures ?? 0) + 1
