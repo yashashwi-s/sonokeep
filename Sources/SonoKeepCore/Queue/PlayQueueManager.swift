@@ -38,6 +38,8 @@ public final class PlayQueueManager: @unchecked Sendable {
         let trackNumber: Int
     }
 
+    internal static let maxRetainedAlbumMetaCount = 10_000
+
     private let lock = NSLock()
     private var _queue: [UUID]
     private var _originalOrder: [UUID]
@@ -206,12 +208,13 @@ public final class PlayQueueManager: @unchecked Sendable {
     }
 
     private func pruneAlbumMetaToOriginalOrderLocked() {
-        guard !_albumMeta.isEmpty else { return }
+        guard _albumMeta.count > Self.maxRetainedAlbumMetaCount else { return }
         if _originalOrder.isEmpty {
             _albumMeta.removeAll()
             return
         }
-        let activeIDs = Set(_originalOrder)
+        guard _originalOrder.count <= Self.maxRetainedAlbumMetaCount else { return }
+        let activeIDs = originalOrderIDSetLocked()
         if _albumMeta.count <= activeIDs.count {
             var hasStale = false
             for key in _albumMeta.keys where !activeIDs.contains(key) {
@@ -238,16 +241,24 @@ public final class PlayQueueManager: @unchecked Sendable {
 
     private func ingestTrackMetaLocked(_ tracks: [Track]) {
         guard !tracks.isEmpty else { return }
-        if _originalOrder.isEmpty {
-            for track in tracks {
-                updateSkipStatusLocked(track)
-            }
-            return
-        }
-        let activeIDs = originalOrderIDSetLocked()
+        var activeIDs: Set<UUID>?
         for track in tracks {
-            if activeIDs.contains(track.id) {
+            if _albumMeta.count < Self.maxRetainedAlbumMetaCount || _albumMeta[track.id] != nil {
                 recordTrackMetaLocked(track)
+            } else if !_originalOrder.isEmpty && _originalOrder.count <= Self.maxRetainedAlbumMetaCount {
+                let ids: Set<UUID>
+                if let cached = activeIDs {
+                    ids = cached
+                } else {
+                    let built = originalOrderIDSetLocked()
+                    activeIDs = built
+                    ids = built
+                }
+                if ids.contains(track.id) {
+                    recordTrackMetaLocked(track)
+                } else {
+                    updateSkipStatusLocked(track)
+                }
             } else {
                 updateSkipStatusLocked(track)
             }
@@ -301,8 +312,15 @@ public final class PlayQueueManager: @unchecked Sendable {
             _queue = []
             _currentIndex = nil
             _anchorOriginalIndex = nil
-            _albumMeta.removeAll()
+            if _albumMeta.count > Self.maxRetainedAlbumMetaCount {
+                _albumMeta.removeAll()
+            }
             return
+        }
+
+        if _albumMeta.count > Self.maxRetainedAlbumMetaCount && trackIDs.count > Self.maxRetainedAlbumMetaCount {
+            // Drop stale overflow before ingesting a huge new queue without building a 500k Set.
+            _albumMeta.removeAll()
         }
 
         if !tracksByID.isEmpty {
@@ -468,19 +486,19 @@ public final class PlayQueueManager: @unchecked Sendable {
             }
         }
         _originalOrderIDSet = nil
-        if _originalOrder.isEmpty {
-            _albumMeta.removeAll()
-        }
     }
 
     /// Empties the queue and resets playback position.
+    /// Retains `_albumMeta` below `maxRetainedAlbumMetaCount` so Undo (`restore(from:)`) keeps album-shuffle grouping.
     public func clear() {
         lock.lock()
         defer { lock.unlock() }
         _queue.removeAll()
         _originalOrder.removeAll()
         _originalOrderIDSet = nil
-        _albumMeta.removeAll()
+        if _albumMeta.count > Self.maxRetainedAlbumMetaCount {
+            _albumMeta.removeAll()
+        }
         _currentIndex = nil
         _anchorOriginalIndex = nil
         _stopAfterCurrent = false
