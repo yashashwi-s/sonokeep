@@ -498,9 +498,7 @@ struct SonoKeepMobileApp: App {
         WindowGroup("SonoKeep", id: MobileWindowID.main) {
             SonoKeepMainSceneContainer(container: container)
                 .id(container.containerGeneration)
-                .onOpenURL { url in
-                    container.handleIncomingURL(url)
-                }
+                .modifier(LibraryWindowLinks { url in container.handleIncomingURL(url) })
         }
         .commands {
             MobileKeyboardCommands()
@@ -521,6 +519,7 @@ struct SonoKeepMobileApp: App {
         WindowGroup("Now Playing", id: MobileWindowID.nowPlaying) {
             SonoKeepNowPlayingSceneContainer(container: container)
                 .id(container.containerGeneration)
+                .modifier(PlayerWindowLinks { url in container.handleIncomingURL(url) })
         }
     }
 }

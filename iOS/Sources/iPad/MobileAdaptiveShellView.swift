@@ -37,8 +37,22 @@ final class MobileDeepLinkSceneRegistry {
     private var installedOnRouter = false
     private var sessions: [UUID: UISceneSession] = [:]
     private var waitingRequest: MobileLibraryWindowRequest?
+    /// The window a link arrived in, while the link is carried out.
+    private var addressedWindow: UUID?
 
     init() {}
+
+    /// iPadOS picks the window for a link and brings it to the front. It may not be the one that was used last.
+    func deliver(to session: UISceneSession?, _ open: () -> Void) {
+        let window = session.flatMap { arrived in sessions.first { $0.value === arrived }?.key }
+        deliver(toWindow: window, open)
+    }
+
+    func deliver(toWindow window: UUID?, _ open: () -> Void) {
+        addressedWindow = window
+        defer { addressedWindow = nil }
+        open()
+    }
 
     func setSession(_ session: UISceneSession, for id: UUID) {
         // A window that iPadOS closed in the background comes back with the same session and new pages.
@@ -118,6 +132,7 @@ final class MobileDeepLinkSceneRegistry {
 
     private func preferredEntry() -> Entry? {
         let live = entries.filter { isLive($0) }
+        if let addressed = live.first(where: { $0.id == addressedWindow }) { return addressed }
         if let active = live.filter(\.isActive).max(by: { $0.lastActivatedAt < $1.lastActivatedAt }) {
             return active
         }

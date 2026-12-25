@@ -26,4 +26,44 @@ final class MobileTwoWindowsTests: XCTestCase {
         XCTAssertTrue(place.isCovered)
         XCTAssertFalse(place.isClosed, "It has not opened yet")
     }
+
+    /// A widget's link brought one window to the front and opened its page in the other one.
+    func testALinkOpensInTheWindowItArrivedIn() {
+        let router = MobileIntentRouter.shared
+        let appHandler = router.onOpenDestination
+        let registry = MobileDeepLinkSceneRegistry()
+        let left = UUID(), right = UUID()
+        defer {
+            registry.unregister(id: left)
+            registry.unregister(id: right)
+            router.onOpenDestination = appHandler
+        }
+        registry.register(id: left, isActive: false) { _ in }
+        registry.register(id: right, isActive: true) { _ in }
+        XCTAssertTrue(registry.shouldHandleCrossWindowNotification(for: right), "The one in front")
+
+        registry.deliver(toWindow: left) {
+            XCTAssertTrue(registry.shouldHandleCrossWindowNotification(for: left))
+            XCTAssertFalse(registry.shouldHandleCrossWindowNotification(for: right), "Not done twice")
+        }
+        XCTAssertTrue(registry.shouldHandleCrossWindowNotification(for: right), "Only for that link")
+
+        registry.unregister(id: left)
+        registry.deliver(toWindow: left) {
+            XCTAssertTrue(registry.shouldHandleCrossWindowNotification(for: right), "Its window is closed")
+        }
+    }
+
+    /// With only the player window open, "Loved" in the widget did nothing.
+    func testThePlayerWindowKnowsWhichLinksNeedTheLibrary() throws {
+        func needsLibrary(_ address: String) throws -> Bool {
+            MobileWindowLink.needsLibraryWindow(try XCTUnwrap(URL(string: address)))
+        }
+        for page in ["home", "library", "loved", "recently-added", "search"] {
+            XCTAssertTrue(try needsLibrary("sonokeep://\(page)"), page)
+        }
+        XCTAssertFalse(try needsLibrary("sonokeep://now-playing"))
+        XCTAssertFalse(try needsLibrary("sonokeep://playback/toggle"))
+        XCTAssertFalse(MobileWindowLink.needsLibraryWindow(URL(fileURLWithPath: "/loved/song.mp3")))
+    }
 }

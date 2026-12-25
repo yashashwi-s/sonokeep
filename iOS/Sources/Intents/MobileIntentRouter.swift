@@ -854,34 +854,34 @@ public final class MobileIntentRouter: ObservableObject {
         return current
     }
 
+    /// The page a `sonokeep://` link opens, or nil for a link that does something else.
+    static func page(of url: URL) -> MobileDeepLinkDestination? {
+        guard url.scheme?.lowercased() == "sonokeep" else { return nil }
+        switch (url.host ?? "").lowercased() {
+        case "now-playing", "nowplaying": return .nowPlaying
+        case "home": return .home
+        case "library": return .library
+        case "loved": return .loved
+        case "recently-added", "recentlyadded": return .recentlyAdded
+        case "search": return .search
+        default: return nil
+        }
+    }
+
     /// Routes `sonokeep://` links from Widgets, Control Center, or Shortcuts.
     @discardableResult
     public func handleURL(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "sonokeep" else {
             return false
         }
+        if let page = Self.page(of: url) {
+            openDestination(page)
+            return true
+        }
         let host = (url.host ?? "").lowercased()
         let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
 
         switch host {
-        case "now-playing", "nowplaying":
-            openDestination(.nowPlaying)
-            return true
-        case "home":
-            openDestination(.home)
-            return true
-        case "library":
-            openDestination(.library)
-            return true
-        case "loved":
-            openDestination(.loved)
-            return true
-        case "recently-added", "recentlyadded":
-            openDestination(.recentlyAdded)
-            return true
-        case "search":
-            openDestination(.search)
-            return true
         case "playback":
             switch path {
             case "toggle":
