@@ -2110,6 +2110,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var mayNeedFullScope = !includeFullScope && !forceFullCatalogSync && !peer.scope.syncEntireLibrary
         var remoteSmartPlaylistsByID: [UUID: SmartPlaylist] = [:]
         var latestRemoteStudio: SyncedStudioCustomisation?
+        var leftOutByLimit = Set<UUID>()
 
         while true {
             try Task.checkCancellation()
@@ -2128,6 +2129,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             for track in resp.tracks {
                 remoteTracksByID[track.id] = track
             }
+            leftOutByLimit.subtract(resp.tracks.lazy.map(\.id))
+            leftOutByLimit.formUnion(resp.leftOutByLimit)
             for mp in resp.manualPlaylists {
                 remoteManualPlaylistsByID[mp.id] = mp
             }
@@ -2189,7 +2192,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         // 1. Reconcile full track records returned by Mac.
         let removedHere = persistedState.peerMetadata[peer.peerID]?.removedOnDeviceTrackIDs ?? []
         for remoteTrack in remoteTracksByID.values {
-            if removedHere.contains(remoteTrack.id), localTracksByID[remoteTrack.id] == nil { continue }
+            // A song that was played on the Mac but has no room here only gets in when the Mac chooses it.
+            if removedHere.contains(remoteTrack.id) || leftOutByLimit.contains(remoteTrack.id),
+               localTracksByID[remoteTrack.id] == nil { continue }
             guard SupportedMobileFormats.isSupported(format: remoteTrack.format) else {
                 tracksNeedingTransfer.append(remoteTrack) // Tracked as skipped unsupported in plan
                 continue
