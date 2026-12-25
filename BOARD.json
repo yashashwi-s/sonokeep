@@ -1,7 +1,7 @@
 {
  "area": "mac",
- "updated": "2026-12-25T13:14:32Z",
- "now": "The list that jumped to its end after a click on a column is repaired and goes to the test Mac. Next: why typing a title in the song list still fails in its test.",
+ "updated": "2026-12-25T13:15:00Z",
+ "now": "Round finished. The list that jumped to its end after a click on a column is repaired and waits for the test Mac. Typing a title in the song list is still red in its test; the next check says which part fails.",
  "limits": {
   "at": "2026-12-25T13:13:43Z",
   "window": 95,
