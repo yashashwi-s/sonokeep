@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T04:57:47Z",
- "now": "Three taps that failed without a word are repaired and being checked. Helpers look for cut-off texts and slow pages.",
+ "updated": "2026-12-25T04:59:55Z",
+ "now": "Playlists, the queue and Mac Sync do less work in very large libraries; this is being checked. Helpers look for cut-off texts and for quick double taps.",
  "limits": {
-  "at": "2026-12-25T04:56:51Z",
-  "window": 7,
+  "at": "2026-12-25T04:59:09Z",
+  "window": 9,
   "reset": "2026-12-25T09:50:00Z",
   "week": 53
  },
@@ -1290,6 +1290,51 @@
    "status": "testing",
    "note": "The button felt as if it had worked, but nothing changed. Now a line says that B has to come after A. On an iPad keyboard the shortcut still says nothing. The check on the Macs is running.",
    "updated": "2026-12-25T04:57:47Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "89e9da11",
+    "c8fc271b",
+    "f491fd84"
+   ],
+   "id": "IOS-81",
+   "title": "Playlists do less work when they hold thousands of songs",
+   "type": "speed",
+   "status": "testing",
+   "note": "A playlist's page copied all its songs at every play, pause and letter typed, and the list of playlists looked up every song. Now that happens only after something changed. Tests compare the new way with the plain one after every kind of change. The check is running; the gain was not measured.",
+   "updated": "2026-12-25T04:59:55Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "12ded4ae",
+    "3dbd50c1",
+    "2a99af88",
+    "f66f32ad"
+   ],
+   "id": "IOS-82",
+   "title": "The queue does less work when it holds thousands of songs",
+   "type": "speed",
+   "status": "testing",
+   "note": "The queue on iPad and the queue page went through all songs at every play and pause. Now only after the queue changed. The check is running; the gain was not measured, and dragging the whole queue was not tried on an iPad.",
+   "updated": "2026-12-25T04:59:55Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "62e0b66c",
+    "a4f3f6ea"
+   ],
+   "id": "IOS-83",
+   "title": "Choosing albums and artists for the sync, and arranging Home, do less work",
+   "type": "speed",
+   "status": "testing",
+   "note": "Every tap sorted or searched all names again. Now that happens only when the names or the search change. The check is running; the gain was not measured.",
+   "updated": "2026-12-25T04:59:55Z"
   }
  ],
  "replies": []

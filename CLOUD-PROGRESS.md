@@ -28,6 +28,10 @@ Then, 10:30: IOS-78 to IOS-80 (52185693, 8b6724a2, de256658), taps that failed w
 Left: Set Loop B with the iPad keyboard is silent when B lies before A; a Discogs file with a heading but no rows says nothing; bookmarks and loops that a failing database can't save say nothing; "Undo tag changes" says nothing when all its songs were deleted meanwhile.
 All translations were compared with the code by a script: none is missing, no placeholder is lost.
 
+Then, 10:35: IOS-81 to IOS-83 (62e0b66c to a4f3f6ea), work at every redraw that grew with the library; tests in MobileRedrawWorkTests. Pages may keep what they worked out with `store.songsVersion` (counts every change of the songs) or `state.markOfQueue` (iPad queue). None of it was measured.
+Left: a composer's page filters all songs of that composer at each redraw; every change of the queue still collects all IDs once, for Undo.
+Needs a real iPad: moving and deleting rows of a playlist, dragging the whole queue.
+
 ## State (25 December, 09:00, end of the sixth cloud run)
 
 GREEN on both, everything: a760485f (448 iPhone tests, 2 skipped; all Mac tests), with IOS-72 to IOS-75. Tests: MobilePlayerCombinationsTests, and the disk-full test in MobileSyncClientTests. IOS-74 has none.
