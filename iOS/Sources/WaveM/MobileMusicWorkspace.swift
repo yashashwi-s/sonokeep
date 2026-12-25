@@ -260,9 +260,12 @@ private struct MusicHost: ViewModifier {
             .focusedSceneValue(\.musicCommand, { surface in
                 // Its key pressed twice must not put the same page on top of itself, and behind another open sheet,
                 // such as the tag editor, it would only come up once that one is closed.
-                guard let workspace, presented ? workspace.shownSurface != surface : !place.hasPageOnTop else { return }
+                // A page inside the window can have a host of its own, so the open tool is asked, not this host.
+                guard let workspace else { return }
+                let isOpen = workspace.root != nil
+                guard isOpen ? workspace.shownSurface != surface : !place.hasPageOnTop else { return }
                 workspace.open(surface)
-                presented = true
+                if !isOpen { presented = true }
             })
             .background { SheetPlaceReader(place: place).accessibilityHidden(true) }
             .sheet(isPresented: $presented, onDismiss: { workspace?.close() }) {

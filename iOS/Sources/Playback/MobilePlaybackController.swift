@@ -1436,6 +1436,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             Task { @MainActor in
                 if nextTrackCandidate() != nil {
                     await handleStreamCompleted()
+                    // Between two sides an Album Session waits for Play, and that was just pressed.
+                    if albumSessionController.pendingSideBreakLabel != nil {
+                        albumSessionController.resumeAfterSideBreak(playback: self)
+                    }
                 } else {
                     await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
                 }

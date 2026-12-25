@@ -233,10 +233,11 @@ public struct MobilePhysicalShelfView: View {
             let presence = presence
             Task {
                 guard let message = await handleImportedFile(result) else { return }
-                statusMessage = message
                 // A long list takes a while, and another page may be open by now.
                 if presence.isLeft {
                     MobileIntentRouter.shared.say(message, title: String(localized: "Physical Shelf"))
+                } else {
+                    statusMessage = message
                 }
             }
         }
