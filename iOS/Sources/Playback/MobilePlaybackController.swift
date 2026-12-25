@@ -684,8 +684,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
-    @Published public var abLoopStartSeconds: Double? = nil
-    @Published public var abLoopEndSeconds: Double? = nil
+    @Published public var abLoopStartSeconds: Double? = nil {
+        didSet { holdNextSongWhileLooping() }
+    }
+    @Published public var abLoopEndSeconds: Double? = nil {
+        didSet { holdNextSongWhileLooping() }
+    }
+    private var loopHoldsNextSong = false
     public var isABLoopActive: Bool {
         guard let a = abLoopStartSeconds, let b = abLoopEndSeconds else { return false }
         return b > a + 0.25
@@ -748,6 +753,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let keepsPlayingSong: Bool
         /// How far the change itself moved the playing song within the queue.
         var indexShift = 0
+        /// Undoing the change ends the album session it began.
+        var startsAlbumSession = false
     }
 
     private var savedQueueSessionStates: [String: SavedQueueSessionState] = [:]
@@ -1414,6 +1421,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    /// After the last song Next would stop the music, so the pages offer it only while a song follows.
+    var hasSongToSkipTo: Bool {
+        currentQueueIndex + 1 < queue.count || (repeatMode == .all && !queue.isEmpty)
+    }
+
     public func nextTrack() async {
         guard !hasPrivateAudition && !engine.isPrivateAuditionActive else { return }
         guard !queue.isEmpty else { return }
@@ -1841,7 +1853,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         finalizePlaySessionDurationIfNeeded()
         storeSavedQueuePlaceBeforeLeaving()
 
-        if !queue.isEmpty { captureQueueUndoSnapshot(label: String(localized: "Album Session"), leaving: queue) }
+        if !queue.isEmpty {
+            captureQueueUndoSnapshot(label: String(localized: "Album Session"), leaving: queue)
+            undoStack[undoStack.count - 1].startsAlbumSession = true
+        }
+        // Only now: the saved queue and Undo have noted the order, shuffle and repeat of the queue that is left.
+        applyAlbumSessionPlaybackState(.sessionLocked)
         saveResumePosition()
         queueSourceLabel = sourceLabel
         savedQueueSwitchGeneration += 1
@@ -2491,6 +2508,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     private func applyQueueSnapshot(_ snap: QueueUndoSnapshot) {
+        if snap.startsAlbumSession, albumSessionController.isSessionActive {
+            _ = albumSessionController.endSessionSynchronouslyAndPersist(playback: self)
+        }
         // Hearts, ratings and play counts given since the change stay: the queue's own songs come first.
         // Only places are looked up: a table of the songs themselves takes 170 MB for 50,000 of them.
         let staying = queue
@@ -3476,6 +3496,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         lyricsOffsetSeconds = 0.0
     }
 
+    /// New times were saved for a song. An offset from its old ones must not move them, also when another song plays now.
+    func resetLyricsOffset(for trackID: UUID) {
+        if currentTrack?.id == trackID {
+            resetLyricsOffset()
+        } else if persistedLyricsOffsets.removeValue(forKey: trackID.uuidString) != nil {
+            persistCodable(persistedLyricsOffsets, forKey: DefaultsKey.lyricsOffsets)
+        }
+    }
+
     /// Checks whether a sidecar `.lrc` file can be written next to `track` (honoring security-scoped access).
     public func canWriteSyncedLRC(for track: Track) -> Bool {
         let lease = engine.securityScopedAccessResolver?(track.filePath)
@@ -4284,7 +4313,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             currentTime = 0.0
             duration = track.effectiveDurationSeconds
             lastPlaybackError = reason
-            waitAt(waitingPlace)
+            waitAt(waitingPlace ?? QueuePlace(index: currentQueueIndex, trackID: track.id, seconds: 0.0))
             isPlaying = false
             playbackStatus = .stopped
             MobileHaptics.error()
@@ -4308,7 +4337,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             logger.error("Missing audio file at \(track.filePath, privacy: .private) (relative: \(track.relativePath ?? "", privacy: .private))")
             if await skippedToNextSong() { return }
             engine.stop()
-            waitAt(waitingPlace)
+            // Without this the cover and the lyrics of the song before would stay under the name of this one.
+            waitAt(waitingPlace ?? QueuePlace(index: currentQueueIndex, trackID: track.id, seconds: position))
             lastPlaybackError = missingFileMessage(for: currentTrack ?? track)
             isPlaying = false
             playbackStatus = .stopped
@@ -4392,7 +4422,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         var seconds: Double
     }
 
-    /// Every song was tried in vain. The queue goes back to where the music stopped, not to its last song.
+    /// The song shown can't be played, with its own cover, lyrics and marks. When every song was tried in vain, the queue
+    /// goes back to where the music stopped, not to its last song.
     private func waitAt(_ place: QueuePlace?) {
         guard let place, queue.indices.contains(place.index), queue[place.index].id == place.trackID else { return }
         let track = queue[place.index]
@@ -4401,6 +4432,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         isCurrentTrackLoved = track.isLoved
         currentTime = place.seconds
         duration = track.effectiveDurationSeconds
+        clearABLoop()
         restoreLyricsOffset(for: track)
         resetPlaySession(for: track)
         loadArtworkAndLyricsAsync(for: track)
@@ -4440,6 +4472,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return nil
     }
 
+    /// While a passage repeats, no song follows. A crossfade would play the next one over the end of the passage.
+    private func holdNextSongWhileLooping() {
+        guard loopHoldsNextSong != isABLoopActive else { return }
+        loopHoldsNextSong = isABLoopActive
+        refreshPreloadedNextTrack()
+    }
+
     private func refreshPreloadedNextTrack() {
         guard let currentTrack else { return }
         let next = nextTrackCandidate()
@@ -4448,7 +4487,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         } ?? false
         applyStopAtEnd(next: next)
         engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: currentTrack, next: next)
-        engine.preloadNextTrack(crossesSideBreak ? nil : next)
+        engine.preloadNextTrack(crossesSideBreak || isABLoopActive ? nil : next)
     }
 
     /// Whether the song fades out and the music stops with it, or the next one follows.
@@ -4486,6 +4525,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 return
             }
             self.isPlaying = (newStatus == .playing)
+            if self.isABLoopActive {
+                // A jump back from the end of a song opens it again, together with the song after it.
+                Task { @MainActor [weak self] in
+                    guard let self, self.isABLoopActive else { return }
+                    self.refreshPreloadedNextTrack()
+                }
+            }
             if newStatus == .playing {
                 self.isMiniPlayerDismissed = false
                 self.playSessionLastTickWallTime = Date()
@@ -4813,6 +4859,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         if (sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && nextTrackCandidate() == nil {
             completeSleepTimerStop()
+            return
+        }
+
+        // The passage ends with the song, which can be over before B was noticed, above all with the screen off.
+        if !brokeOff, isABLoopActive, let loopStart = abLoopStartSeconds {
+            currentTime = loopStart
+            engine.seek(to: loopStart)
+            engine.resume()
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
             return
         }
 
