@@ -19,6 +19,10 @@ For this branch: The iPhone and iPad app.
 The branches claude/neon-* work on speed, bugs, sync, sound and safety; this branch keeps design, handling and words. Look at their branches before a repair.
 Already repaired here, so that nobody does it twice: the rows of the iPad queue (12ded4ae), playlists and Add to Playlist (89e9da11, c8fc271b), the page of loved songs (319af15a), music that arrives late (8c0e3b70). Part of NIO-5 is done by 12ded4ae; the bridge itself still holds the queue.
 
+## State (25 December, 17:45, tenth cloud run)
+
+IOS-113 (the commit before dec358ec): "… is not in range" goes away when that Mac is seen again, also with automatic sync off (`handleDiscoveredMacsUpdate`); test testNotInRangeGoesAwayWhenThatMacIsBack (MobileConnectTests). In the check of dec358ec, not proved yet.
+
 ## State (25 December, 17:45, end of the ninth cloud run)
 
 GREEN on both, everything: 231b3b23 (546 iPhone tests, 2 skipped; all Mac tests), with IOS-100 to IOS-112. Nothing waits for a check; everything in the wip branches is merged. After it only notes were pushed.
@@ -38,7 +42,7 @@ IOS-107 (664a0ddb to 8181423b), library pages, and IOS-108 (cf16554c to c9b8144f
 Rule: rows in lists of the library open their page with `SongPageLink` or `OpeningRow` (Library/OpeningRows.swift); the page needs `opensSongPages`, or the row is dead.
 For whoever merges claude/neon-mobile: PerRouteEQSheet keeps its `importEqualizerAPO`, but calls `saveImportedEQPreset` and shows `saved.name`; `unlinkFolder` is the one of this branch.
 IOS-109 (8670a192 to c54b6165), widgets, Siri, share sheet, Mac Sync pages; tests in MobileRound9OutsideTests. MobileSyncManager only got `lastTriedPeerID`.
-Left: "… is not in range" stays after the Mac is back while automatic sync is off (handleDiscoveredMacsUpdate); after iOS ended the app with a paused station the widget shows the station, but Play starts the last song.
+Left: after iOS ended the app with a paused station the widget shows the station, but Play starts the last song.
 IOS-103 to IOS-108 were read by another helper: a wrong test, a page shown twice by Back, and rows that reacted only on their words; repaired in a4e2065f and abfae2c9. IOS-109 too: a widget could call repeating music stopped, repaired in 3d39b3c9. All of it is in one check.
 IOS-110 (85e2b530 to 2a8d3fa7), small open points; tests in MobileRound9LeftTests.
 Left on purpose: after a whole album was renamed and an iPad window changed its width, Back can lead to one page "not found". Left: when iOS ends the app after Stop After Current or a sleep timer, Play repeats the finished song (tests want that place).
