@@ -346499,7 +346499,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 곡들의 조와 템포를 아직 알 수 없습니다."
+            "value": "이 곡들의 조성과 템포를 아직 알 수 없습니다."
           }
         },
         "zh-Hans": {
@@ -346516,7 +346516,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tonarten und Tempos finden"
+            "value": "Tonarten und Tempi bestimmen"
           }
         },
         "en": {
@@ -346528,13 +346528,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buscar tonalidades y tempos"
+            "value": "Detectar tonalidades y tempos"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trouver tonalités et tempos"
+            "value": "Rechercher tonalités et tempos"
           }
         },
         "ja": {
@@ -346546,13 +346546,13 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "조와 템포 찾기"
+            "value": "조성과 템포 찾기"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "查找调性和速度"
+            "value": "检测调性和速度"
           }
         }
       }
@@ -346563,7 +346563,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hört die Titel der Warteschlange an. Deine Dateien bleiben unverändert."
+            "value": "Analysiert die Titel in der Warteschlange. Deine Dateien bleiben unverändert."
           }
         },
         "en": {
@@ -346657,7 +346657,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Konflikt"
+            "value": "Reibung"
           }
         },
         "en": {
@@ -346675,13 +346675,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "conflit"
+            "value": "dissonance"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "衝突"
+            "value": "不協和"
           }
         },
         "ko": {

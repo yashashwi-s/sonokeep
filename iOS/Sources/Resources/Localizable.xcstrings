@@ -208480,7 +208480,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wartet, bis die wiederholte Stelle ausgeschaltet ist."
+            "value": "Wartet, bis die A–B-Schleife aufgehoben ist."
           }
         },
         "en": {
@@ -208492,31 +208492,31 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En espera hasta que se desactive el fragmento en repetición."
+            "value": "En espera hasta que se quite el bucle A–B."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "En attente de la désactivation du passage répété."
+            "value": "Reprendra une fois la boucle A–B effacée."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "区間リピートがオフになるのを待っています。"
+            "value": "A–Bループが解除されるのを待っています。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "구간 반복이 꺼질 때까지 기다리는 중입니다."
+            "value": "A–B 반복 구간을 지울 때까지 기다리는 중입니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在等待片段循环关闭。"
+            "value": "清除 A–B 循环后将继续。"
           }
         }
       }
