@@ -87,4 +87,14 @@ final class MobileRound9LibraryTests: XCTestCase {
         XCTAssertTrue(MobileRecordRackView.physicalFormats(of: [album], in: [copy]).isEmpty)
         XCTAssertEqual(MobileRecordRackView.physicalFormats(of: [album], in: [copy], links: links), [album.id: .lp12])
     }
+
+    /// "is between" stayed when a rule changed from Year to Date Added. Both dates were shown, but Save stayed grey.
+    func testARangeOfDatesIsCompleteFromTheStart() {
+        let year = SmartRulePredicate(field: .year, op: .between, value: "1990", secondaryValue: "1999")
+        let date = SmartRuleRows.rule(year, asking: .dateAdded)
+        XCTAssertEqual(date.op, .between)
+        XCTAssertEqual(date.id, year.id)
+        XCTAssertTrue(SmartRuleRows.canSave(SmartRuleGroup(children: [.predicate(date)])))
+        XCTAssertFalse(SmartRuleRows.canSave(SmartRuleGroup(children: [.predicate(SmartRuleRows.rule(year, asking: .bpm))])))
+    }
 }
