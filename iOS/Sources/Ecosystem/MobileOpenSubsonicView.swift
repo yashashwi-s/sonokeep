@@ -107,9 +107,15 @@ private struct ServerBrowser: View {
             searchedQuery = ""
             detailError = nil
             detail = nil
+            clearing = false // the question was about the other server
             loadedOrder = nil
             tab = .albums
             order = .newest
+        }
+        .onChange(of: order) { _, next in
+            // Before the first connection nothing is asked of the server without a tap on Connect.
+            guard isCatalogLive, !busy, next != loadedOrder, let profile = servers.activeProfile else { return }
+            loadCatalog(of: profile)
         }
         .confirmationDialog("Delete this server?", isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
@@ -220,17 +226,8 @@ private struct ServerBrowser: View {
                         }
                     }
                 }
-                Button {
-                    let selectedOrder = order
-                    detailError = nil
-                    servers.startCatalogRequest {
-                        guard await servers.testConnection(for: profile),
-                              servers.activeProfile?.id == profile.id else { return }
-                        await servers.loadCatalog(albumListType: selectedOrder.listType)
-                        if servers.lastError == nil, !Task.isCancelled { loadedOrder = selectedOrder }
-                    }
-                } label: {
-                    Label(loadedOrder == nil ? "Connect & Load Catalog" : "Refresh Catalog",
+                Button { loadCatalog(of: profile) } label: {
+                    Label(isCatalogLive ? "Refresh Catalog" : "Connect & Load Catalog",
                           systemImage: "arrow.clockwise")
                         .frame(minHeight: 44)
                 }
@@ -242,6 +239,23 @@ private struct ServerBrowser: View {
             Text(profile.name)
         }
         .disabled(busy)
+    }
+
+    /// Also after a look at another page, when this one starts anew but the server is still in use.
+    private var isCatalogLive: Bool {
+        loadedOrder != nil
+            || (servers.isServerInUse && !servers.isUsingOfflineCatalogSnapshot && !servers.albums.isEmpty)
+    }
+
+    private func loadCatalog(of profile: MobileOpenSubsonicServerProfile) {
+        let selectedOrder = order
+        detailError = nil
+        servers.startCatalogRequest {
+            guard await servers.testConnection(for: profile),
+                  servers.activeProfile?.id == profile.id else { return }
+            await servers.loadCatalog(albumListType: selectedOrder.listType)
+            if servers.lastError == nil, !Task.isCancelled { loadedOrder = selectedOrder }
+        }
     }
 
     @ViewBuilder
@@ -396,6 +410,8 @@ private struct ServerBrowser: View {
             } label: {
                 Label("Downloads", systemImage: "arrow.down.circle").frame(minHeight: 44)
             }
+            // The songs that are on their way open a page of their own, and it would come up over this one.
+            .disabled(loadingDetail)
 
             let pinnedText = fileSizeText(servers.pinnedCacheBytes)
             let rollingText = fileSizeText(servers.rollingCacheBytes)
@@ -484,6 +500,7 @@ private struct ServerSheet: View {
     private var hasEdits: Bool {
         name != (editing?.name ?? "") || address != (editing?.serverURL ?? "")
             || username != (editing?.username ?? "") || !password.isEmpty
+            || budget != max(512, editing?.maxOfflineCacheMB ?? 2048)
     }
 
     var body: some View {
@@ -778,7 +795,7 @@ private struct ServerSongRows: View {
                 } else {
                     // A prefetched song may already have audio but no entry in Downloads.
                     Button { download(song) } label: {
-                        Image(systemName: cached ? "arrow.down.circle.fill" : "pin.circle").font(.title3)
+                        Image(systemName: cached ? "arrow.down.circle.fill" : "arrow.down.circle").font(.title3)
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)

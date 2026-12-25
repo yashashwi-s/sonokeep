@@ -27,6 +27,8 @@ public struct MobileAnnotatedFolioView: View {
     @State private var showingNewEditor = false
     @State private var statusMessage: String?
     @State private var itemToDelete: TrackMarginalia?
+    /// A song played from a server can have notes too, although the library never knew it.
+    @State private var selectionWasInLibrary = false
 
     public init(store: MobileLibraryStore, playback: MobilePlaybackController) {
         self.store = store
@@ -107,28 +109,24 @@ public struct MobileAnnotatedFolioView: View {
             .mobileSheetTheme()
             .mobilePresentationSizingPage()
         }
-        .sheet(item: $editingItem) { item in
+        .sheet(item: $editingItem, onDismiss: { followLibrary() }) { item in
             if let track = selectedTrack {
                 MarginaliaEditorSheet(
                     track: track,
                     existing: item,
                     defaultTimestamp: item.timestampSeconds,
-                    onSave: { updated in
-                        Task { await saveMarginalia(updated) }
-                    }
+                    onSave: { await saveMarginalia($0) }
                 )
             }
         }
-        .sheet(isPresented: $showingNewEditor) {
+        .sheet(isPresented: $showingNewEditor, onDismiss: { followLibrary() }) {
             if let track = selectedTrack {
                 let defaultTime = isSelectedTrackPlaying ? playback.clock.currentTime : 0.0
                 MarginaliaEditorSheet(
                     track: track,
                     existing: nil,
                     defaultTimestamp: defaultTime,
-                    onSave: { created in
-                        Task { await saveMarginalia(created) }
-                    }
+                    onSave: { await saveMarginalia($0) }
                 )
             }
         }
@@ -149,7 +147,10 @@ public struct MobileAnnotatedFolioView: View {
             // The first songs can arrive while this page is open.
             if !isEmpty, selectedTrack == nil { selectedTrack = playback.currentTrack ?? store.tracks.first }
         }
+        .onAppear { followLibrary() }
+        .onChange(of: store.searchIndexVersion) { _, _ in followLibrary() }
         .task(id: selectedTrack?.id) {
+            selectionWasInLibrary = selectedTrack.map { store.track(by: $0.id) != nil } ?? false
             statusMessage = nil
             // The notes of this song show before its booklet is found, and must not open the one of the song before.
             booklets = []
@@ -492,15 +493,30 @@ public struct MobileAnnotatedFolioView: View {
         booklets = fetchedBooklets
     }
 
-    private func saveMarginalia(_ item: TrackMarginalia) async {
+    /// The song can be changed or deleted on another page or by a sync. An open note stays with its song until it is closed.
+    private func followLibrary() {
+        guard let selected = selectedTrack, editingItem == nil, !showingNewEditor else { return }
+        if let current = store.track(by: selected.id) {
+            selectedTrack = current
+        } else if selectionWasInLibrary {
+            selectedTrack = playback.currentTrack.flatMap { store.track(by: $0.id) } ?? store.tracks.first
+        }
+    }
+
+    /// Answers with what went wrong, so that the words typed stay on screen.
+    private func saveMarginalia(_ item: TrackMarginalia) async -> String? {
+        if selectionWasInLibrary, store.track(by: item.trackID) == nil {
+            return String(localized: "This recording is no longer in your library.")
+        }
         do {
             try await store.database.upsertTrackMarginalia(item)
-            await reloadSelectedTrackData()
-            statusMessage = String(localized: "Saved marginalia pin.")
-            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         } catch {
-            statusMessage = String(localized: "Could not save note: \(error.plainText)")
+            return String(localized: "Could not save note: \(error.plainText)")
         }
+        statusMessage = String(localized: "Saved marginalia pin.")
+        Task { await reloadSelectedTrackData() } // looks for the booklet too, and the editor must not wait for that
+        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        return nil
     }
 
     private func deleteMarginalia(_ item: TrackMarginalia) async {
@@ -512,6 +528,7 @@ public struct MobileAnnotatedFolioView: View {
                 deletedAt: Date(),
                 trackID: item.trackID
             ))
+            statusMessage = nil // "Saved" was about another note
             await reloadSelectedTrackData()
         } catch {
             statusMessage = String(localized: "Could not delete note: \(error.plainText)")
@@ -643,7 +660,8 @@ private struct AnnotatedFolioPinAtPlayheadButton: View {
 private struct MarginaliaEditorSheet: View {
     let track: Track
     let existing: TrackMarginalia?
-    let onSave: (TrackMarginalia) -> Void
+    /// Answers with the reason when the note could not be saved.
+    let onSave: @MainActor (TrackMarginalia) async -> String?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.mobileThemePalette) private var theme
@@ -653,6 +671,8 @@ private struct MarginaliaEditorSheet: View {
     @State private var linkBookletPage: Bool
     @State private var bookletPageOneBased: Int
     @State private var confirmingDiscard = false
+    @State private var saving = false
+    @State private var problem: String?
 
     /// Only what was typed or chosen counts, not a moved slider without a word beside it.
     private var hasEdits: Bool {
@@ -669,7 +689,7 @@ private struct MarginaliaEditorSheet: View {
         track: Track,
         existing: TrackMarginalia?,
         defaultTimestamp: Double,
-        onSave: @escaping (TrackMarginalia) -> Void
+        onSave: @escaping @MainActor (TrackMarginalia) async -> String?
     ) {
         self.track = track
         self.existing = existing
@@ -684,6 +704,9 @@ private struct MarginaliaEditorSheet: View {
     var body: some View {
         NavigationStack {
             MobileForm {
+                if let problem {
+                    Section { Text(problem).foregroundStyle(.criticalInk) }
+                }
                 Section("Timecode") {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
@@ -742,10 +765,14 @@ private struct MarginaliaEditorSheet: View {
                             createdAt: existing?.createdAt ?? now,
                             updatedAt: now
                         )
-                        onSave(item)
-                        dismiss()
+                        saving = true
+                        Task {
+                            problem = await onSave(item)
+                            saving = false
+                            if problem == nil { dismiss() }
+                        }
                     }
-                    .disabled(noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(saving || noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .confirmationDialog("Discard your note changes?", isPresented: $confirmingDiscard, titleVisibility: .visible) {

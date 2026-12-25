@@ -798,6 +798,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if activeSyncTask == task { activeSyncTask = nil }
     }
 
+    /// The Mac the status on the Mac Sync page is about. "Try Again" means this one, not another paired Mac.
+    private(set) var lastTriedPeerID: String?
+
     /// Starts one sync at a time: a second request while one is starting or running does nothing, and one right
     /// after Stop waits until the stopped sync has ended.
     private func startSync(preferredPeerIDString: String?) async -> Task<Void, Never>? {
@@ -822,6 +825,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             phase = .error(MobileSyncClientError.noPairedMac.localizedDescription)
             return nil
         }
+
+        lastTriedPeerID = peer.peerID
 
         guard let endpoint = resolveSyncEndpoint(forPeerID: peer.peerID) else {
             let reason: MobileSyncClientError = isLocalNetworkOff ? .localNetworkOff : .pairedMacNotInRange(peer.displayName)
@@ -1360,11 +1365,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         if case .pausedBackground = phase {
-            // The checkpoint is written with the first song. A sync paused before that has none.
-            if let peer = selectTargetPeerForSync(),
+            // The checkpoint is written with the first song. A sync paused before that has none, and with two paired
+            // Macs the other one would be asked.
+            if let peer = selectTargetPeerForSync(preferredPeerID: lastTriedPeerID),
                resolveSyncEndpoint(forPeerID: peer.peerID) != nil {
                 Task { [weak self] in
-                    await self?.syncNow()
+                    await self?.syncNow(preferredPeerIDString: peer.peerID)
                 }
             }
         }

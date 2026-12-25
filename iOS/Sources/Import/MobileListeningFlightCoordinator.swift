@@ -25,6 +25,7 @@ final class MobileListeningFlightCoordinator: ObservableObject {
     private var auditionGeneration = 0
     private var keepGeneration = 0
     private var monitor: Task<Void, Never>?
+    private var keeping: Task<Void, Never>?
     private var albumMode = false
 
     init(player: MobilePlaybackController, importer: MobileImportManager) {
@@ -43,7 +44,8 @@ final class MobileListeningFlightCoordinator: ObservableObject {
     }
 
     func prepare() async {
-        guard phase == .idle || phase == .failed else { return }
+        // After `.kept` nobody was in the room any more to empty it.
+        guard phase == .idle || phase == .failed || phase == .kept else { return }
         auditionGeneration += 1
         let request = auditionGeneration
         phase = .preparing
@@ -59,6 +61,26 @@ final class MobileListeningFlightCoordinator: ObservableObject {
             phase = error is CancellationError ? .idle : .failed
             if phase == .failed { self.error = wm("flight.failed") }
         }
+    }
+
+    /// Adds the sample songs, also when the page is left meanwhile: another tab shows the same room, and "Add your
+    /// music" shows how far it is.
+    func startKeeping(whenKept: @escaping @MainActor () -> Void) {
+        guard phase == .ready || phase == .listening else { return }
+        keeping = Task {
+            await keep()
+            if phase == .kept { whenKept() }
+        }
+    }
+
+    func stopKeeping() {
+        keeping?.cancel()
+    }
+
+    /// The page of the room is gone. Songs that are being added right now still arrive.
+    func leave() {
+        guard phase != .keeping else { return }
+        cancel()
     }
 
     func keep() async {

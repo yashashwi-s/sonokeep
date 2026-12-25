@@ -31,7 +31,6 @@ public struct PerRouteEQSheet: View {
     }
 
     private struct Profile: Hashable {
-        let trackID: UUID?
         let route: AudioOutputRouteKind
         let device: String?
         let output: AudioOutputRouteKind
@@ -56,7 +55,8 @@ public struct PerRouteEQSheet: View {
         selectedRoute == activeRoute && controller.hasDeviceEQOverride(for: outputName) ? outputName : nil
     }
     private var profile: Profile {
-        Profile(trackID: controller.currentTrack?.id, route: selectedRoute, device: activeDeviceName,
+        // Not the song: the sliders belong to the output, and a new song must not take back a slider that is held.
+        Profile(route: selectedRoute, device: activeDeviceName,
                 output: activeRoute, outputName: outputName,
                 rate: controller.telemetry.outputSampleRateHz, bypassed: controller.isEQBypassedForCompare)
     }
@@ -446,11 +446,11 @@ public struct PerRouteEQSheet: View {
             // The file describes the whole curve, so the sliders must not add to it.
             updated.graphicGainsDb = Array(repeating: 0, count: 10)
             updated.parametricBands = parsed.bands
-            let saved = controller.saveCustomEQPreset(name: parsed.name, from: updated)
+            let saved = controller.saveImportedEQPreset(name: parsed.name, from: updated)
             updated.presetID = saved.id
             controller.updateEQSettings(updated, for: selectedRoute, deviceName: activeDeviceName)
             let warnText = parsed.warnings.isEmpty ? "" : " (\(countText(parsed.warnings.count, "warning")))"
-            apoStatusMessage = String(localized: "Imported \"\(parsed.name)\" with \(updated.parametricBands.count) bands and \(formatDb(updated.preampDb)) preamp\(warnText).")
+            apoStatusMessage = String(localized: "Imported \"\(saved.name)\" with \(updated.parametricBands.count) bands and \(formatDb(updated.preampDb)) preamp\(warnText).")
             if !parsed.warnings.isEmpty { apoStatusMessage? += "\n\n" + parsed.warningText }
         } catch {
             apoStatusMessage = error.plainText

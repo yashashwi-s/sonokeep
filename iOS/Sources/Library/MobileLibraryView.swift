@@ -205,9 +205,8 @@ public struct MobileLibraryView: View {
                 if !recent.isEmpty {
                     Section("Recently Added") {
                         ForEach(recent) { album in
-                            NavigationLink {
-                                AlbumDetailView(albumID: album.id, store: store)
-                            } label: {
+                            // By value: the album stays open when an import moves its row off this list.
+                            NavigationLink(value: IPadPageRoute.album(album.id)) {
                                 AlbumListRow(album: album, store: store)
                             }
                             .mobilePointerHover(.highlight)
