@@ -926,9 +926,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         phase = .syncing(completed: 0, total: 0, bytesPerSecond: 0, currentTrackTitle: nil)
         updateForegroundKeepAwake()
 
+        // Changes from the Mac are saved before the first song arrives. When the sync ends early they are shown too.
+        var hasNewsForLibrary = false
         defer {
             activeSession = nil
             activeSyncPeerID = nil
+            if hasNewsForLibrary {
+                notificationCenter.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+            }
             backgroundTasks.restoreIdleTimer()
             endLegacyBackgroundTaskIfNeeded()
             Task { await session.disconnect() }
@@ -982,6 +987,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 forceFullCatalogSync: forceLosslessUpgradePull,
                 includeFullScope: pullsFullScope
             )
+            // Playlists count too: often only a playlist changed on the Mac, and its songs are here already.
+            hasNewsForLibrary = pullOutcome.metadataUpdatedCount > 0 || pullOutcome.playlistsChangedCount > 0
             try Task.checkCancellation()
 
             // Songs that failed last time, unless the Mac just sent a newer version or removed them. A full pull lists
@@ -1159,11 +1166,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 scheduleAutoSyncIfEligible(for: discoveredMacs)
             }
 
-            // Playlists count too: often only a playlist changed on the Mac, and its songs are here already.
-            if pullOutcome.metadataUpdatedCount > 0 || pullOutcome.playlistsChangedCount > 0
-                || !execution.committedTrackIDs.isEmpty {
-                notificationCenter.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
-            }
+            if !execution.committedTrackIDs.isEmpty { hasNewsForLibrary = true }
 
             return MobileSyncRunSummary(
                 peerID: peerID,
