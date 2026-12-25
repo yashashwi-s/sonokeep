@@ -160,6 +160,27 @@ final class MobileMemoryTests: XCTestCase {
         XCTAssertTrue(Player.needsNewPlace(10, told: 10, after: -5, rate: 1), "The clock was set back")
     }
 
+    /// The bar with the player kept the queue of the iPhone to notice changes, so every change copied all songs.
+    func testThePlayerBarNoticesChangesOfTheQueueWithoutKeepingIt() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let list = Self.songs(300)
+        await player.play(tracks: list, startingAt: 298)
+        func state() -> IPadNowPlayingState {
+            IPadNowPlayingState(from: player).withoutQueue(revision: player.queueRevision)
+        }
+        let before = state()
+        XCTAssertTrue(before.queue.isEmpty)
+        XCTAssertTrue(before.canSkipForward)
+        XCTAssertEqual(before, state(), "Nothing changed")
+        var changed = list[5]
+        changed.rating = 60
+        player.syncUpdatedTracks([changed])
+        XCTAssertNotEqual(before, state(), "A song in the queue changed")
+        player.removeQueueItem(at: [299])
+        XCTAssertFalse(state().canSkipForward)
+    }
+
     // MARK: - The library
 
     private func makeStore(

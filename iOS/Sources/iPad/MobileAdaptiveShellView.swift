@@ -598,7 +598,9 @@ public struct MobileAdaptiveShellView<
                 PerRouteEQSheet(controller: playback, openAudioLab: true).mobileSheetTheme()
             }
         case .compactInspector:
-            IPadListeningInspector(workspace: workspace, state: nowPlayingState, actions: nowPlayingActions, clock: playbackClock)
+            // On the iPhone the state of the shell comes without the songs of the queue.
+            let state = playback.map { IPadNowPlayingState(from: $0) } ?? nowPlayingState
+            IPadListeningInspector(workspace: workspace, state: state, actions: nowPlayingActions, clock: playbackClock)
                 .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         }
     }

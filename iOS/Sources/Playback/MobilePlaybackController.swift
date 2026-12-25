@@ -337,14 +337,18 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         get { queuedSongs }
         set {
             objectWillChange.send()
+            queueRevision &+= 1
             queuedSongs = newValue
         }
         _modify {
             objectWillChange.send()
+            queueRevision &+= 1
             yield &queuedSongs
         }
     }
     private var queuedSongs: [Track] = []
+    /// Counts the changes of the queue, for whoever wants to notice them without keeping a copy to compare with.
+    private(set) var queueRevision = 0
     public var remainingQueueDurationSeconds: Double {
         guard queue.indices.contains(currentQueueIndex) else { return 0 }
         let total = duration > 0 ? duration : queue[currentQueueIndex].effectiveDurationSeconds

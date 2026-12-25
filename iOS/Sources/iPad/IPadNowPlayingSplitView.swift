@@ -65,7 +65,20 @@ public struct IPadNowPlayingState: Sendable, Equatable {
         currentTrack != nil && !isMiniPlayerDismissed
     }
     public var canSkipForward: Bool {
-        currentTrack != nil && (currentQueueIndex + 1 < queue.count || repeatMode == .all)
+        currentTrack != nil && (currentQueueIndex + 1 < (leftOutSongs ?? queue.count) || repeatMode == .all)
+    }
+    /// How many songs the queue has when they are left out of `queue`.
+    private(set) var leftOutSongs: Int?
+    private var queueRevision = 0
+
+    /// For the iPhone, whose pages ask the player for its queue. This state is kept to compare it with the next one, and
+    /// a queue in it made the player copy all songs for each heart and each counted play, and compare them one by one.
+    func withoutQueue(revision: Int) -> IPadNowPlayingState {
+        var state = self
+        state.leftOutSongs = queue.count
+        state.queueRevision = revision
+        state.queue = []
+        return state
     }
 
     public static let empty = IPadNowPlayingState()
