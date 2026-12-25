@@ -109,6 +109,39 @@ final class UnusualOggTests: XCTestCase {
         normal.close()
     }
 
+    /// Several songs in one file: only the first one counted, and for Vorbis only that one was played.
+    func testAllSongsOfAChainedFileCountAndPlay() throws {
+        for kind in ["ogg", "opus"] {
+            let song = try song(kind)
+            let channels = kind == "ogg" ? 11 : 9
+            let other = try changed(song, serial: 77) { $0[$0.startIndex + channels] = 2 }
+            let single = try NativeSandboxAudioReader(url: write(song, "single.\(kind)"))
+            let sound = try play(single), rate = single.format.sampleRate
+            XCTAssertEqual(Int64(sound.count), single.format.totalFrames)
+            single.close()
+
+            let same = [song, song, song], own = try [song, changed(song, serial: 5), changed(song, late: 90_000, serial: 6)]
+            let mixed = try [song, other, changed(song, serial: 5), other]
+            for (name, songs, count) in [("same", same, 3), ("own", own, 3), ("mixed", mixed, 2), ("cut", own + [Data(song.prefix(100))], 3)] {
+                let url = try write(Data(songs.joined()), "chained.\(kind)"), label = "\(kind) \(name)"
+                let all = Array(repeating: sound, count: count).flatMap { $0 }
+                let track = try MetadataIO.readTrack(at: url).track
+                XCTAssertEqual(track.durationSeconds, Double(all.count) / rate, accuracy: 0.000_001, label)
+                XCTAssertEqual(track.isCorrupt, name == "cut", label)
+                let reader = try NativeSandboxAudioReader(url: url)
+                XCTAssertEqual(reader.format.totalFrames, Int64(all.count), label)
+                XCTAssertLessThan(difference(try play(reader), all), 0.0005, label)
+                for place in [2.5, 0, 0.999, 1, 1.001, 0.3, 1.7, Double(count) - 0.001] {
+                    let frame = min(all.count - 1, Int(place * Double(sound.count)))
+                    let part = try play(reader, from: Int64(frame), atMost: 9_000)
+                    XCTAssertLessThan(difference(part, all[frame...].prefix(9_000)), 0.005, "\(label), jump to \(frame)")
+                }
+                XCTAssertTrue(try play(reader, from: Int64(all.count)).isEmpty, label)
+                reader.close()
+            }
+        }
+    }
+
     /// Three seconds of a rising tone, one channel, in pages of 0.2 seconds.
     private static let opusTone = """
         T2dnUwACAAAAAAAAAAAAAAAAAAAAAAIotXIBE09wdXNIZWFkAQE4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAAAAAAABAAAASZW+VAEuT3B1c1RhZ3MGAAAAZmZtcGVnAQAAABQAAABlbmNvZGVyPUxhdm

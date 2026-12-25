@@ -79,6 +79,8 @@ public final class NativeOpusDecoder: @unchecked Sendable {
     private let lastValidGranule: Int64
     /// What the clock of the file says at its first sample. Not 0 in the recording of a radio stream.
     private let startGranule: Int64
+    /// Where the next song of a chained file begins, or the end of the file.
+    private let endOffset: Int
 
     private var converter: AudioConverterRef?
     private let feedBox = ConverterFeedBox()
@@ -100,7 +102,33 @@ public final class NativeOpusDecoder: @unchecked Sendable {
     private var reachedEOF: Bool = false
     private var closed: Bool = false
 
-    public init(url: URL) throws {
+    /// One song of a chained file, as radio recordings and joined files are: its place in the file and in the sound.
+    struct Part: Sendable {
+        let offset: Int
+        let firstFrame: Int64
+    }
+
+    /// The songs of this file from this first one on, and the length of them all. Songs with another number of channels
+    /// are left out of the length and of the sound, and so is everything behind one that cannot be read.
+    func findParts() -> (parts: [Part], totalFrames: Int64) {
+        var parts = [Part(offset: 0, firstFrame: 0)], total = info.totalFrames, offset = endOffset
+        while offset < fileData.count, let next = try? NativeOpusDecoder(data: fileData, from: offset, fileName: "") {
+            if next.info.channels == info.channels, next.info.totalFrames > 0 {
+                parts.append(Part(offset: offset, firstFrame: total))
+                total += next.info.totalFrames
+            }
+            offset = next.endOffset
+            next.close()
+        }
+        return (parts, total)
+    }
+
+    /// Another song of the same file.
+    func decoder(for part: Part) throws -> NativeOpusDecoder {
+        try NativeOpusDecoder(data: fileData, from: part.offset, fileName: "")
+    }
+
+    public convenience init(url: URL) throws {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
@@ -110,17 +138,22 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         } catch {
             throw SonoKeepError.corruptFile("Unable to read Ogg Opus file \(url.lastPathComponent): \(error.localizedDescription)")
         }
-        guard data.count >= 46 else {
-            throw SonoKeepError.corruptFile("Truncated Ogg Opus file: \(url.lastPathComponent)")
+        try self.init(data: data, from: 0, fileName: url.lastPathComponent)
+    }
+
+    private init(data: Data, from songOffset: Int, fileName: String) throws {
+        guard data.count - songOffset >= 46 else {
+            throw SonoKeepError.corruptFile("Truncated Ogg Opus file: \(fileName)")
         }
 
         // 1. Scan all Ogg pages belonging to the first OpusHead logical bitstream.
         var parsedPages: [PageEntry] = []
         var opusSerial: UInt32?
-        var pos = 0
+        var pos = songOffset
+        var isPastFirstPages = false, isAtNextSong = false
 
         // Locate initial "OggS" sync (allow optional leading junk up to 4 KB, e.g. ID3)
-        let maxSyncScan = min(data.count - 27, 4096)
+        let maxSyncScan = min(data.count - 27, songOffset + 4096)
         while pos <= maxSyncScan {
             if data[pos] == 0x4F && data[pos + 1] == 0x67 && data[pos + 2] == 0x67 && data[pos + 3] == 0x53 {
                 break
@@ -159,6 +192,13 @@ public final class NativeOpusDecoder: @unchecked Sendable {
             }
             guard segTableEnd + bodyLen <= data.count else { break }
 
+            if (headerType & 0x02) == 0 {
+                isPastFirstPages = true
+            } else if isPastFirstPages, opusSerial != nil {
+                isAtNextSong = true
+                break // The next song of a chained file begins here.
+            }
+
             if opusSerial == nil {
                 if (headerType & 0x02) != 0,
                    bodyLen >= 19,
@@ -185,7 +225,7 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         }
 
         guard let targetSerial = opusSerial, !parsedPages.isEmpty else {
-            throw SonoKeepError.corruptFile("Missing valid OpusHead Ogg stream in \(url.lastPathComponent)")
+            throw SonoKeepError.corruptFile("Missing valid OpusHead Ogg stream in \(fileName)")
         }
 
         // 2. Reassemble header packets (Packet 0 = OpusHead, Packet 1 = OpusTags).
@@ -219,13 +259,13 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         audioStartPageIdx = pageIdx
 
         guard headerPackets.count >= 2 else {
-            throw SonoKeepError.corruptFile("Incomplete Ogg Opus headers in \(url.lastPathComponent)")
+            throw SonoKeepError.corruptFile("Incomplete Ogg Opus headers in \(fileName)")
         }
 
         let headPacket = headerPackets[0]
         guard headPacket.count >= 19,
               Self.matchesASCII(headPacket, at: 0, "OpusHead") else {
-            throw SonoKeepError.corruptFile("Invalid OpusHead packet in \(url.lastPathComponent)")
+            throw SonoKeepError.corruptFile("Invalid OpusHead packet in \(fileName)")
         }
 
         let headVersion = headPacket[8]
@@ -250,7 +290,7 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         let tagsPacket = headerPackets[1]
         guard tagsPacket.count >= 8,
               Self.matchesASCII(tagsPacket, at: 0, "OpusTags") else {
-            throw SonoKeepError.corruptFile("Missing OpusTags header in \(url.lastPathComponent)")
+            throw SonoKeepError.corruptFile("Missing OpusTags header in \(fileName)")
         }
 
         // Output gain linear scale factor: 10^(gain / (20 * 256))
@@ -287,6 +327,7 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         self.firstAudioPageIndex = audioStartPageIdx
         self.lastValidGranule = lastGranule
         self.startGranule = start
+        self.endOffset = isAtNextSong ? pos : data.count
         self.converter = conv
         self.currentPageIndex = audioStartPageIdx
         self.samplesToSkip = Int64(preSkip)
