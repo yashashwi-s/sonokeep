@@ -243,7 +243,7 @@ private final class Phone: Device {
         let played = try await database.fetchTracksWithPendingPlayCountDelta()
         var skips: [UUID: Int] = [:]
         for change in stats where change.skipCountDelta > 0 { skips[change.trackID, default: 0] += change.skipCountDelta }
-        var wanted = Set(skips.keys)
+        var wanted = Set(stats.map(\.trackID))
         wanted.formUnion(entries.filter { $0.entityType == .track }.compactMap { UUID(uuidString: $0.entityID) })
         var tracks = Dictionary(played.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for track in try await database.fetchTracks(ids: wanted.filter { tracks[$0] == nil }) { tracks[track.id] = track }
@@ -259,6 +259,9 @@ private final class Phone: Device {
             ))
             baselines[id] = track.playCount
         }
+
+        let ofDeletedSongs = SyncMergeEngine.unsentChanges(ofDeletedSongsIn: stats, besides: Set(tracks.keys), originDeviceID: peerID)
+        plays += ofDeletedSongs.plays
 
         var rated = Set<UUID>(), loved = Set<UUID>(), edited = Set<UUID>()
         var changed = Set<UUID>(), deleted = Set<UUID>(), changedSmart = Set<UUID>(), deletedSmart = Set<UUID>()
@@ -306,7 +309,7 @@ private final class Phone: Device {
         }
         let ratings = rated.compactMap { id in tracks[id].flatMap { track in track.ratingUpdatedAt.map {
             SyncRatingUpdate(trackID: id, rating: track.rating, updatedAt: $0, originDeviceID: peerID)
-        } } }
+        } } } + ofDeletedSongs.ratings
         let loves = loved.compactMap { id in tracks[id].flatMap { track in track.lovedUpdatedAt.map {
             SyncLovedUpdate(trackID: id, isLoved: track.isLoved, updatedAt: $0, originDeviceID: peerID)
         } } }
@@ -776,7 +779,7 @@ private final class SyncWorld {
     /// Songs on the phone, and those the user took away there. A new choice of music asks for them again.
     var onPhone = Set<UUID>(), takenAway = Set<UUID>()
     /// Songs that were deleted on one side, whose plays may have been lost with them, and what the Mac has deleted.
-    var deletedSomewhere = Set<UUID>(), deletedOnMac = Set<UUID>()
+    var deletedOnMac = Set<UUID>()
     /// Songs the user wants to keep although the Mac has deleted them.
     var kept = Set<UUID>()
     /// Other music was chosen on the Mac and the phone does not know yet: what is deleted there now may still come again.
@@ -968,7 +971,6 @@ private final class SyncWorld {
                 }
                 try await phone.delete(id)
                 if !macChose { takenAway.insert(id) }
-                deletedSomewhere.insert(id)
                 onPhone.remove(id)
             case 2, 3:
                 guard let id = dice.pick(phone.state.questions.sorted { $0.uuidString < $1.uuidString }) else { return }
@@ -977,7 +979,6 @@ private final class SyncWorld {
                 try await phone.answer(id, delete: yes)
                 if yes { kept.remove(id) } else { kept.insert(id) }
                 if yes {
-                    deletedSomewhere.insert(id)
                     onPhone.remove(id)
                 }
             default:
@@ -1019,7 +1020,6 @@ private final class SyncWorld {
     }
 
     private func gone(_ ids: [UUID]) async throws {
-        deletedSomewhere.formUnion(ids)
         deletedOnMac.formUnion(ids)
         for list in try await mac.database.fetchManualPlaylists() {
             for id in ids where list.trackIDs.contains(id) { removed[list.id, default: []].insert(id) }
@@ -1357,7 +1357,7 @@ private final class SyncWorld {
         }
         for (id, count) in plays where macSongs.contains(id) {
             let found = Int(onMac["plays|\(id)"]!)!
-            if found > count || (found < count && !deletedSomewhere.contains(id)) {
+            if found != count {
                 problems.append("plays of song \(tracks.firstIndex(of: id)!): \(found) instead of \(count)")
             }
         }
