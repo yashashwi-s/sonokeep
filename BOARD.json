@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T09:52:46Z",
- "now": "The Mac half of the check has finished, the iPhone half is running. Helpers walk through the first minutes and the iPad pages again.",
+ "updated": "2026-12-25T09:59:56Z",
+ "now": "Three helpers look for faults: iPad pages, library, player. The first minutes are finished and wait for the next check.",
  "limits": {
-  "at": "2026-12-25T09:52:50Z",
-  "window": 1,
+  "at": "2026-12-25T10:00:00Z",
+  "window": 10,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 64
+  "week": 66
  },
  "cards": [
   {
@@ -1658,6 +1658,38 @@
    "title": "Internet Radio stays open when the first import ends",
    "note": "Somebody who adds music for the first time and opens Internet Radio or Servers while waiting was probably thrown back to the start when the import ended. Now the page belongs to the tab and stays. Seen by reading the code, not on a device; there is no test for it.",
    "updated": "2026-12-25T09:03:53Z"
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "d7af38d2",
+    "08ee64ae",
+    "a516830d",
+    "f85ba90f"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-103",
+   "title": "Open pages stay open when the library changes under them",
+   "note": "An album opened from Home, Search or Recently Added probably closed when its row left the list, for example during an import. The sample songs vanished when a sync brought the first songs. Both stay open now. Written with tests, not checked on a Mac yet.",
+   "updated": "2026-12-25T09:59:56Z"
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "f393edf1",
+    "53faee99",
+    "9ab0b1c5",
+    "b3101b2d"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-104",
+   "title": "First minutes: nothing is lost or claimed without a word",
+   "note": "Keeping the sample songs goes on when another tab is opened. A folder that could not be unlinked stays and says so. After deleting everything the app no longer says that songs were just added. Grey Pin buttons in Customize Home say why. Written with tests, not checked on a Mac yet.",
+   "updated": "2026-12-25T09:59:56Z"
   }
  ],
  "replies": []
