@@ -310,6 +310,40 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         XCTAssertEqual(store.listedArtist(of: song.id)?.name, "City Orchestra")
     }
 
+    @MainActor
+    func testTheNoteOfAnAlbumComesAlongWhenItIsRenamedAndStaysForUndo() async throws {
+        let songs = (0..<2).map {
+            Track(filePath: "/\($0).flac", title: "Song \($0)", artists: ["Artist"], album: "Low Tyde", albumArtists: ["Artist"])
+        }
+        try await database.upsertTracks(songs)
+        let suite = "SonoKeepCombinations-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = MobileLibraryStore(database: database, inMemory: true, userDefaults: defaults)
+        await store.reload()
+        let before = try XCTUnwrap(store.album(containing: songs[0].id))
+        _ = try await store.albumNotesStore.save(
+            albumKey: LocalAlbumNotesStore.albumKey(for: before), albumTitle: before.title,
+            albumArtist: before.albumArtist, note: "Bought in Lisbon"
+        )
+        var draft = MobileTagEditDraft()
+        draft.album = .set("Low Tide")
+
+        // Only one song: the album is still there, and so is its note.
+        try await store.applyTagEdits(draft, to: [songs[0].id])
+        let single = try XCTUnwrap(store.album(containing: songs[0].id))
+        var note = await store.albumNotesStore.note(for: single)
+        XCTAssertNil(note)
+
+        try await store.applyTagEdits(draft, to: [songs[1].id])
+        let after = try XCTUnwrap(store.album(containing: songs[1].id))
+        XCTAssertNotEqual(after.id, before.id)
+        note = await store.albumNotesStore.note(for: after)
+        XCTAssertEqual(note?.note, "Bought in Lisbon")
+        note = await store.albumNotesStore.note(for: before)
+        XCTAssertEqual(note?.note, "Bought in Lisbon")
+    }
+
     // MARK: - The queue
 
     @MainActor

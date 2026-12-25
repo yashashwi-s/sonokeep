@@ -867,6 +867,16 @@ public struct AlbumDetailView: View {
                     combined.append(edition)
                 }
             }
+            // The album may have had another name when the copy was entered. Its songs still lead to it.
+            let links = try await store.database.fetchAllPhysicalEditionLinks()
+            let songs = Set(album.tracks.map(\.id))
+            let linked = Set(links.filter { $0.value.contains { songs.contains($0.trackID) } }.keys)
+            if !linked.isSubset(of: seen) {
+                for edition in try await store.database.fetchAllPhysicalEditions()
+                where linked.contains(edition.id) && seen.insert(edition.id).inserted {
+                    combined.append(edition)
+                }
+            }
         } catch {
             // Not the same as an album without copies.
             if !Task.isCancelled { couldNotReadPhysicalEditions = true }

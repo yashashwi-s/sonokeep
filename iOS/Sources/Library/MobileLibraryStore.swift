@@ -2850,6 +2850,7 @@ public final class MobileLibraryStore: ObservableObject {
 
         let artworkCache = self.artworkCache
         let librarySnapshotByID = self.tracksByID
+        let albumsBefore = self.albumIDByTrackID
         let prepared = await Task.detached(priority: .userInitiated) { () -> PreparedTagEdit in
             var cover: ArtworkDimensions?
             if let data = draft.replacementArtworkData, !data.isEmpty {
@@ -2875,12 +2876,17 @@ public final class MobileLibraryStore: ObservableObject {
             let editedIDs = Set(existingTracks.map(\.id))
             var releaseTypes: [UUID: AlbumReleaseType] = [:]
             releaseTypes.reserveCapacity(editedIDs.count)
-            for album in AlbumGrouper.group(tracks: library.all) {
+            let albums = AlbumGrouper.group(tracks: library.all)
+            let albumIDs = Set(albums.map(\.id))
+            var renamed = Set<RenamedAlbum>()
+            for album in albums {
                 for track in album.tracks where editedIDs.contains(track.id) {
                     releaseTypes[track.id] = album.releaseType
+                    guard let old = albumsBefore[track.id], old != album.id, !albumIDs.contains(old) else { continue }
+                    renamed.insert(RenamedAlbum(old: old, new: album.id, title: album.title, artist: album.albumArtist))
                 }
             }
-            return PreparedTagEdit(cover: cover, releaseTypes: releaseTypes)
+            return PreparedTagEdit(cover: cover, releaseTypes: releaseTypes, renamedAlbums: renamed)
         }.value
         try Task.checkCancellation()
 
@@ -2897,6 +2903,7 @@ public final class MobileLibraryStore: ObservableObject {
         )
         progress.reach(ids.count) // Songs that had these tags already were not written. Stop has nothing to stop now.
         guard let edit = commit.edit else { return }
+        await takeNotesAlong(prepared.renamedAlbums)
         await showTagChanges(commit.tracks, changedCover: prepared.cover != nil || draft.removeArtwork)
         tagUndo.add(edit)
     }
@@ -2943,6 +2950,31 @@ public final class MobileLibraryStore: ObservableObject {
     private struct PreparedTagEdit: Sendable {
         let cover: ArtworkDimensions?
         let releaseTypes: [UUID: AlbumReleaseType]
+        let renamedAlbums: Set<RenamedAlbum>
+    }
+
+    private struct RenamedAlbum: Hashable, Sendable {
+        let old: String
+        let new: String
+        let title: String
+        let artist: String
+    }
+
+    /// A note belongs to the name of its album and artist, so it would be gone from the page after either is corrected.
+    /// The old one stays too: Undo gives the album its old name back.
+    private func takeNotesAlong(_ renamed: Set<RenamedAlbum>) async {
+        for album in renamed {
+            guard let note = await albumNotesStore.note(forKey: album.old), !note.isEmpty,
+                  await albumNotesStore.note(forKey: album.new) == nil else { continue }
+            let copy = try? await albumNotesStore.save(
+                albumKey: album.new, albumTitle: album.title, albumArtist: album.artist,
+                note: note.note, acquiredNote: note.acquiredNote
+            )
+            guard copy != nil else { continue }
+            try? await database.deleteSidecarTombstone(
+                entityKind: SidecarMergeEngine.EntityKind.albumNote, entityID: album.new
+            )
+        }
     }
 
     private func showTagChanges(_ changed: [Track], changedCover: Bool) async {
