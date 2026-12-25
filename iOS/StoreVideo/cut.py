@@ -387,6 +387,8 @@ def render():
         s.setdefault("colour", plan["colour"])
         t += s["len"]
     total = round(t * FPS)
+    if not stills and not 15 <= t <= 30:
+        sys.exit(f"{page} {device} {lang}: {t:.1f} seconds, Apple wants 15 to 30. Record this page again.")
     for s in shots:  # a dissolve needs some pictures more
         s["shown"] = s["len"]
     video = f"{out}/{page}-{device}-{lang}.silent.mp4"

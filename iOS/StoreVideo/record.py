@@ -244,4 +244,10 @@ with open(os.path.join(out, "xcodebuild.log"), "w") as log:
 if recording:
     end()
 print(open(out + "/steps.tsv").read() if os.path.exists(out + "/steps.tsv") else sh("tail", "-40", out + "/xcodebuild.log").stdout)
+done = open(out + "/steps.tsv").read() if os.path.exists(out + "/steps.tsv") else ""
+wanted = sum(1 for l in open(plain) if l.strip() and not l.startswith("#"))
+if ("\tFAIL\t" in done or done.count("\n") < wanted) and not os.environ.get("STORE_VIDEO_AGAIN"):
+    say("something failed: this page once more from the start")
+    sys.stdout.flush()
+    os.execve(sys.executable, [sys.executable] + sys.argv, dict(os.environ, STORE_VIDEO_AGAIN="1"))
 sys.exit(status)
