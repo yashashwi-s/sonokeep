@@ -1,10 +1,10 @@
 {
  "area": "sound",
- "updated": "2026-12-25T00:23:16Z",
- "now": "The iPhone's own sound path is repaired. One more review is being finished, then all of it goes to Apple's machines.",
+ "updated": "2026-12-25T00:29:26Z",
+ "now": "The repairs of the reviews are being checked on Apple's machines.",
  "limits": {
-  "at": "2026-12-25T00:20:54Z",
-  "window": 40,
+  "at": "2026-12-25T00:28:58Z",
+  "window": 41,
   "reset": "2026-12-25T04:50:00Z",
   "week": 45
  },
@@ -378,6 +378,20 @@
    "updated": "2026-12-25T00:20:47Z",
    "commits": [
     "f806df7d"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-29",
+   "title": "Eight faults found by a second pair of eyes",
+   "type": "bug",
+   "status": "testing",
+   "note": "A review that doubted every repair found eight more: sound settings changed twice within a moment could still tick, room correction could start with a tiny gap, untouched playback was reached a fiftieth of a second late, and one broken value in a damaged file could silence the music after it. All are repaired with tests; 400 random rounds of quick changes end clean. The test on Apple's machines is still to come.",
+   "updated": "2026-12-25T00:29:26Z",
+   "commits": [
+    "2173eff0",
+    "cbd43d9"
    ],
    "media": [],
    "comments": []

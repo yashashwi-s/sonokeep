@@ -70,6 +70,9 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | iPhone: DSD | was decoded to twice the rate of the DAC and converted again; flat within 0.011 dB to 20 kHz | lab; own test for the choice of the rate | fixed where a factor fits; DSD64 to DSD256 cost 1.3 to 6.5 % of real time on a cloud core, not measured on a phone; check open |
 | iPhone: equalizer for each output | own setup by device, then by kind, then flat; a device plugged in during a blind test kept the old one | read; own test | fixed; check open. iOS reports a new device after switching, so the first moments may have the old setup |
 | Turned down on conversion; headphone correction not exported | were not said | read; own test | said now in seven languages; check open |
+| Several sound changes within a moment | equalizer changed within 15 ms of being switched off cut its filters off; room correction began with 11 ms of silence after a jump, jumped when a second file came quickly, and could keep the filter of the wrong sample rate | lab: 400 random rounds, blocks of 32, 64 and 512; own tests, all fail on the old code | fixed: no fade gets stuck, everything off ends bit-identical; check open |
+| Untouched output from the first buffer | equalizer and crossfeed faded out into it for up to 30 ms; the untouched path skipped ReplayGain's 10 ms move (jump of 8 dB) | lab, own tests. The 4,000 combinations of SignalPathTruthTests reset the effects before each round and could not see it | fixed; check open |
+| One broken sample (NaN, infinite) or number in a file | silenced equalizer, crossfeed or room correction after it; equalizer files with 1e-320 gave no usable number | lab, own tests | fixed; check open |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; lab and Mac (ec9c0e1) |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
@@ -101,6 +104,13 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 - claude/sound-library: an A-B loop with rate conversion throws away what the converter still holds at B, so the loop may end a little early (Mac and iPhone; read, not measured).
 - claude/sound-library: `PortableFolderSyncEngine` tags converted files with `try?`; if that fails the file has no tags and nobody is told.
 - claude/website: src/data/faqs.ts, guides/dsd-dop-mac and guides/bit-perfect-mac say EQ or ReplayGain switches DSD from DoP to PCM. The app never does that; while DoP is on, effects are skipped. "64-bit float PCM pipeline" is wrong too: 32-bit float audio, the equalizer filters calculate in 64 bits.
+
+## Known limits
+- iPhone Night Contour sits before the limiter, because iOS sets the volume after the app. With loud songs at low volume the limiter takes back part of the bass (calculated: 7 dB at 50 Hz at 10 % volume). The page says so now. The Mac has it after the limiter.
+- "About the same loudness" when comparing: the plain side is never raised, so an equalizer that makes the music louder still wins.
+- Night Contour switched off at 1 % volume leaves -80 dBFS (not -90) above 6 kHz with blocks of 32 frames.
+- A volume jump from very low to full on the Mac can overload for some milliseconds, because the bass boost needs 30 ms to go (reasoned, not measured).
+- An equalizer file with 100,000 filters takes 3.7 s to read; 5,000 take 0.2 s.
 
 ## Decisions
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).
