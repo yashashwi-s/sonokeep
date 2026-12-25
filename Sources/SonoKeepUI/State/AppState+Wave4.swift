@@ -239,7 +239,9 @@ public extension AppState {
         let text = exportActiveEQAsEqualizerAPOText()
         do {
             try Data(text.utf8).write(to: url, options: .atomic)
-            showToast(String(localized: "Exported EqualizerAPO"), detail: url.lastPathComponent)
+            let note = playbackEngine.equalizer.isHeadphoneCorrectionActive
+                ? String(localized: "The headphone correction is not included.") : url.lastPathComponent
+            showToast(String(localized: "Exported EqualizerAPO"), detail: note)
         } catch {
             showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
         }

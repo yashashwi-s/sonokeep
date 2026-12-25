@@ -766,9 +766,16 @@ public struct CueAndConverterView: View {
                     VStack(spacing: 0) {
                         ForEach(conversionResults, id: \.outputPath) { res in
                             HStack(spacing: 8) {
-                                Text(URL(fileURLWithPath: res.outputPath).lastPathComponent)
-                                    .font(.caption)
-                                    .lineLimit(1)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(URL(fileURLWithPath: res.outputPath).lastPathComponent)
+                                        .font(.caption)
+                                        .lineLimit(1)
+                                    if let turnedDown = res.turnedDownDb {
+                                        Text("Turned down by \(shownNumber("%.1f", turnedDown)) dB, so that no peak is cut off")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
                                 Spacer()
                                 AudioFormatPill(track: res.outputTrack)
                                 Text(WorkbenchFormatters.byteCount(res.outputTrack.fileSize))

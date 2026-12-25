@@ -286,6 +286,19 @@ final class DSDAndDecoderTests: XCTestCase {
         }
     }
 
+    /// DSD64 was made into 176.4 kHz for a DAC that had been asked for 88.2 kHz, so it was converted twice.
+    func testDSDIsConvertedStraightToTheRateOfTheOutput() {
+        let cases: [(dsd: Int, output: Double, pcm: Int)] = [
+            (2_822_400, 88_200, 88_200), (2_822_400, 176_400, 176_400), (2_822_400, 352_800, 352_800), (2_822_400, 48_000, 88_200),
+            (2_822_400, 96_000, 176_400), (5_644_800, 176_400, 176_400), (5_644_800, 352_800, 352_800), (5_644_800, 48_000, 176_400),
+            (11_289_600, 176_400, 352_800), (11_289_600, 48_000, 352_800), (3_072_000, 96_000, 96_000), (3_072_000, 192_000, 192_000),
+        ]
+        for (dsd, output, pcm) in cases {
+            XCTAssertEqual(dsd / DSDDecimationFactor.fitting(dsdRate: dsd, outputRate: output).rawValue, pcm, "\(dsd) for \(output)")
+        }
+        XCTAssertEqual(DSDDecimationFactor.fitting(dsdRate: 0, outputRate: 48_000), .factor16)
+    }
+
     func testDFFDecoderHeaderDoPAndDecimation() throws {
         let dffURL = tempDir.appendingPathComponent("test_dsdiff.dff")
         let dsdRate: UInt32 = 2_822_400

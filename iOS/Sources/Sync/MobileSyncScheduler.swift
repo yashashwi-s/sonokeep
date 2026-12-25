@@ -369,7 +369,7 @@ public final class MobileSyncScheduler: Sendable {
     // MARK: - Plan Construction (With SHA-256 Audio & Artwork Deduplication)
 
     /// Builds a deduplicated, prioritized transfer plan for incoming tracks against the local database.
-    /// - Filters out unsupported mobile formats (DSD `.dsf`/`.dff`, WMA `.wma`).
+    /// - Filters out unsupported mobile formats (WMA `.wma`).
     /// - Deduplicates audio by `contentSHA256` against existing local tracks and within the batch.
     /// - Deduplicates album artwork hashes so each unique cover is downloaded at most once per album.
     public func buildPlan(

@@ -117,6 +117,9 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
 
     private var stopAtEndOfCurrentTrack: Bool = false
     private var endOfTrackFadeOutSeconds: Double = 0.0
+    /// Where the fade at the end of the song began, and what the last frame was turned down to.
+    private var endFadeStartFrame: Int64?
+    private var endFadeGain: Float = 1.0
 
     // Sample-accurate B-exclusive practice loop bounds in primary decoder frames (resolved once including CUE bounds)
     private var loopStartFrame: Int64?
@@ -229,6 +232,13 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         return crossfadeActive
     }
 
+    /// Whether the sleep timer's fade at the end of the song runs in what was read last.
+    var isFadingOutAtEnd: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return stopAtEndOfCurrentTrack && endFadeStartFrame != nil
+    }
+
     public var isLoopActive: Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -325,6 +335,8 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         try primaryDecoder.seek(toSeconds: clamped)
         primaryResampler.reset()
         primaryOutputFramesProduced = Int64((clamped * outputSampleRate).rounded())
+        endFadeStartFrame = nil
+        endFadeGain = 1.0
         if crossfadeActive, let nDec = nextDecoder {
             try? nDec.seek(toFrame: nextStartFrame)
             nextResampler?.reset()
@@ -383,6 +395,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 if primaryDecoder.currentFrame >= lEnd {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
+                    primaryOutputFramesProduced = Int64((loopStartSeconds * outputSampleRate).rounded())
                     transitions.append(
                         MobileGaplessTransition(
                             frameOffsetInBlock: totalProduced,
@@ -428,6 +441,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 if primaryDecoder.currentFrame >= lEnd || framesRead < maxFramesBeforeB {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
+                    primaryOutputFramesProduced = Int64((loopStartSeconds * outputSampleRate).rounded())
                     transitions.append(
                         MobileGaplessTransition(
                             frameOffsetInBlock: totalProduced,
@@ -528,6 +542,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                         dstL[i] = pL * fadeOut + nL * fadeIn
                         dstR[i] = pR * fadeOut + nR * fadeIn
                     }
+                    raiseAfterCancelledFade(left: dstL, right: dstR, frameCount: blendCount)
                     totalProduced += blendCount
                     primaryOutputFramesProduced += Int64(blendCount)
                     crossfadeFramesElapsed += Int64(blendCount)
@@ -668,6 +683,8 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                         right: dstR,
                         frameCount: readCount
                     )
+                } else {
+                    raiseAfterCancelledFade(left: dstL, right: dstR, frameCount: readCount)
                 }
                 totalProduced += readCount
                 primaryOutputFramesProduced += Int64(readCount)
@@ -759,17 +776,98 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         let blockEndFrame = blockStartFrame + Int64(frameCount)
         guard blockEndFrame > fadeStartFrame else { return }
 
-        let invFade = 1.0 / Double(fadeFrames)
+        // The timer can also be set when the end is already near. The fade is then shorter, but it starts at the full level.
+        let begin = endFadeStartFrame ?? max(fadeStartFrame, blockStartFrame)
+        endFadeStartFrame = begin
+        let invFade = 1.0 / Double(max(1, totalOutFrames - begin))
         for i in 0..<frameCount {
             let pos = blockStartFrame + Int64(i)
-            if pos >= fadeStartFrame {
+            if pos >= begin {
                 let remaining = max(0.0, Double(totalOutFrames - pos) * invFade)
                 // Smooth cosine fade out to 0.0
-                let gain = Float(0.5 - 0.5 * cos(min(1.0, remaining) * Double.pi))
-                left[i] *= gain
-                right[i] *= gain
+                endFadeGain = Float(0.5 - 0.5 * cos(min(1.0, remaining) * Double.pi))
+                left[i] *= endFadeGain
+                right[i] *= endFadeGain
             }
         }
+    }
+
+    /// The sleep timer was switched off while its fade was already being decoded: back up within 50 ms, not at once.
+    private func raiseAfterCancelledFade(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frameCount: Int) {
+        endFadeStartFrame = nil
+        guard endFadeGain < 1.0 else { return }
+        let step = Float(1.0 / (0.05 * outputSampleRate))
+        for i in 0..<frameCount where endFadeGain < 1.0 {
+            endFadeGain = min(1.0, endFadeGain + step)
+            left[i] *= endFadeGain
+            right[i] *= endFadeGain
+        }
+    }
+}
+
+/// A gain that moves to a new value over a few milliseconds instead of jumping there. Belongs to the audio thread alone.
+private struct GlidingGain {
+    private(set) var value: Float
+    private var start: Float
+    private var target: Float
+    private var framesLeft = 0
+
+    init(_ value: Float) {
+        self.value = value
+        start = value
+        target = value
+    }
+
+    /// - Returns: whether the sound was changed. At a gain of 1 not one bit is.
+    @inline(__always)
+    mutating func apply(
+        _ wanted: Float,
+        rampFrames: Int,
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>,
+        frameCount: Int
+    ) -> Bool {
+        let wanted = abs(wanted - 1.0) > 1e-6 ? wanted : 1.0
+        if wanted != target {
+            start = value
+            target = wanted
+            framesLeft = rampFrames
+        }
+        guard framesLeft > 0 || value != 1.0 else { return false }
+        for i in 0..<frameCount {
+            if framesLeft > 0 {
+                framesLeft -= 1
+                value = framesLeft == 0 ? target : start + (target - start) * roundedFade(1 - Float(framesLeft) / Float(rampFrames))
+            }
+            left[i] *= value
+            right[i] *= value
+        }
+        return true
+    }
+}
+
+/// Where in the ring a fade begins and ends, `.max` while unknown. The decoder writes it, everyone else asks what is heard.
+private final class HeardFade: Sendable {
+    private let from = CompatAtomicUInt64(.max)
+    private let to = CompatAtomicUInt64(.max)
+
+    func reset() {
+        from.store(.max, ordering: .releasing)
+        to.store(.max, ordering: .releasing)
+    }
+
+    func note(isRunning: Bool, blockStart: UInt64, blockFrames: Int) {
+        let isNoted = from.load(ordering: .relaxed) != .max && to.load(ordering: .relaxed) == .max
+        if isRunning, !isNoted {
+            to.store(.max, ordering: .releasing)
+            from.store(blockStart, ordering: .releasing)
+        } else if !isRunning, isNoted {
+            to.store(blockStart &+ UInt64(max(0, blockFrames)), ordering: .releasing)
+        }
+    }
+
+    func isAudible(at heard: UInt64) -> Bool {
+        heard >= from.load(ordering: .acquiring) && heard < to.load(ordering: .acquiring)
     }
 }
 
@@ -823,9 +921,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     let sleepFadeRequested = CompatAtomicBool(false)
     let sleepFadeTotalFrames = CompatAtomicUInt64(0)
 
-    // Where the latest crossfade begins and ends in the ring, `.max` while unknown (written by the decoder)
-    private let crossfadeFromFrame = CompatAtomicUInt64(.max)
-    private let crossfadeToFrame = CompatAtomicUInt64(.max)
+    private let crossfade = HeardFade()
+    private let endOfSongFade = HeardFade()
 
     // Audio-thread-exclusive state (never accessed concurrently)
     private var completedEventSentForGeneration: UInt64 = 0
@@ -833,6 +930,11 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     private var sleepFadeActiveOnAudioThread: Bool = false
     private var sleepFadeRemainingOnAudioThread: Int64 = 0
     private var sleepFadeTotalOnAudioThread: Int64 = 1
+    /// What the sleep fade last turned the sound down to, and from where it started.
+    private var sleepFadeGain: Float = 1.0
+    private var sleepFadeStartGain: Float = 1.0
+    private var auditionGlide: GlidingGain
+    private var fineTrimGlide: GlidingGain
 
     init(
         ringBuffer: MobileGaplessRingBuffer,
@@ -865,8 +967,10 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         self.playbackRateBits.store(max(0.5, min(2.0, playbackRate)).bitPattern, ordering: .releasing)
         let safeGain: Float = auditionLinearGain.isFinite ? max(0.0, auditionLinearGain) : 1.0
         self.auditionGainLinearBits.store(UInt64(safeGain.bitPattern), ordering: .releasing)
+        self.auditionGlide = GlidingGain(safeGain)
         let safeTrim: Float = fineTrimLinearGain.isFinite ? max(0.0, min(1.0, fineTrimLinearGain)) : 1.0
         self.fineTrimGainLinearBits.store(UInt64(safeTrim.bitPattern), ordering: .releasing)
+        self.fineTrimGlide = GlidingGain(safeTrim)
         let safeFadeMs = pauseFadeMilliseconds.isFinite ? max(12.0, min(500.0, pauseFadeMilliseconds)) : 12.0
         self.pauseFadeMsBits.store(safeFadeMs.bitPattern, ordering: .releasing)
     }
@@ -943,34 +1047,51 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         sleepFadeTotalFrames.store(0, ordering: .releasing)
     }
 
-    var isSleepFading: Bool { sleepFadeTotalFrames.load(ordering: .acquiring) != 0 }
+    /// The fade of a countdown, or the one at the end of the last song when that is what is heard now.
+    var isSleepFading: Bool {
+        sleepFadeTotalFrames.load(ordering: .acquiring) != 0
+            || endOfSongFade.isAudible(at: renderedRingFrame.load(ordering: .acquiring)) && isPlayingFlag.load(ordering: .acquiring)
+    }
 
     /// Called by the decoder after every block it has read, with the place of that block in the ring.
     func noteCrossfade(isRunning: Bool, blockStart: UInt64, blockFrames: Int) {
-        let isNoted = crossfadeFromFrame.load(ordering: .relaxed) != .max && crossfadeToFrame.load(ordering: .relaxed) == .max
-        if isRunning, !isNoted {
-            crossfadeToFrame.store(.max, ordering: .releasing)
-            crossfadeFromFrame.store(blockStart, ordering: .releasing)
-        } else if !isRunning, isNoted {
-            crossfadeToFrame.store(blockStart &+ UInt64(max(0, blockFrames)), ordering: .releasing)
-        }
+        crossfade.note(isRunning: isRunning, blockStart: blockStart, blockFrames: blockFrames)
+    }
+
+    /// The same for the sleep timer's fade at the end of a song.
+    func noteEndOfSongFade(isRunning: Bool, blockStart: UInt64, blockFrames: Int) {
+        endOfSongFade.note(isRunning: isRunning, blockStart: blockStart, blockFrames: blockFrames)
     }
 
     /// Whether the overlap of two songs is what is heard now.
     var isCrossfadeAudible: Bool {
-        let heard = renderedRingFrame.load(ordering: .acquiring)
-        return heard >= crossfadeFromFrame.load(ordering: .acquiring) && heard < crossfadeToFrame.load(ordering: .acquiring)
+        crossfade.isAudible(at: renderedRingFrame.load(ordering: .acquiring))
     }
 
     func resetForNewStream(generation: UInt64, originRingFrame: UInt64, baseSeconds: Double) {
         activeGeneration.store(generation, ordering: .releasing)
         decoderFinishedFlag.store(false, ordering: .releasing)
         readFailedFlag.store(false, ordering: .releasing)
-        crossfadeFromFrame.store(.max, ordering: .releasing)
-        crossfadeToFrame.store(.max, ordering: .releasing)
+        crossfade.reset()
+        endOfSongFade.reset()
         cancelSleepFade()
         setSegmentTiming(originRingFrame: originRingFrame, baseSeconds: baseSeconds)
         renderedRingFrame.store(originRingFrame, ordering: .releasing)
+    }
+
+    /// The gain of a song that takes over at `originRingFrame`, after a flush there. It travels through the ring like the
+    /// gain of a song that follows by itself: set from outside, it would jump while the song is already heard.
+    func setNewStreamGain(_ gain: ReplayGainComputation, preventClipping: Bool, generation: UInt64, originRingFrame: UInt64) {
+        _ = segmentQueue.push(MobileGaplessSegmentMarker(
+            ringFrame: originRingFrame,
+            markerID: 0,
+            generation: generation,
+            replayGainLinear: gain.isActive ? gain.linearGain : 1.0,
+            replayGainBypassed: !gain.isActive,
+            preventClipping: preventClipping,
+            sampleRate: outputSampleRate,
+            isNewStream: true
+        ))
     }
 
     func setAlgorithmicDelayFrames(_ frames: Int) {
@@ -1013,6 +1134,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
             let total = Int64(sleepFadeTotalFrames.load(ordering: .acquiring))
             if total > 0 {
                 sleepFadeActiveOnAudioThread = true
+                sleepFadeStartGain = sleepFadeGain
                 sleepFadeTotalOnAudioThread = total
                 sleepFadeRemainingOnAudioThread = total
             } else {
@@ -1026,6 +1148,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         // If paused and mute ramp has reached zero, emit silence without consuming ring buffer frames
         if !playing && smoothMuteGain <= 1e-5 {
             smoothMuteGain = 0.0
+            if !sleepFadeActiveOnAudioThread { sleepFadeGain = 1.0 }
             left.update(repeating: 0.0, count: frameCount)
             right.update(repeating: 0.0, count: frameCount)
             return false
@@ -1036,7 +1159,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
             probeSlabs.beginChunk()
         }
 
-        let ringStart = ringBuffer.currentReadFrame
+        let ringStart = ringBuffer.nextReadFrame
         var chunkReliable = true
 
         // Drop stale markers and apply exact sample-0 boundaries before capturing probe media origin
@@ -1068,7 +1191,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         var produced = 0
         while produced < frameCount {
             let chunkMax = frameCount - produced
-            let currentRead = ringBuffer.currentReadFrame
+            let currentRead = ringBuffer.nextReadFrame
 
             // Drop stale segment and practice markers from older generations
             while let peeked = segmentQueue.peek(), peeked.generation != gen {
@@ -1163,9 +1286,9 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
             for i in 0..<frameCount {
                 if sleepFadeRemainingOnAudioThread > 0 {
                     let frac = Double(sleepFadeRemainingOnAudioThread) * invTotal
-                    let gain = Float(0.5 - 0.5 * cos(min(1.0, max(0.0, frac)) * Double.pi))
-                    left[i] *= gain
-                    right[i] *= gain
+                    sleepFadeGain = sleepFadeStartGain * Float(0.5 - 0.5 * cos(min(1.0, max(0.0, frac)) * Double.pi))
+                    left[i] *= sleepFadeGain
+                    right[i] *= sleepFadeGain
                     sleepFadeRemainingOnAudioThread -= 1
                 } else {
                     left[i] = 0.0
@@ -1177,7 +1300,17 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
                 sleepFadeTotalFrames.store(0, ordering: .releasing)
                 isPlayingFlag.store(false, ordering: .releasing)
                 smoothMuteGain = 0.0
+                sleepFadeGain = 1.0
                 _ = eventQueue.push(MobileRenderEvent(kind: .sleepFadeFinished, generation: gen))
+            }
+        } else if sleepFadeGain < 1.0 {
+            // Called off: back up within 50 ms, not at once.
+            chunkReliable = false
+            let step = Float(1.0 / (0.05 * sr))
+            for i in 0..<frameCount where sleepFadeGain < 1.0 {
+                sleepFadeGain = min(1.0, sleepFadeGain + step)
+                left[i] *= sleepFadeGain
+                right[i] *= sleepFadeGain
             }
         }
 
@@ -1228,9 +1361,12 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
                 bypassed: marker.replayGainBypassed,
                 preventClipping: marker.preventClipping,
                 sampleRate: marker.sampleRate,
-                afterCrossfade: marker.wasCrossfaded
+                afterCrossfade: marker.wasCrossfaded,
+                rampFrames: marker.isNewStream ? max(128, ringBuffer.fadeFrames) : 128
             )
         }
+        // Its place and speed were set by `resetForNewStream`, and the app already knows the song.
+        if marker.isNewStream { return }
         segmentOriginRingFrame.store(marker.ringFrame, ordering: .releasing)
         segmentBaseSecondsBits.store(marker.trackStartSeconds.bitPattern, ordering: .releasing)
         if marker.effectiveRate.isFinite && marker.effectiveRate >= 0.5 && marker.effectiveRate <= 2.0 {
@@ -1252,14 +1388,10 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         frameCount: Int
     ) {
         replayGainProcessor.processGainStereo(left: left, right: right, frameCount: frameCount)
-        let auditionGain = currentAuditionLinearGain
-        let auditionGainActive = abs(auditionGain - 1.0) > 1e-6
-        if auditionGainActive {
-            for i in 0..<frameCount {
-                left[i] *= auditionGain
-                right[i] *= auditionGain
-            }
-        }
+        let glideFrames = max(1, Int(0.010 * outputSampleRate))
+        let auditionGainActive = auditionGlide.apply(
+            currentAuditionLinearGain, rampFrames: glideFrames, left: left, right: right, frameCount: frameCount
+        )
         equalizerDSP.processStereo(left: left, right: right, frameCount: frameCount)
         nightContourDSP.processStereo(left: left, right: right, frameCount: frameCount)
         convolutionEngine.processStereo(left: left, right: right, frameCount: frameCount)
@@ -1273,7 +1405,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         let dspActive = auditionGainActive
             || equalizerDSP.isAudioThreadActive
             || nightContourDSP.isAudioThreadEngaged
-            || convolutionEngine.isAudioThreadActive
+            || convolutionEngine.isAudioThreadEngaged
             || stereoMatrixDSP.isAudioThreadEngaged
             || crossfeedDSP.isAudioThreadActive
         replayGainProcessor.processLimiterStereo(
@@ -1282,13 +1414,9 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
             frameCount: frameCount,
             dspActive: dspActive
         )
-        let fineTrim = currentFineDigitalTrimLinearGain
-        if abs(fineTrim - 1.0) > 1e-6 {
-            for i in 0..<frameCount {
-                left[i] *= fineTrim
-                right[i] *= fineTrim
-            }
-        }
+        _ = fineTrimGlide.apply(
+            currentFineDigitalTrimLinearGain, rampFrames: glideFrames, left: left, right: right, frameCount: frameCount
+        )
     }
 }
 
@@ -1743,10 +1871,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         decodeWakeCondition.unlock()
     }
 
-    // MARK: - Format Support & Refusal (10 Supported Mobile Formats; Explicit DSD & WMA Refusal)
+    // MARK: - Format Support & Refusal (DSD is converted to PCM; Explicit WMA Refusal)
 
     /// Evaluates whether a `Track` is supported on iPhone and iPad using `SupportedMobileFormats`.
-    /// Explicitly refuses DSD (`.dsf`, `.dff`) and WMA (`.wma`) with a clear one-line reason.
+    /// Explicitly refuses WMA (`.wma`) with a clear one-line reason.
     public nonisolated static func validateFormat(for track: Track) -> MobileFormatSupportDecision {
         let url = URL(fileURLWithPath: track.filePath)
         return validateFormat(at: url, trackFormat: track.format)
@@ -2057,7 +2185,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             throw SonoKeepError.unsupportedFormat(reason)
                         }
 
-                        let decoder = try AudioDecoderFactory.open(track: track)
+                        let decoder = try AudioDecoderFactory.open(
+                            track: track, decimationFactor: .fitting(dsdRate: track.sampleRate, outputRate: targetOutputRate)
+                        )
                         var effectiveStart = startOffset
                         if shouldCheckLeadingSilence {
                             if let env = try? TransitionIntelligence.analyzeEnvelope(
@@ -2106,6 +2236,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         // Flush old audio and prime an immediate ~85 ms burst
                         let originFrame = ctx.ringBuffer.flush(consumerIsStopped: !ctx.isPlayingFlag.load(ordering: .acquiring))
                         ctx.resetForNewStream(generation: gen, originRingFrame: originFrame, baseSeconds: effectiveStart)
+                        let (rgSettings, isSequentialAlbum) = gainSettings.snapshot()
+                        ctx.setNewStreamGain(
+                            privateAudition ? .unity : ReplayGainProcessor.compute(
+                                track: track, settings: rgSettings, isSequentialAlbumPlayback: isSequentialAlbum
+                            ),
+                            preventClipping: rgSettings.preventClipping,
+                            generation: gen,
+                            originRingFrame: originFrame
+                        )
                         decodePractice.reset()
                         decodePractice.generation = gen
                         decodePractice.mediaCursor = effectiveStart
@@ -2271,7 +2410,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             computation: rg,
             preventClipping: replayGainSettings.preventClipping,
             sampleRate: targetOutputRate,
-            immediate: true
+            // While something is heard, only the audio thread may change the gain. `setNewStreamGain` has told it.
+            immediate: audioEngine?.isRunning != true
         )
         equalizerDSP.sampleRate = targetOutputRate
         nightContourDSP.setSampleRate(targetOutputRate)
@@ -2506,7 +2646,6 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         decodeCancelGeneration.store(gen, ordering: .releasing)
         signalDecodeWake()
         ctx.isPlayingFlag.store(false, ordering: .releasing)
-        nightContourDSP.reset()
         clearPendingTransitions()
 
         let practiceBox = self.livePracticeBox
@@ -2810,7 +2949,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 return
             }
             do {
-                let nextDec = try AudioDecoderFactory.open(track: track)
+                let nextDec = try AudioDecoderFactory.open(
+                    track: track, decimationFactor: .fitting(dsdRate: track.sampleRate, outputRate: stream.outputSampleRate)
+                )
                 guard wantedNextSong.load(ordering: .acquiring) == request else {
                     nextDec.close()
                     return
@@ -3293,7 +3434,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let dspActive = auditionGainActive
             || equalizerDSP.isEffectivelyActive
             || nightContourDSP.isAudioThreadEngaged
-            || convolutionEngine.isAudioThreadActive
+            || convolutionEngine.isAudioThreadEngaged
             || stereoMatrixDSP.isAudioThreadEngaged
             || crossfeedDSP.isActive
         replayGainProcessor.processLimiterStereo(
@@ -3567,6 +3708,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
 
                     context.noteCrossfade(isRunning: stream.isCrossfading, blockStart: writeOriginFrame, blockFrames: result.frames)
+                    context.noteEndOfSongFade(isRunning: stream.isFadingOutAtEnd, blockStart: writeOriginFrame, blockFrames: result.frames)
 
                     let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
                     let currentPitch = speedPitchFlag.load(ordering: .acquiring)
@@ -4260,6 +4402,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 stopPollTimer()
                 status = .stopped
                 resetClippingCounter()
+                updateShownFades(ctx)
                 if isPrivateAuditionActive {
                     onPrivateAuditionStreamCompleted?()
                 } else {

@@ -303164,6 +303164,53 @@
         }
       }
     },
+    "The headphone correction is not included.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kopfhörerkorrektur ist nicht enthalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The headphone correction is not included."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La corrección de auriculares no está incluida."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La correction du casque n’est pas incluse."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドフォン補正は含まれていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰 보정은 포함되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不包含耳机校正。"
+          }
+        }
+      }
+    },
     "The highest level, read from the ReplayGain tags in the files. It is not measured here.": {
       "extractionState": "manual",
       "localizations": {
@@ -316153,6 +316200,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "音量已调低"
+          }
+        }
+      }
+    },
+    "Turned down by %@ dB, so that no peak is cut off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um %@ dB leiser, damit keine Spitze abgeschnitten wird"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned down by %@ dB, so that no peak is cut off"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dB más bajo, para que no se corte ningún pico"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baissé de %@ dB pour qu’aucune crête ne soit coupée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピークが切れないよう%@ dB下げました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피크가 잘리지 않도록 %@ dB 낮췄습니다"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已调低 %@ dB，以免峰值被削掉"
           }
         }
       }

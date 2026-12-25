@@ -152,7 +152,7 @@ public struct MobileNightContourView: View {
                 ? Self.number("+%.1f / +%.1f dB", settings.computedBassBoostDb, settings.computedTrebleBoostDb)
                 : String(localized: "0.00 dB BYPASS"),
             infoTitle: String(localized: "ISO 226:2023 Night Contour"),
-            infoMessage: String(localized: "Restores low-level bass (80 Hz) and air (10 kHz) below your reference SPL using ISO 226:2023 equal-loudness contours. Exact 0.00 dB bypass at or above reference.")
+            infoMessage: String(localized: "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass.")
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 Toggle(isOn: Binding(

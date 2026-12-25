@@ -1990,7 +1990,7 @@ internal final class AudioRenderState: @unchecked Sendable {
             || convolution.isAudioThreadEngaged
             || stereoMatrix.isAudioThreadEngaged
             || crossfeed.isAudioThreadActive
-        if bp && !muted && !anyDSPAudioActive && !replayGainProcessor.isDelayingAudio && abs(abx - 1.0) < 0.0001 && abs(fineTrim - 1.0) < 0.0001 && totalGain >= 0.9999 {
+        if bp && !muted && !anyDSPAudioActive && !replayGainProcessor.isAudioThreadEngaged && abs(abx - 1.0) < 0.0001 && abs(fineTrim - 1.0) < 0.0001 && totalGain >= 0.9999 {
             return false
         }
 
@@ -2277,7 +2277,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                     localBitPerfect &&
                     !localMuted &&
                     !anyDSPAudioActive &&
-                    !replayGainProcessor.isDelayingAudio &&
+                    !replayGainProcessor.isAudioThreadEngaged &&
                     abs(abxGain - 1.0) < 0.0001 &&
                     abs(fineTrimGain - 1.0) < 0.0001 &&
                     effectiveTargetVol >= 0.9999 &&

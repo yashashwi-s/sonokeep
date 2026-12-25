@@ -153693,6 +153693,53 @@
         }
       }
     },
+    "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hebt Bässe (80 Hz) und Höhen (10 kHz) an, wenn du leiser als dein Referenzpegel hörst, nach den Kurven gleicher Lautstärke der ISO 226:2023. Ab dem Referenzpegel bleibt der Klang unverändert. Bei lauten Songs kann der Limiter einen Teil der Bässe wieder zurücknehmen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recupera graves (80 Hz) y agudos (10 kHz) cuando escuchas por debajo de tu nivel de referencia, según las curvas isofónicas ISO 226:2023. A partir de la referencia no cambia nada. En canciones muy altas, el limitador puede quitar parte de los graves."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rétablit les graves (80 Hz) et les aigus (10 kHz) sous votre niveau de référence, d’après les courbes isosoniques ISO 226:2023. Aucun changement à partir de la référence. Avec les morceaux forts, le limiteur peut reprendre une partie des graves."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基準音量より小さい音で聴くとき、ISO 226:2023の等ラウドネス曲線に基づいて低域（80 Hz）と高域（10 kHz）を補います。基準以上では何も変えません。音量の大きい曲では、リミッターが低域の一部を抑えることがあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기준 음량보다 작게 들을 때 ISO 226:2023 등청감 곡선에 따라 저음(80 Hz)과 고음(10 kHz)을 보완합니다. 기준 이상에서는 아무것도 바꾸지 않습니다. 소리가 큰 곡에서는 리미터가 저음의 일부를 다시 줄일 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低于参考音量聆听时，按 ISO 226:2023 等响度曲线补偿低频（80 Hz）和高频（10 kHz）。达到或高于参考音量时完全不处理。对于响度较高的歌曲，限制器可能会收回一部分低频。"
+          }
+        }
+      }
+    },
     "Restores low-level bass (80 Hz) and air (10 kHz) below your reference SPL using ISO 226:2023 equal-loudness contours. Exact 0.00 dB bypass at or above reference.": {
       "extractionState": "manual",
       "localizations": {
@@ -169581,101 +169628,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已跳过 %1$lld 个不支持的文件。"
-          }
-        }
-      }
-    },
-    "Skipped %lld unsupported files (DSD or WMA).": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld nicht unterstützte Datei übersprungen (DSD oder WMA)."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld nicht unterstützte Dateien übersprungen (DSD oder WMA)."
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Skipped %lld unsupported file (DSD or WMA)."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Skipped %lld unsupported files (DSD or WMA)."
-                }
-              }
-            }
-          }
-        },
-        "es": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Se ha omitido %lld archivo no compatible (DSD o WMA)."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Se han omitido %lld archivos no compatibles (DSD o WMA)."
-                }
-              }
-            }
-          }
-        },
-        "fr": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld fichier non pris en charge ignoré (DSD ou WMA)."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld fichiers non pris en charge ignorés (DSD ou WMA)."
-                }
-              }
-            }
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未対応のファイル%lld件をスキップしました（DSDまたはWMA）。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "지원하지 않는 파일 %lld개를 건너뛰었습니다(DSD 또는 WMA)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已跳过 %lld 个不支持的文件（DSD 或 WMA）。"
           }
         }
       }
@@ -188608,6 +188560,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到此文件或文件夹。"
+          }
+        }
+      }
+    },
+    "The headphone correction is not included.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kopfhörerkorrektur ist nicht enthalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The headphone correction is not included."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La corrección de auriculares no está incluida."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La correction du casque n’est pas incluse."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘッドフォン補正は含まれていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤드폰 보정은 포함되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不包含耳机校正。"
           }
         }
       }

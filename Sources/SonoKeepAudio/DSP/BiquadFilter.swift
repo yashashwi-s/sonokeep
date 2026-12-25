@@ -224,6 +224,14 @@ public struct MonoBiquadFilter: Sendable {
     }
 }
 
+/// Filter memory between two blocks: too small to be heard becomes 0, because such numbers are slow to calculate with, and
+/// so does "not a number" or infinity from a broken sample, which would otherwise silence all the music after it.
+@inline(__always)
+func settledFilterState(_ value: Double) -> Double {
+    let size = abs(value)
+    return size >= 1e-24 && size < 1e100 ? value : 0.0
+}
+
 /// Direct Form II Transposed stereo biquad filter with double-precision state and per-sample coefficient smoothing.
 public struct StereoBiquadFilter: Sendable {
     private var currentCoefficients: BiquadCoefficients
@@ -422,10 +430,10 @@ public struct StereoBiquadFilter: Sendable {
             }
         }
 
-        z1L = abs(lz1) < 1e-24 ? 0.0 : lz1
-        z2L = abs(lz2) < 1e-24 ? 0.0 : lz2
-        z1R = abs(rz1) < 1e-24 ? 0.0 : rz1
-        z2R = abs(rz2) < 1e-24 ? 0.0 : rz2
+        z1L = settledFilterState(lz1)
+        z2L = settledFilterState(lz2)
+        z1R = settledFilterState(rz1)
+        z2R = settledFilterState(rz2)
     }
 
     public mutating func processInterleaved(
@@ -526,10 +534,10 @@ public struct StereoBiquadFilter: Sendable {
             }
         }
 
-        z1L = abs(lz1) < 1e-24 ? 0.0 : lz1
-        z2L = abs(lz2) < 1e-24 ? 0.0 : lz2
-        z1R = abs(rz1) < 1e-24 ? 0.0 : rz1
-        z2R = abs(rz2) < 1e-24 ? 0.0 : rz2
+        z1L = settledFilterState(lz1)
+        z2L = settledFilterState(lz2)
+        z1R = settledFilterState(rz1)
+        z2R = settledFilterState(rz2)
     }
 
     public mutating func reset() {

@@ -1550,7 +1550,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         estimatedTransferBytes = resp.estimatedTransferBytes
         if resp.skippedUnsupportedCount > 0 {
             skippedUnsupportedSummary = resp.skippedUnsupportedSummary
-                ?? String(localized: "Skipped \(resp.skippedUnsupportedCount) unsupported files (DSD or WMA).")
+                ?? String(localized: "Skipped \(countText(resp.skippedUnsupportedCount, "unsupported file")).")
         }
 
         if markSynced {

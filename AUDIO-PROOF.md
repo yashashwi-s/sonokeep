@@ -51,21 +51,32 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Equalizer APO and AutoEQ files: filters | wrong for LS/HS, shelves and notches without Q, BW, "1,000 Hz", several preamps | lab: 400 random files against numpy written from APO's source, 44.1 to 96 kHz; own tests | fixed: exact at 48 kHz (BW filters up to 9 dB off at 96 kHz in extreme cases); AutoEQ files 0.0 dB; Mac and iPhone (78e4bd6) |
 | GraphicEQ files (127 points) | up to 13 dB off near 20 kHz | same | fixed: within 0.5 dB below 10 kHz (0.8 at 96 kHz), up to 1.8 dB above |
 | What an equalizer file asks for and the app cannot do | left and right were mixed onto both ears, the rest ignored in silence | own tests | fixed: left out and named; both ears get the left settings if they differ. The Mac now shows the warnings; pages only read |
-| Equalizer export and import again | up to 0.1 dB off | 20 random set-ups, own test | fixed, 0.01 dB. A Mac export leaves out the headphone correction without saying so |
+| Equalizer export and import again | up to 0.1 dB off | 20 random set-ups, own test | fixed, 0.01 dB. |
 | Crossfeed | equals libbs2b to 3e-8, curve = sound within 0.0001 dB, delay shown is right | lab, 3 presets, 44.1 and 96 kHz | right |
 | Width, polarity, swap, balance, headroom | as arithmetic says | lab | right |
 | Ear-Match | level and balance right; "1/3-octave noise" was 0.64 of that width | lab; own test | fixed |
 | Bit comparator | equal files above 10 minutes were never called equal; "24-bit tolerance" is -120 dBFS, about 8 steps | lab; own test, fails on the old code | fixed; Mac and iPhone (78e4bd6) |
 | Hearing dose (iPhone) | ignored the loudness of the song (-8 LUFS counted 6 dB too low), said "dB(A)" and "SAFE"; NIOSH, WHO and 3 dB exchange are right | read, arithmetic; own test | fixed; Mac and iPhone (78e4bd6). How iOS volume maps to dB is an assumption |
-| iPhone signal path: crossfade, sleep timer | were missing | own tests | built; Mac and iPhone (78e4bd6). The fade at the end of a song by the sleep timer is still not listed |
+| iPhone signal path: crossfade, sleep timer | were missing | own tests | built; Mac and iPhone (78e4bd6). |
 | Edition compare, "Lossless (> 320)", low bitrate warning, USB DAC "up to 192 kHz", jog disc, ear test "safe" | not provable or wrong | read; own tests for the logic | fixed or reworded in seven languages; Mac and iPhone (78e4bd6) |
-| Floating-point files above full scale: converter and permanent gain | clipped (+6 dB tone to FLAC: distortion at -12 dBFS); WavPack became 32-bit float; a song was replaced even if its tags could not be written | ffmpeg by hand, the rest read; own tests | fixed: WAV stays floating point, others are turned down just enough (the listener is not told); Mac and iPhone (78e4bd6) |
+| Floating-point files above full scale: converter and permanent gain | clipped (+6 dB tone to FLAC: distortion at -12 dBFS); WavPack became 32-bit float; a song was replaced even if its tags could not be written | ffmpeg by hand, the rest read; own tests | fixed: WAV stays floating point, others are turned down just enough; Mac and iPhone (78e4bd6) |
 | Conversion with Apple's converter, while playing and in files | right level at 1 and 20 kHz, nothing folded back, first and last sample there, length right, 16-bit results have dither at -95.1 dBFS as calculated | Mac (78e4bd6): RateConversionSoundTests, ConversionSoundTests | right. One test measured the harmonic of a tone wrongly and is corrected (ba04e5f) |
 | Converting 5.1 with 24 bits to Apple Lossless | noise near full scale, 4,500 frames, came back empty although the conversion reported success; 16 bits and stereo are right. Whether Apple's writer or reader fails is unknown | Mac (78e4bd6) | fixed: an empty result is now reported as a failure; Mac (ba04e5f) |
 | Room correction: normalization | 1/sqrt(energy of the louder side), only turns down, the same for both sides, both right within 0.02 dB; the gain shown went stale after a change | lab | fixed, the gain is shown in dB. It does not prevent a narrow boost from clipping, the limiter does |
+| iPhone: next song, fine trim, level match, sleep fade called off never click | a 200 Hz tone at -12 dBFS got -24 to -32 dBFS above 6 kHz | lab: the iPhone's own render code, blocks of 32, 512, 4,096; own tests, fail on the old code | fixed: changes glide over 10 ms, ReplayGain travels with the song; check open |
+| iPhone: jump inside a song with Night Contour on | clicked, -23 dBFS | lab, old code | fixed by leaving out a reset; no own test for the jump |
+| iPhone: order of effects, limiter, all off | ReplayGain, level match, equalizer, Night Contour, room, matrix, crossfeed, limiter, trim; never above the limiter's ceiling; all off changes no bit after the 12 ms start fade; left stays left | lab | right |
+| iPhone: sleep timer at the end of a song | jumped if set or called off while that part was decoded, and was not listed | lab; own tests | fixed; check open |
+| iPhone: DSD | was decoded to twice the rate of the DAC and converted again; flat within 0.011 dB to 20 kHz | lab; own test for the choice of the rate | fixed where a factor fits; DSD64 to DSD256 cost 1.3 to 6.5 % of real time on a cloud core, not measured on a phone; check open |
+| iPhone: equalizer for each output | own setup by device, then by kind, then flat; a device plugged in during a blind test kept the old one | read; own test | fixed; check open. iOS reports a new device after switching, so the first moments may have the old setup |
+| Turned down on conversion; headphone correction not exported | were not said | read; own test | said now in seven languages; check open |
+| Several sound changes within a moment | equalizer changed within 15 ms of being switched off cut its filters off; room correction began with 11 ms of silence after a jump, jumped when a second file came quickly, and could keep the filter of the wrong sample rate | lab: 400 random rounds, blocks of 32, 64 and 512; own tests, all fail on the old code | fixed: no fade gets stuck, everything off ends bit-identical; check open |
+| Untouched output from the first buffer | equalizer and crossfeed faded out into it for up to 30 ms; the untouched path skipped ReplayGain's 10 ms move (jump of 8 dB) | lab, own tests. The 4,000 combinations of SignalPathTruthTests reset the effects before each round and could not see it | fixed; check open |
+| One broken sample (NaN, infinite) or number in a file | silenced equalizer, crossfeed or room correction after it; equalizer files with 1e-320 gave no usable number | lab, own tests | fixed; check open |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; lab and Mac (ec9c0e1) |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
+| Integrated loudness of whole songs | 12 made-up songs of 40 s, -44 to -7 LUFS, 44.1 to 192 kHz, three of them 5.1: the same as ffmpeg's ebur128 to the 0.1 LU it prints; true peak within 0.3 dB, and never below the sample peak as ffmpeg's sometimes is | lab | right |
 | Short-term and momentary loudness | Tech 3341 cases 9 and 12: -22.98 and -22.96 at the worst rate, wanted -23 | lab | right |
 | Loudness range | Tech 3342 cases 1 to 4: exact at 4 rates | lab | right |
 | True peak | Tech 3341 cases 15 to 19, tones with a 20 ms fade: within 0.03 dB at 44.1, 48 and 192 kHz (allowed +0.2/-0.4) | lab | right |
@@ -93,6 +104,13 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 - claude/sound-library: an A-B loop with rate conversion throws away what the converter still holds at B, so the loop may end a little early (Mac and iPhone; read, not measured).
 - claude/sound-library: `PortableFolderSyncEngine` tags converted files with `try?`; if that fails the file has no tags and nobody is told.
 - claude/website: src/data/faqs.ts, guides/dsd-dop-mac and guides/bit-perfect-mac say EQ or ReplayGain switches DSD from DoP to PCM. The app never does that; while DoP is on, effects are skipped. "64-bit float PCM pipeline" is wrong too: 32-bit float audio, the equalizer filters calculate in 64 bits.
+
+## Known limits
+- iPhone Night Contour sits before the limiter, because iOS sets the volume after the app. With loud songs at low volume the limiter takes back part of the bass (calculated: 7 dB at 50 Hz at 10 % volume). The page says so now. The Mac has it after the limiter.
+- "About the same loudness" when comparing: the plain side is never raised, so an equalizer that makes the music louder still wins.
+- Night Contour switched off at 1 % volume leaves -80 dBFS (not -90) above 6 kHz with blocks of 32 frames.
+- A volume jump from very low to full on the Mac can overload for some milliseconds, because the bass boost needs 30 ms to go (reasoned, not measured).
+- An equalizer file with 100,000 filters takes 3.7 s to read; 5,000 take 0.2 s.
 
 ## Decisions
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).

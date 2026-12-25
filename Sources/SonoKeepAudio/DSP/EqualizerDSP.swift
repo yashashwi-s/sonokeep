@@ -530,6 +530,7 @@ public final class EqualizerDSP: @unchecked Sendable {
     private final class StagingSlot {
         var version: UInt64 = 0
         var isEnabled: Bool = false
+        var isProtected: Bool = false
         var sampleRate: Double = 44100.0
         var preampLinear: Float = 1.0
         var bandCount: Int = 0
@@ -1350,6 +1351,7 @@ public final class EqualizerDSP: @unchecked Sendable {
 
         os_unfair_lock_lock(&stagingLock)
         staged.isEnabled = hasActiveProcessing
+        staged.isProtected = _isProtectedBypassed
         staged.isEffectivelyActive = hasActiveProcessing
         staged.isEqualizerActive = isEqualizerActive
         staged.isHeadphoneCorrectionActive = isHeadphoneCorrectionActive
@@ -1378,6 +1380,19 @@ public final class EqualizerDSP: @unchecked Sendable {
             changeMix = 1.0
         }
 
+        if staged.version != audioVersion, staged.isProtected {
+            // Protected output must be untouched from the very next buffer, so nothing fades out into it.
+            audioEnabled = false
+            bypassMix = 0.0
+            targetBypassMix = 0.0
+            changeMix = 1.0
+            currentPreampLinear = 1.0
+            targetPreampLinear = 1.0
+            preampRampFramesLeft = 0
+            audioVersion = staged.version
+            return
+        }
+
         // A change that arrives while the last large one still fades in waits for its end, at most 15 ms.
         if staged.version != audioVersion, changeMix >= 1.0 {
             let previousCount = audioBandCount
@@ -1387,15 +1402,16 @@ public final class EqualizerDSP: @unchecked Sendable {
             audioSampleRate = max(8000.0, staged.sampleRate)
             let coeffRampFrames = max(1, Int((Self.coefficientSmoothingSeconds * audioSampleRate).rounded()))
 
-            if !nowEnabled && wasEnabled {
-                // Keep active filters and preamp intact while dry/wet crossfade ramps smoothly to 0.0 over 15 ms
+            if !nowEnabled {
+                // Keep active filters and preamp intact while dry/wet crossfade ramps smoothly to 0.0 over 15 ms, also when
+                // something else is changed meanwhile.
                 audioEnabled = false
                 targetBypassMix = 0.0
                 audioVersion = staged.version
                 return
             }
 
-            if nowEnabled && !wasEnabled && bypassMix <= 1e-6 {
+            if !wasEnabled && bypassMix <= 1e-6 {
                 // Starting cleanly from full bypass -> snap target coefficients with clean state and crossfade wet in over 15 ms
                 for i in 0..<newCount {
                     let stagedBand = staged.bands[i]
@@ -1421,7 +1437,7 @@ public final class EqualizerDSP: @unchecked Sendable {
 
             // Live update while active (or re-enabling mid-fade): small changes move the coefficients sample by sample,
             // large ones fade from the old filters to the new ones.
-            let isLargeChange = nowEnabled && needsFade(previousCount: previousCount)
+            let isLargeChange = needsFade(previousCount: previousCount)
             if isLargeChange {
                 for i in 0..<previousCount { leavingFilters[i] = audioFilters[i] }
                 leavingBandCount = previousCount
@@ -1449,18 +1465,16 @@ public final class EqualizerDSP: @unchecked Sendable {
             }
 
             audioBandCount = newCount
-            audioEnabled = nowEnabled
-            targetBypassMix = nowEnabled ? 1.0 : 0.0
-            if nowEnabled {
-                targetPreampLinear = staged.preampLinear
-                if isLargeChange {
-                    currentPreampLinear = targetPreampLinear
-                    preampRampFramesLeft = 0
-                } else if abs(targetPreampLinear - currentPreampLinear) > 1e-5 {
-                    preampRampStart = currentPreampLinear
-                    preampRampFrames = coeffRampFrames
-                    preampRampFramesLeft = coeffRampFrames
-                }
+            audioEnabled = true
+            targetBypassMix = 1.0
+            targetPreampLinear = staged.preampLinear
+            if isLargeChange {
+                currentPreampLinear = targetPreampLinear
+                preampRampFramesLeft = 0
+            } else if abs(targetPreampLinear - currentPreampLinear) > 1e-5 {
+                preampRampStart = currentPreampLinear
+                preampRampFrames = coeffRampFrames
+                preampRampFramesLeft = coeffRampFrames
             }
             audioVersion = staged.version
         }
