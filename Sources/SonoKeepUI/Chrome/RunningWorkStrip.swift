@@ -9,6 +9,7 @@ struct RunningWorkStrip: View {
     @ObservedObject var work: RunningWork
     @Environment(\.skPalette) private var palette
     @Environment(\.colorSchemeContrast) private var contrast
+    @State private var windowVisible: Bool = true
 
     var body: some View {
         if !work.shown.isEmpty {
@@ -17,17 +18,19 @@ struct RunningWorkStrip: View {
                     .fill(palette.hairline)
                     .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
                 ForEach(work.shown.prefix(Self.mostRows)) { item in
-                    RunningWorkRow(item: item) { work.stop(item.id) }
+                    RunningWorkRow(item: item, windowVisible: windowVisible) { work.stop(item.id) }
                         .frame(height: Self.rowHeight)
                 }
             }
             .background(palette.background)
+            .background(ListeningWindowVisibility(visible: $windowVisible))
         }
     }
 }
 
 private struct RunningWorkRow: View {
     let item: RunningWork.Item
+    let windowVisible: Bool
     let onStop: () -> Void
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -41,7 +44,11 @@ private struct RunningWorkRow: View {
                 .truncationMode(.middle)
                 .layoutPriority(-1)
             // The numbers are read here and nowhere else, so counting redraws this line and not the window.
-            TimelineView(.periodic(from: item.startedAt, by: 0.25)) { _ in
+            if windowVisible {
+                TimelineView(.periodic(from: item.startedAt, by: 0.25)) { _ in
+                    progress(item.counter.count)
+                }
+            } else {
                 progress(item.counter.count)
             }
             if item.canStop {
