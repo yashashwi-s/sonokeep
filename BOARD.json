@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T01:30:53Z",
- "now": "A fifth round reads the pages that were only looked over so far: Home, Search, Settings, two windows on the iPad, servers and tools.",
+ "updated": "2026-12-25T01:32:37Z",
+ "now": "The first repairs of the fifth round are being checked. Meanwhile three helpers read Home, Search and Settings, two windows on the iPad, and the servers and tools.",
  "limits": {
-  "at": "2026-12-25T01:30:44Z",
-  "window": 60,
+  "at": "2026-12-25T01:32:00Z",
+  "window": 61,
   "reset": "2026-12-25T04:50:00Z",
   "week": 48
  },
@@ -954,6 +954,32 @@
    "status": "doing",
    "note": "Home, Search, Settings and looks; two windows on the iPad, widgets, Siri and sharing; servers, radio and the tools.",
    "updated": "2026-12-25T01:30:53Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "1fb822f5"
+   ],
+   "id": "IOS-58",
+   "title": "Read a Discogs file a second time without losing your own entries",
+   "type": "bug",
+   "status": "testing",
+   "note": "Reading the same Discogs file again replaced the grades, notes and song links you had entered on the Physical Shelf. Now they stay, and the file only fills what is still empty. The page says how many copies were already there. The Mac still replaces them. Not proved yet: the check is running.",
+   "updated": "2026-12-25T01:32:37Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "88ff04c8"
+   ],
+   "id": "IOS-59",
+   "title": "Unknown Album in your own language",
+   "type": "polish",
+   "status": "testing",
+   "note": "An album without a name was still called Unknown Album in English in the bar of its page and in the list of related albums. Not proved yet: the check is running.",
+   "updated": "2026-12-25T01:32:37Z"
   }
  ],
  "replies": []
