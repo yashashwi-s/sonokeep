@@ -23,9 +23,9 @@
    "comments": [
     "cmy1i9l364zpl"
    ],
-   "status": "doing",
-   "note": "The fourth version is here, complete, with its short cut. Checked: all 3750 pictures, none black or repeated, sound to the end. A critic gave film and short cut 8 of 10. Better than before: Mac, iPad and iPhone stand on the desk instead of floating, the disc looks real, the search words are clear of the Mac. Three shots still got 7, so a fifth version is being drawn: a curtain behind the first words instead of the loud wallpaper, a low chest instead of the cartons behind \"Then it ended up in a box\", a clearer record in the app, and the iPad no longer dips a corner into the desk while it turns. The fifth version is not proved yet.",
-   "updated": "2026-12-25T02:27:43Z"
+   "status": "testing",
+   "note": "The fifth version is finished and in the private store in full quality. Checked: all 3750 pictures, none black or repeated, sound to the end. New: a curtain behind the first words instead of the loud wallpaper, a low chest instead of the cartons behind \"Then it ended up in a box\", a clearer record in the app, and the iPad no longer dips a corner into the desk while it turns. The new preview and the new short cut are made and checked too, but not delivered yet: the board went offline at about 11:25 on 25 December. Until they arrive, the preview and short cut here are the fourth version. The critic gave the fourth version 8 of 10; nobody but me has looked at the fifth.",
+   "updated": "2026-12-25T07:02:00Z"
   }
  ],
  "replies": [
@@ -70,14 +70,20 @@
    "text": "The fourth version is on this ticket now, film and short cut, and can be used. Three shots can still be a little better, so a fifth version is being drawn and replaces it in about two and a half hours.",
    "status": "doing",
    "at": "2026-12-25T02:27:43Z"
+  },
+  {
+   "to": "cmy1i9l364zpl",
+   "text": "The fifth and last version is finished, in full quality, 62.5 seconds. The new preview and short cut follow by themselves as soon as the board takes files again; until then you see the fourth version here.",
+   "status": "doing",
+   "at": "2026-12-25T07:02:00Z"
   }
  ],
- "now": "The fifth version of the film in landscape: 11 of 12 parts are ready, the last one failed and is drawn again.",
- "updated": "2026-12-25T05:40:00Z",
+ "now": "The fifth version of the film in landscape is finished. Its preview and short cut wait to be delivered, because the board has been offline since about 11:25.",
+ "updated": "2026-12-25T07:02:00Z",
  "limits": {
-  "at": "2026-12-25T05:32:59Z",
-  "window": 27,
+  "at": "2026-12-25T06:57:38Z",
+  "window": 53,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 56
+  "week": 59
  }
 }

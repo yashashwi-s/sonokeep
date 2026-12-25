@@ -6,7 +6,7 @@ The film's source, pictures and music are only in the private draft, never here.
 2. New frames for every shot: done; looked at as stills and as a rough moving version.
 3. Moving preview: a rough one (640 by 360, 15 pictures a second) is on the board as film-old-landscape-preview.mp4. A 1280 by 720 one is made from the full film.
 4. Full film: version 3 drawn, checked and in the draft (3750 pictures, none black or repeated, peak -2.3 dB); looked at every second.
-5. Previews and the short cut are made from version 3 and sent; the comment is answered. Version 4 is being drawn (see the end of this file); afterwards: check, new previews, new short cut (tools as before, same picture numbers).
+5. Previews and the short cut are made from version 3 and sent; the comment is answered. Version 5 is finished (see the end of this file). Open: only the delivery of its preview and short cut.
 
 The short cut: pictures 720-1560, 1920-2040, 2880-3120 and 3360-3750 of the full film; sound from sound/mix-short.py in the source (the song joined where its bars are alike), 26.5 seconds.
 
@@ -29,5 +29,6 @@ The short cut: pictures 720-1560, 1920-2040, 2880-3120 and 3360-3750 of the full
 - Not followed: words of the end card and "yours." touch the edge of the desk (readable); the equalizer picture is a real recording and stays.
 - Drawing run 51690499143 started 05:30 on 25 December. If the run that started it is gone: check film-old-landscape.mp4 when that is finished (3750 pictures, none black, peak), then make the 1280 by 720 preview and the short cut, send them, answer the comment.
 - Version 4 is drawn, checked and sent (3750 pictures, none black or repeated, peak -2.3 dB; critic 8 and 8; 0-4, 8-12 and 26-28 s still 7).
-- Version 5, being drawn since 08:00: a brown curtain at the left of 1976 and a wooden chest instead of the two cartons, so the words stand on calm ground; words of 1976 from 1.5 s; the record in the app with less contrast, so its grooves show; the iPad is lifted by exactly what its corner needs while it turns (it dipped into the desk at 46.3 s in all versions before).
+- Version 5, drawn, checked (3750 pictures, none black or repeated, peak -2.3 dB) and in the draft (sha256 fcec028e): a brown curtain at the left of 1976 and a wooden chest instead of the two cartons, so the words stand on calm ground; words of 1976 from 1.5 s; the record in the app with less contrast, so its grooves show; the iPad is lifted by exactly what its corner needs while it turns (it dipped into the desk at 46.3 s in all versions before).
 - The last part of version 5 failed at 11:02: the private store has more than 100 files and the drawing job read only the first page of its list. It reads all pages now; the 11 finished parts are used again.
+- Delivery: preview (dfdf7f3c), short cut (8a050ad4) and its preview (54f4bc71) were sent at 12:21 on the branch claude/files-film-20261225065135-16659. The board has been offline since about 11:25 (its job says "not online yet"), so all runs' files wait on their branches. When it is back they arrive by themselves; then set the ticket to done. Do not draw anything again.
