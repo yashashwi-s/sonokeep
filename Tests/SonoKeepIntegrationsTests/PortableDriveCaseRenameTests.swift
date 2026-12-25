@@ -516,4 +516,128 @@ final class PortableDriveCaseRenameTests: XCTestCase {
             }
         }
     }
+
+    /// Fault #67 (a): Re-adding a library assigns fresh track IDs. With pruning off (the default),
+    /// edited or re-dated songs must replace their own drive files in place instead of doubling as "(2)" / "(3)".
+    func testReaddedLibraryReplacesEditedAndRedatedSongsInPlace() async throws {
+        let engine = PortableFolderSyncEngine()
+        let titles = ["One", "Two", "Three"]
+
+        func runScenario(label: String, mutate: (URL) throws -> Void) async throws {
+            let music = try makeTempDir("readd_music_\(label)")
+            let drive = try makeTempDir("readd_drive_\(label)")
+            defer {
+                try? FileManager.default.removeItem(at: music)
+                try? FileManager.default.removeItem(at: drive)
+            }
+
+            let files = titles.map { music.appendingPathComponent("\($0).wav") }
+            for file in files {
+                try Data("first \(file.lastPathComponent)".utf8).write(to: file)
+            }
+            func makeTracks() -> [Track] {
+                zip(files, titles).enumerated().map { idx, pair in
+                    Track(
+                        filePath: pair.0.path, format: .wav, sampleRate: 44_100, bitDepth: 16,
+                        durationSeconds: 1, isLossless: true,
+                        title: pair.1, artists: ["Artist"], album: "Album", albumArtists: ["Artist"],
+                        trackNumber: idx + 1
+                    )
+                }
+            }
+            var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: drive)
+            XCTAssertFalse(profile.pruneRemovedSonoKeepFiles)
+            profile.artworkPolicy.writeFolderCoverJPG = false
+
+            let expected = ["Music/Artist/Album/01 One.wav", "Music/Artist/Album/02 Two.wav", "Music/Artist/Album/03 Three.wav"]
+
+            let initialTracks = makeTracks()
+            let initialPlan = engine.planSync(
+                profile: profile,
+                tracks: initialTracks,
+                playlists: [PortablePlaylistExportSpec(name: "Mix", trackIDs: initialTracks.map(\.id))],
+                destinationURL: drive
+            )
+            let first = try await engine.executeSync(plan: initialPlan, profile: profile, destinationURL: drive)
+            XCTAssertEqual(first.copiedCount, 3, label)
+
+            for file in files { try mutate(file) }
+
+            for round in ["readded", "readded-again"] {
+                let tracks = makeTracks()
+                let plan = engine.planSync(
+                    profile: profile,
+                    tracks: tracks,
+                    playlists: [PortablePlaylistExportSpec(name: "Mix", trackIDs: tracks.map(\.id))],
+                    destinationURL: drive
+                )
+                let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: drive)
+                XCTAssertEqual(report.failedCount, 0, "\(label)/\(round)")
+                XCTAssertEqual(report.warnings, [], "\(label)/\(round)")
+                let wavs = try regularRelativeFiles(under: drive).filter { $0.hasSuffix(".wav") }
+                XCTAssertEqual(wavs, expected, "\(label)/\(round): must not create (2)/(3) duplicates")
+                for (file, rel) in zip(files, expected) {
+                    XCTAssertEqual(try Data(contentsOf: drive.appendingPathComponent(rel)), try Data(contentsOf: file), "\(label)/\(round)")
+                }
+                let entries = try XCTUnwrap(engine.readManifest(at: drive)).entries
+                XCTAssertEqual(Set(entries.keys), Set(tracks.map(\.id.uuidString)), "\(label)/\(round)")
+                if round == "readded-again" {
+                    XCTAssertEqual(report.copiedCount, 0, "\(label)/\(round)")
+                }
+            }
+        }
+
+        try await runScenario(label: "edited") { file in
+            try Data("edited contents \(file.lastPathComponent)".utf8).write(to: file)
+        }
+        try await runScenario(label: "redated") { file in
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSinceNow: -86_400)],
+                ofItemAtPath: file.path
+            )
+        }
+    }
+
+    /// Fault #67 (b): When an existing track "song" is retitled to "Tune" while a new track "Song" claims its slot
+    /// in the same sync (with pruning off), the superseded "01 song.wav" must not be orphaned on a case-sensitive drive.
+    func testRetitledSongLeavesNoOrphanedCaseVariantWhenPruningOff() async throws {
+        let srcDir = try makeTempDir("retitle_src")
+        defer { try? FileManager.default.removeItem(at: srcDir) }
+        let fileA = srcDir.appendingPathComponent("a.wav")
+        let fileB = srcDir.appendingPathComponent("b.wav")
+        try Data("sound a".utf8).write(to: fileA)
+        try Data("another sound b".utf8).write(to: fileB)
+
+        try await withCaseSensitiveDrive("retitle_dst") { drive in
+            var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: drive)
+            profile.transcodeRule = .keepOriginal
+            profile.pruneRemovedSonoKeepFiles = false
+            profile.artworkPolicy.writeFolderCoverJPG = false
+            let engine = PortableFolderSyncEngine()
+
+            var oldTrack = Track(
+                filePath: fileA.path, format: .wav, sampleRate: 44_100, bitDepth: 16,
+                durationSeconds: 1, isLossless: true,
+                title: "song", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1
+            )
+            let p1 = engine.planSync(profile: profile, tracks: [oldTrack], playlists: [], destinationURL: drive)
+            let r1 = try await engine.executeSync(plan: p1, profile: profile, destinationURL: drive)
+            XCTAssertEqual(r1.failedCount, 0)
+            XCTAssertEqual(try regularRelativeFiles(under: drive).filter { $0.hasSuffix(".wav") }, ["Music/Artist/Album/01 song.wav"])
+
+            oldTrack.title = "Tune"
+            let newTrack = Track(
+                filePath: fileB.path, format: .wav, sampleRate: 44_100, bitDepth: 16,
+                durationSeconds: 1, isLossless: true,
+                title: "Song", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1
+            )
+            let p2 = engine.planSync(profile: profile, tracks: [newTrack, oldTrack], playlists: [], destinationURL: drive)
+            let r2 = try await engine.executeSync(plan: p2, profile: profile, destinationURL: drive)
+            XCTAssertEqual(r2.failedCount, 0)
+            XCTAssertEqual(
+                try regularRelativeFiles(under: drive).filter { $0.hasSuffix(".wav") },
+                ["Music/Artist/Album/01 Song.wav", "Music/Artist/Album/01 Tune.wav"]
+            )
+        }
+    }
 }

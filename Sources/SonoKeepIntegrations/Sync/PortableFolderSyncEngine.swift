@@ -1514,7 +1514,8 @@ public final class PortableFolderSyncEngine: Sendable {
                               Self.isSafeRelativePath(ownerRecord.relativePath, inside: destinationURL) else {
                             return false
                         }
-                        return fm.fileExists(atPath: destinationURL.appendingPathComponent(ownerRecord.relativePath).path)
+                        let ownerURL = destinationURL.appendingPathComponent(ownerRecord.relativePath)
+                        return fm.fileExists(atPath: ownerURL.path) && !Self.isSameFileOnDisk(ownerURL, destURL)
                     }()
                     if (destExistsOnDisk && !destIsManagedFile) || ownedByOtherPreservedTrack {
                         let ext = destURL.pathExtension
@@ -1639,9 +1640,8 @@ public final class PortableFolderSyncEngine: Sendable {
                         }
 
                         // On case-sensitive drives, another track's superseded path differing only in case is a distinct file.
-                        if profile.pruneRemovedSonoKeepFiles,
-                           let supersededRel = supersededOwnerRelPath,
-                           Self.isSafeRelativePath(supersededRel, inside: destinationURL) {
+                        if let supersededRel = supersededOwnerRelPath,
+                           syncPathCache.isSafeRelativePath(supersededRel, checkLeafSymlink: true) {
                             let supersededURL = destinationURL.appendingPathComponent(supersededRel)
                             if Self.isDifferentFileOnDisk(supersededURL, destURL) {
                                 try? fm.removeItem(at: supersededURL)
