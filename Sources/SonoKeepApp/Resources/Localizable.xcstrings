@@ -225672,6 +225672,53 @@
         }
       }
     },
+    "Playlist folder \"%@\" could not be used; playlists were placed in the drive root.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Playlist-Ordner „%@“ konnte nicht verwendet werden; Playlists wurden im Stammverzeichnis des Laufwerks abgelegt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist folder \"%@\" could not be used; playlists were placed in the drive root."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo usar la carpeta de listas de reproducción «%@»; las listas se colocaron en la raíz de la unidad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dossier de playlists « %@ » n’a pas pu être utilisé ; les playlists ont été placées à la racine du disque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレイリストフォルダ「%@」を使用できなかったため、プレイリストをドライブのルートに配置しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생목록 폴더 \"%@\"을(를) 사용할 수 없어 재생목록을 드라이브 루트에 저장했습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法使用播放列表文件夹“%@”；播放列表已放在驱动器根目录中。"
+          }
+        }
+      }
+    },
     "Playlist for digital mixtape": {
       "extractionState": "manual",
       "localizations": {
@@ -279561,6 +279608,100 @@
         }
       }
     },
+    "Skipped %@ because its destination is in a linked folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ übersprungen, da das Ziel in einem verknüpften Ordner liegt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped %@ because its destination is in a linked folder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitió %@ porque su destino está en una carpeta enlazada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ignoré car sa destination se trouve dans un dossier lié."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力先がリンクされたフォルダ内にあるため、%@ をスキップしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대상 위치가 링크된 폴더 안에 있어 %@을(를) 건너뛰었습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已跳过 %@，因为其目标位置位于链接文件夹中。"
+          }
+        }
+      }
+    },
+    "Skipped %@ because its destination path is outside the drive.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ übersprungen, da der Zielpfad außerhalb des Laufwerks liegt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped %@ because its destination path is outside the drive."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitió %@ porque su ruta de destino está fuera de la unidad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ignoré car son chemin de destination se trouve en dehors du disque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力先パスがドライブ外にあるため、%@ をスキップしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대상 경로가 드라이브 밖에 있어 %@을(를) 건너뛰었습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已跳过 %@，因为其目标路径位于驱动器之外。"
+          }
+        }
+      }
+    },
     "Skipped %@ not supported on iPhone and iPad.": {
       "extractionState": "manual",
       "localizations": {
@@ -279839,6 +279980,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "随机播放和 Auto-DJ 会跳过此曲目。你仍可手动播放。"
+          }
+        }
+      }
+    },
+    "Skipped playlist %@ because its destination path is outside the drive.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist %@ übersprungen, da der Zielpfad außerhalb des Laufwerks liegt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped playlist %@ because its destination path is outside the drive."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitió la lista de reproducción %@ porque su ruta de destino está fuera de la unidad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist %@ ignorée car son chemin de destination se trouve en dehors du disque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出力先パスがドライブ外にあるため、プレイリスト「%@」をスキップしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대상 경로가 드라이브 밖에 있어 재생목록 %@을(를) 건너뛰었습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已跳过播放列表 %@，因为其目标路径位于驱动器之外。"
           }
         }
       }
