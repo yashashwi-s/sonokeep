@@ -2,25 +2,56 @@ import Foundation
 
 /// Sorting by names. Comparing two names the way a reader expects is slow, and in a list of songs the same names come up
 /// again and again. So every different name gets its place among the others once, and the songs are sorted by these numbers.
-enum TextOrder {
+public enum TextOrder {
     /// The place of every text among all of them. Texts that compare as the same share a place.
-    static func ranks(of texts: [String]) -> [Int] {
+    public static func ranks(of texts: [String]) -> [Int] {
+        guard texts.count > 1 else {
+            return texts.isEmpty ? [] : [0]
+        }
         // Swift takes "é" and "e" with an accent sign for one text, the comparison may not. So the bytes decide.
         struct Exact: Hashable {
             let text: String
             static func == (lhs: Exact, rhs: Exact) -> Bool { lhs.text.utf8.elementsEqual(rhs.text.utf8) }
-            func hash(into hasher: inout Hasher) { for byte in text.utf8 { hasher.combine(byte) } }
+            func hash(into hasher: inout Hasher) {
+                let hashed: Void? = text.utf8.withContiguousStorageIfAvailable { bytes in
+                    hasher.combine(bytes: UnsafeRawBufferPointer(bytes))
+                }
+                if hashed == nil {
+                    for byte in text.utf8 { hasher.combine(byte) }
+                }
+            }
         }
-        let keys = texts.map(Exact.init)
-        let different = Set(keys).sorted { $0.text.localizedStandardCompare($1.text) == .orderedAscending }
-        var places: [Exact: Int] = [:]
-        places.reserveCapacity(different.count)
+        var unique: [String] = []
+        var uniqueIndex: [Exact: Int] = [:]
+        var ids = [Int](repeating: 0, count: texts.count)
+        for i in texts.indices {
+            let text = texts[i]
+            let key = Exact(text: text)
+            if let existing = uniqueIndex[key] {
+                ids[i] = existing
+            } else {
+                let newID = unique.count
+                unique.append(text)
+                uniqueIndex[key] = newID
+                ids[i] = newID
+            }
+        }
+        let order = Array(unique.indices).sorted {
+            unique[$0].localizedStandardCompare(unique[$1]) == .orderedAscending
+        }
+        var rankByID = [Int](repeating: 0, count: unique.count)
         var place = 0
-        for (index, key) in different.enumerated() {
-            if index > 0, different[index - 1].text.localizedStandardCompare(key.text) != .orderedSame { place += 1 }
-            places[key] = place
+        for (index, id) in order.enumerated() {
+            if index > 0, unique[order[index - 1]].localizedStandardCompare(unique[id]) != .orderedSame {
+                place += 1
+            }
+            rankByID[id] = place
         }
-        return keys.map { places[$0] ?? 0 }
+        var result = [Int](repeating: 0, count: texts.count)
+        for i in ids.indices {
+            result[i] = rankByID[ids[i]]
+        }
+        return result
     }
 }
 
