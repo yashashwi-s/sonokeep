@@ -5,15 +5,15 @@
    "from": 0,
    "to": 4.75,
    "lines": [
-    "A is the song.",
-    "Listen."
+    "A blind test.",
+    "This is the song."
    ]
   },
   {
    "from": 4.8,
    "to": 9.55,
    "lines": [
-    "B is the same song",
+    "The same song",
     "at 48 kbps."
    ]
   },
@@ -21,8 +21,8 @@
    "from": 9.6,
    "to": 14.35,
    "lines": [
-    "X is one of them.",
-    "Listen again."
+    "Now one of the two.",
+    "Which one is X?"
    ]
   },
   {
