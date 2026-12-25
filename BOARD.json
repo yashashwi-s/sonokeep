@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T00:00:00Z",
- "now": "The last red tests are being checked; one helper closes small gaps such as undo for renaming a playlist.",
+ "updated": "2026-12-25T00:06:00Z",
+ "now": "All of this morning's work is put together; waiting for its checks.",
  "limits": {
-  "at": "2026-12-24T23:59:11Z",
-  "window": 18,
+  "at": "2026-12-25T00:03:00Z",
+  "window": 29,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 42
+  "week": 44
  },
  "cards": [
   {
@@ -646,6 +646,37 @@
    "media": [],
    "comments": [],
    "updated": "2026-12-25T00:00:00Z"
+  },
+  {
+   "id": "MAC-46",
+   "title": "Undo for renaming playlists and folders, new folders, smart playlists, and Reload Tags",
+   "type": "feature",
+   "status": "testing",
+   "note": "Command-Z takes back only its own change. Undo Filing and the undo of trashed duplicates act only in the library they belong to. Option-click on the red button asks once before all windows close with unsaved edits. Play and Add to Queue say so when the drive is away. Written with tests, the check is still to come.",
+   "commits": [
+    "09b24acf",
+    "72ea904f",
+    "3c468ce0",
+    "be4fcde1",
+    "c8b0744a",
+    "8d6f787b"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T00:06:00Z"
+  },
+  {
+   "id": "MAC-47",
+   "title": "Files and folders from Finder can be dropped on the queue",
+   "type": "feature",
+   "status": "testing",
+   "note": "They go into the library and to the end of the queue, one Undo takes them out of the queue again. Written with a test, the check is still to come.",
+   "commits": [
+    "c729ae51"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T00:06:00Z"
   }
  ],
  "replies": []
