@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T06:38:33Z",
- "now": "Plainer words, ordered menus and better search wait for one check on the Macs.",
+ "updated": "2026-12-25T06:39:44Z",
+ "now": "Everything written since noon waits for one check on the Macs. Nothing new is started before.",
  "limits": {
-  "at": "2026-12-25T06:35:14Z",
-  "window": 46,
+  "at": "2026-12-25T06:39:25Z",
+  "window": 47,
   "reset": "2026-12-25T09:50:00Z",
   "week": 58
  },
@@ -1492,6 +1492,27 @@
    "status": "testing",
    "note": "About 75 texts were rewritten in all seven languages. For example, “Malformed multipart upload.” is now “The file arrived damaged. Send it again.”, and “Overnight charging top-up” is “Sync overnight while charging”. German and Spanish now use one word for one thing. Expert tools keep their expert words. Waits for the next check; longer lines were not seen in pictures.",
    "updated": "2026-12-25T06:38:33Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "fcc5bc67",
+    "86db9dbf",
+    "24ddcf03",
+    "9c77842b",
+    "82f15149",
+    "2ff08ee9",
+    "3c1f646c",
+    "b9fadf77",
+    "deec1142"
+   ],
+   "id": "IOS-94",
+   "title": "Damaged files and odd answers no longer crash or freeze the app",
+   "type": "bug",
+   "status": "testing",
+   "note": "More than half a million damaged inputs were fed to the parts that read lyrics, playlists, equalizer files, collection lists, looks and server answers. Nine faults were found and repaired, such as an equalizer file that froze the app and a sync that never ended when a song got shorter on the Mac. Part of it is shared with the Mac app. Waits for the next check.",
+   "updated": "2026-12-25T06:39:44Z"
   }
  ],
  "replies": []
