@@ -327,6 +327,8 @@ public struct IPadNowPlayingSplitView<
     @State private var scrubbingTime: Double = 0
     @State private var stackedSection: StackedNowPlayingSection = .player
     @State private var isCurrentlySplit = true
+    /// The layout on screen, once there is one.
+    @State private var shownSplit: Bool?
 
     private enum StackedNowPlayingSection: String, CaseIterable, Identifiable {
         case player
@@ -369,7 +371,8 @@ public struct IPadNowPlayingSplitView<
     private var listening: StudioListeningPreferences { studio.value.listening }
     private func splitWidth(_ metrics: MobileLayoutMetrics) -> CGFloat {
         let minimum: CGFloat = metrics.supportsPersistentInspector ? 360 : 320
-        return min(metrics.containerWidth - minimum - 1, max(minimum, metrics.containerWidth * listening.iPadSplitRatio))
+        let width = min(metrics.containerWidth - minimum - 1, max(minimum, metrics.containerWidth * listening.iPadSplitRatio))
+        return max(1, width) // behind an open sheet, two columns can stand in a window that is too narrow for them
     }
     @State private var showingInstruments = false
     @Environment(\.nowPlayingLibrary) private var library
@@ -454,7 +457,9 @@ public struct IPadNowPlayingSplitView<
 
             GeometryReader { proxy in
                 let metrics = MobileLayoutMetrics(size: proxy.size)
-                let useSplit = metrics.supportsDualPane && metrics.nowPlayingUsesSplitLayout(dynamicTypeSize: dynamicTypeSize)
+                let fitsSplit = metrics.supportsDualPane && metrics.nowPlayingUsesSplitLayout(dynamicTypeSize: dynamicTypeSize)
+                // Turning the iPad must not close a sheet of a panel, such as lyrics that are being set in time.
+                let useSplit = workspace?.layout(shown: shownSplit, measured: fitsSplit) ?? fitsSplit
 
                 VStack(spacing: 0) {
                     topBar(metrics: metrics)
@@ -488,6 +493,7 @@ public struct IPadNowPlayingSplitView<
                 .environment(\.colorScheme, theme.scheme)
                 .onChange(of: useSplit, initial: true) { oldSplit, split in
                     isCurrentlySplit = split
+                    shownSplit = split
                     if oldSplit == split {
                         let startsOnQueue = workspace?.opensPlayerOnQueue == true
                         opening.isForQueue = startsOnQueue
@@ -2619,6 +2625,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
     @State private var activeWindowSheet: ActiveWindowSheet?
     @State private var pendingPaletteCommand: IPadPaletteCommand?
     @State private var windowID = UUID()
+    @State private var workspace = IPadWorkspacePresentation()
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobileSyncManager) private var syncManager
@@ -2734,6 +2741,7 @@ public struct IPadNowPlayingWindowView<ArtworkContent: View>: View {
             artwork: artwork
         )
         .environment(\.playerWindowID, windowID)
+        .environment(workspace)
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         .sheet(item: $activeWindowSheet, onDismiss: {
             guard let command = pendingPaletteCommand else { return }

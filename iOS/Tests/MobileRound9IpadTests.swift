@@ -123,4 +123,21 @@ final class MobileRound9IpadTests: XCTestCase {
         let left = pinned.intersection(MobileTravelVaultView.albumKeys(of: [here]))
         XCTAssertEqual(left, [TravelVaultPlanner.canonicalAlbumKey(for: here)])
     }
+
+    /// Turning the iPad gave the player one column instead of two, and lyrics being set in time went with the old panel.
+    func testAnOpenSheetKeepsTheColumnsOfThePlayer() throws {
+        let workspace = IPadWorkspacePresentation(preferences: MobileInspectorPreferences(defaults: try makeDefaults()))
+        XCTAssertFalse(workspace.layout(shown: nil, measured: false))
+        XCTAssertFalse(workspace.layout(shown: true, measured: false), "No sheet is open")
+
+        let sheet = UUID()
+        workspace.sheetOpened(sheet)
+        XCTAssertTrue(workspace.layout(shown: true, measured: false))
+        XCTAssertFalse(workspace.layout(shown: false, measured: true))
+        XCTAssertTrue(workspace.layout(shown: nil, measured: true), "Nothing is on screen yet")
+
+        workspace.sheetClosed(sheet)
+        XCTAssertFalse(workspace.layout(shown: true, measured: false))
+        XCTAssertTrue(workspace.layout(shown: false, measured: true))
+    }
 }
