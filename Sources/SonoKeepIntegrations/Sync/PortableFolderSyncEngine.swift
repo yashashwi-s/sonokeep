@@ -1253,7 +1253,19 @@ public final class PortableFolderSyncEngine: Sendable {
                         }
                         return Self.isSameFileOnDisk(destinationURL.appendingPathComponent(ownerRecord.relativePath), destURL)
                     }()
-                    if destExistsOnDisk && !destIsManagedFile {
+                    let ownedByOtherPreservedTrack: Bool = {
+                        guard !profile.pruneRemovedSonoKeepFiles,
+                              let owner = ownerByLowerPath[initialNorm],
+                              owner != track.id.uuidString,
+                              let ownerID = UUID(uuidString: owner),
+                              plan.trackRelativePathsByID[ownerID] == nil,
+                              let ownerRecord = manifestEntries[owner],
+                              Self.isSafeRelativePath(ownerRecord.relativePath, inside: destinationURL) else {
+                            return false
+                        }
+                        return fm.fileExists(atPath: destinationURL.appendingPathComponent(ownerRecord.relativePath).path)
+                    }()
+                    if (destExistsOnDisk && !destIsManagedFile) || ownedByOtherPreservedTrack {
                         let ext = destURL.pathExtension
                         let baseWithoutExt = destURL.deletingPathExtension().lastPathComponent
                         let relDir = (effectiveRelPath as NSString).deletingLastPathComponent
@@ -1367,7 +1379,8 @@ public final class PortableFolderSyncEngine: Sendable {
                         }
 
                         // On case-sensitive drives, another track's superseded path differing only in case is a distinct file.
-                        if let supersededRel = supersededOwnerRelPath,
+                        if profile.pruneRemovedSonoKeepFiles,
+                           let supersededRel = supersededOwnerRelPath,
                            Self.isSafeRelativePath(supersededRel, inside: destinationURL) {
                             let supersededURL = destinationURL.appendingPathComponent(supersededRel)
                             if Self.isDifferentFileOnDisk(supersededURL, destURL) {
