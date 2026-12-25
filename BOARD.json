@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T06:16:40Z",
- "now": "The repairs against accidental loss are being tested on the Macs. A helper feeds damaged files to the app's readers.",
+ "updated": "2026-12-25T06:31:21Z",
+ "now": "Helpers look at the app's words and at how it is handled in daily use. Speed and data safety now belong to the second team.",
  "limits": {
-  "at": "2026-12-25T06:16:27Z",
-  "window": 41,
+  "at": "2026-12-25T06:30:16Z",
+  "window": 44,
   "reset": "2026-12-25T09:50:00Z",
   "week": 58
  },

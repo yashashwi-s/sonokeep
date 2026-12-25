@@ -14,6 +14,11 @@
 
 For this branch: The iPhone and iPad app.
 
+## Two teams (25 December, 12:05)
+
+The branches claude/neon-* work on speed, bugs, sync, sound and safety; this branch keeps design, handling and words. Look at their branches before a repair.
+Already repaired here, so that nobody does it twice: the rows of the iPad queue (12ded4ae), playlists and Add to Playlist (89e9da11, c8fc271b), the page of loved songs (319af15a), music that arrives late (8c0e3b70). Part of NIO-5 is done by 12ded4ae; the bridge itself still holds the queue.
+
 ## State (25 December, 09:45, eighth cloud run)
 
 GREEN on both, everything: f1c970ed (451 iPhone tests, 2 skipped; all Mac tests), with IOS-76 and IOS-77. The page of loved songs asks `MobileLibraryStore.allLovedTracks`, a list that is thrown away whenever `allTracks` changes. Test: testThePageOfLovedSongsFollowsEveryChange (MobileLargeLibraryTests). Not measured.
