@@ -1,27 +1,29 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "Confirmed the first batch of sound bugs and slow spots with a second check and measured baselines; four workers are now writing the repairs and tests.",
-  "updated": "2026-12-25T10:46:00Z",
+  "now": "Two repairs are written: room correction no longer disturbs playing, and slowed songs at very high quality keep their end. More repairs follow, then the first check on the Macs.",
+  "updated": "2026-12-25T11:42:46Z",
   "cards": [
     {
       "id": "NAU-1",
       "title": "Music plays without dropouts, also when the device is busy",
       "type": "bug",
       "status": "doing",
-      "note": "Found three real issues in the live sound path and double-checked them: room correction allocates memory and blocks playback briefly during a jump, a jump on the Mac can overwrite a new fade, and a jump right after Pause on the iPhone can clash with the sound still fading out. Repairs and tests are being written now.",
-      "updated": "2026-12-25T10:46:00Z",
-      "commits": [],
+      "note": "Three faults were found. Room correction could make the music stop for a moment when you jump in a song: the repair is written and was read by a second reader, not yet checked on a Mac. Still open: a jump on the Mac can disturb a fade that has just begun, and a jump right after Pause on the iPhone can meet the sound that is still fading out.",
+      "updated": "2026-12-25T11:42:46Z",
+      "commits": [
+        "f34e1707"
+      ],
       "media": [],
       "comments": []
     },
     {
       "id": "NAU-2",
-      "title": "Equalizer, room correction, DSD and loudness need less computing power",
+      "title": "Equalizer, room correction and loudness need less computing power",
       "type": "speed",
       "status": "doing",
-      "note": "Measured the current speed before any change: a one-hour loudness session takes 10.5 seconds of sorting alone, a large 100,000-band equalizer file takes 8.1 seconds, DSD256 uses 12.4% of a core, and a one-minute 192 kHz waveform takes 1.03 seconds. Repairs and tests are being written now; no speed-up is claimed until measured again.",
-      "updated": "2026-12-25T10:46:00Z",
+      "note": "Only measured so far, nothing is faster yet. Slow today: working out the loudness of an hour of music (10.5 seconds for one step), opening a very large equalizer file (8 seconds), and drawing the waveform of one minute in very high quality (1 second).",
+      "updated": "2026-12-25T11:42:46Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -31,9 +33,11 @@
       "title": "Loudness, equalizer and conversions are calculated correctly",
       "type": "test",
       "status": "doing",
-      "note": "Independent calculations confirmed equalizer filters, ReplayGain, crossfeed, Night Contour and DoP match their standards closely. Confirmed three gaps: practice speed at 352.8 and 384 kHz cuts off the last 29 to 45 ms to silence, true peak can miss a peak in the very last 15 samples of a file, and DSD256/512 ultrasonic filtering sits higher than 50 kHz. First repairs and tests are being written now.",
-      "updated": "2026-12-25T10:46:00Z",
-      "commits": [],
+      "note": "Equalizer, loudness, headphone mixing and Night Contour were calculated a second time and are right. Three small gaps were found. The first is repaired but not yet checked on a Mac: a slowed song in the highest qualities lost its last 0.03 to 0.05 seconds. Still open: the highest peak can be missed when it stands at the very end of a song, and for the largest DSD files the filter for sounds nobody can hear begins too high.",
+      "updated": "2026-12-25T11:42:46Z",
+      "commits": [
+        "7c1b0674"
+      ],
       "media": [],
       "comments": []
     },
@@ -42,8 +46,8 @@
       "title": "No clicks or stuck music when songs change, you skip fast or switch the speaker",
       "type": "bug",
       "status": "doing",
-      "note": "Double-checked and confirmed: skipping to a missing file on the iPhone can leave the old song playing while showing Stopped, switching into Hi-Res on an iPhone USB DAC or DSD with DoP on a Mac can silently skip the higher format, iPhone gapless DSD drops filter continuity, and waking or resuming can restart an old song or break blind testing. Repairs and tests are being written now.",
-      "updated": "2026-12-25T10:46:00Z",
+      "note": "Found, repairs are being written. On the iPhone, skipping to a song whose file is missing can leave the old song playing while the app shows Stopped. The highest quality of a connected converter is sometimes not used and nothing says so. DSD songs that belong together do not join perfectly on the iPhone, and after a pause the old song can start again.",
+      "updated": "2026-12-25T11:42:46Z",
       "commits": [],
       "media": [],
       "comments": []
