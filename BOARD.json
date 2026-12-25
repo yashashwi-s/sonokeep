@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T06:31:21Z",
- "now": "Helpers look at the app's words and at how it is handled in daily use. Speed and data safety now belong to the second team.",
+ "updated": "2026-12-25T06:35:23Z",
+ "now": "Menus and empty pages are put in order. A helper makes the app's words plainer.",
  "limits": {
-  "at": "2026-12-25T06:30:16Z",
-  "window": 44,
+  "at": "2026-12-25T06:35:14Z",
+  "window": 46,
   "reset": "2026-12-25T09:50:00Z",
   "week": 58
  },
@@ -1456,6 +1456,26 @@
    "status": "testing",
    "note": "Pairing codes, years and track numbers typed with Arabic or full-width digits were refused, and so was a decimal comma in smart playlists. In countries where the clock changes at midnight, a streak was counted too short. Waits for the next check.",
    "updated": "2026-12-25T06:16:40Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "85cea1fe",
+    "d985a977",
+    "ac7038b1",
+    "74ff2fb7",
+    "55674d60",
+    "863530c4",
+    "bf543317",
+    "e601e1f8"
+   ],
+   "id": "IOS-92",
+   "title": "Menus are in the same order everywhere, and empty pages have a button",
+   "type": "polish",
+   "status": "testing",
+   "note": "A long press on a song in the queue opened an empty menu; now it offers Play, Play Next and Remove. Songs, albums, artists and playlists have their entries in one order, with Delete always last. Playlists can be deleted from their menu too, with the same question first. Three empty pages got the button they only talked about. Waits for the next check.",
+   "updated": "2026-12-25T06:35:23Z"
   }
  ],
  "replies": []
