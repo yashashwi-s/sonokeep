@@ -63,6 +63,21 @@ final class MobileRound9ActionsTests: XCTestCase {
         XCTAssertNotNil(router.takeWindowMessage())
     }
 
+    // MARK: - The Mac
+
+    /// Disconnect was tapped while the Mac was asked for its queue. "Requesting queue from Mac…" stayed for good.
+    func testDisconnectEndsTheWordsAboutARunningHandoff() {
+        let console = StudioLinkSessionController()
+        console.setHandingOffForTesting(true, status: "Requesting queue from Mac…")
+        console.disconnect()
+        XCTAssertNil(console.handoffStatus)
+
+        // What a finished one said may stay.
+        console.setHandingOffForTesting(false, status: "Sent 3 songs to Mac.")
+        console.disconnect()
+        XCTAssertEqual(console.handoffStatus, "Sent 3 songs to Mac.")
+    }
+
     func testAPageThatSwapsItsContentIsNotLeft() {
         let presence = PagePresence()
         XCTAssertFalse(presence.isLeft, "It has not appeared yet")

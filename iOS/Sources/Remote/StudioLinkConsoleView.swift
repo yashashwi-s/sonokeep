@@ -130,8 +130,9 @@ public final class StudioLinkSessionController: ObservableObject {
         }
     }
 
-    internal func setHandingOffForTesting(_ value: Bool) {
+    internal func setHandingOffForTesting(_ value: Bool, status: String? = nil) {
         isHandingOff = value
+        if let status { handoffStatus = status }
     }
 
     // MARK: - Connection Management
@@ -181,7 +182,13 @@ public final class StudioLinkSessionController: ObservableObject {
         }
     }
 
+    /// "Requesting queue from Mac…" would stay for good: the answer to a connection that has ended is thrown away.
+    private func forgetRunningHandoff() {
+        if isHandingOff { handoffStatus = nil }
+    }
+
     public func disconnect() {
+        forgetRunningHandoff()
         connectionGeneration &+= 1
         meterPollTask?.cancel()
         meterPollTask = nil
@@ -472,6 +479,7 @@ public final class StudioLinkSessionController: ObservableObject {
 
     private func handleFatalPollingFailure(for failedSession: SyncClientSession, generation: UInt64) {
         guard connectionGeneration == generation else { return }
+        forgetRunningHandoff()
         connectionGeneration &+= 1
         meterPollTask?.cancel()
         meterPollTask = nil
