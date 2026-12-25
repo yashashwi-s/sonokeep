@@ -347,7 +347,6 @@ public struct MacSyncDetailView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.regular)
                             .mobilePointerHover(.highlight)
-                            .disabled(isCurrentlySyncing)
                         }
                         .padding(.top, 2)
                     }
