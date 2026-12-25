@@ -707,4 +707,119 @@ final class PortableDriveCaseRenameTests: XCTestCase {
         XCTAssertEqual(wavs, [targetRel], "Next sync must replace in place, never create '01 One (2).wav'")
         XCTAssertEqual(try Data(contentsOf: targetURL), Data("version-2-edited".utf8))
     }
+
+    /// Fault #75: Syncing while the external music disk is unavailable keeps previously synced songs
+    /// in the drive's playlists instead of rewriting those playlists empty.
+    func testPlaylistPreservesSyncedSongsWhenMusicDiskIsUnavailable() async throws {
+        let folder = try makeTempDir("music_away")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let music = folder.appendingPathComponent("Music", isDirectory: true)
+        let drive = folder.appendingPathComponent("Player", isDirectory: true)
+        try FileManager.default.createDirectory(at: music, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+
+        let tracks = try ["One", "Two"].enumerated().map { index, title -> Track in
+            let file = music.appendingPathComponent("\(title).wav")
+            let bytes = Data("sound of \(title)".utf8)
+            try bytes.write(to: file)
+            return Track(
+                filePath: file.path, fileSize: Int64(bytes.count), format: .wav,
+                durationSeconds: 1, isLossless: true,
+                title: title, artists: ["Artist"], album: "Album", albumArtists: ["Artist"],
+                trackNumber: index + 1
+            )
+        }
+
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: drive)
+        profile.artworkPolicy.writeFolderCoverJPG = false
+        let engine = PortableFolderSyncEngine()
+        let mix = PortablePlaylistExportSpec(name: "Mix", trackIDs: tracks.map(\.id))
+
+        let plan1 = engine.planSync(profile: profile, tracks: tracks, playlists: [mix], destinationURL: drive)
+        let rep1 = try await engine.executeSync(plan: plan1, profile: profile, destinationURL: drive)
+        XCTAssertEqual(rep1.copiedCount, 2)
+        XCTAssertEqual(rep1.failedCount, 0)
+
+        func playlistEntries(_ name: String) throws -> [String] {
+            try String(contentsOf: drive.appendingPathComponent("Playlists/\(name).m3u8"), encoding: .utf8)
+                .split(separator: "\n")
+                .filter { !$0.hasPrefix("#") }
+                .map(String.init)
+        }
+
+        let expected = ["../Music/Artist/Album/01 One.wav", "../Music/Artist/Album/02 Two.wav"]
+        XCTAssertEqual(try playlistEntries("Mix"), expected)
+
+        // Unplug music disk and sync again.
+        try FileManager.default.moveItem(at: music, to: folder.appendingPathComponent("Unplugged"))
+        let plan2 = engine.planSync(profile: profile, tracks: tracks, playlists: [mix], destinationURL: drive)
+        let rep2 = try await engine.executeSync(plan: plan2, profile: profile, destinationURL: drive)
+        XCTAssertEqual(rep2.failedCount, 2)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: drive.appendingPathComponent("Music/Artist/Album/01 One.wav").path))
+        XCTAssertEqual(try playlistEntries("Mix"), expected, "Both songs remain on the player and must stay in the playlist")
+    }
+
+    /// Fault #75 / Step 7: When an unplugged track's old drive path is claimed by another track later in the same sync,
+    /// the post-loop playlist pass must not point the unplugged track's playlist at the new track's file.
+    func testPlaylistDoesNotPointUnpluggedSongToLaterTrackClaimingSamePath() async throws {
+        let folder = try makeTempDir("music_away_claim")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let music = folder.appendingPathComponent("Music", isDirectory: true)
+        let local = folder.appendingPathComponent("Local", isDirectory: true)
+        let drive = folder.appendingPathComponent("Player", isDirectory: true)
+        for dir in [music, local, drive] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+
+        let fileA = music.appendingPathComponent("A.wav")
+        try Data("original track A".utf8).write(to: fileA)
+        let fileB = local.appendingPathComponent("B.wav")
+        try Data("replacement track B".utf8).write(to: fileB)
+
+        var trackA = Track(
+            filePath: fileA.path, format: .wav, durationSeconds: 1, isLossless: true,
+            title: "One", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1
+        )
+        let trackB = Track(
+            filePath: fileB.path, format: .wav, durationSeconds: 1, isLossless: true,
+            title: "One", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1
+        )
+
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: drive)
+        profile.artworkPolicy.writeFolderCoverJPG = false
+        let engine = PortableFolderSyncEngine()
+
+        // Sync 1: Track A lives at 01 One.wav.
+        let p1 = engine.planSync(
+            profile: profile,
+            tracks: [trackA],
+            playlists: [PortablePlaylistExportSpec(name: "ListA", trackIDs: [trackA.id])],
+            destinationURL: drive
+        )
+        _ = try await engine.executeSync(plan: p1, profile: profile, destinationURL: drive)
+
+        // Unplug Track A's source disk and retitle A -> "Two", while Track B ("One") claims 01 One.wav in the same sync.
+        try FileManager.default.removeItem(at: fileA)
+        trackA.title = "Two"
+        let p2 = engine.planSync(
+            profile: profile,
+            tracks: [trackA, trackB],
+            playlists: [
+                PortablePlaylistExportSpec(name: "ListA", trackIDs: [trackA.id]),
+                PortablePlaylistExportSpec(name: "ListB", trackIDs: [trackB.id])
+            ],
+            destinationURL: drive
+        )
+        _ = try await engine.executeSync(plan: p2, profile: profile, destinationURL: drive)
+
+        func playlistEntries(_ name: String) throws -> [String] {
+            try String(contentsOf: drive.appendingPathComponent("Playlists/\(name).m3u8"), encoding: .utf8)
+                .split(separator: "\n")
+                .filter { !$0.hasPrefix("#") }
+                .map(String.init)
+        }
+
+        XCTAssertEqual(try playlistEntries("ListB"), ["../Music/Artist/Album/01 One.wav"])
+        XCTAssertEqual(try playlistEntries("ListA"), [], "ListA must not point to Track B's overwritten file")
+    }
 }

@@ -1785,10 +1785,12 @@ public final class PortableFolderSyncEngine: Sendable {
             }
 
             // Keep previously synced tracks in playlists when this run could not rewrite them
-            // (for example, when their folder became a link) and their file still exists on disk.
+            // (for example, when their music disk is unavailable or their folder became a link),
+            // as long as their manifest entry was not superseded by another track and the file still exists.
             for item in plan.items where item.action != .removeOrphan {
                 guard let id = item.trackID, updatedTrackPaths[id] == nil else { continue }
                 if let entry = manifestEntries[id.uuidString],
+                   Self.isSyntacticallySafeRelativePath(entry.relativePath),
                    fm.fileExists(atPath: destinationURL.appendingPathComponent(entry.relativePath).path) {
                     updatedTrackPaths[id] = entry.relativePath
                 }
