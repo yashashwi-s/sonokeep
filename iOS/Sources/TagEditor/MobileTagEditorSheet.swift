@@ -682,7 +682,7 @@ public struct MobileTagEditorSheet: View {
                         Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                     }
                 }
-                .pickerStyle(.segmented)
+                .mobileSegments()
                 lyricsEditor(lyricsTab)
                 Button {
                     importingLRC = true

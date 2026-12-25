@@ -457,6 +457,7 @@ public struct MobileEditionCompareView: View {
                 Text("−10 ms")
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .frame(minWidth: 48, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .overlay(RoundedRectangle(cornerRadius: 4).stroke(inks.toleranceBand.color.opacity(0.45), lineWidth: hairline))
@@ -468,6 +469,7 @@ public struct MobileEditionCompareView: View {
                 Text("+10 ms")
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
                     .frame(minWidth: 48, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .overlay(RoundedRectangle(cornerRadius: 4).stroke(inks.toleranceBand.color.opacity(0.45), lineWidth: hairline))
@@ -482,6 +484,7 @@ public struct MobileEditionCompareView: View {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.caption.weight(.semibold))
                         .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Reset alignment nudge")
@@ -850,7 +853,8 @@ public struct MobileEditionCompareView: View {
                         Text(histogramLogScale ? "Log Scale" : "Linear Scale")
                             .font(.system(.caption2, design: .monospaced, weight: .semibold))
                             .padding(.horizontal, 8)
-                            .frame(minHeight: 32)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(inks.toleranceBand.color.opacity(0.45), lineWidth: hairline))
@@ -1054,6 +1058,7 @@ public struct MobileEditionCompareView: View {
                 .foregroundStyle(inks.editionA.color)
                 .frame(width: 48, height: 48)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(inks.toleranceBand.color.opacity(0.5), lineWidth: hairline))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isAuditioning ? "Stop Audition" : "Audition Loudness-Matched")
@@ -1084,6 +1089,7 @@ public struct MobileEditionCompareView: View {
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(inks.toleranceBand.color.opacity(0.55), lineWidth: hairline))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
@@ -1172,6 +1178,7 @@ public struct MobileEditionCompareView: View {
                         RoundedRectangle(cornerRadius: 6)
                             .stroke(inks.editionA.color.opacity(0.65), lineWidth: hairline)
                     )
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(trackB == nil)
@@ -1227,6 +1234,7 @@ public struct MobileEditionCompareView: View {
                     .padding(.horizontal, 18)
                     .frame(minHeight: 44)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(inks.editionA.color, lineWidth: hairline))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }

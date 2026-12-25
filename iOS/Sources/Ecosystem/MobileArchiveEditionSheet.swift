@@ -278,6 +278,7 @@ private struct EditionAlbumPicker: View {
                         Spacer()
                         if chosen { Image(systemName: "checkmark") }
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(chosen ? .isSelected : [])

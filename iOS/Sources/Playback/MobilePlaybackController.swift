@@ -903,6 +903,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var lastLoadedLyricsTrackID: UUID?
     private var persistSavedQueueTask: Task<Void, Never>?
     private var savedQueueSwitchGeneration: Int = 0
+    private var musicRequests = 0
     private var currentWidgetArtworkPath: String?
     private let privateNowPlayingTrack = Track(filePath: "", title: "SonoKeep")
     private var lastWidgetReloadDate: Date = .distantPast
@@ -1274,6 +1275,23 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    /// Something the listener asked to hear.
+    struct MusicRequest {
+        fileprivate let number: Int
+    }
+
+    /// Called when the listener asks for music. A song that first has to come from a server or out of another app takes
+    /// a while, and by then something else may have been started. Only the newest request may begin to play.
+    @discardableResult
+    func beginMusicRequest() -> MusicRequest {
+        musicRequests &+= 1
+        return MusicRequest(number: musicRequests)
+    }
+
+    func isNewest(_ request: MusicRequest) -> Bool {
+        request.number == musicRequests
+    }
+
     // Keep the two-argument protocol witness for existing playback clients.
     public func play(tracks: [Track], startingAt index: Int) async {
         await play(tracks: tracks, startingAt: index, sourceLabel: nil)
@@ -1291,6 +1309,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         startPaused: Bool = false
     ) async {
         guard !tracks.isEmpty else { return }
+        beginMusicRequest()
         let safeIndex = max(0, min(tracks.count - 1, index))
         isMiniPlayerDismissed = false
         stopEarMatchPreview()
@@ -1327,6 +1346,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func playQueueIndex(_ index: Int) async {
         guard queue.indices.contains(index) else { return }
+        beginMusicRequest()
         isMiniPlayerDismissed = false
         stopEarMatchPreview()
         finalizePlaySessionDurationIfNeeded()
@@ -1843,6 +1863,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// Plays ordered album tracks inside an active Album Session without cancelling session tracking.
     public func playForAlbumSession(tracks: [Track], sourceLabel: String) async {
         guard !tracks.isEmpty else { return }
+        beginMusicRequest()
         isMiniPlayerDismissed = false
         stopEarMatchPreview()
         activeAuditionSnapshot = nil
@@ -2241,6 +2262,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// A widget or CarPlay resume is an explicit play request, even if the app was paused.
     public func resumeSavedQueue(_ id: UUID) async {
+        beginMusicRequest()
         queueError = nil
         if activeSavedQueueID == id, currentTrack != nil {
             await refreshSavedQueues()
@@ -2266,6 +2288,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// Switches to a persisted saved queue while preserving its shuffle, repeat, original order,
     /// and (when `preservePauseState` is true) keeping playback paused if the user was already paused (H11).
     public func switchToSavedQueue(_ id: UUID, preservePauseState: Bool) async {
+        beginMusicRequest()
         // Counted before waiting for the library: what the listener starts meanwhile wins.
         savedQueueSwitchGeneration += 1
         let generation = savedQueueSwitchGeneration

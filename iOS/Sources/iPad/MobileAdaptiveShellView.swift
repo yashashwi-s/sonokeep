@@ -1493,7 +1493,7 @@ public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
 
     public var body: some View {
         PhoneMiniPlayerRow(
-            track: state.currentTrack, problem: state.lastPlaybackError,
+            track: state.currentTrack, problem: state.isPlaying ? nil : state.lastPlaybackError,
             isPlaying: state.isPlaying, canSkipForward: state.canSkipForward,
             inline: placement == .inline, artwork: artwork(state.currentTrack), onExpand: onExpand,
             onPlayPause: actions.onTogglePlayPause, onNext: actions.onNextTrack, onPrevious: actions.onPreviousTrack,
@@ -1531,7 +1531,7 @@ public struct CompactLegacyMiniPlayerBar<ArtworkContent: View>: View {
     public var body: some View {
         VStack(spacing: 0) {
             PhoneMiniPlayerRow(
-                track: state.currentTrack, problem: state.lastPlaybackError,
+                track: state.currentTrack, problem: state.isPlaying ? nil : state.lastPlaybackError,
                 isPlaying: state.isPlaying, canSkipForward: state.canSkipForward,
                 inline: false, artwork: artwork(state.currentTrack), onExpand: onExpand,
                 onPlayPause: actions.onTogglePlayPause, onNext: actions.onNextTrack, onPrevious: actions.onPreviousTrack,

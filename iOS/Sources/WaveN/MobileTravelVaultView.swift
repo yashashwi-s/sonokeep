@@ -385,7 +385,7 @@ public struct MobileTravelVaultView: View {
                         Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                     }
                 }
-                .pickerStyle(.segmented)
+                .mobileSegments()
 
                 TextField(activeTab == .albums ? "Filter albums…" : "Filter tracks…", text: $searchText)
                     .textFieldStyle(.roundedBorder)

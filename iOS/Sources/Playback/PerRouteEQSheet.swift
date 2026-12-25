@@ -75,7 +75,7 @@ public struct PerRouteEQSheet: View {
                 if typeSize.isAccessibilitySize {
                     pagePicker.pickerStyle(.menu)
                 } else {
-                    pagePicker.pickerStyle(.segmented)
+                    pagePicker.mobileSegments()
                 }
                 MobileList {
                     if tab == .lab {
@@ -301,7 +301,7 @@ public struct PerRouteEQSheet: View {
             Button {
                 controller.undoLastEQChange(for: selectedRoute, deviceName: activeDeviceName)
             } label: {
-                Label("Undo", systemImage: "arrow.uturn.backward").mobileButtonLabel().frame(minHeight: 44)
+                Label("Undo", systemImage: "arrow.uturn.backward").mobileButtonLabel().frame(minHeight: 44).contentShape(Rectangle())
             }
             .disabled(!controller.canUndoEQChange(for: selectedRoute, deviceName: activeDeviceName) || editingProfile != nil)
         }
@@ -869,7 +869,7 @@ public struct MobileAutoEQBrowserView: View {
                         Text(factor.shortLabel).tag(AutoEQFormFactor?.some(factor))
                     }
                 }
-                .pickerStyle(.segmented)
+                .mobileSegments()
             }
 
             Section {

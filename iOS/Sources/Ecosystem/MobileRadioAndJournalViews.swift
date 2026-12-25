@@ -235,7 +235,7 @@ private struct AddRadioStationSheet: View {
                     Text("Stream URL").tag(false)
                     Text("Playlist").tag(true)
                 }
-                .pickerStyle(.segmented)
+                .mobileSegments()
                 .onChange(of: importPlaylist) { _, _ in message = nil }
 
                 if importPlaylist {

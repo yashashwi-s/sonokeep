@@ -18787,7 +18787,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ans Ende anfügen"
+            "value": "Ans Ende"
           }
         },
         "en": {
@@ -18925,7 +18925,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "An den Anfang setzen"
+            "value": "An den Anfang"
           }
         },
         "en": {
@@ -27381,7 +27381,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laboratorio de audio"
+            "value": "Laboratorio"
           }
         },
         "fr": {
@@ -65066,7 +65066,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modifier la liste de lecture"
+            "value": "Modifier la liste"
           }
         },
         "ja": {
@@ -65187,7 +65187,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Intelligente Playlist bearbeiten"
+            "value": "Playlist bearbeiten"
           }
         },
         "en": {
@@ -65205,13 +65205,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modifier la liste intelligente"
+            "value": "Modifier la liste"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スマートプレイリストを編集"
+            "value": "プレイリストを編集"
           }
         },
         "ko": {
@@ -110631,7 +110631,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stimmungskarte"
+            "value": "Stimmung"
           }
         },
         "en": {
@@ -110643,13 +110643,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mapa de ambiente"
+            "value": "Ambiente"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Carte d’ambiances"
+            "value": "Ambiances"
           }
         },
         "ja": {
@@ -146866,6 +146866,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新发现、未播放的专辑、去年此时与喜爱的艺人"
+          }
+        }
+      }
+    },
+    "Redo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rehacer"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rétablir"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "やり直す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 복귀"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重做"
           }
         }
       }
@@ -219656,7 +219702,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tête de lecture"
+            "value": "Tête"
           }
         },
         "ja": {
