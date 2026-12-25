@@ -1087,6 +1087,11 @@ public enum SyncMergeEngine {
             merged.replayGainAlbumDb = remote.replayGainAlbumDb ?? local.replayGainAlbumDb
             merged.replayGainAlbumPeak = remote.replayGainAlbumPeak ?? local.replayGainAlbumPeak
             merged.tagsUpdatedAt = remote.tagsUpdatedAt ?? local.tagsUpdatedAt
+            // Without the lost digits the same edit looks newer on the phone once the file has arrived, and the Mac's
+            // tags would be put back there for good.
+            if !local.userEditedFields.isEmpty, let mine = localTagTime, let theirs = remote.tagsUpdatedAt {
+                merged.tagsUpdatedAt = max(mine, theirs)
+            }
             merged.dateModified = max(local.dateModified, remote.dateModified)
             merged.userEditedFields = []
         }

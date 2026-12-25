@@ -305,8 +305,61 @@ private final class Phone: Device {
         try await drain(link, &peer)
     }
 
-    /// `pullRemoteChanges`, for songs whose file is on the phone already
-    func pull(_ link: Link, _ peer: inout SyncPeerRecord, editDuringSync: () async throws -> Void) async throws -> Int64 {
+    /// `MobileSyncScheduler.execute` for songs that are on the phone with another content: the Mac has written their tags.
+    /// The files themselves are in `RandomSongTransferTests`.
+    func transfer(_ songs: [Track], _ link: Link, editDuringSync: () async throws -> Void) async throws {
+        for song in songs.sorted(by: { $0.id.uuidString < $1.id.uuidString }) {
+            try await editDuringSync()
+            try link.maybeStop()
+            guard let existing = try await database.fetchTrack(id: song.id) else { continue }
+            try await database.upsertTrack(Self.committed(song, existing: existing), originDeviceID: macID)
+        }
+    }
+
+    /// `makeCommittedLocalTrack` and `keepNewerPhoneEdits`, word for word where the row is concerned
+    static func committed(_ remoteTrack: Track, existing: Track) -> Track {
+        var local = remoteTrack
+        func isNewer(_ mine: Date?, than theirs: Date?) -> Bool {
+            guard let mine else { return false }
+            return mine > (theirs ?? .distantPast)
+        }
+        if isNewer(existing.ratingUpdatedAt, than: local.ratingUpdatedAt) {
+            local.rating = existing.rating
+            local.ratingUpdatedAt = existing.ratingUpdatedAt
+        }
+        if isNewer(existing.lovedUpdatedAt, than: local.lovedUpdatedAt) {
+            local.isLoved = existing.isLoved
+            local.lovedUpdatedAt = existing.lovedUpdatedAt
+        }
+        if !existing.userEditedFields.isEmpty, isNewer(existing.tagsUpdatedAt, than: local.tagsUpdatedAt) {
+            local.copyDescriptiveTags(from: existing)
+            local.userEditedFields = existing.userEditedFields
+            local.tagsUpdatedAt = existing.tagsUpdatedAt
+        }
+        if let played = existing.lastPlayed { local.lastPlayed = max(played, local.lastPlayed ?? .distantPast) }
+        local.skipCount = max(existing.skipCount, local.skipCount)
+        local.resumePositionSeconds = existing.resumePositionSeconds
+        local.isSkippedInAutomation = existing.isSkippedInAutomation
+
+        let existingPending = max(0, existing.playCount - existing.playCountSyncedBaseline)
+        let remotePreservedPending = remoteTrack.playCountSyncedBaseline >= existing.playCountSyncedBaseline
+            && (remoteTrack.playCount - remoteTrack.playCountSyncedBaseline) >= existingPending
+        if remotePreservedPending && (remoteTrack.playCountSyncedBaseline > 0 || existingPending > 0) {
+            local.playCount = max(remoteTrack.playCount, existing.playCount)
+            local.playCountSyncedBaseline = min(remoteTrack.playCountSyncedBaseline, local.playCount)
+        } else {
+            let macCount = remoteTrack.playCountSyncedBaseline > 0 ? remoteTrack.playCountSyncedBaseline : remoteTrack.playCount
+            let remoteIncrease = max(0, macCount - existing.playCountSyncedBaseline)
+            local.playCount = existing.playCountSyncedBaseline + remoteIncrease + existingPending
+            local.playCountSyncedBaseline = existing.playCountSyncedBaseline + remoteIncrease
+        }
+        return local
+    }
+
+    /// `pullRemoteChanges`. Also returns the songs whose file has to come again.
+    func pull(
+        _ link: Link, _ peer: inout SyncPeerRecord, editDuringSync: () async throws -> Void
+    ) async throws -> (latest: Int64, songs: [Track]) {
         var cursor = peer.lastInSeq
         var full = link.asksForEverything
         var highest = cursor
@@ -332,9 +385,12 @@ private final class Phone: Device {
         }
 
         let known = try await database.fetchTracks(ids: Array(remoteTracks.keys))
-        let merged = known.compactMap { local in remoteTracks[local.id].map {
-            SyncMergeEngine.mergePulledTrack(local: local, localPeerID: peerID, remote: $0, remoteOrigin: macID)
-        } }
+        var merged: [Track] = [], songs: [Track] = []
+        for local in known {
+            guard let remote = remoteTracks[local.id] else { continue }
+            let track = SyncMergeEngine.mergePulledTrack(local: local, localPeerID: peerID, remote: remote, remoteOrigin: macID)
+            if remote.contentSHA256 == local.contentSHA256 { merged.append(track) } else { songs.append(track) }
+        }
         try await editDuringSync()
         try await database.upsertPulledTracks(merged, readAs: known, originDeviceID: macID)
         try link.maybeStop()
@@ -375,7 +431,7 @@ private final class Phone: Device {
             try await database.upsertSmartPlaylist(playlist, originDeviceID: macID)
         }
         for id in deletedSmart { try await database.deleteSmartPlaylist(id: id, originDeviceID: macID) }
-        return highest
+        return (highest, songs)
     }
 
     /// `syncWithPeer`
@@ -385,7 +441,8 @@ private final class Phone: Device {
         try await push(link, &peer)
         try await editDuringSync()
         try link.maybeStop()
-        let highest = try await pull(link, &peer, editDuringSync: editDuringSync)
+        let pulled = try await pull(link, &peer, editDuringSync: editDuringSync)
+        try await transfer(pulled.songs, link, editDuringSync: editDuringSync)
         try link.maybeStop()
         // `performSyncSidecarBundle`
         let mine = try await database.fetchLocalSidecarBundle(originDeviceID: peerID, albumNotes: await notes.allNotes())
@@ -393,7 +450,7 @@ private final class Phone: Device {
         let theirs = try await link.sidecar(mine)
         try await applySidecar(theirs, to: self, originDeviceID: peerID)
         try link.maybeStop()
-        peer.lastInSeq = max(peer.lastInSeq, highest)
+        peer.lastInSeq = max(peer.lastInSeq, pulled.latest)
         peer.lastSyncAt = clock.now
         try await database.upsertSyncPeer(peer)
     }
@@ -553,6 +610,8 @@ private final class SyncWorld {
     var unsure = Set<UUID>()
     /// The times of the tag edits that replaced a value.
     var tagTimes: [String: [String: Date]] = [:]
+    /// Tags edited on a Mac that writes them into the file. Such an edit gets no time, so an older phone edit wins.
+    var untimed = Set<String>()
 
     init(seed: UInt64, crashes: Bool, phones count: Int) async throws {
         self.seed = seed
@@ -660,7 +719,8 @@ private final class SyncWorld {
             guard let previous = try await mac.database.fetchTrack(id: track.id) else { continue }
             if writesTags {
                 track.userEditedFields = []
-                track.contentSHA256 = nil
+                // The next sync finds the new one.
+                track.contentSHA256 = SyncSHA256.hashData(Data("\(track.title)|\(track.genres)|\(track.comment ?? "")|\(track.lyricsPlain ?? "")".utf8))
             } else {
                 track.userEditedFields = previous.userEditedFields.union(track.userEditedFields)
                     .union(Track.diffEditableFields(from: previous, to: track))
@@ -687,6 +747,7 @@ private final class SyncWorld {
             after: old.tagsUpdatedAt, now: device.clock.now
         )
         if device === mac {
+            if writesTags { untimed.insert("\(field)|\(id)") }
             try await Self.commitOnMac([new], on: mac, writesTags: writesTags)
         } else {
             // `MobileLibraryStore.applyTagEdits`
@@ -1031,6 +1092,7 @@ private final class SyncWorld {
             if key.hasPrefix("playlist|") || key.hasPrefix("smart|"), unsure.contains(UUID(uuidString: String(key.suffix(36)))!) { continue }
             // The file with the album notes keeps whole seconds, so an edit on a slower clock can lose after a restart.
             if key.hasPrefix("album|"), crashes { continue }
+            if untimed.contains(key) { continue }
             // Tags have one time for the whole song: a later edit of another field on the other device wins.
             if let last = onMac[key], let edit = tagTimes[key]?[last], edit < finalTagTimes[key.suffix(36).description] ?? .distantPast {
                 continue

@@ -165,6 +165,23 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertEqual(merged.toManualPlaylist().dateModified, early.addingTimeInterval(20))
     }
 
+    /// The Mac has written the phone's edit into the file, and then a correction of its own. Dates lose digits on the way.
+    func testAMacCorrectionIsNotOlderThanThePhoneEditItFollows() throws {
+        let edited = Date(timeIntervalSince1970: 1_780_019_764.981_399_5)
+        var local = Track(filePath: "/music/a.flac", format: .flac, title: "Phone")
+        local.userEditedFields = ["title"]
+        local.tagsUpdatedAt = edited
+        var remote = local
+        remote.title = "Corrected on the Mac"
+        remote.userEditedFields = []
+        remote.tagsUpdatedAt = Date(timeIntervalSince1970: 1_780_019_764.981_399_3)
+        remote.contentSHA256 = "new"
+        let merged = SyncMergeEngine.mergePulledTrack(local: local, localPeerID: "phone", remote: remote, remoteOrigin: "mac")
+        XCTAssertEqual(merged.title, "Corrected on the Mac")
+        // `MobileSyncScheduler.keepNewerPhoneEdits` asks this when the file has arrived.
+        XCTAssertFalse(edited > (try XCTUnwrap(merged.tagsUpdatedAt)))
+    }
+
     /// iOS ended the app while songs were still arriving: the playlist is stored, its entries are not.
     func testAPlaylistTakenOverBeforeThePhoneAppEndedHasNoSongTwice() {
         let (a, b, c) = (UUID(), UUID(), UUID())
