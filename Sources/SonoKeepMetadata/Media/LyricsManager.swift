@@ -134,23 +134,99 @@ public enum LyricsManager {
     }
 
     /// Shifts every timestamp in an LRC string by `offsetSeconds` (positive delays lyrics, negative advances them; clamped >= 0).
-    /// Preserves and shifts Enhanced LRC word-level timestamps alongside line timestamps.
+    /// Preserves and shifts Enhanced LRC inline word timestamps (including trailing end-of-word markers) alongside line timestamps.
     public static func shiftLRC(_ lrcText: String, offsetSeconds: Double) -> String {
         let delta = offsetSeconds.isFinite ? offsetSeconds : 0.0
-        let (lines, metadata) = parseLRC(lrcText)
-        let shifted = lines.map { line in
-            SyncedLyricLine(
-                timestampSeconds: max(0.0, line.timestampSeconds + delta),
-                text: line.text,
-                words: line.words.map { word in
-                    SyncedLyricWord(
-                        timestampSeconds: max(0.0, word.timestampSeconds + delta),
-                        text: word.text
-                    )
+        var metadata: [String: String] = [:]
+
+        let metaRegex = try? NSRegularExpression(pattern: #"^\[([a-zA-Z]+):(.*)\]$"#)
+        let timeRegex = try? NSRegularExpression(pattern: #"\[(\d{1,3}):(\d{2})(?:[\.:](\d{1,3}))?\]"#)
+
+        var offsetSec: Double = 0.0
+        let rawLines = lrcText.components(separatedBy: .newlines)
+
+        for rawLine in rawLines {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            let ns = trimmed as NSString
+            let fullRange = NSRange(location: 0, length: ns.length)
+
+            if let tMatches = timeRegex?.matches(in: trimmed, range: fullRange), !tMatches.isEmpty {
+                continue
+            }
+            if let m = metaRegex?.firstMatch(in: trimmed, range: fullRange) {
+                let key = ns.substring(with: m.range(at: 1)).lowercased()
+                let val = ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces)
+                metadata[key] = val
+                if key == "offset", let ms = Double(val), ms.isFinite {
+                    offsetSec = -ms / 1000.0
                 }
-            )
+            }
         }
-        return formatLRC(shifted, metadata: metadata)
+
+        var indexedLines: [(index: Int, timestampSeconds: Double, body: String)] = []
+
+        for rawLine in rawLines {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            let ns = trimmed as NSString
+            let fullRange = NSRange(location: 0, length: ns.length)
+            guard let tMatches = timeRegex?.matches(in: trimmed, range: fullRange), !tMatches.isEmpty else {
+                continue
+            }
+            let lastMatch = tMatches.last!
+            let lyricStart = lastMatch.range.location + lastMatch.range.length
+            let lyricText = ns.substring(from: lyricStart).trimmingCharacters(in: .whitespaces)
+
+            let shiftedBody: String
+            if tMatches.count > 20 {
+                shiftedBody = String(SyncedLyricLine.parseEnhancedWords(from: lyricText, lineTimestamp: 0).plainText.prefix(200))
+            } else {
+                let offsetApplied = offsetSec != 0
+                    ? LRCBuilderEngine.shiftInlineWordTimestamps(in: lyricText, by: offsetSec)
+                    : lyricText
+                shiftedBody = delta != 0
+                    ? LRCBuilderEngine.shiftInlineWordTimestamps(in: offsetApplied, by: delta)
+                    : offsetApplied
+            }
+
+            for match in tMatches {
+                let mins = Double(ns.substring(with: match.range(at: 1))) ?? 0
+                let secs = Double(ns.substring(with: match.range(at: 2))) ?? 0
+                var frac: Double = 0
+                if match.range(at: 3).location != NSNotFound {
+                    let fStr = ns.substring(with: match.range(at: 3))
+                    let divisor = pow(10.0, Double(fStr.count))
+                    frac = (Double(fStr) ?? 0) / divisor
+                }
+                let baseTS = max(0.0, mins * 60.0 + secs + frac + offsetSec)
+                let shiftedTS = max(0.0, baseTS + delta)
+                indexedLines.append((indexedLines.count, shiftedTS, shiftedBody))
+            }
+        }
+
+        var out: [String] = []
+        let orderedKeys = ["ti", "ar", "al", "au", "by", "re", "ve"]
+        for key in orderedKeys {
+            if let v = metadata[key], !v.isEmpty {
+                out.append("[\(key):\(v)]")
+            }
+        }
+        for key in metadata.keys.sorted() where !orderedKeys.contains(key) && key != "offset" {
+            if let v = metadata[key], !v.isEmpty {
+                out.append("[\(key):\(v)]")
+            }
+        }
+        let sortedLines = indexedLines.sorted { lhs, rhs in
+            if lhs.timestampSeconds != rhs.timestampSeconds {
+                return lhs.timestampSeconds < rhs.timestampSeconds
+            }
+            return lhs.index < rhs.index
+        }
+        for line in sortedLines {
+            out.append("\(formatLineTimestamp(line.timestampSeconds))\(line.body)")
+        }
+        return out.joined(separator: "\n")
     }
 
     /// Converts synced LRC text to clean plain-text lyrics without timestamps or LRC header tags.
