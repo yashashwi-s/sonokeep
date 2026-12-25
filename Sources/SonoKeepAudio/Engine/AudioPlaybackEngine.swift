@@ -2697,10 +2697,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             let linearVol = Self.perceptualVolumeToLinear(clamped)
             renderState.setVolume(linearVol, muted: isMuted)
             if nightContourSettings.isEnabled {
-                let trimLinear = pow(10.0, max(-24.0, min(0.0, fineDigitalTrimDb)) / 20.0)
-                let linearDouble = max(0.001, min(1.0, Double(linearVol) * trimLinear))
+                let linearDouble = listeningVolume(linearVol)
                 if abs(nightContourSettings.listeningVolumeLinear - linearDouble) > 1e-4 {
                     nightContourSettings.listeningVolumeLinear = linearDouble
+                } else {
+                    nightContourDSP.configure(nightContourSettings) // A slider that came back may have left another one.
                 }
             }
             refreshBitPerfectAndSignalPath()
@@ -2710,7 +2711,18 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Changes the level you hear at once, without publishing. For a slider that is still moving; set `volume` after.
     public func previewVolume(_ slider: Float) {
         guard !isDoPActive else { return }
-        renderState.setVolume(Self.perceptualVolumeToLinear(slider), muted: isMuted)
+        let linear = Self.perceptualVolumeToLinear(slider)
+        if nightContourSettings.isEnabled {
+            // Its bass boost for quiet listening would overload at the louder volume.
+            var settings = nightContourSettings
+            settings.listeningVolumeLinear = listeningVolume(linear)
+            nightContourDSP.configure(settings)
+        }
+        renderState.setVolume(linear, muted: isMuted)
+    }
+
+    private func listeningVolume(_ linear: Float) -> Double {
+        max(0.001, min(1.0, Double(linear) * pow(10.0, max(-24.0, min(0.0, fineDigitalTrimDb)) / 20.0)))
     }
 
     @Published public var isMuted: Bool = false {

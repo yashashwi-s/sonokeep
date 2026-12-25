@@ -133,4 +133,22 @@ final class HeardSignalPathTests: XCTestCase {
         await player.listen(45_000)
         XCTAssertGreaterThan(player.runs().map(\.count).max() ?? 0, 20_000)
     }
+
+    /// The bass boost for quiet listening comes after the limiter. At the old strength it would overload at the new volume.
+    func testNightContourFollowsAVolumeSliderThatIsStillMoving() {
+        let player = OfflinePlayer(songs: [])
+        defer { player.close() }
+        let engine = player.engine
+        engine.nightContourSettings.isEnabled = true
+        func bass() -> Double { engine.nightContourDSP.magnitudeResponseDb(atFrequencyHz: 40) }
+        engine.volume = 1
+        let loud = bass()
+        engine.volume = 0.2
+        let quiet = bass()
+        XCTAssertGreaterThan(quiet, loud + 3)
+        engine.previewVolume(1)
+        XCTAssertEqual(bass(), loud, accuracy: 0.01)
+        engine.volume = 0.2 // Let go where it began.
+        XCTAssertEqual(bass(), quiet, accuracy: 0.01)
+    }
 }
