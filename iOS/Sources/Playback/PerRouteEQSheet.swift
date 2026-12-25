@@ -269,7 +269,19 @@ public struct PerRouteEQSheet: View {
 
     private var comparison: some View {
         let bypassed = controller.isEQBypassedForCompare
-        return HStack {
+        let louder = bypassed ? EqualizerDSP.loudnessGainDb(of: currentSettings, sampleRate: 48_000) : 0
+        return VStack(alignment: .leading, spacing: 6) {
+            comparisonButtons(bypassed: bypassed)
+            if louder >= 0.5 {
+                Text("The equalizer makes the music about \(shownNumber("%.1f", louder)) dB louder. Louder often seems better.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func comparisonButtons(bypassed: Bool) -> some View {
+        HStack {
             Button {
                 controller.isEQBypassedForCompare.toggle()
                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)

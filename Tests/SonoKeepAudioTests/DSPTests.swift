@@ -385,6 +385,12 @@ final class DSPTests: XCTestCase {
         equalizer.isComparing = false
         XCTAssertTrue(equalizer.isEffectivelyActive)
         XCTAssertEqual(equalizer.graphicGainsDb, Array(repeating: 6, count: 10))
+        // What the comparison cannot make up for is said, and it is right.
+        let louder = loudness {
+            $0.updateConfiguration(enabled: true, preampDb: 0, graphicGainsDb: Array(repeating: 6, count: 10), parametricBands: [], headphoneProfile: nil)
+        }
+        XCTAssertEqual(equalizer.loudnessGainDb, louder - loudness { _ in }, accuracy: 1.0)
+        XCTAssertGreaterThan(equalizer.loudnessGainDb, 5)
         // The signal path still names the equalizer while only its level is applied.
         equalizer.preampDb = -12
         equalizer.isComparing = true
