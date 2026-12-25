@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T00:11:30Z",
- "now": "One check is starting for the small features and for the lower use of memory.",
+ "updated": "2026-12-25T00:42:14Z",
+ "now": "One line was missing in a new file, so the iPhone app did not build. It is corrected and checked again. The Mac half passed.",
  "limits": {
-  "at": "2026-12-25T00:10:57Z",
-  "window": 36,
+  "at": "2026-12-25T00:32:29Z",
+  "window": 42,
   "reset": "2026-12-25T04:50:00Z",
   "week": 45
  },
