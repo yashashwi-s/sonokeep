@@ -447,11 +447,24 @@ extension LibraryDatabase {
                 try fetchTracks(ids: Array(Set(edits.map(\.trackID))), includeBlobs: true).map { ($0.id, $0) },
                 uniquingKeysWith: { first, _ in first }
             )
+            var historyByTrackID: [UUID: [String: Date]] = [:]
             var changedIDs = Set<UUID>()
             for edit in edits {
                 guard let track = tracks[edit.trackID] else { continue }
+                let history: [String: Date]
+                if let cached = historyByTrackID[track.id] {
+                    history = cached
+                } else {
+                    let loaded = (try? fetchTagEditTimes(trackID: track.id)) ?? [:]
+                    historyByTrackID[track.id] = loaded
+                    history = loaded
+                }
                 let outcome = SyncMergeEngine.mergeTagEdit(
-                    local: track, localOriginDeviceID: localOriginDeviceID, incoming: edit, writePolicy: writePolicy
+                    local: track,
+                    localOriginDeviceID: localOriginDeviceID,
+                    history: history,
+                    incoming: edit,
+                    writePolicy: writePolicy
                 )
                 guard outcome.didChange else { continue }
                 tracks[track.id] = outcome.mergedTrack

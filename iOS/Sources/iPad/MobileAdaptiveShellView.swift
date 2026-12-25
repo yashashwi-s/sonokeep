@@ -548,6 +548,7 @@ public struct MobileAdaptiveShellView<
             }
         }
         .modifier(MobileTagUndoOffer(bottomPadding: 128))
+        .modifier(ShowsPlayerAnswers(workspace: workspace, isShown: !isPresentingNowPlaying))
         .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         .environment(\.openMobileImportHub, {
             if tier != .compact {
@@ -592,6 +593,7 @@ public struct MobileAdaptiveShellView<
                 }
             }
             .modifier(MobileTagUndoOffer(usesWindowUndo: false))
+            .modifier(ShowsPlayerAnswers(workspace: workspace))
             .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         }
         .onChange(of: tier) { old, next in layoutChanged(from: old, to: next) }
@@ -832,8 +834,8 @@ public struct MobileAdaptiveShellView<
         case .previous: nowPlayingActions.onPreviousTrack()
         case .love:
             if let track = nowPlayingState.currentTrack { nowPlayingActions.onToggleLove(track) }
-        case .shuffle: nowPlayingActions.onToggleShuffle()
-        case .repeatMode: nowPlayingActions.onCycleRepeatMode()
+        case .shuffle: workspace.changeOrder(of: playback ?? studio.playback, nowPlayingActions.onToggleShuffle)
+        case .repeatMode: workspace.changeOrder(of: playback ?? studio.playback, nowPlayingActions.onCycleRepeatMode)
         case .inspector, .audioLab, .signalPath:
             if isPresentingNowPlaying {
                 pendingActionAfterNowPlayingDismiss = .command(command)
@@ -1131,6 +1133,10 @@ public struct MobileAdaptiveShellView<
                 }
                 .navigationDestination(for: IPadPageRoute.self) { route in
                     if let library { IPadPageRouteView(route: route, store: library) }
+                }
+                .navigationDestination(for: LibraryPage.self) { page in
+                    // From Home, when an iPad window gets narrow with two pages open.
+                    if let library { LibraryPageView(route: page.route, store: library) }
                 }
                 .navigationDestination(for: MobileDeepLinkDestination.self) { destination in
                     deepLinkDestinationContent(destination)
@@ -1436,7 +1442,7 @@ public struct MobileAdaptiveShellView<
                 let position = controller.currentTime
                 Task { @MainActor in
                     guard controller.currentTrack?.id == trackID else { return }
-                    await controller.addBookmark(at: position)
+                    await workspace.addBookmark(at: position, in: controller)
                 }
             },
             onJumpToPlayingTrack: {

@@ -229,19 +229,20 @@ final class InspectorEditTests: XCTestCase {
         let isShown = await eventually { await robot.settle(0.05); return robot.table?.numberOfRows == 4 }
         XCTAssertTrue(isShown)
         await robot.show()
-        let table = try XCTUnwrap(robot.table)
-        robot.window.makeFirstResponder(table)
-        table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
-        await robot.settle(0.2)
-        // The song is read first; when the list reloads meanwhile, the key does nothing.
+        var table = try XCTUnwrap(robot.table)
+        let first = table
+        // The page can put a new table in place of the first one while the songs are read. The old one no longer answers.
         var isEditing = false
         for _ in 0..<5 where !isEditing {
+            table = try XCTUnwrap(robot.table)
             robot.window.makeFirstResponder(table)
             table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+            await robot.settle(0.2)
             table.onOptionReturnPressed?()
             isEditing = await eventually(within: 2) { await robot.settle(0.05); return robot.isTyping }
         }
-        XCTAssertTrue(isEditing, robot.focus)
+        XCTAssertTrue(isEditing, "\(robot.focus), rows \(table.numberOfRows), selected \(table.selectedRow), "
+            + "in the window \(table.window != nil), another table \(table !== first)")
         await state.setTrackLoved(trackID: songs[1].id, isLoved: true)
         var elsewhere = songs[1]
         elsewhere.isLoved = true

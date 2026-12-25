@@ -112,6 +112,9 @@ public struct MobilePressingForensicsView: View {
             await reloadLedger()
         }
         .onDisappear {
+            // Whoever comes back, for example from the player, finds out why nothing is running any more.
+            if isComparing { compareError = String(localized: "Cancelled.") }
+            if isVerifyingVault { vaultStatusMessage = String(localized: "Cancelled.") }
             cancelCompare()
             cancelVerify()
         }

@@ -50,6 +50,8 @@ public struct ImportHubView: View {
     @State private var appleMusicStatusMessage: String?
     @State private var rescanNote: String?
     @State private var isConfirmingDeletion = false
+    /// The files the question is about. Another one can fail while it is open.
+    @State private var filesToDelete: [URL] = []
     @State private var folderPendingUnlink: LinkedFolderRecord?
 
     public init(
@@ -383,10 +385,9 @@ public struct ImportHubView: View {
         ) {
             if let folder = folderPendingUnlink {
                 Button("Unlink and Remove from Library", role: .destructive) {
-                    Task {
-                        await importManager.unlinkFolder(id: folder.id, removeTracks: true)
-                        folderPendingUnlink = nil
-                    }
+                    // It waits for a running scan. By then the question about another folder may be open.
+                    folderPendingUnlink = nil
+                    Task { await importManager.unlinkFolder(id: folder.id, removeTracks: true) }
                 }
                 Button("Cancel", role: .cancel) {
                     folderPendingUnlink = nil
@@ -405,12 +406,14 @@ public struct ImportHubView: View {
                     Task { await importManager.retryFailedImports() }
                 }.disabled(importManager.isImporting)
                 Button("Delete These Files", systemImage: "trash", role: .destructive) {
+                    filesToDelete = importManager.failedFiles()
                     isConfirmingDeletion = true
                 }
                 .disabled(importManager.isImporting)
                 .confirmationDialog("Delete these files?", isPresented: $isConfirmingDeletion, titleVisibility: .visible) {
                     Button("Delete These Files", role: .destructive) {
-                        Task { await importManager.deleteFailedImports() }
+                        let files = filesToDelete
+                        Task { await importManager.deleteFailedImports(files) }
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {

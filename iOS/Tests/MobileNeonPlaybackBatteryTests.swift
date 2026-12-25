@@ -795,4 +795,67 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
             IndexSet([5, 8])
         )
     }
+
+    func testIPadQueueKeepingUsesResolvedQueueWhenStateStripped() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let libraryTrack = Track(
+            filePath: tempDir.appendingPathComponent("library-song.flac").path,
+            format: .flac,
+            sampleRate: 48_000,
+            bitDepth: 16,
+            channels: 2,
+            durationSeconds: 180,
+            title: "Library Song",
+            artists: ["Artist"],
+            album: "Album",
+            albumArtists: ["Artist"]
+        )
+        let serverOnlyTrack = Track(
+            filePath: tempDir.appendingPathComponent("server-song.flac").path,
+            format: .flac,
+            sampleRate: 48_000,
+            bitDepth: 16,
+            channels: 2,
+            durationSeconds: 200,
+            title: "Server Song",
+            artists: ["Artist"],
+            album: "Album",
+            albumArtists: ["Artist"]
+        )
+        try await db.upsertTrack(libraryTrack)
+
+        let library = MobileLibraryStore(database: db, inMemory: true)
+        await library.reload()
+        XCTAssertTrue(library.hasCompletedInitialLoad)
+
+        let player = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: tempDir,
+            userDefaults: makeIsolatedDefaults("ipad-queue-keeping"),
+            enableSystemIntegration: false
+        )
+        defer { player.stopPlayback() }
+
+        await player.play(tracks: [libraryTrack, serverOnlyTrack], startingAt: 0, sourceLabel: nil, elapsedSeconds: 0, startPaused: true)
+
+        let stripped = IPadNowPlayingState(from: player).withoutQueue(revision: player.queueRevision)
+        XCTAssertTrue(stripped.queue.isEmpty)
+
+        // Using state.resolvedQueue(from: player) sees both tracks and flags the server-only track.
+        let keeping = QueueKeeping(queue: stripped.resolvedQueue(from: player), library: library)
+        XCTAssertEqual(keeping.keptIDs, [libraryTrack.id])
+        XCTAssertTrue(keeping.leavesSongsOut)
+        XCTAssertFalse(keeping.isImpossible)
+        XCTAssertNotNil(keeping.note)
+
+        // With only server tracks in the queue, QueueKeeping marks saving as impossible.
+        await player.play(tracks: [serverOnlyTrack], startingAt: 0, sourceLabel: nil, elapsedSeconds: 0, startPaused: true)
+        let serverOnlyStripped = IPadNowPlayingState(from: player).withoutQueue(revision: player.queueRevision)
+        let serverOnlyKeeping = QueueKeeping(queue: serverOnlyStripped.resolvedQueue(from: player), library: library)
+        XCTAssertTrue(serverOnlyKeeping.keptIDs.isEmpty)
+        XCTAssertTrue(serverOnlyKeeping.leavesSongsOut)
+        XCTAssertTrue(serverOnlyKeeping.isImpossible)
+        XCTAssertEqual(serverOnlyKeeping.note, QueueKeeping.onlyServerSongs)
+    }
 }

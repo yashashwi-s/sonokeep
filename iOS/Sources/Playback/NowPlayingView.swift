@@ -94,6 +94,8 @@ private struct NowPlayingStage: View {
         QueueAndSavedQueuesSheet.openingHeight(page: pageHeight, largeText: typeSize.isAccessibilitySize)
     }
     @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
+    @State private var lyricCard: UIImage?
+    @State private var reverseSleeve: GroupedAlbum?
     @State private var showingDrive = false
     @State private var showingLivingRoomDisplay = false
     @State private var showingPractice = false
@@ -105,8 +107,13 @@ private struct NowPlayingStage: View {
     @State private var jumpDestination: NowPlayingJumpDestination?
     @State private var isScrubbingActive = false
 
+    private var showingLyricCard: Binding<Bool> {
+        Binding(get: { lyricCard != nil }, set: { if !$0 { lyricCard = nil } })
+    }
+
     private var isCovered: Bool {
-        showingInstruments || showingDrive || showingLivingRoomDisplay || showingPractice
+        if lyricCard != nil || reverseSleeve != nil { return true }
+        return showingInstruments || showingDrive || showingLivingRoomDisplay || showingPractice
             || showingLinerNotes || showingSignalPath || showingEQSheet || showingSleepTimerSheet
             || showingQueue.wrappedValue || syncSource != nil || jumpDestination != nil
             || showingSongMenuPage || showsMusicWorkspace
@@ -140,8 +147,7 @@ private struct NowPlayingStage: View {
             return
         }
         if let album = library.album(containing: track.id) {
-            let albumArtistKey = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
-            if !albumArtistKey.isEmpty {
+            if let albumArtistKey = library.resolvedArtistKey(for: album.albumArtist) {
                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                 jumpDestination = .artist(albumArtistKey)
             }
@@ -218,23 +224,16 @@ private struct NowPlayingStage: View {
         .scrollDisabled(isScrubbingActive) // for every page below: the disc and the timeline own the finger
         .onChange(of: stage) { _, _ in lyricsHidden = false; panel.wrappedValue = nil }
         .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
-        .overlay {
-            if let feedback {
-                Label(feedback.text, systemImage: feedback.symbol)
-                    .font(.headline)
-                    .padding(.horizontal, 18).padding(.vertical, 12)
-                    .background(.regularMaterial, in: Capsule())
-                    .allowsHitTesting(false)
-                    .task(id: feedback.id) {
-                        UIAccessibility.post(notification: .announcement, argument: feedback.text)
-                        do { try await Task.sleep(for: .seconds(1.4)) } catch { return }
-                        self.feedback = nil
-                    }
-            }
-        }
+        .modifier(ShowsArtworkFeedback(feedback: $feedback))
         .sheet(item: $syncSource) { source in
             MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
         }
+        .sheet(isPresented: showingLyricCard) {
+            if let lyricCard {
+                LyricShareCardSheet(image: lyricCard).modifier(HoldsWindowLayout(isActive: true))
+            }
+        }
+        .reverseSleeveSheet($reverseSleeve, store: library)
         .fullScreenCover(isPresented: $showingDrive) {
             MobileDriveModeView(controller: controller)
         }
@@ -757,12 +756,12 @@ private struct NowPlayingStage: View {
             }
         }
         .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
-        .mobileSleeveCorner(track: controller.currentTrack, store: library)
+        .mobileSleeveCorner(track: controller.currentTrack, store: library) { reverseSleeve = $0 }
     }
 
     private var liveLyrics: some View {
         NowPlayingLiveLyricsView(
-            clock: controller.clock, controller: controller
+            clock: controller.clock, controller: controller, onShareCard: { lyricCard = $0 }
         ) {
             guard let track = controller.currentTrack else { return }
             syncSource = .init(track: track, lyrics: controller.currentLyrics, syncedLines: controller.parsedSyncedLyrics)
@@ -992,7 +991,7 @@ private struct NowPlayingStage: View {
                     .aspectRatio(1, contentMode: .fit)
                     .frame(maxWidth: min(edge, 280), maxHeight: min(edge, 280))
                     .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
-                    .mobileSleeveCorner(track: controller.currentTrack, store: library)
+                    .mobileSleeveCorner(track: controller.currentTrack, store: library) { reverseSleeve = $0 }
             }
         }
     }
@@ -1034,7 +1033,10 @@ private struct NowPlayingStage: View {
         case .none: break
         case .nextPreviousTrack:
             // The Next button is off after the last song. Swiping the cover would stop the music there.
-            guard previous || controller.artworkSwipeNavigatesAlbums || controller.hasSongToSkipTo else { return }
+            // "Next Album" must not stand there either when no other album follows.
+            let hasNext = controller.artworkSwipeNavigatesAlbums
+                ? controller.nextAlbumIndex != nil : controller.hasSongToSkipTo
+            guard previous || hasNext else { return }
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             if controller.artworkSwipeNavigatesAlbums {
                 feedback = ArtworkFeedback(
@@ -1067,12 +1069,7 @@ private struct NowPlayingStage: View {
         case .addBookmark:
             let position = controller.currentTime
             Task {
-                if let bookmark = await controller.addBookmark(at: position),
-                   controller.currentTrackBookmarks.contains(where: { $0.id == bookmark.id }) {
-                    feedback = ArtworkFeedback(text: String(localized: "Bookmark added"), symbol: "bookmark.fill")
-                } else if let problem = controller.markProblem {
-                    feedback = ArtworkFeedback(text: problem, symbol: "exclamationmark.triangle")
-                }
+                if let answer = await ArtworkFeedback.addingBookmark(at: position, in: controller) { feedback = answer }
             }
         }
     }
@@ -1088,7 +1085,9 @@ private struct NowPlayingStage: View {
         )
         .frame(maxWidth: maxDimension, maxHeight: maxDimension)
         .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
-        .mobileSleeveCorner(track: controller.currentTrack, store: library, compact: maxDimension <= 110)
+        .mobileSleeveCorner(track: controller.currentTrack, store: library, compact: maxDimension <= 110) {
+            reverseSleeve = $0
+        }
     }
 
     private func compactHeaderForLyrics(track: Track) -> some View {
@@ -1264,11 +1263,18 @@ private struct NowPlayingStage: View {
 
     // MARK: - Transport Controls (Shuffle, Previous, Play/Pause, Next, Repeat)
 
+    /// During an Album Session the order is fixed. The button answered as if it had worked, and nothing changed.
+    private func changeShuffle(_ change: () -> Void) {
+        let before = controller.shuffleMode
+        if let refusal = ArtworkFeedback.changingOrder(of: controller, change) { feedback = refusal }
+        if controller.shuffleMode != before { MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion) }
+    }
+
     private var transportControls: some View {
-        HStack(spacing: 0) {
+        let nothingToShuffle = controller.queue.count < 2 && controller.shuffleMode == .off
+        return HStack(spacing: 0) {
             Button {
-                controller.cycleShuffleMode()
-                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                changeShuffle { controller.cycleShuffleMode() }
             } label: {
                 ZStack(alignment: .bottomTrailing) {
                     Image(systemName: "shuffle")
@@ -1283,22 +1289,24 @@ private struct NowPlayingStage: View {
                 }
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
+                .opacity(nothingToShuffle ? 0.35 : 1)
             }
             .buttonStyle(.plain)
+            .disabled(nothingToShuffle)
             .background(controller.isShuffled ? palette.playerAccent.opacity(0.13) : .clear, in: Circle())
             .contextMenu {
                 Button {
-                    controller.setShuffleMode(.off)
+                    changeShuffle { controller.setShuffleMode(.off) }
                 } label: {
                     Label("Shuffle Off", systemImage: controller.shuffleMode == .off ? "checkmark" : "arrow.right")
                 }
                 Button {
-                    controller.setShuffleMode(.tracks)
+                    changeShuffle { controller.setShuffleMode(.tracks) }
                 } label: {
                     Label("Shuffle Songs", systemImage: controller.shuffleMode == .tracks ? "checkmark" : "shuffle")
                 }
                 Button {
-                    controller.setShuffleMode(.albums)
+                    changeShuffle { controller.setShuffleMode(.albums) }
                 } label: {
                     Label("Shuffle Albums", systemImage: controller.shuffleMode == .albums ? "checkmark" : "square.stack")
                 }
@@ -1356,7 +1364,9 @@ private struct NowPlayingStage: View {
             Spacer(minLength: 0)
 
             Button {
-                controller.cycleRepeatMode()
+                if let refusal = ArtworkFeedback.changingOrder(of: controller, { controller.cycleRepeatMode() }) {
+                    feedback = refusal
+                }
             } label: {
                 Image(systemName: repeatSymbolName)
                     .font(.body)
@@ -1720,6 +1730,7 @@ private struct NowPlayingSideBreakBanner: View {
 private struct NowPlayingLiveLyricsView: View {
     @ObservedObject var clock: MobilePlaybackClock
     @ObservedObject var controller: MobilePlaybackController
+    let onShareCard: (UIImage) -> Void
     let onOpenTapSync: () -> Void
 
     var body: some View {
@@ -1734,7 +1745,8 @@ private struct NowPlayingLiveLyricsView: View {
             onOpenTapSync: onOpenTapSync,
             trackTitle: controller.currentTrack?.displayTitle,
             trackArtist: controller.currentTrack?.artistDisplay,
-            trackID: controller.currentTrack?.id
+            trackID: controller.currentTrack?.id,
+            onShareCard: onShareCard
         )
     }
 }
@@ -1788,10 +1800,62 @@ private struct CreditButtonStyle: ButtonStyle {
     }
 }
 
-private struct ArtworkFeedback: Identifiable {
+/// A short answer over the player that goes away by itself.
+struct ArtworkFeedback: Identifiable {
     let id = UUID()
     let text: String
     let symbol: String
+
+    /// Changes shuffle or repeat. During an Album Session both are locked, and the answer says so.
+    @MainActor
+    static func changingOrder(of player: MobilePlaybackController, _ change: () -> Void) -> ArtworkFeedback? {
+        let shuffle = player.shuffleMode, repeats = player.repeatMode
+        change()
+        guard player.albumSessionController.isSessionActive,
+              player.shuffleMode == shuffle, player.repeatMode == repeats else { return nil }
+        return ArtworkFeedback(text: String(localized: "An Album Session plays in order."), symbol: "record.circle")
+    }
+
+    @MainActor
+    static func addingBookmark(at seconds: Double, in player: MobilePlaybackController) async -> ArtworkFeedback? {
+        if let bookmark = await player.addBookmark(at: seconds),
+           player.currentTrackBookmarks.contains(where: { $0.id == bookmark.id }) {
+            return ArtworkFeedback(text: String(localized: "Bookmark added"), symbol: "bookmark.fill")
+        }
+        return player.markProblem.map { ArtworkFeedback(text: $0, symbol: "exclamationmark.triangle") }
+    }
+}
+
+struct ShowsArtworkFeedback: ViewModifier {
+    @Binding var feedback: ArtworkFeedback?
+    var isShown = true
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if isShown, let feedback {
+                Label(feedback.text, systemImage: feedback.symbol)
+                    .font(.headline)
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .background(.regularMaterial, in: Capsule())
+                    .allowsHitTesting(false)
+                    .task(id: feedback.id) {
+                        UIAccessibility.post(notification: .announcement, argument: feedback.text)
+                        do { try await Task.sleep(for: .seconds(1.4)) } catch { return }
+                        self.feedback = nil
+                    }
+            }
+        }
+    }
+}
+
+/// The same for an iPad window: its player, the small player and the keyboard all answer in one place.
+struct ShowsPlayerAnswers: ViewModifier {
+    @Bindable var workspace: IPadWorkspacePresentation
+    var isShown = true
+
+    func body(content: Content) -> some View {
+        content.modifier(ShowsArtworkFeedback(feedback: $workspace.playerAnswer, isShown: isShown))
+    }
 }
 
 struct ArtworkGestures: ViewModifier {

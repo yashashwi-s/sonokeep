@@ -8,6 +8,12 @@ import SonoKeepTestSupport
 /// Things the pictures of the pages showed: words with too little room, rows with too much, buttons in the wrong place.
 @MainActor
 final class PageDesignTests: XCTestCase {
+    /// Enough albums to scroll.
+    private static let albumSongs: [Track] = (0..<60).map {
+        Track(filePath: "/Music/\($0).flac", format: .flac, isLossless: true, title: "Song \($0)", artists: ["Artist \($0 % 30)"], album: "Album \($0)")
+    }
+
+
     override func setUp() async throws {
         try await super.setUp()
         StudioPassManager.shared.setOwnedForTesting(true)
@@ -83,6 +89,24 @@ final class PageDesignTests: XCTestCase {
         }
         let title = try words("title"), artist = try words("artist")
         XCTAssertEqual(title.x - title.indent, artist.x - artist.indent, accuracy: 1)
+    }
+
+    /// Always shown, as with a mouse, it stood half outside the window, and the covers 8 points too far left.
+    func testTheScrollBarOfTheAlbumsIsInTheWindow() async throws {
+        let robot = try await MacRobot(size: NSSize(width: 900, height: 640), tracks: Self.albumSongs) { $0.destination = .albums }
+        defer { robot.close() }
+        await robot.show()
+        await robot.settle(0.5)
+        func bars() -> [NSRect] {
+            robot.views(NSScroller.self).filter { !$0.isHiddenOrHasHiddenAncestor && $0.bounds.height > $0.bounds.width }
+                .map { $0.convert($0.bounds, to: nil) }
+        }
+        for width in [900.0, 1_200, 1_000] {
+            robot.window.setContentSize(NSSize(width: width, height: 640))
+            await robot.settle(0.6)
+            print("zprobe: error: scroll bars at \(width): \(bars().map { "\(Int($0.minX))-\(Int($0.maxX))" })")
+            for bar in bars() { XCTAssertLessThanOrEqual(bar.maxX, width + 0.5, "\(bar)") }
+        }
     }
 
     /// The covers took as much of the height as the songs, whether they needed it or not.

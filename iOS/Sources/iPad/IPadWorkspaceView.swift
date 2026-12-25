@@ -112,6 +112,8 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
     var paletteVisible = false
     /// Set when the player is opened for its queue. A narrow window otherwise starts on the cover.
     @ObservationIgnored var opensPlayerOnQueue = false
+    /// What the player answers to a bookmark or a locked button, for a moment.
+    var playerAnswer: ArtworkFeedback?
     /// Goes up when the page that is already chosen is asked for again, which brings its first page back.
     var stackResets = 0
 
@@ -178,10 +180,26 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         return shownTier == .compact ? .compact : .split
     }
 
+    /// The same for a layout inside the window that has its own pages, such as the player with two columns or one.
+    /// Reads the open sheets only when the two differ, so opening one redraws nothing.
+    @MainActor func layout(shown: Bool?, measured: Bool) -> Bool {
+        guard let shown, shown != measured, hasOpenSheet else { return measured }
+        return shown
+    }
+
     init(preferences: MobileInspectorPreferences = .init()) {
         self.preferences = preferences
         storedWidth = preferences.width
         panel = preferences.panel
+    }
+
+    @MainActor func changeOrder(of player: MobilePlaybackController?, _ change: () -> Void) {
+        guard let player else { return change() }
+        if let refusal = ArtworkFeedback.changingOrder(of: player, change) { playerAnswer = refusal }
+    }
+
+    @MainActor func addBookmark(at seconds: Double, in player: MobilePlaybackController) async {
+        if let answer = await ArtworkFeedback.addingBookmark(at: seconds, in: player) { playerAnswer = answer }
     }
 
     func toggleInspector(persistent: Bool) {
@@ -284,8 +302,11 @@ extension NavigationPath {
         var path = self
         if !path.isEmpty {
             path.removeLast()
+            var fromHome = path
+            fromHome.append(LibraryPage(route: route))
             path.append(route)
-            if path == self { return self }
+            // Home and Search have their own name for a page. It is the same one, and Back must not show it twice.
+            if path == self || fromHome == self { return path }
         }
         path = self
         path.append(route)
@@ -339,9 +360,15 @@ final class SheetPlace {
     var isCovered: Bool {
         isOpen && page?.presentedViewController != nil
     }
+
+    /// The same for a page that is no sheet itself. A search field in use counts as a presented page in UIKit.
+    var hasPageOnTop: Bool {
+        guard let top = page?.presentedViewController else { return false }
+        return !(top is UISearchController)
+    }
 }
 
-private struct SheetPlaceReader: UIViewRepresentable {
+struct SheetPlaceReader: UIViewRepresentable {
     let place: SheetPlace
 
     final class Probe: UIView {
@@ -389,6 +416,21 @@ struct KeepsTypedSearch: ViewModifier {
     }
 }
 
+/// Looks again while a layout waits for a sheet. Nothing else would if the sheet closed without a word.
+struct WaitsForOpenSheet: ViewModifier {
+    let waits: Bool
+    let workspace: IPadWorkspacePresentation?
+
+    func body(content: Content) -> some View {
+        content.task(id: waits) {
+            while waits && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(300))
+                workspace?.forgetClosedSheets()
+            }
+        }
+    }
+}
+
 /// Lets the window find the open page again when its width class changes.
 struct KeepsOpenPage: ViewModifier {
     let route: IPadPageRoute
@@ -398,6 +440,11 @@ struct KeepsOpenPage: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { workspace?.openPage = IPadWorkspacePresentation.OpenPage(route: route, page: page) }
+            .onChange(of: route) { _, renamed in
+                // The ID of an album or artist is made of its name. The old one leads nowhere after an edit.
+                guard workspace?.openPage?.page == page else { return }
+                workspace?.openPage = IPadWorkspacePresentation.OpenPage(route: renamed, page: page)
+            }
             .onDisappear {
                 // The page goes in the same moment as the old layout, and the new one still has to read this.
                 Task { @MainActor in workspace?.pageClosed(page) }
@@ -461,6 +508,8 @@ public struct IPadWorkspaceView<
     @Environment(\.layoutDirection) private var direction
     @Environment(\.displayScale) private var displayScale
     @State private var hoveringDivider = false
+    /// Whether the inspector has its own column right now. A sheet opened from it goes when it changes its place.
+    @State private var showsInspectorColumn: Bool?
     @GestureState private var dividerTranslation: CGFloat = 0
     private var workspace: IPadWorkspacePresentation { scenePresentation ?? localPresentation }
 
@@ -863,9 +912,10 @@ public struct IPadWorkspaceView<
     }
 
     private func columns(_ metrics: MobileLayoutMetrics) -> some View {
-        let pinned = metrics.supportsPersistentInspector && workspace.inspectorVisible
+        let hasColumn = workspace.layout(shown: showsInspectorColumn, measured: metrics.supportsPersistentInspector)
+        let pinned = hasColumn && workspace.inspectorVisible
         let drawer = !metrics.supportsDualPane && workspace.drawerVisible
-        let floating = !metrics.supportsPersistentInspector && workspace.floatingInspector
+        let floating = !hasColumn && workspace.floatingInspector
         let widest = metrics.widestInspector(besideSidebar: workspace.sidebarVisible ? sidebarWidth(metrics) : 0)
         // The chosen width is kept for the next wide window. Only what is shown gives way.
         let width = min(widest, workspace.inspectorWidth ?? metrics.idealInspectorWidth)
@@ -937,9 +987,11 @@ public struct IPadWorkspaceView<
             .animation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion), value: drawer)
             .animation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion), value: floating)
         }
-        .onChange(of: metrics.layoutTier) { _, tier in
-            workspace.drawerVisible = false
-            if tier == .workstation, workspace.floatingInspector {
+        .onChange(of: metrics.layoutTier) { _, _ in workspace.drawerVisible = false }
+        .modifier(WaitsForOpenSheet(waits: hasColumn != metrics.supportsPersistentInspector, workspace: workspace))
+        .onChange(of: hasColumn, initial: true) { _, pinned in
+            showsInspectorColumn = pinned
+            if pinned, workspace.floatingInspector {
                 workspace.inspectorVisible = true
                 workspace.floatingInspector = false
             }
@@ -1190,6 +1242,12 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.mobilePlaybackController) private var playback
+    @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
+
+    private func changeOrder(_ change: () -> Void) {
+        if let workspace { workspace.changeOrder(of: playback, change) } else { change() }
+    }
 
     public init(
         state: IPadNowPlayingState,
@@ -1268,7 +1326,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                 HStack(spacing: MobileDesignTokens.space4) {
                     if metrics.widthClass == .expanded && !dynamicTypeSize.isAccessibilitySize {
                         Button {
-                            actions.onToggleShuffle()
+                            changeOrder(actions.onToggleShuffle)
                         } label: {
                             Image(systemName: "shuffle")
                                 .foregroundStyle(state.isShuffleEnabled ? palette.accentColor : palette.secondaryInk)
@@ -1319,7 +1377,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
 
                     if metrics.widthClass == .expanded && !dynamicTypeSize.isAccessibilitySize {
                         Button {
-                            actions.onCycleRepeatMode()
+                            changeOrder(actions.onCycleRepeatMode)
                         } label: {
                             Image(systemName: state.repeatMode == .one ? "repeat.1" : "repeat")
                                 .foregroundStyle(state.repeatMode == .off ? palette.secondaryInk : palette.accentColor)
@@ -1370,8 +1428,8 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                                 actions.onToggleLove(track)
                             }
                         }
-                        Button("Shuffle", systemImage: "shuffle", action: actions.onToggleShuffle)
-                        Button("Repeat", systemImage: "repeat", action: actions.onCycleRepeatMode)
+                        Button("Shuffle", systemImage: "shuffle") { changeOrder(actions.onToggleShuffle) }
+                        Button("Repeat", systemImage: "repeat") { changeOrder(actions.onCycleRepeatMode) }
                         Button("Up Next", systemImage: "list.bullet", action: onOpenQueue)
                         Button("Lyrics", systemImage: "quote.bubble", action: onOpenLyrics)
                         if let onDismissMiniPlayer = actions.onDismissMiniPlayer {

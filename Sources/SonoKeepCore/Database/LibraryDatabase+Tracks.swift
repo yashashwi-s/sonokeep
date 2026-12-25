@@ -1747,17 +1747,26 @@ extension LibraryDatabase {
 
     // MARK: - Play Recording & Ratings (with PlayStatChangeEvent sync hooks)
 
+    /// `onlyOnce` leaves out a play of this song at exactly this time that is there already.
     public func recordPlay(
         trackID: UUID,
         completed: Bool = true,
         durationPlayed: Double = 0,
-        playedAt: Date = Date()
+        playedAt: Date = Date(),
+        onlyOnce: Bool = false
     ) throws {
         guard let track = try fetchTrack(id: trackID) else {
             throw SonoKeepError.databaseError("Track not found for recordPlay: \(trackID.uuidString)")
         }
 
         let handle = try requireHandle()
+        if onlyOnce {
+            let known = try prepare("SELECT 1 FROM play_events WHERE track_id = ? AND played_at = ? LIMIT 1;")
+            defer { sqlite3_finalize(known) }
+            Self.bindText(known, 1, trackID.uuidString)
+            sqlite3_bind_double(known, 2, playedAt.timeIntervalSince1970)
+            if sqlite3_step(known) == SQLITE_ROW { return }
+        }
         try withTransaction {
             if completed {
                 let upd = try prepare("UPDATE tracks SET play_count = play_count + 1, last_played = MAX(COALESCE(last_played, 0), ?) WHERE id = ?;")

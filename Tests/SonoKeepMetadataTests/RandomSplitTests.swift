@@ -97,17 +97,19 @@ final class RandomSplitTests: XCTestCase {
         var dice = Dice(state: 1)
         let wav = folder.appendingPathComponent("whole.wav")
         _ = try writeNoise(44_100 * 6, rate: 44_100, to: wav, dice: &dice)
-        for (kind, codec) in [("flac", "flac"), ("wv", "wavpack"), ("aiff", "pcm_s16be")] {
+        for (kind, codec) in [("flac", "flac"), ("wv", "wavpack"), ("aiff", "pcm_s16be"), ("mp3", "libmp3lame"), ("m4a", "alac"), ("wav", "pcm_s16le")] {
             let song = folder.appendingPathComponent("song.\(kind)")
-            try TestAudioFixtures.encodeWithFFmpeg(inputWAV: wav, outputURL: song, extraArgs: ["-c:a", codec])
-            let preset = ConversionPreset(id: "test.flac", name: "FLAC", targetFormat: .flac)
-            let good = folder.appendingPathComponent("good-\(kind).flac")
+            try TestAudioFixtures.encodeWithFFmpeg(inputWAV: wav, outputURL: song, extraArgs: ["-c:a", codec] + (kind == "m4a" ? ["-movflags", "+faststart"] : []))
+            // Apple's own decoder and encoder make the second kind of copy.
+            let preset = ["wav", "m4a"].contains(kind)
+                ? ConversionPreset(id: "test.alac", name: "ALAC", targetFormat: .alac) : ConversionPreset(id: "test.flac", name: "FLAC", targetFormat: .flac)
+            let good = folder.appendingPathComponent("good-\(kind).\(preset.targetFormat.defaultFileExtension)")
             _ = try await FormatConverter.convert(track: MetadataIO.readTrack(at: song).track, outputURL: good, preset: preset)
 
             let whole = try Data(contentsOf: song)
             let half = whole.prefix(whole.count / 2)
             try half.write(to: song)
-            let output = folder.appendingPathComponent("copy-\(kind).flac")
+            let output = folder.appendingPathComponent("copy-\(kind).\(preset.targetFormat.defaultFileExtension)")
             do {
                 _ = try await FormatConverter.convert(track: MetadataIO.readTrack(at: song).track, outputURL: output, preset: preset)
                 XCTFail("Half of a \(kind) file was converted as if it were whole")
@@ -119,6 +121,55 @@ final class RandomSplitTests: XCTestCase {
             XCTAssertFalse(files.contains { $0.hasPrefix("copy") || $0.hasPrefix(".mb-conv") }, "\(files)")
         }
         #endif
+    }
+
+    /// The songs behind the end of the file were left out, and the split looked complete.
+    func testASplitSaysThatSongsAreMissing() async throws {
+        var dice = Dice(state: 3)
+        let album = folder.appendingPathComponent("album.wav")
+        _ = try writeNoise(32_000 * 4, rate: 32_000, to: album, dice: &dice)
+        let whole = try Data(contentsOf: album)
+        func text(_ last: String) -> String {
+            "FILE \"album.wav\" WAVE\n" + ["00:00:00", "00:01:00", last].enumerated().map {
+                "  TRACK \($0 + 1) AUDIO\n    TITLE \"Song\"\n    INDEX 01 \($1)\n"
+            }.joined()
+        }
+        // Whole, but the sheet names a song after its end. Then cut in the middle of the last song.
+        for (round, (last, bytes, written)) in [("00:04:00", whole.count, 2), ("00:02:00", whole.count * 3 / 4, 3), ("00:02:00", whole.count, 3)].enumerated() {
+            try whole.prefix(bytes).write(to: album)
+            let output = folder.appendingPathComponent("songs\(round)")
+            do {
+                let songs = try await CueSheetEngine.splitCueSheet(
+                    CueSheetEngine.parse(text: text(last)), audioURL: album, outputDirectory: output,
+                    preset: ConversionPreset(id: "test.wav", name: "WAV", targetFormat: .wav)
+                )
+                XCTAssertEqual(round, 2, "\(songs.count) songs and no word about the missing part")
+            } catch {
+                XCTAssertNotEqual(round, 2, "\(error)")
+                XCTAssertTrue("\(error)".contains("album.wav is cut off"), "\(error)")
+            }
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: output.path).count, written, "round \(round)")
+        }
+    }
+
+    /// Apple's reader shortens a cut WAV to what is left of it.
+    func testHalfAWAVDoesNotPassTheCheck() throws {
+        var dice = Dice(state: 4)
+        let song = folder.appendingPathComponent("song.wav")
+        _ = try writeNoise(44_100 * 5, rate: 44_100, to: song, dice: &dice)
+        XCTAssertEqual(AudioIntegrityVerifier.verify(track: try MetadataIO.readTrack(at: song).track).status, .verified)
+        XCTAssertNil(FormatConverter.declaredSeconds(of: song))
+        var data = try Data(contentsOf: song)
+        try data.prefix(data.count / 2).write(to: song)
+        XCTAssertEqual(try XCTUnwrap(FormatConverter.declaredSeconds(of: song)), 5, accuracy: 0.001)
+        XCTAssertEqual(AudioIntegrityVerifier.verify(track: try MetadataIO.readTrack(at: song).track).status, .warning)
+        // A program that writes into a pipe does not know the length and names the largest one.
+        let mark = try XCTUnwrap(data.range(of: Data("data".utf8))).upperBound
+        for size: [UInt8] in [[0xFF, 0xFF, 0xFF, 0xFF], [0, 0xF0, 0xFF, 0x7F]] {
+            data.replaceSubrange(mark..<(mark + 4), with: size)
+            try data.write(to: song)
+            XCTAssertNil(FormatConverter.declaredSeconds(of: song))
+        }
     }
 
     /// The check of a library called every DSD file healthy that had its first 92 bytes.
