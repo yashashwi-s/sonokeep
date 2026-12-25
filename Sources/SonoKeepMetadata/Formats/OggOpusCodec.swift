@@ -75,6 +75,11 @@ public enum OggOpusCodec {
     // MARK: - Page Parsing
 
     public static func parsePages(from data: Data) throws -> [OggPage] {
+        try parsePages(from: data, copyingPayload: true)
+    }
+
+    /// Without copies the payloads are slices of `data`: enough to read the tags, and an hour of music is not copied twice.
+    private static func parsePages(from data: Data, copyingPayload: Bool) throws -> [OggPage] {
         guard !data.isEmpty else {
             throw SonoKeepError.corruptFile("No Ogg pages found")
         }
@@ -118,7 +123,14 @@ public enum OggOpusCodec {
                     "Truncated Ogg page payload at offset \(pageStart) (expected \(payloadSize), remaining \(reader.remaining))"
                 )
             }
-            let payload = try reader.readBytes(payloadSize)
+            let payload: Data
+            if copyingPayload {
+                payload = try reader.readBytes(payloadSize)
+            } else {
+                let start = data.startIndex + reader.offset
+                payload = data[start..<(start + payloadSize)]
+                try reader.skip(payloadSize)
+            }
 
             pages.append(OggPage(
                 version: version,
@@ -179,7 +191,7 @@ public enum OggOpusCodec {
     // MARK: - Read Ogg Vorbis / Ogg Opus
 
     public static func readOggOrOpus(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
-        let pages = try parsePages(from: data)
+        let pages = try parsePages(from: data, copyingPayload: false)
         guard let bosPage = pages.first(where: { $0.isBOS }) ?? pages.first else {
             throw SonoKeepError.corruptFile("Ogg file missing BOS page")
         }

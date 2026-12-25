@@ -49,13 +49,13 @@ public enum ArtworkManager {
     /// Inspects image dimensions, MIME type, and SHA-256 hash using native `ImageIO`.
     public static func inspectImage(_ data: Data) -> ArtworkDimensions? {
         guard !data.isEmpty else { return nil }
-        let info = ImageInspectHelper.dimensionsAndMime(for: data)
+        let info = ImageInspectHelper.facts(of: data)
         guard info.width > 0 && info.height > 0 else { return nil }
         return ArtworkDimensions(
             width: info.width,
             height: info.height,
-            mimeType: info.mime,
-            sha256: ImageInspectHelper.sha256Hex(data)
+            mimeType: ImageInspectHelper.detectMimeType(data) ?? "image/jpeg",
+            sha256: info.sha256
         )
     }
 

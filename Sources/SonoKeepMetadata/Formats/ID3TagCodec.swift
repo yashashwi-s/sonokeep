@@ -102,7 +102,8 @@ public enum ID3TagCodec {
         }
 
         for span in leadingTagSpans.reversed() {
-            let tagData = Data(data[span.range])
+            // Without a copy where possible: with a cover of some megabytes every one takes milliseconds.
+            let tagData = span.range.lowerBound == 0 ? data[span.range] : Data(data[span.range])
             var spanArtworks: [EmbeddedArtwork] = []
             try parseID3v2(data: tagData, into: &track, artworks: &spanArtworks)
             if !spanArtworks.isEmpty {
@@ -1727,16 +1728,16 @@ public enum ID3TagCodec {
             let fmt = String(decoding: payload[1..<4], as: UTF8.self).uppercased()
             mime = (fmt == "PNG") ? "image/png" : "image/jpeg"
             picTypeByte = payload[4]
-            afterType = Data(payload.dropFirst(5))
+            afterType = payload.dropFirst(5)
         } else {
-            let mimeBody = Data(payload.dropFirst(1))
+            let mimeBody = payload.dropFirst(1)
             guard let nulIdx = mimeBody.firstIndex(of: 0x00) else { return nil }
             let rawMime = String(decoding: mimeBody[mimeBody.startIndex..<nulIdx], as: UTF8.self)
             let typeIdx = mimeBody.index(after: nulIdx)
             guard typeIdx < mimeBody.endIndex else { return nil }
             mime = rawMime.isEmpty ? "image/jpeg" : rawMime
             picTypeByte = mimeBody[typeIdx]
-            afterType = Data(mimeBody[mimeBody.index(after: typeIdx)..<mimeBody.endIndex])
+            afterType = mimeBody[mimeBody.index(after: typeIdx)..<mimeBody.endIndex]
         }
 
         let (desc, imageData) = splitFirstNullTerminated(afterType, encoding: encoding)
@@ -1809,14 +1810,14 @@ public enum ID3TagCodec {
                 }
                 i += 2
             }
-            return (decodeSingleString(data, encoding: encoding), Data())
+            return (decodeSingleString(Data(data), encoding: encoding), Data())
         } else {
             if let idx = data.firstIndex(of: 0x00) {
                 let head = Data(data[data.startIndex..<idx])
                 let tail = Data(data[data.index(after: idx)..<data.endIndex])
                 return (decodeSingleString(head, encoding: encoding), tail)
             }
-            return (decodeSingleString(data, encoding: encoding), Data())
+            return (decodeSingleString(Data(data), encoding: encoding), Data())
         }
     }
 
@@ -1875,18 +1876,22 @@ public enum ID3TagCodec {
         return d
     }
 
-    private static func removeUnsynchronization(_ data: Data) -> Data {
+    /// Takes the zero out of every FF 00. Whole runs are copied at once: a cover of some megabytes goes through here.
+    static func removeUnsynchronization(_ data: Data) -> Data {
         var out = Data()
         out.reserveCapacity(data.count)
-        var i = 0
-        while i < data.count {
-            let b = data[i]
-            out.append(b)
-            if b == 0xFF && i + 1 < data.count && data[i + 1] == 0x00 {
-                i += 2
-            } else {
-                i += 1
+        data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            guard let base = bytes.baseAddress else { return }
+            var start = 0, position = 0
+            while position < bytes.count, let found = memchr(base + position, 0xFF, bytes.count - position) {
+                position = UnsafeRawPointer(found) - base + 1
+                if position < bytes.count, bytes[position] == 0 {
+                    out.append(contentsOf: UnsafeRawBufferPointer(rebasing: bytes[start..<position]))
+                    position += 1
+                    start = position
+                }
             }
+            out.append(contentsOf: UnsafeRawBufferPointer(rebasing: bytes[start...]))
         }
         return out
     }
