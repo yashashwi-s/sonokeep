@@ -1,15 +1,15 @@
 {
   "area": "all",
-  "now": "The first check of the Neon team is finished. All five parts have started, but no repair has been handed in yet.",
-  "updated": "2026-12-25T05:42:08Z",
+  "now": "The second check of the Neon team is finished. All five parts are at work, but no repair has been handed in yet.",
+  "updated": "2026-12-25T06:42:33Z",
   "cards": [
     {
       "id": "NCK-1",
       "title": "Is the Neon team at work, and what has it finished?",
       "type": "test",
       "status": "doing",
-      "note": "All five parts of Neon started this morning: Mac speed, library, sound, safety, and iPhone and iPad. Finished repairs until now: 0. Neon has only handed in its notes and its boards. It says that three library repairs are written and are getting a second look. The website stays as it is, because there is no proven number yet.",
-      "updated": "2026-12-25T05:42:08Z",
+      "note": "Finished repairs until now: 0. In the last hour none of the five parts of Neon handed in anything new. Their last signs of life are from 10:36 to 11:02 Indian time, which is still normal. If a part stays silent for more than two hours, this ticket will ask you to wake it up. The website stays as it is, because there is no proven number yet.",
+      "updated": "2026-12-25T06:42:33Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -19,8 +19,8 @@
       "title": "Faults in the work of Neon",
       "type": "test",
       "status": "doing",
-      "note": "Nothing you would feel in the app: no change to the app has arrived, so there was none to test. Two small faults in Neon's notes were found and written down for Neon. Three of its boards were too technical and now use plain words.",
-      "updated": "2026-12-25T05:42:08Z",
+      "note": "Nothing you would feel in the app: no change to the app has arrived, so there was none to test. The two small faults in Neon's notes are still open. All five boards of Neon now use plain words. Neon was also told about repairs that the other teams have already made, so that nothing is done twice, for example a lighter queue on the iPad.",
+      "updated": "2026-12-25T06:42:33Z",
       "commits": [],
       "media": [],
       "comments": []
