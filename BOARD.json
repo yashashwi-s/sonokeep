@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T23:59:53Z",
- "now": "Four small features are being checked on GitHub. The app is still being read for memory and speed with 50,000 songs.",
+ "updated": "2026-12-25T00:11:18Z",
+ "now": "The app needs about half the memory for a large library now. The small features are being checked, this comes next.",
  "limits": {
-  "at": "2026-12-24T23:59:18Z",
-  "window": 19,
+  "at": "2026-12-25T00:10:57Z",
+  "window": 36,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 42
+  "week": 45
  },
  "cards": [
   {
@@ -877,10 +877,25 @@
    "id": "IOS-53",
    "title": "A library of 50,000 songs on a real phone",
    "type": "speed",
-   "status": "doing",
-   "note": "iOS ends apps that use too much memory, and simulators never show it. Every place that holds many songs or pictures is read for memory and for work that delays a tap.",
-   "updated": "2026-12-24T23:52:15Z",
-   "commits": [],
+   "status": "testing",
+   "note": "iOS ends apps that take too much memory. With 50,000 songs the app needed about 630 MB, and twice as much for a moment while it read the library; now it is about 320 MB. These are calculations, partly measured on another computer, not on an iPhone. A heart, a rating or a tap in a long list no longer copies the whole list, Shuffle answers in about half the time, and the app reads the library only once when it starts. Written with tests, the check is to come.",
+   "updated": "2026-12-25T00:11:18Z",
+   "commits": [
+    "66adbe0",
+    "17108dd",
+    "6e8853a",
+    "20c5da2",
+    "21304f5",
+    "40069a4",
+    "f7a6fa2",
+    "3d2164f",
+    "346a6b2",
+    "6b1ef79",
+    "97ec45b",
+    "2c362da",
+    "ece80b0",
+    "a97f615"
+   ],
    "media": [],
    "comments": []
   },
