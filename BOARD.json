@@ -1,6 +1,6 @@
 {
  "area": "film",
- "updated": "2026-12-25T11:08:36Z",
+ "updated": "2026-12-25T11:33:55Z",
  "now": "STORE: the iPhone videos are here in all seven languages, only the French main page and the Spanish classical page are being recorded once more. The first film of the Mac app is cut and gets a better recording now.",
  "cards": [
   {
@@ -353,9 +353,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-25T11:08:36Z",
-  "window": 50,
+  "at": "2026-12-25T11:33:55Z",
+  "window": 64,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 71
+  "week": 73
  }
 }
