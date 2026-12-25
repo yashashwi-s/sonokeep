@@ -122,7 +122,7 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 
 ## Known limits
 - iPhone Night Contour sits before the limiter, because iOS sets the volume after the app. With loud songs at low volume the limiter takes back part of the bass (calculated: 7 dB at 50 Hz at 10 % volume). The page says so now. The Mac has it after the limiter.
-- "About the same loudness" when comparing: the plain side is never raised, because it could clip. When the equalizer makes the music 0.5 dB or more louder, both apps now say by how much while comparing (own test, within 1 dB; pages not compiled yet).
+- "About the same loudness" when comparing: the plain side is never raised, because it could clip. When the equalizer makes the music 0.5 dB or more louder, both apps now say by how much while comparing (own test, within 1 dB).
 - Night Contour switched off at 1 % volume leaves -80 dBFS (not -90) above 6 kHz with blocks of 32 frames.
 - A volume jump from very low to full on the Mac can overload for some milliseconds, because the bass boost needs 30 ms to go (reasoned, not measured).
 - An equalizer file with 100,000 filters takes 3.7 s to read; 5,000 take 0.2 s.
@@ -145,6 +145,7 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 3c. ba04e5f: the conversion tests are green on the Mac, and the loop test too. Red: `testAtHalfSpeedTheNextSongIsShownWhenItIsHeard` (repaired since on claude/sound-library) and once on the iPhone `testWaveF1SyncIntegrityLyricsArtworkWatermarksAndPlaylists` (connection timed out after 15 s; green in 78e4bd6). Neither is about sound.
 3d. 8db5dd57: Mac and iPhone build and all tests pass.
 3e. 02967f27: iPhone build and all tests pass; Mac build passes, one test red: `testAClearedLoopStopsRepeatingAtOnce`, which is red on claude/sound-library (101f3323) too and belongs there.
+3f. f38436e5: Mac and iPhone build and every test passes.
 5. The list of what listeners from other players miss (part D).
 
 The lab also runs the repository's own test files: DSPTests, DSDAndDecoderTests, BroadcastLoudnessDetectorTests and AutoEQCatalogTests all pass there; in Wave4DSPLabTests one of its tests cannot run, because it needs Apple's file reader.
