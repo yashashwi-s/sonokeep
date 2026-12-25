@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-25T08:35:00Z",
- "now": "SHORT: nothing new can arrive while this board's storage is full. The record shelf is recorded and safe on GitHub until 30 December; it is cut as soon as files arrive again.",
+ "updated": "2026-12-25T09:57:46Z",
+ "now": "SHORT: the board works again. The record shelf is being recorded once more, with a finger that browses like a person.",
  "limits": {
-  "at": "2026-12-25T08:30:09Z",
-  "window": 75,
-  "reset": "2026-12-25T09:50:00Z",
-  "week": 62
+  "at": "2026-12-25T09:57:34Z",
+  "window": 9,
+  "reset": "2026-12-25T14:50:00Z",
+  "week": 65
  },
  "cards": [
   {
@@ -311,9 +311,9 @@
    "id": "SHORT-18",
    "title": "SHORT-18: a finger along the shelf",
    "type": "film",
-   "status": "todo",
-   "note": "A finger goes along the backs of the records, each steps forward and shows its cover. A strict viewer gave the first version 5, because nobody plays the record. The new recording ends with Play and the large cover, but its file could not be fetched since 11:30 IST. For the iPhone app: twice a slow drag upwards did not move this page in the simulator, please check that the shelves can always be scrolled. Still waiting: this board's storage is full, see STORE-0. The recording is safe on GitHub until 30 December.",
-   "updated": "2026-12-25T08:35:00Z",
+   "status": "doing",
+   "note": "The recording with Play and the large cover arrived and was cut. A strict viewer gave it 5: Play lay too low, the finger moved like a machine, and the shelf was gone at the end. A new recording is on its way: the finger hesitates and goes back for one record, plays it, and returns to the first, so the clip goes round. If that does not reach 6, it is dropped. For the iPhone app: twice a slow drag upwards did not move this page in the simulator, please check that the shelves can always be scrolled.",
+   "updated": "2026-12-25T09:57:46Z",
    "commits": [],
    "media": [],
    "comments": []
