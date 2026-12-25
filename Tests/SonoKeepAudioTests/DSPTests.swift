@@ -239,6 +239,43 @@ final class DSPTests: XCTestCase {
         }
     }
 
+    /// Another headphone gave a low thump of up to fourteen times the music, which the search for ticks cannot see.
+    func testAnotherHeadphoneNeverThumps() {
+        let profiles = HeadphoneProfile.builtIns
+        for before in profiles {
+            for after in profiles where after.id != before.id {
+                let equalizer = EqualizerDSP(sampleRate: 48_000)
+                func apply(_ profile: HeadphoneProfile) {
+                    equalizer.updateConfiguration(enabled: true, preampDb: 0, graphicGainsDb: [], parametricBands: [], headphoneProfile: profile)
+                }
+                var frame = 0
+                func peak(_ frames: Int) -> Float {
+                    var highest: Float = 0
+                    for _ in 0..<(frames / 480) {
+                        var audio = [Float](repeating: 0, count: 960)
+                        for i in 0..<480 {
+                            let value = Float(0.25 * sin(2 * .pi * 1000 * Double(frame) / 48_000 + 1.3))
+                            audio[i * 2] = value
+                            audio[i * 2 + 1] = value
+                            frame += 1
+                        }
+                        audio.withUnsafeMutableBufferPointer { equalizer.processInterleaved($0.baseAddress!, frameCount: 480) }
+                        highest = max(highest, audio.map(abs).max() ?? 0)
+                    }
+                    return highest
+                }
+                apply(before)
+                equalizer.resetImmediate()
+                _ = peak(9_600)
+                let steadyBefore = peak(4_800)
+                apply(after)
+                let change = peak(9_600)
+                let steadyAfter = peak(4_800)
+                XCTAssertLessThan(change, max(steadyBefore, steadyAfter) * 1.5, "\(before.name) to \(after.name)")
+            }
+        }
+    }
+
     func testChangingBalanceNightContourOrReplayGainNeverTicks() {
         func planar(_ process: @escaping (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>, Int) -> Void)
             -> (UnsafeMutablePointer<Float>, Int) -> Void {

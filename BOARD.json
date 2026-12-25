@@ -1,6 +1,6 @@
 {
  "area": "sound",
- "updated": "2026-12-25T05:07:05Z",
+ "updated": "2026-12-25T05:11:33Z",
  "now": "Untouched DSD output is measured bit by bit. The next check on Apple's machines starts at 12:22 and also brings pictures of the new meters.",
  "limits": {
   "at": "2026-12-25T04:52:02Z",
@@ -477,6 +477,19 @@
     "5ca70132",
     "b93c7f3b",
     "2fbe6768"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-36",
+   "title": "A loud thump when choosing other headphones",
+   "type": "bug",
+   "status": "testing",
+   "note": "Changing to another headphone correction while music played could give a loud, low thump. Another run found it while reading my work; my own test could not hear low tones. The repair is in, and a test now listens for it. The same run found that the first song on the iPhone began without the room correction. The test on Apple's machines is still to come.",
+   "updated": "2026-12-25T05:11:33Z",
+   "commits": [
+    "857af67a"
    ],
    "media": [],
    "comments": []

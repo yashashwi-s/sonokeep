@@ -2067,6 +2067,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let armedLoopEnd = self.armedPracticeLoop?.endSeconds
         let practiceBox = self.livePracticeBox
         let gainSettings = self.liveRGBox
+        let convolution = convolutionEngine
         let decodePractice = self.decodePracticeBox
         let tiSettings = self.transitionIntelligenceSettings
         let shouldCheckLeadingSilence = !privateAudition
@@ -2133,6 +2134,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         leaseTransferredToStream = true
                         stream.setStopAtEndOfCurrentTrack(stopAtEnd, fadeOutSeconds: endFadeSec)
                         stream.setLoopRange(startSeconds: armedLoopStart, endSeconds: armedLoopEnd)
+
+                        // Converting a long room response takes a while, and the main thread needs it ready below.
+                        convolution.updateSampleRate(targetOutputRate)
+                        // A fresh start begins with the correction, not with the plain sound that then jumps back by its delay.
+                        convolution.reset()
 
                         // Flush old audio and prime an immediate ~85 ms burst (4096 frames)
                         let originFrame = ctx.ringBuffer.flush(consumerIsStopped: !ctx.isPlayingFlag.load(ordering: .acquiring))

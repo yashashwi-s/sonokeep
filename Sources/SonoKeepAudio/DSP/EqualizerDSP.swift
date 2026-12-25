@@ -1469,11 +1469,12 @@ public final class EqualizerDSP: @unchecked Sendable {
                 let isNewSlot = (i >= previousCount)
                 let typeChanged = !isNewSlot && (audioFilterTypes[i] != stagedBand.filterType)
                 audioFilterTypes[i] = stagedBand.filterType
-                if isNewSlot || typeChanged {
+                // A filter must not start with the memory of a very different one: that gave a loud, low thump.
+                if isNewSlot || typeChanged || isLargeChange {
                     audioFilters[i].coefficients = stagedBand.coefficients
                     audioFilters[i].reset()
                 } else {
-                    audioFilters[i].setTargetCoefficients(stagedBand.coefficients, rampFrames: isLargeChange ? 1 : coeffRampFrames)
+                    audioFilters[i].setTargetCoefficients(stagedBand.coefficients, rampFrames: coeffRampFrames)
                 }
             }
             if newCount < previousCount {
