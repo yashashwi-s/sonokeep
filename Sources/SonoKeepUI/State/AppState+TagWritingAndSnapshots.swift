@@ -341,10 +341,10 @@ extension AppState {
         forceLibraryOnly: Bool = false,
         suppressToast: Bool,
         undoManager: UndoManager?
-    ) async -> (success: Bool, detail: String, errorMessage: String?, transaction: TagEditTransaction?) {
-        guard !updatedTracks.isEmpty else { return (false, "", nil, nil) }
+    ) async -> (success: Bool, detail: String, errorMessage: String?, transaction: TagEditTransaction?, finalTracks: [Track]) {
+        guard !updatedTracks.isEmpty else { return (false, "", nil, nil, []) }
         guard beginWriteOperation() else {
-            return (false, "", String(localized: "Cannot write tags while switching libraries."), nil)
+            return (false, "", String(localized: "Cannot write tags while switching libraries."), nil, [])
         }
         let startLibraryGen = self.activeLibraryGeneration
         defer { endWriteOperation() }
@@ -396,10 +396,10 @@ extension AppState {
                 if !suppressToast {
                     showToast(String(localized: "Tag Write Failed"), detail: error.plainText, isError: true)
                 }
-                return (false, "", error.plainText, nil)
+                return (false, "", error.plainText, nil, [])
             }
             guard self.activeLibraryGeneration == startLibraryGen else {
-                return (false, "", String(localized: "Library changed while tag write was in progress."), nil)
+                return (false, "", String(localized: "Library changed while tag write was in progress."), nil, [])
             }
         }
 
@@ -475,7 +475,7 @@ extension AppState {
                 }.value
                 // H6: Never commit stale write results into a newly switched library!
                 guard self.activeLibraryGeneration == startLibraryGen else {
-                    return (false, "", String(localized: "Library changed while tag write was in progress."), nil)
+                    return (false, "", String(localized: "Library changed while tag write was in progress."), nil, [])
                 }
                 untaggableIDs = untaggable.withLock { $0 }
                 if tx.snapshots.isEmpty, fileMoves.isEmpty { modifiedDisk = false }
@@ -500,7 +500,7 @@ extension AppState {
                 }
             } catch {
                 guard self.activeLibraryGeneration == startLibraryGen else {
-                    return (false, "", error.plainText, nil)
+                    return (false, "", error.plainText, nil, [])
                 }
                 if let diskTx = writer.loadPersistedTransaction(id: txID) {
                     if diskTx.isRestored {
@@ -510,13 +510,13 @@ extension AppState {
                     }
                     if work.stopRequested, error is CancellationError, diskTx.isRestored {
                         showToast(String(localized: "Stopped"), detail: String(localized: "Everything is as it was before."))
-                        return (false, "", nil, nil)
+                        return (false, "", nil, nil, [])
                     }
                 }
                 if !suppressToast {
                     showToast(String(localized: "Tag Write Failed"), detail: error.plainText, isError: true)
                 }
-                return (false, "", error.plainText, nil)
+                return (false, "", error.plainText, nil, [])
             }
             for updated in cueLibraryOnlyTracks {
                 if let prev = previousTracksByID[updated.id] {
@@ -575,7 +575,7 @@ extension AppState {
                 if writes != nil { await onLongEditWorkedOutForTesting?() }
                 // H6: Final library-generation check before touching the active database
                 guard self.activeLibraryGeneration == startLibraryGen else {
-                    return (false, "", String(localized: "Library changed before tag write could be recorded."), nil)
+                    return (false, "", String(localized: "Library changed before tag write could be recorded."), nil, [])
                 }
                 guard let writes else {
                     try await database.upsertTracks(finished.tracks)
@@ -647,12 +647,12 @@ extension AppState {
             if !suppressToast {
                 showToast(operationName, detail: detail)
             }
-            return (true, detail, nil, transaction)
+            return (true, detail, nil, transaction, finalTracks)
         } catch {
             if !suppressToast {
                 showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
             }
-            return (false, "", error.plainText, nil)
+            return (false, "", error.plainText, nil, [])
         }
     }
 
@@ -701,6 +701,32 @@ extension AppState {
         }
     }
 
+    @MainActor
+    private final class TagUndoBinding {
+        var transaction: TagEditTransaction
+        var redoTracks: [Track]
+        var inFlightRedo: Task<Bool, Never>?
+        var reofferRedoOnUndo = false
+
+        init(transaction: TagEditTransaction, redoTracks: [Track]) {
+            self.transaction = transaction
+            self.redoTracks = redoTracks
+        }
+    }
+
+    @MainActor
+    private final class RedoReofferState {
+        var didReoffer = false
+    }
+
+    /// Replays sidecar moves before audio moves so `FileOrganizer.executeMoves` never double-moves an explicit lyrics sidecar.
+    nonisolated static func orderedMovesForRedo(_ moves: [FileMoveRecord]) -> [FileMoveRecord] {
+        let audioExts = AudioFormat.directDistributionSupportedExtensions
+        let nonAudio = moves.filter { !audioExts.contains(URL(fileURLWithPath: $0.sourcePath).pathExtension.lowercased()) }
+        let audio = moves.filter { audioExts.contains(URL(fileURLWithPath: $0.sourcePath).pathExtension.lowercased()) }
+        return nonAudio + audio
+    }
+
     @discardableResult
     func registerTagCommitUndo(
         transaction: TagEditTransaction,
@@ -710,36 +736,69 @@ extension AppState {
         forceLibraryOnly: Bool = false,
         on undoManager: UndoManager
     ) -> UndoMark {
+        registerTagCommitUndo(
+            binding: TagUndoBinding(transaction: transaction, redoTracks: redoTracks),
+            operationName: operationName,
+            artworkEdits: artworkEdits,
+            forceLibraryOnly: forceLibraryOnly,
+            on: undoManager
+        )
+    }
+
+    @discardableResult
+    private func registerTagCommitUndo(
+        binding: TagUndoBinding,
+        operationName: String,
+        artworkEdits: [UUID: EmbeddedArtworkEdit],
+        forceLibraryOnly: Bool = false,
+        on undoManager: UndoManager
+    ) -> UndoMark {
         trackRegisteredUndoManager(undoManager)
         let expectedLibraryGen = self.activeLibraryGeneration
         let managerKey = ObjectIdentifier(undoManager)
-        undoTransactionStackByManager[managerKey, default: []].append(transaction.id)
+        undoTransactionStackByManager[managerKey, default: []].append(binding.transaction.id)
 
         // Each step has its own target, so that taking one out leaves all others. The closure keeps it alive.
         let mark = UndoMark()
-        undoMarkByTransaction[transaction.id] = mark
+        undoMarkByTransaction[binding.transaction.id] = mark
         undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
             guard let target = self else { return }
             _ = mark
-            target.undoMarkByTransaction.removeValue(forKey: transaction.id)
+            let tx = binding.transaction
+            let redoTracks = binding.redoTracks
+            target.undoMarkByTransaction.removeValue(forKey: tx.id)
+            guard target.activeLibraryGeneration == expectedLibraryGen else { return }
+            if var stack = target.undoTransactionStackByManager[managerKey], stack.last == tx.id {
+                stack.removeLast()
+                target.undoTransactionStackByManager[managerKey] = stack
+            }
+
+            // When an async Redo failed, popping this placeholder undo re-offers Redo on the redo stack.
+            if binding.reofferRedoOnUndo {
+                target.registerTagCommitRedo(
+                    transaction: tx,
+                    redoTracks: redoTracks,
+                    operationName: operationName,
+                    artworkEdits: artworkEdits,
+                    forceLibraryOnly: forceLibraryOnly,
+                    on: undoManager
+                )
+                return
+            }
+
             // An undo that could not be done, because the drive is away or files may not change, is offered again.
             let offerAgain: @MainActor () -> Void = {
                 guard target.activeLibraryGeneration == expectedLibraryGen else { return }
                 target.registerTagCommitUndo(
-                    transaction: transaction, redoTracks: redoTracks, operationName: operationName,
+                    transaction: binding.transaction, redoTracks: binding.redoTracks, operationName: operationName,
                     artworkEdits: artworkEdits, forceLibraryOnly: forceLibraryOnly, on: undoManager
                 )
             }
-            guard target.activeLibraryGeneration == expectedLibraryGen else { return }
-            if var stack = target.undoTransactionStackByManager[managerKey], stack.last == transaction.id {
-                stack.removeLast()
-                target.undoTransactionStackByManager[managerKey] = stack
-            }
             // M8: Check read-only disk refusal BEFORE registering Redo so a refused undo
             // never puts a bogus Redo item on the Edit menu.
-            let requiresDiskRestore = transaction.modifiedFilesOnDisk || !transaction.fileMoves.isEmpty
+            let requiresDiskRestore = tx.modifiedFilesOnDisk || !tx.fileMoves.isEmpty
             if requiresDiskRestore && target.preferences.tagWritePolicy == .neverModifyFiles {
-                target.pendingAfterRestoreCallbacks.removeValue(forKey: transaction.id)
+                target.pendingAfterRestoreCallbacks.removeValue(forKey: tx.id)
                 target.showToast(
                     String(localized: "Library Only Mode"),
                     detail: String(localized: "Turn on Safe Tag Writing in Settings ▸ General."),
@@ -751,16 +810,24 @@ extension AppState {
             }
 
             let redo = target.registerTagCommitRedo(
-                transaction: transaction,
-                redoTracks: redoTracks,
+                binding: binding,
                 operationName: operationName,
                 artworkEdits: artworkEdits,
                 forceLibraryOnly: forceLibraryOnly,
                 on: undoManager
             )
+            let pendingRedo = binding.inFlightRedo
             Task { @MainActor in
-                let ok = await target.restoreTagTransaction(transaction)
-                let afterRestore = target.pendingAfterRestoreCallbacks.removeValue(forKey: transaction.id)
+                if let pendingRedo {
+                    let redoSucceeded = await pendingRedo.value
+                    guard redoSucceeded else {
+                        undoManager.removeAllActions(withTarget: redo)
+                        return
+                    }
+                }
+                let currentTx = binding.transaction
+                let ok = await target.restoreTagTransaction(currentTx)
+                let afterRestore = target.pendingAfterRestoreCallbacks.removeValue(forKey: currentTx.id)
                 if ok {
                     afterRestore?()
                 } else {
@@ -782,6 +849,23 @@ extension AppState {
         forceLibraryOnly: Bool = false,
         on undoManager: UndoManager
     ) -> UndoMark {
+        registerTagCommitRedo(
+            binding: TagUndoBinding(transaction: transaction, redoTracks: redoTracks),
+            operationName: operationName,
+            artworkEdits: artworkEdits,
+            forceLibraryOnly: forceLibraryOnly,
+            on: undoManager
+        )
+    }
+
+    @discardableResult
+    private func registerTagCommitRedo(
+        binding: TagUndoBinding,
+        operationName: String,
+        artworkEdits: [UUID: EmbeddedArtworkEdit],
+        forceLibraryOnly: Bool = false,
+        on undoManager: UndoManager
+    ) -> UndoMark {
         trackRegisteredUndoManager(undoManager)
         let expectedLibraryGen = self.activeLibraryGeneration
         let mark = UndoMark()
@@ -789,26 +873,139 @@ extension AppState {
             guard let target = self else { return }
             _ = mark
             guard target.activeLibraryGeneration == expectedLibraryGen else { return }
+            let transaction = binding.transaction
+            let redoTracks = binding.redoTracks
             let managerKey = ObjectIdentifier(undoManager)
-            let requiresDiskWrite = !forceLibraryOnly && transaction.modifiedFilesOnDisk
+            let requiresDiskWrite = (!forceLibraryOnly && transaction.modifiedFilesOnDisk) || !transaction.fileMoves.isEmpty
             if requiresDiskWrite && target.preferences.tagWritePolicy == .neverModifyFiles {
                 target.showToast(
                     String(localized: "Library Only Mode"),
                     detail: String(localized: "Turn on Safe Tag Writing in Settings ▸ General."),
                     isError: true
                 )
+                // Re-offer Redo without clearing other redo items: register a one-shot sentinel while isRedoing == true,
+                // then pop it on the next MainActor turn so isUndoing == true places Redo back onto the redo stack.
+                let reoffer = UndoMark()
+                let reofferState = RedoReofferState()
+                undoManager.registerUndo(withTarget: reoffer) { [reoffer, weak self] _ in
+                    _ = reoffer
+                    guard !reofferState.didReoffer,
+                          let target = self,
+                          target.activeLibraryGeneration == expectedLibraryGen else { return }
+                    reofferState.didReoffer = true
+                    target.registerTagCommitRedo(
+                        transaction: transaction,
+                        redoTracks: redoTracks,
+                        operationName: operationName,
+                        artworkEdits: artworkEdits,
+                        forceLibraryOnly: forceLibraryOnly,
+                        on: undoManager
+                    )
+                }
+                undoManager.setActionName(operationName)
+                Task { @MainActor [weak self, weak reoffer] in
+                    guard let target = self,
+                          reoffer != nil,
+                          !reofferState.didReoffer,
+                          target.activeLibraryGeneration == expectedLibraryGen else { return }
+                    if undoManager.canUndo && undoManager.undoActionName == operationName {
+                        undoManager.undo()
+                    }
+                }
                 return
             }
 
+            let nextBinding = TagUndoBinding(transaction: transaction, redoTracks: redoTracks)
             let undo = target.registerTagCommitUndo(
-                transaction: transaction,
-                redoTracks: redoTracks,
+                binding: nextBinding,
                 operationName: operationName,
                 artworkEdits: artworkEdits,
                 forceLibraryOnly: forceLibraryOnly,
                 on: undoManager
             )
-            Task { @MainActor in
+            let redoTask = Task { @MainActor [weak self, weak undo] () -> Bool in
+                guard let target = self else {
+                    nextBinding.inFlightRedo = nil
+                    return false
+                }
+                let reofferAfterFailure: @MainActor () -> Void = {
+                    nextBinding.inFlightRedo = nil
+                    guard target.activeLibraryGeneration == expectedLibraryGen else { return }
+                    if undo != nil,
+                       undoManager.canUndo,
+                       undoManager.undoActionName == operationName {
+                        nextBinding.reofferRedoOnUndo = true
+                        undoManager.undo()
+                    } else {
+                        if let undo {
+                            undoManager.removeAllActions(withTarget: undo)
+                            if target.undoMarkByTransaction[transaction.id] === undo {
+                                target.undoMarkByTransaction.removeValue(forKey: transaction.id)
+                            }
+                        }
+                        if let place = target.undoTransactionStackByManager[managerKey]?.lastIndex(of: transaction.id) {
+                            target.undoTransactionStackByManager[managerKey]?.remove(at: place)
+                        }
+                    }
+                }
+
+                guard target.activeLibraryGeneration == expectedLibraryGen else {
+                    nextBinding.inFlightRedo = nil
+                    return false
+                }
+                guard target.beginWriteOperation() else {
+                    reofferAfterFailure()
+                    return false
+                }
+                defer { target.endWriteOperation() }
+
+                let movesToReplay = transaction.fileMoves
+                let policy = target.preferences.tagWritePolicy
+                var completedMoves: [FileMoveRecord] = []
+
+                if !movesToReplay.isEmpty {
+                    guard policy == .canWriteTags else {
+                        target.showToast(
+                            String(localized: "Library Only Mode"),
+                            detail: String(localized: "Turn on Safe Tag Writing in Settings ▸ General."),
+                            isError: true
+                        )
+                        reofferAfterFailure()
+                        return false
+                    }
+                    let suppressSeconds = max(5.0, Double(movesToReplay.count) * 0.5)
+                    for move in movesToReplay {
+                        target.folderWatcher.suppressPath(move.sourcePath, duration: suppressSeconds)
+                        target.folderWatcher.suppressPath(move.destinationPath, duration: suppressSeconds)
+                    }
+                    let orderedMoves = Self.orderedMovesForRedo(movesToReplay)
+                    do {
+                        completedMoves = try await Task.detached(priority: .userInitiated) {
+                            try FileOrganizer.executeMoves(
+                                orderedMoves,
+                                createDirectories: true,
+                                removeEmptySourceDirs: false,
+                                policy: policy,
+                                preserveAlbumSidecars: false
+                            )
+                        }.value
+                    } catch {
+                        if target.activeLibraryGeneration == expectedLibraryGen {
+                            target.showToast(String(localized: "Tag Write Failed"), detail: error.plainText, isError: true)
+                        }
+                        reofferAfterFailure()
+                        return false
+                    }
+                    guard target.activeLibraryGeneration == expectedLibraryGen else {
+                        let toUndo = completedMoves
+                        _ = try? await Task.detached(priority: .userInitiated) {
+                            try FileOrganizer.undoMoves(toUndo, policy: policy)
+                        }.value
+                        nextBinding.inFlightRedo = nil
+                        return false
+                    }
+                }
+
                 // Repeat the edit on the rows as they are now, so plays and ratings since then are kept.
                 let current = Dictionary(
                     await target.resolveFullTracks(ids: redoTracks.map(\.id), includeBlobs: true).map { ($0.id, $0) },
@@ -818,26 +1015,59 @@ extension AppState {
                     transaction.snapshots.map { ($0.trackID, $0.previousTrack) },
                     uniquingKeysWith: { first, _ in first }
                 )
-                let tracksToCommit = redoTracks.map { redo in
+                let destinations = Self.destinationsBySource(completedMoves)
+                let tracksToCommit = redoTracks.map { redo -> Track in
                     guard let now = current[redo.id], let before = previous[redo.id] else { return redo }
-                    return AppState.applyingTagChange(from: before, to: redo, onto: now)
+                    var updated = AppState.applyingTagChange(from: before, to: redo, onto: now)
+                    if !completedMoves.isEmpty {
+                        updated = Self.movedTrack(updated, to: destinations)
+                        if updated.filePath == now.filePath, redo.filePath != before.filePath {
+                            updated.filePath = redo.filePath
+                        }
+                        if redo.sourceID != before.sourceID {
+                            updated.sourceID = redo.sourceID
+                        }
+                        if updated.cueSheetPath == now.cueSheetPath, redo.cueSheetPath != before.cueSheetPath {
+                            updated.cueSheetPath = redo.cueSheetPath
+                        }
+                    }
+                    return updated
                 }
                 let result = await target.commitTagEditsInternal(
                     updatedTracks: tracksToCommit,
                     operationName: operationName,
                     artworkEdits: artworkEdits,
-                    fileMoves: [],
+                    fileMoves: completedMoves,
                     forceLibraryOnly: forceLibraryOnly,
                     suppressToast: false,
                     undoManager: nil
                 )
-                if !result.success {
-                    undoManager.removeAllActions(withTarget: undo)
-                    if let place = target.undoTransactionStackByManager[managerKey]?.lastIndex(of: transaction.id) {
-                        target.undoTransactionStackByManager[managerKey]?.remove(at: place)
+                if result.success, let newTransaction = result.transaction {
+                    nextBinding.transaction = newTransaction
+                    nextBinding.redoTracks = result.finalTracks
+                    nextBinding.inFlightRedo = nil
+                    if let undo {
+                        if target.undoMarkByTransaction[transaction.id] === undo {
+                            target.undoMarkByTransaction.removeValue(forKey: transaction.id)
+                        }
+                        target.undoMarkByTransaction[newTransaction.id] = undo
                     }
+                    if let place = target.undoTransactionStackByManager[managerKey]?.lastIndex(of: transaction.id) {
+                        target.undoTransactionStackByManager[managerKey]?[place] = newTransaction.id
+                    }
+                    return true
+                } else {
+                    if !completedMoves.isEmpty {
+                        let toUndo = completedMoves
+                        _ = try? await Task.detached(priority: .userInitiated) {
+                            try FileOrganizer.undoMoves(toUndo, policy: policy)
+                        }.value
+                    }
+                    reofferAfterFailure()
+                    return false
                 }
             }
+            nextBinding.inFlightRedo = redoTask
         }
         undoManager.setActionName(operationName)
         return mark
