@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-25T04:32:07Z",
- "now": "SHORT: a new clip, a blind listening test, is here to look at; two older clips are better; the record shelf and the colours are being recorded.",
+ "updated": "2026-12-25T04:40:00Z",
+ "now": "SHORT: the blind listening test is better. The record shelf is recorded once more, this time a record is played at the end.",
  "limits": {
-  "at": "2026-12-25T03:17:30Z",
-  "window": 87,
+  "at": "2026-12-25T04:40:00Z",
+  "window": 93,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 51
+  "week": 52
  },
  "cards": [
   {
@@ -269,9 +269,9 @@
    "id": "SHORT-15",
    "title": "SHORT-15: records in the order of their colours",
    "type": "film",
-   "status": "doing",
-   "note": "All albums from A to Z, one tap, and they stand in the order of their colours. A first recording looked good; a better one is being made.",
-   "updated": "2026-12-25T03:17:30Z",
+   "status": "done",
+   "note": "Dropped after two versions, 5 of 10: the page is hardly longer than the screen, the scrolling jumps at its ends, and old paintings are too muted to show the order of colours well.",
+   "updated": "2026-12-25T04:40:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -281,8 +281,8 @@
    "title": "SHORT-16: can you hear the small file",
    "type": "film",
    "status": "testing",
-   "note": "New, 14 seconds. The song, the same song as a very small MP3, then X: which one is it? The app draws lots and shows the answer at the end. A strict viewer gave the first version 6 of 10 (\"best reason to stay\"); it is shorter now and says its rules at once, not judged again. Listen with the sound on.",
-   "updated": "2026-12-25T03:17:30Z",
+   "note": "New, 14 seconds. The song, the same song as a very small MP3, then X: which one is it? The app draws lots and shows the answer. Marks of strict viewers: 6, then 7 (\"I played along, and one guess proves nothing is honest\"). Afterwards the guess was moved to where no buttons cover it. Listen with the sound on.",
+   "updated": "2026-12-25T04:40:00Z",
    "commits": [],
    "media": [
     {
@@ -312,8 +312,8 @@
    "title": "SHORT-18: a finger along the shelf",
    "type": "film",
    "status": "doing",
-   "note": "The records stand with their backs to you, and each one steps forward under the finger. A first recording looked good; a better one is being made.",
-   "updated": "2026-12-25T03:17:30Z",
+   "note": "A finger goes along the backs of the records, each steps forward and shows its cover. The pictures are lovely, but the strict viewer gave 5: nobody plays the record. It is recorded once more with Play at the end. For the iPhone app: twice a slow drag upwards did not move this page in the simulator, please check that the shelves can always be scrolled.",
+   "updated": "2026-12-25T04:40:00Z",
    "commits": [],
    "media": [],
    "comments": []

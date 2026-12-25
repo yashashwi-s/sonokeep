@@ -61,7 +61,7 @@
    "page": "tall-blind",
    "clip": "blind1",
    "from": "blind1@+9.6",
-   "len": 6.1,
+   "len": 6.05,
    "view": 0.18,
    "fit": [
     0.78,
@@ -71,8 +71,8 @@
   {
    "page": "tall-blind",
    "clip": "blind1",
-   "from": "blind1@+15.7",
-   "len": 3.5,
+   "from": "blind1@+15.65",
+   "len": 3.55,
    "view": 0.14,
    "fit": [
     0.78,
