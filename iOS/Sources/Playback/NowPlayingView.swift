@@ -1267,11 +1267,22 @@ private struct NowPlayingStage: View {
 
     // MARK: - Transport Controls (Shuffle, Previous, Play/Pause, Next, Repeat)
 
+    /// During an Album Session the order is fixed. The button answered as if it had worked, and nothing changed.
+    private func changeShuffle(_ change: () -> Void) {
+        let before = controller.shuffleMode
+        change()
+        if controller.shuffleMode != before {
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        } else if controller.albumSessionController.isSessionActive {
+            feedback = ArtworkFeedback(text: String(localized: "An Album Session plays in order."), symbol: "record.circle")
+        }
+    }
+
     private var transportControls: some View {
-        HStack(spacing: 0) {
+        let nothingToShuffle = controller.queue.count < 2 && controller.shuffleMode == .off
+        return HStack(spacing: 0) {
             Button {
-                controller.cycleShuffleMode()
-                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                changeShuffle { controller.cycleShuffleMode() }
             } label: {
                 ZStack(alignment: .bottomTrailing) {
                     Image(systemName: "shuffle")
@@ -1286,22 +1297,24 @@ private struct NowPlayingStage: View {
                 }
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
+                .opacity(nothingToShuffle ? 0.35 : 1)
             }
             .buttonStyle(.plain)
+            .disabled(nothingToShuffle)
             .background(controller.isShuffled ? palette.playerAccent.opacity(0.13) : .clear, in: Circle())
             .contextMenu {
                 Button {
-                    controller.setShuffleMode(.off)
+                    changeShuffle { controller.setShuffleMode(.off) }
                 } label: {
                     Label("Shuffle Off", systemImage: controller.shuffleMode == .off ? "checkmark" : "arrow.right")
                 }
                 Button {
-                    controller.setShuffleMode(.tracks)
+                    changeShuffle { controller.setShuffleMode(.tracks) }
                 } label: {
                     Label("Shuffle Songs", systemImage: controller.shuffleMode == .tracks ? "checkmark" : "shuffle")
                 }
                 Button {
-                    controller.setShuffleMode(.albums)
+                    changeShuffle { controller.setShuffleMode(.albums) }
                 } label: {
                     Label("Shuffle Albums", systemImage: controller.shuffleMode == .albums ? "checkmark" : "square.stack")
                 }
