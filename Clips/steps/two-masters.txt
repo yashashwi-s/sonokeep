@@ -23,8 +23,11 @@ menu View > Hide Right Panel
 sleep 0.5
 key cmd+=
 key cmd+=
+key cmd+=
 column Genre
 column Rating
+column Album
+drag 281 144 400 144 0.8
 sleep 0.5
 shot two rows
 tree two rows
@@ -45,7 +48,8 @@ key cmd+shift+y
 wait 15 Mastering & Dynamics
 sleep 2
 shot the sheet
-click~ Compare with
+tree the sheet
+click~ Compare this track
 sleep 1
 shot the menu
 key down
@@ -53,11 +57,11 @@ key return
 sleep 2
 wait 30 Loudness match
 sleep 1
-window 0 40 900 640
+window 0 40 720 640
 sleep 1
 shot the comparison
 tree the comparison
-point 450 480
+point 360 520
 sleep 1
 mark a
 key a
@@ -73,5 +77,6 @@ key b
 sleep 4
 mark end
 cut
+tree the end
 shot the end
 quit

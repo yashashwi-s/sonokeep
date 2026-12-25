@@ -23,11 +23,14 @@ menu View > Hide Right Panel
 sleep 0.5
 key cmd+=
 key cmd+=
+key cmd+=
 sleep 1
 click Slow Lantern (FLAC)
 sleep 0.5
 key cmd+a
 sleep 0.5
+window 0 40 720 640
+sleep 1
 shot two rows
 menu Playback > Sound & DSP > ABX Comparator…
 sleep 2
@@ -39,9 +42,9 @@ type 8
 key return
 sleep 0.8
 shot eight rounds
-point 450 480
+point 360 520
 sleep 0.5
-record blind-test 0 40 900 640
+record blind-test 0 40 720 640
 sleep 1.5
 mark start
 click Start Blind ABX Session
@@ -88,7 +91,7 @@ sleep 1.2
 click~ guess: X is Reference B
 mark result
 sleep 0.8
-point 450 610
+point 360 610
 sleep 6
 mark end
 cut
