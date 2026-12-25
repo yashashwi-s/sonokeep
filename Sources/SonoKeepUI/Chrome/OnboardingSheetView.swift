@@ -249,7 +249,8 @@ public struct OnboardingSheetView: View {
                 .foregroundStyle(palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: SKTokens.space8) {
+            // German needs 480 points for both, the page has 378.
+            RowOrStack(spacing: SKTokens.space8) {
                 if preview.breakdown.playableLocalCount > 0 {
                     let needsAccess = preview.needsSandboxFolderAccess()
                     let count = preview.breakdown.playableLocalCount

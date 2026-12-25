@@ -19,6 +19,7 @@ public struct LibraryManagerSheetView: View {
     @State private var renamedEntry: LibraryCatalogEntry? = nil
     @State private var renamedName: String = ""
     @FocusState private var isRenameFieldFocused: Bool
+    @FocusState private var isNewNameFieldFocused: Bool
     @State private var removalQuestion: RemovalQuestion? = nil
     @State private var localError: String? = nil
     @State private var isDuplicating = false
@@ -162,6 +163,8 @@ public struct LibraryManagerSheetView: View {
                         TextField("Library name (e.g. Studio Archive)", text: $newLibraryName)
                             .textFieldStyle(.roundedBorder)
                             .controlSize(.small)
+                            .focused($isNewNameFieldFocused)
+                            .onAppear { isNewNameFieldFocused = true }
                             .onSubmit { createNewLibraryAction() }
                             .onExitCommand {
                                 showNewLibraryForm = false
@@ -197,6 +200,8 @@ public struct LibraryManagerSheetView: View {
                             TextField("New library name", text: $duplicateNewName)
                                 .textFieldStyle(.roundedBorder)
                                 .controlSize(.small)
+                                .focused($isNewNameFieldFocused)
+                                .onAppear { isNewNameFieldFocused = true }
                                 .onSubmit { duplicateLibraryAction(for: source) }
                                 .onExitCommand {
                                     duplicateSourceEntry = nil

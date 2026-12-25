@@ -207970,7 +207970,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live Customisation Studio öffnen …"
+            "value": "Anpassungsstudio öffnen …"
           }
         },
         "en": {
@@ -207982,31 +207982,31 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abrir Live Customisation Studio…"
+            "value": "Abrir estudio de personalización…"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrir Live Customisation Studio…"
+            "value": "Ouvrir le studio de personnalisation…"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live Customisation Studioを開く…"
+            "value": "カスタマイズスタジオを開く…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live Customisation Studio 열기…"
+            "value": "커스터마이즈 스튜디오 열기…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开 Live Customisation Studio…"
+            "value": "打开自定义工作室…"
           }
         }
       }

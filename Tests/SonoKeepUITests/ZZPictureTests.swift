@@ -213,4 +213,97 @@ final class ZZPictureTests: XCTestCase {
         await robot.settle(1.5)
         send(robot, "all-panels-dark-1100")
     }
+
+    /// Settings, sheets and small windows that are in no other picture.
+    func testSheetsAndSettings() async throws {
+        let start = Date()
+        defer { print("zprobe: error: pictures of sheets and settings took \(Int(Date().timeIntervalSince(start))) s") }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepSheets-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let robot = try await library(NSSize(width: 1_100, height: 700))
+        defer { robot.close() }
+        let state = robot.state
+
+        // Higher than the smallest window, so that more of a pane is seen.
+        let settings = NSSize(width: 780, height: 860)
+        for pane in SettingsPane.allCases {
+            await send(PreferencesView(initialPane: pane), state, settings, "settings-\(pane.rawValue)")
+        }
+        state.editLook { $0.scheme = .dark }
+        for pane in [SettingsPane.playback, .integrations] {
+            await send(PreferencesView(initialPane: pane), state, settings, "dark-settings-\(pane.rawValue)")
+        }
+        state.editLook { $0.scheme = .light }
+
+        // Real sheets on the window, so that they have the size they have in the app.
+        let recording = folder.appendingPathComponent("song.wav")
+        try TestFixtures.buildRawWAVData(frameCount: 88_200, sineHz: 440).write(to: recording)
+        var song = try XCTUnwrap(state.allTracks.first)
+        song.filePath = recording.path
+        let rules = SmartRuleGroup(matchMode: .all, children: [
+            .predicate(SmartRulePredicate(field: .rating, op: .greaterThanOrEqual, value: "80")),
+            .group(SmartRuleGroup(matchMode: .any, children: [
+                .predicate(SmartRulePredicate(field: .genre, op: .contains, value: "Jazz")),
+                .predicate(SmartRulePredicate(field: .year, op: .between, value: "1960", secondaryValue: "1979"))
+            ]))
+        ])
+        state.selectedTrackIDs = Set(state.allTracks.prefix(3).map(\.id))
+        let sheets: [(String, Double, () -> Void)] = [
+            ("library-manager", 0.9, { state.showLibraryManagerSheet = true }),
+            ("starting-view", 0.9, { state.activeSheet = .startingViewPicker }),
+            ("onboarding", 0.9, { state.activeSheet = .onboarding }),
+            ("new-playlist", 0.9, { state.activeSheet = .newManualPlaylist }),
+            ("smart-group", 0.9, { state.activeSheet = .smartPlaylistEditor(SmartPlaylist(name: "Jazz of the Sixties and Seventies", rootGroup: rules)) }),
+            ("layouts", 0.9, { state.isManageLayoutsSheetPresented = true }),
+            ("spectrogram", 2, { state.activeSheet = .spectrogram(song) })
+        ]
+        for (name, wait, open) in sheets {
+            open()
+            await robot.settle(wait)
+            if let sheet = robot.window.attachedSheet { send(sheet, name) } else { XCTFail("\(name) did not open") }
+            state.activeSheet = nil
+            state.showLibraryManagerSheet = false
+            state.isManageLayoutsSheetPresented = false
+            let closed = await eventually(within: 3) { robot.window.attachedSheet == nil }
+            XCTAssertTrue(closed, "\(name) did not close")
+        }
+
+        state.isCommandPalettePresented = true
+        await robot.settle(0.6)
+        await robot.type("blue")
+        await robot.settle(0.5)
+        send(robot, "palette")
+        state.isCommandPalettePresented = false
+        state.studioTab = .layout
+        state.studioPresented = true
+        await robot.settle(1)
+        send(robot, "customize-layout")
+        state.studioPresented = false
+        for (name, page) in [("inbox-empty", SidebarDestination.inbox), ("year-too-few-plays", .insights(.yearInReview))] {
+            state.destination = page
+            await robot.settle(1.2)
+            send(robot, name)
+        }
+
+        // Both small players in one picture. The songs have no covers.
+        state.listeningBinding(\.miniPlayerStyle).wrappedValue = .microStrip
+        await send(HStack(alignment: .top, spacing: 20) {
+            MenuBarMiniPlayerView()
+            FloatingPlayerView(openLibrary: {}).frame(width: 340, height: 56)
+        }.padding(20), state, NSSize(width: 700, height: 340), "small-players")
+
+        for (index, name) in ["cover.png", "back.png"].enumerated() {
+            let image = NSImage(size: NSSize(width: 300, height: 300), flipped: false) { rect in
+                (index == 0 ? NSColor.systemTeal : NSColor.systemBrown).setFill()
+                rect.fill()
+                return true
+            }
+            let bitmap = image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }
+            try XCTUnwrap(bitmap?.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(name))
+        }
+        let booklet = DigitalBookletSession(albumDirectoryURL: folder, albumTitle: "The Complete Recordings", artistName: "Nina Simone")
+        await eventually(within: 5) { !booklet.isLoading }
+        await send(DigitalBookletWindowView(session: booklet), state, NSSize(width: 900, height: 700), "booklet")
+    }
 }
