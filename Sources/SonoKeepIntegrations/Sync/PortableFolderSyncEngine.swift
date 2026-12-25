@@ -1086,6 +1086,14 @@ public final class PortableFolderSyncEngine: Sendable {
                 guard p.hasPrefix(destRootStandard + "/") else { return nil }
                 return String(p.dropFirst(destRootStandard.count + 1))
             }
+            func isManagedCoverFile(at coverURL: URL, norm coverNorm: String) -> Bool {
+                guard managedCoverLowerPaths.contains(coverNorm) else { return false }
+                return managedCoverPaths.contains { existing in
+                    existing.precomposedStringWithCanonicalMapping.lowercased() == coverNorm
+                        && Self.isSafeRelativePath(existing, inside: destinationURL)
+                        && Self.isSameFileOnDisk(destinationURL.appendingPathComponent(existing), coverURL)
+                }
+            }
             func pruneEmptyAncestorsAndOrphanCover(startingAt dir: URL) {
                 var current = dir.standardizedFileURL
                 while current.path != destRootStandard && current.path.hasPrefix(destRootStandard + "/") {
@@ -1098,7 +1106,7 @@ public final class PortableFolderSyncEngine: Sendable {
                         let coverURL = current.appendingPathComponent(nonHidden[0])
                         if let coverRel = relativePathFromRoot(for: coverURL) {
                             let coverNorm = coverRel.precomposedStringWithCanonicalMapping.lowercased()
-                            if managedCoverLowerPaths.contains(coverNorm) {
+                            if isManagedCoverFile(at: coverURL, norm: coverNorm) {
                                 let remainingSameNorm = managedCoverPaths.filter { existing in
                                     existing.precomposedStringWithCanonicalMapping.lowercased() == coverNorm
                                         && !Self.hasExactSamePathBytes(existing, coverRel)
@@ -1241,7 +1249,7 @@ public final class PortableFolderSyncEngine: Sendable {
                         guard let owner = ownerByLowerPath[initialNorm],
                               let ownerRecord = manifestEntries[owner],
                               Self.isSafeRelativePath(ownerRecord.relativePath, inside: destinationURL) else {
-                            return true
+                            return false
                         }
                         return Self.isSameFileOnDisk(destinationURL.appendingPathComponent(ownerRecord.relativePath), destURL)
                     }()
@@ -1400,7 +1408,7 @@ public final class PortableFolderSyncEngine: Sendable {
                                 writtenAlbumFolders.insert(folderKey)
                                 let coverDest = parentDir.appendingPathComponent("cover.jpg")
                                 let isOwnCover = relativePathFromRoot(for: coverDest).map {
-                                    managedCoverLowerPaths.contains($0.precomposedStringWithCanonicalMapping.lowercased())
+                                    isManagedCoverFile(at: coverDest, norm: $0.precomposedStringWithCanonicalMapping.lowercased())
                                 } ?? false
                                 if !fm.fileExists(atPath: coverDest.path) || (coverChanged && isOwnCover) {
                                     if Self.writeFolderCoverIfAvailable(
