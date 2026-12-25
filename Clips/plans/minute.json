@@ -5,79 +5,66 @@
    "page": "tall-minute",
    "clip": "minute",
    "from": "there+-0.9",
-   "len": 2.4,
+   "len": 2.3,
    "view": 0.1,
    "finger": false
   },
   {
    "page": "tall-minute",
    "clip": "minute",
-   "from": "folder+2.7",
-   "len": 3.2,
+   "from": "open+-1.2",
+   "len": 2.7,
    "view": 0.062,
-   "fade": 0.5
+   "fade": 0.4
   },
   {
    "page": "tall-minute",
    "clip": "minute",
-   "from": "open+-0.6",
-   "len": 1.8,
-   "view": 0.062,
-   "fade": 0.3
-  },
-  {
-   "page": "tall-minute",
-   "clip": "minute",
-   "from": "open+3.6",
-   "len": 6.2,
+   "from": "open+4.0",
+   "len": 3.4,
    "view": 0.2,
    "fade": 0.3
   },
   {
    "page": "tall-minute",
    "clip": "minute",
-   "from": "album+-0.4",
-   "len": 5.6,
-   "view": [
-    [
-     0,
-     0.1
-    ],
-    [
-     0.6,
-     0.1
-    ],
-    [
-     1.4,
-     0.075
-    ]
-   ],
-   "fade": 0.3
+   "from": "player+1.9",
+   "len": 3.6,
+   "view": 0.1,
+   "fade": 0.4
   }
  ],
  "say": [
   {
    "from": 0,
-   "to": 2.3,
+   "to": 2.2,
    "lines": [
     "This was a folder",
     "half a minute ago."
    ]
   },
   {
-   "from": 2.7,
-   "to": 7.3,
+   "from": 2.5,
+   "to": 4.9,
    "lines": [
     "Here is the folder.",
     "It gets opened once."
    ]
   },
   {
-   "from": 7.6,
-   "to": 99,
+   "from": 5.2,
+   "to": 8.3,
    "lines": [
     "62 songs come in",
     "with names and covers."
+   ]
+  },
+  {
+   "from": 8.6,
+   "to": 99,
+   "lines": [
+    "And the first one",
+    "is playing."
    ]
   }
  ],
@@ -89,13 +76,13 @@
  },
  "stills": [
   0,
-  3,
-  5,
-  6.5,
-  8,
-  10,
-  12.5,
-  15,
-  18
+  2.2,
+  3.5,
+  4.8,
+  5.5,
+  7,
+  8.2,
+  9.5,
+  11
  ]
 }

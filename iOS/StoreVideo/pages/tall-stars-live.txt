@@ -71,45 +71,61 @@ sleep 2
 shot player without stars
 tree player without stars
 clip stars
-sleep 1
+sleep 1.5
 mark rate1
-sleep 0.5
 touch 0.7 0.647
-sleep 1.6
+sleep 0.7
 mark close1
 touch 0.077 0.092
-sleep 3.6
+sleep 2.4
 mark open1
 touch 0.38 0.88
-sleep 1.7
+sleep 0.7
 mark clear1
 touch 0.7 0.647
-sleep 1.6
+sleep 0.7
 mark away1
 touch 0.077 0.092
-sleep 3.6
+sleep 2.4
 mark again1
 touch 0.38 0.88
-sleep 1.9
+sleep 1
 mark rate2
-sleep 0.5
 touch 0.7 0.647
-sleep 1.6
+sleep 0.7
 mark close2
 touch 0.077 0.092
-sleep 3.6
+sleep 2.4
 mark open2
 touch 0.38 0.88
-sleep 1.7
+sleep 0.7
 mark clear2
 touch 0.7 0.647
-sleep 1.6
+sleep 0.7
 mark away2
 touch 0.077 0.092
-sleep 3.6
+sleep 2.4
 mark again2
 touch 0.38 0.88
-sleep 1.9
+sleep 1
+mark rate3
+touch 0.7 0.647
+sleep 0.7
+mark close3
+touch 0.077 0.092
+sleep 2.4
+mark open3
+touch 0.38 0.88
+sleep 0.7
+mark clear3
+touch 0.7 0.647
+sleep 0.7
+mark away3
+touch 0.077 0.092
+sleep 2.4
+mark again3
+touch 0.38 0.88
+sleep 1
 mark over
 sleep 1
 end

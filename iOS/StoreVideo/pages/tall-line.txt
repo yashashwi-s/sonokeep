@@ -1,4 +1,4 @@
-# The words run along, a finger taps an earlier line, the song goes there. Every 12 seconds, so that the clip goes round.
+# The words run along, a finger taps a line, the song goes there; again and again, until the first line comes round.
 music Pink Cloud
 mac look graphite dark
 launch
@@ -14,34 +14,39 @@ sleep 2
 tap~ Now Playing,
 sleep 2
 tap Show lyrics
-sleep 26
-shot words
-tree words
-tap~ Pink cloud over the car park
-sleep 5
-# A finger jumps between two lines every two bars of the song (3.692 s). The line that is sung stands at 0.496, each other one 0.0649 away.
-touch 0.4 0.366
-sleep 1.2
-touch 0.4 0.431
+sleep 1.5
+# back to the beginning, then the song rests at the first line of the walk
+touch 0.286 0.858
+sleep 2.5
+touch 0.5 0.857
+sleep 1
+tap~ Someone singing out of tune
 sleep 2
 shot place
 tree place
 clip line
 sleep 1
-touch 0.4 0.366
-mark tap0
+touch 0.5 0.857
+mark play
+# four different lines, two bars of the song each (3.692 s): two down, one down, two up, one up. Then it begins again.
 beatat 3.692 0.4 0.626
+mark tap0
+beatat 3.692 0.4 0.561
 mark tap1
 beatat 3.692 0.4 0.366
 mark tap2
-beatat 3.692 0.4 0.626
+beatat 3.692 0.4 0.431
 mark tap3
-beatat 3.692 0.4 0.366
-mark tap4
 beatat 3.692 0.4 0.626
+mark tap4
+beatat 3.692 0.4 0.561
 mark tap5
 beatat 3.692 0.4 0.366
 mark tap6
+beatat 3.692 0.4 0.431
+mark tap7
+beatat 3.692 0.4 0.626
+mark tap8
 sleep 3
 end
 shot line

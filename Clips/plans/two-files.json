@@ -2,31 +2,31 @@
  "colour": "cream",
  "shots": [
   {
-   "len": 10.9,
+   "len": 8.1833,
    "stack": [
     {
      "page": "mac-two-files",
      "clip": "two-files",
      "from": "first verdict+0.6",
+     "rest": 6,
      "crop": [
-      535,
+      453,
       64,
       475
      ],
-     "high": 366,
-     "rest": 6
+     "high": 440
     },
     {
      "page": "mac-two-files",
      "clip": "two-files",
-     "from": "second+1.13",
+     "from": "second verdict+0.1",
+     "rest": 6,
      "crop": [
-      535,
+      453,
       64,
       475
      ],
-     "high": 1044,
-     "rest": 8
+     "high": 440
     }
    ]
   }
@@ -34,22 +34,14 @@
  "say": [
   {
    "from": 0,
-   "to": 3.6,
+   "to": 4.6,
    "lines": [
-    "Two lossless files",
-    "of the same song."
+    "Both say FLAC.",
+    "One was an MP3."
    ]
   },
   {
-   "from": 3.9,
-   "to": 7.2,
-   "lines": [
-    "The lower one",
-    "was an MP3."
-   ]
-  },
-  {
-   "from": 7.5,
+   "from": 4.9,
    "to": 99,
    "lines": [
     "What an MP3 lost",
@@ -63,11 +55,7 @@
  },
  "stills": [
   0,
-  1,
-  1.8,
-  2.2,
-  2.6,
-  4,
-  8
+  3,
+  6
  ]
 }
