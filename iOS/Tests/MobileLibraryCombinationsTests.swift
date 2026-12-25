@@ -415,4 +415,28 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         let new = try await database.saveSyncedSong(read[1].id, wasHere: false, from: "mac") { $0 ?? read[1] }
         XCTAssertEqual(new?.id, read[1].id)
     }
+
+    /// With two Macs in reach, automatic sync always chose the first one.
+    @MainActor
+    func testTheSecondMacInReachGetsItsTurn() async throws {
+        for name in ["mac-a", "mac-b"] {
+            try await database.upsertSyncPeer(SyncPeerRecord(peerID: name, displayName: name))
+        }
+        let manager = makeSyncManager()
+        try await manager.reloadPairedPeers()
+        let port = try XCTUnwrap(NWEndpoint.Port(rawValue: 9))
+        let macs = ["mac-a", "mac-b"].map {
+            SyncDiscoveredMac(
+                peerID: $0, displayName: $0, endpoint: .hostPort(host: .ipv4(.loopback), port: port), txtRecords: [:]
+            )
+        }
+        let now = Date()
+        let first = try XCTUnwrap(manager.nextMacForAutoSync(among: macs, now: now))
+        manager.lastAutoSyncCompletedAtByPeer[first] = now.addingTimeInterval(-3_600)
+        let second = try XCTUnwrap(manager.nextMacForAutoSync(among: macs, now: now))
+        XCTAssertNotEqual(first, second)
+        manager.lastAutoSyncCompletedAtByPeer[second] = now.addingTimeInterval(-1_800)
+        XCTAssertEqual(manager.nextMacForAutoSync(among: macs, now: now), first)
+        XCTAssertEqual(manager.nextMacForAutoSync(among: macs.filter { $0.peerID == second }, now: now), second)
+    }
 }

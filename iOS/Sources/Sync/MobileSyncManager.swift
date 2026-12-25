@@ -399,7 +399,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var isBackgroundExpirationActive = false
     private var isAppInForeground = true
     private var autoSyncDebounceTask: Task<Void, Never>?
-    private var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
+    var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     /// The newest choice of music per Mac. A running sync still holds the choice it started with.
     private var chosenScopes: [String: SyncScopeConfiguration] = [:]
     private var lifecycleTokens: [NSObjectProtocol] = []
@@ -1134,8 +1134,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
             backgroundTasks.finishContinuedTask(success: true)
             phase = .idle
-            if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange == true {
-                // The user changed what to sync while this sync was running.
+            let anotherMacWaits = pairedPeers.contains {
+                lastAutoSyncCompletedAtByPeer[$0.peerID] == nil && isPeerInRange($0.peerID)
+            }
+            if anotherMacWaits || persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange == true {
+                // The user changed what to sync while this sync was running, or a second Mac has had no turn yet.
                 scheduleAutoSyncIfEligible(for: discoveredMacs)
             }
 
@@ -3553,28 +3556,33 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if case .pairing = phase { return }
         if case .storageFull = phase { return }
 
-        let now = Date()
-        guard let matchedPeer = pairedPeers.first(where: { peer in
-            guard macs.contains(where: { $0.peerID == peer.peerID }) else { return false }
-            if let lastAuto = lastAutoSyncCompletedAtByPeer[peer.peerID],
-               now.timeIntervalSince(lastAuto) < autoSyncCooldownSeconds {
-                let hasCheckpoint = activeCheckpoint?.peerID == peer.peerID
-                return hasPendingScopeChange(forPeerID: peer.peerID) || hasCheckpoint
-            }
-            return true
-        }) else {
-            return
-        }
+        guard let targetPeerID = nextMacForAutoSync(among: macs) else { return }
 
         autoSyncDebounceTask?.cancel()
         let delayNanos = UInt64(autoSyncDebounceSeconds * 1_000_000_000)
-        let targetPeerID = matchedPeer.peerID
         autoSyncDebounceTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: delayNanos)
             guard !Task.isCancelled, let self else { return }
             guard self.autoSyncEnabled, self.isAppInForeground, !self.isActivelySyncing, !self.stoppedByUser else { return }
             guard self.resolveSyncEndpoint(forPeerID: targetPeerID) != nil else { return }
-            await self.syncNow()
+            await self.syncNow(preferredPeerIDString: targetPeerID)
+        }
+    }
+
+    /// An interrupted sync goes on first. Otherwise the Mac that has waited longest is next, so that a second Mac in
+    /// reach gets its turn too.
+    func nextMacForAutoSync(among macs: [SyncDiscoveredMac], now: Date = Date()) -> String? {
+        let ready = pairedPeers.map(\.peerID).filter { peerID in
+            guard macs.contains(where: { $0.peerID == peerID }) else { return false }
+            if let lastAuto = lastAutoSyncCompletedAtByPeer[peerID],
+               now.timeIntervalSince(lastAuto) < autoSyncCooldownSeconds {
+                return hasPendingScopeChange(forPeerID: peerID) || activeCheckpoint?.peerID == peerID
+            }
+            return true
+        }
+        if let interrupted = activeCheckpoint?.peerID, ready.contains(interrupted) { return interrupted }
+        return ready.min { first, second in
+            (lastAutoSyncCompletedAtByPeer[first] ?? .distantPast) < (lastAutoSyncCompletedAtByPeer[second] ?? .distantPast)
         }
     }
 
