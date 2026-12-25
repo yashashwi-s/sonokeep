@@ -2595,6 +2595,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var hasRepeatedTracks: Bool { trackRowIndexByID.count < tracks.count }
         /// A click on a column arrived before the list in its order: the table then starts at the top, not where the old first song went.
         private var awaitsNewOrder = false
+        private var orderClickedAt = Date.distantPast
         private var isVirtualizedMode: Bool = false
         private var virtualizedRowCount: Int = 0
         private var lastVirtualizedRevision: Int = -1
@@ -3224,7 +3225,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 : (isSortedElsewhere && customTracksRevision == lastCustomTracksRevision)
             let isOnlyClick = sortChanged && isOldList && !isInitialLoad && newTracks.count == lastTracksCount
             let bringsNewOrder = tracksChanged && awaitsNewOrder && !isOnlyClick
-            if isOnlyClick { awaitsNewOrder = true } else if tracksChanged { awaitsNewOrder = false }
+            if isOnlyClick {
+                awaitsNewOrder = true
+                orderClickedAt = Date()
+            } else if tracksChanged {
+                awaitsNewOrder = false
+            }
 
             let previousSingleAlbumContext = self.isSingleAlbumContext
             let nextSingleAlbumContext = tracksChanged
@@ -3255,6 +3261,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 self.rows = rebuiltRows
 
                 self.knownRowIndexes = nil
+
+                // The old order was only announced once more: the new one is still to come.
+                if bringsNewOrder, Date().timeIntervalSince(orderClickedAt) < 10, previousRows.hasSameOrder(as: rebuiltRows) {
+                    awaitsNewOrder = true
+                }
 
                 if editingNow {
                     pendingReloadAfterEdit = true

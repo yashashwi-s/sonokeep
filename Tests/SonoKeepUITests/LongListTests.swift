@@ -104,6 +104,46 @@ final class LongListTests: XCTestCase {
         }
     }
 
+    /// A heart given between the click and the new order brought the old order once more, and the list followed its old first song to the end.
+    func testTheOldOrderOnceMoreDoesNotMoveTheListToTheEnd() async throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        let table = SonoKeepNSTableView(frame: NSRect(x: 0, y: 0, width: 600, height: 300))
+        let scroll = NSScrollView(frame: table.frame)
+        scroll.documentView = table
+        let coordinator = AppKitTrackTableRepresentable.Coordinator(appState: state)
+        table.dataSource = coordinator
+        table.delegate = coordinator
+        coordinator.tableView = table
+        func update(_ songs: [Track], revision: Int, ascending: Bool) {
+            let order = TrackSortSpec(field: "title", ascending: ascending)
+            coordinator.applyUpdate(
+                tracks: songs, displayedTracksRevision: revision, isUsingAppStateDisplayedTracks: true, isVirtualizedMode: false,
+                virtualizedRowCount: 0, virtualizedQueryRevision: 0, virtualizedQuery: "", virtualizedSourceID: nil,
+                virtualizedSortSpec: order, columns: TableColumnConfig.defaults, sortSpec: order, groupByField: nil,
+                destination: .allTracks, selectedTrackIDs: [], currentTrackID: nil, playbackStatus: .stopped, virtualTags: [],
+                textSize: .standard, palette: SKTokens.palette(for: .studio), pendingRevealTrackID: nil, onRevealCompleted: nil
+            )
+            scroll.layoutSubtreeIfNeeded()
+        }
+        func topRow() -> Int { table.rows(in: table.visibleRect).location }
+        var songs = MacRobot.songs(3_000)
+        update(songs, revision: 1, ascending: true)
+        update(songs, revision: 1, ascending: false)
+        songs[0].isLoved = true
+        update(songs, revision: 2, ascending: false)
+        update(Array(songs.reversed()), revision: 3, ascending: false)
+        XCTAssertEqual(topRow(), 0, "the list starts at the top")
+
+        // Once the new order is there, a list somebody scrolled stays where it is.
+        table.scrollRowToVisible(2_000)
+        let place = topRow()
+        XCTAssertGreaterThan(place, 1_000)
+        update(Array(songs.reversed().dropLast()), revision: 4, ascending: false)
+        XCTAssertEqual(topRow(), place)
+        withExtendedLifetime(scroll) {}
+    }
+
     private func firstRow(of robot: MacRobot) -> String {
         guard let table = robot.table, table.numberOfRows > 0 else { return "" }
         var texts: [String] = []
