@@ -186,6 +186,138 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         XCTAssertTrue(missing.isEmpty)
     }
 
+    func testDirectoryRenameRelocateAndOfflineMatchUnicodeFormsAndPrivatePrefix() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let cafeNFD = "/Volumes/Drive/Cafe\u{0301}"
+        let cafeNFC = "/Volumes/Drive/Caf\u{00E9}"
+        let source = LibrarySource(name: "Cafe", rootPath: cafeNFC)
+        try await db.upsertSource(source)
+
+        let nfdTrack = Track(
+            sourceID: source.id,
+            filePath: "\(cafeNFD)/Album/01.flac",
+            cueSheetPath: "\(cafeNFD)/Album/disc.cue",
+            title: "NFD"
+        )
+        let nfcTrack = Track(
+            sourceID: source.id,
+            filePath: "\(cafeNFC)/Album/02.flac",
+            title: "NFC"
+        )
+        let neighbour = Track(
+            sourceID: source.id,
+            filePath: "\(cafeNFC) 2/01.flac",
+            title: "Neighbour"
+        )
+        try await db.upsertTracks([nfdTrack, nfcTrack, neighbour])
+
+        // 1. relocateSource with NFC oldRoot must move BOTH NFD and NFC tracks (and cue_sheet_path), leaving neighbour untouched.
+        var relocated = source
+        relocated.rootPath = "/Volumes/Drive/Coffee"
+        let movedCount = try await db.relocateSource(relocated, from: cafeNFC)
+        XCTAssertEqual(movedCount, 2)
+        let movedNFD = try await db.fetchTrack(id: nfdTrack.id)
+        XCTAssertEqual(movedNFD?.filePath, "/Volumes/Drive/Coffee/Album/01.flac")
+        XCTAssertEqual(movedNFD?.cueSheetPath, "/Volumes/Drive/Coffee/Album/disc.cue")
+        XCTAssertEqual(movedNFD?.relativePath, "Album/01.flac")
+        let movedNFC = try await db.fetchTrack(id: nfcTrack.id)
+        XCTAssertEqual(movedNFC?.filePath, "/Volumes/Drive/Coffee/Album/02.flac")
+        let untouched = try await db.fetchTrack(id: neighbour.id)
+        XCTAssertEqual(untouched?.filePath, neighbour.filePath)
+
+        // 2. Mixed NFD+NFC nested path must still match an all-NFC rename prefix.
+        let mixedSource = LibrarySource(name: "Mixed", rootPath: "/Volumes/Drive")
+        try await db.upsertSource(mixedSource)
+        let mixedTrack = Track(
+            sourceID: mixedSource.id,
+            filePath: "/Volumes/Drive/Bjo\u{0308}rk/Caf\u{00E9}/03.flac",
+            title: "Mixed"
+        )
+        try await db.upsertTrack(mixedTrack)
+        let mixedMoved = try await db.updateTrackPathsForDirectoryRename(
+            sourceID: mixedSource.id,
+            oldPrefix: "/Volumes/Drive/Bj\u{00F6}rk/Caf\u{00E9}",
+            newPrefix: "/Volumes/Drive/Bj\u{00F6}rk/Coffee"
+        )
+        XCTAssertEqual(mixedMoved, 1)
+        let afterMixed = try await db.fetchTrack(id: mixedTrack.id)
+        XCTAssertEqual(afterMixed?.filePath, "/Volumes/Drive/Bj\u{00F6}rk/Coffee/03.flac")
+
+        // 3. FSEvents `/private/var/...` prefix on a vanished folder must match `/var/...` rows in rename, offline, and canonical lookup.
+        let varSource = LibrarySource(name: "Var", rootPath: "/var/folders/sk")
+        try await db.upsertSource(varSource)
+        let varTrack = Track(
+            sourceID: varSource.id,
+            filePath: "/var/folders/sk/Old/04.flac",
+            title: "Var"
+        )
+        try await db.upsertTrack(varTrack)
+        let varMoved = try await db.updateTrackPathsForDirectoryRename(
+            sourceID: varSource.id,
+            oldPrefix: "/private/var/folders/sk/Old",
+            newPrefix: "/var/folders/sk/New"
+        )
+        XCTAssertEqual(varMoved, 1)
+        let afterVar = try await db.fetchTrack(id: varTrack.id)
+        XCTAssertEqual(afterVar?.filePath, "/var/folders/sk/New/04.flac")
+
+        let canonicalFound = try await db.fetchTracks(canonicalFilePath: "/private/var/folders/sk/New/04.flac")
+        XCTAssertEqual(canonicalFound.map(\.id), [varTrack.id])
+
+        // 4. markDirectoryOffline must match NFD vs NFC and `/private/var` vs `/var` and update offline stats.
+        let nfdOfflineTarget = Track(
+            sourceID: mixedSource.id,
+            filePath: "/Volumes/Drive/Caf\u{00E9}Offline/05.flac",
+            title: "OfflineNFC"
+        )
+        try await db.upsertTrack(nfdOfflineTarget)
+        let markedUnicode = try await db.markDirectoryOffline(
+            sourceID: mixedSource.id,
+            dirPrefix: "/Volumes/Drive/Cafe\u{0301}Offline"
+        )
+        XCTAssertEqual(markedUnicode, 1)
+        let markedVar = try await db.markDirectoryOffline(
+            sourceID: varSource.id,
+            dirPrefix: "/private/var/folders/sk/New"
+        )
+        XCTAssertEqual(markedVar, 1)
+        let offlineTrack1 = try await db.fetchTrack(id: nfdOfflineTarget.id)
+        let offlineTrack2 = try await db.fetchTrack(id: varTrack.id)
+        XCTAssertEqual(offlineTrack1?.isOffline, true)
+        XCTAssertEqual(offlineTrack2?.isOffline, true)
+        let stats = try await db.fetchLibraryStats()
+        XCTAssertEqual(stats.offlineTrackCount, 2)
+
+        // 5. Korean Hangul (LVT/NFD) and Japanese dakuten multi-decomposable paths must match narrowed index ranges.
+        let hangulNFDTrack = Track(
+            sourceID: mixedSource.id,
+            filePath: "/Volumes/Drive/\u{1112}\u{1161}\u{11AB}\u{1100}\u{116E}\u{11A8}\u{110B}\u{1165}/\u{C568}\u{BC94}/06.flac",
+            title: "HangulNFD"
+        )
+        let jpDakutenTrack = Track(
+            sourceID: mixedSource.id,
+            filePath: "/Volumes/Drive/アーティスト/カ\u{3099}シ\u{3099}ェット/07.flac",
+            title: "JapaneseDakuten"
+        )
+        try await db.upsertTracks([hangulNFDTrack, jpDakutenTrack])
+        let hangulMoved = try await db.updateTrackPathsForDirectoryRename(
+            sourceID: mixedSource.id,
+            oldPrefix: "/Volumes/Drive/한국어/앨범",
+            newPrefix: "/Volumes/Drive/한국어/신보"
+        )
+        XCTAssertEqual(hangulMoved, 1)
+        let afterHangul = try await db.fetchTrack(id: hangulNFDTrack.id)
+        XCTAssertEqual(afterHangul?.filePath, "/Volumes/Drive/한국어/신보/06.flac")
+
+        let jpOffline = try await db.markDirectoryOffline(
+            sourceID: mixedSource.id,
+            dirPrefix: "/Volumes/Drive/アーティスト/ガジェット"
+        )
+        XCTAssertEqual(jpOffline, 1)
+        let afterJP = try await db.fetchTrack(id: jpDakutenTrack.id)
+        XCTAssertEqual(afterJP?.isOffline, true)
+    }
+
     func testSavingHashesKeepsEditsMadeDuringTheScan() async throws {
         let db = try LibraryDatabase.inMemory()
         var scanned = Track(filePath: "/music/01.flac", title: "Before")
