@@ -480,6 +480,11 @@ private struct ServerSheet: View {
         return components.url
     }
 
+    private var hasEdits: Bool {
+        name != (editing?.name ?? "") || address != (editing?.serverURL ?? "")
+            || username != (editing?.username ?? "") || !password.isEmpty
+    }
+
     var body: some View {
         NavigationStack {
             MobileForm {
@@ -551,6 +556,8 @@ private struct ServerSheet: View {
                 }
             }
         }
+        // Pulling the form to scroll it closes it easily, and everything typed would be gone.
+        .interactiveDismissDisabled(hasEdits)
     }
 
     private var savedPassword: String {
