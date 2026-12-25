@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "Four clips are finished: 1, 3, 7 and 8, with the kit. The iPad clip waits for a free Mac.",
- "updated": "2026-12-25T04:36:00Z",
+ "now": "Four clips are finished: 1, 3, 7 and 8, with the kit. The iPad clip has one last recording.",
+ "updated": "2026-12-25T05:58:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -73,11 +73,11 @@
    "title": "The iPad in landscape, with keyboard and finger",
    "type": "film",
    "status": "doing",
-   "note": "The finger hits everything now: wall, album, queue and player. Three small things in the order of the steps are corrected, and it is recorded once more, by finger only.",
+   "note": "Wall, album, queue and next song are recorded and look good. Only a song carried into the queue is not taken when it is dropped on the rows. That may be a fault in the iPad app: please try it once with your finger. One last recording drops it below the rows; otherwise the clip ends before that.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T04:36:00Z"
+   "updated": "2026-12-25T05:58:00Z"
   },
   {
    "id": "CLIP-6",
@@ -158,9 +158,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T04:28:00Z",
-  "window": 92,
-  "reset": "2026-12-25T04:50:00Z",
-  "week": 52
+  "at": "2026-12-25T05:49:58Z",
+  "window": 33,
+  "reset": "2026-12-25T09:50:00Z",
+  "week": 57
  }
 }

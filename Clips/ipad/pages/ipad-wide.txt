@@ -11,7 +11,7 @@ launch
 sleep 6
 until Albums | Raven, by
 until Close Listening Inspector | Show Listening Inspector
-until Raven, by | Nevermore, Then
+until Préludes, Book I, by | Voiles
 until Play | Pause
 sleep 1
 until Albums | Vine & Palmette, by
@@ -69,10 +69,10 @@ sleep 1
 shot queue
 tree queue
 learn song First Light Backwards
-learn queue Perch
-learncarry song queue 8, First Light Backwards
+learn queue Drag all
+learncarry song queue 7, First Light Backwards
 sleep 1
-learn arrived 8, First Light Backwards
+learn arrived 7, First Light Backwards
 shot carried
 tree carried
 touch @next
@@ -114,8 +114,8 @@ until Show Listening Inspector | Close Listening Inspector
 sleep 1.5
 shot wall and queue
 learn cover Raven, by
-learn queue Perch
-learncarry cover queue 8, Raven
+learn queue Drag all
+learncarry cover queue 7, Raven
 sleep 1
 do ready
 until Show Listening Inspector | Close Listening Inspector
