@@ -19,7 +19,9 @@ For this branch: The iPhone and iPad app.
 The branches claude/neon-* work on speed, bugs, sync, sound and safety; this branch keeps design, handling and words. Look at their branches before a repair.
 Already repaired here, so that nobody does it twice: the rows of the iPad queue (12ded4ae), playlists and Add to Playlist (89e9da11, c8fc271b), the page of loved songs (319af15a), music that arrives late (8c0e3b70). Part of NIO-5 is done by 12ded4ae; the bridge itself still holds the queue.
 
-## State (25 December, 14:35, ninth cloud run)
+## State (25 December, 17:45, end of the ninth cloud run)
+
+GREEN on both, everything: 231b3b23 (546 iPhone tests, 2 skipped; all Mac tests), with IOS-100 to IOS-112. Nothing waits for a check; everything in the wip branches is merged. After it only notes were pushed.
 
 IOS-100 (205f36b4, c2567691, bffe20f5, 819a8801): the small points named under "Next" below; test testStudioLinkSaysThatItConnectsAndCanBeStopped (MobileConnectTests); its check is running.
 IOS-101 (2a5346b2, 3405d43f): bookmarks and loops that the library could not keep say so (`markProblem` in the player); test testABookmarkOrLoopThatCannotBeSavedSaysSo.
@@ -48,7 +50,7 @@ IOS-112 (a0da55d9 to 48617050), the app starts again; tests in MobileRound9Again
 Left: a saved queue that held songs from a server still counts them in its row; they are missing when it is opened, as the question before saving says.
 For claude/neon-mobile (MobilePlaybackController): writes to the shared settings during init, also in the stand-in player of a locked start; the heart on a server's song looks saved and is gone after a restart; a queue of server songs is not restored.
 A type check on Linux with empty stand-ins for Apple's frameworks (as REVIEW.md describes it; the app in 16 parts, errors compared with those of 59ec950c) found no contradiction in anything up to IOS-112. SwiftUI itself is not checked that way.
-GREEN on both, everything: 34a2fc84 (534 iPhone tests, 2 skipped; all Mac tests), with IOS-103 to IOS-109. The commit "docs: the newest repairs go to the Macs" checks the rest (a widget during a loop, IOS-110 to IOS-112).
+GREEN on both, everything: 34a2fc84 (534 iPhone tests, 2 skipped; all Mac tests), with IOS-103 to IOS-109.
 R-107, R-110 and R-111 of REVIEW.md only exist where this branch and others are together. R-107 and R-110 are repaired on claude/all; R-111 (a changed file whose length was read wrongly before) is rare and open there. Nothing to change here before the merge.
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 

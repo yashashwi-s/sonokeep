@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T11:48:07Z",
- "now": "The newest repairs wait for a free Mac; everything before them passed every test.",
+ "updated": "2026-12-25T12:12:00Z",
+ "now": "The ninth round is finished: all 546 iPhone tests and all Mac tests pass.",
  "limits": {
-  "at": "2026-12-25T11:48:11Z",
-  "window": 76,
+  "at": "2026-12-25T12:12:04Z",
+  "window": 87,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 74
+  "week": 76
  },
  "cards": [
   {
@@ -123,7 +123,7 @@
    "title": "Only a real iPhone can prove these",
    "type": "test",
    "status": "you",
-   "note": "Simulators can't show these. When you have an iPhone at hand: take a call while music plays, pull out the headphones, play through AirPlay, use the Lock Screen, sync with the Mac while the phone is locked, share a song from Mail and play it with the phone locked, ask Siri for an album, and import from the Music app twice. The code follows Apple's rules. Without an answer it stays as it is. New since 25 December: the card on the Lock Screen with a running sleep timer, the queue on an iPhone SE, and on an iPad with a keyboard Escape in the Living-Room Display.",
+   "note": "Simulators can't show these. When you have an iPhone at hand: take a call while music plays, pull out the headphones, play through AirPlay, use the Lock Screen, sync with the Mac while the phone is locked, share a song from Mail and play it with the phone locked, ask Siri for an album, and import from the Music app twice. The code follows Apple's rules. Without an answer it stays as it is. New since 25 December: the card on the Lock Screen with a running sleep timer, the queue on an iPhone SE, and on an iPad with a keyboard Escape in the Living-Room Display. Also new: open an album from Home and from Search and go back, turn an iPad while lyrics are being set in time, delete a playlist and tap Back at once, and look at the widgets after a restart of the iPhone.",
    "updated": "2026-12-25T08:53:28Z",
    "commits": [],
    "media": [],
@@ -1798,12 +1798,12 @@
    "comments": [],
    "id": "IOS-109",
    "title": "Widgets, Siri, sharing and Mac Sync tell the truth",
-   "note": "Siri says why a heart or bookmark was not saved, and what to do when there is nothing to resume. A Control Center button for a deleted playlist says so in the app. Widgets no longer show a song as playing long after the iPhone restarted. With two Macs, Try Again means the right one, and a Mac can be unpaired during a sync. Pairing says where the code comes from. Proved: the app was built and all 534 iPhone tests passed. Widgets and Siri still need a real iPhone. One later repair, a widget during a repeating passage, is in the next check.",
+   "note": "Siri says why a heart or bookmark was not saved, and what to do when there is nothing to resume. A Control Center button for a deleted playlist says so in the app. Widgets no longer show a song as playing long after the iPhone restarted. With two Macs, Try Again means the right one, and a Mac can be unpaired during a sync. Pairing says where the code comes from. Proved: the app was built and all 534 iPhone tests passed. Widgets and Siri still need a real iPhone. The later repair of a widget during a repeating passage passed the same tests.",
    "updated": "2026-12-25T10:09:00Z"
   },
   {
    "type": "bug",
-   "status": "testing",
+   "status": "done",
    "commits": [
     "85e2b530",
     "ce45691f",
@@ -1817,12 +1817,12 @@
    "comments": [],
    "id": "IOS-110",
    "title": "Small open points in the player and on the iPad",
-   "note": "After Stop After Current, Play goes on with the next song. Repeat and shuffle say why they are locked during an Album Session, on the iPhone, the iPad and with the keyboard. A bookmark on the iPad gets an answer. The Reverse Sleeve and the lyric card stay open when the player is laid out anew. A tool no longer comes up behind an open sheet. Written with tests, not checked on a Mac yet.",
+   "note": "After Stop After Current, Play goes on with the next song. Repeat and shuffle say why they are locked during an Album Session, on the iPhone, the iPad and with the keyboard. A bookmark on the iPad gets an answer. The Reverse Sleeve and the lyric card stay open when the player is laid out anew. A tool no longer comes up behind an open sheet. Proved: the app was built and all 546 iPhone tests passed.",
    "updated": "2026-12-25T10:20:40Z"
   },
   {
    "type": "bug",
-   "status": "testing",
+   "status": "done",
    "commits": [
     "48a5c210",
     "a132e1db",
@@ -1837,12 +1837,12 @@
    "comments": [],
    "id": "IOS-111",
    "title": "What was started ends with an answer, also when its page was left",
-   "note": "When a page was closed too early, errors of deleting, saving and importing were lost; the window says them now. Deleting files that could not be added deletes only those that were asked about. A mood mix without songs says so. With two Macs a paused sync goes on with the right one. Written with tests, not checked on a Mac yet.",
+   "note": "When a page was closed too early, errors of deleting, saving and importing were lost; the window says them now. Deleting files that could not be added deletes only those that were asked about. A mood mix without songs says so. With two Macs a paused sync goes on with the right one. Proved: the app was built and all 546 iPhone tests passed.",
    "updated": "2026-12-25T10:22:45Z"
   },
   {
    "type": "bug",
-   "status": "testing",
+   "status": "done",
    "commits": [
     "a0da55d9",
     "e3c088bc",
@@ -1854,7 +1854,7 @@
    "comments": [],
    "id": "IOS-112",
    "title": "What is there when the app starts again",
-   "note": "Radio stations, servers and Studio Pass are read again when iOS started the app while the iPhone was still locked; before, the next change could have replaced the own list. A new iPad window starts with the column widths and the player bar chosen last. Saving a queue says that songs from a music server cannot be kept, instead of losing them without a word. Written with tests, not checked on a Mac yet; the locked start needs a real iPhone.",
+   "note": "Radio stations, servers and Studio Pass are read again when iOS started the app while the iPhone was still locked; before, the next change could have replaced the own list. A new iPad window starts with the column widths and the player bar chosen last. Saving a queue says that songs from a music server cannot be kept, instead of losing them without a word. Proved: the app was built and all 546 iPhone tests passed. The start on a locked iPhone still needs a real one.",
    "updated": "2026-12-25T10:38:52Z"
   }
  ],
