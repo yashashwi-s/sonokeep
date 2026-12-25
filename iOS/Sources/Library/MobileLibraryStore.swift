@@ -2994,7 +2994,9 @@ public final class MobileLibraryStore: ObservableObject {
         tagUndo.finish(edit, waiting: waiting)
         guard found > 0 else { throw MobileTagEditError.songsGone }
         guard !restored.isEmpty else { throw MobileTagEditError.changedSince }
+        let albumsBefore = albumIDByTrackID
         await showTagChanges(restored, changedCover: changedCover)
+        await takeNewerNotesBack(of: restored, albumsBefore: albumsBefore)
         return restored.count
     }
 
@@ -3024,6 +3026,29 @@ public final class MobileLibraryStore: ObservableObject {
             guard copy != nil else { continue }
             try? await database.deleteSidecarTombstone(
                 entityKind: SidecarMergeEngine.EntityKind.albumNote, entityID: album.new
+            )
+        }
+    }
+
+    /// A note that was written while the album had the other name would be gone from its page after Undo. Of two notes
+    /// the one written last counts.
+    private func takeNewerNotesBack(of restored: [Track], albumsBefore: [UUID: String]) async {
+        var seen: Set<String> = []
+        for track in restored {
+            guard let old = albumsBefore[track.id], let album = album(containing: track.id), old != album.id,
+                  albumsByID[old] == nil, seen.insert(old).inserted,
+                  let written = await albumNotesStore.note(forKey: old), !written.isEmpty else { continue }
+            if let existing = await albumNotesStore.note(forKey: album.id) {
+                guard existing.updatedAt < written.updatedAt,
+                      existing.note != written.note || existing.acquiredNote != written.acquiredNote else { continue }
+            }
+            let copy = try? await albumNotesStore.save(
+                albumKey: album.id, albumTitle: album.title, albumArtist: album.albumArtist,
+                note: written.note, acquiredNote: written.acquiredNote
+            )
+            guard copy != nil else { continue }
+            try? await database.deleteSidecarTombstone(
+                entityKind: SidecarMergeEngine.EntityKind.albumNote, entityID: album.id
             )
         }
     }
