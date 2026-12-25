@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T12:35:00Z",
- "now": "Everything is built and all tests pass. Work goes on at 18:40.",
+ "updated": "2026-12-25T13:15:00Z",
+ "now": "The last small repair of today is being checked.",
  "limits": {
-  "at": "2026-12-25T12:22:14Z",
-  "window": 88,
+  "at": "2026-12-25T13:10:02Z",
+  "window": 92,
   "reset": "2026-12-25T14:50:00Z",
   "week": 76
  },
@@ -1876,9 +1876,23 @@
    "type": "bug",
    "status": "testing",
    "note": "When you downloaded one song from your server, left the page and the download failed, nothing was said. Now a message with the name of the song appears wherever you are. It is built and all 547 iPhone tests pass, but none of them looks at this message. To see it: start a download, leave the page and switch the server off.",
-   "updated": "2026-12-25T12:35:00Z",
+   "updated": "2026-12-25T13:15:00Z",
    "commits": [
-    "27b4a9d1"
+    "27b4a9d1",
+    "583ff30a"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-115",
+   "title": "A playlist that could not be saved says so, also after you left the page",
+   "type": "bug",
+   "status": "testing",
+   "note": "In Sonic Discover and in Years & Formats a playlist that could not be saved said nothing when you had already left the page. The same for removing a copy from the Physical Shelf. Now a message appears wherever you are. Not proved yet: the check with a new test is running.",
+   "updated": "2026-12-25T13:15:00Z",
+   "commits": [
+    "583ff30a"
    ],
    "media": [],
    "comments": []
