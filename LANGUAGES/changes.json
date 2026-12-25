@@ -13698,18 +13698,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "New Accession Card",
-  "language": "de",
-  "form": "",
-  "old": "Neue Bestandskarte",
-  "new": "Neues physisches Exemplar",
-  "why": "clearer: jargon \"accession card\"; the button says Physical Copy",
-  "earlier": [
-   "Neue Karteikarte"
-  ]
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "No matching local album found. Copy will be saved standalone.",
   "language": "de",
   "form": "",
@@ -16689,6 +16677,73 @@
   "old": "Der Sperrbildschirm kann statt „Vor“ und „Zurück“ Tasten zeigen, die 10, 15 oder 30 Sekunden springen. Mit dem automatischen Fortsetzen läuft die Musik weiter, sobald sich ein Bluetooth-Gerät verbindet, aber nur bei Geräten, die du hier einschaltest.",
   "new": "Der Sperrbildschirm kann statt „Weiter“ und „Zurück“ Tasten zeigen, mit denen du 10, 15 oder 30 Sekunden vor- oder zurückspringst. Mit dem automatischen Fortsetzen läuft die Musik weiter, sobald sich ein Bluetooth-Gerät verbindet, aber nur bei Geräten, die du hier einschaltest.",
   "why": "second reader: buttons do not jump themselves"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Click Scan to analyze your library.",
+  "language": "de",
+  "form": "",
+  "old": "Klicke auf „Suchen“, um deine Mediathek zu analysieren.",
+  "new": "Klicke auf „Scannen“, um deine Mediathek zu analysieren.",
+  "why": "the button is Scannen in our list"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "New Accession Card",
+  "language": "de",
+  "form": "",
+  "old": "Neue Bestandskarte",
+  "new": "Neues Exemplar",
+  "why": "the short title of the iPhone work stays",
+  "earlier": [
+   "Neues physisches Exemplar",
+   "Neue Karteikarte"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Mixed",
+  "language": "de",
+  "form": "",
+  "old": "Diverse",
+  "new": "Gemischt",
+  "why": "as on the Mac"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.lines.nobody",
+  "language": "de",
+  "form": "",
+  "old": "In den Tags deiner Titel stehen keine Namen. Sobald dort Interpreten oder Mitwirkende eingetragen sind, kannst du ihnen hier folgen.",
+  "new": "In den Tags deiner Titel stehen keine Namen. Sobald dort Künstler oder Mitwirkende eingetragen sind, kannst du ihnen hier folgen.",
+  "why": "artist is Künstler"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Put on headphones, choose a frequency and play the tone. Try a little higher and lower, and drop a pin where it sounds clearly louder or sharper. The pins can become a correction in the equalizer.",
+  "language": "de",
+  "form": "",
+  "old": "Setz Kopfhörer auf, wähle eine Frequenz und spiele den Testton ab. Probiere es etwas höher und tiefer, und setze dort eine Markierung, wo er deutlich lauter oder schärfer klingt. Aus den Markierungen kann eine Korrektur im Equalizer werden.",
+  "new": "Setz Kopfhörer auf, wähle eine Frequenz und spiele den Testton ab. Probiere es auch etwas höher und tiefer und setze dort eine Markierung, wo er deutlich lauter oder schärfer klingt. Aus den Markierungen kann eine Korrektur im Equalizer werden.",
+  "why": "smoother sentence, comma"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.bench.start",
+  "language": "de",
+  "form": "",
+  "old": "Zeigt den Klang des laufenden Titels als Kurve. „Einfrieren“ hält einen Moment fest, damit du ihn messen kannst. Spiele zum Start einen Titel ab.",
+  "new": "Zeigt den Klang des laufenden Titels als Live-Kurve. „Einfrieren“ hält einen Moment fest, damit du ihn messen kannst. Spiele zum Start einen Titel ab.",
+  "why": "live was missing"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.lines.hint",
+  "language": "de",
+  "form": "",
+  "old": "Alles von diesem Namen in deiner Mediathek. Wähle ein Ziel, um zu sehen, wie zwei Namen über deine Aufnahmen verbunden sind.",
+  "new": "Alles zu diesem Namen in deiner Mediathek. Wähle ein Ziel, um zu sehen, wie zwei Namen über deine Aufnahmen verbunden sind.",
+  "why": "natural preposition"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -45250,15 +45305,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "New Accession Card",
-  "language": "es",
-  "form": "",
-  "old": "Nueva ficha de colección",
-  "new": "Nueva copia física",
-  "why": "clearer: jargon \"accession card\"; the button says Physical Copy"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Close inspection",
   "language": "es",
   "form": "",
@@ -47411,6 +47457,45 @@
   "old": "Ninguna canción de la cola de tu Mac está en este dispositivo. Sincronízalas primero con el Mac.",
   "new": "Ninguna canción de la cola de tu Mac está en este dispositivo. Sincronízalas primero en Sincronización con Mac.",
   "why": "the page by its name"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "New Accession Card",
+  "language": "es",
+  "form": "",
+  "old": "Nueva ficha de colección",
+  "new": "Nueva copia",
+  "why": "the short title of the iPhone work stays",
+  "earlier": [
+   "Nueva copia física"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.bench.start",
+  "language": "es",
+  "form": "",
+  "old": "Muestra el sonido de la canción en curso como una curva en directo. Congelar detiene un instante para que puedas medirlo. Reproduce una canción para empezar.",
+  "new": "Muestra el sonido de la canción en curso como una curva en directo. «Congelar» detiene un instante para que puedas medirlo. Reproduce una canción para empezar.",
+  "why": "button name in quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.lines.hint",
+  "language": "es",
+  "form": "",
+  "old": "Todo lo de este nombre en tu biblioteca. Elige un destino para ver cómo se conectan dos nombres a través de tus grabaciones.",
+  "new": "Todo lo que hay con este nombre en tu biblioteca. Elige un destino para ver cómo se conectan dos nombres a través de tus grabaciones.",
+  "why": "natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.map.hint",
+  "language": "es",
+  "form": "",
+  "old": "Las canciones que suenan parecido están cerca. Elige Dibujar y traza una línea en el mapa: las canciones que recorre forman el orden de reproducción.",
+  "new": "Las canciones que suenan parecido están cerca. Elige «Dibujar» y traza una línea en el mapa: las canciones que recorre forman el orden de reproducción.",
+  "why": "button name in quotes"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -60365,15 +60450,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "New Accession Card",
-  "language": "fr",
-  "form": "",
-  "old": "Nouvelle fiche d’inventaire",
-  "new": "Nouvel exemplaire physique",
-  "why": "clearer: jargon \"accession card\"; the button says Physical Copy"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "No matching local album found. Copy will be saved standalone.",
   "language": "fr",
   "form": "",
@@ -63407,6 +63483,81 @@
   "old": "Synchroniser la nuit en charge",
   "new": "Synchroniser la nuit pendant la charge",
   "why": "second reader: en charge does not say what is charging"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "New Accession Card",
+  "language": "fr",
+  "form": "",
+  "old": "Nouvelle fiche d’inventaire",
+  "new": "Nouvel exemplaire",
+  "why": "the short title of the iPhone work stays",
+  "earlier": [
+   "Nouvel exemplaire physique"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Mixed",
+  "language": "fr",
+  "form": "",
+  "old": "Divers",
+  "new": "Mixte",
+  "why": "as on the Mac"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Measured: %@. Not possible: %@.",
+  "language": "fr",
+  "form": "",
+  "old": "Mesuré : %1$@. Impossible : %2$@.",
+  "new": "Mesuré : %1$@. Échec : %2$@.",
+  "why": "impossible is odd before a count"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Import songs first. Then you can write notes at exact moments of a song here.",
+  "language": "fr",
+  "form": "",
+  "old": "Importez d’abord des morceaux. Vous pourrez ensuite écrire ici des notes à des instants précis d’un morceau.",
+  "new": "Importez d’abord des morceaux. Vous pourrez ensuite annoter ici des instants précis d’un morceau.",
+  "why": "folio note is annotation; shorter"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No notes for this song yet. Write down what you hear, a place in the score or a page of the booklet.",
+  "language": "fr",
+  "form": "",
+  "old": "Aucune note pour ce morceau. Notez ce que vous entendez, un passage de la partition ou une page du livret.",
+  "new": "Aucune annotation pour ce morceau. Notez ce que vous entendez, un passage de la partition ou une page du livret.",
+  "why": "folio note is annotation"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.bench.start",
+  "language": "fr",
+  "form": "",
+  "old": "Montre le son du morceau en cours sous forme de courbe. Figer arrête un instant pour que vous puissiez le mesurer. Lancez un morceau pour commencer.",
+  "new": "Montre le son du morceau en cours sous forme de courbe en direct. « Figer » arrête un instant pour que vous puissiez le mesurer. Lancez un morceau pour commencer.",
+  "why": "live was missing, button name in quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.lines.hint",
+  "language": "fr",
+  "form": "",
+  "old": "Tout ce que votre bibliothèque contient de ce nom. Choisissez une destination pour voir comment vos enregistrements relient deux noms.",
+  "new": "Tout ce que votre bibliothèque contient à ce nom. Choisissez une destination pour voir comment vos enregistrements relient deux noms.",
+  "why": "right preposition"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.map.hint",
+  "language": "fr",
+  "form": "",
+  "old": "Les morceaux au son proche sont voisins. Choisissez Tracer et tirez une ligne sur la carte : les morceaux qu’elle longe forment l’ordre de lecture.",
+  "new": "Les morceaux au son proche sont voisins. Choisissez « Tracer » et tirez une ligne sur la carte : les morceaux qu’elle longe forment l’ordre de lecture.",
+  "why": "button name in quotes"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -70018,6 +70169,15 @@
   "form": "",
   "old": "Pas encore mesuré : %@",
   "new": "Pas encore mesuré : %@",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Measured: %@.",
+  "language": "fr",
+  "form": "",
+  "old": "Mesuré : %@.",
+  "new": "Mesuré : %@.",
   "why": "typography only"
  },
  {
@@ -91868,6 +92028,60 @@
   "why": "second reader: word list: コンピュータ"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Different Covers",
+  "language": "ja",
+  "form": "",
+  "old": "異なるカバー",
+  "new": "異なるアートワーク",
+  "why": "cover is アートワーク"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Each dot is an album. The higher it is, the greater the difference between its quiet and loud passages. Tap a dot to see which album it is.",
+  "language": "ja",
+  "form": "",
+  "old": "点の1つ1つがアルバムです。上にあるほど、静かな部分と大きな部分の差が大きくなります。点をタップするとアルバムがわかります。",
+  "new": "点の1つ1つがアルバムです。上にあるほど、音の小さい部分と大きい部分の差が大きくなります。点をタップすると、どのアルバムかがわかります。",
+  "why": "loudness made clear"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Import songs first. Then you can write notes at exact moments of a song here.",
+  "language": "ja",
+  "form": "",
+  "old": "まず曲を読み込んでください。その後、曲の正確な位置にここでメモを書けます。",
+  "new": "まず曲を読み込んでください。その後は、ここで曲の好きな位置にメモを付けられます。",
+  "why": "word order"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No notes for this song yet. Write down what you hear, a place in the score or a page of the booklet.",
+  "language": "ja",
+  "form": "",
+  "old": "この曲のメモはまだありません。聞こえたこと、楽譜の箇所、ブックレットのページなどを書き留められます。",
+  "new": "この曲のメモはまだありません。聴いて気づいたこと、楽譜の箇所、ブックレットのページなどを書き留められます。",
+  "why": "natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.map.later",
+  "language": "ja",
+  "form": "",
+  "old": "下へ移動",
+  "new": "下に移動",
+  "why": "as everywhere else"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.map.hint",
+  "language": "ja",
+  "form": "",
+  "old": "似た響きの曲は近くに並びます。「描く」を選んで地図に線を引くと、線に沿った曲が再生順になります。",
+  "new": "似た響きの曲は近くに並びます。「描く」を選んでマップに線を引くと、線に沿った曲が再生順になります。",
+  "why": "it is called map"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Play as Album Session",
   "language": "ja",
@@ -92280,6 +92494,15 @@
   "old": "追加済み",
   "new": "追加",
   "why": "count of a preview, nothing added yet"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.map.earlier",
+  "language": "ja",
+  "form": "",
+  "old": "上へ移動",
+  "new": "上に移動",
+  "why": "as everywhere else"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -133231,6 +133454,60 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Adds bass and treble when you listen quietly, so that music doesn’t sound thin. At higher volume nothing changes.",
+  "language": "ko",
+  "form": "",
+  "old": "작은 음량으로 들을 때 저음과 고음을 보강해 음악이 얇게 들리지 않게 합니다. 음량이 크면 아무것도 바뀌지 않습니다.",
+  "new": "작은 음량으로 들을 때 저음과 고음을 보강해 음악이 빈약하게 들리지 않게 합니다. 음량이 크면 아무것도 바뀌지 않습니다.",
+  "why": "thin sound is 빈약하게"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Measured: %@.",
+  "language": "ko",
+  "form": "",
+  "old": "측정함: %@.",
+  "new": "측정됨: %@.",
+  "why": "as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Measured: %@. Not possible: %@.",
+  "language": "ko",
+  "form": "",
+  "old": "측정함: %1$@. 측정할 수 없음: %2$@.",
+  "new": "측정됨: %1$@. 측정할 수 없음: %2$@.",
+  "why": "as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No checks yet. Check a song now and again later to see whether its file was damaged or replaced.",
+  "language": "ko",
+  "form": "",
+  "old": "아직 확인한 기록이 없습니다. 지금 노래를 확인하고 나중에 다시 확인하면 파일이 손상되거나 바뀌었는지 알 수 있습니다.",
+  "new": "아직 검사 기록이 없습니다. 지금 노래를 검사하고 나중에 다시 검사하면 파일이 손상되거나 바뀌었는지 알 수 있습니다.",
+  "why": "same words as the text beside it"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No notes for this song yet. Write down what you hear, a place in the score or a page of the booklet.",
+  "language": "ko",
+  "form": "",
+  "old": "이 노래의 메모가 아직 없습니다. 들리는 것, 악보의 위치, 책자의 쪽을 적어 두세요.",
+  "new": "이 노래의 메모가 아직 없습니다. 들리는 것, 악보의 위치, 북클릿 페이지를 적어 두세요.",
+  "why": "booklet is 북클릿"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.lines.hint",
+  "language": "ko",
+  "form": "",
+  "old": "보관함에 있는 이 이름의 모든 녹음입니다. 도착지를 선택하면 두 이름이 녹음을 통해 어떻게 이어지는지 볼 수 있습니다.",
+  "new": "라이브러리에 있는 이 이름의 모든 녹음입니다. 도착지를 선택하면 두 이름이 녹음을 통해 어떻게 이어지는지 볼 수 있습니다.",
+  "why": "library is 라이브러리"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Record Sleeve",
   "language": "ko",
   "form": "",
@@ -161354,6 +161631,51 @@
   "old": "根据此设备的音量和夜间等响度曲线中的参考声级，按 NIOSH（85 dB，每天 8 小时）与 WHO-ITU（80 dB，每周 40 小时）的限值估算。仅保存在此设备上。",
   "new": "根据此设备的音量和夜间等响度曲线中的参考声级，按 NIOSH（85 dB，每天 8 小时）与 WHO-ITU（80 dB，每周 40 小时）的限值估算。仅存储在此设备上。",
   "why": "save is 存储"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Different Covers",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "不同的封面",
+  "new": "封面不一致",
+  "why": "natural as a title"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Import songs first. Then you can write notes at exact moments of a song here.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "请先导入歌曲。之后你可以在这里为歌曲的精确时刻写笔记。",
+  "new": "请先导入歌曲，之后即可在这里为歌曲中的某一时刻添加批注。",
+  "why": "stiff; folio note is 批注"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No notes for this song yet. Write down what you hear, a place in the score or a page of the booklet.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "这首歌曲还没有笔记。你可以记下听到的内容、乐谱位置或内页页码。",
+  "new": "这首歌曲还没有批注。你可以记下听到的内容、乐谱位置或画册页码。",
+  "why": "批注, booklet is 画册"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Put on headphones, choose a frequency and play the tone. Try a little higher and lower, and drop a pin where it sounds clearly louder or sharper. The pins can become a correction in the equalizer.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "戴上耳机，选择一个频率并播放测试音。再试试稍高和稍低的频率，在声音明显更大或更刺耳的位置打点标记。这些标记可用作均衡器校正。",
+  "new": "戴上耳机，选择一个频率并播放测试音。再试试稍高和稍低的频率，在声音明显更大或更刺耳的位置添加标记。这些标记可用于均衡器校正。",
+  "why": "the button says 添加标记"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.lines.nobody",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "歌曲标签中没有找到姓名。填写艺人或署名后，即可在这里查看其关联。",
+  "new": "歌曲标签中没有找到姓名。填写艺人或制作名单后，即可在这里查看其关联。",
+  "why": "credits is 制作名单"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
