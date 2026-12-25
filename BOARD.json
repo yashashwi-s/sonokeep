@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T03:43:59Z",
- "now": "Plain AAC files and safer reading are proved. Next, from 10:22: an A-B loop must not click when it repeats.",
+ "updated": "2026-12-25T04:10:48Z",
+ "now": "Everything of this night passed on a real Mac and a simulated iPhone. Next, from 10:22: an A-B loop must not click when it repeats.",
  "cards": [
   {
    "id": "SND-1",
@@ -61,9 +61,9 @@
    "id": "SND-5",
    "title": "Speed: scan, search, sort, start of a song, seek, tags, sync",
    "type": "speed",
-   "status": "testing",
-   "note": "With 50,000 songs in the test lab: a search that finds nothing takes 0.08 seconds instead of 0.40, inside a word 0.09 instead of 0.36, large smart playlists open 1.5 to 7 times faster. Sorting 10,000 songs by album takes 0.08 seconds instead of 0.56. That the answers are right is proved on a real Mac; the times were measured only in the lab. New on 25 December, with 50,000 songs in the lab: the album page asks for its albums in 0.13 seconds instead of 0.35, album names in the column browser take 0.14 instead of 0.37, and loading all songs 0.52 instead of 0.65. The check on a real Mac is still to come.",
-   "updated": "2026-12-25T00:41:38Z",
+   "status": "done",
+   "note": "With 50,000 songs in the test lab: a search that finds nothing takes 0.08 seconds instead of 0.40, inside a word 0.09 instead of 0.36, large smart playlists open 1.5 to 7 times faster. Sorting 10,000 songs by album takes 0.08 seconds instead of 0.56. That the answers are right is proved on a real Mac; the times were measured only in the lab. New on 25 December, with 50,000 songs in the lab: the album page asks for its albums in 0.13 seconds instead of 0.35, album names in the column browser take 0.14 instead of 0.37, and loading all songs 0.52 instead of 0.65. That the answers stay the same is proved on a real Mac too; the times are from the lab.",
+   "updated": "2026-12-25T04:10:48Z",
    "commits": [
     "c133d0b",
     "f889603",
@@ -83,8 +83,8 @@
    "title": "Honest progress numbers for scans, imports and sync",
    "type": "polish",
    "status": "todo",
-   "note": "Done and proved on a real Mac: syncing to a drive counts only what is left to do, files reached through links count once in a scan, and looking for duplicates can report its progress. Left: the pages of the Mac app have to show the new numbers. New on 25 December: moving files, undoing a move, the inbox and the imports from iTunes and MusicBee can report how far they are and be stopped; a stopped move puts everything back. The pages do not show it yet. The check of the new part on a real Mac is still to come.",
-   "updated": "2026-12-25T01:54:19Z",
+   "note": "Done and proved on a real Mac: syncing to a drive counts only what is left to do, files reached through links count once in a scan, and looking for duplicates can report its progress. Left: the pages of the Mac app have to show the new numbers. New on 25 December: moving files, undoing a move, the inbox and the imports from iTunes and MusicBee can report how far they are and be stopped; a stopped move puts everything back. The pages do not show it yet. The new part passed on a real Mac.",
+   "updated": "2026-12-25T04:10:48Z",
    "commits": [
     "752cf1f",
     "7c21989",
@@ -383,9 +383,9 @@
    "id": "SND-27",
    "title": "A test of the player stood still once on the test Mac",
    "type": "bug",
-   "status": "testing",
-   "note": "One check hung for over an hour, a later one failed in the test of a cleared A-B loop. Explained: after a jump the test player waited for sound before taking its next block, while the app waited for that block. By the code, a real device always takes the next block, so this should not happen in the app. Repeated with the app's own buffer in the test lab: 100 of 200 tries got stuck before, none with the repaired test player. The check on a real Mac is still to come. The test also depended on how fast the Mac is; that is corrected too.",
-   "updated": "2026-12-25T03:43:59Z",
+   "status": "done",
+   "note": "One check hung for over an hour, a later one failed in the test of a cleared A-B loop. Explained: after a jump the test player waited for sound before taking its next block, while the app waited for that block. By the code, a real device always takes the next block, so this should not happen in the app. Repeated with the app's own buffer in the test lab: 100 of 200 tries got stuck before, none with the repaired test player. With the repaired test player all tests passed on a real Mac. The test also depended on how fast the Mac is; that is corrected too.",
+   "updated": "2026-12-25T04:10:48Z",
    "commits": [
     "c4e1271b",
     "d40521d4"
@@ -479,9 +479,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T03:43:30Z",
-  "window": 88,
+  "at": "2026-12-25T04:10:43Z",
+  "window": 90,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 51
+  "week": 52
  }
 }

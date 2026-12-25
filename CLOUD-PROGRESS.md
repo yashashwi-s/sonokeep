@@ -96,6 +96,8 @@
 | 0438f133 | (no bug found) reading only the tags against reading everything: MP4 with chapters, several mdat, 64-bit lengths; MP3 with several tags; FLAC behind ID3; RF64; old WavPack and Monkey's Audio | 840 random rounds, 27 ffmpeg files with 20 damaged versions each (fewer for the largest) |
 | 29add28c | raw AAC (ADTS, `.aac`) was refused with "Invalid MP4", so a scan left it out although it is a supported kind; `RawAACReader`. Tags are read, not written | RawAACTests, two ffmpeg files, lab; check to come |
 
+**Mac and iPhone checks of 235d5aea: both completely green, so every row above is proven there** (speed figures only in the lab).
+
 **Checks of 2a69d5f8: iPhone green; Mac: again only the test of the cleared loop.** So 3fcb06e8, 4c02651a and the raw AAC files are proven there.
 
 **Checks of 101f3323: iPhone green; Mac: only the test above was red.** So 951f0546, e5764693, 6d2ba66c and the move to another drive are proven there.
