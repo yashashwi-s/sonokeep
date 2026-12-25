@@ -10344,17 +10344,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isHealthScanning = true
         needsHealthScanAgain = false
         let tracksSnapshot = allTracks
+        // A large library is not in memory yet when the check starts from ⌘K or after a backup came back. Checking
+        // nothing called every library healthy.
+        let readsSongs = isVirtualizedLibraryMode && tracksSnapshot.isEmpty && libraryStats.totalTracks > 0
+        let total = readsSongs ? libraryStats.totalTracks : tracksSnapshot.count
+        let db = database, generation = activeLibraryGeneration
         let options = HealthScanOptions(
             lowResThresholdPx: preferences.lowResArtworkThresholdPx
         )
-        let work = runningWork.begin(String(localized: "Scanning library…"), total: tracksSnapshot.count)
+        let work = runningWork.begin(String(localized: "Scanning library…"), total: total)
         Task.detached(priority: .userInitiated) { [weak self] in
-            let found = Self.checkHealth(of: tracksSnapshot, options: options, work: work)
+            let songs = readsSongs ? try? await db.fetchAllTracks() : tracksSnapshot
+            let found = songs.flatMap { Self.checkHealth(of: $0, options: options, work: work) }
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.runningWork.end(work)
                 self.isHealthScanning = false
-                guard let found else {
+                guard let found, self.activeLibraryGeneration == generation else {
                     self.needsHealthScanAgain = false
                     return
                 }

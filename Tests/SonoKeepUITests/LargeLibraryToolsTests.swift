@@ -96,6 +96,14 @@ final class LargeLibraryToolsTests: XCTestCase {
         XCTAssertFalse(state.isRunningVaultIntegrityScan)
     }
 
+    /// ⌘K starts the check before the page has loaded the songs.
+    func testTheHealthCheckLooksAtTheWholeLibrary() async throws {
+        state.latestHealthReport = nil
+        state.runHealthScan()
+        await eventually { !self.state.isHealthScanning }
+        XCTAssertEqual(state.latestHealthReport?.scannedTrackCount, songs.count)
+    }
+
     func testNeedleDropFindsSongs() async throws {
         state.displayedTracks = []
         await state.startNeedleDrop(secondsPerTrack: 60)
