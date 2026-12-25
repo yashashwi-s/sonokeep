@@ -13,7 +13,7 @@
     },
     {
      "file": "film-old-landscape-preview.mp4",
-     "caption": "The whole film in landscape, finished"
+     "caption": "The whole film in landscape, fourth version"
     },
     {
      "file": "film-old-landscape-short-preview.mp4",
@@ -24,8 +24,8 @@
     "cmy1i9l364zpl"
    ],
    "status": "doing",
-   "note": "The film on this ticket is complete and can be used. A new critic gave it 8 of 10, and six single shots less than 8. Those are repaired and a fourth version is being drawn: Mac, iPad and iPhone now have a shadow where they stand (they seemed to float), the record in the app turns as slowly as in the real app, no dark bar behind \"Play it like a record\", the disc has a real hole, the first words come a little later and on a calmer wall, the flying cover stays in the picture, and the words of the search no longer touch the Mac. Not proved yet: the fourth version itself, it is checked when it is drawn.",
-   "updated": "2026-12-25T00:00:35Z"
+   "note": "The fourth version is here, complete, with its short cut. Checked: all 3750 pictures, none black or repeated, sound to the end. A critic gave film and short cut 8 of 10. Better than before: Mac, iPad and iPhone stand on the desk instead of floating, the disc looks real, the search words are clear of the Mac. Three shots still got 7, so a fifth version is being drawn: a curtain behind the first words instead of the loud wallpaper, a low chest instead of the cartons behind \"Then it ended up in a box\", a clearer record in the app, and the iPad no longer dips a corner into the desk while it turns. The fifth version is not proved yet.",
+   "updated": "2026-12-25T02:27:43Z"
   }
  ],
  "replies": [
@@ -64,14 +64,20 @@
    "text": "The finished film is on this ticket and stays there. A new critic found six shots that could be better, so I am drawing a fourth version with them repaired. It replaces the film in about two and a half hours.",
    "status": "doing",
    "at": "2026-12-25T00:00:35Z"
+  },
+  {
+   "to": "cmy1i9l364zpl",
+   "text": "The fourth version is on this ticket now, film and short cut, and can be used. Three shots can still be a little better, so a fifth version is being drawn and replaces it in about two and a half hours.",
+   "status": "doing",
+   "at": "2026-12-25T02:27:43Z"
   }
  ],
- "now": "A fourth, better version of the film in landscape is being drawn. It takes about two and a half hours.",
- "updated": "2026-12-25T00:00:35Z",
+ "now": "The fourth version of the film in landscape is on the ticket. A fifth with the last weaker shots repaired is being drawn, about two and a half hours.",
+ "updated": "2026-12-25T02:27:43Z",
  "limits": {
-  "at": "2026-12-25T00:00:35Z",
-  "window": 22,
+  "at": "2026-12-25T02:27:43Z",
+  "window": 79,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 43
+  "week": 50
  }
 }
