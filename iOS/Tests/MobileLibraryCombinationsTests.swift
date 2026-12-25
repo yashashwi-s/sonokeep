@@ -143,4 +143,25 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         XCTAssertEqual(songs.first?.rating, 80)
         XCTAssertNotEqual(songs.first?.contentSHA256, song.contentSHA256)
     }
+
+    @MainActor
+    func testUnlinkingAFolderAroundAnotherKeepsTheSongsThatAreStillLinked() async throws {
+        let importer = makeImporter()
+        let (song, inner) = try await linkFolderInsideFolder(importer)
+        try writeTone("Outside.wav", pitch: 700, in: inner.deletingLastPathComponent())
+        await importer.rescanLinkedFolders()
+        let before = try await database.fetchAllTracks()
+        XCTAssertEqual(before.count, 2)
+
+        await importer.unlinkFolder(id: try XCTUnwrap(song.sourceID))
+        await importer.rescanLinkedFolders()
+
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.map(\.id), [song.id], "Only the song that is in no linked folder any more has left")
+        XCTAssertEqual(songs.first?.rating, 80)
+        XCTAssertEqual(songs.first?.sourceID, importer.linkedFolders.first?.id)
+        XCTAssertEqual(songs.first?.relativePath, "Song.wav")
+        XCTAssertEqual(songs.first?.isOffline, false)
+        XCTAssertEqual(importer.linkedFolders.first?.lastTrackCount, 1)
+    }
 }

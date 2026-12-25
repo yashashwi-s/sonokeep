@@ -898,6 +898,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     public func unlinkFolder(id: UUID, removeTracks: Bool = true) async {
         // After a running scan. It could not save what it found any more, not even the songs of other folders.
         await runSerializedImport {
+            if removeTracks, let database, await !handOverSongs(of: id, in: database) { return }
             linkedFoldersStore.remove(id: id)
             linkedCopies.save([:], folder: id)
             linkedFolders = linkedFoldersStore.allRecords()
@@ -907,6 +908,43 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             if removeTracks {
                 NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
             }
+        }
+    }
+
+    /// One linked folder can lie inside another. Songs that are still in a linked folder stay in the library with their
+    /// hearts, ratings and playlists: without this they would leave now and come back as new songs with the next scan.
+    /// Returns false when that could not be saved. Then the folder stays linked, so that nothing is lost.
+    private func handOverSongs(of id: UUID, in database: LibraryDatabase) async -> Bool {
+        let folders = linkedFoldersStore.allRecords()
+        guard let root = folders.first(where: { $0.id == id })?.rootPath else { return true }
+        let others = folders.filter {
+            $0.id != id && ($0.rootPath.hasPrefix(root + "/") || root.hasPrefix($0.rootPath + "/"))
+        }
+        guard !others.isEmpty else { return true }
+        do {
+            var owners: [UUID: LinkedFolderRecord] = [:]
+            for (path, songs) in try await database.fetchScanManifest(sourceID: id) {
+                guard let folder = others.first(where: { path.hasPrefix($0.rootPath + "/") }) else { continue }
+                for song in songs { owners[song.id] = folder }
+            }
+            let owned = owners
+            try await database.changeMobileTracks(Array(owned.keys)) { track in
+                guard let folder = owned[track.id] else { return false }
+                track.sourceID = folder.id
+                track.relativePath = String(track.filePath.dropFirst(folder.rootPath.count + 1))
+                return true
+            }
+            for folder in others {
+                let added = owned.values.reduce(0) { $0 + ($1.id == folder.id ? 1 : 0) }
+                guard added > 0 else { continue }
+                linkedFoldersStore.updateScanStats(
+                    id: folder.id, trackCount: folder.lastTrackCount + added,
+                    isAvailable: folder.isCurrentlyAvailable, scannedAt: folder.lastScannedAt ?? Date()
+                )
+            }
+            return true
+        } catch {
+            return false
         }
     }
 
