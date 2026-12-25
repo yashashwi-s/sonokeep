@@ -141,4 +141,27 @@ final class MobilePlayerCombinationsTests: XCTestCase {
         player.toggleShuffle()
         XCTAssertEqual(player.queue.map(\.title), ["A", "B", "C", "D"])
     }
+
+    // MARK: - Lyrics
+
+    /// The last line is often timed as the song ends, and Save comes when the next one plays. The old offset stayed then
+    /// and moved every line that had just been timed by hand.
+    func testNewLyricTimesStartWithoutTheOldOffsetWhenAnotherSongPlays() async throws {
+        let timed = try writeSong("Timed"), next = try writeSong("Next")
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [timed, next], startingAt: 0)
+        player.lyricsOffsetSeconds = 1.5
+        await player.nextTrack()
+        XCTAssertEqual(player.lyricsOffsetSeconds, 0)
+        player.lyricsOffsetSeconds = 0.5
+        player.resetLyricsOffset(for: timed.id)
+        XCTAssertEqual(player.lyricsOffsetSeconds, 0.5, "The song that plays keeps its own")
+        await player.previousTrack()
+        XCTAssertEqual(player.currentTrack?.id, timed.id)
+        XCTAssertEqual(player.lyricsOffsetSeconds, 0)
+        player.lyricsOffsetSeconds = 2
+        player.resetLyricsOffset(for: timed.id)
+        XCTAssertEqual(player.lyricsOffsetSeconds, 0)
+    }
 }

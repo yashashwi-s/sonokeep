@@ -3486,6 +3486,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         lyricsOffsetSeconds = 0.0
     }
 
+    /// New times were saved for a song. An offset from its old ones must not move them, also when another song plays now.
+    func resetLyricsOffset(for trackID: UUID) {
+        if currentTrack?.id == trackID {
+            resetLyricsOffset()
+        } else if persistedLyricsOffsets.removeValue(forKey: trackID.uuidString) != nil {
+            persistCodable(persistedLyricsOffsets, forKey: DefaultsKey.lyricsOffsets)
+        }
+    }
+
     /// Checks whether a sidecar `.lrc` file can be written next to `track` (honoring security-scoped access).
     public func canWriteSyncedLRC(for track: Track) -> Bool {
         let lease = engine.securityScopedAccessResolver?(track.filePath)

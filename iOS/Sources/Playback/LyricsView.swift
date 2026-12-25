@@ -603,7 +603,7 @@ struct MobileTapToSyncLyricsSheet: View {
             defer { saving = false }
             do {
                 try await controller.saveSyncedLRC(lrc, for: source.track)
-                if sameTrack { controller.resetLyricsOffset() }
+                controller.resetLyricsOffset(for: source.id)
                 dismiss()
             } catch {
                 errorMessage = error.plainText
