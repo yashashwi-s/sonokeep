@@ -83,6 +83,20 @@ final class RemoteServerSafetyTests: XCTestCase {
         #endif
     }
 
+    func testLivingRoomDisplayPollingStopsOnUnauthorizedOrForbidden() {
+        let html = LivingRoomDisplayPage.renderStaticHTML()
+        guard let start = html.range(of: "let authStopped = false;"),
+              let end = html.range(of: "requestAnimationFrame(tickPlaybackUI);", range: start.upperBound..<html.endIndex) else {
+            XCTFail("Could not locate pollState loop in LivingRoomDisplayPage HTML")
+            return
+        }
+        let pollBlock = String(html[start.lowerBound..<end.lowerBound])
+        XCTAssertTrue(pollBlock.contains("resp.status === 401 || resp.status === 403"))
+        XCTAssertTrue(pollBlock.contains("authStopped = true;"))
+        XCTAssertTrue(pollBlock.contains("clearTimeout(pollTimerId)"))
+        XCTAssertTrue(pollBlock.contains("if (!authStopped)"))
+    }
+
     // MARK: - Remote Auth Throttling
 
     func testLoginThrottleRetryAfterReportsRemainingLockoutSeconds() {
@@ -102,6 +116,23 @@ final class RemoteServerSafetyTests: XCTestCase {
 
         throttle.recordSuccess("192.168.1.50")
         XCTAssertNil(throttle.retryAfterSeconds("192.168.1.50", now: start))
+    }
+
+    func testLoginThrottleDeduplicatesRepeatedStaleCredentialWhileCountingDistinctCredentials() {
+        var throttle = LoginThrottle()
+        let start = Date(timeIntervalSince1970: 3_000)
+
+        for _ in 0..<30 {
+            throttle.recordFailure("192.168.1.60", credential: "STALE-OLD-TOKEN", now: start)
+        }
+        XCTAssertFalse(throttle.isLocked("192.168.1.60", now: start))
+        XCTAssertNil(throttle.retryAfterSeconds("192.168.1.60", now: start))
+
+        for attempt in 1..<LoginThrottle.freeAttempts {
+            throttle.recordFailure("192.168.1.60", credential: "GUESS-\(attempt)", now: start)
+        }
+        XCTAssertTrue(throttle.isLocked("192.168.1.60", now: start))
+        XCTAssertEqual(throttle.retryAfterSeconds("192.168.1.60", now: start), 15)
     }
 
     #if os(macOS)
@@ -145,10 +176,10 @@ final class RemoteServerSafetyTests: XCTestCase {
 
         let statusURL = URL(string: "http://127.0.0.1:\(port)/api/v1/status")!
 
-        // 19 failed attempts remain below threshold and return 401
-        for _ in 1..<LoginThrottle.freeAttempts {
+        // 19 distinct failed attempts remain below threshold and return 401
+        for attempt in 1..<LoginThrottle.freeAttempts {
             var badReq = URLRequest(url: statusURL)
-            badReq.setValue("WRONG-TOKEN", forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
+            badReq.setValue("WRONG-TOKEN-A-\(attempt)", forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
             let (_, resp) = try await session.data(for: badReq)
             XCTAssertEqual((resp as? HTTPURLResponse)?.statusCode, 401)
         }
@@ -159,17 +190,17 @@ final class RemoteServerSafetyTests: XCTestCase {
         let (_, goodResp) = try await session.data(for: goodReq)
         XCTAssertEqual((goodResp as? HTTPURLResponse)?.statusCode, 200)
 
-        // Full fresh budget of 20 bad attempts return 401 and lock out the client on attempt 20
-        for _ in 0..<LoginThrottle.freeAttempts {
+        // Full fresh budget of 20 distinct bad attempts return 401 and lock out the client on attempt 20
+        for attempt in 0..<LoginThrottle.freeAttempts {
             var badReq = URLRequest(url: statusURL)
-            badReq.setValue("WRONG-TOKEN", forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
+            badReq.setValue("WRONG-TOKEN-B-\(attempt)", forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
             let (_, resp) = try await session.data(for: badReq)
             XCTAssertEqual((resp as? HTTPURLResponse)?.statusCode, 401)
         }
 
         // Next request from this client is throttled with 429 and Retry-After header
         var throttledReq = URLRequest(url: statusURL)
-        throttledReq.setValue("WRONG-TOKEN", forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
+        throttledReq.setValue("WRONG-TOKEN-FINAL", forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
         let (_, throttledResp) = try await session.data(for: throttledReq)
         let http429 = try XCTUnwrap(throttledResp as? HTTPURLResponse)
         XCTAssertEqual(http429.statusCode, 429)
@@ -193,18 +224,22 @@ final class RemoteServerSafetyTests: XCTestCase {
         defer { server.stop() }
 
         let t0 = Date(timeIntervalSince1970: 5_000)
-        let badControlHeader = "GET /api/v1/status HTTP/1.1\r\nHost: localhost\r\n\(RemoteControlConstants.tokenHeaderName): BAD-TOKEN"
+        func badControlHeader(_ i: Int) -> String {
+            "GET /api/v1/status HTTP/1.1\r\nHost: localhost\r\n\(RemoteControlConstants.tokenHeaderName): BAD-TOKEN-\(i)"
+        }
         let goodControlHeader = "GET /api/v1/status HTTP/1.1\r\nHost: localhost\r\n\(RemoteControlConstants.tokenHeaderName): \(controlToken)"
-        let badDisplayHeader = "GET /display?token=BAD-DISPLAY HTTP/1.1\r\nHost: localhost"
+        func badDisplayHeader(_ i: Int) -> String {
+            "GET /display?token=BAD-DISPLAY-\(i) HTTP/1.1\r\nHost: localhost"
+        }
         let goodDisplayHeader = "GET /display?token=\(displayToken) HTTP/1.1\r\nHost: localhost"
 
-        // Client A exhausts failed attempts
-        for _ in 0..<LoginThrottle.freeAttempts {
-            let res = await server.routeRequest(headerText: badControlHeader, body: Data(), client: "192.168.1.10", now: t0)
+        // Client A exhausts failed control attempts with distinct tokens
+        for attempt in 0..<LoginThrottle.freeAttempts {
+            let res = await server.routeRequest(headerText: badControlHeader(attempt), body: Data(), client: "192.168.1.10", now: t0)
             XCTAssertEqual(res.status, 401)
         }
 
-        // Client A receives 429 with Retry-After: 15
+        // Client A receives 429 on /api/* with Retry-After: 15
         let lockedA = await server.routeRequest(headerText: goodControlHeader, body: Data(), client: "192.168.1.10", now: t0)
         XCTAssertEqual(lockedA.status, 429)
         XCTAssertEqual(lockedA.extraHeaders.first(where: { $0.0 == "Retry-After" })?.1, "15")
@@ -217,20 +252,86 @@ final class RemoteServerSafetyTests: XCTestCase {
         let afterExpiry = t0.addingTimeInterval(16)
         let recoveredA = await server.routeRequest(headerText: goodControlHeader, body: Data(), client: "192.168.1.10", now: afterExpiry)
         XCTAssertEqual(recoveredA.status, 200)
-        let singleBadAfterReset = await server.routeRequest(headerText: badControlHeader, body: Data(), client: "192.168.1.10", now: afterExpiry)
+        let singleBadAfterReset = await server.routeRequest(headerText: badControlHeader(999), body: Data(), client: "192.168.1.10", now: afterExpiry)
         XCTAssertEqual(singleBadAfterReset.status, 401)
 
-        // Display route also enforces per-client throttling with Retry-After
-        for _ in 0..<LoginThrottle.freeAttempts {
-            let res = await server.routeRequest(headerText: badDisplayHeader, body: Data(), client: "192.168.1.30", now: t0)
+        // Display route also enforces per-client throttling with Retry-After for distinct bad tokens
+        for attempt in 0..<LoginThrottle.freeAttempts {
+            let res = await server.routeRequest(headerText: badDisplayHeader(attempt), body: Data(), client: "192.168.1.30", now: t0)
             XCTAssertEqual(res.status, 401)
         }
-        let lockedC = await server.routeRequest(headerText: badDisplayHeader, body: Data(), client: "192.168.1.30", now: t0)
+        let lockedC = await server.routeRequest(headerText: badDisplayHeader(999), body: Data(), client: "192.168.1.30", now: t0)
         XCTAssertEqual(lockedC.status, 429)
         XCTAssertEqual(lockedC.extraHeaders.first(where: { $0.0 == "Retry-After" })?.1, "15")
 
         let recoveredC = await server.routeRequest(headerText: goodDisplayHeader, body: Data(), client: "192.168.1.30", now: afterExpiry)
         XCTAssertEqual(recoveredC.status, 302)
+    }
+
+    func testDisplayFailuresDoNotLockOutControlAndStaleDisplayTokenDoesNotSelfLock() async throws {
+        let controlToken = "CTRL-VALID-4455"
+        let displayToken = "DISP-VALID-6677"
+        let server = makeTestRemoteServer()
+        _ = try await server.start(
+            configuration: .init(
+                port: 0,
+                sharedToken: controlToken,
+                displayToken: displayToken,
+                advertiseBonjour: false
+            )
+        )
+        defer { server.stop() }
+
+        let t0 = Date(timeIntervalSince1970: 8_000)
+        let tvClient = "192.168.1.77"
+        let staleCookieHeader = "GET /display/state HTTP/1.1\r\nHost: localhost\r\nCookie: sk_display_auth=EXPIRED-DISPLAY-TOKEN"
+        let validDisplayHeader = "GET /display?token=\(displayToken) HTTP/1.1\r\nHost: localhost"
+        let validControlHeader = "GET /api/v1/status HTTP/1.1\r\nHost: localhost\r\n\(RemoteControlConstants.tokenHeaderName): \(controlToken)"
+
+        // 1. An already-open TV display polling 30 times with the exact same stale token does NOT lock out a new valid link
+        for sec in 0..<30 {
+            let res = await server.routeRequest(
+                headerText: staleCookieHeader,
+                body: Data(),
+                client: tvClient,
+                now: t0.addingTimeInterval(Double(sec))
+            )
+            XCTAssertEqual(res.status, 401)
+        }
+        let newLinkRes = await server.routeRequest(
+            headerText: validDisplayHeader,
+            body: Data(),
+            client: tvClient,
+            now: t0.addingTimeInterval(31)
+        )
+        XCTAssertEqual(newLinkRes.status, 302)
+
+        // 2. 20 distinct wrong display tokens lock out /display* with 429, but NEVER lock out /api/* remote control on the same IP
+        let t1 = t0.addingTimeInterval(60)
+        for attempt in 0..<LoginThrottle.freeAttempts {
+            let badDisp = "GET /display?token=GUESS-\(attempt) HTTP/1.1\r\nHost: localhost"
+            let res = await server.routeRequest(headerText: badDisp, body: Data(), client: tvClient, now: t1)
+            XCTAssertEqual(res.status, 401)
+        }
+        let lockedDisplay = await server.routeRequest(headerText: validDisplayHeader, body: Data(), client: tvClient, now: t1)
+        XCTAssertEqual(lockedDisplay.status, 429)
+        XCTAssertEqual(lockedDisplay.extraHeaders.first(where: { $0.0 == "Retry-After" })?.1, "15")
+
+        let unaffectedControl = await server.routeRequest(headerText: validControlHeader, body: Data(), client: tvClient, now: t1)
+        XCTAssertEqual(unaffectedControl.status, 200)
+
+        // 3. Conversely, locking out /api/* control on a client never locks out /display* on that IP
+        let otherClient = "192.168.1.88"
+        for attempt in 0..<LoginThrottle.freeAttempts {
+            let badCtrl = "GET /api/v1/status HTTP/1.1\r\nHost: localhost\r\n\(RemoteControlConstants.tokenHeaderName): GUESS-\(attempt)"
+            let res = await server.routeRequest(headerText: badCtrl, body: Data(), client: otherClient, now: t1)
+            XCTAssertEqual(res.status, 401)
+        }
+        let lockedControl = await server.routeRequest(headerText: validControlHeader, body: Data(), client: otherClient, now: t1)
+        XCTAssertEqual(lockedControl.status, 429)
+
+        let unaffectedDisplay = await server.routeRequest(headerText: validDisplayHeader, body: Data(), client: otherClient, now: t1)
+        XCTAssertEqual(unaffectedDisplay.status, 302)
     }
     #endif
 }

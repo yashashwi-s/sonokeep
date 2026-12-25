@@ -912,20 +912,35 @@ public enum LivingRoomDisplayPage {
           else if (k === 'n') toggleNight();
         });
 
+        let authStopped = false;
+        let pollTimerId = null;
+
         async function pollState() {
+          if (authStopped) return;
           try {
             const resp = await fetch('/display/state', {
               method: 'GET',
               credentials: 'same-origin',
               cache: 'no-store'
             });
+            if (resp.status === 401 || resp.status === 403) {
+              authStopped = true;
+              if (pollTimerId !== null) {
+                clearTimeout(pollTimerId);
+                pollTimerId = null;
+              }
+              el.connBadge.classList.add('visible');
+              return;
+            }
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             const snap = await resp.json();
             applySnapshot(snap);
           } catch (_) {
             el.connBadge.classList.add('visible');
           } finally {
-            setTimeout(pollState, 1000);
+            if (!authStopped) {
+              pollTimerId = setTimeout(pollState, 1000);
+            }
           }
         }
 

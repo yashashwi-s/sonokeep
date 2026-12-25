@@ -76,7 +76,8 @@ public final class MacRemoteControlServer: @unchecked Sendable {
     private var activeConfig: Configuration?
     private var boundPort: UInt16 = 0
     private var connections: [ObjectIdentifier: NWConnection] = [:]
-    private var authThrottle = LoginThrottle()
+    private var controlAuthThrottle = LoginThrottle()
+    private var displayAuthThrottle = LoginThrottle()
     /// A phone or a display needs one or two at a time; more than this is another device misbehaving.
     private static let maxConnections = 64
     /// Each connection serves one request.
@@ -161,7 +162,8 @@ public final class MacRemoteControlServer: @unchecked Sendable {
             listener = nil
             boundPort = 0
             connections = [:]
-            authThrottle = LoginThrottle()
+            controlAuthThrottle = LoginThrottle()
+            displayAuthThrottle = LoginThrottle()
             return ended
         }
         old?.cancel()
@@ -275,11 +277,12 @@ public final class MacRemoteControlServer: @unchecked Sendable {
             headers[k] = v
         }
 
-        let (expectedControlToken, expectedDisplayToken, retryAfter) = lock.withLock {
+        let (expectedControlToken, expectedDisplayToken, controlRetryAfter, displayRetryAfter) = lock.withLock {
             (
                 activeConfig?.sharedToken ?? "",
                 activeConfig?.displayToken ?? "",
-                authThrottle.retryAfterSeconds(client, now: now)
+                controlAuthThrottle.retryAfterSeconds(client, now: now),
+                displayAuthThrottle.retryAfterSeconds(client, now: now)
             )
         }
         let comps = URLComponents(string: "http://localhost" + rawTarget)
@@ -298,13 +301,13 @@ public final class MacRemoteControlServer: @unchecked Sendable {
                 headers: headers,
                 expectedDisplayToken: expectedDisplayToken,
                 client: client,
-                retryAfter: retryAfter,
+                retryAfter: displayRetryAfter,
                 now: now
             )
         }
 
-        if let retryAfter {
-            return Self.tooManyRequestsResponse(retryAfter: retryAfter, isDisplayRoute: false)
+        if let controlRetryAfter {
+            return Self.tooManyRequestsResponse(retryAfter: controlRetryAfter, isDisplayRoute: false)
         }
 
         // Authenticate constant-time bearer token for /api/* endpoints (strictly sharedToken, never displayToken)
@@ -312,9 +315,9 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         let isAuthorized = RemoteTokenVerifier.matches(provided, expected: expectedControlToken)
         lock.withLock {
             if isAuthorized {
-                authThrottle.recordSuccess(client)
+                controlAuthThrottle.recordSuccess(client)
             } else {
-                authThrottle.recordFailure(client, now: now)
+                controlAuthThrottle.recordFailure(client, credential: provided ?? "", now: now)
             }
         }
         guard isAuthorized else {
@@ -384,9 +387,9 @@ public final class MacRemoteControlServer: @unchecked Sendable {
             let isQueryAuthorized = RemoteTokenVerifier.matches(queryToken, expected: expectedDisplayToken)
             lock.withLock {
                 if isQueryAuthorized {
-                    authThrottle.recordSuccess(client)
+                    displayAuthThrottle.recordSuccess(client)
                 } else {
-                    authThrottle.recordFailure(client, now: now)
+                    displayAuthThrottle.recordFailure(client, credential: queryToken, now: now)
                 }
             }
             guard isQueryAuthorized else {
@@ -413,9 +416,10 @@ public final class MacRemoteControlServer: @unchecked Sendable {
             || RemoteTokenVerifier.matches(cookieToken, expected: expectedDisplayToken)
         lock.withLock {
             if isAuthorized {
-                authThrottle.recordSuccess(client)
+                displayAuthThrottle.recordSuccess(client)
             } else {
-                authThrottle.recordFailure(client, now: now)
+                let presented = "\(headerToken ?? "")\0\(cookieToken ?? "")"
+                displayAuthThrottle.recordFailure(client, credential: presented, now: now)
             }
         }
         guard isAuthorized else {

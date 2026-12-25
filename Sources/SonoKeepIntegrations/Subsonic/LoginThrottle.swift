@@ -6,7 +6,30 @@ struct LoginThrottle {
     static let freeAttempts = 20
     private static let maxClients = 1_000
 
-    private var clients: [String: (failures: Int, lockedUntil: Date)] = [:]
+    private struct CredentialDigest: Equatable {
+        let low: UInt64
+        let high: UInt64
+
+        init(_ value: String) {
+            var h1: UInt64 = 0xcbf29ce484222325
+            var h2: UInt64 = 0x84222325cbf29ce4
+            for byte in value.utf8 {
+                h1 ^= UInt64(byte)
+                h1 = h1 &* 0x100000001b3
+                h2 = (h2 &* 0x00000100000001b3) ^ UInt64(byte) ^ (h1 >> 32)
+            }
+            self.low = h1
+            self.high = h2
+        }
+    }
+
+    private struct ClientState {
+        var failures: Int
+        var lockedUntil: Date
+        var lastFailedDigest: CredentialDigest?
+    }
+
+    private var clients: [String: ClientState] = [:]
 
     func isLocked(_ client: String, now: Date = Date()) -> Bool {
         clients[client].map { $0.lockedUntil > now } ?? false
@@ -19,12 +42,23 @@ struct LoginThrottle {
         return max(1, Int(ceil(min(remaining, 300))))
     }
 
-    mutating func recordFailure(_ client: String, now: Date = Date()) {
-        if clients.count >= Self.maxClients, clients[client] == nil { clients = clients.filter { $0.value.lockedUntil > now } }
+    mutating func recordFailure(_ client: String, credential: String? = nil, now: Date = Date()) {
+        if clients.count >= Self.maxClients, clients[client] == nil {
+            clients = clients.filter { $0.value.lockedUntil > now }
+        }
+        let digest = credential.map(CredentialDigest.init)
+        if let digest, let existing = clients[client], existing.lastFailedDigest == digest {
+            // Repeating the exact same stale credential does not escalate lockout for other credentials.
+            return
+        }
         let failures = (clients[client]?.failures ?? 0) + 1
         let steps = failures - Self.freeAttempts
         let wait = steps < 0 ? 0 : min(300, 15 * pow(2, Double(min(steps, 10))))
-        clients[client] = (failures, now.addingTimeInterval(wait))
+        clients[client] = ClientState(
+            failures: failures,
+            lockedUntil: now.addingTimeInterval(wait),
+            lastFailedDigest: digest
+        )
     }
 
     mutating func recordSuccess(_ client: String) {
