@@ -14,6 +14,8 @@ final class SongFileBytesTests: XCTestCase {
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
 
     private func big(_ value: Int, _ bytes: Int = 4) -> Data { Data((0..<bytes).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }) }
+    /// In place of long chains of "+", which take the compiler too long.
+    private func all(_ parts: [Data]) -> Data { Data(parts.joined()) }
     private func little(_ value: Int, _ bytes: Int = 4) -> Data { Data(big(value, bytes).reversed()) }
 
     /// Never all zero, so that a reader which looks at the sound finds something.
@@ -30,6 +32,25 @@ final class SongFileBytesTests: XCTestCase {
         return (0..<1_400).reduce(into: Data()) { data, _ in data.append(frame) }
     }
 
+    /// Frames of another bit rate each, and at times a header with the length, of either kind.
+    private func changingMP3Sound(_ random: inout Random) -> Data {
+        let rates = [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+        func frame(_ index: Int, _ start: Data = Data()) -> Data {
+            let bitRate = UInt8((index + 1) << 4), length = 144_000 * rates[index] / 44_100
+            var frame = Data([0xFF, 0xFB, bitRate, 0x44])
+            frame.append(start)
+            frame.append(Data(repeating: 0x55, count: length - frame.count))
+            return frame
+        }
+        let none = Data()
+        let xing = all([Data(count: 32), Data("Xing".utf8), big(3), big(1_200), big(600_000)])
+        let vbri = all([Data(count: 32), Data("VBRI".utf8), Data(count: 6), big(600_000), big(1_200)])
+        let info: Data = [none, xing, vbri][random.below(3)]
+        var data = frame(13, info)
+        for _ in 0..<1_200 { data.append(frame(random.below(rates.count))) }
+        return data
+    }
+
     private func atom(_ name: String, _ payload: Data) -> Data { big(payload.count + 8) + Data(name.utf8) + payload }
 
     private func makeSong(_ kind: String, random: inout Random) throws -> Data {
@@ -42,22 +63,56 @@ final class SongFileBytesTests: XCTestCase {
             let padding = random.below(200_000)
             return Data("fLaC".utf8) + big(info.count) + info + big(0x8100_0000 | padding) + Data(count: padding) + Data([0xFF, 0xF8]) + noise
         case "mp3":
-            return mp3Sound()
+            return random.chance(50) ? mp3Sound() : changingMP3Sound(&random)
         case "wav":
-            let format = little(1, 2) + little(2, 2) + little(44_100) + little(176_400) + little(4, 2) + little(16, 2)
-            let body = Data("WAVEfmt ".utf8) + little(16) + format + Data("data".utf8) + little(noise.count & ~1) + noise.prefix(noise.count & ~1)
-            return Data("RIFF".utf8) + little(body.count) + body
+            // With chunks on both sides of the sound, odd lengths, and the two ways to write files over 4 GB.
+            func chunk(_ name: String, _ payload: Data) -> Data { all([Data(name.utf8), little(payload.count), payload, Data(count: payload.count & 1)]) }
+            func others(_ random: inout Random) -> Data {
+                (0..<random.below(3)).reduce(into: Data()) { data, _ in data.append(chunk(["bext", "junk", "LIST", "PAD "][random.below(4)], random.bytes(random.below(9_000)))) }
+            }
+            let isLarge = random.chance(30), isUnknown = random.chance(isLarge ? 80 : 10)
+            let format = chunk("fmt ", all([little(1, 2), little(2, 2), little(44_100), little(176_400), little(4, 2), little(16, 2)]))
+            let size = isLarge ? chunk("ds64", all([little(noise.count + 500, 8), little(noise.count, 8), little(noise.count / 4, 8), little(0)])) : Data()
+            let before = others(&random), after = others(&random)
+            let length = little(isUnknown ? 0xFFFF_FFFF : noise.count)
+            let body = all([Data("WAVE".utf8), size, format, before, Data("data".utf8), length, noise, Data(count: noise.count & 1), after])
+            let name: String = isLarge ? ["RF64", "BW64"][random.below(2)] : "RIFF"
+            return all([Data(name.utf8), little(isLarge ? 0xFFFF_FFFF : body.count), body])
         case "aiff":
             let common = big(2, 2) + big(11_025) + big(16, 2) + Data([0x40, 0x0E, 0xAC, 0x44, 0, 0, 0, 0, 0, 0])
             let body = Data("AIFFCOMM".utf8) + big(18) + common + Data("SSND".utf8) + big(noise.count & ~1) + noise.prefix(noise.count & ~1)
             return Data("FORM".utf8) + big(body.count) + body
         case "m4a":
-            let header = atom("mvhd", Data(count: 12) + big(1_000) + big(10_000) + Data(count: 80))
-            let moov = atom("moov", header + (random.chance(50) ? atom("free", random.bytes(random.below(100_000))) : Data()))
-            let start = atom("ftyp", Data("M4A ".utf8) + big(0) + Data("M4A mp42".utf8))
-            let music = random.chance(20) ? big(1) + Data("mdat".utf8) + big(noise.count + 16, 8) + noise : atom("mdat", noise)
-            let fragment = random.chance(30) ? atom("moof", random.bytes(200)) + atom("mdat", noise) : Data()
-            return random.chance(50) ? start + moov + music + fragment : start + music + moov + fragment
+            func large(_ name: String, _ payload: Data) -> Data { all([big(1), Data(name.utf8), big(payload.count + 16, 8), payload]) }
+            func either(_ name: String, _ payload: Data) -> Data { random.chance(25) ? large(name, payload) : atom(name, payload) }
+            func track(_ kind: String, _ entry: String) -> Data {
+                let head = atom("tkhd", all([Data(count: 12), big(1), Data(count: 68)]))
+                let times = atom("mdhd", all([Data(count: 12), big(44_100), big(441_000), Data(count: 4)]))
+                let sound = all([Data(count: 16), big(2, 2), big(16, 2), Data(count: 4), big(44_100 << 16), random.bytes(random.below(60))])
+                let entries = atom("stsd", all([Data(count: 4), big(1), atom(entry, sound)]))
+                let lengths = atom("stts", all([Data(count: 4), big(1), big(431), big(1_024)]))
+                let sizes = atom("stsz", random.bytes(random.below(20_000)))
+                let handler = atom("hdlr", all([Data(count: 8), Data(kind.utf8), Data(count: 13)]))
+                let table = atom("minf", atom("stbl", all([entries, lengths, sizes])))
+                return atom("trak", all([head, atom("mdia", all([times, handler, table]))]))
+            }
+            // Chapters are a list in "udta" or a second track with text.
+            var parts: [Data] = [atom("mvhd", all([Data(count: 12), big(1_000), big(10_000), Data(count: 80)]))]
+            parts.append(track("soun", random.chance(50) ? "mp4a" : "alac"))
+            if random.chance(40) { parts.append(track("text", "text")) }
+            if random.chance(40) {
+                parts.append(atom("udta", atom("chpl", all([big(0x0100_0000), big(0), big(1, 1), big(0, 8), big(3, 1), Data("One".utf8)]))))
+            }
+            if random.chance(30) { parts.append(atom("free", random.bytes(random.below(100_000)))) }
+            var atoms: [Data] = [either("moov", all(parts))]
+            for _ in 0...random.below(3) { atoms.insert(either("mdat", noise), at: random.below(atoms.count + 1)) }
+            for name in ["free", "wide", "moof", "uuid"] where random.chance(25) {
+                atoms.insert(either(name, random.bytes(random.below(name == "wide" ? 1 : 30_000))), at: random.below(atoms.count + 1))
+            }
+            if random.chance(90) { atoms.insert(atom("ftyp", all([Data("M4A ".utf8), big(0), Data("M4A mp42".utf8)])), at: 0) }
+            // The last one may go on to the end of the file.
+            if random.chance(10) { atoms.append(all([big(0), Data("mdat".utf8), noise])) }
+            return all(atoms)
         case "dsf", "dff", "ape":
             let url = folder.appendingPathComponent("plain.\(kind)")
             switch kind {
@@ -65,13 +120,21 @@ final class SongFileBytesTests: XCTestCase {
             case "dff": try TestAudioFixtures.writeSyntheticDFF(to: url, title: "Title", artist: "Artist")
             default: try TestAudioFixtures.writeSyntheticAPE(to: url)
             }
-            let data = try Data(contentsOf: url)
+            var data = try Data(contentsOf: url)
+            if kind == "ape", random.chance(50) {
+                // The header before version 3.98: everything in its first 32 bytes.
+                let version = [3_970, 3_950, 3_900, 3_800, 3_200][random.below(5)]
+                data = all([Data("MAC ".utf8), little(version, 2), little(2_000, 2), little(random.below(16), 2), little(2, 2), little(44_100),
+                            little(44), little(0), little(40), little(5_000), random.bytes(random.below(100))])
+            }
             guard kind == "dff" else { return data + noise }
             let end = Data("DSD ".utf8) + big(noise.count & ~1, 8) + noise.prefix(noise.count & ~1)
             return data.prefix(4) + big(data.count - 12 + end.count, 8) + data.dropFirst(12) + end
         case "wv":
             let block = random.bytes(random.below(100_000))
-            return Data("wvpk".utf8) + little(block.count + 24) + little(0x0410, 2) + Data(count: 2) + little(441_000) + Data(count: 8) + little(0x0480_0001) + Data(count: 4) + block + noise
+let version = [0x0410, 0x0407, 0x0402, 0x0003][random.below(4)]
+            return all([Data("wvpk".utf8), little(block.count + 24), little(version, 2), Data(count: 2), little(441_000), Data(count: 8),
+                        little(0x0480_0001), Data(count: 4), block, noise])
         default:
             return noise
         }
@@ -93,14 +156,62 @@ final class SongFileBytesTests: XCTestCase {
         }
     }
 
+    /// What the two pages with the raw tags show.
+    private func rawTags(_ data: Data, _ url: URL) -> String {
+        let report = RawTagInspectorCodec.inspect(data: data, of: url, policy: .canWriteTags)
+        var text = "\(report.containerKind) \(report.containerSummary) \(report.canEditInSafeMode) \(report.readOnlyReason ?? "") \(report.frames.count)"
+        for frame in report.frames { text += "\n\(Mirror(reflecting: frame).children.filter { $0.label != "id" }.map { "\($0.value)" })" }
+        do {
+            for frame in try MetadataIO.inspectRawFrames(data: data, fileExtension: url.pathExtension) {
+                text += "\n\(Mirror(reflecting: frame).children.filter { $0.label != "id" }.map { "\($0.value)" })"
+            }
+        } catch {
+            text += "\(error)"
+        }
+        return text
+    }
+
     private func check(_ url: URL, _ label: String) throws {
         let whole = answer(try Data(contentsOf: url), url)
+        let rawWhole = rawTags(try Data(contentsOf: url), url)
         for gap: UInt8 in [0, 0xFF, 0x49] {
             let parts = answer(try SongFileBytes.load(url, gapByte: gap), url)
             for (field, value) in whole where parts[field] != value {
                 XCTFail("\(label), gaps \(gap): \(field) is \((parts[field] ?? "nothing").prefix(200)), not \(value.prefix(200))")
             }
             XCTAssertEqual(parts.count, whole.count, label)
+            XCTAssertEqual(rawTags(try SongFileBytes.load(url, gapByte: gap), url), rawWhole, "\(label), gaps \(gap): raw tags")
+        }
+    }
+
+    private func checkDamaged(_ data: Data, _ url: URL, _ label: String, random: inout Random) throws {
+        for change in 0..<(data.count > 8_000_000 ? 1 : 4) {
+            var damaged = data
+            for _ in 0...random.below(3) {
+                let near = [40, 4_000, damaged.count][random.below(3)]
+                var position = min(random.below(near), damaged.count - 9)
+                if random.chance(40) { position = damaged.count - 9 - position }
+                switch random.below(4) {
+                case 0: damaged[position] = UInt8(random.below(256))
+                case 1: damaged.replaceSubrange(position..<(position + 4), with: [[0, 0, 0, 1], [0xFF, 0xFF, 0xFF, 0xFF], [0, 1, 0, 0], [0, 0, 1, 0]][random.below(4)] as [UInt8])
+                case 2: damaged.removeSubrange(position..<(position + 1 + random.below(8)))
+                default: if random.chance(30) { damaged = Data(damaged.prefix(max(20, position))) }
+                }
+            }
+            try damaged.write(to: url)
+            try check(url, "\(label), damage \(change)")
+        }
+    }
+
+    /// `SONOKEEP_TAG_BYTES_FOLDER`: the songs of a folder too, as they are and damaged.
+    func testTheSongsOfAFolder() throws {
+        guard let path = ProcessInfo.processInfo.environment["SONOKEEP_TAG_BYTES_FOLDER"] else { return }
+        var random = Random(3)
+        for name in try FileManager.default.contentsOfDirectory(atPath: path).sorted() {
+            let song = URL(fileURLWithPath: path).appendingPathComponent(name)
+            try check(song, name)
+            let url = folder.appendingPathComponent(name)
+            for _ in 0..<5 { try checkDamaged(try Data(contentsOf: song), url, name, random: &random) }
         }
     }
 
@@ -116,7 +227,7 @@ final class SongFileBytesTests: XCTestCase {
             // Tags of any size at the usual places, with two kinds of tags in one file at times.
             var track = Track(filePath: "/a.\(kind)", title: random.text(round), artists: [random.text(round)], album: "Album")
             track.comment = String(repeating: "word ", count: random.below(30_000))
-            let picture = EmbeddedArtwork(mimeType: "image/jpeg", width: 5, height: 5, data: Data([0xFF, 0xD8, 0xFF, 0xE0]) + random.bytes(random.below(9_000)) + Data(count: random.below(400_000)))
+            let picture = EmbeddedArtwork(mimeType: "image/jpeg", width: 5, height: 5, data: all([Data([0xFF, 0xD8, 0xFF, 0xE0]), random.bytes(random.below(9_000)), Data(count: random.below(random.chance(3) ? 14_000_000 : 400_000))]))
             if random.chance(80) {
                 data = (try? MetadataIO.serializeUpdatedFile(originalData: data, fileExtension: kind, track: track, artworks: random.chance(60) ? [picture] : [])) ?? data
             }
@@ -130,22 +241,7 @@ final class SongFileBytesTests: XCTestCase {
             try data.write(to: url)
             try check(url, "round \(round), \(kind)")
 
-            for change in 0..<4 {
-                var damaged = data
-                for _ in 0...random.below(3) {
-                    let near = [40, 4_000, damaged.count][random.below(3)]
-                    var position = min(random.below(near), damaged.count - 9)
-                    if random.chance(40) { position = damaged.count - 9 - position }
-                    switch random.below(4) {
-                    case 0: damaged[position] = UInt8(random.below(256))
-                    case 1: damaged.replaceSubrange(position..<(position + 4), with: [[0, 0, 0, 1], [0xFF, 0xFF, 0xFF, 0xFF], [0, 1, 0, 0], [0, 0, 1, 0]][random.below(4)] as [UInt8])
-                    case 2: damaged.removeSubrange(position..<(position + 1 + random.below(8)))
-                    default: if random.chance(30) { damaged = Data(damaged.prefix(max(20, position))) }
-                    }
-                }
-                try damaged.write(to: url)
-                try check(url, "round \(round), \(kind), damage \(change)")
-            }
+            try checkDamaged(data, url, "round \(round), \(kind)", random: &random)
             if testRun?.failureCount ?? 0 > 0 { return }
         }
     }
