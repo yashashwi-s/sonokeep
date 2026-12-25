@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T01:18:11Z",
- "now": "An important repair of the phone sync goes to the Macs: songs and playlists in folders could not arrive on the phone.",
+ "updated": "2026-12-25T01:42:29Z",
+ "now": "The first repairs of the phone sync passed on a simulated iPhone. The check on a real Mac is running; the repair for songs in folders is next.",
  "cards": [
   {
    "id": "SND-1",
@@ -339,8 +339,8 @@
    "title": "Playlists were doubled when the iPhone app was ended during a sync",
    "type": "bug",
    "status": "testing",
-   "note": "When iOS ended the app while songs were still arriving, the next sync could put every song into a playlist twice, bring back removed songs, or leave another order on the phone. Repaired. If you add the same song to a playlist on the Mac and the phone before a sync, it now stands there once instead of twice. Found by a random test that cuts the connection and ends the apps at any moment. Proved in the test lab with a model of the phone; the check on a real Mac and a simulated iPhone is still to come.",
-   "updated": "2026-12-25T00:52:21Z",
+   "note": "When iOS ended the app while songs were still arriving, the next sync could put every song into a playlist twice, bring back removed songs, or leave another order on the phone. Repaired. If you add the same song to a playlist on the Mac and the phone before a sync, it now stands there once instead of twice. Found by a random test that cuts the connection and ends the apps at any moment. Proved in the test lab with a model of the phone; it passed on a simulated iPhone, the check on a real Mac is still running.",
+   "updated": "2026-12-25T01:42:29Z",
    "commits": [
     "d6c57f16",
     "d25a154c",
@@ -356,8 +356,8 @@
    "title": "Corrections of tags and album notes were undone by a phone sync",
    "type": "bug",
    "status": "testing",
-   "note": "Two rare cases: a tag corrected on the Mac after it had been edited on the phone stayed old on the phone, and an album note changed twice within a second could fall back to the old text. Proved in the test lab, the check on a real Mac and a simulated iPhone is still to come.",
-   "updated": "2026-12-25T00:52:21Z",
+   "note": "Two rare cases: a tag corrected on the Mac after it had been edited on the phone stayed old on the phone, and an album note changed twice within a second could fall back to the old text. Proved in the test lab, it passed on a simulated iPhone, the check on a real Mac is still running.",
+   "updated": "2026-12-25T01:42:29Z",
    "commits": [
     "8432c9e",
     "9992183f"
@@ -425,9 +425,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T01:16:44Z",
-  "window": 53,
+  "at": "2026-12-25T01:42:10Z",
+  "window": 66,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 47
+  "week": 49
  }
 }
