@@ -223,14 +223,18 @@ final class ZZZClickSpeedTests: XCTestCase {
             await measure("customize off") { state.studioPresented = false }
             await measure("new tab") { state.openNewTab() }
             await measure("scroll") { robot.table?.scrollRowToVisible(count / 2) }
-            let rated = state.allTracks[30].id
+            // Above 10,000 songs the whole list is read later. Without it the places below would end the whole test run.
+            await state.ensureAllTracksHydratedIfNeeded()
+            let everySong = state.allTracks
+            guard everySong.count > 30 else { return XCTFail("only \(everySong.count) of \(count) songs are in memory") }
+            let rated = everySong[30].id
             await measure("rate") { Task { await state.setTrackRating(trackID: rated, rating: 80) } }
             await measure("love") { Task { await state.setTracksLoved(trackIDs: [rated], isLoved: true) } }
-            state.queueManager.replaceQueue(state.allTracks.map(\.id), startAt: 20, tracksByID: state.tracksByID)
+            state.queueManager.replaceQueue(everySong.map(\.id), startAt: 20, tracksByID: state.tracksByID)
             await measure("whole library queued") { state.syncQueueSnapshot() }
             await measure("queue page, full") { state.destination = .playQueue }
             await measure("songs after it") { state.destination = .allTracks }
-            await measure("next song") { state.currentTrack = state.allTracks[21] }
+            await measure("next song") { state.currentTrack = everySong[21] }
             // The eight longest, with what the main thread did in the second after the click.
             for entry in slow.sorted(by: { $0.longest > $1.longest }).filter { !$0.name.hasPrefix("first") }.prefix(8) where !entry.work.isEmpty {
                 say("work \(entry.name) \(entry.longest): \(entry.work)")
