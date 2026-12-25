@@ -207,6 +207,8 @@
 {"id": "88068199", "form": "", "new": "키를 키체인에 저장했습니다. 이 코드는 다시 사용할 수 없습니다.", "why": "clearer: programmer words: 256-bit, invalidated"}
 {"id": "1b7468d1", "form": "", "new": "라이브러리를 읽을 수 없음", "why": "clearer: \"database read\" is jargon"}
 {"id": "ed4f1640", "form": "", "new": "로그인 정보를 키체인에 저장할 수 없음", "why": "clearer: sign-in details instead of credentials"}
+{"id": "afab3b45", "form": "", "new": "%3$@: %1$lld개 추가 또는 업데이트됨(총 %2$lld개). %4$@", "why": "clearer: new songs count too; Spanish and French have their own singular and plural forms in the text file"}
+{"id": "4b52ddf9", "form": "", "new": "%3$@: %1$lld개 추가 또는 업데이트됨(총 %2$lld개)", "why": "clearer: new songs count too; Spanish and French have their own singular and plural forms in the text file"}
 {"id": "38a1e606", "form": "", "new": "같은 앨범의 다른 트랙", "why": "clearer: other meaning: a track, not a cover"}
 {"id": "3094f043", "form": "", "new": "열 브라우저에 알 수 없는 필드가 있거나 인스펙터가 두 개 이상입니다.", "why": "clearer: says now what is wrong"}
 {"id": "64615551", "form": "", "new": "사용자 지정 필드 이름…", "why": "clearer: name instead of key, field not tag"}

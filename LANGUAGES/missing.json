@@ -2435,6 +2435,7 @@
    "zh-Hans": "群星"
   },
   "key_exists": [
+   "Sources",
    "iOS"
   ]
  },
@@ -2808,12 +2809,15 @@
   ],
   "translations": {
    "de": "iPad-Arbeitsbereich",
-   "es": "Espacio de trabajo del iPad",
-   "fr": "Espace de travail iPad",
-   "ja": "iPadワークスペース",
+   "es": "Espacio de trabajo en el iPad",
+   "fr": "Espace de travail sur iPad",
+   "ja": "iPadのワークスペース",
    "ko": "iPad 작업 공간",
    "zh-Hans": "iPad 工作区"
-  }
+  },
+  "key_exists": [
+   "iOS"
+  ]
  },
  {
   "text": "Show",
@@ -2831,9 +2835,12 @@
    "es": "Mostrar",
    "fr": "Afficher",
    "ja": "表示",
-   "ko": "보기",
+   "ko": "표시",
    "zh-Hans": "显示"
-  }
+  },
+  "key_exists": [
+   "iOS"
+  ]
  },
  {
   "text": "Verified",
@@ -2872,7 +2879,7 @@
   "translations": {
    "de": "Abweichung",
    "es": "No coincide",
-   "fr": "Non concordant",
+   "fr": "Non concordante",
    "ja": "不一致",
    "ko": "불일치",
    "zh-Hans": "不匹配"

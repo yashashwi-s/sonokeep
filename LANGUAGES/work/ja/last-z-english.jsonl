@@ -247,8 +247,8 @@
 {"id": "ed4f1640", "form": "", "new": "サインイン情報をキーチェーンに保存できませんでした", "why": "clearer: sign-in details instead of credentials"}
 {"id": "874effb6", "form": "", "new": "サンプルライブラリを作成中…", "why": "clearer: 再生できる was a wrong reading"}
 {"id": "006cee55", "form": "", "new": "%@の曲がまた使えるようになりました", "why": "clearer: \"tracks restored online\" is wrong English; %@ is the drive"}
-{"id": "afab3b45", "form": "", "new": "%3$@：%1$lld曲を更新（全%2$lld曲）。%4$@", "why": "clearer: jargon index"}
-{"id": "4b52ddf9", "form": "", "new": "%3$@：%1$lld曲を更新（全%2$lld曲）", "why": "clearer: jargon index"}
+{"id": "afab3b45", "form": "", "new": "%3$@：%1$lld曲を追加・更新（全%2$lld曲）。%4$@", "why": "clearer: new songs count too; Spanish and French have their own singular and plural forms in the text file"}
+{"id": "4b52ddf9", "form": "", "new": "%3$@：%1$lld曲を追加・更新（全%2$lld曲）", "why": "clearer: new songs count too; Spanish and French have their own singular and plural forms in the text file"}
 {"id": "a1a8d8a7", "form": "", "new": "A–Bループを解除しました", "why": "clearer: same dash as in the rest"}
 {"id": "4825090e", "form": "", "new": "%@の曲はオフラインです。削除はされていません。", "why": "clearer: full stop missing"}
 {"id": "64615551", "form": "", "new": "カスタムフィールド名…", "why": "clearer: name instead of key, field not tag"}

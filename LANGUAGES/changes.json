@@ -16455,6 +16455,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "clash",
+  "language": "de",
+  "form": "",
+  "old": "Konflikt",
+  "new": "Reibung",
+  "why": "same word as in the summary line below it"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Find Keys and Tempos",
+  "language": "de",
+  "form": "",
+  "old": "Tonarten und Tempos finden",
+  "new": "Tonarten und Tempi bestimmen",
+  "why": "same verb and plural as while it runs"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Listens to the songs in the queue. Your files stay untouched.",
+  "language": "de",
+  "form": "",
+  "old": "Hört die Titel der Warteschlange an. Deine Dateien bleiben unverändert.",
+  "new": "Analysiert die Titel in der Warteschlange. Deine Dateien bleiben unverändert.",
+  "why": "an app does not listen to songs"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Waiting until the repeated passage is switched off.",
+  "language": "de",
+  "form": "",
+  "old": "Wartet, bis die wiederholte Stelle ausgeschaltet ist.",
+  "new": "Wartet, bis die A–B-Schleife aufgehoben ist.",
+  "why": "name of the loop and its button"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "All %@",
   "language": "de",
   "form": "",
@@ -18093,6 +18129,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Finding keys and tempos…",
+  "language": "de",
+  "form": "",
+  "old": "Tonarten und Tempi werden bestimmt …",
+  "new": "Tonarten und Tempi werden bestimmt …",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Export…",
   "language": "de",
   "form": "",
@@ -18593,15 +18638,6 @@
   "form": "",
   "old": "Dynamik wird gemessen …",
   "new": "Dynamik wird gemessen …",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Finding keys and tempos…",
-  "language": "de",
-  "form": "",
-  "old": "Tonarten und Tempi werden bestimmt …",
-  "new": "Tonarten und Tempi werden bestimmt …",
   "why": "typography only"
  },
  {
@@ -46996,6 +47032,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Find Keys and Tempos",
+  "language": "es",
+  "form": "",
+  "old": "Buscar tonalidades y tempos",
+  "new": "Detectar tonalidades y tempos",
+  "why": "same verb as while it runs"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Waiting until the repeated passage is switched off.",
+  "language": "es",
+  "form": "",
+  "old": "En espera hasta que se desactive el fragmento en repetición.",
+  "new": "En espera hasta que se quite el bucle A–B.",
+  "why": "name of the loop and its button"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
   "form": "",
@@ -62758,6 +62812,33 @@
    "Estimation de la part d’écoute sans risque d’une journée déjà utilisée. 100 % est la limite ; pour l’OMS, c’est un septième de la limite hebdomadaire. Elle est calculée à partir du SPL de référence défini, du volume et de la sonie du morceau. Rien n’est mesuré : sa fiabilité dépend donc de ce niveau. Ceci n’est pas un avis médical.",
    "Estimation de la part d’écoute sans risque d’une journée déjà utilisée. 100 % est la limite ; pour l’OMS, c’est un septième de la semaine. Elle est calculée à partir du SPL de référence défini, du volume et de la sonie du morceau. Rien n’est mesuré : sa fiabilité dépend donc de ce niveau. Ceci n’est pas un avis médical."
   ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "clash",
+  "language": "fr",
+  "form": "",
+  "old": "conflit",
+  "new": "dissonance",
+  "why": "same word as in the summary"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Find Keys and Tempos",
+  "language": "fr",
+  "form": "",
+  "old": "Trouver tonalités et tempos",
+  "new": "Rechercher tonalités et tempos",
+  "why": "same word as while it runs"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Waiting until the repeated passage is switched off.",
+  "language": "fr",
+  "form": "",
+  "old": "En attente de la désactivation du passage répété.",
+  "new": "Reprendra une fois la boucle A–B effacée.",
+  "why": "name of the loop, plain sentence"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -90947,6 +91028,24 @@
   "old": "Wi-Fi同期は停止しました",
   "new": "Wi-Fi同期が停止しました",
   "why": "は sounds like a contrast"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "clash",
+  "language": "ja",
+  "form": "",
+  "old": "衝突",
+  "new": "不協和",
+  "why": "same word as in the summary"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Waiting until the repeated passage is switched off.",
+  "language": "ja",
+  "form": "",
+  "old": "区間リピートがオフになるのを待っています。",
+  "new": "A–Bループが解除されるのを待っています。",
+  "why": "name of the loop and its button"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -131873,6 +131972,33 @@
   "why": "word list: 중단"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Find Keys and Tempos",
+  "language": "ko",
+  "form": "",
+  "old": "조와 템포 찾기",
+  "new": "조성과 템포 찾기",
+  "why": "key is 조성 everywhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Key and tempo of these songs are not known yet.",
+  "language": "ko",
+  "form": "",
+  "old": "이 곡들의 조와 템포를 아직 알 수 없습니다.",
+  "new": "이 곡들의 조성과 템포를 아직 알 수 없습니다.",
+  "why": "key is 조성 everywhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Waiting until the repeated passage is switched off.",
+  "language": "ko",
+  "form": "",
+  "old": "구간 반복이 꺼질 때까지 기다리는 중입니다.",
+  "new": "A–B 반복 구간을 지울 때까지 기다리는 중입니다.",
+  "why": "name of the loop"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Record Sleeve",
   "language": "ko",
@@ -159799,6 +159925,24 @@
   "old": "已在你的架上：%@。你填写的内容保持不变。",
   "new": "唱片架上已有：%@。你填写的内容保持不变。",
   "why": "natural word order, name of the shelf"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Find Keys and Tempos",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "查找调性和速度",
+  "new": "检测调性和速度",
+  "why": "same verb as while it runs"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Waiting until the repeated passage is switched off.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "正在等待片段循环关闭。",
+  "new": "清除 A–B 循环后将继续。",
+  "why": "name of the loop and its button"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

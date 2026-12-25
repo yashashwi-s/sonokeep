@@ -286,6 +286,8 @@
 {"id": "da0f5d11", "form": "", "new": "Mediathek konnte nicht geladen werden", "why": "clearer: error form of the word list"}
 {"id": "874effb6", "form": "", "new": "Beispielmediathek wird erstellt …", "why": "clearer: 再生できる was a wrong reading"}
 {"id": "006cee55", "form": "", "new": "Titel auf %@ sind wieder verfügbar", "why": "clearer: \"tracks restored online\" is wrong English; %@ is the drive"}
+{"id": "afab3b45", "form": "", "new": "%lld hinzugefügt oder aktualisiert, %lld insgesamt in %@. %@", "why": "clearer: new songs count too; Spanish and French have their own singular and plural forms in the text file"}
+{"id": "4b52ddf9", "form": "", "new": "%lld hinzugefügt oder aktualisiert, %lld insgesamt in %@", "why": "clearer: new songs count too; Spanish and French have their own singular and plural forms in the text file"}
 {"id": "3094f043", "form": "", "new": "Ein Feld des Spaltenbrowsers ist unbekannt, oder es gibt mehr als einen Inspektor.", "why": "clearer: says now what is wrong"}
 {"id": "64615551", "form": "", "new": "Name des eigenen Felds …", "why": "clearer: name instead of key, field not tag"}
 {"id": "302d0618", "form": "", "new": "Namen haben 1 bis 48 Zeichen, ohne $ { } < > ; `", "why": "clearer: name instead of key"}

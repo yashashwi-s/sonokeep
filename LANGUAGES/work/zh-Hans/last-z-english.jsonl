@@ -236,8 +236,8 @@
 {"id": "1b7468d1", "form": "", "new": "无法读取资料库", "why": "clearer: \"database read\" is jargon"}
 {"id": "ed4f1640", "form": "", "new": "无法将登录信息存储到钥匙串", "why": "clearer: sign-in details instead of credentials"}
 {"id": "006cee55", "form": "", "new": "%@ 上的曲目已可再次使用", "why": "clearer: \"tracks restored online\" is wrong English; %@ is the drive"}
-{"id": "afab3b45", "form": "", "new": "%3$@：已更新 %1$lld 首（共 %2$lld 首）。%4$@", "why": "clearer: jargon index"}
-{"id": "4b52ddf9", "form": "", "new": "%3$@：已更新 %1$lld 首（共 %2$lld 首）", "why": "clearer: jargon index"}
+{"id": "afab3b45", "form": "", "new": "%3$@：已添加或更新 %1$lld 首（共 %2$lld 首）。%4$@", "why": "clearer: new songs count too; Spanish and French have their own singular and plural forms in the text file"}
+{"id": "4b52ddf9", "form": "", "new": "%3$@：已添加或更新 %1$lld 首（共 %2$lld 首）", "why": "clearer: new songs count too; Spanish and French have their own singular and plural forms in the text file"}
 {"id": "a1a8d8a7", "form": "", "new": "A–B 循环已清除", "why": "clearer: same dash as in the rest"}
 {"id": "38a1e606", "form": "", "new": "同专辑的其他曲目", "why": "clearer: other meaning: a track, not a cover"}
 {"id": "3094f043", "form": "", "new": "分栏浏览器中有未知字段，或检查器多于一个。", "why": "clearer: says now what is wrong"}

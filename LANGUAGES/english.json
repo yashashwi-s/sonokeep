@@ -2459,13 +2459,12 @@
    "Sources/SonoKeepUI/Browser/SongPlacesMenu.swift:42",
    "Sources/SonoKeepUI/Browser/SongPlacesMenu.swift:96",
    "Sources/SonoKeepUI/Browser/TrackTableView.swift:855",
-   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5801",
+   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5802",
    "Sources/SonoKeepUI/Chrome/SidebarView.swift:683",
    "Sources/SonoKeepUI/Inspector/InspectorDrawerView.swift:3671",
    "Sources/SonoKeepUI/Settings/PreferencesView.swift:2760",
    "Sources/SonoKeepUI/Settings/Wave3LibraryManagerView.swift:350",
-   "Sources/SonoKeepUI/Workbench/ImportExportView.swift:991",
-   "Sources/SonoKeepUI/Browser/SongPlacesMenu.swift:47"
+   "Sources/SonoKeepUI/Workbench/ImportExportView.swift:991"
   ]
  },
  {
@@ -2563,7 +2562,7 @@
    "de": "%lld Titel aus der Datei aktualisiert"
   },
   "places": [
-   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5575"
+   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5576"
   ]
  },
  {
@@ -2585,7 +2584,7 @@
    "de": "%lld Titel aus den Dateien aktualisiert"
   },
   "places": [
-   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5575"
+   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5576"
   ]
  },
  {
@@ -2606,7 +2605,7 @@
    "zh-Hans": "已从磁盘重新载入 1 首曲目"
   },
   "places": [
-   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5575"
+   "Sources/SonoKeepUI/Browser/TrackTableView.swift:5576"
   ]
  },
  {
@@ -2626,7 +2625,7 @@
    "zh-Hans": "始终开启"
   },
   "places": [
-   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:385"
+   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:389"
   ]
  },
  {
@@ -2641,8 +2640,8 @@
   "why": "clumsy",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:407",
-   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:408"
+   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:411",
+   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:412"
   ]
  },
  {
@@ -2657,7 +2656,7 @@
   "why": "wrong word order",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:543"
+   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:547"
   ]
  },
  {
@@ -2676,7 +2675,7 @@
    "ja": "同じ曲は一度だけ入ります。有効なAuto-DJルールが適用されます。"
   },
   "places": [
-   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:941"
+   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:945"
   ]
  },
  {
@@ -2695,7 +2694,7 @@
    "ja": "ブックマークはまだありません。再生中に%@を押すと、現在の位置を保存できます。"
   },
   "places": [
-   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:1371"
+   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:1375"
   ]
  },
  {
@@ -2714,7 +2713,7 @@
    "ja": "ブックマークはまだありません。再生中に「ブックマークを追加」を使うと、現在の位置を保存できます。"
   },
   "places": [
-   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:1372"
+   "Sources/SonoKeepUI/Browser/Wave2PowerViews.swift:1376"
   ]
  },
  {
@@ -4190,7 +4189,7 @@
    "zh-Hans": "正在测量响度和频谱，并对齐两个版本…"
   },
   "places": [
-   "Sources/SonoKeepUI/Insights/EditionCompareWindow.swift:554"
+   "Sources/SonoKeepUI/Insights/EditionCompareWindow.swift:555"
   ]
  },
  {
@@ -5696,7 +5695,7 @@
   "why": "one name: the same question elsewhere",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:712"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:716"
   ]
  },
  {
@@ -5718,7 +5717,7 @@
    "zh-Hans": "待播清单"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:791"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:795"
   ]
  },
  {
@@ -5736,7 +5735,7 @@
    "fr": "%@ entrées"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:795"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:799"
   ]
  },
  {
@@ -5754,7 +5753,7 @@
    "fr": "1 entrée"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:795"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:799"
   ]
  },
  {
@@ -5769,7 +5768,7 @@
   "why": "\"playhead\" is jargon",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:899"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:903"
   ]
  },
  {
@@ -5784,7 +5783,7 @@
   "why": "clumsy \"(Undoable)\"",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Playlists/FlowStripView.swift:145"
+   "Sources/SonoKeepUI/Playlists/FlowStripView.swift:148"
   ]
  },
  {
@@ -5806,7 +5805,7 @@
    "zh-Hans": "仅当你点按此处且已打开“安全标签写入”时才会写入标签。"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/FlowStripView.swift:159"
+   "Sources/SonoKeepUI/Playlists/FlowStripView.swift:162"
   ]
  },
  {
@@ -5821,7 +5820,7 @@
   "why": "articles missing",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/Playlists/FlowStripView.swift:194"
+   "Sources/SonoKeepUI/Playlists/FlowStripView.swift:202"
   ]
  },
  {
@@ -5931,7 +5930,7 @@
    "zh-Hans": "%@ · 通过 macOS 播放，不使用均衡器和效果"
   },
   "places": [
-   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:249"
+   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:251"
   ]
  },
  {
@@ -5953,7 +5952,7 @@
    "zh-Hans": "网络电台直播"
   },
   "places": [
-   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:254"
+   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:256"
   ]
  },
  {
@@ -5975,7 +5974,7 @@
    "zh-Hans": "在下方选择电台。电台通过 macOS 播放，浏览时不会中断。均衡器和效果仅作用于你自己的文件。"
   },
   "places": [
-   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:257"
+   "Sources/SonoKeepUI/Radio/InternetRadioTunerView.swift:259"
   ]
  },
  {
@@ -6299,7 +6298,7 @@
   "places": [
    "Sources/SonoKeepUI/Settings/PreferencesView.swift:432",
    "Sources/SonoKeepUI/Settings/PreferencesView.swift:433",
-   "Sources/SonoKeepUI/Workbench/WorkbenchSharedComponents.swift:326"
+   "Sources/SonoKeepUI/Workbench/WorkbenchSharedComponents.swift:328"
   ]
  },
  {
@@ -7582,7 +7581,7 @@
   "why": "space before the unit",
   "translations": {},
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:342"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:344"
   ]
  },
  {
@@ -7601,7 +7600,7 @@
    "fr": "Arrêt après la piste annulé"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:548"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:550"
   ]
  },
  {
@@ -7621,7 +7620,7 @@
    "zh-Hans": "此文本中没有 EqualizerAPO 滤波器行。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:993"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:995"
   ]
  },
  {
@@ -7643,7 +7642,7 @@
    "zh-Hans": "文件未播放"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1787"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1796"
   ]
  },
  {
@@ -7662,7 +7661,7 @@
    "fr": "%lld piste, non ajoutée à la bibliothèque"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1801"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1810"
   ]
  },
  {
@@ -7682,7 +7681,7 @@
    "ja": "%lld曲（ライブラリには未追加）"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1801"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1810"
   ]
  },
  {
@@ -7699,7 +7698,7 @@
    "es": "Error al guardar la nota"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1289"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1291"
   ]
  },
  {
@@ -7716,7 +7715,7 @@
    "es": "Error al eliminar la nota"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1350"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1352"
   ]
  },
  {
@@ -7738,7 +7737,7 @@
    "zh-Hans": "Mac 已切换资料库。请重试。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:2045"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:2054"
   ]
  },
  {
@@ -7760,7 +7759,7 @@
    "zh-Hans": "Mac 已切换资料库。请重试。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:2118"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:2127"
   ]
  },
  {
@@ -7777,7 +7776,7 @@
    "es": "Ninguna de estas pistas está en la biblioteca de este Mac."
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:2138"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:2147"
   ]
  },
  {
@@ -8010,7 +8009,7 @@
    "ja": "ライブラリを読み込めませんでした"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:9804"
+   "Sources/SonoKeepUI/State/AppState.swift:9812"
   ]
  },
  {
@@ -8030,7 +8029,7 @@
    "zh-Hans": "无法将登录信息存储到钥匙串"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:10172"
+   "Sources/SonoKeepUI/State/AppState.swift:10180"
   ]
  },
  {
@@ -8114,7 +8113,7 @@
    "de": "Titel auf %@ sind wieder verfügbar"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:9273"
+   "Sources/SonoKeepUI/State/AppState.swift:9281"
   ]
  },
  {
@@ -8134,7 +8133,7 @@
    "ko": "%3$@: %1$lld곡 추가 또는 업데이트됨(총 %2$lld곡). %4$@"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:8220",
+   "Sources/SonoKeepUI/State/AppState.swift:8228",
    "Sources/SonoKeepUI/State/AppState.swift:7298"
   ]
  },
@@ -8155,7 +8154,7 @@
    "ko": "%3$@: %1$lld곡 추가 또는 업데이트됨(총 %2$lld곡)"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:8236",
+   "Sources/SonoKeepUI/State/AppState.swift:8244",
    "Sources/SonoKeepUI/State/AppState.swift:7305"
   ]
  },
@@ -8294,8 +8293,8 @@
    "ja": "%@の曲はオフラインです。削除はされていません。"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState.swift:7640",
-   "Sources/SonoKeepUI/State/AppState.swift:9243"
+   "Sources/SonoKeepUI/State/AppState.swift:7648",
+   "Sources/SonoKeepUI/State/AppState.swift:9251"
   ]
  },
  {
@@ -8938,7 +8937,7 @@
    "Sources/SonoKeepUI/WaveM/SoundMapView.swift:250",
    "iOS/Sources/WaveM/MobileSoundMap.swift:163",
    "iOS/Sources/WaveM/MobileSoundMap.swift:298",
-   "iOS/Sources/WaveM/MobileSoundMap.swift:301"
+   "iOS/Sources/WaveM/MobileSoundMap.swift:302"
   ]
  },
  {
@@ -8956,7 +8955,7 @@
   "places": [
    "Sources/SonoKeepUI/WaveM/SoundMapView.swift:243",
    "iOS/Sources/WaveM/MobileSoundMap.swift:310",
-   "iOS/Sources/WaveM/MobileSoundMap.swift:319"
+   "iOS/Sources/WaveM/MobileSoundMap.swift:321"
   ]
  },
  {
@@ -9009,7 +9008,7 @@
   "places": [
    "Sources/SonoKeepUI/WaveM/SoundMapView.swift:453",
    "iOS/Sources/WaveM/MobileSoundMap.swift:335",
-   "iOS/Sources/WaveM/MobileSoundMap.swift:345"
+   "iOS/Sources/WaveM/MobileSoundMap.swift:347"
   ]
  },
  {
@@ -9301,7 +9300,7 @@
    "ja": "確認したファイルはまだありません。"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/AudioIntegrityVerifierView.swift:122"
+   "Sources/SonoKeepUI/Workbench/AudioIntegrityVerifierView.swift:124"
   ]
  },
  {
@@ -9322,7 +9321,7 @@
    "zh-Hans": "检查只会读取文件，不会更改文件。"
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/AudioIntegrityVerifierView.swift:125"
+   "Sources/SonoKeepUI/Workbench/AudioIntegrityVerifierView.swift:127"
   ]
  },
  {
@@ -11207,7 +11206,7 @@
    "ko": "태그 편집 내용을 SonoKeep 라이브러리에만 저장할지, 오디오 파일에도 쓸지 선택합니다. 파일에 쓰기 전에는 스냅샷이 자동으로 저장됩니다."
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/WorkbenchSharedComponents.swift:329"
+   "Sources/SonoKeepUI/Workbench/WorkbenchSharedComponents.swift:331"
   ]
  },
  {
@@ -11229,7 +11228,7 @@
    "ko": "앞으로 태그를 편집하면 오디오 파일에 기록됩니다. 변경하기 전마다 스냅샷을 저장하므로 실행 취소할 수 있습니다."
   },
   "places": [
-   "Sources/SonoKeepUI/Workbench/WorkbenchSharedComponents.swift:368"
+   "Sources/SonoKeepUI/Workbench/WorkbenchSharedComponents.swift:370"
   ]
  },
  {
@@ -13350,7 +13349,7 @@
    "fr": "Choisissez ce qui se passe lorsque vous balayez un morceau dans une liste. Dans vos propres listes de lecture, le balayage depuis la droite retire le morceau de la liste. Sur iPad, les tableaux larges et les pages des artistes et des genres n’ont pas de balayage : utilisez-y le menu à côté du morceau. Ces actions sont également accessibles avec VoiceOver."
   },
   "places": [
-   "iOS/Sources/Settings/MobileSettingsView.swift:872"
+   "iOS/Sources/Settings/MobileSettingsView.swift:873"
   ]
  },
  {
@@ -15130,7 +15129,8 @@
    "fr": "Impossible d’écrire %@ : %@"
   },
   "places": [
-   "Sources/SonoKeepMetadata/Formats/SafeTagWriter.swift:1322"
+   "Sources/SonoKeepMetadata/Formats/SafeTagWriter.swift:1322",
+   "Sources/SonoKeepMetadata/Formats/SafeTagWriter.swift:1351"
   ]
  },
  {
@@ -15469,7 +15469,7 @@
    "fr": "Supprimer l’exemplaire physique"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveL.swift:1840"
+   "Sources/SonoKeepUI/State/AppState+WaveL.swift:1858"
   ]
  },
  {
@@ -15638,7 +15638,7 @@
    "zh-Hans": "存储当前队列…"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:863"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:867"
   ]
  },
  {
@@ -15660,7 +15660,7 @@
    "zh-Hans": "存储队列"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:897"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:901"
   ]
  },
  {
@@ -15682,7 +15682,7 @@
    "zh-Hans": "存储队列"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:911"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:915"
   ]
  },
  {
@@ -15704,7 +15704,7 @@
    "zh-Hans": "队列 %@"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:864"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:868"
   ]
  },
  {
@@ -15726,7 +15726,7 @@
    "zh-Hans": "队列名称"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:902"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:906"
   ]
  },
  {
@@ -15748,7 +15748,7 @@
    "zh-Hans": "存储的队列"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:889"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:893"
   ]
  },
  {
@@ -15770,7 +15770,7 @@
    "zh-Hans": "存储的队列（%lld）"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:890"
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:894"
   ]
  },
  {
@@ -15792,7 +15792,7 @@
    "zh-Hans": "删除存储的队列"
   },
   "places": [
-   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:880",
+   "Sources/SonoKeepUI/Playlists/AutoDJAndQueueView.swift:884",
    "Sources/SonoKeepUI/State/AppState.swift:5331"
   ]
  },
@@ -16081,7 +16081,7 @@
    "fr": "Filtres coupe-bande Ear-Match appliqués"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1134"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1136"
   ]
  },
  {
@@ -16100,7 +16100,7 @@
    "fr": "Tonalité de test Ear-Match indisponible"
   },
   "places": [
-   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1078"
+   "Sources/SonoKeepUI/State/AppState+WaveN.swift:1080"
   ]
  },
  {
@@ -16290,6 +16290,36 @@
   "places": [
    "iOS/Sources/Settings/MobilePlaybackSettingsView.swift:786",
    "iOS/Sources/WaveN/MobileNightContourView.swift:483"
+  ]
+ },
+ {
+  "files": [
+   "Sources/SonoKeepApp/Resources/Localizable.xcstrings"
+  ],
+  "key": "Listens to the songs in the queue. Your files stay untouched.",
+  "key_changes": true,
+  "form": "",
+  "old": "Listens to the songs in the queue. Your files stay untouched.",
+  "new": "Analyzes the songs in the queue. Your files stay untouched.",
+  "why": "an app does not listen to songs; the other pages say analyze",
+  "translations": {},
+  "places": [
+   "Sources/SonoKeepUI/Playlists/FlowStripView.swift:210"
+  ]
+ },
+ {
+  "files": [
+   "iOS/Sources/Resources/Localizable.xcstrings"
+  ],
+  "key": "Waiting until the repeated passage is switched off.",
+  "key_changes": true,
+  "form": "",
+  "old": "Waiting until the repeated passage is switched off.",
+  "new": "Waiting until the A–B loop is cleared.",
+  "why": "the player calls it A–B Loop and its button Clear Loop",
+  "translations": {},
+  "places": [
+   "iOS/Sources/WaveM/MobileSoundMap.swift:584"
   ]
  }
 ]
