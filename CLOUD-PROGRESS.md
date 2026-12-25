@@ -33,14 +33,15 @@ Left: a composer's page filters all songs of that composer at each redraw; every
 Needs a real iPad: moving and deleting rows of a playlist, dragging the whole queue.
 
 Then, 10:40: IOS-84 and IOS-85 (0bdefad8 to e9d479b3), touch areas and cut words; tests in MobileCutOffTextTests. A segmented Picker gets `.mobileSegments()`: it becomes a menu when a name doesn't fit. A plain button needs `.contentShape(Rectangle())` inside its label. If testSegmentsBecomeAMenuWhenANameDoesNotFit is red, the segments need their own measurement.
-Left: titles still too long at 375 points: Marginalia Pin, New Accession Card, Tap to Sync, Sync Scope (de, es, fr).
+Left: titles still too long at 375 points: Marginalia Pin and Sync Scope (es, fr).
 GREEN on both, everything: 9e17da39 (470 iPhone tests, 2 skipped; all Mac tests), with IOS-78 to IOS-87.
 
 Then, 10:50: IOS-86 (8c0e3b70, 6ecbb5a2) and IOS-87 (ba37132e); tests in MobileLateAnswerTests. Music that has to be fetched first takes `player.beginMusicRequest()` when it is tapped and plays only if `isNewest(request)` when it is there. Restoring the last session is no request.
-Left: Hand Off from the Mac could use the same (it answers within a second at home).
 Left: of several files opened at once only the last one plays; if that one is refused, none does.
 All commits of this morning were read again by another helper: two small faults found and repaired.
 R-98 of REVIEW.md (a test without `import SonoKeepAudio`, the tests would not have been built): right, repaired. A script then compared the types used in all changed files with their imports: nothing else is missing.
+
+Then, 11:45: IOS-88 (cb77fb4f, ce096f4c, 6ef68b34), not checked yet. Three helpers work: accidental loss, damaged files, other calendars and number formats.
 
 ## State (25 December, 09:00, end of the sixth cloud run)
 

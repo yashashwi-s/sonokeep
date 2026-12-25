@@ -1,9 +1,9 @@
 {
  "area": "ios",
- "updated": "2026-12-25T06:08:53Z",
- "now": "This morning's repairs passed all tests. Now: ways to lose something by accident, and small leftovers.",
+ "updated": "2026-12-25T06:10:21Z",
+ "now": "Helpers look for ways to lose something by accident, for damaged files that could crash the app, and for faults on devices with other calendars and number formats.",
  "limits": {
-  "at": "2026-12-25T06:08:33Z",
+  "at": "2026-12-25T06:09:38Z",
   "window": 37,
   "reset": "2026-12-25T09:50:00Z",
   "week": 57
@@ -1366,7 +1366,7 @@
    "type": "polish",
    "status": "done",
    "note": "Mostly in German, French and Spanish: tabs, Undo and Redo in the queue, titles of the playlist editors, error messages, and the buttons above the songs on a small iPad. Where words don't fit, a menu, a second line or a shorter word is used. Widths were worked out, not seen in pictures. Built and all tests pass on the Macs.",
-   "updated": "2026-12-25T06:08:53Z"
+   "updated": "2026-12-25T06:10:21Z"
   },
   {
    "media": [],
@@ -1395,6 +1395,21 @@
    "status": "done",
    "note": "While a long listening history was read again, the period or year just chosen jumped back. Built and all tests pass on the Macs; there is no test of its own for it.",
    "updated": "2026-12-25T06:08:53Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "cb77fb4f",
+    "ce096f4c",
+    "6ef68b34"
+   ],
+   "id": "IOS-88",
+   "title": "Small leftovers: late hand-off from the Mac, empty collection files, three long titles",
+   "type": "bug",
+   "status": "testing",
+   "note": "A queue that the Mac hands over late no longer interrupts music started meanwhile. A collection file without copies now says so instead of feeling like a success. Titles in German, Spanish and French fit between their buttons. The check is still to come; the hand-off has no test of its own.",
+   "updated": "2026-12-25T06:10:21Z"
   }
  ],
  "replies": []
