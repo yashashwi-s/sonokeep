@@ -424,6 +424,17 @@ private final class Phone: Device {
         return local
     }
 
+    /// The same in `MobileSyncManager`
+    func putBackIntoPlaylists(_ returning: Set<UUID>) async throws {
+        for snapshot in Array(snapshots.values) where !returning.isDisjoint(with: snapshot.liveTrackIDs) {
+            guard var playlist = try await database.fetchManualPlaylist(id: snapshot.playlistID) else { continue }
+            let whole = try await self.snapshot(of: playlist).liveTrackIDs
+            guard whole != playlist.trackIDs else { continue }
+            playlist.trackIDs = whole
+            try await database.upsertManualPlaylist(playlist, originDeviceID: macID)
+        }
+    }
+
     /// `pullRemoteChanges`. Also returns the songs whose file has to come again.
     func pull(
         _ link: Link, _ peer: inout SyncPeerRecord, editDuringSync: () async throws -> Void
@@ -471,15 +482,19 @@ private final class Phone: Device {
             state.questions.subtract(remoteTracks.keys)
             try saveState()
         }
-        var merged: [UUID: Track] = [:], songs: [Track] = []
+        var merged: [UUID: Track] = [:], songs: [Track] = [], returning = Set<UUID>()
         for remote in remoteTracks.values {
             guard let local = here[remote.id] else {
-                if !state.removedOnDevice.contains(remote.id) { songs.append(remote) }
+                if !state.removedOnDevice.contains(remote.id) {
+                    songs.append(remote)
+                    returning.insert(remote.id)
+                }
                 continue
             }
             let track = SyncMergeEngine.mergePulledTrack(local: local, localPeerID: peerID, remote: remote, remoteOrigin: macID)
             if remote.contentSHA256 == local.contentSHA256 { merged[track.id] = track } else { songs.append(track) }
         }
+        try await putBackIntoPlaylists(returning)
         // Songs that are away or not chosen come only as an entry.
         struct Payload: Decodable { var rating: Int?; var isLoved: Bool?; var updatedAt: Date? }
         let decoder = JSONDecoder()
@@ -946,6 +961,11 @@ private final class SyncWorld {
             switch dice.below(5) {
             case 0, 1:
                 guard let id = dice.pick(songs) else { return }
+                // The Mac never hears that the song was put there when it goes before the next sync.
+                for list in try await phone.database.fetchManualPlaylists()
+                where list.trackIDs.contains(id) && phone.snapshots[list.id]?.liveTrackIDs.contains(id) != true {
+                    removed[list.id, default: []].insert(id)
+                }
                 try await phone.delete(id)
                 if !macChose { takenAway.insert(id) }
                 deletedSomewhere.insert(id)

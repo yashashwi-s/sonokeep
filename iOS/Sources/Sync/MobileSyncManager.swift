@@ -2182,6 +2182,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
         }
 
+        try await putBackIntoPlaylists(
+            Set(tracksNeedingTransfer.map(\.id)).subtracting(localTracksByID.keys), originDeviceID: peer.peerID
+        )
+
         // 2. Apply compact change_log entries (e.g., 1 rating change in 50k tracks, or deletions).
         for entry in allEntries where entry.entityType == .track {
             guard let trackID = UUID(uuidString: entry.entityID) else { continue }
@@ -2372,6 +2376,19 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             playlistsChangedCount: playlistsChangedCount,
             studioApplied: studioApplied
         )
+    }
+
+    /// Songs that were deleted here and come again take their places in the playlists again, before they arrive. Once they
+    /// are here, a playlist without them would mean that the user has taken them out, on the Mac too.
+    private func putBackIntoPlaylists(_ returning: Set<UUID>, originDeviceID: String) async throws {
+        guard !returning.isEmpty else { return }
+        for snapshot in Array(persistedState.playlistSnapshots.values) where !returning.isDisjoint(with: snapshot.liveTrackIDs) {
+            guard var playlist = try await database.fetchManualPlaylist(id: snapshot.playlistID) else { continue }
+            let whole = try await buildUpdatedPlaylistSnapshot(for: playlist).liveTrackIDs
+            guard whole != playlist.trackIDs else { continue }
+            playlist.trackIDs = whole
+            try await database.upsertManualPlaylist(playlist, originDeviceID: originDeviceID)
+        }
     }
 
     /// True when a changed playlist names songs that are neither here nor on their way, or has new rules.
