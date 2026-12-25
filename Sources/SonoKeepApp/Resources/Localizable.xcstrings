@@ -88652,6 +88652,53 @@
         }
       }
     },
+    "The time of track %lld cannot be read. Write it like 03:25:00 (minutes, seconds, frames).": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Zeit von Titel %lld ist nicht lesbar. Schreib sie so: 03:25:00 (Minuten, Sekunden, Frames)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The time of track %lld cannot be read. Write it like 03:25:00 (minutes, seconds, frames)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede leer el tiempo de la pista %lld. Escríbelo así: 03:25:00 (minutos, segundos, fotogramas)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le temps de la piste %lld est illisible. Écrivez-le ainsi : 03:25:00 (minutes, secondes, images)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トラック%lldの時間を読み取れません。03:25:00（分、秒、フレーム）のように入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "트랙 %lld의 시간을 읽을 수 없습니다. 03:25:00(분, 초, 프레임)처럼 입력하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取曲目 %lld 的时间。请按 03:25:00（分、秒、帧）的格式填写。"
+          }
+        }
+      }
+    },
     "Could not parse OpenSubsonic response: %@": {
       "extractionState": "manual",
       "localizations": {

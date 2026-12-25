@@ -105,6 +105,46 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertTrue(DuplicateTrashPlan.movable([there, away], keeping: away.id).isEmpty)
     }
 
+    /// Import Tracks on a sheet of the library, which is the one the page opens with, reset hearts and plays.
+    func testImportingACueSheetAgainKeepsHeartsAndPlays() async throws {
+        let folder = try makeFolder()
+        let state = AppState(inMemory: true)
+        await state.ensureBootstrapped()
+        let audio = folder.appendingPathComponent("album.wav")
+        try TestFixtures.writeTaggedWAV(to: audio, title: "", durationSeconds: 4)
+        let sheet = CueSheet(
+            sheetPath: folder.appendingPathComponent("album.cue").path, audioFileName: "album.wav",
+            tracks: [CueTrack(number: 1, title: "One", index01Seconds: 0), CueTrack(number: 2, title: "Two", index01Seconds: 2)]
+        )
+        let first = try await state.importCueSheet(sheet, audioURL: audio, sourceID: nil)
+        XCTAssertEqual(first, 2)
+        let one = try XCTUnwrap(state.allTracks.first { $0.cueTrackNumber == 1 })
+        await state.setTrackRating(trackID: one.id, rating: 80)
+        var played = try XCTUnwrap(state.tracksByID[one.id])
+        played.playCount = 7
+        played.isLoved = true
+        try await state.database.upsertTracks([played])
+
+        var edited = sheet
+        edited.tracks[0].title = "One More"
+        let second = try await state.importCueSheet(edited, audioURL: audio, sourceID: nil)
+        XCTAssertEqual(second, 2)
+        let rows = try await state.database.fetchAllTracks()
+        XCTAssertEqual(rows.count, 2)
+        let again = try XCTUnwrap(rows.first { $0.id == one.id })
+        XCTAssertEqual(again.title, "One More")
+        XCTAssertEqual(again.playCount, 7)
+        XCTAssertEqual(again.rating, 80)
+        XCTAssertTrue(again.isLoved)
+    }
+
+    /// "3:25" was saved as 00:00:00, over the old sheet.
+    func testACueTimeThatCannotBeReadIsNamed() {
+        XCTAssertEqual(firstCueTrackWithUnreadableTime([(1, "00:00:00", ""), (2, "3:25", ""), (3, "x", "")]), 2)
+        XCTAssertEqual(firstCueTrackWithUnreadableTime([(1, "00:00:00", ""), (4, "03:25:00", "2")]), 4)
+        XCTAssertNil(firstCueTrackWithUnreadableTime([(1, "00:00:00", ""), (2, "3:25:0", "00:02:00")]))
+    }
+
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTools-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
