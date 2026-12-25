@@ -1416,6 +1416,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
+    /// After the last song Next would stop the music, so the pages offer it only while a song follows.
+    var hasSongToSkipTo: Bool {
+        currentQueueIndex + 1 < queue.count || (repeatMode == .all && !queue.isEmpty)
+    }
+
     public func nextTrack() async {
         guard !hasPrivateAudition && !engine.isPrivateAuditionActive else { return }
         guard !queue.isEmpty else { return }

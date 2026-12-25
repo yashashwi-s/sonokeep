@@ -164,4 +164,19 @@ final class MobilePlayerCombinationsTests: XCTestCase {
         player.resetLyricsOffset(for: timed.id)
         XCTAssertEqual(player.lyricsOffsetSeconds, 0)
     }
+
+    // MARK: - The last song
+
+    /// Next is off at the last song, but a swipe over the cover still went on, which stopped the music.
+    func testNothingIsLeftToSkipToAtTheLastSong() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        XCTAssertFalse(player.hasSongToSkipTo)
+        await player.play(tracks: [try writeSong("One"), try writeSong("Two")], startingAt: 0)
+        XCTAssertTrue(player.hasSongToSkipTo)
+        await player.nextTrack()
+        XCTAssertFalse(player.hasSongToSkipTo)
+        player.repeatMode = .all
+        XCTAssertTrue(player.hasSongToSkipTo)
+    }
 }
