@@ -55,6 +55,12 @@ public struct LibraryHealthView: View {
         report?.issues ?? []
     }
 
+    /// Songs, not findings: one finding holds all missing files, and the relinker below counts songs too.
+    static func songCount(_ issues: [LibraryHealthIssue]) -> Int {
+        guard issues.count > 1 else { return issues.first.map { max(1, $0.trackIDs.count) } ?? 0 }
+        return max(issues.count, Set(issues.flatMap(\.trackIDs)).count)
+    }
+
     private var missingTracksForRelink: [Track] {
         appState.missingTracksCache
     }
@@ -184,7 +190,7 @@ public struct LibraryHealthView: View {
                                 .font(.caption)
                                 .lineLimit(1)
                             Spacer()
-                            Text("\(kindIssues.count)")
+                            Text("\(Self.songCount(kindIssues))")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(
                                     hasCritical ? palette.criticalTextColor : (kindIssues.isEmpty ? palette.tertiaryInk : palette.ink)
@@ -726,7 +732,7 @@ public struct LibraryHealthView: View {
                     if !missingTracksForRelink.isEmpty {
                         Text("Finds files by size, length, title and sound, even after they were renamed.")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
