@@ -774,6 +774,36 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertFalse(SKGlobalKeyMonitorPolicy.isMiniPlayerKey(try key(45, [.command, .option])))
     }
 
+    /// Play used to put the whole list, or the selected song, in place of the songs just added.
+    func testPlayStartsTheSongsAddedToAnEmptyQueue() async throws {
+        for withPlayNext in [false, true] {
+            let (state, songs) = try await makeState(songs: 6)
+            state.selectedTrackIDs = [songs[4].id]
+            if withPlayNext {
+                state.playNext([songs[4]])
+            } else {
+                state.appendToQueue([songs[4]])
+                state.selectedTrackIDs = [songs[2].id]
+                state.appendToQueue([songs[2]])
+            }
+            let added = state.queueManager.queue
+            XCTAssertNil(state.queueManager.currentTrackID)
+            state.togglePlayPause()
+            for _ in 0..<100 where state.queueManager.currentTrackID == nil { try await Task.sleep(nanoseconds: 20_000_000) }
+            XCTAssertNotNil(state.queueManager.currentTrackID, "Play has to start the queue")
+            XCTAssertEqual(state.queueManager.queue, added)
+        }
+    }
+
+    func testAnotherSongSelectedAfterwardsIsStillPlayed() async throws {
+        let (state, songs) = try await makeState(songs: 6)
+        state.selectedTrackIDs = [songs[4].id]
+        state.appendToQueue([songs[4]])
+        XCTAssertFalse(state.selectionChangedSinceStop)
+        state.selectedTrackIDs = [songs[1].id]
+        XCTAssertTrue(state.selectionChangedSinceStop)
+    }
+
     func testMixedFieldAddedThenRemovedLeavesEverySongsArtistsAlone() {
         var a = Track(filePath: "/tmp/a.flac"); a.artists = ["Alice"]
         var b = Track(filePath: "/tmp/b.flac"); b.artists = ["Bob"]
