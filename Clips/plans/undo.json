@@ -1,0 +1,94 @@
+{
+ "colour": "green",
+ "shots": [
+  {
+   "len": 3.0,
+   "points": 1240,
+   "stack": [
+    {
+     "page": "mac-undo",
+     "clip": "undo",
+     "from": "start+0.1",
+     "crop": [
+      602,
+      112,
+      322
+     ]
+    }
+   ]
+  },
+  {
+   "len": 2.6,
+   "points": 1240,
+   "stack": [
+    {
+     "page": "mac-undo",
+     "clip": "undo",
+     "from": "saved+0.3",
+     "crop": [
+      602,
+      112,
+      322
+     ]
+    }
+   ],
+   "fade": 0.5
+  },
+  {
+   "len": 4.0,
+   "points": 1240,
+   "stack": [
+    {
+     "page": "mac-undo",
+     "clip": "undo",
+     "from": "undo+-1.2",
+     "crop": [
+      602,
+      112,
+      322
+     ]
+    }
+   ],
+   "fade": 0.3
+  }
+ ],
+ "say": [
+  {
+   "from": 0,
+   "to": 2.9,
+   "lines": [
+    "One album,",
+    "spelled five ways."
+   ]
+  },
+  {
+   "from": 3.2,
+   "to": 6.4,
+   "lines": [
+    "Typed once,",
+    "for all eight songs."
+   ]
+  },
+  {
+   "from": 6.7,
+   "to": 99,
+   "lines": [
+    "And one step back,",
+    "if that was wrong."
+   ]
+  }
+ ],
+ "loop": 0.3,
+ "music": {
+  "song": 1087,
+  "from": 2.4,
+  "round": true
+ },
+ "stills": [
+  0,
+  3.8,
+  6,
+  7,
+  8.5
+ ]
+}

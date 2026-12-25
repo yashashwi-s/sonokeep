@@ -1,0 +1,71 @@
+{
+ "colour": "red",
+ "shots": [
+  {
+   "len": 3.0,
+   "points": 1138,
+   "stack": [
+    {
+     "page": "mac-moving-in",
+     "clip": "moving-in",
+     "from": "before+0.2",
+     "crop": [
+      632,
+      100,
+      461
+     ]
+    }
+   ]
+  },
+  {
+   "len": 9.0,
+   "points": 1138,
+   "stack": [
+    {
+     "page": "mac-moving-in",
+     "clip": "moving-in",
+     "from": "after+0.4",
+     "crop": [
+      632,
+      100,
+      461
+     ]
+    }
+   ],
+   "fade": 0.6
+  }
+ ],
+ "say": [
+  {
+   "from": 0,
+   "to": 2.9,
+   "lines": [
+    "Everything new here,",
+    "no stars, no past."
+   ]
+  },
+  {
+   "from": 3.3,
+   "to": 99,
+   "lines": [
+    "The stars, the plays,",
+    "the day it was added."
+   ]
+  }
+ ],
+ "loop": 0.5,
+ "music": {
+  "song": 1087,
+  "from": 48.0,
+  "round": true
+ },
+ "stills": [
+  0,
+  2,
+  3.6,
+  5,
+  7,
+  9,
+  11
+ ]
+}

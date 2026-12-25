@@ -26,7 +26,7 @@ A plan with `open` is a draft: those lines say what has to be looked at in the f
 The plan of the clip then says `"music": {"file": "OUT.wav", "edge": 0.0001}`: the usual short fade at both ends would make a hole where it goes round.
 
 The recording of `two-files` in use is the one of the wide clips (branch claude/clips, its clip two-files), because it has two pixels for each point:
-put its folder's two-files.mkv and two-files.json into `store-videos/recordings/mac-two-files/`. The steps in `mac/steps/two-files.txt` stop at the
+put its folder's two-files.mkv and two-files.json into `store-videos/recordings/mac-two-files/`. The same for `undo` and `moving-in` (`mac-undo`, `mac-moving-in`), then `Clips/make.sh undo --cut`. The steps in `mac/steps/two-files.txt` stop at the
 question for the starting view on a fresh Mac and are not needed for it.
 
 `follow.py` measures where the finger really was (equalizer, letters). `check.py` measures finished clips, `sheets.sh` makes the pictures for a critic.
