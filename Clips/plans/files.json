@@ -6,7 +6,11 @@
    "clip": "one",
    "from": "mess+0.1",
    "len": 2.1,
-   "view": 0.36
+   "view": 0.54,
+   "fit": [
+    0.9999,
+    0
+   ]
   },
   {
    "page": "tall-files",
@@ -14,7 +18,11 @@
    "from": "named+-1.4",
    "len": 1.5,
    "view": 0.3,
-   "fade": 0.3
+   "fade": 0.3,
+   "fit": [
+    0.9999,
+    0
+   ]
   },
   {
    "page": "tall-files",
@@ -32,10 +40,14 @@
     ],
     [
      1.4,
-     0.36
+     0.54
     ]
    ],
-   "fade": 0.3
+   "fade": 0.3,
+   "fit": [
+    0.9999,
+    0
+   ]
   },
   {
    "page": "tall-files",
@@ -43,7 +55,11 @@
    "from": "cover+-0.25",
    "len": 1.9,
    "view": 0.1,
-   "fade": 0.3
+   "fade": 0.3,
+   "fit": [
+    0.9999,
+    0
+   ]
   },
   {
    "page": "tall-files",
@@ -69,10 +85,14 @@
     ],
     [
      2.8,
-     0.36
+     0.54
     ]
    ],
-   "fade": 0.3
+   "fade": 0.3,
+   "fit": [
+    0.9999,
+    0
+   ]
   }
  ],
  "say": [
@@ -104,8 +124,8 @@
    "from": 7.7,
    "to": 99,
    "lines": [
-    "And now it is",
-    "an album."
+    "The same seven files,",
+    "now an album."
    ]
   }
  ],

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes our own small piece of music as a lossless recording: song.py OUT.wav [SECONDS]
 Bass, electric piano, a plucked melody, ride cymbal and brushes, all calculated here, so nobody else has rights in it.
-CD quality (44.1 kHz, 16 bit). The cymbal reaches the top of what a CD holds, as a real one does."""
+CD quality (44.1 kHz, 16 bit). The cymbal reaches the top of what a CD holds, much weaker than the low tones, as a real one does."""
 import sys
 import numpy as np
 from scipy.signal import butter, sosfilt, resample_poly
@@ -91,6 +91,9 @@ tail = rng.normal(0, 1, (int(R * 1.3), 2)) * np.exp(-np.arange(int(R * 1.3)) / R
 size = len(room) + len(tail)
 wet = np.fft.irfft(np.fft.rfft(room, size, axis=0) * np.fft.rfft(tail, size, axis=0), size, axis=0)[: len(mix)]
 y = (mix + wet * .035)[:N]
+# High tones get weaker in air and in real instruments: level up to 3.5 kHz, 9 dB less for each octave above that.
+f = np.fft.rfftfreq(len(y), 1 / R)
+y = np.fft.irfft(np.fft.rfft(y, axis=0) * (1 / np.maximum(1, f / 3500) ** 1.5)[:, None], len(y), axis=0)
 y[-R * 2:] *= np.linspace(1, 0, R * 2)[:, None] ** 1.5
 y = np.tanh(y * 1.1); y *= .80 / np.abs(y).max()
 y += (rng.random(y.shape) - rng.random(y.shape)) / 32768         # dither, as in every honest CD

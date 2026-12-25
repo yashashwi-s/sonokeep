@@ -209,7 +209,10 @@ class Shot:
             if k != 1:                               # the ground of the page goes on at the sides and below
                 a = np.asarray(img)
                 a, gap = a[:, max(0, -left):][:, :W], max(0, left)
-                a = np.pad(a, ((0, H - TOP - a.shape[0]), (0, 0), (0, 0)), mode="edge")
+                if a.shape[0] < H - TOP:             # below the screen the ground of the page goes on; the shade at the lower edge of the screen is left out
+                    shade = 62
+                    ground = np.broadcast_to(np.median(a[-shade - 4:-shade], axis=(0, 1)).astype(np.uint8), (H - TOP - a.shape[0] + shade, a.shape[1], 3))
+                    a = np.concatenate([a[:-shade], ground])
                 side = lambda n, x: np.broadcast_to(np.median(a[:, x], axis=0).astype(np.uint8), (H - TOP, n, 3))
                 img = Image.fromarray(np.concatenate([side(gap, 0), a, side(max(0, W - gap - a.shape[1]), -1)], axis=1))
             self.same = (picture, y, img.copy())
