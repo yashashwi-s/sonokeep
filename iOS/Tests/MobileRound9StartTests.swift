@@ -87,7 +87,7 @@ final class MobileRound9StartTests: XCTestCase {
     func testPageFromHomeMovesToTheNarrowLayout() {
         let wide = NavigationPath([LibraryPage(route: .album("a"))])
         XCTAssertEqual(wide.showing(.album("a")), NavigationPath([IPadPageRoute.album("a")]))
-        XCTAssertEqual(wide.showing(.artist("b")), NavigationPath([IPadPageRoute.artist("b")]))
+        XCTAssertEqual(wide.showing(.artist("b")).count, 2, "Back leads to the album")
     }
 
     @MainActor

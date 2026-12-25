@@ -291,8 +291,11 @@ extension NavigationPath {
         var path = self
         if !path.isEmpty {
             path.removeLast()
+            var fromHome = path
+            fromHome.append(LibraryPage(route: route))
             path.append(route)
-            if path == self { return self }
+            // Home and Search have their own name for a page. It is the same one, and Back must not show it twice.
+            if path == self || fromHome == self { return path }
         }
         path = self
         path.append(route)
@@ -393,6 +396,21 @@ struct KeepsTypedSearch: ViewModifier {
                 text = typed
             }
             .onChange(of: text) { _, typed in workspace?.searchText = typed }
+    }
+}
+
+/// Looks again while a layout waits for a sheet. Nothing else would if the sheet closed without a word.
+struct WaitsForOpenSheet: ViewModifier {
+    let waits: Bool
+    let workspace: IPadWorkspacePresentation?
+
+    func body(content: Content) -> some View {
+        content.task(id: waits) {
+            while waits && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(300))
+                workspace?.forgetClosedSheets()
+            }
+        }
     }
 }
 
@@ -953,6 +971,7 @@ public struct IPadWorkspaceView<
             .animation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion), value: floating)
         }
         .onChange(of: metrics.layoutTier) { _, _ in workspace.drawerVisible = false }
+        .modifier(WaitsForOpenSheet(waits: hasColumn != metrics.supportsPersistentInspector, workspace: workspace))
         .onChange(of: hasColumn, initial: true) { _, pinned in
             showsInspectorColumn = pinned
             if pinned, workspace.floatingInspector {

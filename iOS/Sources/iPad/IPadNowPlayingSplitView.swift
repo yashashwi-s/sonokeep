@@ -491,6 +491,7 @@ public struct IPadNowPlayingSplitView<
                 .environment(\.mobileLayoutMetrics, metrics)
                 .environment(\.mobileThemePalette, theme.palette)
                 .environment(\.colorScheme, theme.scheme)
+                .modifier(WaitsForOpenSheet(waits: useSplit != fitsSplit, workspace: workspace))
                 .onChange(of: useSplit, initial: true) { oldSplit, split in
                     isCurrentlySplit = split
                     shownSplit = split
