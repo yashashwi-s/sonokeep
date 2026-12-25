@@ -12,7 +12,9 @@ final class ZZZZASecondWindowTests: XCTestCase {
             state.hasStudioPassEntitlement = true
             state.destination = .allTracks
         }
+        defer { first.close() }
         let second = await MacRobot(besides: first)
+        defer { second.close() }
         await first.show()
         await second.show()
         let before = first.window.toolbar?.items.count ?? 0
@@ -37,14 +39,17 @@ final class ZZZZASecondWindowTests: XCTestCase {
         await first.settle(0.4)
         await second.settle(0.2)
         XCTAssertEqual(first.window.toolbar?.items.count, before)
-        second.close()
-        first.close()
     }
 
     /// Opening the right panel adds an item to the toolbar. With one name for both windows that ended the app.
     func testTheRightPanelOpensAndClosesInTwoWindows() async throws {
         let first = try await MacRobot(tracks: MacRobot.songs(60)) { $0.destination = .allTracks }
+        defer { first.close() }
         let second = await MacRobot(besides: first)
+        var secondClosed = false
+        defer {
+            if !secondClosed { second.close() }
+        }
         await first.show()
         await second.show()
         XCTAssertNotNil(first.window.toolbar)
@@ -57,9 +62,9 @@ final class ZZZZASecondWindowTests: XCTestCase {
             }
         }
         second.close()
+        secondClosed = true
         first.state.setStudioRightPanel(.queue)
         await first.settle(0.4)
-        first.close()
     }
 
     func testAWindowTakesOverTheArrangementOfTheToolbarAndHandsItOn() throws {
@@ -79,7 +84,9 @@ final class ZZZZASecondWindowTests: XCTestCase {
 
     func testMessagesAppearInTheWindowInFront() async throws {
         let first = try await MacRobot(tracks: MacRobot.songs(3))
+        defer { first.close() }
         let second = await MacRobot(besides: first)
+        defer { second.close() }
         var gone = try XCTUnwrap(first.state.allTracks.first)
         gone.isOffline = true
         await second.state.playTrack(gone)
@@ -90,13 +97,13 @@ final class ZZZZASecondWindowTests: XCTestCase {
         await first.state.playTrack(gone)
         XCTAssertEqual(first.state.toast?.isError, true)
         XCTAssertNil(second.state.toast)
-        second.close()
-        first.close()
     }
 
     func testCommandZUndoesAQueueEditOfTheSecondWindow() async throws {
         let first = try await MacRobot(tracks: MacRobot.songs(6))
+        defer { first.close() }
         let second = await MacRobot(besides: first)
+        defer { second.close() }
         let undo = UndoManager(), firstUndo = UndoManager()
         for manager in [undo, firstUndo] { manager.groupsByEvent = false }
         second.state.undoManager = undo
@@ -114,7 +121,5 @@ final class ZZZZASecondWindowTests: XCTestCase {
         undo.undo()
         let back = await eventually { state.queueTrackIDs == before }
         XCTAssertTrue(back)
-        second.close()
-        first.close()
     }
 }

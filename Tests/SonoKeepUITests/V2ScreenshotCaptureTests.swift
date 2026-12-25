@@ -28,8 +28,8 @@ final class V2ScreenshotCaptureTests: XCTestCase {
         let outputDir = URL(fileURLWithPath: outputDirPath, isDirectory: true)
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
 
-        let tempDataDir = URL(fileURLWithPath: "/tmp/SonoKeepDemo", isDirectory: true)
-        try? FileManager.default.removeItem(at: tempDataDir)
+        let tempDataDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepDemo-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDataDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDataDir) }
 
