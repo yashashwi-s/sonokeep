@@ -332,7 +332,7 @@ public struct CueAndConverterView: View {
                         }
                         .labelsHidden()
                         .controlSize(.small)
-                        .frame(width: 110)
+                        .frame(width: 110, alignment: .leading)
                     }
                     GridRow {
                         Text("Genre:").font(.caption).foregroundStyle(.secondary)
@@ -471,7 +471,7 @@ public struct CueAndConverterView: View {
                         }
                         .labelsHidden()
                         .controlSize(.small)
-                        .frame(width: 210)
+                        .frame(width: 210, alignment: .leading)
 
                         Toggle("Embed cover art", isOn: $splitPreserveArtwork)
                             .toggleStyle(.checkbox)
@@ -637,7 +637,7 @@ public struct CueAndConverterView: View {
                             }
                             .labelsHidden()
                             .controlSize(.small)
-                            .frame(width: 240)
+                            .frame(width: 240, alignment: .leading)
                         }
 
                         if activeConverterPreset.targetFormat == .flac {
@@ -671,7 +671,7 @@ public struct CueAndConverterView: View {
                                 }
                                 .labelsHidden()
                                 .controlSize(.small)
-                                .frame(width: 120)
+                                .frame(width: 120, alignment: .leading)
                             }
                         }
 
@@ -689,7 +689,7 @@ public struct CueAndConverterView: View {
                             }
                             .labelsHidden()
                             .controlSize(.small)
-                            .frame(width: 140)
+                            .frame(width: 140, alignment: .leading)
                         }
 
                         GridRow {

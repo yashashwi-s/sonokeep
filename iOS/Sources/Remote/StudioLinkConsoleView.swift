@@ -67,6 +67,11 @@ public final class StudioLinkSessionController: ObservableObject {
     private var meterPollTask: Task<Void, Never>?
     private var connectionGeneration: UInt64 = 0
 
+    /// The Mac that is being connected to at this moment.
+    public func isConnecting(to peerID: String) -> Bool {
+        connectionState == .connecting && selectedPeerID == peerID
+    }
+
     public var isPollingActive: Bool {
         session != nil && connectionState.isConnected && !activeViewerTokens.isEmpty && !activeSceneViewerTokens.isEmpty
     }
@@ -138,7 +143,7 @@ public final class StudioLinkSessionController: ObservableObject {
         handoffStatus = nil
 
         guard let newSession = syncManager.makeStudioLinkSession(forPeerID: peer.peerID) else {
-            let message = String(localized: "\(peer.displayName) is not in range on local Wi-Fi.")
+            let message = String(localized: "\(peer.displayName) is not in range. Open SonoKeep on your Mac on the same Wi-Fi network.")
             connectionState = .failed(message)
             lastError = message
             return
@@ -201,7 +206,7 @@ public final class StudioLinkSessionController: ObservableObject {
             guard connectionGeneration == gen else { return nil }
             let ack = updated.controlAck ?? StudioLinkControlAck(accepted: true)
             if !ack.accepted {
-                lastError = ack.errorMessage ?? String(localized: "Mac rejected control command.")
+                lastError = ack.errorMessage ?? String(localized: "Your Mac could not do this. Try again.")
                 if Self.hasTelemetryData(updated) {
                     applyIncomingMeters(updated)
                 }
@@ -219,7 +224,7 @@ public final class StudioLinkSessionController: ObservableObject {
         } catch {
             guard connectionGeneration == gen else { return nil }
             guard !endIfConnectionIsLost(error, session: session, generation: gen) else { return nil }
-            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Control command failed."), nearbyDevice: true)
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Your Mac didn’t answer. Try again."), nearbyDevice: true)
             return nil
         }
     }
@@ -251,7 +256,7 @@ public final class StudioLinkSessionController: ObservableObject {
             guard connectionGeneration == gen else { return }
 
             if let ack = remote.controlAck, !ack.accepted {
-                let message = ack.errorMessage ?? String(localized: "Mac declined playback handoff.")
+                let message = ack.errorMessage ?? String(localized: "Your Mac didn’t hand over its music. Check that something is in its queue, then try again.")
                 lastError = message
                 handoffStatus = nil
                 return
@@ -267,7 +272,7 @@ public final class StudioLinkSessionController: ObservableObject {
                     return track
                 }
             ) else {
-                handoffStatus = String(localized: "No matching synced tracks found on this device for Mac's active queue.")
+                handoffStatus = String(localized: "None of the songs in your Mac’s queue are on this device. Sync them first in Mac Sync.")
                 return
             }
 
@@ -311,7 +316,7 @@ public final class StudioLinkSessionController: ObservableObject {
             guard connectionGeneration == gen else { return }
             handoffStatus = nil
             guard !endIfConnectionIsLost(error, session: session, generation: gen) else { return }
-            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete handoff from Mac."), nearbyDevice: true)
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "The music could not be moved from your Mac to this device. Try again."), nearbyDevice: true)
         }
     }
 
@@ -324,7 +329,7 @@ public final class StudioLinkSessionController: ObservableObject {
         guard !isHandingOff else { return }
         guard let session else { return }
         guard !playback.queue.isEmpty else {
-            handoffStatus = String(localized: "Local queue is empty.")
+            handoffStatus = String(localized: "The queue on this device is empty. Play something first.")
             return
         }
         isHandingOff = true
@@ -583,6 +588,12 @@ public struct StudioLinkConsoleView: View {
 
     // MARK: - TLS-PSK Connection Card
 
+    private func peerStatus(isActive: Bool, isConnecting: Bool, inRange: Bool) -> LocalizedStringKey {
+        if isActive { return "Connected and encrypted" }
+        if isConnecting { return "Connecting…" }
+        return inRange ? "In range on Wi-Fi" : "Not discovered yet"
+    }
+
     private var connectionHeaderCard: some View {
         consoleCard(
             title: String(localized: "ENCRYPTED CONNECTION"),
@@ -614,13 +625,14 @@ public struct StudioLinkConsoleView: View {
                                 }
                                 return false
                             }()
+                            let isConnecting = console.isConnecting(to: peer.peerID)
                             HStack(spacing: 10) {
                                 Image(systemName: isActivePeer ? "lock.shield.fill" : "laptopcomputer")
                                     .foregroundStyle(isActivePeer ? palette.celadonHigh.color : palette.secondaryInk.color)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(peer.displayName)
                                         .font(.subheadline.weight(.semibold))
-                                    Text(isActivePeer ? "Connected and encrypted" : (inRange ? "In range on Wi-Fi" : "Not discovered yet"))
+                                    Text(peerStatus(isActive: isActivePeer, isConnecting: isConnecting, inRange: inRange))
                                         .font(.caption2)
                                         .foregroundStyle(palette.secondaryInk.color)
                                 }
@@ -634,6 +646,17 @@ public struct StudioLinkConsoleView: View {
                                     .frame(minHeight: 44)
                                     .contentShape(Rectangle())
                                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(criticalAlertColor.opacity(0.6), lineWidth: hairline))
+                                    .buttonStyle(.plain)
+                                } else if isConnecting {
+                                    ProgressView()
+                                    Button("Cancel") {
+                                        console.disconnect()
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
                                     .buttonStyle(.plain)
                                 } else {
                                     Button("Connect") {
@@ -652,7 +675,7 @@ public struct StudioLinkConsoleView: View {
                         }
                     }
                 } else {
-                    Text("Mac Sync service unavailable in this view context.")
+                    Text("Mac Sync is not ready. Close this page and open it again.")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk.color)
                 }

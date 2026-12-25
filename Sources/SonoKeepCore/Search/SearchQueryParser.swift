@@ -1745,6 +1745,12 @@ public enum SearchQueryParser {
         let tokens: [Token]
         let strict: Bool
         var pos: Int = 0
+        private var depth = 0
+
+        init(tokens: [Token], strict: Bool) {
+            self.tokens = tokens
+            self.strict = strict
+        }
 
         mutating func parse() throws -> SearchExpression? {
             guard !tokens.isEmpty else { return nil }
@@ -1800,6 +1806,12 @@ public enum SearchQueryParser {
 
         private mutating func parseUnary() throws -> SearchExpression? {
             guard pos < tokens.count else { return nil }
+            // Each level needs room on the stack, and pasted text can hold thousands of brackets.
+            guard depth < 100 else {
+                throw SonoKeepError.invalidQuery("Too many nested parentheses")
+            }
+            depth += 1
+            defer { depth -= 1 }
             let tok = tokens[pos]
             if tok == .notOp || tok == .minusPrefix {
                 pos += 1

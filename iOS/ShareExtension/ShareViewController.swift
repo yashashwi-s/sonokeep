@@ -523,7 +523,7 @@ final class ShareViewController: UIViewController {
             lines.append(String(localized: "Could not import \(countText(outcome.failedCount, "file"))."))
         }
         if outcome.isDeviceFull {
-            lines.append(String(localized: "There isn't enough storage space available."))
+            lines.append(String(localized: "There isn't enough storage space available. Free up some space, then try again."))
         }
         if outcome.refusedCount > 0 {
             lines.append(String(localized: "Skipped \(countText(outcome.refusedCount, "unsupported file"))."))

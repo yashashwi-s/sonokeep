@@ -1,5 +1,6 @@
 import AppKit
 import PDFKit
+import SwiftUI
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepCore
@@ -8,6 +9,41 @@ import SonoKeepTestSupport
 /// The digital booklet, with the keyboard and its zoom.
 @MainActor
 final class BookletFaultTests: XCTestCase {
+    /// "Fit" made the page 48 points larger than the window in both directions.
+    func testAFittedPictureNeedsNoScrolling() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepFit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 60, pixelsHigh: 60, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent("cover.png"))
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        let session = DigitalBookletSession(albumDirectoryURL: folder, albumTitle: "Album", artistName: "Artist")
+        await eventually { !session.isLoading }
+        let host = NSHostingView(rootView: DigitalBookletWindowView(session: session).environmentObject(state).skThemedPresentation(appState: state))
+        host.frame = NSRect(x: 0, y: 0, width: 900, height: 700)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        for _ in 0..<40 {
+            host.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        var views: [NSView] = [host], scrolls: [NSScrollView] = []
+        while let view = views.popLast() {
+            if let scroll = view as? NSScrollView { scrolls.append(scroll) }
+            views += view.subviews
+        }
+        let page = try XCTUnwrap(scrolls.max { $0.frame.width < $1.frame.width })
+        let content = try XCTUnwrap(page.documentView).frame.size
+        XCTAssertLessThanOrEqual(content.width, page.frame.width + 1)
+        XCTAssertLessThanOrEqual(content.height, page.frame.height + 1)
+    }
+
     private var folder: URL!
 
     override func setUp() async throws {

@@ -175,6 +175,12 @@ final class RandomLibraryTests: XCTestCase {
                 for (id, song) in songs where song.source == sources[index].id && song.path.hasPrefix(old + "/") {
                     songs[id]?.path = sources[index].rootPath + song.path.dropFirst(old.count)
                 }
+                // Songs that wait for an undo move along.
+                for n in removed.indices {
+                    for (id, song) in removed[n].songs where song.source == sources[index].id && song.path.hasPrefix(old + "/") {
+                        removed[n].songs[id]?.path = sources[index].rootPath + song.path.dropFirst(old.count)
+                    }
+                }
             default:
                 let index = random.below(3), isOffline = random.chance(50)
                 steps.append("folder \(index) offline: \(isOffline)")

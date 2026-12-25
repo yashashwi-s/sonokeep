@@ -224,8 +224,10 @@ public final class ResumableFileWriter: @unchecked Sendable {
         availableBytesProvider: (() -> Int64?)? = nil
     ) throws {
         let current = currentByteOffset
-        let remaining = max(0, totalFileBytes - current)
-        let required = remaining + max(0, safetyReserveBytes)
+        // The length comes from the other device, so an impossible one must not overflow.
+        let remaining = max(0, max(0, totalFileBytes) - current)
+        let (sum, isTooMuch) = remaining.addingReportingOverflow(max(0, safetyReserveBytes))
+        let required = isTooMuch ? Int64.max : sum
         let available: Int64?
         if let provider = availableBytesProvider {
             available = provider()
@@ -789,6 +791,10 @@ public actor SyncParallelTCPPool {
                 }
                 let written = try writer.appendChunk(resp)
                 progress?(written, totalBytes)
+            }
+            // A file that got shorter on the Mac meanwhile only gives empty chunks, and asking again would never end.
+            guard writer.currentByteOffset > nextOffset else {
+                throw SyncTransferError.invalidOffset(expected: totalBytes, received: nextOffset)
             }
             nextOffset = writer.currentByteOffset
         }

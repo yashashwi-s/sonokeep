@@ -308,7 +308,8 @@ struct MobileRehearsal: View {
         HStack {
             Button { nudge(-1) } label: { Image(systemName: "minus").frame(width: 44,height: 44) }
                 .accessibilityLabel(wm("deck.step") + " −")
-                .keyboardShortcut(.leftArrow, modifiers: [])
+                // In the fields for A and B the arrows belong to the text.
+                .keyboardShortcut(focusedField == nil ? KeyboardShortcut(.leftArrow, modifiers: []) : nil)
             Spacer()
             ZStack {
                 Canvas { context, size in
@@ -361,7 +362,7 @@ struct MobileRehearsal: View {
             Spacer()
             Button { nudge(1) } label: { Image(systemName: "plus").frame(width: 44,height: 44) }
                 .accessibilityLabel(wm("deck.step") + " +")
-                .keyboardShortcut(.rightArrow, modifiers: [])
+                .keyboardShortcut(focusedField == nil ? KeyboardShortcut(.rightArrow, modifiers: []) : nil)
         }
     }
 
