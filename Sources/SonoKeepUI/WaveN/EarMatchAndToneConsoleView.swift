@@ -63,8 +63,9 @@ public struct EarMatchAndToneConsoleView: View {
         .help("Paste an EqualizerAPO, Peace, AutoEQ, or Squiglink profile")
     }
 
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    // Not private, so that ZZZPagePartsTests can measure it.
+    var toolRow: some View {
+        Group {
             if containerWidth < 680 {
                 VStack(alignment: .leading, spacing: 8) {
                     sectionPicker
@@ -72,11 +73,18 @@ public struct EarMatchAndToneConsoleView: View {
                 }
             } else {
                 HStack(spacing: 10) {
-                    sectionPicker
+                    sectionPicker.measuredOnce()
                     Spacer()
                     pasteAPOButton
                 }
             }
+        }
+        .measuredOnce()
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            toolRow
 
             switch activeSection {
             case .toneConsole:
@@ -120,7 +128,7 @@ public struct EarMatchAndToneConsoleView: View {
 
     // MARK: - Tone Console (6 Human-Language Mastering Macro Sliders)
 
-    private var toneConsoleView: some View {
+    var toneConsoleView: some View {
         let isLocked = isProtectedOrBlind
         let activeTone = draftToneSettings ?? appState.toneConsoleSettings
         var previewSettings = activeTone
@@ -157,6 +165,7 @@ public struct EarMatchAndToneConsoleView: View {
                 .controlSize(.small)
                 .disabled(isLocked)
             }
+            .measuredOnce()
 
             LazyVGrid(
                 columns: [

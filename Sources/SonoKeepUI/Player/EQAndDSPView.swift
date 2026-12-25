@@ -544,71 +544,7 @@ public struct EQAndDSPView: View {
 
     private var fullConsoleBody: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Text("Equalizer & Effects")
-                    .font(.headline)
-                    .foregroundStyle(palette.ink)
-                    .fixedSize()
-
-                ViewThatFits(in: .horizontal) {
-                    Picker("Audio Console Section", selection: $appState.eqConsoleTab) {
-                        ForEach(AppState.EQConsoleTab.allCases) { tab in
-                            Text(tab.displayName).tag(tab)
-                        }
-                    }
-                    .segmentedSwitch()
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .fixedSize()
-
-                    Picker("Audio Console Section", selection: $appState.eqConsoleTab) {
-                        ForEach(AppState.EQConsoleTab.allCases) { tab in
-                            Text(tab.displayName).tag(tab)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .fixedSize()
-                }
-
-                // Names of devices and presets can be long; the pill cuts them, the popover says them in full.
-                AutoEQStatusPillView()
-
-                Spacer(minLength: 0)
-
-                if appState.isABXBlindSessionActive {
-                    HStack(spacing: 5) {
-                        Image(systemName: "eye.slash")
-                            .font(.caption2)
-                            .foregroundStyle(palette.accent)
-                            .accessibilityHidden(true)
-                        Text("Blind ABX Active")
-                            .font(SKTokens.captionFont(textSize, weight: .medium))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Signal path hidden while Double-Blind ABX session is active")
-                } else {
-                    let badgeStyle = SignalQualityStyle.forBadge(appState.currentTrack == nil ? nil : appState.signalPath.badge, accent: palette.accent)
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(badgeStyle.dotColor)
-                            .frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
-                        ViewThatFits(in: .horizontal) {
-                            Text(badgeStyle.label)
-                                .font(SKTokens.captionFont(textSize))
-                                .foregroundStyle(palette.secondaryInk)
-                                .fixedSize()
-                            Color.clear.frame(width: 0, height: 0)
-                        }
-                    }
-                    .help(badgeStyle.label)
-                }
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
+            consoleHeader
 
             hairline
 
@@ -630,37 +566,7 @@ public struct EQAndDSPView: View {
                             }
                         }
 
-                        LaterSection(turn: 3) {
-                            VStack(alignment: .leading, spacing: 18) {
-                                hairline
-
-                                if consoleWidth < 760 {
-                                    VStack(alignment: .leading, spacing: 16) {
-                                        headphoneProfileSection(compact: false)
-                                        hairline
-                                        crossfeedAndTransitionsSection
-                                        hairline
-                                        replayGainSection
-                                    }
-                                } else {
-                                    HStack(alignment: .top, spacing: 24) {
-                                        VStack(alignment: .leading, spacing: 16) {
-                                            headphoneProfileSection(compact: false)
-                                            hairline
-                                            crossfeedAndTransitionsSection
-                                        }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                                        Rectangle()
-                                            .fill(palette.hairline)
-                                            .frame(width: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
-
-                                        replayGainSection
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                    }
-                                }
-                            }
-                        }
+                        LaterSection(turn: 3) { lowerSections }
 
                     case .dspLab:
                         Wave4DSPLabView()
@@ -683,6 +589,111 @@ public struct EQAndDSPView: View {
             }
         }
         .background(palette.background)
+    }
+
+    // The parts of the console that are not private are measured one by one in ZZZPagePartsTests.
+    var consoleHeader: some View {
+        HStack(spacing: 12) {
+            Text("Equalizer & Effects")
+                .font(.headline)
+                .foregroundStyle(palette.ink)
+                .fixedSize()
+
+            ViewThatFits(in: .horizontal) {
+                Picker("Audio Console Section", selection: $appState.eqConsoleTab) {
+                    ForEach(AppState.EQConsoleTab.allCases) { tab in
+                        Text(tab.displayName).tag(tab)
+                    }
+                }
+                .segmentedSwitch()
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+
+                Picker("Audio Console Section", selection: $appState.eqConsoleTab) {
+                    ForEach(AppState.EQConsoleTab.allCases) { tab in
+                        Text(tab.displayName).tag(tab)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+            }
+            .measuredOnce()
+
+            // Names of devices and presets can be long; the pill cuts them, the popover says them in full.
+            AutoEQStatusPillView()
+
+            Spacer(minLength: 0)
+
+            if appState.isABXBlindSessionActive {
+                HStack(spacing: 5) {
+                    Image(systemName: "eye.slash")
+                        .font(.caption2)
+                        .foregroundStyle(palette.accent)
+                        .accessibilityHidden(true)
+                    Text("Blind ABX Active")
+                        .font(SKTokens.captionFont(textSize, weight: .medium))
+                        .foregroundStyle(palette.secondaryInk)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Signal path hidden while Double-Blind ABX session is active")
+            } else {
+                let badgeStyle = SignalQualityStyle.forBadge(appState.currentTrack == nil ? nil : appState.signalPath.badge, accent: palette.accent)
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(badgeStyle.dotColor)
+                        .frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
+                    ViewThatFits(in: .horizontal) {
+                        Text(badgeStyle.label)
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .fixedSize()
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                }
+                .help(badgeStyle.label)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .measuredOnce()
+    }
+
+    var lowerSections: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            hairline
+
+            if consoleWidth < 760 {
+                VStack(alignment: .leading, spacing: 16) {
+                    headphoneProfileSection(compact: false)
+                    hairline
+                    crossfeedAndTransitionsSection
+                    hairline
+                    LaterSection(turn: 1) { replayGainSection }
+                }
+            } else {
+                // A stack would ask both columns for their smallest and largest size, too, and each stack inside does the same again.
+                EvenColumns(spacing: 48) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        headphoneProfileSection(compact: false)
+                        hairline
+                        crossfeedAndTransitionsSection
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    LaterSection(turn: 1) { replayGainSection }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .overlay {
+                    Rectangle()
+                        .fill(palette.hairline)
+                        .frame(width: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+                }
+            }
+        }
     }
 
     // MARK: - 10-Band Graphic Equalizer + Log-Scale Response Plot
@@ -712,6 +723,7 @@ public struct EQAndDSPView: View {
                     }
                     HStack(spacing: 8) { equalizerActionButtons.fixedSize() }
                 }
+                .measuredOnce()
             }
 
             if isPopover && isInlineSavingPreset {
@@ -819,7 +831,8 @@ public struct EQAndDSPView: View {
                 .accessibilityValue("\(shownNumber("%+.1f", preampDb)) decibels")
             }
 
-            HStack(spacing: compact ? 4 : 8) {
+            // A stack asks each fader three times for its size, this once.
+            EvenColumns(spacing: compact ? 4 : 8) {
                 ForEach(0..<10, id: \.self) { index in
                     VerticalEQFader(
                         label: Self.bandLabels[index],
@@ -1215,7 +1228,7 @@ public struct EQAndDSPView: View {
 
     // MARK: - Headphone Correction Profiles (AutoEQ)
 
-    private func headphoneProfileSection(compact: Bool) -> some View {
+    func headphoneProfileSection(compact: Bool) -> some View {
         let isLocked = isProtectedOrBlind
         let activeID = appState.effectiveHeadphoneProfileID(in: appState.preferences)
         let activeProfile: HeadphoneProfile? = activeID.flatMap { id in
@@ -1340,7 +1353,7 @@ public struct EQAndDSPView: View {
 
     // MARK: - ReplayGain
 
-    private var replayGainSection: some View {
+    var replayGainSection: some View {
         let isLocked = isProtectedOrBlind
         let isOff = (appState.preferences.replayGain.mode == .off)
         let rgPreamp = draftRGPreampDb ?? appState.preferences.replayGain.preampDb
@@ -1373,7 +1386,9 @@ public struct EQAndDSPView: View {
                 .segmentsOrMenu()
                 .controlSize(.small)
                 .disabled(isLocked)
+                .measuredOnce()
             }
+            .measuredOnce()
 
             labeledSliderRow(
                 title: String(localized: "RG Preamp"),
@@ -1465,7 +1480,7 @@ public struct EQAndDSPView: View {
 
     // MARK: - Crossfeed & Playback Transitions
 
-    private var crossfeedAndTransitionsSection: some View {
+    var crossfeedAndTransitionsSection: some View {
         let isLocked = isProtectedOrBlind
         let activeCrossfeed = appState.effectiveCrossfeedPreset
         let pauseFadeMs = draftPauseFadeMs ?? appState.preferences.pauseFadeMilliseconds
@@ -1501,7 +1516,9 @@ public struct EQAndDSPView: View {
                 .segmentsOrMenu()
                 .controlSize(.small)
                 .disabled(isLocked)
+                .measuredOnce()
             }
+            .measuredOnce()
 
             CrossfeedCurveView(
                 cutoffHz: activeCrossfeed.cutoffHz,
