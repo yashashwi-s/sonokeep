@@ -472,4 +472,117 @@ final class NewMusicInboxServiceTests: XCTestCase {
         XCTAssertEqual(service.undoStackCount, 0)
         XCTAssertTrue(fm.fileExists(atPath: earlierSong.path))
     }
+
+    func testUndoLastFilingRestoresBesideExistingInboxFileWithoutOverwritingOrBlockingOlderFilings() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("InboxCollision_\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let olderDir = root.appendingPathComponent("Inbox/Older", isDirectory: true)
+        let newerDir = root.appendingPathComponent("Inbox/Newer", isDirectory: true)
+        let libDir = root.appendingPathComponent("Library", isDirectory: true)
+        try fm.createDirectory(at: olderDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: newerDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+
+        let olderFile = olderDir.appendingPathComponent("song.wav")
+        let newerFile = newerDir.appendingPathComponent("song.wav")
+        try TestAudioFixtures.writeSineWAV(to: olderFile, durationSeconds: 0.1)
+        try TestAudioFixtures.writeSineWAV(to: newerFile, durationSeconds: 0.1)
+        let originalNewerBytes = try Data(contentsOf: newerFile)
+
+        let olderTrack = Track(filePath: olderFile.path, format: .wav, title: "Song", artists: ["A"], album: "Older", albumArtists: ["A"])
+        let newerTrack = Track(filePath: newerFile.path, format: .wav, title: "Song", artists: ["A"], album: "Newer", albumArtists: ["A"])
+        let olderGroup = InboxAlbumGroup(
+            artist: "A", album: "Older", sourceDirectory: olderDir,
+            tracks: [InboxTrackItem(track: olderTrack, sourceURL: olderFile, proposedDestinationURL: olderFile)]
+        )
+        let newerGroup = InboxAlbumGroup(
+            artist: "A", album: "Newer", sourceDirectory: newerDir,
+            tracks: [InboxTrackItem(track: newerTrack, sourceURL: newerFile, proposedDestinationURL: newerFile)]
+        )
+
+        let service = NewMusicInboxService()
+        _ = try service.fileIntoLibrary(groups: [olderGroup], libraryRoot: libDir, organizePattern: "%album%/%title%")
+        _ = try service.fileIntoLibrary(groups: [newerGroup], libraryRoot: libDir, organizePattern: "%album%/%title%")
+        XCTAssertEqual(service.undoStackCount, 2)
+
+        // Same song arrives in Inbox again (plus an already-taken "(2)" copy).
+        try fm.createDirectory(at: newerDir, withIntermediateDirectories: true)
+        let secondDownload = Data("the second download".utf8)
+        let existingCopy2 = Data("existing copy 2".utf8)
+        try secondDownload.write(to: newerFile)
+        let copy2File = newerDir.appendingPathComponent("song (2).wav")
+        try existingCopy2.write(to: copy2File)
+
+        // First undo restores newer beside colliding Inbox files and pops newer off the stack.
+        let undoneNewer = try service.undoLastFiling()
+        XCTAssertEqual(undoneNewer.count, 1)
+        XCTAssertEqual(service.undoStackCount, 1)
+        XCTAssertEqual(try Data(contentsOf: newerFile), secondDownload, "Existing Inbox file must not be overwritten")
+        XCTAssertEqual(try Data(contentsOf: copy2File), existingCopy2, "Existing (2) file must not be overwritten")
+        let copy3File = newerDir.appendingPathComponent("song (3).wav")
+        XCTAssertTrue(fm.fileExists(atPath: copy3File.path), "Filed copy must restore beside colliding files")
+        XCTAssertEqual(try Data(contentsOf: copy3File), originalNewerBytes)
+
+        // Second undo reaches the older filing without being wedged.
+        let undoneOlder = try service.undoLastFiling()
+        XCTAssertEqual(undoneOlder.count, 1)
+        XCTAssertEqual(service.undoStackCount, 0)
+        XCTAssertTrue(fm.fileExists(atPath: olderFile.path))
+    }
+
+    func testMultiAlbumBatchPartialUndoReportsUndoneAlbumsAlongsideError() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("InboxPartial_\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let goesBackDir = root.appendingPathComponent("Inbox/GoesBack", isDirectory: true)
+        let blockedDir = root.appendingPathComponent("Inbox/Blocked", isDirectory: true)
+        let libDir = root.appendingPathComponent("Library", isDirectory: true)
+        try fm.createDirectory(at: goesBackDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: blockedDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+
+        let goesBackFile = goesBackDir.appendingPathComponent("song.wav")
+        let blockedFile = blockedDir.appendingPathComponent("song.wav")
+        try TestAudioFixtures.writeSineWAV(to: goesBackFile, durationSeconds: 0.1)
+        try TestAudioFixtures.writeSineWAV(to: blockedFile, durationSeconds: 0.1)
+
+        let goesBackTrack = Track(filePath: goesBackFile.path, format: .wav, title: "Song", artists: ["A"], album: "Goes Back", albumArtists: ["A"])
+        let blockedTrack = Track(filePath: blockedFile.path, format: .wav, title: "Song", artists: ["A"], album: "Blocked", albumArtists: ["A"])
+        let goesBackGroup = InboxAlbumGroup(
+            artist: "A", album: "Goes Back", sourceDirectory: goesBackDir,
+            tracks: [InboxTrackItem(track: goesBackTrack, sourceURL: goesBackFile, proposedDestinationURL: goesBackFile)]
+        )
+        let blockedGroup = InboxAlbumGroup(
+            artist: "A", album: "Blocked", sourceDirectory: blockedDir,
+            tracks: [InboxTrackItem(track: blockedTrack, sourceURL: blockedFile, proposedDestinationURL: blockedFile)]
+        )
+
+        let service = NewMusicInboxService()
+        let filed = try service.fileIntoLibrary(
+            groups: [goesBackGroup, blockedGroup], libraryRoot: libDir, organizePattern: "%album%/%title%"
+        )
+        XCTAssertEqual(filed.count, 2)
+        XCTAssertEqual(service.undoStackCount, 1)
+
+        // Block restoration of Blocked by placing a regular file where its source directory used to be.
+        if fm.fileExists(atPath: blockedDir.path) { try fm.removeItem(at: blockedDir) }
+        try Data("blocker".utf8).write(to: blockedDir)
+
+        var caughtError: Error?
+        do {
+            _ = try service.undoLastFiling()
+            XCTFail("Expected partial undo error when one album cannot be restored")
+        } catch {
+            caughtError = error
+        }
+
+        XCTAssertTrue(fm.fileExists(atPath: goesBackFile.path), "Goes Back must be restored to Inbox")
+        let partial = try XCTUnwrap(caughtError as? NewMusicInboxService.PartialUndoError, "Must wrap undone albums in PartialUndoError")
+        XCTAssertEqual(partial.undoneTransactions.map(\.album), ["Goes Back"])
+        XCTAssertEqual(partial.localizedDescription, partial.underlyingError.localizedDescription)
+        XCTAssertEqual(service.undoStackCount, 1, "Blocked album must remain on undo stack")
+    }
 }
