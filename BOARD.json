@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T01:42:29Z",
- "now": "The first repairs of the phone sync passed on a simulated iPhone. The check on a real Mac is running; the repair for songs in folders is next.",
+ "updated": "2026-12-25T01:54:19Z",
+ "now": "The queue, long lists and the first repairs of the phone sync passed on a real Mac. Faster scans, safer tag edits and the repair for songs in folders are next.",
  "cards": [
   {
    "id": "SND-1",
@@ -35,9 +35,9 @@
    "id": "SND-3",
    "title": "\"Add to Queue\" with nothing playing, then Play: starts another song",
    "type": "bug",
-   "status": "testing",
-   "note": "It was true: Play threw the added songs out of the queue and started the list on the screen. Now Play starts the songs you added. If you select another song afterwards, Play still starts that one. The check on a real Mac is still to come.",
-   "updated": "2026-12-24T23:58:12Z",
+   "status": "done",
+   "note": "It was true: Play threw the added songs out of the queue and started the list on the screen. Now Play starts the songs you added. If you select another song afterwards, Play still starts that one. Proved on a real Mac.",
+   "updated": "2026-12-25T01:54:19Z",
    "commits": [
     "aad299e"
    ],
@@ -83,11 +83,12 @@
    "title": "Honest progress numbers for scans, imports and sync",
    "type": "polish",
    "status": "todo",
-   "note": "Done and proved on a real Mac: syncing to a drive counts only what is left to do, files reached through links count once in a scan, and looking for duplicates can report its progress. Left: the pages of the Mac app have to show the new numbers.",
-   "updated": "2026-12-24T21:34:00Z",
+   "note": "Done and proved on a real Mac: syncing to a drive counts only what is left to do, files reached through links count once in a scan, and looking for duplicates can report its progress. Left: the pages of the Mac app have to show the new numbers. New on 25 December: moving files, undoing a move, the inbox and the imports from iTunes and MusicBee can report how far they are and be stopped; a stopped move puts everything back. The pages do not show it yet. The check of the new part on a real Mac is still to come.",
+   "updated": "2026-12-25T01:54:19Z",
    "commits": [
     "752cf1f",
-    "7c21989"
+    "7c21989",
+    "e5764693"
    ],
    "media": [],
    "comments": []
@@ -282,9 +283,9 @@
    "id": "SND-20",
    "title": "The loudness numbers agree with the official test signals",
    "type": "test",
-   "status": "testing",
-   "note": "Volume matching and the loudness display depend on these numbers. The app's two meters were measured with the ten official test signals (EBU) at up to four sample rates: at most 0.04 dB off, 0.1 is allowed. 60 random signals were compared with another program (ffmpeg); only clips of about a second or less, and the loudness range of short or very uneven music, differ a little. No fault found, nothing had to be changed. Four of the signals are now a permanent test, whose first run on a real Mac is still to come.",
-   "updated": "2026-12-24T23:58:12Z",
+   "status": "done",
+   "note": "Volume matching and the loudness display depend on these numbers. The app's two meters were measured with the ten official test signals (EBU) at up to four sample rates: at most 0.04 dB off, 0.1 is allowed. 60 random signals were compared with another program (ffmpeg); only clips of about a second or less, and the loudness range of short or very uneven music, differ a little. No fault found, nothing had to be changed. Four of the signals are now a permanent test, which also passed on a real Mac.",
+   "updated": "2026-12-25T01:54:19Z",
    "commits": [
     "8d0f5ee"
    ],
@@ -295,9 +296,9 @@
    "id": "SND-21",
    "title": "Long lists sorted by your own tags kept an old order",
    "type": "bug",
-   "status": "testing",
-   "note": "In a large library, a list sorted by a custom tag did not follow when that tag was edited, or when a star, heart or play changed it; songs could show twice or be missing. Repaired. Found by random tests that change songs while lists are read. Proved in the test lab, the check on a real Mac is still to come.",
-   "updated": "2026-12-25T00:41:38Z",
+   "status": "done",
+   "note": "In a large library, a list sorted by a custom tag did not follow when that tag was edited, or when a star, heart or play changed it; songs could show twice or be missing. Repaired. Found by random tests that change songs while lists are read. Proved in the test lab and on a real Mac.",
+   "updated": "2026-12-25T01:54:19Z",
    "commits": [
     "ce4cee4",
     "245a83e"
@@ -309,9 +310,9 @@
    "id": "SND-22",
    "title": "Smart playlists saved from a search now find the same songs",
    "type": "bug",
-   "status": "testing",
-   "note": "Songs without a title were left out, a search pattern could begin in the title and end in the album, numbers in your own fields were read differently, and a search for a folder could match hidden letters nobody sees. Proved in the test lab, the check on a real Mac is still to come. Left as it is: a search for an orchestra still becomes \"any text\" when saved.",
-   "updated": "2026-12-25T00:41:38Z",
+   "status": "done",
+   "note": "Songs without a title were left out, a search pattern could begin in the title and end in the album, numbers in your own fields were read differently, and a search for a folder could match hidden letters nobody sees. Proved in the test lab and on a real Mac. Left as it is: a search for an orchestra still becomes \"any text\" when saved.",
+   "updated": "2026-12-25T01:54:19Z",
    "commits": [
     "92d1884",
     "ad4abaf",
@@ -325,9 +326,9 @@
    "id": "SND-23",
    "title": "The column browser of a large library lists the right names at once",
    "type": "bug",
-   "status": "testing",
-   "note": "For the first moments, until a large library was read, some album artists were missing, DSD had a row that found nothing, 10 came before 9 and the same genre stood there twice. Years now run upwards from the start, as they already did afterwards. Proved in the test lab, the check on a real Mac is still to come.",
-   "updated": "2026-12-25T00:41:38Z",
+   "status": "done",
+   "note": "For the first moments, until a large library was read, some album artists were missing, DSD had a row that found nothing, 10 came before 9 and the same genre stood there twice. Years now run upwards from the start, as they already did afterwards. Proved in the test lab and on a real Mac.",
+   "updated": "2026-12-25T01:54:19Z",
    "commits": [
     "bd487b2"
    ],
@@ -338,9 +339,9 @@
    "id": "SND-24",
    "title": "Playlists were doubled when the iPhone app was ended during a sync",
    "type": "bug",
-   "status": "testing",
-   "note": "When iOS ended the app while songs were still arriving, the next sync could put every song into a playlist twice, bring back removed songs, or leave another order on the phone. Repaired. If you add the same song to a playlist on the Mac and the phone before a sync, it now stands there once instead of twice. Found by a random test that cuts the connection and ends the apps at any moment. Proved in the test lab with a model of the phone; it passed on a simulated iPhone, the check on a real Mac is still running.",
-   "updated": "2026-12-25T01:42:29Z",
+   "status": "done",
+   "note": "When iOS ended the app while songs were still arriving, the next sync could put every song into a playlist twice, bring back removed songs, or leave another order on the phone. Repaired. If you add the same song to a playlist on the Mac and the phone before a sync, it now stands there once instead of twice. Found by a random test that cuts the connection and ends the apps at any moment. Proved in the test lab with a model of the phone; it also passed on a simulated iPhone and a real Mac.",
+   "updated": "2026-12-25T01:54:19Z",
    "commits": [
     "d6c57f16",
     "d25a154c",
@@ -356,8 +357,8 @@
    "title": "Corrections of tags and album notes were undone by a phone sync",
    "type": "bug",
    "status": "testing",
-   "note": "Two rare cases: a tag corrected on the Mac after it had been edited on the phone stayed old on the phone, and an album note changed twice within a second could fall back to the old text. Proved in the test lab, it passed on a simulated iPhone, the check on a real Mac is still running.",
-   "updated": "2026-12-25T01:42:29Z",
+   "note": "Two rare cases: a tag corrected on the Mac after it had been edited on the phone stayed old on the phone, and an album note changed twice within a second could fall back to the old text. Proved in the test lab, it passed on a simulated iPhone; on the Mac one older test expected the exact time of a note and is corrected, that check runs again.",
+   "updated": "2026-12-25T01:54:19Z",
    "commits": [
     "8432c9e",
     "9992183f"
@@ -369,9 +370,9 @@
    "id": "SND-26",
    "title": "Songs reach the phone complete, whatever happens to the connection",
    "type": "test",
-   "status": "testing",
-   "note": "A new random test cuts, repeats and damages the transfer, changes or removes the song on the Mac meanwhile, and fills up the disk: in 420 rounds in the test lab always the right song or none, never a broken one. No fault found. Its first run on a real Mac is still to come.",
-   "updated": "2026-12-25T00:52:21Z",
+   "status": "done",
+   "note": "A new random test cuts, repeats and damages the transfer, changes or removes the song on the Mac meanwhile, and fills up the disk: in 420 rounds in the test lab always the right song or none, never a broken one. No fault found. It also passed on a real Mac.",
+   "updated": "2026-12-25T01:54:19Z",
    "commits": [
     "cd06e24"
    ],
@@ -383,8 +384,8 @@
    "title": "A test of the player stood still once on the test Mac",
    "type": "bug",
    "status": "doing",
-   "note": "One check hung for over an hour, most likely in the test that plays for a long time, and was cut off. It happened once; checks before and after it, also of the other parts, went through. It is not known yet whether the player or only the test is at fault, and reading the code did not show it. From now on such a hang stops by itself and shows where it happened.",
-   "updated": "2026-12-25T01:16:56Z",
+   "note": "One check hung for over an hour, most likely in the test that plays for a long time, and was cut off. It happened once; checks before and after it, also of the other parts, went through. It is not known yet whether the player or only the test is at fault, and reading the code did not show it. From now on such a hang stops by itself and shows where it happened. The next check of the Mac went through all tests without a hang.",
+   "updated": "2026-12-25T01:54:19Z",
    "commits": [
     "c4e1271b"
    ],
@@ -421,12 +422,39 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "id": "SND-30",
+   "title": "Scanning reads only the tags of a song, not the whole song",
+   "type": "speed",
+   "status": "testing",
+   "note": "Matters most for WAV, AIFF and FLAC on network and external drives. In the test lab, 24 songs of 7 minutes needed 14 MB to be read instead of 372, and 300 songs with large covers took 2.2 seconds of work instead of 5.7. All 3,324 test songs gave the same tags and covers as before. How much is gained on a Mac is not measured; on its own disk probably less. The check on a real Mac is still to come.",
+   "updated": "2026-12-25T01:54:19Z",
+   "commits": [
+    "951f0546"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-31",
+   "title": "A tag edit no longer overwrites what another app has just saved",
+   "type": "bug",
+   "status": "testing",
+   "note": "When another app replaced, deleted or renamed a song in the moment SonoKeep prepared its edit, the old song was written over it. Now the file is left alone and a message says so. Also: a song moved to another drive could be lost when its original disappeared at the last moment. Proved in the test lab, the check on a real Mac is still to come.",
+   "updated": "2026-12-25T01:54:19Z",
+   "commits": [
+    "6d2ba66c",
+    "224c5aca"
+   ],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T01:42:10Z",
-  "window": 66,
+  "at": "2026-12-25T01:53:30Z",
+  "window": 70,
   "reset": "2026-12-25T04:50:00Z",
   "week": 49
  }
