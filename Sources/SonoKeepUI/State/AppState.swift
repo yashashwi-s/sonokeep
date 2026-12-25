@@ -8415,6 +8415,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let primary = primaryState {
             return try await primary.importLibrary(library, options: options)
         }
+        // Matched against this library, so it must not be saved into another one.
+        guard beginWriteOperation() else { throw SonoKeepError.databaseError(String(localized: "Library switch in progress.")) }
+        defer { endWriteOperation() }
         let known = try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath))
         let playlists = manualPlaylists, smart = smartPlaylists, folders = playlistFolders
         let result = await Task.detached(priority: .userInitiated) {

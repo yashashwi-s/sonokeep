@@ -3,6 +3,7 @@ import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepUI
+import SonoKeepIntegrations
 
 /// Faults somebody meets who tries every button of the workbench.
 @MainActor
@@ -145,10 +146,64 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertNil(firstCueTrackWithUnreadableTime([(1, "00:00:00", ""), (2, "3:25:0", "00:02:00")]))
     }
 
+    /// The choice made after "Fetch & Preview" did nothing, plays heard since were lost, and there was no undo.
+    func testLastFMPlaysFollowTheChoiceAndCanBeUndone() async throws {
+        let state = AppState(inMemory: true)
+        await state.ensureBootstrapped()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        var song = Track(filePath: "/Music/lastfm/1.flac", title: "One")
+        song.playCount = 10
+        var same = Track(filePath: "/Music/lastfm/2.flac", title: "Two")
+        same.playCount = 9
+        try await state.database.upsertTracks([song, same])
+        await state.reloadTracksFromDatabase()
+        // Found while "Replace with Remote" was chosen.
+        func match(_ track: Track, plays: Int, loved: Bool) -> LastFMPlayCountMatch {
+            LastFMPlayCountMatch(
+                trackID: track.id, currentPlayCount: track.playCount, importedPlayCount: plays, mergedPlayCount: plays, isLoved: loved,
+                matchedStat: LastFMTrackStat(artist: "", title: track.title, playCount: plays, isLoved: loved)
+            )
+        }
+        let matches = [match(song, plays: 4, loved: true), match(same, plays: 3, loved: false)]
+        song.playCount = 11 // heard once more while the list was open
+        try await state.database.upsertTracks([song])
+
+        undo.beginUndoGrouping()
+        let count = try await state.mergeLastFMPlays(matches, strategy: .keepMaximum)
+        undo.endUndoGrouping()
+        XCTAssertEqual(count, 1, "The second song did not change")
+        XCTAssertEqual(state.tracksByID[song.id]?.playCount, 11)
+        XCTAssertEqual(state.tracksByID[song.id]?.isLoved, true)
+        XCTAssertEqual(state.tracksByID[same.id]?.playCount, 9)
+        undo.undo()
+        let isBack = await eventually { state.tracksByID[song.id]?.isLoved == false }
+        XCTAssertTrue(isBack)
+        XCTAssertTrue(undo.canRedo)
+
+        undo.beginUndoGrouping()
+        _ = try await state.mergeLastFMPlays(matches, strategy: .replaceWithRemote)
+        undo.endUndoGrouping()
+        XCTAssertEqual(state.tracksByID[song.id]?.playCount, 4)
+        try await state.database.upsertTracks([try XCTUnwrap(state.tracksByID[song.id]).played(5)])
+        undo.undo()
+        let isCounted = await eventually { state.tracksByID[song.id]?.playCount == 12 && state.tracksByID[same.id]?.playCount == 9 }
+        XCTAssertTrue(isCounted, "11 plays before and one since")
+    }
+
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTools-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         return folder
+    }
+}
+
+private extension Track {
+    func played(_ count: Int) -> Track {
+        var track = self
+        track.playCount = count
+        return track
     }
 }
