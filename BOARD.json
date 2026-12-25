@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T05:17:07Z",
- "now": "Going through settings, the inbox and the first start for faults; the test Mac checks what is written.",
+ "updated": "2026-12-25T05:28:58Z",
+ "now": "Reading the changes of this morning a second time; the test Mac checks them.",
  "limits": {
-  "at": "2026-12-25T05:17:07Z",
-  "window": 21,
+  "at": "2026-12-25T05:28:58Z",
+  "window": 26,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 55
+  "week": 56
  },
  "cards": [
   {
@@ -1036,6 +1036,66 @@
     "dc0f24b7",
     "2ff670f8",
     "e8969ea9"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-67",
+   "title": "Settings, first start and shortcuts do what they say",
+   "type": "bug",
+   "status": "testing",
+   "note": "The sample library can be loaded twice, and its made-up plays go with it. Spotlight is filled again when it is switched back on. The server for other music apps follows when you open another library. A recorded shortcut can no longer take the keys of another command unnoticed. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:28:58Z",
+   "commits": [
+    "3c782951",
+    "4f17234c",
+    "770bb0d6",
+    "8bfb616d",
+    "7d5af2bc",
+    "a00b0d0e",
+    "7e236e3c",
+    "dbd598a7",
+    "adb2256d"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-68",
+   "title": "The inbox keeps your choices and shows new downloads",
+   "type": "bug",
+   "status": "testing",
+   "note": "Typing in the rule started a scan for every letter and forgot the selection; downloads that arrive while the page is open now show when you come back to the app; two albums of the same name can be filed together; pressing twice files or undoes only once. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:28:58Z",
+   "commits": [
+    "c45286e4",
+    "9a11cb06",
+    "cfe417e8",
+    "19218a0e"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-69",
+   "title": "Booklets, folio and the music workspace",
+   "type": "bug",
+   "status": "testing",
+   "note": "The arrow keys turn the pages of a booklet; a note stays with the song it was begun on; more than 50 songs on the Sound Map no longer end the app; leaving Rehearsal brings back the normal speed; ⌘F always reaches the library. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:28:58Z",
+   "commits": [
+    "d9d8ba43",
+    "7b802242",
+    "ff689410",
+    "bd38cbb9",
+    "08e6ba29",
+    "e4a0d5a8",
+    "c485808a",
+    "c28430e5",
+    "80e3849f",
+    "cf471519",
+    "61ca5776"
    ],
    "media": [],
    "comments": []
