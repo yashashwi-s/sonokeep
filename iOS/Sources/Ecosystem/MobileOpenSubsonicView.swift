@@ -726,8 +726,7 @@ private struct ServerSongRows: View {
                                 message = String(localized: "This download is no longer available.")
                                 return
                             }
-                            servers.queueOwner = playback
-                            await playback.play(tracks: tracks, startingAt: start)
+                            await servers.playDownloads(tracks, startingAt: start, via: playback)
                         } else {
                             await servers.playSongs(songs, startingAt: index, via: playback)
                             message = servers.lastError

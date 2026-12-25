@@ -359,6 +359,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
     @Published public var pendingAlbumSelection: PendingAlbumSelection? = nil
     @Published public var pendingArtistName: String? = nil
+    /// The song's own artist, for when the artist its album is filed under has no page.
+    var pendingArtistOtherwise = ""
     @Published public var pendingFolderPath: String? = nil
     @Published public var activeAutoDJSeed: AutoDJSeed? = nil
     var previousNonPlaylistSortSpec: TrackSortSpec? = nil
@@ -495,6 +497,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var masteringAtlasMeasureTask: Task<Void, Never>?
     internal var masteringAtlasRunToken: UInt64 = 0
     internal var harmonicAnalysisTask: Task<Void, Never>?
+    var scriptCounts: ScriptCounts?
     internal var harmonicFlowPlanTask: Task<Void, Never>?
 
     // MARK: - Wave N: Power Scoop, Tiny Delighters & Reference Instruments State (All Free)
@@ -560,6 +563,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var selectionWhenStopped: Set<UUID> = []
     /// True when the current queue entry was played to its end, so Play goes on with the one after it.
     private var stoppedBecauseSongEnded = false
+    /// Where Play goes on in the song on the player, after a queue or session came back without playing.
+    private var placeToStart: (trackID: UUID, seconds: Double)?
     /// Where recordings were left, or nil for "at the beginning", since the app was started. Pages of a large library hold
     /// their own copies of songs, and those still have the place from before.
     var placesInRecordings: [UUID: Double?] = [:]
@@ -1076,6 +1081,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Songs that left the library leave the selection and the kept rows of this window. Otherwise its inspector would
+    /// still show them, and an edit there would bring them back.
+    private func forgetSongs(_ ids: Set<UUID>) {
+        for id in ids { resolvedTrackCache.removeValue(forKey: id) }
+        if !resolvedSelectedTracks.isEmpty {
+            resolvedSelectedTracks = resolvedSelectedTracks.filter { !ids.contains($0.id) }
+        }
+        if !selectedTrackIDs.isDisjoint(with: ids) { selectedTrackIDs.subtract(ids) }
+    }
+
     /// Rows kept across a reload may be older than the database, so they are read again, for every window.
     private func readKeptRowsAgain() async {
         let windows = [self] + secondaryWindowStates.allObjects
@@ -1102,6 +1117,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     /// The edit of `draft`, put onto the rows the library holds now. Copies in memory can be older.
+    /// Songs that were removed from the library since are left out; saving them would bring them back, without their playlists.
     func commitPayload(of draft: InspectorTagsDraftSnapshot) async -> (tracks: [Track], operationName: String)? {
         let ids = draft.heldTracks.map(\.id)
         if ids.count > Self.longEdit {
@@ -1111,19 +1127,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let read = try? await database.fetchTracksAndWriteCount(ids: ids, includeBlobs: false) else { break }
                 let rows = read.tracks + rowsInMemory(of: ids, besides: read.tracks)
                 let payload = await Self.workedOut(awayFromMain: true) {
-                    draft.buildCommitPayload(tracksByID: Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
+                    let rowsByID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                    return draft.onlySongs(in: rowsByID).buildCommitPayload(tracksByID: rowsByID)
                 }
                 await onLongEditWorkedOutForTesting?()
                 let writes = try? await database.writeCount()
                 if writes == read.writes, libraryDataRevision == revision { return payload }
             }
         }
-        let fresh = (try? await database.fetchTracks(ids: ids)) ?? []
-        var rows = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let fresh = try? await database.fetchTracks(ids: ids)
+        var rows = Dictionary((fresh ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if rows.count < ids.count {
             for id in ids where rows[id] == nil { rows[id] = tracksByID[id] ?? resolvedTrackCache[id] }
         }
-        return draft.buildCommitPayload(tracksByID: rows)
+        return (fresh == nil ? draft : draft.onlySongs(in: rows)).buildCommitPayload(tracksByID: rows)
     }
 
     /// Replaces tracks in place, optionally appending the ones not already present, in one pass.
@@ -1769,6 +1786,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 handleAlbumSessionCurrentTrackChanged(currentTrack)
                 handleCursorFollowsPlaybackIfNeeded(newTrack: currentTrack)
             }
+            if let waiting = placeToStart, waiting.trackID != currentTrack?.id {
+                // The waiting song left the library or another one is on the player. Its place must not stay beside no song.
+                placeToStart = nil
+                if currentTrack == nil { playbackProgress.currentTimeSeconds = 0 }
+            }
             if oldValue?.id != currentTrack?.id || oldValue?.genres != currentTrack?.genres {
                 recomputeAutoEQRouting()
             }
@@ -1795,6 +1817,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if primary.volume != volume { primary.volume = volume }
             } else {
                 playbackEngine.volume = volume
+                turnRadioToAppVolume()
                 syncNightContourInputsToEngine()
             }
         }
@@ -1806,8 +1829,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 if primary.isMuted != isMuted { primary.isMuted = isMuted }
             } else {
                 playbackEngine.isMuted = isMuted
+                turnRadioToAppVolume()
             }
         }
+    }
+    /// The volume slider and Mute mean everything that is heard, the radio too.
+    private func turnRadioToAppVolume() {
+        internetRadioPlayer.appVolume = isMuted ? 0 : AudioPlaybackEngine.perceptualVolumeToLinear(volume)
     }
     @Published public var repeatMode: RepeatMode = .off {
         didSet {
@@ -1991,7 +2019,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public internal(set) var libraryDataRevision: Int = 0
     @Published public var missingTracksCache: [Track] = []
     @Published public var isHealthScanning: Bool = false
-    private var needsHealthScanAgain = false
+    var needsHealthScanAgain = false
     var outputDiscoveryRefCount: Int = 0
     internal var filterTask: Task<Void, Never>?
     /// The page the list was last filled for. Until it is the open page, an empty list only means "not read yet".
@@ -2475,6 +2503,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         follow(\.vaultIntegrityScanProgress, primary.$vaultIntegrityScanProgress)
         follow(\.isHealthScanning, primary.$isHealthScanning)
         follow(\.latestHealthReport, primary.$latestHealthReport)
+        follow(\.latestDuplicateGroups, primary.$latestDuplicateGroups)
         follow(\.missingTracksCache, primary.$missingTracksCache)
         follow(\.activeAlbumSessionTracker, primary.$activeAlbumSessionTracker)
         follow(\.activeAlbumSessionPauseAtSideBreak, primary.$activeAlbumSessionPauseAtSideBreak)
@@ -3265,6 +3294,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let self,
                       !self.isABXBlindSessionActive,
                       !self.playbackEngine.isPrivateABXAuditionActive else { return }
+                // A stopped engine says 0:00, but the song on the player waits at its own place.
+                if self.placeToStart != nil, self.playbackEngine.status == .stopped { return }
                 self.playbackProgress.currentTimeSeconds = t
                 // Control Center counts on by itself, so it only needs telling about jumps such as a loop starting over.
                 if abs(t - self.lastObservedPlaybackTime) > 1.5 {
@@ -3484,12 +3515,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         AppleScriptBridge.playlistsProvider = { [weak self] in
             guard let self else { return [] }
-            let manual = self.manualPlaylists.map {
-                SonoKeepScriptPlaylist(id: $0.id, name: $0.name, isSmart: false, trackCount: $0.trackIDs.count)
+            let manual = self.manualPlaylists.map { playlist in
+                SonoKeepScriptPlaylist(id: playlist.id, name: playlist.name, isSmart: false) { playlist.trackIDs.count }
             }
             let smart = self.smartPlaylists.map { sp in
-                let count = self.evaluateSmartPlaylist(sp).count
-                return SonoKeepScriptPlaylist(id: sp.id, name: sp.name, isSmart: true, trackCount: count)
+                SonoKeepScriptPlaylist(id: sp.id, name: sp.name, isSmart: true) { [weak self] in self?.scriptCount(of: sp) ?? 0 }
             }
             return manual + smart
         }
@@ -3767,18 +3797,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         for id in deletedIDs {
             remainingByID.removeValue(forKey: id)
             remainingQueueTracks.removeValue(forKey: id)
-            resolvedTrackCache.removeValue(forKey: id)
         }
         if remainingByID.count != tracksByID.count { tracksByID = remainingByID }
         if remainingQueueTracks.count != queueTracksByID.count { queueTracksByID = remainingQueueTracks }
-        if !resolvedSelectedTracks.isEmpty {
-            resolvedSelectedTracks = resolvedSelectedTracks.filter { !deletedIDs.contains($0.id) }
-        }
         // Empty in a large library whose tracks have not been loaded (P0-B).
         if !allTracks.isEmpty {
             allTracks = allTracks.filter { !deletedIDs.contains($0.id) }
         }
-        selectedTrackIDs.subtract(deletedIDs)
+        for window in [self] + secondaryWindowStates.allObjects { window.forgetSongs(deletedIDs) }
         if let currentID = currentTrack?.id, deletedIDs.contains(currentID) {
             currentTrack = nil
         }
@@ -3877,11 +3903,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    public func goToArtist(named artistName: String) {
+    public func goToArtist(named artistName: String, otherwise: String = "") {
         let trimmed = artistName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let didClear = clearAllTrackFiltersIfActive()
         let prevDest = destination
+        pendingArtistOtherwise = otherwise
         pendingArtistName = trimmed
         navigate(to: .artists)
         if didClear && prevDest == .artists {
@@ -4860,9 +4887,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             bookmarkConfirmationDismissTask?.cancel()
         }
         cacheResolvedTracks(online)
-        let clamped = max(0, min(index, online.count - 1))
+        // `index` counts the songs that are offline too.
+        let start = min(tracks.prefix(max(0, index)).filter { !$0.isOffline }.count, online.count - 1)
         let metaMap = tracksByID(including: online)
-        queueManager.replaceQueue(online.map(\.id), startAt: clamped, tracksByID: metaMap, preserveOrder: preserveOrder)
+        queueManager.replaceQueue(online.map(\.id), startAt: start, tracksByID: metaMap, preserveOrder: preserveOrder)
         recordQueueReplacementUndoIfNeeded(previous: previousQueue, previousTime: previousTime, wasPlaying: wasPlaying)
         syncQueueSnapshot()
         await startPlaybackOfCurrentQueueTrack()
@@ -4932,26 +4960,39 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if activeAlbumSessionTracker != nil {
             _ = await endAlbumSession()
         }
-        queueManager.restore(from: saved.queueSnapshot)
+        // Repeat, shuffle and stop-after were not part of the change. The buttons show how they are now.
+        let now = queueManager.snapshot()
+        var queue = saved.queueSnapshot
+        queue.repeatMode = now.repeatMode
+        queue.shuffleMode = now.shuffleMode
+        queue.stopAfterCurrent = now.stopAfterCurrent
+        queue.history = now.history
+        queueManager.restore(from: queue)
         syncQueueSnapshot()
         if let currentID = queueManager.currentTrackID,
            let track = await resolveFullTrack(id: currentID) {
             if saved.wasPlaying {
-                do {
-                    currentTrack = track
-                    playbackCommandCount &+= 1
-                    cancelFadeOutAndStop(restoreVolume: true)
-                    try await playbackEngine.play(track: track, startAt: saved.playbackTimeSeconds)
-                } catch {
-                    playbackEngine.stop()
-                }
+                await startPlaybackOfCurrentQueueTrack(startAt: saved.playbackTimeSeconds)
             } else {
-                playbackEngine.stop()
-                currentTrack = track
+                wait(in: track, at: saved.playbackTimeSeconds)
             }
-            preloadNextInEngine()
         }
         showToast(String(localized: "Queue Restored"), detail: countText(saved.queueSnapshot.queue.count, "track"))
+    }
+
+    /// Puts `track` on the player without playing it. Play goes on at `seconds`.
+    private func wait(in track: Track, at seconds: Double) {
+        if let currentTrack { saveListeningState(of: currentTrack) }
+        playbackCommandCount &+= 1
+        cancelFadeOutAndStop(restoreVolume: true)
+        playbackEngine.stop()
+        currentTrack = track
+        stoppedBecauseSongEnded = false
+        // Play means this song now, whatever was selected before.
+        for window in [self] + otherWindows { window.selectionWhenStopped = window.selectedTrackIDs }
+        placeToStart = seconds > 0 ? (track.id, seconds) : nil
+        playbackProgress.currentTimeSeconds = seconds
+        playbackProgress.durationSeconds = track.effectiveDurationSeconds
     }
 
     internal func pushQueueMutationUndo(actionName: String, previous: PlayQueueSnapshot) {
@@ -5169,7 +5210,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let fetched = (try? await database.fetchTracks(ids: session.trackIDs)) ?? []
         var byID: [UUID: Track] = [:]
         for t in fetched { byID[t.id] = t }
-        let orderedTracks = session.trackIDs.compactMap { byID[$0] }.filter { !$0.isOffline }
+        let kept = session.trackIDs.indices.filter { byID[session.trackIDs[$0]].map { !$0.isOffline } ?? false }
+        let orderedTracks = kept.compactMap { byID[session.trackIDs[$0]] }
         guard !orderedTracks.isEmpty else {
             showToast(String(localized: "Session Unavailable"), detail: String(localized: "Tracks in “\(session.name)” are currently offline or missing."))
             return false
@@ -5177,9 +5219,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if activeAlbumSessionTracker != nil {
             _ = await endAlbumSession()
         }
-        if let currentTrack { saveListeningState(of: currentTrack) }
         cacheResolvedTracks(orderedTracks)
-        let clampedIndex = min(max(0, session.currentIndex), orderedTracks.count - 1)
+        // Songs that are gone or offline by now moved the others up. Without its own song, the session goes on with the next one.
+        let clampedIndex = kept.firstIndex { $0 >= session.currentIndex } ?? orderedTracks.count - 1
+        let hasItsSong = kept[clampedIndex] == session.currentIndex
         queueManager.replaceQueue(
             orderedTracks.map(\.id),
             startAt: clampedIndex,
@@ -5191,22 +5234,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         activeListeningSessionID = session.id
 
         let targetTrack = orderedTracks[clampedIndex]
-        let resumePos = min(max(0, session.currentPositionSeconds), max(0, targetTrack.effectiveDurationSeconds - 1))
-        currentTrack = targetTrack
+        let resumePos = hasItsSong
+            ? min(max(0, session.currentPositionSeconds), max(0, targetTrack.effectiveDurationSeconds - 1)) : 0
         if autoPlay {
-            do {
-                playbackCommandCount &+= 1
-                cancelFadeOutAndStop(restoreVolume: true)
-                try await playbackEngine.play(track: targetTrack, startAt: resumePos)
-            } catch {
-                playbackEngine.stop()
-            }
+            guard await startPlaybackOfCurrentQueueTrack(startAt: resumePos) else { return false }
         } else {
-            playbackEngine.stop()
-            playbackProgress.currentTimeSeconds = resumePos
-            playbackProgress.durationSeconds = targetTrack.effectiveDurationSeconds
+            wait(in: targetTrack, at: resumePos)
         }
-        preloadNextInEngine()
         showToast(String(localized: "Session Restored"), detail: String(localized: "“\(session.name)” · \(countText(orderedTracks.count, "track"))"))
         return true
     }
@@ -5373,6 +5407,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         bookmarkConfirmationDismissTask?.cancel()
         queueManager.clear()
         syncQueueSnapshot()
+        preloadNextInEngine()
+        // The next song may already be buffered. It is not in the queue any more.
+        playbackEngine.dropBufferedTransition()
         pushQueueMutationUndo(actionName: String(localized: "Clear Queue"), previous: previous)
     }
 
@@ -5424,9 +5461,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if activeAlbumSessionTracker != nil {
             endAlbumSessionOnInterrupt()
         }
-        if playbackStatus == .playing {
-            playbackEngine.pause()
-        }
+        // Also a song that is still being opened: it would start in a moment and end the radio.
+        playbackEngine.pause()
         internetRadioPlayer.play(station: station)
     }
 
@@ -5499,11 +5535,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard queueManager.repeatMode == .one || queueManager.repeatMode == .all
                     || queueManager.upcomingTrackIDs.first != nil else { return false }
             stoppedBecauseSongEnded = false
+            // Switched on again while the music stood still, it means the song that starts now.
+            queueManager.stopAfterCurrent = false
             Task { await advanceToNextPlayableTrack() }
             return true
         }
         guard tracksByID[queuedID]?.isOffline != true else { return false }
-        Task { await startPlaybackOfCurrentQueueTrack() }
+        let place = placeToStart.flatMap { $0.trackID == queuedID ? $0.seconds : nil }
+        Task { await startPlaybackOfCurrentQueueTrack(startAt: place) }
         return true
     }
 
@@ -5579,6 +5618,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let outgoing = currentTrack
         let elapsed = currentTimeSeconds
         let duration = durationSeconds
+        // A song that came back with its queue only waits at its place. Passing it over is no skip in the middle.
+        let wasHeard = placeToStart == nil
         var savingOutgoing: Task<Void, Never>?
         if let outgoing {
             recordAlbumSessionSkip(trackID: outgoing.id)
@@ -5597,7 +5638,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
         await savingOutgoing?.value
-        if let outgoing, elapsed > 3.0, duration > 10.0, elapsed / duration < 0.45 {
+        if let outgoing, wasHeard, elapsed > 3.0, duration > 10.0, elapsed / duration < 0.45 {
             await recordSkip(of: outgoing, durationPlayed: elapsed)
         }
     }
@@ -5648,6 +5689,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         if blockedByBlindTest() { return }
         cancelFadeOutAndStop(restoreVolume: true)
+        if placeToStart != nil, playbackEngine.status == .stopped, currentTimeSeconds > 3.0 {
+            seek(to: 0)
+            return
+        }
         // While a track is still opening, the elapsed time belongs to the one before it.
         if currentTimeSeconds > 3.0, playbackEngine.status != .loading {
             try? await playbackEngine.seek(to: 0)
@@ -5670,6 +5715,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             stopNeedleDrop()
         }
         cancelFadeOutAndStop(restoreVolume: true)
+        if let waiting = placeToStart, waiting.trackID == currentTrack?.id, playbackEngine.status == .stopped {
+            // The engine still has the song from before.
+            placeToStart = (waiting.trackID, max(0, seconds))
+            playbackProgress.currentTimeSeconds = max(0, seconds)
+            return
+        }
         lastObservedPlaybackTime = seconds
         Task {
             try? await playbackEngine.seek(to: seconds)
@@ -5687,8 +5738,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     @discardableResult
-    internal func startPlaybackOfCurrentQueueTrack(ignoreSavedResume: Bool = false) async -> Bool {
+    internal func startPlaybackOfCurrentQueueTrack(ignoreSavedResume: Bool = false, startAt place: Double? = nil) async -> Bool {
         playbackCommandCount &+= 1
+        placeToStart = nil
         stoppedBecauseSongEnded = false
         // A fade-out belongs to the music it was asked for. It must not stop what is started now.
         cancelFadeOutAndStop(restoreVolume: true)
@@ -5727,11 +5779,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             resumePositionSeconds: savedResume,
             thresholdMinutes: preferences.resumeThresholdMinutes
         )
+        let start = place ?? (shouldResume ? (savedResume ?? 0) : 0)
 
         do {
-            try await playbackEngine.play(track: track, startAt: shouldResume ? (savedResume ?? 0) : 0)
-            if shouldResume, let pos = savedResume {
-                self.lastObservedPlaybackTime = pos
+            try await playbackEngine.play(track: track, startAt: start)
+            if start > 0 { self.lastObservedPlaybackTime = start }
+            if place == nil, shouldResume, let pos = savedResume {
                 let formatted = ResumePlaybackHelper.formattedTimestamp(pos)
                 let trackToRestart = track
                 showToast(
@@ -5747,7 +5800,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await scrobbleManager.notifyNowPlaying(track: track)
             #if !MAC_APP_STORE
             if preferences.discordPresenceEnabled {
-                await discordPresence.updatePresence(track: track, elapsedSeconds: shouldResume ? (savedResume ?? 0) : 0, isPlaying: true)
+                await discordPresence.updatePresence(track: track, elapsedSeconds: start, isPlaying: true)
             }
             #endif
             return playbackEngine.currentTrack?.id == track.id
@@ -6007,8 +6060,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Next or a double-click may have advanced the queue while the play was being recorded.
             // The finished track may also have been taken out of the queue while it was still playing.
             let queueID = queueManager.currentTrackID
-            let finishedTrackLeftQueue = (queueManager.playingIndex == nil || queueID != engineTrack.id)
-                && queueManager.trackIDWhenSongEnds == engineTrack.id
+            // Out of the queue, the engine may also have gone on with a song that is not next any more, or not queued at all.
+            let finishedTrackLeftQueue = queueManager.playingIndex == nil
+                || (queueID != engineTrack.id && queueManager.trackIDWhenSongEnds == engineTrack.id)
             guard queueID == finished.id || finishedTrackLeftQueue else { return }
             let nextID = queueManager.nextTrack(manual: false)
             syncQueueSnapshot()
@@ -6478,9 +6532,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         defer { isScanning = false; scanStatusText = ""; runningWork.end(work) }
         do {
             let targetDir = appDataDirectory
-            let result = try await Task.detached(priority: .userInitiated) {
+            // Loaded a second time: only one music folder can stand for a place, and its playlists and plays are here.
+            if let loaded = try await database.fetchSources().first(where: { isSampleFolder($0) }) {
+                await openSampleLibrary(again: loaded)
+                return
+            }
+            var result = try await Task.detached(priority: .userInitiated) {
                 try DemoLibraryGenerator().generate(in: targetDir)
             }.value
+            try await keepSampleRows(in: &result)
             try await database.upsertSource(result.source)
             for (_, art) in result.artworks {
                 try await database.saveArtwork(
@@ -6534,6 +6594,41 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } catch {
             showToast(String(localized: "Sample Library Error"), detail: error.plainText, isError: true)
         }
+    }
+
+    /// Finds the sample songs again that are missing, and shows them.
+    private func openSampleLibrary(again source: LibrarySource) async {
+        await scanSource(source)
+        if case .onboarding = activeSheet { activeSheet = nil }
+        if !preferences.hasCompletedOnboarding {
+            preferences.hasCompletedOnboarding = true
+            savePreferences()
+        }
+        showToast(String(localized: "Sample Library Ready"), detail: source.name)
+    }
+
+    /// After the music folder was removed, its songs may still be here and its smart playlists are:
+    /// they are taken up again instead of being added a second time.
+    private func keepSampleRows(in result: inout DemoLibraryGenerator.DemoGenerationResult) async throws {
+        var kept: [UUID: UUID] = [:]
+        for index in result.tracks.indices {
+            let song = result.tracks[index]
+            let rows = try await database.fetchTracks(filePath: song.filePath)
+            guard var row = rows.first(where: { $0.cueTrackNumber == song.cueTrackNumber }) else { continue }
+            kept[song.id] = row.id
+            row.sourceID = result.source.id
+            row.isOffline = false
+            result.tracks[index] = row
+        }
+        if !kept.isEmpty { result.playEvents = [] }
+        let manual = Set(try await database.fetchManualPlaylists().filter { !$0.trackIDs.isEmpty }.map(\.name))
+        result.manualPlaylists = result.manualPlaylists.filter { !manual.contains($0.name) }.map { playlist in
+            var playlist = playlist
+            playlist.trackIDs = playlist.trackIDs.map { kept[$0] ?? $0 }
+            return playlist
+        }
+        let smart = Set(try await database.fetchSmartPlaylists().map(\.name))
+        result.smartPlaylists.removeAll { smart.contains($0.name) }
     }
 
     /// Where the bookmark of a source leads now, with access to the folder.
@@ -7506,6 +7601,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
+        if deleteTracks { await forgetSampleListening(of: source, trackIDs: removedTrackIDs) }
         if deleteTracks && !removedTrackIDs.isEmpty {
             try? await spotlightIndexer.deleteTracks(ids: removedTrackIDs)
         }
@@ -7524,6 +7620,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             ? String(localized: "Removed \(countText(removedTrackIDs.count, "track")) from Library (files kept on disk)")
             : String(localized: "Songs from “\(source.name)” stay in the library. New files in the folder are no longer added.")
         showToast(String(localized: "Music Folder Removed"), detail: detail, durationSeconds: 6.0)
+    }
+
+    /// The sample library came with 180 made-up plays and a playlist. They go with its songs, otherwise Year in Review
+    /// and the journal tell of music nobody has heard.
+    private func forgetSampleListening(of source: LibrarySource, trackIDs: [UUID]) async {
+        guard isSampleFolder(source) else { return }
+        try? await database.deleteListening(ofTracks: trackIDs)
+        playHistory = (try? await database.fetchPlayHistory(limit: 200)) ?? playHistory
+        let gone = Set(trackIDs)
+        for playlist in manualPlaylists
+        where playlist.description == DemoLibraryGenerator.playlistDescription && playlist.trackIDs.allSatisfy(gone.contains) {
+            try? await database.deleteManualPlaylist(id: playlist.id)
+        }
+        manualPlaylists = (try? await database.fetchManualPlaylists()) ?? manualPlaylists
+    }
+
+    private func isSampleFolder(_ source: LibrarySource) -> Bool {
+        URL(fileURLWithPath: source.rootPath).standardizedFileURL.path
+            == DemoLibraryGenerator.folder(in: appDataDirectory).standardizedFileURL.path
     }
 
     public func scanSource(_ source: LibrarySource) async {
@@ -8378,6 +8493,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let primary = primaryState {
             return try await primary.importLibrary(library, options: options)
         }
+        // Matched against this library, so it must not be saved into another one.
+        guard beginWriteOperation() else { throw SonoKeepError.databaseError(String(localized: "Library switch in progress.")) }
+        defer { endWriteOperation() }
         let known = try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath))
         let playlists = manualPlaylists, smart = smartPlaylists, folders = playlistFolders
         let result = await Task.detached(priority: .userInitiated) {
@@ -10308,16 +10426,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isHealthScanning = true
         needsHealthScanAgain = false
         let tracksSnapshot = allTracks
+        // A large library is not in memory yet when the check starts from ⌘K or after a backup came back. Checking
+        // nothing called every library healthy.
+        let readsSongs = isVirtualizedLibraryMode && tracksSnapshot.isEmpty && libraryStats.totalTracks > 0
+        let total = readsSongs ? libraryStats.totalTracks : tracksSnapshot.count
+        let db = database, generation = activeLibraryGeneration
         let options = HealthScanOptions(
             lowResThresholdPx: preferences.lowResArtworkThresholdPx
         )
-        let work = runningWork.begin(String(localized: "Scanning library…"), total: tracksSnapshot.count)
+        let work = runningWork.begin(String(localized: "Scanning library…"), total: total)
         Task.detached(priority: .userInitiated) { [weak self] in
-            let found = Self.checkHealth(of: tracksSnapshot, options: options, work: work)
+            let songs = readsSongs ? try? await db.fetchAllTracks() : tracksSnapshot
+            let found = songs.flatMap { Self.checkHealth(of: $0, options: options, work: work) }
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.runningWork.end(work)
                 self.isHealthScanning = false
+                guard self.activeLibraryGeneration == generation else {
+                    // Asked for in the library that is open now, while the check of the one before still ran.
+                    if self.needsHealthScanAgain { self.runHealthScan() }
+                    return
+                }
                 guard let found else {
                     self.needsHealthScanAgain = false
                     return

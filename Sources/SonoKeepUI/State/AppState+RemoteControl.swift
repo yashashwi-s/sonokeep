@@ -425,7 +425,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         return "image/jpeg"
     }
 
-    private static func localIPv4Address() -> String? {
+    static func localIPv4Address() -> String? {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return nil }
         defer { freeifaddrs(ifaddr) }

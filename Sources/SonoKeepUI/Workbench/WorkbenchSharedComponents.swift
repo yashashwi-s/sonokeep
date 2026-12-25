@@ -844,3 +844,9 @@ struct AudioFormatPill: View {
             .lineLimit(1)
     }
 }
+
+/// The folder somebody typed. "~/Music" means the home folder, not a folder named "~" on the start disk.
+func folderURL(typed path: String) -> URL {
+    let path = path.trimmingCharacters(in: .whitespacesAndNewlines)
+    return URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
+}

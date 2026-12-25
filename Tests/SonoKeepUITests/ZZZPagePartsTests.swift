@@ -11,6 +11,7 @@ extension Wave6DiscoveryLabView: DynamicProperty {}
 extension InternetRadioTunerView: DynamicProperty {}
 extension EQAndDSPView: DynamicProperty {}
 extension TagWorkbenchView: DynamicProperty {}
+extension EarMatchAndToneConsoleView: DynamicProperty {}
 
 /// One piece of a page without the rest of it.
 private struct PagePart<Page: DynamicProperty, Piece: View>: View {
@@ -132,6 +133,14 @@ final class ZZZPagePartsTests: XCTestCase {
         lines.append(await cost(state, "workbench first") { TagWorkbenchView() })
         lines.append(await cost(state, "workbench whole", whole: true) { TagWorkbenchView() })
         lines.append(await cost(state, "genres") { GenresView() })
+        // With songs in the queue. "All columns" is how the strip was built before: every one of its 100 columns at once.
+        let queued = Array(state.allTracks.prefix(100))
+        lines.append(await cost(state, "strip of 100, all columns") { FlowStripView(tracks: queued, isSnapshotMode: true) })
+        lines.append(await cost(state, "strip of 100") { FlowStripView(tracks: queued) })
+        state.queueManager.replaceQueue(state.allTracks.map(\.id), startAt: 20, tracksByID: state.tracksByID)
+        state.syncQueueSnapshot()
+        lines.append(await cost(state, "queue of 200") { PlayQueueView() })
+        lines.append(await cost(state, "queue of 200, no window size", freeSize: true) { PlayQueueView() })
         print("zprobe: error: parts: " + lines.joined(separator: ", "))
     }
 
@@ -179,9 +188,17 @@ final class ZZZPagePartsTests: XCTestCase {
         lines.append(await cost(state, "live banner") { PagePart(InternetRadioTunerView()) { $0.liveNowPlayingBanner } })
         lines.append(await cost(state, "live list") { PagePart(InternetRadioTunerView()) { $0.stationsAndDiscoveries } })
         lines.append(await cost(state, "live bookmarks") { PagePart(InternetRadioTunerView()) { $0.discoveriesSidebar } })
+        lines.append(await cost(state, "equalizer header") { PagePart(EQAndDSPView()) { $0.consoleHeader } })
         lines.append(await cost(state, "equalizer curve") { PagePart(EQAndDSPView()) { $0.parametricEQSection(compact: false) } })
         lines.append(await cost(state, "equalizer bands") { PagePart(EQAndDSPView()) { $0.graphicEQSection(compact: false) } })
         lines.append(await cost(state, "equalizer tone") { EarMatchAndToneConsoleView() })
+        lines.append(await cost(state, "equalizer tone, first row") { PagePart(EarMatchAndToneConsoleView()) { $0.toolRow } })
+        lines.append(await cost(state, "equalizer tone, sliders") { PagePart(EarMatchAndToneConsoleView()) { $0.toneConsoleView } })
+        lines.append(await cost(state, "equalizer headphones") { PagePart(EQAndDSPView()) { $0.headphoneProfileSection(compact: false) } })
+        lines.append(await cost(state, "equalizer crossfeed") { PagePart(EQAndDSPView()) { $0.crossfeedAndTransitionsSection } })
+        lines.append(await cost(state, "equalizer gain") { PagePart(EQAndDSPView()) { $0.replayGainSection } })
+        lines.append(await cost(state, "equalizer lower part", whole: true) { PagePart(EQAndDSPView()) { $0.lowerSections } })
+        lines.append(await cost(state, "equalizer whole, no window size", whole: true, freeSize: true) { EQAndDSPView() })
         lines.append(await cost(state, "workbench header") { PagePart(TagWorkbenchView()) { $0.topHeaderBar } })
         lines.append(await cost(state, "workbench tabs") { PagePart(TagWorkbenchView()) { $0.toolTabStrip } })
         lines.append(await cost(state, "workbench groups") { PagePart(TagWorkbenchView()) { $0.actionGroupsTab } })
