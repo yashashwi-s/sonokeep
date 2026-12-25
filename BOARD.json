@@ -1,16 +1,16 @@
 {
   "area": "all",
   "by": "neon",
-  "now": "The review of the whole app for safety and crashes has started. There is no result yet.",
-  "updated": "2026-12-25T05:41:49Z",
+  "now": "Thirteen first repairs are written on work branches; a second reader found eight faults in them, which are repaired before anything is checked on a Mac.",
+  "updated": "2026-12-25T09:47:08Z",
   "cards": [
     {
       "id": "NSF-1",
       "title": "The whole app is checked for safety, crashes and missing tests",
       "type": "test",
       "status": "doing",
-      "note": "The review has started. There is no result yet and nothing is changed.",
-      "updated": "2026-12-25T05:41:49Z",
+      "note": "Written until now: damaged or unusual files, lyrics that keep the right time on every screen, playlists from Windows, safer downloads from a music server, and Redo of tag edits. Nothing of it is in the app yet and nothing is proved on a Mac. A second reader found eight faults in this new code, for example a Redo that could take back the wrong edit. They come first.",
+      "updated": "2026-12-25T09:47:08Z",
       "commits": [],
       "media": [],
       "comments": []
