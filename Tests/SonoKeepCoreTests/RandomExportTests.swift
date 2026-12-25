@@ -21,7 +21,7 @@ final class RandomExportTests: XCTestCase {
         mutating func text() -> String {
             (0..<(1 + below(7))).map { _ in RandomExportTests.pieces[below(RandomExportTests.pieces.count)] }.joined()
         }
-        /// Apple's JSONSerialization, which reads custom fields from the library, drops an invisible U+FEFF at the start of a text.
+        /// Apple's JSONSerialization, which reads custom fields and some artists from the library, drops an invisible U+FEFF at the start of a text.
         mutating func fieldText() -> String { String(text().unicodeScalars.drop { $0 == "\u{FEFF}" }.map(Character.init)) }
         mutating func maybe() -> String? { chance(60) ? text() : nil }
     }
@@ -52,7 +52,7 @@ final class RandomExportTests: XCTestCase {
             let db = try LibraryDatabase.inMemory()
             var songs: [Track] = []
             for n in 0..<4 {
-                var t = Track(filePath: "/Music/\(n) \(random.text()).flac", format: .flac, title: random.text(), artists: [random.text()], album: random.text())
+                var t = Track(filePath: "/Music/\(n) \(random.text()).flac", format: .flac, title: random.text(), artists: [random.fieldText()], album: random.text())
                 t.comment = random.maybe()
                 t.lyricsPlain = random.maybe().map { "La " + $0 }
                 t.grouping = random.maybe()

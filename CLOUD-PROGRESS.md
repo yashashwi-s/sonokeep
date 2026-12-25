@@ -127,6 +127,8 @@
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
 
+**Checks of b935877e: iPhone green; Mac: only RandomExportTests, the same invisible sign, this time in an artist (test corrected).**
+
 **Checks of 8e6898d7: iPhone green; Mac: again only that one test, repaired in b935877e.** So every row up to 3635c4a1 is proven there (speed only in the lab, "Save Backup As…" after a failed start only builds), the CSV repair with the check of b935877e.
 
 **Checks of c812be11: iPhone green; Mac: only the new RandomExportTests was red (Apple's JSONSerialization drops an invisible U+FEFF at the start of a custom field; harmless, the test avoids it now).** So the inbox message, 874e674b, 720a2687 and c4ee52d5 are proven there; the CSV repair 4d507d92 with the next check.

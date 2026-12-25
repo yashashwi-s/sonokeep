@@ -1,6 +1,6 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T09:54:41Z",
+  "updated": "2026-12-25T10:21:06Z",
   "now": "The iPhone's player and unusual music files are being tested with thousands of random situations.",
   "cards": [
     {
@@ -718,9 +718,9 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T09:54:34Z",
-    "window": 5,
+    "at": "2026-12-25T10:20:40Z",
+    "window": 24,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 65
+    "week": 67
   }
 }
