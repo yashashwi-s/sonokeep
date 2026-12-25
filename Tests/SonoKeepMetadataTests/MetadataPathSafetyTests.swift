@@ -182,4 +182,39 @@ final class MetadataPathSafetyTests: XCTestCase {
         let sanitizedDots = FileOrganizer.sanitizePathComponent(dotsWithLongTail, fat32Safe: false)
         XCTAssertEqual(sanitizedDots, "Unknown")
     }
+
+    // MARK: - LRC Sidecar Read-Only Policy
+
+    func testSaveSidecarLRCRespectsReadOnlyPolicy() throws {
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "LRCReadOnlyPolicy")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let audioURL = root.appendingPathComponent("song.flac")
+        let sidecarURL = LRCBuilderEngine.sidecarLRCURL(forAudioURL: audioURL)
+        let lines = [LRCSyncLine(text: "Opening line", timestampSeconds: 1.25)]
+
+        XCTAssertThrowsError(
+            try LRCBuilderEngine.saveSidecarLRC(
+                lines: lines,
+                forAudioURL: audioURL,
+                title: "Song",
+                policy: .neverModifyFiles
+            )
+        ) { error in
+            guard case SonoKeepError.readOnlyPolicyViolation = error else {
+                XCTFail("Expected readOnlyPolicyViolation, got \(error)")
+                return
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sidecarURL.path))
+
+        let written = try LRCBuilderEngine.saveSidecarLRC(
+            lines: lines,
+            forAudioURL: audioURL,
+            title: "Song",
+            policy: .canWriteTags
+        )
+        XCTAssertEqual(written.path, sidecarURL.path)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sidecarURL.path))
+    }
 }

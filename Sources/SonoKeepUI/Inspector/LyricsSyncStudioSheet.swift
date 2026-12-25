@@ -349,7 +349,8 @@ public struct LyricsSyncStudioSheet: View {
                 forAudioURL: audioURL,
                 title: track.displayTitle,
                 artist: track.artistDisplay,
-                album: track.album
+                album: track.album,
+                policy: appState.preferences.tagWritePolicy
             )
             let rendered = LRCBuilderEngine.renderLRC(
                 lines: lines,

@@ -156,8 +156,12 @@ public enum LRCBuilderEngine {
         forAudioURL audioURL: URL,
         title: String? = nil,
         artist: String? = nil,
-        album: String? = nil
+        album: String? = nil,
+        policy: TagWritePolicy = .canWriteTags
     ) throws -> URL {
+        guard policy == .canWriteTags else {
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused writing lyrics sidecar for '\(audioURL.lastPathComponent)' while in read-only mode"))
+        }
         let dest = sidecarLRCURL(forAudioURL: audioURL)
         let content = renderLRC(lines: lines, title: title, artist: artist, album: album)
         try Data(content.utf8).write(to: dest, options: .atomic)
