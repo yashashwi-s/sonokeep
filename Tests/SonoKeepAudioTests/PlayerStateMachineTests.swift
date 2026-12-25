@@ -312,7 +312,9 @@ final class PlayerStateMachineTests: XCTestCase {
             let step = player.biggestStep()
             if step.step > 0.05 {
                 let near = player.commands.filter { abs($0.at - step.at) < 30_000 }.map { "\($0.name)@\($0.at)" }
-                player.problem("a click of \(step.step) at \(step.at), near \(near)")
+                let states = player.states.filter { abs($0.at - step.at) < 12_000 }.map { "\($0.name)@\($0.at)" }
+                let samples = player.left[max(0, step.at - 4)...min(player.left.count - 1, step.at + 3)].map { String(format: "%.3f", $0) }
+                player.problem("a click of \(step.step) at \(step.at) \(samples), near \(near), engine \(states)")
             }
             XCTAssertTrue(player.left.allSatisfy(\.isFinite))
             report(player, "round \(round)")

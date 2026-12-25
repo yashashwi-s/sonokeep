@@ -117,6 +117,8 @@ final class OfflinePlayer {
     private var starvedSince: ContinuousClock.Instant?
     /// Blocks played without music, because the test machine held up the reader before a button was pressed.
     private var lateReader: [Range<Int>] = []
+    /// What the engine was doing, noted whenever it changes.
+    private(set) var states: [(name: String, at: Int)] = []
     private var pending = 0
     private var rate = 44_100.0
     private(set) var blockFrames = 512
@@ -157,6 +159,8 @@ final class OfflinePlayer {
 
     private func renderBlock() -> Double {
         let state = engine.renderState
+        let doing = "\(engine.status) \(shownSong)\(state.isEndMarked ? ", end marked" : "")"
+        if states.last?.name != doing { states.append((doing, left.count)) }
         // After a jump the buffer still counts as full until the device takes its next block, which is a silent one. Waiting for
         // the reader here would be waiting for each other: the reader needs room for four of its chunks.
         let holdsUpTheReader = state.ringBuffer.isFlushPending
@@ -172,7 +176,8 @@ final class OfflinePlayer {
         }
         if starvedSince != nil, !state.isEndMarked, state.ringBuffer.availableToRead < blockFrames {
             // The device was waiting for the reader when the button was pressed, and waits no longer.
-            lateReader.append(left.count..<(left.count + blockFrames + 1))
+            // With an equalizer on, the limiter puts the end of that silence a little later.
+            lateReader.append(left.count..<(left.count + blockFrames + 1 + TruePeakLookahead.delay))
         }
         starvedSince = nil
         guard let buffer = engine.renderOfflineForTesting(frameCount: blockFrames), let data = buffer.floatChannelData else {
