@@ -233,6 +233,34 @@ final class QuickAnswerTests: XCTestCase {
         await db.close()
     }
 
+    /// Many artists have an album of the same name from the same year. Reading the page in parts must not lose or repeat one.
+    func testAlbumPagesPutTogetherAreTheWholeList() async throws {
+        var dice = Dice(state: 9)
+        let library = (0..<400).map { index in
+            var track = Track(filePath: "/Music/\(index).flac", format: .flac, durationSeconds: 100, title: "Song \(index)", album: ["Greatest Hits", "greatest hits", "Live"].randomElement(using: &dice)!)
+            track.albumArtists = ["Artist \(Int.random(in: 0..<90, using: &dice))"]
+            track.year = Bool.random(using: &dice) ? 1999 : nil
+            track.dateAdded = Date(timeIntervalSince1970: 1_000_000)
+            return track
+        }
+        let db = try LibraryDatabase.inMemory()
+        try await db.upsertTracks(library)
+        for sort in AlbumSortOrder.allCases {
+            let whole = try await db.fetchAlbumSummaries(sort: sort).map(\.id)
+            var parts: [String] = []
+            for start in stride(from: 0, to: whole.count, by: 17) { parts += try await db.fetchAlbumSummaries(sort: sort, limit: 17, offset: start).map(\.id) }
+            XCTAssertEqual(Set(parts).count, whole.count, "\(sort) loses or repeats albums")
+            XCTAssertEqual(parts, whole, "\(sort)")
+        }
+        let songs = Dictionary(grouping: library) { "\($0.albumArtistDisplay.lowercased())|\($0.album.lowercased())" }
+        for row in try await db.fetchAlbumSummaries() {
+            let found = try await db.fetchTracksForAlbum(album: row.album, albumArtist: row.albumArtist)
+            XCTAssertEqual(Set(found.map(\.id)), Set(songs[row.id]?.map(\.id) ?? []), row.id)
+            XCTAssertEqual(row.trackCount, found.count, row.id)
+        }
+        await db.close()
+    }
+
     func testFolderTreeCountsEverySong() {
         var dice = Dice(state: 4)
         let library = songs(600, &dice)
