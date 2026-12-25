@@ -46,6 +46,7 @@ Left: errors from deleting a physical copy or a bookmark, Save in Discover and i
 IOS-110 and IOS-111 were read by another helper: two small faults and a doubt, repaired in ae76742a.
 IOS-112 (a0da55d9 to 48617050), the app starts again; tests in MobileRound9AgainTests; not in a check yet, read only by the main run.
 For claude/neon-mobile (MobilePlaybackController): writes to the shared settings during init, also in the stand-in player of a locked start; the heart on a server's song looks saved and is gone after a restart; a queue of server songs is not restored.
+A type check on Linux with empty stand-ins for Apple's frameworks (as REVIEW.md describes it; the app in 16 parts, errors compared with those of 59ec950c) found no contradiction in anything up to IOS-112. SwiftUI itself is not checked that way.
 Decision: the queued check of 34a2fc84 is not replaced any more, the Macs are busy and a new push goes to the end of the line.
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 

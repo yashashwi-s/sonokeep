@@ -371,7 +371,7 @@ public struct IPadNowPlayingSplitView<
     private var listening: StudioListeningPreferences { studio.value.listening }
     private func splitWidth(_ metrics: MobileLayoutMetrics) -> CGFloat {
         let minimum: CGFloat = metrics.supportsPersistentInspector ? 360 : 320
-        let width = min(metrics.containerWidth - minimum - 1, max(minimum, metrics.containerWidth * listening.iPadSplitRatio))
+        let width: CGFloat = min(metrics.containerWidth - minimum - 1, max(minimum, metrics.containerWidth * listening.iPadSplitRatio))
         return max(1, width) // behind an open sheet, two columns can stand in a window that is too narrow for them
     }
     @State private var showingInstruments = false
