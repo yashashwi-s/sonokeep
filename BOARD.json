@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T06:52:04Z",
- "now": "Looking for faults when the phone runs out of space during a sync; the last check on a real Mac is still running.",
+ "updated": "2026-12-25T06:56:28Z",
+ "now": "Looking for faults when the phone runs out of space during a sync.",
  "cards": [
   {
    "id": "SND-1",
@@ -495,9 +495,9 @@
    "id": "SND-35",
    "title": "Songs that move up in Most Played or fit under the space limit did not reach the phone",
    "type": "bug",
-   "status": "testing",
-   "note": "When a song left your chosen music, the next one in line was never sent to the phone, because that song itself had not changed. This concerned Most Played, Recently Added, smart playlists and the space limit. Now the phone notices and fetches it. In the test lab 600 random rounds are without a fault, and the check on a real Mac and a simulated iPhone passed. Also repaired: a smart playlist that picks songs at random sent other songs again and again; now it keeps its choice. Only this last part still waits for its check.",
-   "updated": "2026-12-25T06:20:52Z",
+   "status": "done",
+   "note": "When a song left your chosen music, the next one in line was never sent to the phone, because that song itself had not changed. This concerned Most Played, Recently Added, smart playlists and the space limit. Now the phone notices and fetches it. In the test lab 600 random rounds are without a fault, and the check on a real Mac and a simulated iPhone passed. Also repaired: a smart playlist that picks songs at random sent other songs again and again; now it keeps its choice. That is proved on both too.",
+   "updated": "2026-12-25T06:56:28Z",
    "commits": [
     "26afbb59",
     "96ae8b63",
@@ -511,9 +511,9 @@
    "id": "SND-36",
    "title": "The loudness range of short songs was shown too large",
    "type": "bug",
-   "status": "testing",
-   "note": "One quiet passage in a short song counted too much: 9.8 instead of 4.0 in the test. The app now counts as the European broadcasting standard says. Long songs change hardly at all. The check on a real Mac is still running.",
-   "updated": "2026-12-25T05:57:55Z",
+   "status": "done",
+   "note": "One quiet passage in a short song counted too much: 9.8 instead of 4.0 in the test. The app now counts as the European broadcasting standard says. Long songs change hardly at all. Proved on a real Mac.",
+   "updated": "2026-12-25T06:56:28Z",
    "commits": [
     "3fc5c474"
    ],
