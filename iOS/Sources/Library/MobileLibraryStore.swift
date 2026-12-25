@@ -2960,11 +2960,13 @@ public final class MobileLibraryStore: ObservableObject {
             backgroundSmartRefreshGeneration &+= 1
         }
 
-        // Keep the small (<= 128) Home top-N caches free of stale Track copies even when their sort order did not change.
+        let syncRecompute = tracks.count <= 2_500
+        // Keep the small (<= 128) Home top-N caches free of stale Track copies even when their sort order did not change
+        // or while a large-library recompute is still pending on a background task.
         if !cachedRecentlyAddedTracks.isEmpty {
             cachedRecentlyAddedTracks = replacing(touchedTrackIDSet, in: cachedRecentlyAddedTracks)
         }
-        if !playStatsChanged {
+        if !(syncRecompute && playStatsChanged) {
             if !cachedRecentlyPlayedTracks.isEmpty {
                 cachedRecentlyPlayedTracks = replacing(touchedTrackIDSet, in: cachedRecentlyPlayedTracks)
             }
@@ -2972,13 +2974,16 @@ public final class MobileLibraryStore: ObservableObject {
                 cachedMostPlayedTracks = replacing(touchedTrackIDSet, in: cachedMostPlayedTracks)
             }
         }
-        if !loveChanged && !cachedLovedTracks.isEmpty {
+        if !(syncRecompute && loveChanged) && !cachedLovedTracks.isEmpty {
             cachedLovedTracks = replacing(touchedTrackIDSet, in: cachedLovedTracks)
+        }
+        if !thisTimeLastYearTracks.isEmpty && thisTimeLastYearTracks.contains(where: { touchedTrackIDSet.contains($0.id) }) {
+            thisTimeLastYearTracks = replacing(touchedTrackIDSet, in: thisTimeLastYearTracks)
         }
 
         // Refresh lightweight Home top-N caches incrementally on background priority if large,
         // or immediately for small libraries.
-        if tracks.count <= 2_500 {
+        if syncRecompute {
             if playStatsChanged {
                 cachedRecentlyPlayedTracks = Self.computeRecentlyPlayedTracks(from: tracks, limit: 128)
                 cachedMostPlayedTracks = Self.computeMostPlayedTracks(from: tracks, limit: 64)

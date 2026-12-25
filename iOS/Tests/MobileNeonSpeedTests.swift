@@ -461,4 +461,111 @@ final class MobileNeonSpeedTests: XCTestCase {
         XCTAssertEqual(store.mostPlayedTracks(limit: 10).first { $0.id == track.id }?.rating, 100)
         XCTAssertEqual(store.recentlyAddedTracks(limit: 10).first { $0.id == track.id }?.rating, 100)
     }
+
+    func testRecentlyPlayedWithLovedOnlyFilterShowsNewlyLovedSong() async throws {
+        let recentlyPlayedLovedOnly = HomeSectionItem(
+            kind: .recentlyPlayed,
+            isVisible: true,
+            rule: HomeSectionFilterRule(lovedOnly: true)
+        )
+        let mostPlayedLovedOnly = HomeSectionItem(
+            kind: .mostPlayed,
+            isVisible: true,
+            rule: HomeSectionFilterRule(lovedOnly: true)
+        )
+        let recentlyAddedLovedOnly = HomeSectionItem(
+            kind: .recentlyAdded,
+            isVisible: true,
+            rule: HomeSectionFilterRule(lovedOnly: true)
+        )
+
+        // 1. Small library (synchronous recompute path, <= 2_500 tracks)
+        let smallPlayedSong = Track(
+            filePath: "/Music/Artist/Album/01.flac",
+            dateAdded: Date(timeIntervalSince1970: 1_700_000_200),
+            durationSeconds: 200,
+            title: "Played Song",
+            artists: ["Artist"],
+            album: "Album",
+            playCount: 3,
+            lastPlayed: Date(timeIntervalSince1970: 1_700_000_100),
+            isLoved: false
+        )
+        let smallStore = try await makeStore([smallPlayedSong])
+        // Prime Home shelf caches before loving the song.
+        XCTAssertTrue(smallStore.tracks(forSection: recentlyPlayedLovedOnly).isEmpty)
+        XCTAssertTrue(smallStore.tracks(forSection: mostPlayedLovedOnly).isEmpty)
+        XCTAssertTrue(smallStore.tracks(forSection: recentlyAddedLovedOnly).isEmpty)
+
+        smallStore.applySurgicalTrackPatches(trackIDs: [smallPlayedSong.id]) {
+            $0.isLoved = true
+            $0.lovedUpdatedAt = Date(timeIntervalSince1970: 1_700_000_300)
+        }
+
+        XCTAssertEqual(smallStore.tracks(forSection: recentlyPlayedLovedOnly).map(\.id), [smallPlayedSong.id])
+        XCTAssertEqual(smallStore.tracks(forSection: recentlyPlayedLovedOnly).first?.isLoved, true)
+        XCTAssertEqual(smallStore.tracks(forSection: mostPlayedLovedOnly).map(\.id), [smallPlayedSong.id])
+        XCTAssertEqual(smallStore.tracks(forSection: recentlyAddedLovedOnly).map(\.id), [smallPlayedSong.id])
+
+        // 2. Large library (> 2_500 tracks: exercises both synchronous in-place patch AND async backgroundPatchRecomputeTask)
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        var largeTracks = (0..<2_600).map { i in
+            Track(
+                filePath: "/Music/\(i / 50)/\(i).flac",
+                dateAdded: baseDate.addingTimeInterval(Double(i)),
+                format: .flac,
+                durationSeconds: 210,
+                isLossless: true,
+                title: "Song \(i)",
+                artists: ["Artist \(i % 40)"],
+                album: "Album \(i / 10)",
+                playCount: i == 2_599 ? 4 : 0,
+                lastPlayed: i == 2_599 ? baseDate.addingTimeInterval(10_000) : nil,
+                isLoved: false
+            )
+        }
+        let targetID = largeTracks[2_599].id
+        let largeStore = try await makeStore(largeTracks)
+        largeTracks.removeAll()
+
+        // Prime Home shelf caches while target is played but unloved.
+        XCTAssertTrue(largeStore.tracks(forSection: recentlyPlayedLovedOnly).isEmpty)
+        XCTAssertTrue(largeStore.tracks(forSection: mostPlayedLovedOnly).isEmpty)
+        XCTAssertTrue(largeStore.tracks(forSection: recentlyAddedLovedOnly).isEmpty)
+
+        largeStore.applySurgicalTrackPatches(trackIDs: [targetID]) {
+            $0.isLoved = true
+            $0.lovedUpdatedAt = baseDate.addingTimeInterval(20_000)
+        }
+
+        // Synchronously — before backgroundPatchRecomputeTask completes — Recently Played (Loved Only) must show the song.
+        XCTAssertEqual(largeStore.tracks(forSection: recentlyPlayedLovedOnly).map(\.id), [targetID])
+        XCTAssertEqual(largeStore.tracks(forSection: recentlyPlayedLovedOnly).first?.isLoved, true)
+        XCTAssertEqual(largeStore.tracks(forSection: mostPlayedLovedOnly).map(\.id), [targetID])
+        XCTAssertEqual(largeStore.tracks(forSection: recentlyAddedLovedOnly).map(\.id), [targetID])
+
+        // Wait for backgroundPatchRecomputeTask to finish updating cachedLovedTracks.
+        let lovedRecomputed = await eventually {
+            largeStore.lovedTracks(limit: 16).contains { $0.id == targetID }
+        }
+        XCTAssertTrue(lovedRecomputed, "backgroundPatchRecomputeTask should populate cachedLovedTracks")
+
+        // After backgroundPatchRecomputeTask completes, Recently Played (Loved Only) must still show the song.
+        XCTAssertEqual(largeStore.tracks(forSection: recentlyPlayedLovedOnly).map(\.id), [targetID])
+        XCTAssertEqual(largeStore.tracks(forSection: recentlyPlayedLovedOnly).first?.isLoved, true)
+        XCTAssertEqual(largeStore.tracks(forSection: mostPlayedLovedOnly).map(\.id), [targetID])
+        XCTAssertEqual(largeStore.tracks(forSection: recentlyAddedLovedOnly).map(\.id), [targetID])
+
+        // Unloving must immediately remove it from Recently Played (Loved Only) both synchronously and after recompute.
+        largeStore.applySurgicalTrackPatches(trackIDs: [targetID]) {
+            $0.isLoved = false
+            $0.lovedUpdatedAt = baseDate.addingTimeInterval(30_000)
+        }
+        XCTAssertTrue(largeStore.tracks(forSection: recentlyPlayedLovedOnly).isEmpty)
+        let unlovedRecomputed = await eventually {
+            !largeStore.lovedTracks(limit: 16).contains { $0.id == targetID }
+        }
+        XCTAssertTrue(unlovedRecomputed, "backgroundPatchRecomputeTask should drop unloved track from cachedLovedTracks")
+        XCTAssertTrue(largeStore.tracks(forSection: recentlyPlayedLovedOnly).isEmpty)
+    }
 }
