@@ -1,27 +1,27 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "The review of everything that makes the sound, on the Mac and the iPhone, has started. There is no result yet.",
-  "updated": "2026-12-25T06:42:10Z",
+  "now": "Merged the newest combined version and checking the first found audio bugs and slow spots before writing repairs and tests.",
+  "updated": "2026-12-25T09:21:00Z",
   "cards": [
     {
       "id": "NAU-1",
       "title": "Music plays without dropouts, also when the device is busy",
       "type": "bug",
       "status": "doing",
-      "note": "Everything that runs while a song plays is read, on the Mac and the iPhone, to find work that could make the sound stop for a moment. No result yet and nothing is changed.",
-      "updated": "2026-12-25T06:42:10Z",
+      "note": "Reading every path that runs while a song plays on the Mac and the iPhone to see whether anything waits, locks, or grabs memory while sound is playing. Still reading; nothing changed yet.",
+      "updated": "2026-12-25T09:21:00Z",
       "commits": [],
       "media": [],
       "comments": []
     },
     {
       "id": "NAU-2",
-      "title": "Equalizer, room correction and loudness need less computing power",
+      "title": "Equalizer, room correction, DSD and loudness need less computing power",
       "type": "speed",
       "status": "doing",
-      "note": "First the time of each step from the file to the speaker is measured. Then the slow steps are made faster, and the sound has to stay exactly the same. Nothing is measured or changed yet.",
-      "updated": "2026-12-25T06:42:10Z",
+      "note": "Found eight promising places to save computing power (loudness sorting over long sessions, repeated temporary copies in loudness and true peak, DSD filtering, large equalizer files, spectral waveform, key detection, multi-band equalizer, and APE decoding). Checking each claim first; nothing measured or changed yet.",
+      "updated": "2026-12-25T09:21:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -31,8 +31,8 @@
       "title": "Loudness, equalizer and conversions are calculated correctly",
       "type": "test",
       "status": "doing",
-      "note": "The results of the app are compared with a second calculation, written separately from the official standards. The comparison is being built. No result yet.",
-      "updated": "2026-12-25T06:42:10Z",
+      "note": "Separate calculations from the official standards are running for loudness, true peak, ReplayGain, equalizer filters, DSD and speed changes. Loudness and ReplayGain match the standards well; checking equalizer filters, DSD and the very last samples of a song for true peak next. Nothing changed yet.",
+      "updated": "2026-12-25T09:21:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -42,8 +42,8 @@
       "title": "No clicks or stuck music when songs change, you skip fast or switch the speaker",
       "type": "bug",
       "status": "todo",
-      "note": "Planned: songs that follow each other without a gap, crossfades, jumping inside a song, fast skipping, another speaker or headphone, and a device that wakes up from sleep. Not started yet.",
-      "updated": "2026-12-25T06:42:10Z",
+      "note": "Eight possible bugs found around song joins at different sample rates, A-B loops, seeking right after pause on the iPhone, skipping to a missing file on the iPhone, switching to Hi-Res or DSD without a gap, changing Up Next during a crossfade, waking from sleep, and cutting off the end of a song on the iPhone. Each is being double-checked before any repair is written.",
+      "updated": "2026-12-25T09:21:00Z",
       "commits": [],
       "media": [],
       "comments": []
