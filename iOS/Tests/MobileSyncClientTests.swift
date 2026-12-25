@@ -141,6 +141,13 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
         armedGates.insert(sha256)
     }
 
+    private func waitAtGate(_ gate: String) async {
+        guard armedGates.contains(gate) else { return }
+        await withCheckedContinuation { gateWaiters[gate, default: []].append($0) }
+    }
+
+    func isSomeoneWaiting(at gate: String) -> Bool { gateWaiters[gate] != nil }
+
     func releaseGate(sha256: String) {
         armedGates.remove(sha256)
         if let waiters = gateWaiters.removeValue(forKey: sha256) {
@@ -164,7 +171,8 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
     }
 
     func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
-        SyncHelloMessage(
+        await waitAtGate("hello")
+        return SyncHelloMessage(
             peerID: serverPeerID,
             displayName: serverDisplayName,
             deviceModel: serverDeviceModel,
@@ -173,7 +181,8 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
     }
 
     func handleScopeGet(_ req: SyncScopeGetMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage {
-        SyncScopeResponseMessage(
+        await waitAtGate("scope")
+        return SyncScopeResponseMessage(
             scope: currentScope,
             matchedTrackCount: tracksBySeq.count,
             estimatedTransferBytes: tracksBySeq.reduce(0) { $0 + $1.fileSize }
@@ -217,6 +226,7 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
 
     func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage {
         receivedMutations.append(req)
+        await waitAtGate("push")
         if appliedBatchIDs.contains(req.batchID) {
             return SyncMutationAckMessage(
                 batchID: req.batchID,
@@ -238,15 +248,7 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
     func handleFileChunk(_ req: SyncFileChunkRequestMessage, fromPeerID: String) async throws -> SyncFileChunkResponseMessage {
         requestedFileChunks.append((req.contentSHA256, req.byteOffset, req.preferAAC256))
 
-        if armedGates.contains(req.contentSHA256) {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                if armedGates.contains(req.contentSHA256) {
-                    gateWaiters[req.contentSHA256, default: []].append(continuation)
-                } else {
-                    continuation.resume()
-                }
-            }
-        }
+        await waitAtGate(req.contentSHA256)
 
         if let delay = delayNanosecondsBySHA[req.contentSHA256], delay > 0 {
             try? await Task.sleep(nanoseconds: delay)
@@ -889,6 +891,125 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertNil(saved?.sourceID)
         let list = try await db.fetchManualPlaylist(id: playlist.id)
         XCTAssertEqual(list?.trackIDs, [song.id])
+    }
+
+    /// Choosing other music and deleting a song while a sync runs: both were forgotten when it ended.
+    func testWhatTheUserDoesDuringASyncIsNotForgotten() async throws {
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        let audio = try writeFixtureAudio(name: "Slow.flac", byteCount: 50_000, seed: 74)
+        let song = makeTrack(title: "Slow", fileSize: 50_000, contentSHA256: audio.sha256)
+        await handler.setFile(sha256: audio.sha256, url: audio.url)
+        await handler.configure(
+            entries: [ChangeLogEntry(seq: 1, entityType: .track, entityID: song.id.uuidString, op: .upsert)], tracks: [song]
+        )
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: InMemorySyncPSKStore())
+        try await manager.pair(
+            with: SyncDiscoveredMac(
+                peerID: handler.serverPeerID, displayName: handler.serverDisplayName,
+                endpoint: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!), txtRecords: ["pair": "1"]
+            ),
+            sixDigitCode: pairSession.code
+        )
+        let syncPort = await server.syncPort
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: try XCTUnwrap(syncPort))!)
+
+        await handler.armGate(sha256: audio.sha256)
+        let sync = Task { try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint) }
+        let asked = await eventually { await !handler.requestedFileChunks.isEmpty }
+        XCTAssertTrue(asked)
+        let chosen = SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: 5_000_000)
+        await manager.updateScope(chosen, forPeerID: handler.serverPeerID)
+        await handler.releaseAllGates()
+        _ = try await sync.value
+        XCTAssertEqual(manager.scope(forPeerID: handler.serverPeerID).spaceLimitBytes, 5_000_000)
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        let onTheMac = await handler.currentScope
+        XCTAssertEqual(onTheMac.spaceLimitBytes, 5_000_000, "the next sync tells the Mac")
+
+        // The same while the phone sends its changes.
+        try await db.upsertManualPlaylist(ManualPlaylist(name: "Mine", trackIDs: [song.id]))
+        await handler.armGate(sha256: "push")
+        let second = Task { try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint) }
+        let sent = await eventually { await !handler.receivedMutations.isEmpty }
+        XCTAssertTrue(sent)
+        await manager.updateScope(
+            SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: 6_000_000), forPeerID: handler.serverPeerID
+        )
+        _ = try await db.deleteMobileTracks(ids: [song.id], managedDirectory: musicDir)
+        manager.noteTracksRemovedOnDevice([song.id])
+        await handler.releaseAllGates()
+        _ = try await second.value
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        let after = await handler.currentScope
+        XCTAssertEqual(after.spaceLimitBytes, 6_000_000)
+        let deleted = try await db.fetchTrack(id: song.id)
+        XCTAssertNil(deleted, "The user removed this song from the phone")
+
+        // And while the Mac says hello, or works out what the old choice means, which takes seconds in a big library.
+        for (gate, limit) in [("hello", Int64(7_000_000)), ("scope", 8_000_000)] {
+            await handler.armGate(sha256: gate)
+            let third = Task { try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint) }
+            let waits = await eventually { await handler.isSomeoneWaiting(at: gate) }
+            XCTAssertTrue(waits)
+            await manager.updateScope(
+                SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: limit), forPeerID: handler.serverPeerID
+            )
+            await handler.releaseAllGates()
+            _ = try await third.value
+            XCTAssertEqual(manager.scope(forPeerID: handler.serverPeerID).spaceLimitBytes, limit)
+            _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+            let last = await handler.currentScope
+            XCTAssertEqual(last.spaceLimitBytes, limit)
+        }
+    }
+
+    func testANewCoverFromTheMacsLibraryArrives() async throws {
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        let audio = try writeFixtureAudio(name: "Cover.flac", byteCount: 50_000, seed: 73)
+        var song = makeTrack(title: "Cover", fileSize: 50_000, contentSHA256: audio.sha256)
+        await handler.setFile(sha256: audio.sha256, url: audio.url)
+        await handler.configure(
+            entries: [ChangeLogEntry(seq: 1, entityType: .track, entityID: song.id.uuidString, op: .upsert)], tracks: [song]
+        )
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: InMemorySyncPSKStore())
+        try await manager.pair(
+            with: SyncDiscoveredMac(
+                peerID: handler.serverPeerID, displayName: handler.serverDisplayName,
+                endpoint: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!), txtRecords: ["pair": "1"]
+            ),
+            sixDigitCode: pairSession.code
+        )
+        let syncPort = await server.syncPort
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: try XCTUnwrap(syncPort))!)
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+
+        let cover = Data([1, 2, 3, 4]), hash = SyncSHA256.hashData(cover)
+        await handler.setArtwork(sha256: hash, data: cover)
+        song.artworkHash = hash
+        song.hasFrontCover = true
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 1, entityType: .track, entityID: song.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 2, entityType: .track, entityID: song.id.uuidString, op: .upsert)
+            ],
+            tracks: [song]
+        )
+        let second = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        XCTAssertEqual(second.downloadedAudioCount, 0)
+        let saved = try await db.fetchTrack(id: song.id)
+        XCTAssertEqual(saved?.artworkHash, hash)
+        let picture = try await db.fetchArtwork(hash: hash)
+        XCTAssertEqual(picture?.data, cover)
     }
 
     func testASongDeletedOnThePhoneStaysDeletedWhenTheMacPlaysIt() async throws {

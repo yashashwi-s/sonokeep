@@ -1006,6 +1006,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let effectivePriorityIDs = overridePriorityIDs ?? self.prioritizedTrackIDs
             let plan = try await scheduler.buildPlan(
                 incomingTracks: pullOutcome.tracksNeedingAudioOrCommit + tracksToRetry,
+                updatedTracks: pullOutcome.updatedTracks,
                 preferAAC256: negotiatedScope.saveSpaceTranscodeAAC256,
                 prioritizedTrackIDs: effectivePriorityIDs
             )
@@ -2345,7 +2346,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let latestServerSeq: Int64
         /// The change with that number, when it was part of the answer.
         let latestChange: MacChange?
-        let metadataUpdatedCount: Int
+        /// Songs that are here already and got new tags, ratings or covers.
+        let updatedTracks: [Track]
+        var metadataUpdatedCount: Int { updatedTracks.count }
         let tracksNeedingAudioOrCommit: [Track]
         /// Songs whose full record arrived, or that the Mac removed.
         let replacedOrRemovedTrackIDs: Set<UUID>
@@ -2409,6 +2412,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var mayNeedFullScope = !includeFullScope && !forceFullCatalogSync && !peer.scope.syncEntireLibrary
         var remoteSmartPlaylistsByID: [UUID: SmartPlaylist] = [:]
         var latestRemoteStudio: SyncedStudioCustomisation?
+        var leftOutByLimit = Set<UUID>()
 
         while true {
             try Task.checkCancellation()
@@ -2427,6 +2431,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             for track in resp.tracks {
                 remoteTracksByID[track.id] = track
             }
+            leftOutByLimit.subtract(resp.tracks.lazy.map(\.id))
+            leftOutByLimit.formUnion(resp.leftOutByLimit)
             for mp in resp.manualPlaylists {
                 remoteManualPlaylistsByID[mp.id] = mp
             }
@@ -2488,7 +2494,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let remoteTracks = Array(remoteTracksByID.values)
         remoteTracksByID.removeAll()
         let sorted = await Self.sortRemoteTracks(
-            remoteTracks, localTracksByID: localTracksByID, removedHere: removedHere,
+            remoteTracks, localTracksByID: localTracksByID,
+            // A song that was played on the Mac but has no room here only gets in when the Mac chooses it.
+            removedHere: removedHere.union(leftOutByLimit),
             preferAAC256: peer.scope.saveSpaceTranscodeAAC256, remoteOrigin: peer.peerID, localPeerID: localPeerID
         )
         metadataUpdatesToUpsert = sorted.metadataOnly
@@ -2692,7 +2700,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             entriesCount: allEntries.count,
             latestServerSeq: highestSeq,
             latestChange: allEntries.last(where: { $0.seq == highestSeq }).map(MacChange.init),
-            metadataUpdatedCount: metadataUpdatesToUpsert.count,
+            updatedTracks: metadataUpdatesToUpsert,
             tracksNeedingAudioOrCommit: tracksNeedingTransfer,
             replacedOrRemovedTrackIDs: presentRemoteIDs.union(
                 allEntries.lazy.filter { $0.entityType == .track && $0.op == .delete }.compactMap { UUID(uuidString: $0.entityID) }
@@ -3493,7 +3501,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         )
     }
 
-    nonisolated private static let losslessTranscodeFormats: Set<AudioFormat> = [
+    /// What the Mac converts for "Save space" (`MacSyncTranscodeCache`). DSD is lossless too, but comes as it is.
+    nonisolated static let losslessTranscodeFormats: Set<AudioFormat> = [
         .flac, .alac, .wav, .aiff, .wavpack, .ape
     ]
 

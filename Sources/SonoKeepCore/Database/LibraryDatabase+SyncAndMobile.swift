@@ -896,8 +896,11 @@ extension LibraryDatabase {
         }
     }
 
+    /// Of several copies one that is there, not one on a drive that is away. The plus keeps SQLite on the index of the hashes.
     public func fetchTrack(contentSHA256: String) throws -> Track? {
-        let stmt = try prepare("SELECT \(Self.trackSelectColumnsSQL) FROM tracks t WHERE t.content_sha256 = ? LIMIT 1;")
+        let stmt = try prepare(
+            "SELECT \(Self.trackSelectColumnsSQL) FROM tracks t WHERE t.content_sha256 = ? ORDER BY +t.is_offline LIMIT 1;"
+        )
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, contentSHA256)
         guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }

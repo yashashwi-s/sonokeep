@@ -955,6 +955,12 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             }
         }
 
+        var leftOutByLimit = Set<UUID>()
+        if (scope.spaceLimitBytes ?? 0) > 0, !scopedChangedTracks.isEmpty {
+            let chosen = Set(try await resolveScopedLibrary(scope: scope).tracks.map(\.id))
+            leftOutByLimit = Set(scopedChangedTracks.map(\.id)).subtracting(chosen)
+        }
+
         let preparedTracks = try await backfillContentHashesAndAlbumArtwork(for: scopedChangedTracks)
 
         var manualPlaylists: [ManualPlaylist] = []
@@ -984,7 +990,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             manualPlaylists: served.playlists,
             smartPlaylists: Self.withoutFolders(smartPlaylists),
             studioCustomisation: studioPayload,
-            playlistSnapshots: served.snapshots
+            playlistSnapshots: served.snapshots,
+            leftOutByLimit: leftOutByLimit
         )
     }
 
