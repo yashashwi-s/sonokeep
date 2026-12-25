@@ -627,6 +627,11 @@ struct MobilePracticePanel: View {
                         Task { await controller.deleteBookmark(bookmark) }
                     }
                 }
+                .contextMenu {
+                    Button("Delete", systemImage: "trash", role: .destructive) {
+                        Task { await controller.deleteBookmark(bookmark) }
+                    }
+                }
             }
         }
     }
