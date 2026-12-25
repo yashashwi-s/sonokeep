@@ -138,7 +138,7 @@ public final class StudioLinkSessionController: ObservableObject {
         handoffStatus = nil
 
         guard let newSession = syncManager.makeStudioLinkSession(forPeerID: peer.peerID) else {
-            let message = String(localized: "\(peer.displayName) is not in range on local Wi-Fi.")
+            let message = String(localized: "\(peer.displayName) is not in range. Open SonoKeep on your Mac on the same Wi-Fi network.")
             connectionState = .failed(message)
             lastError = message
             return
@@ -201,7 +201,7 @@ public final class StudioLinkSessionController: ObservableObject {
             guard connectionGeneration == gen else { return nil }
             let ack = updated.controlAck ?? StudioLinkControlAck(accepted: true)
             if !ack.accepted {
-                lastError = ack.errorMessage ?? String(localized: "Mac rejected control command.")
+                lastError = ack.errorMessage ?? String(localized: "Your Mac could not do this. Try again.")
                 if Self.hasTelemetryData(updated) {
                     applyIncomingMeters(updated)
                 }
@@ -219,7 +219,7 @@ public final class StudioLinkSessionController: ObservableObject {
         } catch {
             guard connectionGeneration == gen else { return nil }
             guard !endIfConnectionIsLost(error, session: session, generation: gen) else { return nil }
-            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Control command failed."), nearbyDevice: true)
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Your Mac didn’t answer. Try again."), nearbyDevice: true)
             return nil
         }
     }
@@ -251,7 +251,7 @@ public final class StudioLinkSessionController: ObservableObject {
             guard connectionGeneration == gen else { return }
 
             if let ack = remote.controlAck, !ack.accepted {
-                let message = ack.errorMessage ?? String(localized: "Mac declined playback handoff.")
+                let message = ack.errorMessage ?? String(localized: "Your Mac didn’t hand over its music. Check that something is in its queue, then try again.")
                 lastError = message
                 handoffStatus = nil
                 return
@@ -267,7 +267,7 @@ public final class StudioLinkSessionController: ObservableObject {
                     return track
                 }
             ) else {
-                handoffStatus = String(localized: "No matching synced tracks found on this device for Mac's active queue.")
+                handoffStatus = String(localized: "None of the songs in your Mac’s queue are on this device. Sync them first in Mac Sync.")
                 return
             }
 
@@ -311,7 +311,7 @@ public final class StudioLinkSessionController: ObservableObject {
             guard connectionGeneration == gen else { return }
             handoffStatus = nil
             guard !endIfConnectionIsLost(error, session: session, generation: gen) else { return }
-            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete handoff from Mac."), nearbyDevice: true)
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "The music could not be moved from your Mac to this device. Try again."), nearbyDevice: true)
         }
     }
 
@@ -324,7 +324,7 @@ public final class StudioLinkSessionController: ObservableObject {
         guard !isHandingOff else { return }
         guard let session else { return }
         guard !playback.queue.isEmpty else {
-            handoffStatus = String(localized: "Local queue is empty.")
+            handoffStatus = String(localized: "The queue on this device is empty. Play something first.")
             return
         }
         isHandingOff = true
@@ -652,7 +652,7 @@ public struct StudioLinkConsoleView: View {
                         }
                     }
                 } else {
-                    Text("Mac Sync service unavailable in this view context.")
+                    Text("Mac Sync is not ready. Close this page and open it again.")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk.color)
                 }

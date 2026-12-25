@@ -78,7 +78,7 @@ public struct MacSyncDetailView: View {
                 peerPendingUnpair = nil
             }
         } message: {
-            Text("Unpairing removes this device's sync key. Your downloaded songs remain on this device.")
+            Text("This device stops syncing with this Mac. The songs already here stay on this device. To sync again, pair with a new code.")
         }
         .libraryChangeFeedback(removal)
         .alert(
@@ -96,7 +96,7 @@ public struct MacSyncDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("These songs left your Mac sync scope. SonoKeep will remove their local copies. Your Mac library will stay unchanged.")
+            Text("These songs are no longer selected for this device. SonoKeep will remove the copies on this device. Your Mac library will stay unchanged.")
         }
         .onAppear {
             syncManager.beginDiscovery(for: viewerID)
@@ -174,7 +174,7 @@ public struct MacSyncDetailView: View {
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(.secondary)
 
-                    NavigationLink("Adjust Sync Scope or Save Space") {
+                    NavigationLink("Choose What Syncs or Save Space") {
                         MobileSyncScopeEditorView(
                             syncManager: syncManager,
                             isPresentedAsSheet: false,
@@ -393,7 +393,7 @@ public struct MacSyncDetailView: View {
             }
             .padding(.vertical, 4)
         } header: {
-            Text("Removed from Mac Scope (\(syncManager.pendingDeletions.count))")
+            Text("No Longer Selected (\(syncManager.pendingDeletions.count))")
         } footer: {
             Text("SonoKeep never removes songs automatically. Confirm if you want to free space on this device.")
         }
@@ -433,7 +433,7 @@ public struct MacSyncDetailView: View {
             .mobilePointerHover(.highlight)
 
             if syncManager.estimatedTransferBytes > 0 || syncManager.matchedTrackCount > 0 {
-                LabeledContent("Estimated Scope") {
+                LabeledContent("Selected Music") {
                     Text("\(MobileLibraryFormatting.songCountLabel(syncManager.matchedTrackCount)) · \(formattedByteCount(syncManager.estimatedTransferBytes))")
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -459,7 +459,7 @@ public struct MacSyncDetailView: View {
             )
 
             Toggle(
-                "Overnight charging top-up",
+                "Sync overnight while charging",
                 isOn: Binding(
                     get: { syncManager.scope.allowOvernightChargingTopUp },
                     set: { newValue in
@@ -472,7 +472,7 @@ public struct MacSyncDetailView: View {
 
             if syncManager.scope.allowOvernightChargingTopUp, refreshStatus != .available {
                 Label(
-                    "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.",
+                    "Background App Refresh is off, so SonoKeep can’t sync overnight. Turn it on for SonoKeep in the Settings app.",
                     systemImage: "exclamationmark.triangle"
                 )
                 .font(.footnote)
@@ -483,7 +483,7 @@ public struct MacSyncDetailView: View {
         } header: {
             Text("Options")
         } footer: {
-            Text("Overnight top-up runs only while connected to power and Wi-Fi. Screen keep-awake turns off automatically when sync finishes or pauses.")
+            Text("Overnight sync runs only while this device is charging and on Wi-Fi. The screen may turn off again as soon as a sync finishes or pauses.")
         }
     }
 

@@ -564,7 +564,7 @@ public struct MobileSettingsView: View {
                 )
 
                 Toggle(
-                    "Overnight Charging Top-Up",
+                    "Sync Overnight While Charging",
                     isOn: Binding(
                         get: { syncScope.allowOvernightChargingTopUp },
                         set: { newValue in

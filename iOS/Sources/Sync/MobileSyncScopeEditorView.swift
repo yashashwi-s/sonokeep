@@ -301,7 +301,7 @@ public struct MobileSyncScopeEditorView: View {
         } header: {
             Text("Audio Format")
         } footer: {
-            Text("Your Mac serves cached AAC 256 kbps conversions for lossless files while keeping your original files on Mac untouched. Lossy files transfer as-is.")
+            Text("Your Mac sends lossless songs as smaller copies (AAC, 256 kbps). The originals on your Mac stay as they are. Songs that are already compressed, such as MP3, are sent unchanged.")
         }
     }
 

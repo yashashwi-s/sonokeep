@@ -3333,53 +3333,6 @@
         }
       }
     },
-    "%@ is not in range on local Wi-Fi.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ ist nicht in Reichweite des lokalen WLANs."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is not in range on local Wi-Fi."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ no está al alcance de la red Wi-Fi local."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ n’est pas à portée du réseau Wi-Fi local."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@はローカルWi-Fiの範囲内にありません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@이(가) 로컬 Wi-Fi 범위에 없습니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 不在本地 Wi-Fi 范围内。"
-          }
-        }
-      }
-    },
     "%@ is not in range. Open SonoKeep on your Mac on the same Wi-Fi network.": {
       "extractionState": "manual",
       "localizations": {
@@ -19289,7 +19242,7 @@
         }
       }
     },
-    "Adjust Sync Scope or Save Space": {
+    "Choose What Syncs or Save Space": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -19301,19 +19254,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adjust Sync Scope or Save Space"
+            "value": "Choose What Syncs or Save Space"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajustar la selección o ahorrar espacio"
+            "value": "Elegir qué se sincroniza o ahorrar espacio"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajuster la sélection ou gagner de la place"
+            "value": "Choisir le contenu ou gagner de la place"
           }
         },
         "ja": {
@@ -19325,13 +19278,13 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "동기화할 음악 조정 또는 공간 절약"
+            "value": "동기화할 음악 선택 또는 공간 절약"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "调整同步内容或节省空间"
+            "value": "选择同步内容或节省空间"
           }
         }
       }
@@ -30061,30 +30014,30 @@
         }
       }
     },
-    "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app.": {
+    "Background App Refresh is off, so SonoKeep can’t sync overnight. Turn it on for SonoKeep in the Settings app.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Hintergrundaktualisierung ist aus, deshalb läuft der Nacht-Sync nicht. Schalte sie für SonoKeep in der App „Einstellungen“ ein."
+            "value": "Die Hintergrundaktualisierung ist aus, deshalb kann SonoKeep nachts nicht synchronisieren. Schalte sie für SonoKeep in der App „Einstellungen“ ein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background App Refresh is off, so the overnight top-up can’t run. Turn it on for SonoKeep in the Settings app."
+            "value": "Background App Refresh is off, so SonoKeep can’t sync overnight. Turn it on for SonoKeep in the Settings app."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La actualización en segundo plano está desactivada, así que no se puede sincronizar por la noche. Actívala para SonoKeep en la app Ajustes."
+            "value": "La actualización en segundo plano está desactivada, así que SonoKeep no puede sincronizar por la noche. Actívala para SonoKeep en la app Ajustes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’actualisation en arrière-plan est désactivée : la synchronisation de nuit ne peut pas se faire. Activez-la pour SonoKeep dans l’app Réglages."
+            "value": "L’actualisation en arrière-plan est désactivée : SonoKeep ne peut pas synchroniser la nuit. Activez-la pour SonoKeep dans l’app Réglages."
           }
         },
         "ja": {
@@ -45053,49 +45006,49 @@
         }
       }
     },
-    "Control command failed.": {
+    "Your Mac didn’t answer. Try again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Steuerbefehl fehlgeschlagen."
+            "value": "Dein Mac hat nicht geantwortet. Versuche es erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Control command failed."
+            "value": "Your Mac didn’t answer. Try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ha fallado el comando de control."
+            "value": "Tu Mac no ha respondido. Inténtalo de nuevo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Échec de la commande."
+            "value": "Votre Mac n’a pas répondu. Réessayez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "操作コマンドに失敗しました。"
+            "value": "Macから応答がありませんでした。もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "제어 명령에 실패했습니다."
+            "value": "Mac이 응답하지 않았습니다. 다시 시도하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "控制命令失败。"
+            "value": "你的 Mac 没有响应。请重试。"
           }
         }
       }
@@ -46594,49 +46547,49 @@
         }
       }
     },
-    "Could not complete handoff from Mac.": {
+    "The music could not be moved from your Mac to this device. Try again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Übernahme vom Mac konnte nicht abgeschlossen werden."
+            "value": "Die Musik konnte nicht von deinem Mac übernommen werden. Versuche es erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not complete handoff from Mac."
+            "value": "The music could not be moved from your Mac to this device. Try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido completar el traspaso desde el Mac."
+            "value": "No se ha podido pasar la música de tu Mac a este dispositivo. Inténtalo de nuevo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de terminer le transfert depuis le Mac."
+            "value": "Impossible de reprendre la musique de votre Mac sur cet appareil. Réessayez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macからの引き継ぎを完了できませんでした。"
+            "value": "Macからこのデバイスに音楽を引き継げませんでした。もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac에서의 핸드오프를 완료할 수 없습니다."
+            "value": "Mac의 음악을 이 기기로 옮길 수 없었습니다. 다시 시도하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法完成来自 Mac 的接力。"
+            "value": "无法将音乐从你的 Mac 转到此设备。请重试。"
           }
         }
       }
@@ -48145,49 +48098,49 @@
         }
       }
     },
-    "Could not schedule overnight charging top-up.": {
+    "Overnight sync could not be planned. Turn it off and on again in Mac Sync.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nachladen beim Laden über Nacht konnte nicht geplant werden."
+            "value": "Der nächtliche Abgleich konnte nicht geplant werden. Schalte ihn unter „Mac-Sync“ aus und wieder ein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not schedule overnight charging top-up."
+            "value": "Overnight sync could not be planned. Turn it off and on again in Mac Sync."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo programar la recarga de música durante la carga nocturna."
+            "value": "No se pudo programar la sincronización nocturna. Desactívala y vuelve a activarla en la sincronización con el Mac."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de programmer le complément pendant la recharge de nuit."
+            "value": "Impossible de programmer la synchronisation de nuit. Désactivez-la, puis réactivez-la dans la synchronisation Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "夜間充電中の追加同期を予約できませんでした。"
+            "value": "夜間の同期を予約できませんでした。Mac同期の画面で一度オフにしてから、もう一度オンにしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "야간 충전 중 추가 동기화를 예약할 수 없습니다."
+            "value": "야간 동기화를 예약할 수 없습니다. Mac 동기화 화면에서 껐다가 다시 켜십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法安排夜间充电时的补充同步。"
+            "value": "无法安排夜间同步。请在 Mac 同步页面中将其关闭后重新打开。"
           }
         }
       }
@@ -50721,49 +50674,49 @@
         }
       }
     },
-    "Couldn’t reach this Mac. Check its remote settings.": {
+    "Couldn’t reach this Mac. Check that Remote Control is on in SonoKeep on the Mac and that both are on the same Wi-Fi network.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Mac ist nicht erreichbar. Prüfe seine Fernsteuerungseinstellungen."
+            "value": "Dieser Mac ist nicht erreichbar. Prüfe, ob in SonoKeep auf dem Mac die Fernsteuerung eingeschaltet ist und beide im selben WLAN sind."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t reach this Mac. Check its remote settings."
+            "value": "Couldn’t reach this Mac. Check that Remote Control is on in SonoKeep on the Mac and that both are on the same Wi-Fi network."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido conectar con este Mac. Revisa sus ajustes de control remoto."
+            "value": "No se puede conectar con este Mac. Comprueba que el control remoto esté activado en SonoKeep en el Mac y que ambos estén en la misma red Wi-Fi."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de joindre ce Mac. Vérifiez ses réglages de télécommande."
+            "value": "Ce Mac est injoignable. Vérifiez que le contrôle à distance est activé dans SonoKeep sur le Mac et que les deux sont sur le même réseau Wi-Fi."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このMacに接続できませんでした。リモート設定を確認してください。"
+            "value": "このMacに接続できませんでした。MacのSonoKeepでリモートコントロールがオンになっていて、両方が同じWi-Fiネットワークにあることを確認してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac에 연결할 수 없습니다. 원격 설정을 확인하십시오."
+            "value": "이 Mac에 연결할 수 없습니다. Mac의 SonoKeep에서 원격 제어가 켜져 있고 두 기기가 같은 Wi-Fi 네트워크에 있는지 확인하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法连接这台 Mac。请检查其遥控设置。"
+            "value": "无法连接这台 Mac。请确认 Mac 上的 SonoKeep 已打开远程控制，且两台设备在同一 Wi-Fi 网络中。"
           }
         }
       }
@@ -51096,49 +51049,49 @@
         }
       }
     },
-    "Couldn’t resolve this Mac. Enter its address manually.": {
+    "SonoKeep couldn’t find the address of this Mac. Enter it yourself.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Mac konnte nicht aufgelöst werden. Gib seine Adresse manuell ein."
+            "value": "SonoKeep konnte die Adresse dieses Mac nicht finden. Gib sie selbst ein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t resolve this Mac. Enter its address manually."
+            "value": "SonoKeep couldn’t find the address of this Mac. Enter it yourself."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido resolver este Mac. Introduce su dirección manualmente."
+            "value": "SonoKeep no ha encontrado la dirección de este Mac. Introdúcela tú."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de résoudre ce Mac. Saisissez son adresse manuellement."
+            "value": "SonoKeep n’a pas trouvé l’adresse de ce Mac. Saisissez-la vous-même."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このMacを解決できませんでした。アドレスを手動で入力してください。"
+            "value": "このMacのアドレスが見つかりませんでした。手動で入力してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac의 주소를 확인할 수 없습니다. 주소를 직접 입력하십시오."
+            "value": "이 Mac의 주소를 찾을 수 없습니다. 직접 입력하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法解析这台 Mac。请手动输入其地址。"
+            "value": "找不到这台 Mac 的地址。请手动输入。"
           }
         }
       }
@@ -60799,49 +60752,49 @@
         }
       }
     },
-    "Discovery timed out. Enter the Mac’s local address manually.": {
+    "Your Mac didn’t answer in time. Try again, or enter its address yourself.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeitüberschreitung bei der Suche. Gib die lokale Adresse des Mac manuell ein."
+            "value": "Dein Mac hat nicht rechtzeitig geantwortet. Versuche es erneut oder gib seine Adresse selbst ein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Discovery timed out. Enter the Mac’s local address manually."
+            "value": "Your Mac didn’t answer in time. Try again, or enter its address yourself."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha agotado el tiempo de detección. Introduce la dirección local del Mac manualmente."
+            "value": "Tu Mac no ha respondido a tiempo. Inténtalo de nuevo o introduce tú la dirección."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La détection a expiré. Saisissez manuellement l’adresse locale du Mac."
+            "value": "Votre Mac n’a pas répondu à temps. Réessayez ou saisissez vous-même son adresse."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "検出がタイムアウトしました。Macのローカルアドレスを手動で入力してください。"
+            "value": "Macから時間内に応答がありませんでした。もう一度試すか、アドレスを手動で入力してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "검색 시간이 초과되었습니다. Mac의 로컬 주소를 직접 입력하십시오."
+            "value": "Mac이 제시간에 응답하지 않았습니다. 다시 시도하거나 주소를 직접 입력하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "查找超时。请手动输入 Mac 的本地地址。"
+            "value": "你的 Mac 未及时响应。请重试，或手动输入其地址。"
           }
         }
       }
@@ -60893,48 +60846,48 @@
         }
       }
     },
-    "Discovery works on the same Wi-Fi network or directly peer-to-peer with no cloud account.": {
+    "Your Mac is found when both are on the same Wi-Fi network, or close to each other with Wi-Fi turned on. No cloud account is needed.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Erkennung funktioniert im selben WLAN oder direkt per Peer-to-Peer ohne Cloud-Konto."
+            "value": "Dein Mac wird gefunden, wenn beide Geräte im selben WLAN sind oder nah beieinander liegen und WLAN eingeschaltet ist. Du brauchst kein Cloud-Konto."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Discovery works on the same Wi-Fi network or directly peer-to-peer with no cloud account."
+            "value": "Your Mac is found when both are on the same Wi-Fi network, or close to each other with Wi-Fi turned on. No cloud account is needed."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La detección funciona en la misma red Wi-Fi o directamente punto a punto sin cuenta en la nube."
+            "value": "Tu Mac aparece cuando ambos están en la misma red Wi-Fi, o cerca uno del otro con el Wi-Fi activado. No necesitas ninguna cuenta en la nube."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La découverte fonctionne sur le même réseau Wi-Fi ou en pair-à-pair direct, sans compte cloud."
+            "value": "Votre Mac est détecté lorsque les deux appareils sont sur le même réseau Wi-Fi, ou proches l’un de l’autre avec le Wi-Fi activé. Aucun compte cloud n’est nécessaire."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同一Wi-Fiネットワーク上またはピアツーピア接続で検出され、クラウドアカウントは不要です。"
+            "value": "両方が同じWi-Fiネットワークにあるか、Wi-Fiをオンにして近くにあるとMacが見つかります。クラウドアカウントは不要です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기기 탐색은 클라우드 계정 없이 동일한 Wi-Fi 네트워크 또는 직접 P2P 연결로 작동합니다."
+            "value": "두 기기가 같은 Wi-Fi 네트워크에 있거나 Wi-Fi를 켠 채 가까이 있으면 Mac을 찾습니다. 클라우드 계정은 필요하지 않습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可在同一 Wi-Fi 网络下或通过点对点直连发现设备，无需云端账号。"
+            "value": "两台设备连接同一 Wi-Fi 网络，或在打开 Wi-Fi 的情况下彼此靠近时，即可找到你的 Mac。无需云端账号。"
           }
         }
       }
@@ -69820,52 +69773,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "估算聆听声压级"
-          }
-        }
-      }
-    },
-    "Estimated Scope": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geschätzter Umfang"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimated Scope"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alcance estimado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Portée estimée"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "推定対象容量"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "예상 범위"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "预计同步范围"
           }
         }
       }
@@ -99889,49 +99796,49 @@
         }
       }
     },
-    "Local queue is empty.": {
+    "The queue on this device is empty. Play something first.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die lokale Warteschlange ist leer."
+            "value": "Die Warteschlange auf diesem Gerät ist leer. Spiele zuerst etwas ab."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local queue is empty."
+            "value": "The queue on this device is empty. Play something first."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La cola local está vacía."
+            "value": "La cola de este dispositivo está vacía. Reproduce algo primero."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La file d’attente locale est vide."
+            "value": "La file d’attente de cet appareil est vide. Lancez d’abord une lecture."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルのキューは空です。"
+            "value": "このデバイスのキューは空です。先に何かを再生してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 대기열이 비어 있습니다."
+            "value": "이 기기의 대기열이 비어 있습니다. 먼저 음악을 재생하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本地队列为空。"
+            "value": "此设备上的队列为空。请先播放一些音乐。"
           }
         }
       }
@@ -104734,48 +104641,48 @@
         }
       }
     },
-    "Mac Sync service unavailable in this view context.": {
+    "Mac Sync is not ready. Close this page and open it again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac-Sync-Dienst ist in diesem Ansichtskontext nicht verfügbar."
+            "value": "Mac-Sync ist noch nicht bereit. Schließe diese Seite und öffne sie erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac Sync service unavailable in this view context."
+            "value": "Mac Sync is not ready. Close this page and open it again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El servicio de sincronización con Mac no está disponible en este contexto."
+            "value": "La sincronización con el Mac no está lista. Cierra esta página y vuelve a abrirla."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le service de synchronisation Mac est indisponible dans ce contexte d’affichage."
+            "value": "La synchronisation Mac n’est pas prête. Fermez cette page, puis rouvrez-la."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この画面ではMac同期サービスを利用できません。"
+            "value": "Mac同期の準備ができていません。この画面を閉じて、もう一度開いてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 화면에서는 Mac 동기화 서비스를 사용할 수 없습니다."
+            "value": "Mac 동기화가 준비되지 않았습니다. 이 화면을 닫았다가 다시 여십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前视图环境下 Mac 同步服务不可用。"
+            "value": "Mac 同步尚未就绪。请关闭此页面后重新打开。"
           }
         }
       }
@@ -104874,49 +104781,49 @@
         }
       }
     },
-    "Mac declined playback handoff.": {
+    "Your Mac didn’t hand over its music. Check that something is in its queue, then try again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Mac hat die Wiedergabeübergabe abgelehnt."
+            "value": "Dein Mac hat seine Musik nicht übergeben. Prüfe, ob dort etwas in der Warteschlange ist, und versuche es dann erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac declined playback handoff."
+            "value": "Your Mac didn’t hand over its music. Check that something is in its queue, then try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El Mac ha rechazado el traspaso de reproducción."
+            "value": "Tu Mac no ha pasado su música. Comprueba que haya algo en su cola y vuelve a intentarlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le Mac a refusé le transfert de lecture."
+            "value": "Votre Mac n’a pas transmis sa musique. Vérifiez que sa file d’attente n’est pas vide, puis réessayez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macが再生の引き継ぎを拒否しました。"
+            "value": "Macから音楽を引き継げませんでした。Macのキューに曲があることを確認してから、もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac이 재생 핸드오프를 거부했습니다."
+            "value": "Mac이 음악을 넘겨주지 않았습니다. Mac의 대기열에 노래가 있는지 확인한 다음 다시 시도하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac 拒绝了播放接力。"
+            "value": "你的 Mac 未移交音乐。请确认其队列中有歌曲，然后重试。"
           }
         }
       }
@@ -105059,49 +104966,49 @@
         }
       }
     },
-    "Mac rejected control command.": {
+    "Your Mac could not do this. Try again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Mac hat den Steuerbefehl abgelehnt."
+            "value": "Dein Mac konnte das nicht ausführen. Versuche es erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac rejected control command."
+            "value": "Your Mac could not do this. Try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El Mac ha rechazado el comando de control."
+            "value": "Tu Mac no ha podido hacerlo. Inténtalo de nuevo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le Mac a refusé la commande."
+            "value": "Votre Mac n’a pas pu effectuer cette action. Réessayez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macが操作コマンドを拒否しました。"
+            "value": "Macで実行できませんでした。もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac이 제어 명령을 거부했습니다."
+            "value": "Mac에서 실행할 수 없었습니다. 다시 시도하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac 拒绝了控制命令。"
+            "value": "你的 Mac 无法执行此操作。请重试。"
           }
         }
       }
@@ -117891,49 +117798,49 @@
         }
       }
     },
-    "No matching synced tracks found on this device for Mac's active queue.": {
+    "None of the songs in your Mac’s queue are on this device. Sync them first in Mac Sync.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf diesem Gerät gibt es keine passenden synchronisierten Titel zur Warteschlange des Mac."
+            "value": "Kein Titel aus der Warteschlange deines Mac ist auf diesem Gerät. Synchronisiere sie zuerst unter „Mac-Sync“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No matching synced tracks found on this device for Mac's active queue."
+            "value": "None of the songs in your Mac’s queue are on this device. Sync them first in Mac Sync."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay en este dispositivo pistas sincronizadas que coincidan con la cola activa del Mac."
+            "value": "Ninguna canción de la cola de tu Mac está en este dispositivo. Sincronízalas primero con el Mac."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune piste synchronisée sur cet appareil ne correspond à la file d’attente du Mac."
+            "value": "Aucun morceau de la file d’attente de votre Mac n’est sur cet appareil. Synchronisez-les d’abord avec le Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このデバイスには、Macの現在のキューに一致する同期済みの曲がありません。"
+            "value": "Macのキューにある曲は、このデバイスに1曲もありません。先にMacと同期してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 기기에는 Mac의 현재 대기열과 일치하는 동기화된 트랙이 없습니다."
+            "value": "Mac 대기열의 노래가 이 기기에 하나도 없습니다. 먼저 Mac과 동기화하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此设备上没有与 Mac 当前队列匹配的已同步曲目。"
+            "value": "此设备上没有 Mac 队列中的任何歌曲。请先与 Mac 同步。"
           }
         }
       }
@@ -127630,140 +127537,140 @@
         }
       }
     },
-    "Overnight Charging Top-Up": {
+    "Sync Overnight While Charging": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nacht-Sync beim Laden"
+            "value": "Nachts beim Laden synchronisieren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Overnight Charging Top-Up"
+            "value": "Sync Overnight While Charging"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sincronización nocturna al cargar"
+            "value": "Sincronizar de noche al cargar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Complément nocturne en charge"
+            "value": "Synchroniser la nuit en charge"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "夜間の充電中トップアップ"
+            "value": "夜間の充電中に同期"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "야간 충전 중 자동 보충"
+            "value": "야간 충전 중 동기화"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "夜间充电自动补齐同步"
+            "value": "夜间充电时同步"
           }
         }
       }
     },
-    "Overnight charging top-up": {
+    "Sync overnight while charging": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nacht-Sync beim Laden"
+            "value": "Nachts beim Laden synchronisieren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Overnight charging top-up"
+            "value": "Sync overnight while charging"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sincronización nocturna al cargar"
+            "value": "Sincronizar de noche al cargar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Complément nocturne en charge"
+            "value": "Synchroniser la nuit en charge"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "夜間の充電中トップアップ"
+            "value": "夜間の充電中に同期"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "야간 충전 중 자동 보충"
+            "value": "야간 충전 중 동기화"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "夜间充电自动补齐同步"
+            "value": "夜间充电时同步"
           }
         }
       }
     },
-    "Overnight top-up runs only while connected to power and Wi-Fi. Screen keep-awake turns off automatically when sync finishes or pauses.": {
+    "Overnight sync runs only while this device is charging and on Wi-Fi. The screen may turn off again as soon as a sync finishes or pauses.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Nacht-Sync läuft nur bei angeschlossenem Netzteil und WLAN. Das Aktivhalten des Displays endet automatisch nach Abschluss oder Pause."
+            "value": "Nachts wird nur synchronisiert, wenn das Gerät lädt und im WLAN ist. Sobald ein Abgleich fertig ist oder pausiert, darf sich das Display wieder ausschalten."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Overnight top-up runs only while connected to power and Wi-Fi. Screen keep-awake turns off automatically when sync finishes or pauses."
+            "value": "Overnight sync runs only while this device is charging and on Wi-Fi. The screen may turn off again as soon as a sync finishes or pauses."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La sincronización nocturna solo se ejecuta mientras está conectado a la corriente y a Wi-Fi. Mantener la pantalla activa se desactiva automáticamente al terminar o pausar."
+            "value": "La sincronización nocturna solo funciona mientras el dispositivo se carga y está conectado a Wi-Fi. La pantalla puede volver a apagarse en cuanto la sincronización termina o se pausa."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le complément nocturne s’exécute uniquement lorsque l’appareil est branché et en Wi-Fi. Le maintien de l’écran allumé se désactive automatiquement lorsque la synchronisation se termine ou se met en pause."
+            "value": "La synchronisation de nuit ne se fait que lorsque l’appareil est en charge et connecté au Wi-Fi. L’écran peut de nouveau s’éteindre dès que la synchronisation se termine ou se met en pause."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "夜間の充電中トップアップは、電源とWi-Fiに接続している間のみ実行されます。同期が完了または一時停止すると、スリープ防止は自動的にオフになります。"
+            "value": "夜間の同期は、デバイスが充電中でWi-Fiに接続しているときだけ実行されます。同期が完了または一時停止すると、画面は再び自動で消えるようになります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "야간 자동 보충은 전원과 Wi-Fi에 연결되어 있을 때만 실행됩니다. 동기화가 완료되거나 일시 중지되면 화면 켜짐 유지가 자동으로 꺼집니다."
+            "value": "야간 동기화는 기기가 충전 중이고 Wi-Fi에 연결되어 있을 때만 실행됩니다. 동기화가 완료되거나 일시 정지되면 화면이 다시 자동으로 꺼질 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "夜间补齐仅在连接电源与 Wi-Fi 时运行。同步完成或暂停时，屏幕常亮会自动关闭。"
+            "value": "夜间同步仅在设备充电并连接 Wi-Fi 时运行。同步完成或暂停后，屏幕会恢复自动熄灭。"
           }
         }
       }
@@ -129023,49 +128930,49 @@
         }
       }
     },
-    "Paired Mac %@ was not found.": {
+    "This Mac is no longer paired. Pair it again with a new code.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der gekoppelte Mac %@ wurde nicht gefunden."
+            "value": "Dieser Mac ist nicht mehr gekoppelt. Kopple ihn mit einem neuen Code erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paired Mac %@ was not found."
+            "value": "This Mac is no longer paired. Pair it again with a new code."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha encontrado el Mac enlazado %@."
+            "value": "Este Mac ya no está enlazado. Enlázalo de nuevo con un código nuevo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le Mac jumelé %@ est introuvable."
+            "value": "Ce Mac n’est plus jumelé. Jumelez-le à nouveau avec un nouveau code."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ペアリング済みのMac（%@）が見つかりません。"
+            "value": "このMacとのペアリングは解除されています。新しいコードでもう一度ペアリングしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "연결된 Mac %@을(를) 찾을 수 없습니다."
+            "value": "이 Mac은 더 이상 페어링되어 있지 않습니다. 새 코드로 다시 페어링하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未找到已配对的 Mac %@。"
+            "value": "这台 Mac 已不再配对。请使用新的配对码重新配对。"
           }
         }
       }
@@ -150522,96 +150429,96 @@
         }
       }
     },
-    "Removed from Mac Scope (%lld)": {
+    "No Longer Selected (%lld)": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht mehr in der Mac-Auswahl (%lld)"
+            "value": "Nicht mehr ausgewählt (%lld)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Removed from Mac Scope (%lld)"
+            "value": "No Longer Selected (%lld)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fuera de la selección del Mac (%lld)"
+            "value": "Ya no seleccionadas (%lld)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hors de la sélection du Mac (%lld)"
+            "value": "Plus sélectionnés (%lld)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macの同期対象から外れた曲（%lld）"
+            "value": "同期対象から外れた曲（%lld）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac 동기화 대상에서 제외됨(%lld)"
+            "value": "동기화 대상에서 제외됨(%lld)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已不在 Mac 同步范围内（%lld）"
+            "value": "不再同步的歌曲（%lld）"
           }
         }
       }
     },
-    "Removed from Mac sync scope": {
+    "No longer selected for this device": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus dem Mac-Sync-Umfang entfernt"
+            "value": "Nicht mehr für dieses Gerät ausgewählt"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Removed from Mac sync scope"
+            "value": "No longer selected for this device"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eliminado del alcance de sincronización con el Mac"
+            "value": "Ya no está seleccionada para este dispositivo"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retiré de la portée de synchronisation Mac"
+            "value": "N’est plus sélectionné pour cet appareil"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macの同期範囲から削除されました"
+            "value": "このデバイスの同期対象から外れました"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac 동기화 범위에서 제거됨"
+            "value": "이 기기의 동기화 대상에서 제외됨"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已从 Mac 同步范围中移除"
+            "value": "不再属于此设备的同步内容"
           }
         }
       }
@@ -189897,48 +189804,48 @@
         }
       }
     },
-    "These songs left your Mac sync scope. SonoKeep will remove their local copies. Your Mac library will stay unchanged.": {
+    "These songs are no longer selected for this device. SonoKeep will remove the copies on this device. Your Mac library will stay unchanged.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Titel liegen nicht mehr im Mac-Sync-Umfang. SonoKeep entfernt ihre lokalen Kopien. Deine Mac-Mediathek bleibt unverändert."
+            "value": "Diese Titel sind für dieses Gerät nicht mehr ausgewählt. SonoKeep entfernt die Kopien auf diesem Gerät. Deine Mediathek auf dem Mac bleibt unverändert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These songs left your Mac sync scope. SonoKeep will remove their local copies. Your Mac library will stay unchanged."
+            "value": "These songs are no longer selected for this device. SonoKeep will remove the copies on this device. Your Mac library will stay unchanged."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estas canciones salieron de tu alcance de sincronización del Mac. SonoKeep eliminará sus copias locales. Tu biblioteca del Mac no cambiará."
+            "value": "Estas canciones ya no están seleccionadas para este dispositivo. SonoKeep eliminará las copias de este dispositivo. Tu biblioteca del Mac no cambiará."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ces morceaux ne font plus partie de votre portée de synchronisation Mac. SonoKeep supprimera leurs copies locales. Votre bibliothèque sur Mac restera inchangée."
+            "value": "Ces morceaux ne sont plus sélectionnés pour cet appareil. SonoKeep supprimera les copies présentes sur cet appareil. Votre bibliothèque sur Mac restera inchangée."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "これらの曲はMacの同期範囲から外れました。SonoKeepはこのデバイス上のコピーを削除します。Macのライブラリは変更されません。"
+            "value": "これらの曲はこのデバイスの同期対象から外れました。SonoKeepはこのデバイス上のコピーを削除します。Macのライブラリは変更されません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 노래들은 Mac 동기화 범위에서 제외되었습니다. SonoKeep이 이 기기의 로컬 복사본을 제거하며 Mac 라이브러리는 변경되지 않습니다."
+            "value": "이 노래들은 이 기기의 동기화 대상에서 제외되었습니다. SonoKeep이 이 기기에 있는 복사본을 제거합니다. Mac 라이브러리는 변경되지 않습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这些歌曲已移出你的 Mac 同步范围。SonoKeep 将移除它们的本地副本，你的 Mac 资料库不受影响。"
+            "value": "这些歌曲已不再属于此设备的同步内容。SonoKeep 将移除此设备上的副本，你的 Mac 资料库不会改变。"
           }
         }
       }
@@ -190641,48 +190548,48 @@
         }
       }
     },
-    "This code is single-use and is never saved. SonoKeep creates a private 256-bit key stored in Keychain on both devices.": {
+    "This code works only once and is not saved. After that, your Mac and this device recognize each other by a secret key kept in the Keychain of both.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Code gilt einmalig und wird nie gespeichert. SonoKeep erstellt einen privaten 256-Bit-Schlüssel im Schlüsselbund beider Geräte."
+            "value": "Dieser Code gilt nur einmal und wird nicht gespeichert. Danach erkennen sich dein Mac und dieses Gerät an einem geheimen Schlüssel, der im Schlüsselbund beider Geräte liegt."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This code is single-use and is never saved. SonoKeep creates a private 256-bit key stored in Keychain on both devices."
+            "value": "This code works only once and is not saved. After that, your Mac and this device recognize each other by a secret key kept in the Keychain of both."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este código es de un solo uso y nunca se guarda. SonoKeep crea una clave privada de 256 bits guardada en el Llavero en ambos dispositivos."
+            "value": "Este código sirve una sola vez y no se guarda. Después, tu Mac y este dispositivo se reconocen por una clave secreta guardada en el Llavero de ambos."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce code est à usage unique et n’est jamais enregistré. SonoKeep crée une clé privée 256 bits stockée dans le Trousseau sur les deux appareils."
+            "value": "Ce code ne sert qu’une fois et n’est pas enregistré. Ensuite, votre Mac et cet appareil se reconnaissent grâce à une clé secrète conservée dans le Trousseau de chacun."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このコードは1回限りで保存されません。SonoKeepは両デバイスのキーチェーンに保存される専用の256ビット鍵を生成します。"
+            "value": "このコードは1回だけ使え、保存されません。その後は、両方のキーチェーンに保存された秘密の鍵で、Macとこのデバイスがお互いを確認します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 코드는 일회용이며 절대 저장되지 않습니다. SonoKeep은 두 기기의 키체인에 저장되는 개인용 256비트 키를 생성합니다."
+            "value": "이 코드는 한 번만 사용할 수 있으며 저장되지 않습니다. 이후에는 두 기기의 키체인에 저장된 비밀 키로 Mac과 이 기기가 서로를 확인합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此配对码仅限单次使用且绝不保存。SonoKeep 会生成一把私有 256 位密钥并安全存储在两台设备的钥匙串中。"
+            "value": "此配对码只能使用一次，也不会保存。之后，你的 Mac 和此设备会通过保存在双方钥匙串中的密钥相互识别。"
           }
         }
       }
@@ -202460,48 +202367,48 @@
         }
       }
     },
-    "Unpairing removes this device's sync key. Your downloaded songs remain on this device.": {
+    "This device stops syncing with this Mac. The songs already here stay on this device. To sync again, pair with a new code.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beim Entkoppeln wird der Sync-Schlüssel dieses Geräts entfernt. Deine geladenen Titel bleiben auf diesem Gerät."
+            "value": "Dieses Gerät synchronisiert dann nicht mehr mit diesem Mac. Titel, die schon hier sind, bleiben auf dem Gerät. Zum erneuten Synchronisieren kopple es mit einem neuen Code."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unpairing removes this device's sync key. Your downloaded songs remain on this device."
+            "value": "This device stops syncing with this Mac. The songs already here stay on this device. To sync again, pair with a new code."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desenlazar elimina la clave de sincronización de este dispositivo. Tus canciones descargadas permanecen aquí."
+            "value": "Este dispositivo dejará de sincronizarse con este Mac. Las canciones que ya están aquí se quedan en el dispositivo. Para volver a sincronizar, enlázalo con un código nuevo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La dissociation supprime la clé de synchronisation de cet appareil. Vos morceaux téléchargés restent sur cet appareil."
+            "value": "Cet appareil ne se synchronisera plus avec ce Mac. Les morceaux déjà présents restent sur l’appareil. Pour synchroniser à nouveau, jumelez-le avec un nouveau code."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ペアリングを解除するとこのデバイスの同期キーが削除されます。ダウンロード済みの曲はこのデバイスに残ります。"
+            "value": "このデバイスはこのMacと同期しなくなります。すでにある曲はこのデバイスに残ります。もう一度同期するには、新しいコードでペアリングしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "페어링을 해제하면 이 기기의 동기화 키가 제거됩니다. 다운로드한 노래는 이 기기에 그대로 남습니다."
+            "value": "이 기기는 더 이상 이 Mac과 동기화되지 않습니다. 이미 있는 노래는 이 기기에 그대로 남습니다. 다시 동기화하려면 새 코드로 페어링하십시오."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "取消配对会移除此设备的同步密钥，已下载的歌曲仍会保留在设备上。"
+            "value": "此设备将不再与这台 Mac 同步，已有的歌曲仍会保留在设备上。如需再次同步，请使用新的配对码配对。"
           }
         }
       }
@@ -211897,48 +211804,48 @@
         }
       }
     },
-    "Your Mac serves cached AAC 256 kbps conversions for lossless files while keeping your original files on Mac untouched. Lossy files transfer as-is.": {
+    "Your Mac sends lossless songs as smaller copies (AAC, 256 kbps). The originals on your Mac stay as they are. Songs that are already compressed, such as MP3, are sent unchanged.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Mac liefert zwischengespeicherte AAC-256-kbps-Kopien für Lossless-Dateien, während deine Originale auf dem Mac unverändert bleiben. Verlustbehaftete Dateien werden unverändert übertragen."
+            "value": "Dein Mac sendet verlustfreie Titel als kleinere Kopien (AAC, 256 kbps). Die Originale auf deinem Mac bleiben, wie sie sind. Schon komprimierte Titel, zum Beispiel MP3, werden unverändert gesendet."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your Mac serves cached AAC 256 kbps conversions for lossless files while keeping your original files on Mac untouched. Lossy files transfer as-is."
+            "value": "Your Mac sends lossless songs as smaller copies (AAC, 256 kbps). The originals on your Mac stay as they are. Songs that are already compressed, such as MP3, are sent unchanged."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu Mac sirve conversiones en caché a AAC 256 kbps para los archivos sin pérdida, manteniendo intactos los originales en tu Mac. Los archivos con pérdida se transfieren tal cual."
+            "value": "Tu Mac envía las canciones sin pérdida como copias más pequeñas (AAC, 256 kbps). Los originales de tu Mac no cambian. Las canciones ya comprimidas, como los MP3, se envían tal cual."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre Mac envoie des conversions AAC 256 kbps mises en cache pour les fichiers sans perte tout en laissant vos originaux intacts sur Mac. Les fichiers avec perte sont transférés tels quels."
+            "value": "Votre Mac envoie les morceaux sans perte sous forme de copies plus petites (AAC, 256 kbps). Les originaux sur votre Mac ne changent pas. Les morceaux déjà compressés, comme les MP3, sont envoyés tels quels."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac上でロスレスファイルをAAC 256 kbpsにキャッシュ変換して配信します。Macのオリジナルファイルは変更されず、非可逆ファイルはそのまま転送されます。"
+            "value": "Macはロスレスの曲を小さなコピー（AAC、256 kbps）にして送ります。Macにある元のファイルは変わりません。MP3など、すでに圧縮されている曲はそのまま送られます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac이 무손실 파일을 캐시된 AAC 256 kbps로 변환해 전송하며, Mac의 원본 파일은 그대로 유지됩니다. 손실 압축 파일은 원본 그대로 전송됩니다."
+            "value": "Mac은 무손실 노래를 더 작은 복사본(AAC, 256 kbps)으로 보냅니다. Mac의 원본은 그대로 유지됩니다. MP3처럼 이미 압축된 노래는 그대로 보냅니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac 会为无损文件提供缓存的 AAC 256 kbps 转码版本，同时保持 Mac 上的原始文件完好无损。有损文件将原样传输。"
+            "value": "你的 Mac 会将无损歌曲以较小的副本（AAC，256 kbps）发送，Mac 上的原始文件保持不变。MP3 等已压缩的歌曲会原样发送。"
           }
         }
       }
