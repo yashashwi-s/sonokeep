@@ -1073,11 +1073,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         } else {
             initialLoudnessEnabled = true
         }
+        let resolvedLoudnessEnabled: Bool
         if let storedRG = Self.loadCodable(ReplayGainSettings.self, from: userDefaults, key: DefaultsKey.replayGainSettings) {
             self.replayGainSettings = storedRG
-            self.loudnessLevellingEnabled = storedRG.mode != .off
+            resolvedLoudnessEnabled = storedRG.mode != .off
         } else {
-            self.loudnessLevellingEnabled = initialLoudnessEnabled
+            resolvedLoudnessEnabled = initialLoudnessEnabled
             self.replayGainSettings = ReplayGainSettings(
                 mode: initialLoudnessEnabled ? .auto : .off,
                 preampDb: 0.0,
@@ -1085,7 +1086,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 preventClipping: true
             )
         }
-        self.loudnessBackgroundPolicy = LoudnessBackgroundPolicyBox(levellingEnabled: self.loudnessLevellingEnabled)
+        self.loudnessLevellingEnabled = resolvedLoudnessEnabled
+        self.loudnessBackgroundPolicy = LoudnessBackgroundPolicyBox(levellingEnabled: resolvedLoudnessEnabled)
 
         self.useSkipIntervalOnLockScreen = userDefaults.bool(forKey: DefaultsKey.useSkipIntervalOnLockScreen)
         let storedSkipInterval = userDefaults.double(forKey: DefaultsKey.lockScreenSkipIntervalSeconds)
