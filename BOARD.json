@@ -1,10 +1,10 @@
 {
  "area": "mac",
- "updated": "2026-12-25T05:28:58Z",
- "now": "Reading the changes of this morning a second time; the test Mac checks them.",
+ "updated": "2026-12-25T05:47:01Z",
+ "now": "The test Mac checks the changes of this morning; renaming and removing a library is being built.",
  "limits": {
-  "at": "2026-12-25T05:28:58Z",
-  "window": 26,
+  "at": "2026-12-25T05:47:01Z",
+  "window": 31,
   "reset": "2026-12-25T09:50:00Z",
   "week": 56
  },
@@ -1096,6 +1096,25 @@
     "80e3849f",
     "cf471519",
     "61ca5776"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-70",
+   "title": "Calmer pages: Duplicates, Health, Import, Genres and Insights",
+   "type": "polish",
+   "status": "testing",
+   "note": "Duplicates has its Scan button in the middle of the empty page; the words of a problem in Health have the width of the row; the chosen entry in Health and Import has the soft accent like everywhere else; on Genres and Artists the songs get the height the covers did not need; \"Title\" stands above the titles in song lists. Written, not proved yet; pictures follow with the next check.",
+   "updated": "2026-12-25T05:47:01Z",
+   "commits": [
+    "72867e00",
+    "08e457fe",
+    "cb389c2e",
+    "d9f06220",
+    "93f5df05",
+    "fe74ca32",
+    "ba6b55e3"
    ],
    "media": [],
    "comments": []
