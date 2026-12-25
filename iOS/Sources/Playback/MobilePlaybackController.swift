@@ -1129,10 +1129,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         syncSleepTimerLiveSnapshot()
 
         if enableSystemIntegration {
-            if MobileBackgroundWork.isInBackground() {
-                isAppInBackground = true
-                self.engine.setBackgroundPlaybackMode(true)
-            }
+            syncInitialBackgroundStateIfNeeded()
             wireRemoteCommands()
             installLifecycleObservers()
             let capturedDB = self.database
@@ -4281,6 +4278,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     // MARK: - Memory Management
+
+    /// Synchronizes cold-launch background playback mode when iOS starts the app in `.background`
+    /// (Widget, Control Center, Lock Screen, AirPods, or CarPlay) without posting `didEnterBackgroundNotification`.
+    internal func syncInitialBackgroundStateIfNeeded() {
+        guard MobileBackgroundWork.isInBackground() else { return }
+        isAppInBackground = true
+        engine.setBackgroundPlaybackMode(true)
+    }
 
     /// Releases retained UI artwork images and switches audio engine into battery-saving
     /// background IO / poll cadence to keep screen-off RAM < 50 MB and minimize wakeups.

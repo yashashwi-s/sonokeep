@@ -1,5 +1,6 @@
 import XCTest
 import AVFoundation
+import UIKit
 import os
 import SonoKeepCore
 import SonoKeepIntegrations
@@ -85,15 +86,15 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
     private func makeTrack(url: URL, title: String, durationSeconds: Double = 2.0) -> Track {
         Track(
             filePath: url.path,
-            title: title,
-            artists: ["Test Artist"],
-            album: "Test Album",
-            albumArtist: "Test Artist",
-            durationSeconds: durationSeconds,
             format: .wav,
             sampleRate: 48_000,
             bitDepth: 16,
-            channels: 2
+            channels: 2,
+            durationSeconds: durationSeconds,
+            title: title,
+            artists: ["Test Artist"],
+            album: "Test Album",
+            albumArtists: ["Test Artist"]
         )
     }
 
@@ -289,12 +290,13 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
             database: db,
             engine: engine,
             userDefaults: makeIsolatedDefaults("cold-bg"),
-            enableSystemIntegration: true,
+            enableSystemIntegration: false,
             placeDefaults: makeIsolatedDefaults("cold-bg-place"),
             sessionStorageURL: tempDir.appendingPathComponent("cold-bg-session.json")
         )
         defer { controller.stopPlayback() }
 
+        controller.syncInitialBackgroundStateIfNeeded()
         XCTAssertTrue(controller.isAppInBackground)
         XCTAssertTrue(engine.isBackgroundPlaybackMode)
 
@@ -356,6 +358,43 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         let wakeupsAfter = engine.decodeLoopWaitWakeupsForTesting
 
         XCTAssertEqual(wakeupsAfter, wakeupsBefore, "Paused decode loop must not poll while ring buffer is full")
+
+        // Resuming wakes the decode loop and advances playback cleanly.
+        engine.resume()
+        XCTAssertEqual(engine.status, .playing)
+        let deadline = Date().addingTimeInterval(2.0)
+        while engine.currentPlaybackTimeSeconds <= 0.01 && Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertGreaterThan(engine.currentPlaybackTimeSeconds, 0.0, "Playback must advance after waking from indefinite paused wait")
+    }
+
+    func testPrivateAuditionNaturalCompletionPausesAudioEngine() async throws {
+        let wavURL = tempDir.appendingPathComponent("short-abx.wav")
+        try writeWAV(to: wavURL, durationSeconds: 0.15)
+        let track = makeTrack(url: wavURL, title: "Short ABX Clip", durationSeconds: 0.15)
+
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        defer { engine.stop() }
+
+        var completed = false
+        engine.onPrivateAuditionStreamCompleted = {
+            completed = true
+        }
+        try await engine.play(track: track, startPaused: false, privateAudition: true)
+
+        let completionDeadline = Date().addingTimeInterval(3.0)
+        while !completed && Date() < completionDeadline {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertTrue(completed, "Short private audition clip should complete naturally")
+        XCTAssertEqual(engine.status, .stopped)
+
+        let pauseDeadline = Date().addingTimeInterval(1.5)
+        while engine.isAudioEngineRunningForTesting && Date() < pauseDeadline {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertFalse(engine.isAudioEngineRunningForTesting, "AVAudioEngine must pause after natural private audition completion")
     }
 
     func testLoudnessBGTaskBatchExpirationCompletesOnceAndGuardsRescheduling() async {
