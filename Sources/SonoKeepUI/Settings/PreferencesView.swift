@@ -2766,7 +2766,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                         Text(appState.activeLibraryEntry?.name ?? String(localized: "Main Library"))
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                             .foregroundStyle(palette.ink)
-                        Spacer()
+                            .lineLimit(1)
                         Button("Manage Libraries…") {
                             appState.openOrFrontBrowserWindow()
                             appState.openLibraryManager()
