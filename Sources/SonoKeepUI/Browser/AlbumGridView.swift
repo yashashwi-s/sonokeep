@@ -269,6 +269,10 @@ public struct AlbumGridView: View {
         AlbumGridSortOption(rawValue: sortOptionRaw) ?? .artist
     }
 
+    private var showsLetters: Bool {
+        appState.studioWorkspace.showAlphabetIndex && (sortOption == .title || sortOption == .artist)
+    }
+
     private var qualityFilter: AlbumGridQualityFilter {
         AlbumGridQualityFilter(rawValue: qualityFilterRaw) ?? .all
     }
@@ -395,7 +399,9 @@ public struct AlbumGridView: View {
                 GeometryReader { geo in
                     let horizontalPadding: CGFloat = SKTokens.space16
                     let spacing: CGFloat = appState.studioDensity == .compact ? SKTokens.space12 : SKTokens.space16
-                    let availableWidth = max(200, geo.size.width - horizontalPadding * 2)
+                    // The cards leave room for the letters. Otherwise they pushed them out of the window, and nobody ever saw them.
+                    let gridWidth = max(0, geo.size.width - (showsLetters ? AlphabetIndexRail.width : 0))
+                    let availableWidth = max(200, gridWidth - horizontalPadding * 2)
                     let columnCount = AlbumGridNavigator.columnsCount(
                         availableWidth: availableWidth,
                         cardSize: cardSize,
@@ -538,6 +544,7 @@ public struct AlbumGridView: View {
                                 }
                                 .padding(horizontalPadding)
                             }
+                            .frame(width: gridWidth)
 
                             AlbumAlphabetRailHost(state: alphabetRailState) { anchor in
                                 guard albums.indices.contains(anchor.firstRowIndex) else { return }
@@ -548,7 +555,7 @@ public struct AlbumGridView: View {
                             }
                         }
                         .task(id: AlbumAlphabetTaskKey(
-                            enabled: appState.studioWorkspace.showAlphabetIndex,
+                            enabled: showsLetters,
                             sortOption: sortOption,
                             loadGeneration: viewModel.loadGeneration,
                             collapseEditions: collapseEditions,
@@ -558,8 +565,7 @@ public struct AlbumGridView: View {
                             libraryRevision: appState.libraryDataRevision
                         )) {
                             visibilityTracker.reset()
-                            guard appState.studioWorkspace.showAlphabetIndex,
-                                  sortOption == .title || sortOption == .artist else {
+                            guard showsLetters else {
                                 alphabetRailState.setAnchors([])
                                 return
                             }
