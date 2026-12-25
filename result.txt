@@ -1,0 +1,2 @@
+iphone: build failure, tests skipped
+/Users/runner/work/sonokeep/sonokeep/iOS/Sources/Playback/MobilePlaybackController.swift:1088:92: error: 'self' used in property access 'loudnessLevellingEnabled' before all stored properties are initialized
