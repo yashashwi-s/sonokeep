@@ -425,19 +425,24 @@ public struct SyncScopeResponseMessage: Codable, Sendable, Hashable {
     public let estimatedTransferBytes: Int64
     public let skippedUnsupportedCount: Int
     public let skippedUnsupportedSummary: String?
+    /// Differs whenever a choice such as "most played" or a smart playlist selects other songs. `nil` for choices that
+    /// change only together with a song or a playlist, and from a Mac that does not send it.
+    public let selection: String?
 
     public init(
         scope: SyncScopeConfiguration,
         matchedTrackCount: Int = 0,
         estimatedTransferBytes: Int64 = 0,
         skippedUnsupportedCount: Int = 0,
-        skippedUnsupportedSummary: String? = nil
+        skippedUnsupportedSummary: String? = nil,
+        selection: String? = nil
     ) {
         self.scope = scope
         self.matchedTrackCount = matchedTrackCount
         self.estimatedTransferBytes = estimatedTransferBytes
         self.skippedUnsupportedCount = skippedUnsupportedCount
         self.skippedUnsupportedSummary = skippedUnsupportedSummary
+        self.selection = selection
     }
 }
 

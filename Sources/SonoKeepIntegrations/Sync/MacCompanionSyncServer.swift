@@ -537,7 +537,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             matchedTrackCount: resolved.tracks.count,
             estimatedTransferBytes: resolved.estimatedTransferBytes,
             skippedUnsupportedCount: resolved.skippedUnsupportedCount,
-            skippedUnsupportedSummary: resolved.skippedUnsupportedSummary
+            skippedUnsupportedSummary: resolved.skippedUnsupportedSummary,
+            selection: scope.selectionMark(for: resolved.tracks.lazy.map(\.id))
         )
     }
 

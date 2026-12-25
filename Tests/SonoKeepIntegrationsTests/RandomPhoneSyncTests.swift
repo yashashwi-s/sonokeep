@@ -32,6 +32,36 @@ final class RandomPhoneSyncTests: XCTestCase {
         try await play(crashes: true, songsComeAndGo: true, rounds: 6)
     }
 
+    /// The next song gets into "most played" when the first one is deleted. It has not changed itself, so the list of
+    /// changes does not name it.
+    func testASongThatMovesUpInMostPlayedArrives() async throws {
+        let world = try await SyncWorld(seed: 1, crashes: false, phones: 1, songsComeAndGo: true)
+        defer { world.cleanUp() }
+        let phone = world.phones[0]
+        func add(_ title: String, plays: Int) async throws -> UUID {
+            var song = Track(id: UUID(), filePath: "/drive/\(title).flac", format: .flac, title: title)
+            song.contentSHA256 = SyncSHA256.hashData(Data(title.utf8))
+            song.playCount = plays
+            try await world.mac.database.upsertTracks([song])
+            return song.id
+        }
+        try await world.calmSync(phone)
+        try await world.mac.database.updateSyncPeer(peerID: phone.peerID) { $0.scope = SyncScopeConfiguration(includeMostPlayedCount: 1) }
+        let first = try await add("First", plays: 9_000), second = try await add("Second", plays: 8_000)
+        for _ in 0..<2 { try await world.calmSync(phone) }
+        var there = try await phone.database.fetchTracks(ids: [first, second]).map(\.id)
+        XCTAssertEqual(there, [first])
+
+        try await world.mac.database.deleteTracks(ids: [first])
+        try await world.calmSync(phone)
+        there = try await phone.database.fetchTracks(ids: [second]).map(\.id)
+        XCTAssertEqual(there, [second])
+        XCTAssertFalse(phone.state.needsFullScopePull, "everything is asked for once, not at every sync")
+        let mark = phone.state.lastSelection
+        try await world.calmSync(phone)
+        XCTAssertEqual(phone.state.lastSelection, mark)
+    }
+
     private func play(crashes: Bool, phones: Int = 1, songsComeAndGo: Bool = false, rounds: Int) async throws {
         let environment = ProcessInfo.processInfo.environment
         let rounds = environment["SONOKEEP_SYNC_ROUNDS"].flatMap(Int.init) ?? rounds
@@ -171,6 +201,7 @@ private final class Phone: Device {
         var hasUnpushedScopeChange = false
         var scopeUpdatedAt: Date?
         var needsFullScopePull = false
+        var lastSelection: String?
         var removedOnDevice = Set<UUID>()
         var tracksToRetry: [Track] = []
         /// Songs the Mac no longer has. They stay until the user has answered.
@@ -353,18 +384,20 @@ private final class Phone: Device {
     /// `reconcileScope` and `applyScopeResponse`
     func reconcileChoice(_ link: Link, _ peer: inout SyncPeerRecord) async throws {
         var answer = try await link.scope(nil)
-        if state.hasUnpushedScopeChange, state.lastSyncedScope == answer
+        if state.hasUnpushedScopeChange, state.lastSyncedScope == answer.scope
             || (state.scopeUpdatedAt ?? .distantPast) >= (peer.lastSyncAt ?? .distantPast) {
             answer = try await link.scope(peer.scope)
         }
-        if state.lastSyncedScope != answer {
+        if state.lastSyncedScope != answer.scope {
             state.needsFullScopePull = true
-            if !state.hasUnpushedScopeChange || answer != peer.scope { state.removedOnDevice = [] }
+            if !state.hasUnpushedScopeChange || answer.scope != peer.scope { state.removedOnDevice = [] }
         }
+        if let selection = answer.selection, selection != state.lastSelection { state.needsFullScopePull = true }
+        state.lastSelection = answer.selection
         state.hasUnpushedScopeChange = false
-        state.lastSyncedScope = answer
+        state.lastSyncedScope = answer.scope
         try saveState()
-        peer.scope = answer
+        peer.scope = answer.scope
     }
 
     /// `updateScope`, out of reach of the Mac
@@ -706,14 +739,14 @@ private final class Link {
     }
 
     /// `getScope`, or `updateScope` with a new choice
-    func scope(_ new: SyncScopeConfiguration?) async throws -> SyncScopeConfiguration {
+    func scope(_ new: SyncScopeConfiguration?) async throws -> SyncScopeResponseMessage {
         try maybeStop()
         let answer = try await answered {
             if let new { return try await server.handleScopeUpdate(wire(SyncScopeUpdateMessage(peerID: phoneID, scope: new)), fromPeerID: phoneID) }
             return try await server.handleScopeGet(SyncScopeGetMessage(peerID: phoneID), fromPeerID: phoneID)
         }
         try maybeStop()
-        return try wire(answer).scope
+        return try wire(answer)
     }
 
     /// Whether the Mac can send the file now. A drive that is away has none.
@@ -1027,8 +1060,10 @@ private final class SyncWorld {
     }
 
     private func choice() async throws -> SyncScopeConfiguration {
-        switch dice.below(4) {
+        switch dice.below(6) {
         case 0: SyncScopeConfiguration(syncEntireLibrary: true)
+        case 4: SyncScopeConfiguration(includeMostPlayedCount: 1 + dice.below(3))
+        case 5: SyncScopeConfiguration(artistNames: ["Artist 1"], includeRecentlyAddedCount: 1 + dice.below(3))
         case 1: SyncScopeConfiguration(artistNames: ["Artist \(dice.below(3))"])
         case 2: SyncScopeConfiguration(artistNames: ["Artist 0"], manualPlaylistIDs: Set(try await mac.database.fetchManualPlaylists().prefix(2).map(\.id)))
         default: SyncScopeConfiguration(syncEntireLibrary: true, keepScreenAwakeWhileSyncing: dice.chance(50))
@@ -1332,6 +1367,13 @@ private final class SyncWorld {
         for source in sources { try await mac.database.markSourceOffline(sourceID: source, isOffline: false) }
         for _ in 0..<3 { try await calmSync(phone) }
         try await checkPhone("chosen music")
+        if let peer = try await mac.database.fetchSyncPeer(peerID: phone.peerID) {
+            let chosen = Set(try await server.resolveScopedLibrary(scope: peer.scope).tracks.map(\.id))
+            // A song deleted on the phone stays away, also when another choice is made there and taken back.
+            for id in chosen.subtracting(onPhone).subtracting(deletedSomewhere) {
+                problems.append("chosen song \(tracks.firstIndex(of: id)!) is missing")
+            }
+        }
         // Then everything, which also asks for the songs again that were deleted on the phone.
         try await phone.choose(SyncScopeConfiguration(syncEntireLibrary: true, albumKeys: ["everything"]))
         takenAway = []

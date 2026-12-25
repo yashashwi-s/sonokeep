@@ -197,6 +197,8 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     /// The scope grew or changed since the last complete sync. The change log only lists edits, so music that was
     /// already on the Mac arrives only with a full pull.
     var needsFullScopePull: Bool = false
+    /// `SyncScopeResponseMessage.selection` of the last sync.
+    var lastSelection: String?
     var pendingOutboundBatchID: UUID?
     var pendingOutboundBatch: MobilePendingOutboundBatch?
     var pendingOutboundQueue: [MobilePendingOutboundBatch] = []
@@ -212,7 +214,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope, needsLosslessUpgrade, needsFullScopePull
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
-        case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs
+        case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs, lastSelection
     }
 
     init(from decoder: Decoder) throws {
@@ -223,6 +225,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         needsLosslessUpgrade = try c.decodeIfPresent(Bool.self, forKey: .needsLosslessUpgrade) ?? false
         // Missing in state saved before this flag existed: pull everything in scope once to be sure.
         needsFullScopePull = try c.decodeIfPresent(Bool.self, forKey: .needsFullScopePull) ?? true
+        lastSelection = try c.decodeIfPresent(String.self, forKey: .lastSelection)
         pendingOutboundBatchID = try c.decodeIfPresent(UUID.self, forKey: .pendingOutboundBatchID)
         pendingOutboundBatch = try c.decodeIfPresent(MobilePendingOutboundBatch.self, forKey: .pendingOutboundBatch)
         pendingOutboundQueue = try c.decodeIfPresent([MobilePendingOutboundBatch].self, forKey: .pendingOutboundQueue) ?? []
@@ -1328,6 +1331,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     meta.removedOnDeviceTrackIDs = []
                 }
             }
+            // Songs that got into "most played" or a smart playlist without a change of their own are in no change log.
+            if let selection = resp.selection, selection != meta.lastSelection { meta.needsFullScopePull = true }
+            meta.lastSelection = resp.selection
             meta.hasUnpushedScopeChange = false
             meta.lastSyncedScope = resp.scope
             persistedState.peerMetadata[peerID] = meta
