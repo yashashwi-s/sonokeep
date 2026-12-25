@@ -378,7 +378,7 @@ public final class MacIPhoneSyncController: ObservableObject {
             },
             onUnexpectedStop: { error in
                 await MainActor.run {
-                    weakController.value?.serverDidStop(error)
+                    if let controller = weakController.value { controller.serverDidStop(error) }
                 }
             }
         )
