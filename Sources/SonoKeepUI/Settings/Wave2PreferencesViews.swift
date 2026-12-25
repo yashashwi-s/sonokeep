@@ -461,6 +461,7 @@ public struct ShortcutsSettingsView: View {
                 Button("Cancel") {
                     pendingConflict = nil
                 }
+                .keyboardShortcut(.cancelAction)
                 .controlSize(.small)
 
                 Button("Replace Assignment") {
