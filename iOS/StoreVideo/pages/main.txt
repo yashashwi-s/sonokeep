@@ -25,8 +25,13 @@ sleep 2
 clip wall slow
 sleep 0.15
 mark wall
+only iphone
 scroll 0.5 0.82 0.3 58 in
 scroll 0.5 0.82 0.3 58 out
+only ipad
+scroll 0.5 0.82 0.4 58 in
+scroll 0.5 0.82 0.52 58 out
+all
 mark wall-end
 end
 launch

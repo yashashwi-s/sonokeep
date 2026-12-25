@@ -223,7 +223,7 @@ def moved(picture, up):
         return picture
     h, w = picture.shape[:2]
     top, soft = [v * h for v in plan.get("bars", [0.09, 0.10] if IPAD else [0.12, 0.10])]
-    left, right = [round(v * w) for v in plan.get("page", [0.235, 0.965] if IPAD else [0, 0.925])]
+    left, right = [round(v * w) for v in plan.get("page", [0.197, 0.975] if IPAD else [0, 0.925])]
     y = np.arange(h)
     t = np.clip((y - top) / soft, 0, 1)
     rows = np.clip(y + up * t * t * (3 - 2 * t), 0, h - 1)
