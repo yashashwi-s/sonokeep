@@ -559,14 +559,8 @@ extension LibraryDatabase {
     public func upsertVirtualTag(_ tag: VirtualTagDefinition) throws {
         let handle = try requireHandle()
         let stmt = try prepare("""
-        INSERT INTO virtual_tags (id, key, display_name, expression, is_built_in, description)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-            key = excluded.key,
-            display_name = excluded.display_name,
-            expression = excluded.expression,
-            is_built_in = excluded.is_built_in,
-            description = excluded.description;
+        INSERT OR REPLACE INTO virtual_tags (id, key, display_name, expression, is_built_in, description)
+        VALUES (?, ?, ?, ?, ?, ?);
         """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, tag.id.uuidString)
