@@ -480,7 +480,10 @@ public final class MobileIntentRouter: ObservableObject {
             }
         }
         await concrete?.restoreLastSessionIfNeeded()
-        guard controller.currentTrack != nil || !controller.queue.isEmpty else { return nil }
+        guard controller.currentTrack != nil || !controller.queue.isEmpty else {
+            lastCommandError = String(localized: "There is nothing to resume yet. Choose a song in SonoKeep first.")
+            return nil
+        }
         let shouldPlay = !controller.isPlaying
         // A song that could not be opened before may work now. Its old message must not end the wait below.
         concrete?.clearPlaybackError()

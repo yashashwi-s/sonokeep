@@ -795,6 +795,7 @@ public struct GetCurrentTrackInfoIntent: AppIntent {
     }
 
     public func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        try await openPlayer()
         let playback = await MainActor.run {
             MobileAppContainer.shared.playbackController
         }
