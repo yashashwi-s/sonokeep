@@ -3154,6 +3154,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     private func syncLiveSpeedConfig() {
         let bypassed = isProtectedOutputBypassingDSP
+        if protectionReturnsOnResume {
+            let settings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
+            if settings?.exclusiveModeEnabled != true || settings?.bitPerfectEnabled != true {
+                // Switched off in pause. What was read for the untouched output is read again for the ordinary one.
+                protectionReturnsOnResume = false
+                readBufferedMusicAgain()
+            }
+        }
         let readerBypassed = isReadingForProtectedOutput
         liveSpeedConfig.update(rate: playbackSpeedRate, preservePitch: preservePitchOnSpeedChange, bypassed: readerBypassed)
         livePracticeBox.setBypassed(readerBypassed)
@@ -4403,11 +4411,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             return
         }
 
+        protectionReturnsOnResume = false
         if let dev = activeOutputDevice,
            (perDeviceSettings[dev.uid]?.exclusiveModeEnabled ?? false),
            dev.supportsHogMode {
             isExclusiveModeActive = (try? deviceManager.acquireHogMode(deviceID: dev.deviceID)) != nil
-            protectionReturnsOnResume = false
             if isExclusiveModeActive, pinnedOutputDeviceUID == nil { exclusiveDefaultDeviceUID = dev.uid }
         }
 

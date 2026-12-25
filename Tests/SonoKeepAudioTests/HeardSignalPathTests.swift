@@ -78,4 +78,31 @@ final class HeardSignalPathTests: XCTestCase {
         // After the short fade every sample is the one in the file.
         XCTAssertGreaterThan(player.runs().filter { $0.end > start + 10_000 }.map(\.count).max() ?? 0, 50_000)
     }
+
+    /// Exclusive mode switched off in pause: the music goes on at the chosen speed, also what was already read.
+    func testExclusiveModeSwitchedOffInPauseBringsTheChosenSpeedBack() async throws {
+        let song = try CountedSong(number: 1, frames: 130_000, album: "Album", in: folder)
+        let player = OfflinePlayer(songs: [song])
+        defer { player.close() }
+        let engine = player.engine
+        engine.playbackSpeedRate = 1.25
+        let dac = AudioDeviceInfo(
+            deviceID: 42, uid: "dac", name: "DAC", manufacturer: "", transportType: .usb, nominalSampleRate: 44_100,
+            supportedSampleRates: [44_100], outputChannels: 2, supportsHogMode: true, isDefault: false
+        )
+        await player.play([song])
+        engine.configureProtectedOutputForTesting(device: dac, bitPerfectEnabled: true, isExclusiveModeActive: true, isDoPActive: false)
+        await player.listen(4_096)
+        engine.pause()
+        await player.listen(20_000)
+        try await engine.seek(to: 0.5)
+        try await Task.sleep(for: .milliseconds(200))
+        // As the settings hand it over: nothing is closed and opened again.
+        engine.applyPreferences(AppPreferences(), applyEQ: false)
+        try await Task.sleep(for: .milliseconds(300))
+        engine.resume()
+        let start = player.left.count
+        await player.listen(40_000)
+        XCTAssertLessThan(player.runs().filter { $0.end > start + 6_000 }.map(\.count).max() ?? 0, 3_000)
+    }
 }
