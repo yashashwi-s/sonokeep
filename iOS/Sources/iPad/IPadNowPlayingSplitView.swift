@@ -2501,6 +2501,7 @@ public struct IPadDefaultLyricsPanel: View {
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.mobileStudio) private var studio
     @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
+    @State private var lyricCard: UIImage?
     public let track: Track?
     public let currentTime: Double
     public let onSeek: (Double) -> Void
@@ -2527,11 +2528,13 @@ public struct IPadDefaultLyricsPanel: View {
                     onNudgeOffset: { controller.nudgeLyricsOffset(by: $0) },
                     onResetOffset: { controller.resetLyricsOffset() },
                     onOpenTapSync: { syncSource = .init(track: track, lyrics: lyrics, syncedLines: syncedLines) },
-                    trackTitle: track.displayTitle, trackArtist: track.artistDisplay, trackID: track.id
+                    trackTitle: track.displayTitle, trackArtist: track.artistDisplay, trackID: track.id,
+                    onShareCard: { lyricCard = $0 }
                 )
             } else {
                 LyricsView(lyrics: lyrics, syncedLines: syncedLines, currentTime: currentTime, onSeek: onSeek,
-                           trackTitle: track?.displayTitle, trackArtist: track?.artistDisplay, trackID: track?.id)
+                           trackTitle: track?.displayTitle, trackArtist: track?.artistDisplay, trackID: track?.id,
+                           onShareCard: { lyricCard = $0 })
             }
         }
         // Outside the two cases above: they change places while the next song begins, and the lines set so far would go.
@@ -2540,6 +2543,15 @@ public struct IPadDefaultLyricsPanel: View {
                 MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
             }
         }
+        .sheet(isPresented: showingLyricCard) {
+            if let lyricCard {
+                LyricShareCardSheet(image: lyricCard).modifier(HoldsWindowLayout(isActive: true))
+            }
+        }
+    }
+
+    private var showingLyricCard: Binding<Bool> {
+        Binding(get: { lyricCard != nil }, set: { if !$0 { lyricCard = nil } })
     }
 }
 
