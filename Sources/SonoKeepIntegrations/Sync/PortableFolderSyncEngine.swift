@@ -530,11 +530,13 @@ public final class PortableFolderSyncEngine: Sendable {
     @discardableResult
     public func sweepStaleTempFiles(in destinationURL: URL) -> Int {
         let fm = FileManager.default
-        let rootStd = destinationURL.standardizedFileURL.path
+        let resolvedRoot = Self.resolvedRealURL(for: destinationURL, fileManager: fm) ?? destinationURL.standardizedFileURL
+        let rootStd = resolvedRoot.path
+        let rootPrefix = rootStd.hasSuffix("/") ? rootStd : rootStd + "/"
         guard fm.fileExists(atPath: rootStd) else { return 0 }
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
         guard let enumerator = fm.enumerator(
-            at: destinationURL,
+            at: resolvedRoot,
             includingPropertiesForKeys: keys,
             options: [.skipsPackageDescendants]
         ) else { return 0 }
@@ -551,8 +553,8 @@ public final class PortableFolderSyncEngine: Sendable {
             guard vals?.isSymbolicLink != true, vals?.isRegularFile == true else {
                 continue
             }
-            let stdPath = itemURL.standardizedFileURL.path
-            guard stdPath.hasPrefix(rootStd + "/") else { continue }
+            let stdPath = itemURL.standardizedFileURL.resolvingSymlinksInPath().path
+            guard stdPath.hasPrefix(rootPrefix) else { continue }
             if (try? fm.removeItem(at: itemURL)) != nil {
                 removedCount += 1
             }
@@ -560,7 +562,48 @@ public final class PortableFolderSyncEngine: Sendable {
         return removedCount
     }
 
-    /// Validates that a manifest-supplied relative path cannot escape `destinationURL` (no leading `/`, `~`, or `..`).
+    /// Resolves symlinks along `url` by walking up to the deepest existing node (including broken links).
+    /// Returns `nil` if symlink resolution exceeds `maxSymlinkHops`.
+    private static func resolvedRealURL(
+        for url: URL,
+        fileManager fm: FileManager = .default,
+        maxSymlinkHops: Int = 16
+    ) -> URL? {
+        var current = url.standardizedFileURL
+        for _ in 0...maxSymlinkHops {
+            var existing = current
+            var trailing: [String] = []
+            while !fm.fileExists(atPath: existing.path)
+                && (try? fm.destinationOfSymbolicLink(atPath: existing.path)) == nil {
+                let parent = existing.deletingLastPathComponent()
+                if parent.path == existing.path { break }
+                trailing.append(existing.lastPathComponent)
+                existing = parent
+            }
+            if let linkTarget = try? fm.destinationOfSymbolicLink(atPath: existing.path) {
+                let expanded: URL
+                if linkTarget.hasPrefix("/") {
+                    expanded = URL(fileURLWithPath: linkTarget)
+                } else {
+                    expanded = existing.deletingLastPathComponent().appendingPathComponent(linkTarget)
+                }
+                var next = expanded.standardizedFileURL
+                for segment in trailing.reversed() {
+                    next = next.appendingPathComponent(segment)
+                }
+                current = next.standardizedFileURL
+                continue
+            }
+            var resolved = existing.resolvingSymlinksInPath().standardizedFileURL
+            for segment in trailing.reversed() {
+                resolved = resolved.appendingPathComponent(segment)
+            }
+            return resolved.standardizedFileURL
+        }
+        return nil
+    }
+
+    /// Validates that a relative path stays inside `destinationURL`, including across symbolic links.
     public static func isSafeRelativePath(_ relPath: String, inside destinationURL: URL) -> Bool {
         let trimmed = relPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
@@ -575,9 +618,43 @@ public final class PortableFolderSyncEngine: Sendable {
         for part in parts {
             if part == "." || part == ".." { return false }
         }
-        let rootStd = destinationURL.standardizedFileURL.path
-        let candidateStd = destinationURL.appendingPathComponent(trimmed).standardizedFileURL.path
-        return candidateStd.hasPrefix(rootStd + "/")
+        let fm = FileManager.default
+        guard let resolvedRoot = resolvedRealURL(for: destinationURL, fileManager: fm) else {
+            return false
+        }
+        let rootPath = resolvedRoot.path
+        let rootPrefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+
+        var cursor = resolvedRoot
+        for part in parts {
+            cursor = cursor.appendingPathComponent(String(part))
+            guard let resolvedStep = resolvedRealURL(for: cursor, fileManager: fm),
+                  resolvedStep.path.hasPrefix(rootPrefix) else {
+                return false
+            }
+            cursor = resolvedStep
+        }
+        return cursor.path.hasPrefix(rootPrefix)
+    }
+
+    /// Resolves `raw` as a playlist folder inside `destinationURL`.
+    /// Empty input maps to `destinationURL`; invalid paths fall back to `destinationURL`.
+    static func resolvedPlaylistDirectory(
+        _ raw: String,
+        inside destinationURL: URL
+    ) -> (relativeDirectory: String, directoryURL: URL, fellBack: Bool) {
+        let trimmedWhitespace = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedWhitespace.isEmpty {
+            return ("", destinationURL, false)
+        }
+        var candidate = trimmedWhitespace
+        while candidate.hasSuffix("/") && candidate.count > 1 {
+            candidate.removeLast()
+        }
+        guard isSafeRelativePath(candidate, inside: destinationURL) else {
+            return ("", destinationURL, true)
+        }
+        return (candidate, destinationURL.appendingPathComponent(candidate, isDirectory: true), false)
     }
 
     public func readManifest(at destinationURL: URL) -> PortableSyncManifest? {
@@ -726,14 +803,20 @@ public final class PortableFolderSyncEngine: Sendable {
                 s = "_\(s)"
             }
         }
+        if s.isEmpty || s == "." || s == ".." {
+            s = "Unknown"
+        }
         if s.count > maxLength {
             s = String(s.prefix(maxLength)).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-            if s.isEmpty { s = "Track" }
+            if s.isEmpty || s == "." || s == ".." { s = "Track" }
         }
         // Drives limit names to 255 bytes, and a Japanese or Chinese character takes three. Leaves room for " (2)" and ".flac".
         if s.utf8.count > 230 {
             while s.utf8.count > 230 { s.removeLast() }
             s = s.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        }
+        if s.isEmpty || s == "." || s == ".." {
+            s = "Unknown"
         }
         return s
     }
@@ -1435,10 +1518,12 @@ public final class PortableFolderSyncEngine: Sendable {
 
             // Export relative .m3u8 playlists (skip if cancelled)
             if !Task.isCancelled {
-                let playlistDirTrimmed = profile.playlistDirectory.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-                let playlistRootURL = playlistDirTrimmed.isEmpty
-                    ? destinationURL
-                    : destinationURL.appendingPathComponent(playlistDirTrimmed, isDirectory: true)
+                let resolvedPlaylistDir = Self.resolvedPlaylistDirectory(profile.playlistDirectory, inside: destinationURL)
+                let playlistDirTrimmed = resolvedPlaylistDir.relativeDirectory
+                let playlistRootURL = resolvedPlaylistDir.directoryURL
+                if resolvedPlaylistDir.fellBack && !plan.playlists.isEmpty {
+                    warnings.append(String(localized: "Playlist folder \"\(profile.playlistDirectory)\" could not be used; playlists were placed in the drive root."))
+                }
                 if !plan.playlists.isEmpty { try? companions.createFolder(playlistRootURL) }
 
                 let tracksByID = Dictionary(plan.items.compactMap { item -> (UUID, Track)? in
@@ -1487,6 +1572,12 @@ public final class PortableFolderSyncEngine: Sendable {
                             }
                             suffix += 1
                         }
+                    }
+                    guard Self.isSafeRelativePath(relPLPath, inside: destinationURL) else {
+                        failedPlaylistLowerPaths.insert(relPLPath.precomposedStringWithCanonicalMapping.lowercased())
+                        warnings.append(String(localized: "Skipped playlist \(pl.name) because its destination path is outside the drive."))
+                        failedCount += 1
+                        continue
                     }
                     claimedThisRunLower.insert(relPLPath.precomposedStringWithCanonicalMapping.lowercased())
 
