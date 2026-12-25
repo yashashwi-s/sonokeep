@@ -29,8 +29,14 @@ public final class MobileRadioStore: ObservableObject {
     private var cancellables: Set<AnyCancellable> = []
     private var playbackStateObserver: NSObjectProtocol?
     private var interruptionObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
     private weak var playback: MobilePlaybackController?
     private var wasInterrupted = false
+    private var isInterrupted = false
+    private var outputLeftDuringInterruption = false
+    internal var isBuiltInSpeakerRoute: () -> Bool = {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .builtInSpeaker }
+    }
     private var isUpdateScheduled = false
 
     public init(
@@ -50,6 +56,9 @@ public final class MobileRadioStore: ObservableObject {
         if let interruptionObserver {
             NotificationCenter.default.removeObserver(interruptionObserver)
         }
+        if let routeChangeObserver {
+            NotificationCenter.default.removeObserver(routeChangeObserver)
+        }
     }
 
     public var favoriteStations: [InternetRadioStation] {
@@ -63,6 +72,9 @@ public final class MobileRadioStore: ObservableObject {
     // MARK: - Playback Control (Mutual Exclusion With Local Playback)
 
     public func play(station: InternetRadioStation, pausingLocalPlayback playback: MobilePlaybackController? = nil) {
+        wasInterrupted = false
+        isInterrupted = false
+        outputLeftDuringInterruption = false
         if let playback, playback.isPlaying {
             playback.pausePlayback()
         }
@@ -95,20 +107,48 @@ public final class MobileRadioStore: ObservableObject {
     @discardableResult
     public func answer(_ button: InternetRadioPlayer.SystemButton) -> Bool {
         guard player.systemStation != nil else { return false }
+        if button == .pause || button == .stop || (button == .toggle && player.isOn) {
+            wasInterrupted = false
+        }
         if !player.isOn, button == .play || button == .toggle { activateAudioSession() }
         return player.answer(button)
     }
 
-    private func handleInterruption(type: UInt?, options: UInt?) {
+    internal func handleInterruption(type: UInt?, options: UInt?) {
         switch type.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) {
         case .began:
-            wasInterrupted = player.isOn || player.wasJustStoppedBySystem
+            if !isInterrupted {
+                outputLeftDuringInterruption = false
+            }
+            isInterrupted = true
+            wasInterrupted = wasInterrupted || player.isOn || player.wasJustStoppedBySystem
+            if player.activeStation != nil {
+                // Disconnect the live stream during an interruption so a stalled socket cannot auto-reconnect mid-call.
+                player.pause()
+            }
         case .ended:
             let shouldResume = AVAudioSession.InterruptionOptions(rawValue: options ?? 0).contains(.shouldResume)
-            if wasInterrupted, shouldResume, !player.isOn { answer(.play) }
+            let isOnSpeakerNow = outputLeftDuringInterruption && isBuiltInSpeakerRoute()
+            let shouldRestart = wasInterrupted && shouldResume && !isOnSpeakerNow && !player.isOn
             wasInterrupted = false
+            isInterrupted = false
+            outputLeftDuringInterruption = false
+            if shouldRestart { answer(.play) }
         default:
             break
+        }
+    }
+
+    internal func handleRouteChange(reasonRaw: UInt?) {
+        guard reasonRaw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:)) == .oldDeviceUnavailable else {
+            return
+        }
+        if wasInterrupted || isInterrupted {
+            outputLeftDuringInterruption = true
+        }
+        if player.isOn || player.wasJustStoppedBySystem || player.activeStation != nil {
+            // Tear down the live stream on headphone unplug while preserving pausedStation for manual resume.
+            player.pause()
         }
     }
 
@@ -124,6 +164,9 @@ public final class MobileRadioStore: ObservableObject {
     }
 
     public func stop() {
+        wasInterrupted = false
+        isInterrupted = false
+        outputLeftDuringInterruption = false
         player.stop()
     }
 
@@ -280,6 +323,16 @@ public final class MobileRadioStore: ObservableObject {
             let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt
             Task { @MainActor [weak self] in self?.handleInterruption(type: type, options: options) }
+        }
+
+        // Unplugging headphones disconnects the live stream cleanly so it never reconnects on its own.
+        routeChangeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let reasonRaw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            Task { @MainActor [weak self] in self?.handleRouteChange(reasonRaw: reasonRaw) }
         }
     }
 
