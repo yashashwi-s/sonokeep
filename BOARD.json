@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-25T13:17:55Z",
- "now": "STORE: all seven App Store videos are finished for the iPhone in seven languages and for the iPad in English. The Mac app's film can be watched too. The iPad in German is being cut.",
+ "updated": "2026-12-25T13:23:03Z",
+ "now": "STORE: finished for today. Seven videos for the iPhone in seven languages, for the iPad in English and German, and the Mac app's film in English, German and Japanese. Everything can be made again with one command.",
  "cards": [
   {
    "id": "STORE-0",
@@ -21,8 +21,8 @@
    "title": "STORE-1: App Store video, main page",
    "type": "film",
    "status": "done",
-   "note": "24 seconds. Albums arrive, an even scroll through the covers, a song plays, Home is arranged and changes, light turns dark. iPhone in seven languages, iPad in English. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
-   "updated": "2026-12-25T13:17:55Z",
+   "note": "24 seconds. Albums arrive, an even scroll through the covers, a song plays, Home is arranged and changes, light turns dark. iPhone in seven languages, iPad in English and German. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
+   "updated": "2026-12-25T13:23:03Z",
    "commits": [],
    "media": [
     {
@@ -56,6 +56,10 @@
     {
      "file": "store-main-iphone-fr-preview.mp4",
      "caption": "iPhone, French"
+    },
+    {
+     "file": "store-main-ipad-de-preview.mp4",
+     "caption": "iPad, German"
     }
    ],
    "comments": [
@@ -67,8 +71,8 @@
    "title": "STORE-2: App Store video, Own your music",
    "type": "film",
    "status": "done",
-   "note": "21 seconds. The library, songs arriving from a browser, the album is there, the search finds it, it plays. iPhone in seven languages, iPad in English. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
-   "updated": "2026-12-25T13:17:55Z",
+   "note": "21 seconds. The library, songs arriving from a browser, the album is there, the search finds it, it plays. iPhone in seven languages, iPad in English and German. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
+   "updated": "2026-12-25T13:23:03Z",
    "commits": [],
    "media": [
     {
@@ -102,6 +106,10 @@
     {
      "file": "store-own-your-music-iphone-zh-Hans-preview.mp4",
      "caption": "iPhone, Chinese"
+    },
+    {
+     "file": "store-own-your-music-ipad-de-preview.mp4",
+     "caption": "iPad, German"
     }
    ],
    "comments": [
@@ -113,8 +121,8 @@
    "title": "STORE-3: App Store video, Equalizer",
    "type": "film",
    "status": "done",
-   "note": "20 seconds. A curve drawn with the finger, before and after, AirPods with their own setting, two presets. iPhone in seven languages, iPad in English. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
-   "updated": "2026-12-25T13:17:55Z",
+   "note": "20 seconds. A curve drawn with the finger, before and after, AirPods with their own setting, two presets. iPhone in seven languages, iPad in English and German. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
+   "updated": "2026-12-25T13:23:03Z",
    "commits": [],
    "media": [
     {
@@ -148,6 +156,10 @@
     {
      "file": "store-equalizer-iphone-zh-Hans-preview.mp4",
      "caption": "iPhone, Chinese"
+    },
+    {
+     "file": "store-equalizer-ipad-de-preview.mp4",
+     "caption": "iPad, German"
     }
    ],
    "comments": [
@@ -159,8 +171,8 @@
    "title": "STORE-4: App Store video, Lyrics",
    "type": "film",
    "status": "done",
-   "note": "22 seconds. The words follow the song, a tap jumps to a line, light turns dark in the middle of the song. iPhone in seven languages, iPad in English. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
-   "updated": "2026-12-25T13:17:55Z",
+   "note": "22 seconds. The words follow the song, a tap jumps to a line, light turns dark in the middle of the song. iPhone in seven languages, iPad in English and German. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
+   "updated": "2026-12-25T13:23:03Z",
    "commits": [],
    "media": [
     {
@@ -194,6 +206,10 @@
     {
      "file": "store-lyrics-iphone-zh-Hans-preview.mp4",
      "caption": "iPhone, Chinese"
+    },
+    {
+     "file": "store-lyrics-ipad-de-preview.mp4",
+     "caption": "iPad, German"
     }
    ],
    "comments": [
@@ -205,8 +221,8 @@
    "title": "STORE-5: App Store video, Classical",
    "type": "film",
    "status": "done",
-   "note": "16 seconds. Ten composers, five works by Beethoven, three recordings of the Seventh, and the second movement runs into the third. iPhone in seven languages, iPad in English. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
-   "updated": "2026-12-25T13:17:55Z",
+   "note": "16 seconds. Ten composers, five works by Beethoven, three recordings of the Seventh, and the second movement runs into the third. iPhone in seven languages, iPad in English and German. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
+   "updated": "2026-12-25T13:23:03Z",
    "commits": [],
    "media": [
     {
@@ -240,6 +256,10 @@
     {
      "file": "store-classical-iphone-es-preview.mp4",
      "caption": "iPhone, Spanish"
+    },
+    {
+     "file": "store-classical-ipad-de-preview.mp4",
+     "caption": "iPad, German"
     }
    ],
    "comments": [
@@ -251,8 +271,8 @@
    "title": "STORE-6: App Store video, Hi-res",
    "type": "film",
    "status": "done",
-   "note": "16 seconds. The signal path from the file to the speaker, step by step. No external device is shown, because none can be recorded. iPhone in seven languages, iPad in English. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
-   "updated": "2026-12-25T13:17:55Z",
+   "note": "16 seconds. The signal path from the file to the speaker, step by step. No external device is shown, because none can be recorded. iPhone in seven languages, iPad in English and German. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
+   "updated": "2026-12-25T13:23:03Z",
    "commits": [],
    "media": [
     {
@@ -286,6 +306,10 @@
     {
      "file": "store-hires-dac-iphone-zh-Hans-preview.mp4",
      "caption": "iPhone, Chinese"
+    },
+    {
+     "file": "store-hires-dac-ipad-de-preview.mp4",
+     "caption": "iPad, German"
     }
    ],
    "comments": [
@@ -297,8 +321,8 @@
    "title": "STORE-7: App Store video, Mac sync",
    "type": "film",
    "status": "done",
-   "note": "19 seconds. A real sync: albums arrive, the iPhone finds the Mac, the code is typed. Recorded with a small helper that runs the Mac app's own sync. iPhone in seven languages, iPad in English. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
-   "updated": "2026-12-25T13:17:55Z",
+   "note": "19 seconds. A real sync: albums arrive, the iPhone finds the Mac, the code is typed. Recorded with a small helper that runs the Mac app's own sync. iPhone in seven languages, iPad in English and German. Watched by three critics, checked for Apple's format, loudness, dates and other platforms. The final app is recorded again on your Mac on 2 January with one command.",
+   "updated": "2026-12-25T13:23:03Z",
    "commits": [],
    "media": [
     {
@@ -332,6 +356,10 @@
     {
      "file": "store-mac-sync-iphone-zh-Hans-preview.mp4",
      "caption": "iPhone, Chinese"
+    },
+    {
+     "file": "store-mac-sync-ipad-de-preview.mp4",
+     "caption": "iPad, German"
     }
    ],
    "comments": [
@@ -343,13 +371,21 @@
    "title": "STORE-8: App Store video, the Mac app",
    "type": "film",
    "status": "testing",
-   "note": "First version, 25 seconds, landscape. Albums land in a folder and appear, a scroll, search, a song plays, three layouts, light and dark. Recorded with the real app and a library of its own, never yours. German and Japanese are cut too, not sent. Being recorded once more, so that the covers fill the whole window.",
-   "updated": "2026-12-25T13:17:55Z",
+   "note": "First version, 25 seconds, landscape. Albums land in a folder and appear, a scroll, search, a song plays, three layouts, light and dark. Recorded with the real app and a library of its own, never yours. Being recorded once more, so that the covers fill the whole window.",
+   "updated": "2026-12-25T13:23:03Z",
    "commits": [],
    "media": [
     {
      "file": "store-main-mac-en-preview.mp4",
      "caption": "Mac, English, with sound"
+    },
+    {
+     "file": "store-main-mac-de-preview.mp4",
+     "caption": "Mac, German"
+    },
+    {
+     "file": "store-main-mac-ja-preview.mp4",
+     "caption": "Mac, Japanese"
     }
    ],
    "comments": [
