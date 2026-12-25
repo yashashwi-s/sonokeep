@@ -30,3 +30,7 @@
 - 25 Dec 05:55 IST. Dropped: looks (5, 6, 4 of 10: a showcase, nothing learned, words without singing) and the first half minute (4, 5, 5: a lesson for people who already have the app). Kept: files, two files, curve (last changes made), wall, line, stars (waiting for the third batch, run 51690906757).
 - 25 Dec 06:10 IST. Finished and sent in full quality: files, curve, two files, and the first kit (its texts are only in the private store: clips-kit-tall.zip). Critic again: files 6, two files 6, curve 7; tried and dropped: one step back (4) and the stars that come along (5), both cut from Mac recordings of the wide clips.
 - Open: line, wall, stars from run 51690906757; then critic, full quality, kit again.
+- 25 Dec 06:35 IST. FINISHED, full quality and kit in the private store: 2 curve (7, 7, 7), 3 files (7, 7, 6), 4 wall (7, 6), 6 two files (6, 6, 6), 12 film part (7). None reached 8. The last changes of 3, 4 and 6 were not judged again.
+- Dropped: line (5, 6, 5), stars (4, 5, 5), looks (5, 6, 4), minute (4, 5, 5), undo (4), moving in (5), home screen, from the desk. Their plans stay for line, stars, looks, minute.
+- For the iPhone app: the tapped star fills about a second after the others (tall-stars-live, 19 to 20.5 s; simulator).
+- Ideas for a next round: a song with a voice and a licence would save "line"; nothing else is open. No unsaved work, no wip branches.

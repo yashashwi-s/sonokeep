@@ -1,10 +1,10 @@
 {
  "area": "film",
- "updated": "2026-12-25T00:47:13Z",
- "now": "SHORT: lyrics, letters and stars are recorded and being cut. Three clips are finished.",
+ "updated": "2026-12-25T00:58:54Z",
+ "now": "SHORT: five clips are finished in full quality, with texts, covers and an order for four weeks. This round is over.",
  "limits": {
-  "at": "2026-12-25T00:21:48Z",
-  "window": 45,
+  "at": "2026-12-25T00:58:54Z",
+  "window": 47,
   "reset": "2026-12-25T04:50:00Z",
   "week": 46
  },
@@ -13,9 +13,9 @@
    "id": "SHORT-0",
    "title": "SHORT-0: the recording tool",
    "type": "film",
-   "status": "testing",
-   "note": "The robot touches the real app in a simulator, with one or two fingers, and notes where the finger was. All screens for the clips are known. Not proved yet: how smooth the first real clips are.",
-   "updated": "2026-12-24T13:54:40Z",
+   "status": "done",
+   "note": "The robot works, and one command cuts each clip again from its recordings. The two files use the recording of the wide clips.",
+   "updated": "2026-12-25T00:58:54Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -84,9 +84,9 @@
    "id": "SHORT-4",
    "title": "SHORT-4: the wall of covers",
    "type": "film",
-   "status": "doing",
-   "note": "7 of 10, \"the only one I might watch twice\". Recorded again with longer rests on fewer letters.",
-   "updated": "2026-12-25T00:08:15Z",
+   "status": "testing",
+   "note": "Finished, 9 seconds. Marks of strict viewers: 7, then 6 (\"the covers stop my thumb\"). After that the whole row was brought into the picture; not judged again. Yours to judge.",
+   "updated": "2026-12-25T00:58:54Z",
    "commits": [],
    "media": [
     {
@@ -104,9 +104,9 @@
    "id": "SHORT-5",
    "title": "SHORT-5: tap a line of the lyrics",
    "type": "film",
-   "status": "doing",
-   "note": "6 of 10: the same two lines were tapped twice. Recorded again with four different lines.",
-   "updated": "2026-12-25T00:08:15Z",
+   "status": "done",
+   "note": "Dropped after four versions: 5, 6 and 5 of 10. The words are not sung in the song, so nobody can hear that the line is right. With a song that has a voice and a licence it would be a good clip.",
+   "updated": "2026-12-25T00:58:54Z",
    "commits": [],
    "media": [
     {
@@ -144,9 +144,9 @@
    "id": "SHORT-7",
    "title": "SHORT-7: five stars and play counts",
    "type": "film",
-   "status": "doing",
-   "note": "5 of 10: the playlist comes too late. Recorded again without pauses.",
-   "updated": "2026-12-25T00:08:15Z",
+   "status": "done",
+   "note": "Dropped after four versions: 4, 5 and 5 of 10, too much like a lesson. Seen on the way, for the iPhone app: when one taps the fifth star, the first four fill at once and the tapped one only about a second later (seen in the simulator).",
+   "updated": "2026-12-25T00:58:54Z",
    "commits": [],
    "media": [
     {
@@ -164,9 +164,9 @@
    "id": "SHORT-8",
    "title": "SHORT-8: from the Mac to the iPhone",
    "type": "film",
-   "status": "todo",
-   "note": "Put aside for now: the real Mac app would have to run beside the phone on one machine, with a question of the system that no robot may answer. Nothing is invented instead.",
-   "updated": "2026-12-24T14:15:56Z",
+   "status": "done",
+   "note": "Not made: the real Mac app would have to run beside the phone on one machine, with a question of the system that no robot may answer. Nothing is invented instead.",
+   "updated": "2026-12-25T00:58:54Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -175,9 +175,9 @@
    "id": "SHORT-9",
    "title": "SHORT-9: widgets and lock screen",
    "type": "film",
-   "status": "todo",
+   "status": "done",
    "note": "Dropped: a simulator shows widgets only on the plain standard screen between standard apps. That would not be worth watching.",
-   "updated": "2026-12-24T14:15:56Z",
+   "updated": "2026-12-25T00:58:54Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -207,13 +207,17 @@
    "title": "SHORT-12: a song, a tape, a disc, a file",
    "type": "film",
    "status": "testing",
-   "note": "The new version got 7 of 10: a good story, but it ends without a point and its words lie low. It stays here as an extra, not as one of the finished clips.",
-   "updated": "2026-12-24T19:50:00Z",
+   "note": "Finished, 16.5 seconds, 7 of 10. A part of film 1 for the days before it. Its words lie low, so look at the preview of the platform first.",
+   "updated": "2026-12-25T00:58:54Z",
    "commits": [],
    "media": [
     {
      "file": "short-12-then-a-file-preview.mp4",
-     "caption": "First version"
+     "caption": "Newest version"
+    },
+    {
+     "file": "short-12-then-a-file-cover.jpg",
+     "caption": "Cover"
     }
    ],
    "comments": []
@@ -255,8 +259,8 @@
    "title": "SHORT-14: texts and covers for the tall clips",
    "type": "film",
    "status": "testing",
-   "note": "For each finished clip: what is seen, titles, a caption, true facts with proof, what must not be said. In the private store as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says.",
-   "updated": "2026-12-25T00:21:48Z",
+   "note": "Texts and covers for the five finished clips and an order for four weeks, in the private store as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says. It allows social media, but no remixing.",
+   "updated": "2026-12-25T00:58:54Z",
    "commits": [],
    "media": [],
    "comments": []
