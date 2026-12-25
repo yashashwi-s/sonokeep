@@ -217,6 +217,26 @@ final class ToolFaultTests: XCTestCase {
         }
     }
 
+    /// On the first of January the page only said that it unlocks after ten hours.
+    func testYearInReviewOpensOnTheYearThatJustEnded() throws {
+        let newYear = try XCTUnwrap(Calendar.gregorianHere.date(from: DateComponents(year: 2026, month: 1, day: 1)))
+        let song = Track(filePath: "/Music/year/1.flac", title: "One")
+        let plays = (1...12).map { hour in
+            PlayHistoryEntry(
+                trackID: song.id, trackTitle: "One", artistDisplay: "", album: "", playedAt: newYear.addingTimeInterval(Double(-hour) * 7_200),
+                durationPlayedSeconds: 3_600, completed: true
+            )
+        }
+        func open(_ year: Int, _ mayLookBack: Bool) -> YearInReviewReport {
+            YearInReviewView.reportToOpen(year: year, mayLookBack: mayLookBack) {
+                YearInReviewService().computeReport(year: $0, playEvents: plays, libraryTracks: [song])
+            }
+        }
+        XCTAssertEqual(open(2026, true).year, 2025)
+        XCTAssertEqual(open(2026, false).year, 2026, "Chosen by hand")
+        XCTAssertEqual(open(2027, true).year, 2027, "Nothing in the year before either")
+    }
+
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTools-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

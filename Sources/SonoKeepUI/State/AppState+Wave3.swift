@@ -1305,6 +1305,7 @@ extension AppState {
             self.missingTracksCache = []
             self.needsHealthScanAgain = false
             self.latestDuplicateGroups = []
+            self.latestYearInReviewReport = nil
             DuplicateUndoSessionStore.shared.hasScanned = false
 
             let updatedEntry = LibraryCatalogEntry(
