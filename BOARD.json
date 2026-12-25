@@ -1,9 +1,9 @@
 {
  "area": "ios",
- "updated": "2026-12-25T12:14:00Z",
- "now": "A small repair of the Mac Sync page is being checked; more work follows at 18:40.",
+ "updated": "2026-12-25T12:16:00Z",
+ "now": "Two small repairs are being checked: the Mac Sync page and downloads from a server.",
  "limits": {
-  "at": "2026-12-25T12:12:58Z",
+  "at": "2026-12-25T12:13:38Z",
   "window": 87,
   "reset": "2026-12-25T14:50:00Z",
   "week": 76
@@ -1866,6 +1866,19 @@
    "updated": "2026-12-25T12:14:00Z",
    "commits": [
     "92c71de1"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-114",
+   "title": "A server download that fails is no longer lost without a word",
+   "type": "bug",
+   "status": "testing",
+   "note": "When you downloaded one song from your server, left the page and the download failed, nothing was said. Now a message with the name of the song appears wherever you are. Not proved yet: the check is running, and there is no test of its own.",
+   "updated": "2026-12-25T12:16:00Z",
+   "commits": [
+    "27b4a9d1"
    ],
    "media": [],
    "comments": []
