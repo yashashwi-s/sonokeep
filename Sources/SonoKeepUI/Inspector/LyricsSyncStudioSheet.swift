@@ -332,16 +332,31 @@ public struct LyricsSyncStudioSheet: View {
                 return
             }
         }
-        let dest = URL(fileURLWithPath: track.filePath).deletingPathExtension().appendingPathExtension("lrc")
-        if FileManager.default.fileExists(atPath: dest.path) {
-            pendingOverwriteFilename = dest.lastPathComponent
-            showOverwriteConfirmation = true
-        } else {
-            performSaveSidecar()
+        if appState.preferences.tagWritePolicy == .canWriteTags {
+            let dest = URL(fileURLWithPath: track.filePath).deletingPathExtension().appendingPathExtension("lrc")
+            if FileManager.default.fileExists(atPath: dest.path) {
+                pendingOverwriteFilename = dest.lastPathComponent
+                showOverwriteConfirmation = true
+                return
+            }
         }
+        performSaveSidecar()
     }
 
     private func performSaveSidecar() {
+        let rendered = LRCBuilderEngine.renderLRC(
+            lines: lines,
+            title: track.displayTitle,
+            artist: track.artistDisplay,
+            album: track.album
+        )
+        guard appState.preferences.tagWritePolicy == .canWriteTags else {
+            hasUnsavedChanges = false
+            onSavedLRC?(rendered)
+            statusMessage = String(localized: "Saved Synced Lyrics")
+            appState.showToast(String(localized: "Saved Synced Lyrics"), detail: track.displayTitle)
+            return
+        }
         let audioURL = URL(fileURLWithPath: track.filePath)
         do {
             let dest = try LRCBuilderEngine.saveSidecarLRC(
@@ -351,12 +366,6 @@ public struct LyricsSyncStudioSheet: View {
                 artist: track.artistDisplay,
                 album: track.album,
                 policy: appState.preferences.tagWritePolicy
-            )
-            let rendered = LRCBuilderEngine.renderLRC(
-                lines: lines,
-                title: track.displayTitle,
-                artist: track.artistDisplay,
-                album: track.album
             )
             hasUnsavedChanges = false
             onSavedLRC?(rendered)
