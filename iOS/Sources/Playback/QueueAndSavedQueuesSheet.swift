@@ -877,11 +877,7 @@ public struct QueueAndSavedQueuesSheet: View {
     }
 
     private func profile(for track: Track) -> HarmonicTrackProfile {
-        let energy = sonicEnergies[track.id] ?? 0.5
-        if let analysis = harmonicAnalyses[track.id] {
-            return HarmonicTrackProfile(analysis: analysis, energy: energy)
-        }
-        return HarmonicTrackProfile(track: track, energy: energy)
+        HarmonicTrackProfile(track: track, analysis: harmonicAnalyses[track.id], energy: sonicEnergies[track.id] ?? 0.5)
     }
 
     private func incomingTransition(forQueueIndex index: Int) -> HarmonicTransition? {

@@ -58,8 +58,12 @@ public struct MobileHarmonicDial: View {
     }
 
     private var activeKey: HarmonicKey? {
-        if let analyzed = currentAnalysis?.key { return analyzed }
-        return track?.musicalKey.flatMap(HarmonicKey.parse)
+        guard let track else { return currentAnalysis?.key }
+        return EffectiveHarmonics(track: track, analysis: currentAnalysis).key
+    }
+
+    private var isKeyFromTag: Bool {
+        track.map { EffectiveHarmonics(track: $0, analysis: currentAnalysis).isKeyFromTag } ?? false
     }
 
     private var effectiveFocusKey: HarmonicKey? {
@@ -89,7 +93,7 @@ public struct MobileHarmonicDial: View {
             return String(localized: "Harmonic dial, no musical key detected yet")
         }
         let confText: String
-        if let analysis = currentAnalysis {
+        if let analysis = currentAnalysis, !isKeyFromTag {
             confText = confidenceDescription(analysis.confidence)
         } else {
             confText = String(localized: "from tag")
@@ -343,13 +347,17 @@ public struct MobileHarmonicDial: View {
             HStack(spacing: 12) {
                 if let analysis = currentAnalysis {
                     Text(String(format: "A = %.0f Hz", analysis.referencePitchHz))
-                    if let bpm = analysis.bpm {
+                    if let bpm = track.map({ EffectiveHarmonics(track: $0, analysis: analysis).bpm }) ?? analysis.bpm {
                         Text("\(Int(clamped: bpm.rounded())) BPM")
                     }
-                    Text("Conf. \(confidenceDescription(analysis.confidence))")
-                    if analysis.confidence < 0.45, let runnerUp = analysis.secondKey {
-                        Text("or \(runnerUp.camelotCode)")
-                            .foregroundStyle(palette.terracottaLow.color)
+                    if isKeyFromTag {
+                        Text("Tag metadata")
+                    } else {
+                        Text("Conf. \(confidenceDescription(analysis.confidence))")
+                        if analysis.confidence < 0.45, let runnerUp = analysis.secondKey {
+                            Text("or \(runnerUp.camelotCode)")
+                                .foregroundStyle(palette.terracottaLow.color)
+                        }
                     }
                 } else if let track {
                     if let bpm = track.bpm, bpm > 0 {
@@ -584,29 +592,28 @@ public struct MobileHarmonicDial: View {
             var counts: [HarmonicKey: Int] = [:]
             for t in tracks {
                 if Task.isCancelled { return }
-                if let key = analyses[t.id]?.key ?? t.musicalKey.flatMap(HarmonicKey.parse) {
+                if let key = EffectiveHarmonics(track: t, analysis: analyses[t.id]).key {
                     counts[key, default: 0] += 1
                 }
             }
 
             var matches: [(track: Track, transition: HarmonicTransition)] = []
             if let anchorKey {
+                let anchor = currentTrack.map { EffectiveHarmonics(track: $0, analysis: currentAnal) }
                 let anchorProfile = HarmonicTrackProfile(
                     trackID: currentTrack?.id ?? UUID(),
                     key: anchorKey,
-                    keyConfidence: currentAnal?.confidence ?? 1.0,
+                    keyConfidence: anchor?.keyConfidence ?? 1.0,
                     tuningCents: currentAnal?.tuningCents ?? 0,
-                    bpm: currentAnal?.bpm ?? currentTrack?.bpm.map(Double.init),
-                    bpmConfidence: currentAnal?.bpmConfidence ?? 1.0
+                    bpm: anchor?.bpm,
+                    bpmConfidence: anchor?.bpmConfidence ?? 1.0
                 )
                 let compatibleSet = anchorKey.compatibleNeighbors
                 let currentID = currentTrack?.id
                 for candidate in tracks where candidate.id != currentID && !candidate.isOffline {
                     if Task.isCancelled { return }
-                    guard let candidateKey = analyses[candidate.id]?.key ?? candidate.musicalKey.flatMap(HarmonicKey.parse),
-                          compatibleSet.contains(candidateKey) else { continue }
-                    let profile = analyses[candidate.id].map { HarmonicTrackProfile(analysis: $0) }
-                        ?? HarmonicTrackProfile(track: candidate)
+                    let profile = HarmonicTrackProfile(track: candidate, analysis: analyses[candidate.id])
+                    guard let candidateKey = profile.key, compatibleSet.contains(candidateKey) else { continue }
                     let transition = HarmonicFlowPlanner.transition(from: anchorProfile, to: profile)
                     matches.append((candidate, transition))
                 }

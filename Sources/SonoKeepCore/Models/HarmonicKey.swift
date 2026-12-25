@@ -323,3 +323,45 @@ public struct TrackHarmonicAnalysis: Codable, Sendable, Equatable, Hashable, Ide
             && self.analyzerVersion >= analyzerVersion
     }
 }
+
+/// Key and tempo chosen between a measurement and the file's own tags.
+public struct EffectiveHarmonics: Sendable, Equatable {
+    /// A measurement below this is close to a guess, so it never replaces a tag the user already has.
+    public static let minimumConfidence = 0.35
+
+    public private(set) var key: HarmonicKey?
+    public private(set) var keyConfidence: Double
+    public private(set) var isKeyFromTag: Bool
+    public private(set) var bpm: Double?
+    public private(set) var bpmConfidence: Double
+
+    public var isKeyReliable: Bool { keyConfidence >= Self.minimumConfidence }
+    public var isBPMReliable: Bool { bpmConfidence >= Self.minimumConfidence }
+
+    public init(track: Track, analysis: TrackHarmonicAnalysis?) {
+        let taggedKey = track.musicalKey.flatMap(HarmonicKey.parse)
+        let taggedBPM = track.bpm.map(Double.init)
+        key = taggedKey
+        keyConfidence = taggedKey != nil ? 1.0 : 0.0
+        isKeyFromTag = taggedKey != nil
+        bpm = taggedBPM
+        bpmConfidence = taggedBPM != nil ? 1.0 : 0.0
+        guard let analysis else { return }
+        if let measured = analysis.key, taggedKey == nil || analysis.confidence >= Self.minimumConfidence {
+            key = measured
+            keyConfidence = analysis.confidence
+            isKeyFromTag = false
+        }
+        if let measured = analysis.bpm, taggedBPM == nil || analysis.bpmConfidence >= Self.minimumConfidence {
+            bpm = taggedBPM.flatMap { Self.isSameTempo($0, inAnotherOctave: measured) ? $0 : nil } ?? measured
+            bpmConfidence = analysis.bpmConfidence
+        }
+    }
+
+    /// The measurement cannot tell 85 from 170 beats per minute, so a tag that says exactly half or double is right.
+    private static func isSameTempo(_ tagged: Double, inAnotherOctave measured: Double) -> Bool {
+        guard tagged > 0, measured > 0 else { return false }
+        let octaves = abs(log2(tagged / measured))
+        return abs(octaves - 1) < 0.06
+    }
+}

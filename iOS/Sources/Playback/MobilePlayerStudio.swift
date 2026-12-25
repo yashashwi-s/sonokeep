@@ -362,13 +362,14 @@ struct MobilePlayerBadges: View {
 
     private var harmonicTechnicalLine: String? {
         var parts: [String] = []
-        if let key = harmonicAnalysis?.key ?? track.musicalKey.flatMap(HarmonicKey.parse) {
+        let harmonics = EffectiveHarmonics(track: track, analysis: harmonicAnalysis)
+        if let key = harmonics.key {
             parts.append(key.camelotCode)
         }
         if let analysis = harmonicAnalysis {
             parts.append(String(format: "A = %.0f", analysis.referencePitchHz))
         }
-        if let bpm = harmonicAnalysis?.bpm ?? track.bpm.map(Double.init), bpm > 0 {
+        if let bpm = harmonics.bpm, bpm > 0 {
             parts.append("\(Int(clamped: bpm.rounded())) BPM")
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

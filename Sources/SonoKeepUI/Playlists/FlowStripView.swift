@@ -35,20 +35,10 @@ public struct FlowStripView: View {
 
     private var profiles: [HarmonicTrackProfile] {
         sourceTracks.map { track in
-            let energy = appState.sonicEnergyByTrackID[track.id] ?? 0.5
-            if let analysis = appState.harmonicAnalysis(for: track.id) {
-                let resolved = AppState.effectiveHarmonics(for: track, analysis: analysis)
-                return HarmonicTrackProfile(
-                    trackID: track.id,
-                    key: resolved.key,
-                    keyConfidence: resolved.keyConfidence,
-                    tuningCents: analysis.tuningCents,
-                    bpm: resolved.bpm,
-                    bpmConfidence: resolved.bpmConfidence,
-                    energy: energy
-                )
-            }
-            return HarmonicTrackProfile(track: track, energy: energy)
+            HarmonicTrackProfile(
+                track: track, analysis: appState.harmonicAnalysis(for: track.id),
+                energy: appState.sonicEnergyByTrackID[track.id] ?? 0.5
+            )
         }
     }
 
