@@ -951,6 +951,40 @@ final class MobileSyncClientTests: XCTestCase {
         }
     }
 
+    /// After pairing again the phone goes through its whole change log. A playlist it had deleted once, and that has come
+    /// back from the Mac since, was then deleted on the Mac and here.
+    func testAPlaylistThatCameBackIsNotDeletedAfterPairingAgain() async throws {
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+        let db = try LibraryDatabase.inMemory()
+        let gone = ManualPlaylist(name: "Gone"), back = ManualPlaylist(name: "Back"), smart = SmartPlaylist(name: "Back, too")
+        for playlist in [gone, back] {
+            try await db.upsertManualPlaylist(playlist)
+            try await db.deleteManualPlaylist(id: playlist.id)
+        }
+        try await db.upsertSmartPlaylist(smart)
+        try await db.deleteSmartPlaylist(id: smart.id)
+        try await db.upsertManualPlaylist(back, originDeviceID: handler.serverPeerID)
+        try await db.upsertSmartPlaylist(smart, originDeviceID: handler.serverPeerID)
+        let manager = makeManager(database: db, pskStore: InMemorySyncPSKStore())
+        try await manager.pair(
+            with: SyncDiscoveredMac(
+                peerID: handler.serverPeerID, displayName: handler.serverDisplayName,
+                endpoint: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!), txtRecords: ["pair": "1"]
+            ),
+            sixDigitCode: pairSession.code
+        )
+        let syncPort = await server.syncPort
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: try XCTUnwrap(syncPort))!)
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        let sent = await handler.receivedMutations
+        XCTAssertEqual(sent.flatMap(\.deletedManualPlaylistIDs), [gone.id])
+        XCTAssertEqual(sent.flatMap(\.deletedSmartPlaylistIDs), [])
+    }
+
     func testANewCoverFromTheMacsLibraryArrives() async throws {
         let handler = LoopbackMacServerHandler()
         let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
