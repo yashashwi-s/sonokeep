@@ -786,6 +786,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var undoMarkByTransaction: [UUID: UndoMark] = [:]
     /// Optional test hook, called when tags were written, restored or read, before the rows are saved.
     internal var onBeforeSavingTagsForTesting: (@MainActor () async -> Void)? = nil
+    /// Runs when an edit of very many songs was worked out away from the main thread and is about to be used.
+    internal var onLongEditWorkedOutForTesting: (@MainActor () async -> Void)? = nil
     /// Optional test hook, called away from the main thread before the folder of a source is looked for.
     internal var onFolderLookupForTesting: (@Sendable (UUID) -> Void)? = nil
     /// Optional test hook, called away from the main thread before it is asked whether the drive of a source is there.
@@ -1102,6 +1104,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// The edit of `draft`, put onto the rows the library holds now. Copies in memory can be older.
     func commitPayload(of draft: InspectorTagsDraftSnapshot) async -> (tracks: [Track], operationName: String)? {
         let ids = draft.heldTracks.map(\.id)
+        if ids.count > Self.longEdit {
+            // Worked out away from the main thread. If anything was rated, edited or saved meanwhile, it starts again.
+            for _ in 0..<3 {
+                let revision = libraryDataRevision
+                guard let read = try? await database.fetchTracksAndWriteCount(ids: ids, includeBlobs: false) else { break }
+                let rows = read.tracks + rowsInMemory(of: ids, besides: read.tracks)
+                let payload = await Self.workedOut(awayFromMain: true) {
+                    draft.buildCommitPayload(tracksByID: Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
+                }
+                await onLongEditWorkedOutForTesting?()
+                let writes = try? await database.writeCount()
+                if writes == read.writes, libraryDataRevision == revision { return payload }
+            }
+        }
         let fresh = (try? await database.fetchTracks(ids: ids)) ?? []
         var rows = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if rows.count < ids.count {
