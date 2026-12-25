@@ -1,0 +1,2 @@
+iphone: build failure, tests skipped
+/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileRedrawWorkTests.swift:79:21: error: cannot find 'MobileAudioEngine' in scope
