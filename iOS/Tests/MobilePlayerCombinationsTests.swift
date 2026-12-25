@@ -1,0 +1,101 @@
+import XCTest
+@testable import SonoKeepAudio
+import SonoKeepCore
+@testable import SonoKeep
+
+/// Things that only go wrong when two parts of the player meet.
+@MainActor
+final class MobilePlayerCombinationsTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepCombinations-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+        try await super.tearDown()
+    }
+
+    private func makePlayer(database: LibraryDatabase? = nil) throws -> MobilePlaybackController {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "audio.sonokeep.tests.combinations.\(UUID().uuidString)"))
+        return MobilePlaybackController(
+            database: try database ?? LibraryDatabase(inMemory: true),
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: folder, userDefaults: defaults, enableSystemIntegration: false
+        )
+    }
+
+    private func song(_ title: String, album: String = "Album") -> Track {
+        Track(filePath: folder.appendingPathComponent("\(title).wav").path, format: .wav, sampleRate: 8_000,
+              bitDepth: 16, channels: 1, durationSeconds: 60, title: title, artists: ["Artist"], album: album)
+    }
+
+    /// A minute of silence.
+    private func writeSong(_ title: String, album: String = "Album") throws -> Track {
+        let size = 60 * 16_000
+        var file = Data()
+        func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + size)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+        number(UInt32(8_000)); number(UInt32(16_000)); number(UInt16(2)); number(UInt16(16))
+        text("data"); number(UInt32(size))
+        file.append(Data(count: size))
+        let track = song(title, album: album)
+        try file.write(to: URL(fileURLWithPath: track.filePath))
+        return track
+    }
+
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<1_000 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
+
+    // MARK: - A song that can't be played
+
+    /// The page showed the new title over the cover, the lyrics and the marks of the song before.
+    func testASongWithoutItsFileDoesNotKeepTheLyricsOfTheSongBefore() async throws {
+        let first = try writeSong("First")
+        let words = folder.appendingPathComponent("First.lrc")
+        try "[00:01.00]Only in the first song".write(to: words, atomically: true, encoding: .utf8)
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+
+        await player.play(tracks: [first, song("Gone")], startingAt: 0)
+        let hasWords = await eventually { !player.parsedSyncedLyrics.isEmpty }
+        XCTAssertTrue(hasWords)
+        await player.nextTrack()
+        XCTAssertEqual(player.currentTrack?.title, "Gone")
+        XCTAssertNotNil(player.lastPlaybackError)
+        XCTAssertTrue(player.parsedSyncedLyrics.isEmpty)
+        XCTAssertNil(player.currentLyrics.syncedLRC)
+
+        // The same for a kind of file that is refused, together with the passage that was marked.
+        await player.previousTrack()
+        XCTAssertEqual(player.currentTrack?.title, "First")
+        let hasWordsAgain = await eventually { !player.parsedSyncedLyrics.isEmpty }
+        XCTAssertTrue(hasWordsAgain)
+        player.lyricsOffsetSeconds = 1
+        player.setABLoopStart(at: 5)
+        player.setABLoopEnd(at: 10)
+        var refused = song("Refused")
+        refused.filePath = folder.appendingPathComponent("Refused.wma").path
+        refused.format = .wma
+        await player.play(tracks: [refused], startingAt: 0)
+        XCTAssertEqual(player.currentTrack?.title, "Refused")
+        XCTAssertNotNil(player.lastPlaybackError)
+        XCTAssertTrue(player.parsedSyncedLyrics.isEmpty)
+        XCTAssertEqual(player.lyricsOffsetSeconds, 0)
+        XCTAssertNil(player.abLoopStartSeconds)
+        XCTAssertNil(player.abLoopEndSeconds)
+    }
+}

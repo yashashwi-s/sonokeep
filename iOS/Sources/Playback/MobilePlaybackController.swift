@@ -4284,7 +4284,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             currentTime = 0.0
             duration = track.effectiveDurationSeconds
             lastPlaybackError = reason
-            waitAt(waitingPlace)
+            waitAt(waitingPlace ?? QueuePlace(index: currentQueueIndex, trackID: track.id, seconds: 0.0))
             isPlaying = false
             playbackStatus = .stopped
             MobileHaptics.error()
@@ -4308,7 +4308,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             logger.error("Missing audio file at \(track.filePath, privacy: .private) (relative: \(track.relativePath ?? "", privacy: .private))")
             if await skippedToNextSong() { return }
             engine.stop()
-            waitAt(waitingPlace)
+            // Without this the cover and the lyrics of the song before would stay under the name of this one.
+            waitAt(waitingPlace ?? QueuePlace(index: currentQueueIndex, trackID: track.id, seconds: position))
             lastPlaybackError = missingFileMessage(for: currentTrack ?? track)
             isPlaying = false
             playbackStatus = .stopped
@@ -4392,7 +4393,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         var seconds: Double
     }
 
-    /// Every song was tried in vain. The queue goes back to where the music stopped, not to its last song.
+    /// The song shown can't be played, with its own cover, lyrics and marks. When every song was tried in vain, the queue
+    /// goes back to where the music stopped, not to its last song.
     private func waitAt(_ place: QueuePlace?) {
         guard let place, queue.indices.contains(place.index), queue[place.index].id == place.trackID else { return }
         let track = queue[place.index]
@@ -4401,6 +4403,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         isCurrentTrackLoved = track.isLoved
         currentTime = place.seconds
         duration = track.effectiveDurationSeconds
+        clearABLoop()
         restoreLyricsOffset(for: track)
         resetPlaySession(for: track)
         loadArtworkAndLyricsAsync(for: track)
