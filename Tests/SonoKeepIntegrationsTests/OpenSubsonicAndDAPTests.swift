@@ -314,7 +314,10 @@ final class OpenSubsonicAndDAPTests: XCTestCase {
 
         // A song played on the train an hour ago counts for an hour ago.
         let earlier = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 3_600).rounded())
-        _ = try await call("scrobble", ("id", tracks[1].id.uuidString), ("time", "\(Int(earlier.timeIntervalSince1970 * 1000))"))
+        // The answer got lost on the way, so the app sends the same play again: it still counts once.
+        for _ in 0..<2 {
+            _ = try await call("scrobble", ("id", tracks[1].id.uuidString), ("time", "\(Int(earlier.timeIntervalSince1970 * 1000))"))
+        }
 
         let saved = try await db.fetchTracks(ids: tracks.map(\.id))
         XCTAssertEqual(saved.map(\.isLoved), [true, true, true, true, false])
