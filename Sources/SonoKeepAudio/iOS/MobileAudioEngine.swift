@@ -171,11 +171,6 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         lock.lock()
         crossfadeEnabled = enabled
         crossfadeDurationSeconds = max(0.0, min(12.0, durationSeconds))
-        if !enabled {
-            crossfadeActive = false
-            crossfadeFramesTotal = 0
-            crossfadeFramesElapsed = 0
-        }
         lock.unlock()
     }
 
@@ -183,11 +178,6 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         lock.lock()
         stopAtEndOfCurrentTrack = stop
         endOfTrackFadeOutSeconds = max(0.0, min(15.0, fadeOutSeconds))
-        if stop {
-            crossfadeActive = false
-            crossfadeFramesTotal = 0
-            crossfadeFramesElapsed = 0
-        }
         lock.unlock()
     }
 
@@ -219,9 +209,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
             loopStartFrame = rawStart
             loopEndFrame = rawEnd
             loopStartSeconds = Double(rawStart) / sr
-            crossfadeActive = false
-            crossfadeFramesTotal = 0
-            crossfadeFramesElapsed = 0
+            undoCrossfadeLocked()
         } else {
             loopStartFrame = nil
             loopEndFrame = nil
@@ -238,6 +226,12 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         nextAccessRelease: (() -> Void)? = nil
     ) {
         lock.lock()
+        if crossfadeActive {
+            lock.unlock()
+            decoder.close()
+            nextAccessRelease?()
+            return
+        }
         let previousNext = nextDecoder
         let previousRelease = self.nextAccessRelease
         nextTrack = track
@@ -249,9 +243,6 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
             inputRate: decoder.format.sampleRate,
             outputRate: outputSampleRate
         )
-        crossfadeActive = false
-        crossfadeFramesTotal = 0
-        crossfadeFramesElapsed = 0
         lock.unlock()
 
         previousNext?.close()
@@ -260,6 +251,10 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
 
     public func clearPreloadedNext() {
         lock.lock()
+        if crossfadeActive {
+            lock.unlock()
+            return
+        }
         let previousNext = nextDecoder
         let previousRelease = nextAccessRelease
         nextTrack = nil
@@ -268,9 +263,6 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         nextAccessRelease = nil
         nextTransitionPlan = nil
         nextStartFrame = 0
-        crossfadeActive = false
-        crossfadeFramesTotal = 0
-        crossfadeFramesElapsed = 0
         lock.unlock()
 
         previousNext?.close()
@@ -288,14 +280,20 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         loopSeam.reset()
         primaryResampler.reset()
         primaryOutputFramesProduced = Int64((clamped * outputSampleRate).rounded())
-        if crossfadeActive, let nDec = nextDecoder {
-            try? nDec.seek(toFrame: nextStartFrame)
-            nextResampler?.reset()
-        }
+        undoCrossfadeLocked()
+        return true
+    }
+
+    /// The song that was already mixed in begins again later. Only where the current one jumps: once the two are heard
+    /// together the fade is finished, whatever is switched or queued meanwhile. Broken off, the old song would jump back to
+    /// its full level and the new one would lack its beginning.
+    private func undoCrossfadeLocked() {
+        guard crossfadeActive else { return }
+        try? nextDecoder?.seek(toFrame: nextStartFrame)
+        nextResampler?.reset()
         crossfadeActive = false
         crossfadeFramesTotal = 0
         crossfadeFramesElapsed = 0
-        return true
     }
 
     public func close() {

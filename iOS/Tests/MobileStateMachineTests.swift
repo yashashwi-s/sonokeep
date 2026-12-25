@@ -126,6 +126,41 @@ final class MobileStateMachineTests: XCTestCase {
         player.checkSteps(below: 0.02)
         report(player, "jump")
     }
+
+    /// Any change of the queue, and switching crossfade off, reaches the decoder while two songs are already mixed.
+    func testAFadeThatHasBegunIsFinished() throws {
+        let songs = try songs([96_000, 96_000])
+        for change in ["nothing", "crossfade off", "next song opened again", "no next song", "stop at the end"] {
+            let stream = MobileGaplessDecoderStream(
+                track: songs[0].track, decoder: try AudioDecoderFactory.open(track: songs[0].track), outputSampleRate: 48_000,
+                crossfadeEnabled: true, crossfadeDurationSeconds: 0.5
+            )
+            defer { stream.close() }
+            var other = songs[1].track
+            other.album = "Another album"
+            stream.setPreloadedNext(track: other, decoder: try AudioDecoderFactory.open(track: other))
+            var left: [Float] = []
+            var l = [Float](repeating: 0, count: 4_000), r = l
+            while true {
+                let block = try stream.readStereoFrames(left: &l, right: &r, maxFrames: 4_000)
+                left += l.prefix(block.frames)
+                if left.count == 84_000 {
+                    switch change {
+                    case "crossfade off": stream.updateCrossfade(enabled: false, durationSeconds: 0.5)
+                    case "next song opened again": stream.setPreloadedNext(track: other, decoder: try AudioDecoderFactory.open(track: other))
+                    case "no next song": stream.clearPreloadedNext()
+                    case "stop at the end": stream.setStopAtEndOfCurrentTrack(true, fadeOutSeconds: 0)
+                    default: break
+                    }
+                }
+                if block.reachedEOF || block.frames == 0 { break }
+            }
+            XCTAssertEqual(left.count, 2 * 96_000 - 24_000, change)
+            let step = zip(left, left.dropFirst()).map { abs($1 - $0) }.max() ?? 1
+            XCTAssertLessThan(step, 0.02, "\(change): a click")
+            XCTAssertTrue(left.suffix(72_000).elementsEqual(songs[1].left.suffix(72_000)), "\(change): the next song is not heard as it is")
+        }
+    }
 }
 
 struct RepeatableRandom: RandomNumberGenerator {
