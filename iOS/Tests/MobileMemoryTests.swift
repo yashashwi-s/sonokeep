@@ -177,6 +177,15 @@ final class MobileMemoryTests: XCTestCase {
         XCTAssertFalse(store.tracks(for: current).contains { $0.id == id })
     }
 
+    func testShuffleKeepsEverySongOnce() {
+        let list = Self.songs(5_000)
+        let mixed = list.shuffled()
+        XCTAssertNotEqual(mixed.map(\.id), list.map(\.id))
+        XCTAssertEqual(mixed.count, list.count)
+        XCTAssertEqual(Set(mixed.map(\.id)), Set(list.map(\.id)))
+        XCTAssertTrue([Track]().shuffled().isEmpty)
+    }
+
     private func count(_ playlist: SmartPlaylist, in store: MobileLibraryStore) -> Int {
         store.smartPlaylist(by: playlist.id).map { store.songCount(in: $0) } ?? 0
     }
