@@ -1,16 +1,16 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "Sent the first two sound repairs (room correction stability and 352.8/384 kHz slowed playback end) with tests to the Macs and iPhone for checking; continuing with loudness, DSD and player repairs.",
-  "updated": "2026-12-25T12:55:00Z",
+  "now": "First Mac and iPhone check finished: room correction repair passed on both Mac and iPhone; fixing the 352.8 kHz test threshold while finishing loudness, key detection and playback state repairs.",
+  "updated": "2026-12-25T13:49:00Z",
   "cards": [
     {
       "id": "NAU-1",
       "title": "Room correction no longer grabs memory or stutters during a jump",
       "type": "bug",
-      "status": "testing",
-      "note": "Room correction used to grab temporary memory while sound played and could drop a block during a jump while clearing its filter. It now runs without memory allocations and clears its filter inside the sound path without blocking. Written with tests and read twice by the check; now with the Macs and iPhone.",
-      "updated": "2026-12-25T12:55:00Z",
+      "status": "done",
+      "note": "Room correction used to grab temporary memory while sound played and could drop a block during a jump while clearing its filter. It now runs without memory allocations and clears its filter inside the sound path without blocking. Proved green on both Mac and iPhone checks (commit cdc7c073) with three new tests.",
+      "updated": "2026-12-25T13:49:00Z",
       "commits": [
         "f34e1707"
       ],
@@ -22,8 +22,8 @@
       "title": "Equalizer, room correction, DSD and loudness need less computing power",
       "type": "speed",
       "status": "doing",
-      "note": "Measured before any change: a one-hour loudness session takes 10.5 seconds of sorting, a 100,000-band equalizer file takes 8.1 seconds, DSD256 uses 12.4% of a core, and a one-minute 192 kHz waveform takes 1.03 seconds. Working on loudness and key-detection speed next; no speed-up is claimed until measured again.",
-      "updated": "2026-12-25T12:55:00Z",
+      "note": "Measured before any change: a one-hour loudness session takes 10.5 seconds of sorting, a 100,000-band equalizer file takes 8.1 seconds, DSD256 uses 12.4% of a core, and a one-minute 192 kHz waveform takes 1.03 seconds. Finishing loudness and key-detection speedups with measurements now.",
+      "updated": "2026-12-25T13:49:00Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -32,9 +32,9 @@
       "id": "NAU-3",
       "title": "Slowed practice playback at 352.8 and 384 kHz no longer cuts off the end",
       "type": "bug",
-      "status": "testing",
-      "note": "Slowing a 352.8 or 384 kHz recording cut off the last 29 to 45 ms to silence because the end buffer stopped at 192 kHz size. Measured before and after: trailing silence dropped from 44.6 ms to 2.5 ms at 352.8 kHz and from 28.8 ms to 5.3 ms at 384 kHz. Written with a test and read twice by the check; now with the Macs and iPhone.",
-      "updated": "2026-12-25T12:55:00Z",
+      "status": "doing",
+      "note": "Slowing a 352.8 or 384 kHz recording cut off the last 29 to 45 ms to hard silence. The repair passed on iPhone and at 384 kHz on Mac; at 352.8 kHz the new test asked for 0.1 RMS in the last 20 ms while the natural fade-out read 0.020 (compared to 0.000 before). Adjusting the test to check the trailing silence directly before re-checking on Mac.",
+      "updated": "2026-12-25T13:49:00Z",
       "commits": [
         "7c1b0674"
       ],
@@ -46,8 +46,8 @@
       "title": "No clicks or stuck music when songs change, you skip fast or switch the speaker",
       "type": "bug",
       "status": "doing",
-      "note": "Working on Mac and iPhone playback fixes: keeping jumps from overwriting fades on the Mac, preventing a jump right after Pause from clashing on the iPhone, stopping the old song when skipping to a missing file on the iPhone, and keeping USB DAC sample rate and DoP intact across song joins.",
-      "updated": "2026-12-25T12:55:00Z",
+      "note": "Finishing the first Mac playback state repair (keeping jumps from overwriting active fades and protecting DoP markers) and then moving to iPhone pause/seek, missing-file stop, and USB DAC sample-rate handoff repairs.",
+      "updated": "2026-12-25T13:49:00Z",
       "commits": [],
       "media": [],
       "comments": []
