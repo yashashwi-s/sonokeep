@@ -10,11 +10,11 @@
      "from": "second verdict+0.1",
      "rest": 6,
      "crop": [
-      655,
+      572,
       64,
-      337
+      420
      ],
-     "high": 520
+     "high": 365
     },
     {
      "page": "mac-two-files",
@@ -22,11 +22,11 @@
      "from": "first verdict+0.6",
      "rest": 6,
      "crop": [
-      655,
+      572,
       64,
-      337
+      420
      ],
-     "high": 890
+     "high": 1045
     }
    ]
   }

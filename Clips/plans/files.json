@@ -5,7 +5,7 @@
    "page": "tall-files",
    "clip": "one",
    "from": "mess+0.1",
-   "len": 2.1,
+   "len": 2,
    "view": 0.54,
    "fit": [
     0.9999,
@@ -15,10 +15,9 @@
   {
    "page": "tall-files",
    "clip": "name",
-   "from": "named+-1.4",
-   "len": 1.5,
+   "from": "named+-0.85",
+   "len": 1,
    "view": 0.3,
-   "fade": 0.3,
    "fit": [
     0.9999,
     0
@@ -28,7 +27,7 @@
    "page": "tall-files",
    "clip": "saved",
    "from": "save+0",
-   "len": 1.7,
+   "len": 2,
    "view": [
     [
      0,
@@ -43,7 +42,6 @@
      0.54
     ]
    ],
-   "fade": 0.3,
    "fit": [
     0.9999,
     0
@@ -53,9 +51,8 @@
    "page": "tall-files",
    "clip": "all",
    "from": "cover+-0.25",
-   "len": 1.9,
+   "len": 2,
    "view": 0.1,
-   "fade": 0.3,
    "fit": [
     0.9999,
     0
@@ -65,7 +62,7 @@
    "page": "tall-files",
    "clip": "album",
    "from": "keep+0",
-   "len": 4.8,
+   "len": 5,
    "view": [
     [
      0,
@@ -88,7 +85,6 @@
      0.54
     ]
    ],
-   "fade": 0.3,
    "fit": [
     0.9999,
     0
@@ -98,30 +94,30 @@
  "say": [
   {
    "from": 0,
-   "to": 2.0,
+   "to": 1.95,
    "lines": [
     "Track 1, final,",
     "REAL (2)."
    ]
   },
   {
-   "from": 2.3,
-   "to": 5.0,
+   "from": 2,
+   "to": 4.95,
    "lines": [
     "It is a song",
     "called Warp."
    ]
   },
   {
-   "from": 5.3,
-   "to": 7.4,
+   "from": 5,
+   "to": 6.95,
    "lines": [
     "Seven names later:",
     "one cover for all."
    ]
   },
   {
-   "from": 7.7,
+   "from": 7,
    "to": 99,
    "lines": [
     "The same seven files,",
@@ -144,5 +140,6 @@
   9,
   11,
   13
- ]
+ ],
+ "fade": 0
 }

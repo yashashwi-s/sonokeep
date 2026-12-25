@@ -1,6 +1,6 @@
 {
  "area": "film",
- "updated": "2026-12-25T02:16:00Z",
+ "updated": "2026-12-25T02:22:30Z",
  "now": "SHORT: four new ideas are being recorded: records by colour, a finger along the shelf, the back of a record, and a blind listening test.",
  "limits": {
   "at": "2026-12-25T02:11:40Z",
@@ -291,9 +291,9 @@
    "id": "SHORT-17",
    "title": "SHORT-17: the back of a record",
    "type": "film",
-   "status": "doing",
-   "note": "A cover turns round and shows its songs and its people. Recorded, being cut.",
-   "updated": "2026-12-25T01:31:56Z",
+   "status": "done",
+   "note": "Dropped after the first version: 4 of 10. The turning is nice, but the back is only a list of songs.",
+   "updated": "2026-12-25T02:22:30Z",
    "commits": [],
    "media": [],
    "comments": []
