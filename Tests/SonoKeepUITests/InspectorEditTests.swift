@@ -253,4 +253,19 @@ final class InspectorEditTests: XCTestCase {
         XCTAssertEqual(stored?.isLoved, true)
         XCTAssertEqual(stored?.genres, ["Jazz"])
     }
+
+    // MARK: - Physical editions
+
+    /// Editing the notes of a record used to change what its songs are to it, and gave it a purchase date.
+    func testEditingAnEditionKeepsItsLinksAndItsDate() async throws {
+        let (state, songs) = try await library(1)
+        let edition = PhysicalEdition(artist: "Artist", title: "Record", format: .lp12)
+        await state.savePhysicalEdition(edition, linkedTrackIDs: [songs[0].id], role: .needleDrop)
+        XCTAssertEqual(PhysicalEditionEditorSheet.linkRole(of: edition, in: state.physicalEditionLinksByEditionID), .needleDrop)
+        XCTAssertEqual(PhysicalEditionEditorSheet.linkRole(of: nil, in: state.physicalEditionLinksByEditionID), .matchedRelease)
+        var undated = edition
+        undated.acquiredOn = nil
+        XCTAssertNil(PhysicalEditionEditorSheet.acquiredOn(undated))
+        XCTAssertNotNil(PhysicalEditionEditorSheet.acquiredOn(nil))
+    }
 }
