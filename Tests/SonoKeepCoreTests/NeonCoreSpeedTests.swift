@@ -157,25 +157,120 @@ final class NeonCoreSpeedTests: XCTestCase {
         XCTAssertEqual(statsSelected.totalBytes, picked.reduce(Int64(0)) { $0 + $1.fileSize })
     }
 
-    func testUpdateListeningMarksEvictsVirtualTagsReferencingLovedOrLastPlayed() async throws {
+    func testRowIndexesLargeTargetSetParity() async throws {
+        // 1. Exercise the > 2,000 target scan path on the 1,200-track fixture using real IDs + unknown UUIDs
+        let extraMissing: [UUID] = (0..<1_100).map { _ in UUID() }
+        let sorts = [
+            TrackSortSpec(field: "album", ascending: true),
+            TrackSortSpec(field: "title", ascending: false)
+        ]
+
+        for sort in sorts {
+            for (query, sourceID) in [("", nil as UUID?), ("genre:jazz", nil as UUID?), ("", sourceA.id as UUID?)] {
+                let ordered = try await store.orderedTrackIDs(
+                    query: query,
+                    sourceID: sourceID,
+                    sort: sort,
+                    onlineOnly: false
+                )
+
+                // All real tracks + 1,100 missing UUIDs (> 2,000 total)
+                var allTargets = Set(tracks.map(\.id))
+                allTargets.formUnion(extraMissing)
+                let allGot = try await store.rowIndexes(
+                    forTrackIDs: allTargets,
+                    sort: sort,
+                    query: query,
+                    sourceID: sourceID
+                )
+                XCTAssertEqual(allGot, IndexSet(integersIn: 0..<ordered.count))
+
+                // Non-contiguous subset + 1,600 missing UUIDs (> 2,000 total)
+                var subsetPositions: [Int] = []
+                var subsetTargets = Set((0..<1_600).map { _ in UUID() })
+                for idx in stride(from: 0, to: ordered.count, by: 3) {
+                    subsetPositions.append(idx)
+                    subsetTargets.insert(ordered[idx])
+                }
+                let subsetGot = try await store.rowIndexes(
+                    forTrackIDs: subsetTargets,
+                    sort: sort,
+                    query: query,
+                    sourceID: sourceID
+                )
+                XCTAssertEqual(subsetGot, IndexSet(subsetPositions))
+            }
+        }
+
+        // Single real match + > 2,000 missing UUIDs
+        let defaultSort = TrackSortSpec(field: "album", ascending: true)
+        let defaultOrdered = try await store.orderedTrackIDs(sort: defaultSort, onlineOnly: false)
+        var singlePlusMissing = Set((0..<2_100).map { _ in UUID() })
+        singlePlusMissing.insert(defaultOrdered[defaultOrdered.count / 2])
+        let singleGot = try await store.rowIndexes(forTrackIDs: singlePlusMissing, sort: defaultSort)
+        XCTAssertEqual(singleGot, IndexSet(integer: defaultOrdered.count / 2))
+
+        // Only > 2,000 missing UUIDs
+        let onlyMissing = Set((0..<2_100).map { _ in UUID() })
+        let noneGot = try await store.rowIndexes(forTrackIDs: onlyMissing, sort: defaultSort)
+        XCTAssertTrue(noneGot.isEmpty)
+
+        // 2. Real 2,500-track database: verify Select All (all 2,500 real IDs > 2,000) and small set (1..5 targets)
+        let largeFolder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NeonCoreSpeedLarge-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: largeFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: largeFolder) }
+
+        let largeDB = try LibraryDatabase(url: largeFolder.appendingPathComponent("large.sqlite"))
+        var largeTracks: [Track] = []
+        largeTracks.reserveCapacity(2_500)
+        for i in 0..<2_500 {
+            var t = Track(filePath: "/large/\(i).flac", format: .flac)
+            t.title = "Large \(String(format: "%04d", i))"
+            t.artists = ["Artist \(i % 50)"]
+            t.album = "Album \(String(format: "%03d", i / 20))"
+            t.trackNumber = (i % 20) + 1
+            largeTracks.append(t)
+        }
+        try await largeDB.upsertTracks(largeTracks)
+        let largeStore = VirtualizedTrackStore(database: largeDB, pageSize: 100, maxCachedPages: 16)
+        let titleSort = TrackSortSpec(field: "title", ascending: true)
+        let largeOrdered = try await largeStore.orderedTrackIDs(sort: titleSort, onlineOnly: false)
+        XCTAssertEqual(largeOrdered.count, 2_500)
+
+        // Select All (> 2,000 real IDs)
+        let selectAllGot = try await largeStore.rowIndexes(forTrackIDs: Set(largeOrdered), sort: titleSort)
+        XCTAssertEqual(selectAllGot, IndexSet(integersIn: 0..<2_500))
+
+        // Small set (5 targets <= 2,000)
+        let smallPositions = [0, 12, 1_250, 2_498, 2_499]
+        let smallGot = try await largeStore.rowIndexes(
+            forTrackIDs: Set(smallPositions.map { largeOrdered[$0] }),
+            sort: titleSort
+        )
+        XCTAssertEqual(smallGot, IndexSet(smallPositions))
+        await largeDB.close()
+    }
+
+    func testUpdateListeningMarksEvictsVirtualTagsReferencingLovedOrPlayCount() async throws {
         let customTags = [
-            VirtualTagDefinition(key: "heart_flag", label: "Heart Flag", expression: "if(loved, \"Y\", \"N\")"),
-            VirtualTagDefinition(key: "recent_play", label: "Recent Play", expression: "if(last_played, \"Played\", \"Never\")")
+            VirtualTagDefinition(key: "heart_flag", displayName: "Heart Flag", expression: "if(is_loved, \"Y\", \"N\")"),
+            VirtualTagDefinition(key: "played_flag", displayName: "Played Flag", expression: "if(play_count > 0, \"Played\", \"Never\")")
         ]
         let lovedSort = TrackSortSpec(field: "virtual:heart_flag", ascending: true)
-        let lastPlayedSort = TrackSortSpec(field: "virtual:recent_play", ascending: true)
+        let playedSort = TrackSortSpec(field: "virtual:played_flag", ascending: true)
 
         _ = try await store.fetchPage(offset: 0, limit: 50, sort: lovedSort, virtualTags: customTags)
-        _ = try await store.fetchPage(offset: 0, limit: 50, sort: lastPlayedSort, virtualTags: customTags)
+        _ = try await store.fetchPage(offset: 0, limit: 50, sort: playedSort, virtualTags: customTags)
         XCTAssertNotNil(store.cachedRow(at: 0, sort: lovedSort))
-        XCTAssertNotNil(store.cachedRow(at: 0, sort: lastPlayedSort))
+        XCTAssertNotNil(store.cachedRow(at: 0, sort: playedSort))
 
         var updated = tracks[0]
         updated.isLoved.toggle()
-        updated.lastPlayed = Date()
+        updated.playCount += 1
         store.updateListeningMarks(of: [updated], saved: true, changedFields: .ratingAndLoved)
 
-        XCTAssertNil(store.cachedRow(at: 0, sort: lovedSort), "Virtual tag referencing 'loved' must evict on saved mark change")
-        XCTAssertNil(store.cachedRow(at: 0, sort: lastPlayedSort), "Virtual tag referencing 'last_played' must evict on saved mark change")
+        XCTAssertNil(store.cachedRow(at: 0, sort: lovedSort), "Virtual tag referencing 'is_loved' must evict on saved mark change")
+        XCTAssertNil(store.cachedRow(at: 0, sort: playedSort), "Virtual tag referencing 'play_count' must evict on saved mark change")
     }
 }

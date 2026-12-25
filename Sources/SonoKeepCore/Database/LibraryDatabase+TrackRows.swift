@@ -302,23 +302,64 @@ extension LibraryDatabase {
         return try trackIDs(of: limit.map { Array(rows.prefix(max(0, $0))) } ?? rows)
     }
 
+    /// Up to here target UUIDs are resolved via batched `IN (?, ...)` lookups; above this, one covering scan of `(rowid, id)` avoids hundreds of queries.
+    private static let largeTargetIDScanThreshold = 2_000
+
     /// The 0-based lines where `targetIDs` appear in the list, without reading every song's UUID.
     func rowIndexes(_ request: TrackListRequest, forTrackIDs targetIDs: Set<UUID>) throws -> IndexSet {
         guard !targetIDs.isEmpty else { return IndexSet() }
-        let chosen = try rows(of: targetIDs)
-        guard !chosen.isEmpty else { return IndexSet() }
-        let ordered = try orderedRows(request)
-        if chosen.count == 1, let targetRow = chosen.keys.first {
-            guard let idx = ordered.firstIndex(of: targetRow) else { return IndexSet() }
-            return IndexSet(integer: idx)
+        let matchedRows: [Int64]
+        if targetIDs.count <= Self.largeTargetIDScanThreshold {
+            let chosen = try rows(of: targetIDs)
+            guard !chosen.isEmpty else { return IndexSet() }
+            if chosen.count == 1, let targetRow = chosen.keys.first {
+                let ordered = try orderedRows(request)
+                guard let idx = ordered.firstIndex(of: targetRow) else { return IndexSet() }
+                return IndexSet(integer: idx)
+            }
+            matchedRows = Array(chosen.keys)
+        } else {
+            var scanned: [Int64] = []
+            scanned.reserveCapacity(min(targetIDs.count, 65_536))
+            var totalRows = 0
+            try step(prepare("SELECT t.rowid, t.id FROM tracks t;")) { stmt in
+                totalRows += 1
+                if let id = Self.columnUUID(stmt, 1), targetIDs.contains(id) {
+                    scanned.append(sqlite3_column_int64(stmt, 0))
+                }
+            }
+            guard !scanned.isEmpty else { return IndexSet() }
+            if scanned.count == totalRows {
+                let count = try matchingRows(request)?.count ?? totalRows
+                return count > 0 ? IndexSet(integersIn: 0..<count) : IndexSet()
+            }
+            if scanned.count == 1 {
+                let ordered = try orderedRows(request)
+                guard let idx = ordered.firstIndex(of: scanned[0]) else { return IndexSet() }
+                return IndexSet(integer: idx)
+            }
+            matchedRows = scanned
         }
-        let targetSet = RowSet(chosen.keys)
+        let ordered = try orderedRows(request)
+        let targetSet = RowSet(matchedRows)
         var indexes = IndexSet()
         var found = 0
-        for (idx, row) in ordered.enumerated() where targetSet.contains(row) {
-            indexes.insert(idx)
-            found += 1
-            if found == chosen.count { break }
+        var runStart: Int?
+        for (idx, row) in ordered.enumerated() {
+            if targetSet.contains(row) {
+                if runStart == nil { runStart = idx }
+                found += 1
+                if found == matchedRows.count {
+                    indexes.insert(integersIn: runStart!...idx)
+                    return indexes
+                }
+            } else if let start = runStart {
+                indexes.insert(integersIn: start..<idx)
+                runStart = nil
+            }
+        }
+        if let start = runStart {
+            indexes.insert(integersIn: start..<ordered.count)
         }
         return indexes
     }

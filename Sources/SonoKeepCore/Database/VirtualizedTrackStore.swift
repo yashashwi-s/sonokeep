@@ -551,7 +551,7 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         guard sortField.hasPrefix("virtual:") else { return false }
         let key = sortField.dropFirst("virtual:".count)
         guard let expression = virtualTags?.first(where: { $0.key == key })?.expression.lowercased() else { return true }
-        return ["rating", "is_loved", "loved", "play_count", "skip_count", "last_played"].contains(where: expression.contains)
+        return ["rating", "is_loved", "play_count", "skip_count"].contains(where: expression.contains)
     }
 
     /// Drops the lists made with other custom tags than the ones asked for now. Editing a tag changes what they show and in which order.
