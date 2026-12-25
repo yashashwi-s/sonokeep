@@ -239,12 +239,20 @@ public struct MobileSettingsView: View {
         settingsSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    static let studioPassWords = [
+        "supporter", "studio pass", "cosmetic", "tip", "icon", "buy", "purchase", "restore Purchases"
+    ]
+
     private func matchesSearch(_ keywords: [String]) -> Bool {
-        let q = normalizedSearchQuery
+        Self.matches(normalizedSearchQuery, keywords)
+    }
+
+    static func matches(_ q: String, _ keywords: [String]) -> Bool {
         guard !q.isEmpty else { return true }
         // English always works; the words also match as the app shows them in its own language.
         return keywords.contains { word in
-            word.contains(q) || NSLocalizedString(word.prefix(1).uppercased() + word.dropFirst(), comment: "").lowercased().contains(q)
+            word.lowercased().contains(q)
+                || NSLocalizedString(word.prefix(1).uppercased() + word.dropFirst(), comment: "").lowercased().contains(q)
         }
     }
 
@@ -256,7 +264,7 @@ public struct MobileSettingsView: View {
             || matchesSearch(["storage", "privacy", "cache", "artwork", "disk", "notes", "offline"])
             || (playback != nil && matchesSearch(["scrobble", "scrobbling", "last.fm", "listenbrainz"]))
             || (playback != nil && matchesSearch(["lock screen", "widgets", "privacy", "hide", "track title", "dynamic island"]))
-            || matchesSearch(["supporter", "studio pass", "cosmetic", "tip", "icon"])
+            || matchesSearch(Self.studioPassWords)
             || matchesSearch(["charter", "principles", "free", "privacy", "offline"])
             || matchesSearch(["about", "version", "github", "source", "sonokeep"])
     }
@@ -297,7 +305,7 @@ public struct MobileSettingsView: View {
                             .listRowBackground(customRowBackground)
                     }
                 }
-                if matchesSearch(["supporter", "studio pass", "cosmetic", "tip", "icon"]) {
+                if matchesSearch(Self.studioPassWords) {
                     supporterSection
                         .listRowBackground(customRowBackground)
                 }

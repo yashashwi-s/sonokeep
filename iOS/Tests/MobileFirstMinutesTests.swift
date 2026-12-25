@@ -24,4 +24,12 @@ final class MobileFirstMinutesTests: XCTestCase {
         gestures.doubleTapAction = .nextPreviousTrack
         XCTAssertTrue(gestures.canChangeSongs)
     }
+
+    func testSearchingSettingsForAPurchaseLeadsToStudioPass() {
+        let shown = String(localized: "Restore Purchases").lowercased()
+        for typed in ["restore", "restore purchases", "purchase", shown] {
+            XCTAssertTrue(MobileSettingsView.matches(typed, MobileSettingsView.studioPassWords), typed)
+        }
+        XCTAssertFalse(MobileSettingsView.matches("equalizer", MobileSettingsView.studioPassWords))
+    }
 }
