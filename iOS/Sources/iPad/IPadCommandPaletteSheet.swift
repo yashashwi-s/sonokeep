@@ -114,7 +114,7 @@ struct IPadCommandPaletteSheet: View {
         }
         let sessions = state.savedQueues.map { queue in
             Result(.session(queue.id), queue.name, queue.id == state.activeSavedQueueID ? "checkmark.circle" : "list.bullet",
-                   detail: MobileLibraryFormatting.songCountLabel(queue.trackIDs.count), keywords: String(localized: "Saved Queue Session"))
+                   detail: MobileLibraryFormatting.songCountLabel(queue.trackIDs.count), keywords: String(localized: "Saved Queue"))
         }
         var sections = [
             Grouping(id: "Navigate", rows: filtered(navigation)),
@@ -230,6 +230,7 @@ struct IPadCommandPaletteSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
         .listRowBackground(highlighted ? palette.accentSoftFill : Color.clear)
         .accessibilityAddTraits(highlighted ? .isSelected : [])
     }

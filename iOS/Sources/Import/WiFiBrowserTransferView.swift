@@ -112,7 +112,7 @@ public struct WiFiBrowserTransferView: View {
                         }
 
                         HStack(spacing: 12) {
-                            Text(isStarting ? "Loading…" : "Transfer server is stopped.")
+                            Text(isStarting ? "Loading…" : "Wi-Fi transfer is off.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                             Spacer()

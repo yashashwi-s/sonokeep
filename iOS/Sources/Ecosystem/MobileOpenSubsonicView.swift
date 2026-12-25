@@ -91,6 +91,7 @@ private struct ServerBrowser: View {
             }
         }
         .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .task { await servers.loadSavedCatalog() }
         .sheet(isPresented: $adding) {
             ServerSheet(servers: servers).mobileSheetTheme()
@@ -192,7 +193,7 @@ private struct ServerBrowser: View {
         } header: {
             Text("Saved Servers")
         } footer: {
-            Text("Select a server locally. Connect when you’re ready to browse its catalog.")
+            Text("Choose a server, then connect to see its music.")
         }
         .disabled(busy)
     }
@@ -403,7 +404,7 @@ private struct ServerBrowser: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Downloads: \(pinnedText) · \(MobileLibraryFormatting.songCountLabel(servers.pinnedSongIDs.count))")
                     .font(.caption.monospacedDigit())
-                Text("Kept from playing: \(rollingText) of \(budget)")
+                Text("Kept automatically: \(rollingText) of \(budget)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                 if let snapshotDate = servers.offlineCatalogUpdatedAt {
@@ -414,7 +415,7 @@ private struct ServerBrowser: View {
             }
             .padding(.vertical, 2)
 
-            Button("Delete Music Kept from Playing") {
+            Button("Delete Automatically Kept Music") {
                 servers.clearOfflineCache(includePinned: false)
             }
             .disabled(servers.rollingCacheBytes == 0 || !servers.downloadingSongIDs.isEmpty)
@@ -497,13 +498,13 @@ private struct ServerSheet: View {
                     SecureField("Password", text: $password).textContentType(.password)
                 } footer: {
                     if !address.isEmpty && url == nil {
-                        Text("Enter a server address without credentials, queries or fragments.")
+                        Text("Enter only the address of the server, for example https://music.example.com. The user name and password have their own fields.")
                     } else if let parsed = url, parsed.scheme?.lowercased() == "http" {
                         if MobileOpenSubsonicStore.isLocalNetworkHost(parsed.host) {
                             Label("Unencrypted HTTP is only recommended on a trusted local network. Use HTTPS whenever possible.", systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.cautionInk)
                         } else {
-                            Label("Non-local HTTP sends requests unencrypted over the internet and may be blocked by iOS App Transport Security. Switch to HTTPS.", systemImage: "exclamationmark.triangle.fill")
+                            Label("iOS allows unencrypted addresses only on your own network. Use an address that begins with https.", systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.criticalInk)
                         }
                     } else if editing != nil {
@@ -518,7 +519,7 @@ private struct ServerSheet: View {
                             .monospacedDigit()
                     }
                 } header: {
-                    Text("Space for Music Kept from Playing")
+                    Text("Space for Automatically Kept Music")
                 } footer: {
                     Text("Songs you play stay on this device until this space is full, then the oldest go first. Downloads don’t count.")
                 }
@@ -633,8 +634,8 @@ private struct ServerSongList: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(list.title).font(.headline)
                 if !list.artist.isEmpty { Text(list.artist).font(.subheadline).foregroundStyle(.secondary) }
-                let seconds = list.songs.reduce(0) { $0 + $1.duration }
-                Text("\(MobileLibraryFormatting.songCountLabel(list.songs.count)) · \(MobileLibraryFormatting.totalDurationSummary(Double(seconds)))")
+                let seconds = MobileOpenSubsonicStore.totalSeconds(of: list.songs)
+                Text("\(MobileLibraryFormatting.songCountLabel(list.songs.count)) · \(MobileLibraryFormatting.totalDurationSummary(seconds))")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -820,7 +821,7 @@ private struct ServerSongRows: View {
                 return
             }
             guard servers.isSongCachedOffline(song.id) else {
-                message = String(localized: "The song didn’t fit in the offline cache.")
+                message = String(localized: "The song couldn’t be kept on this device. Check the free storage, then try again.")
                 return
             }
             ServerDownloads.record(song, profileID: profileID, paths: servers.cachedSongPathsByID)
@@ -910,6 +911,7 @@ private struct ServerDownloadsView: View {
             }
         }
         .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Downloads")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { downloads = ServerDownloads.songs(profileID: profileID) }

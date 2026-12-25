@@ -1,16 +1,16 @@
 {
   "area": "mac",
   "by": "neon",
-  "now": "The first look at the speed of the Mac app is finished. Repairs that save battery are being written; none is finished yet.",
-  "updated": "2026-12-25T05:41:43Z",
+  "now": "About ten speed, memory and battery repairs for the Mac are written on side branches. A second reader found faults in some of them; these come first, then the first check on a Mac.",
+  "updated": "2026-12-25T11:58:51Z",
   "cards": [
     {
       "id": "NSP-1",
       "title": "Clicks, Select All, ratings and song lists react faster in large libraries",
       "type": "speed",
       "status": "doing",
-      "note": "Seven places were found that may make the app wait in a very large library, for example Select All and changing a rating. Each is checked a second time before anything is changed. Nothing is repaired yet.",
-      "updated": "2026-12-25T05:41:43Z",
+      "note": "Written on a side branch: jumping to a song, counting totals and giving stars or hearts do less work in a library of 500,000 songs. Not ready yet: a second window could go on showing removed songs, and Undo would end after 30 steps. After a title was edited in the list, a row could in a rare case stand for another song. All three have to be repaired first. Nothing is checked on a Mac.",
+      "updated": "2026-12-25T11:58:51Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -19,9 +19,9 @@
       "id": "NSP-2",
       "title": "The Mac app is ready to use sooner after opening",
       "type": "speed",
-      "status": "todo",
-      "note": "The app seems to read more at the start than the first page needs. This is checked a second time before anything is changed. Nothing is repaired yet.",
-      "updated": "2026-12-25T05:41:43Z",
+      "status": "doing",
+      "note": "Written on a side branch: when the app opens, album notes and the history of file checks are read only when a page needs them. Not ready yet: in a rare case (library on an external drive that drops out for a moment) a new album note could replace the older ones. That is repaired first. Nothing is checked on a Mac.",
+      "updated": "2026-12-25T10:41:38Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -31,8 +31,8 @@
       "title": "The Mac app does not use more and more memory",
       "type": "speed",
       "status": "doing",
-      "note": "Nine places were found where the app may keep memory it no longer needs, for example after Select All or after closing extra windows. Each is being checked a second time. Nothing is repaired yet.",
-      "updated": "2026-12-25T05:41:43Z",
+      "note": "Written on a side branch: closed windows let go of their memory, albums are no longer copied when nothing needs it, and Shuffle Albums works again after Undo. Not ready yet: in a library above 10,000 songs Shuffle Albums could still mix single songs. Nothing is checked on a Mac.",
+      "updated": "2026-12-25T11:58:51Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -42,8 +42,8 @@
       "title": "The app saves battery while music is paused or its window is hidden",
       "type": "speed",
       "status": "doing",
-      "note": "A second look confirmed that some moving displays, the sleep timer and closed mini players go on working when nobody can see them. The repairs are being written. None is finished or measured yet.",
-      "updated": "2026-12-25T05:41:43Z",
+      "note": "Written on a side branch and read twice, with one small fault left (Hold on the Bench page does not let go at the next song): paused pages no longer wake the Mac 166 times a second, covered windows stop moving, a closed mini player does no work, and one hidden with the app still takes the right colours. It waits for the first check on a Mac.",
+      "updated": "2026-12-25T11:58:51Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -52,9 +52,9 @@
       "id": "NSP-5",
       "title": "Song lists and album covers scroll more smoothly",
       "type": "speed",
-      "status": "todo",
-      "note": "Some lists and covers seem to do more work than needed in a large library. This is checked a second time before anything is changed. Nothing is repaired yet.",
-      "updated": "2026-12-25T05:41:43Z",
+      "status": "doing",
+      "note": "Written on a side branch: the covers in the album grid are drawn less often and keep their colours at once. The column browser no longer looks for covers when it shows text only, but when you switch to covers they would appear a moment later than today; that has to be repaired first. Nothing is checked on a Mac.",
+      "updated": "2026-12-25T11:33:25Z",
       "commits": [],
       "media": [],
       "comments": []

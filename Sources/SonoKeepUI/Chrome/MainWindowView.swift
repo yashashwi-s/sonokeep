@@ -15,6 +15,8 @@ public struct MainWindowView: View {
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var panelStillSlidesIn = false
+    @State private var panelStillSlidesOut = false
+    @State private var panelOpenedAt = Date.distantPast
     @State private var availableDecades: [Int] = []
     @State private var availableGenres: [String] = []
     @State private var selectedPromoteSourceID: UUID?
@@ -103,9 +105,20 @@ public struct MainWindowView: View {
 
     private var rightPanelPresentedBinding: Binding<Bool> {
         Binding(
-            get: { !appState.studioWorkspace.rightPanelSlots.isEmpty || panelStillSlidesIn },
+            get: { (!appState.studioWorkspace.rightPanelSlots.isEmpty && !panelStillSlidesOut) || panelStillSlidesIn },
             set: { isPresented in
-                guard isPresented else { return appState.setStudioRightPanelVisible(false) }
+                guard isPresented else {
+                    guard Date().timeIntervalSince(panelOpenedAt) < 0.45 else { return appState.setStudioRightPanelVisible(false) }
+                    // The other way round: this speaks of the panel that was closed a moment ago and still slid out when the
+                    // next one was opened. That one must stay, and slides in right after.
+                    guard !panelStillSlidesOut else { return }
+                    panelStillSlidesOut = true
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        panelStillSlidesOut = false
+                    }
+                    return
+                }
                 // SwiftUI also writes this for a panel that still slides in. When it was closed again in that moment, by Undo or
                 // a second click, the system forgets about the closing. So it slides in, and is closed right after that.
                 guard appState.studioWorkspace.rightPanelSlots.isEmpty, !panelStillSlidesIn else { return }
@@ -177,11 +190,12 @@ public struct MainWindowView: View {
             .frame(minWidth: Self.narrowestPage)
             .navigationTitle(resolvedDestinationTitle)
             .navigationSubtitle(navigationSubtitleText)
-            .task(id: [appState.displayedTracksRevision, appState.virtualizedQueryRevision, appState.libraryDataRevision, showsPartOfLibrary ? 1 : 0]) {
-                if showsPartOfLibrary { shownTotals = await appState.shownTotals() }
+            .task(id: [appState.displayedTracksRevision, appState.virtualizedQueryRevision, appState.libraryDataRevision, showsPartOfLibrary ? 1 : 0, showsSubtitle ? 1 : 0, appState.isListReady ? 1 : 0]) {
+                guard showsSubtitle, appState.isListReady, showsPartOfLibrary else { return }
+                shownTotals = await appState.shownTotals()
             }
-            .task(id: [appState.selectionRevision, appState.resolvedSelectedTracksRevision, appState.displayedTracksRevision, destinationListsSongs ? 1 : 0]) {
-                guard destinationListsSongs, !appState.selectedTrackIDs.isEmpty,
+            .task(id: [appState.selectionRevision, appState.resolvedSelectedTracksRevision, appState.displayedTracksRevision, destinationListsSongs ? 1 : 0, showsSubtitle ? 1 : 0, appState.isListReady ? 1 : 0]) {
+                guard showsSubtitle, appState.isListReady, destinationListsSongs, !appState.selectedTrackIDs.isEmpty,
                       let totals = await appState.selectedTotals(), !Task.isCancelled else { return }
                 selectedTotals = totals
             }
@@ -199,6 +213,9 @@ public struct MainWindowView: View {
                         Rectangle().strokeBorder(palette.selectionBorder, lineWidth: 2).allowsHitTesting(false)
                     }
                 }
+        }
+        .onChange(of: appState.studioWorkspace.rightPanelSlots.isEmpty) { _, isClosed in
+            if !isClosed { panelOpenedAt = Date() }
         }
     }
 
@@ -813,10 +830,14 @@ public struct MainWindowView: View {
         }
     }
 
+    private var showsSubtitle: Bool {
+        !(appState.studioWorkspace.showStatusBar && appState.destination != .inbox)
+    }
+
     private var navigationSubtitleText: String {
         // A scan and other long work show themselves at the bottom of the page, so the counts stay readable here.
         // When the optional footer Status Bar is enabled, avoid duplicating track/album counts in the toolbar subtitle.
-        if appState.studioWorkspace.showStatusBar && appState.destination != .inbox {
+        if !showsSubtitle {
             return ""
         }
         guard appState.libraryStats.totalTracks > 0 else {

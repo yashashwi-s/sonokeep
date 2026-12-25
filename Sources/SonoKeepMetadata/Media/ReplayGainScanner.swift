@@ -269,16 +269,21 @@ public enum ReplayGainScanner {
     // MARK: - File & Album Scanning
 
     /// Scans a single audio file on disk and returns its ReplayGain 2.0 track gain & peak.
-    public static func scanTrack(at url: URL) async throws -> ReplayGainResult {
+    /// A song of a CUE album is only the part of the file between its two times.
+    public static func scanTrack(
+        at url: URL, startSeconds: Double? = nil, endSeconds: Double? = nil
+    ) async throws -> ReplayGainResult {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
-        return try measureBlocks(at: url).trackResult
+        return try measureBlocks(at: url, startSeconds: startSeconds, endSeconds: endSeconds).trackResult
     }
 
-    private static func measureBlocks(at url: URL) throws -> BlockAnalysis {
+    private static func measureBlocks(
+        at url: URL, startSeconds: Double? = nil, endSeconds: Double? = nil
+    ) throws -> BlockAnalysis {
         var accumulator: LoudnessAccumulator?
-        try streamInterleavedPCM(from: url) { samples, frameCount, channels, sampleRate in
+        try streamInterleavedPCM(from: url, startSeconds: startSeconds, endSeconds: endSeconds) { samples, frameCount, channels, sampleRate in
             if accumulator == nil {
                 accumulator = LoudnessAccumulator(sampleRate: sampleRate, channels: channels)
             }
@@ -299,7 +304,7 @@ public enum ReplayGainScanner {
                 throw SonoKeepError.fileNotFound(track.filePath)
             }
             try Task.checkCancellation()
-            let analysis = try measureBlocks(at: url)
+            let analysis = try measureBlocks(at: url, startSeconds: track.cueStartSeconds, endSeconds: track.cueEndSeconds)
             let result = analysis.trackResult
             trackResults[track.id] = result
 
@@ -469,6 +474,25 @@ public enum ReplayGainScanner {
     internal typealias PCMConsumer = (
         _ samples: UnsafePointer<Float>, _ frameCount: Int, _ channels: Int, _ sampleRate: Double
     ) throws -> Void
+
+    /// Decodes only the part of a file between two times, for the songs of a CUE album.
+    internal static func streamInterleavedPCM(
+        from url: URL, startSeconds: Double?, endSeconds: Double?, consume: PCMConsumer
+    ) throws {
+        struct PartIsOver: Error {}
+        var position = 0
+        do {
+            try streamInterleavedPCM(from: url) { samples, frames, channels, rate in
+                let first = Int(clamped: ((startSeconds ?? 0) * rate).rounded())
+                let last = endSeconds.map { Int(clamped: ($0 * rate).rounded()) } ?? Int.max
+                let from = min(frames, max(0, first - position))
+                let to = min(frames, max(0, last - position))
+                if to > from { try consume(samples + from * channels, to - from, channels, rate) }
+                position += frames
+                if position >= last { throw PartIsOver() }
+            }
+        } catch is PartIsOver {}
+    }
 
     /// Decodes a file chunk by chunk, so an hour-long mix needs no more memory than a short song.
     internal static func streamInterleavedPCM(from url: URL, consume: PCMConsumer) throws {

@@ -123,7 +123,15 @@ struct MobileListeningFlightView: View {
             .controlSize(.large)
             .frame(maxWidth: 480)
             .padding(.horizontal, 20)
-            .padding(.vertical, 10)
+            .padding(.top, 10)
+            Text("To remove them later, open Songs, tap Select, mark them and tap the trash.")
+                .font(.caption)
+                .foregroundStyle(palette.secondaryInk.color)
+                .multilineTextAlignment(.center)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // the page behind must stay in sight
+                .frame(maxWidth: 480)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
         }
         .frame(maxWidth: .infinity)
         .background(palette.instrumentPaper.color)

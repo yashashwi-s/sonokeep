@@ -80,10 +80,7 @@ public struct AudioIntegrityBatchReport: Codable, Sendable {
     }
 
     private func csvEscape(_ s: String) -> String {
-        if s.contains(",") || s.contains("\"") || s.contains("\n") {
-            return "\"\(s.replacingOccurrences(of: "\"", with: "\"\""))\""
-        }
-        return s
+        RFC4180CSV.escape(s)
     }
 }
 
@@ -400,6 +397,21 @@ public enum AudioIntegrityVerifier {
                 expectedDurationSeconds: track.durationSeconds,
                 decodedDurationSeconds: 0,
                 detail: String(localized: "Truncated DSD header")
+            )
+        }
+        // The header says how much sound belongs to the song. Without this, half a file passed as verified.
+        let found = MetadataIO.validateFileIntegrity(at: url)
+        if found.isCorrupt {
+            return AudioIntegrityResult(
+                trackID: track.id,
+                title: track.displayTitle,
+                filePath: track.filePath,
+                formatLabel: track.format.displayName,
+                status: .warning,
+                decodedFrames: 0,
+                expectedDurationSeconds: track.durationSeconds,
+                decodedDurationSeconds: 0,
+                detail: found.reason ?? String(localized: "Truncated DSD header")
             )
         }
         return AudioIntegrityResult(

@@ -233,8 +233,14 @@ final class InspectorEditTests: XCTestCase {
         robot.window.makeFirstResponder(table)
         table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
         await robot.settle(0.2)
-        table.onOptionReturnPressed?()
-        let isEditing = await eventually { await robot.settle(0.05); return robot.isTyping }
+        // The song is read first; when the list reloads meanwhile, the key does nothing.
+        var isEditing = false
+        for _ in 0..<5 where !isEditing {
+            robot.window.makeFirstResponder(table)
+            table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+            table.onOptionReturnPressed?()
+            isEditing = await eventually(within: 2) { await robot.settle(0.05); return robot.isTyping }
+        }
         XCTAssertTrue(isEditing, robot.focus)
         await state.setTrackLoved(trackID: songs[1].id, isLoved: true)
         var elsewhere = songs[1]

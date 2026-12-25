@@ -123,9 +123,6 @@ public struct SleepTimerSheet: View {
                     }
                 }
 
-                // A radio station has no songs to count.
-                if controller.liveRadio?.isOn != true { songBoundaries }
-
                 Section("Duration") {
                     ForEach(presets, id: \.self) { minutes in
                         Button {
@@ -167,6 +164,9 @@ public struct SleepTimerSheet: View {
                     }
                     .mobilePointerHover(.highlight)
                 }
+
+                // A radio station has no songs to count.
+                if controller.liveRadio?.isOn != true { songBoundaries }
 
                 Section {
                     let displayedFade = isEditingFade ? fadeDraft : controller.sleepTimerFadeOutSeconds

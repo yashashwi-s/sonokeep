@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import SonoKeepCore
 import SonoKeepIntegrations
 
@@ -195,6 +196,7 @@ public struct MobileSettingsView: View {
     @Environment(\.iPadSelectSidebarDestination) private var iPadSelectSidebarDestination
     @AppStorage(MobileHapticsPolicy.defaultsKey) private var hapticsPolicyRaw: String = MobileHapticsPolicy.system.rawValue
     @State private var settingsSearchText: String = ""
+    @State private var refreshStatus = UIApplication.shared.backgroundRefreshStatus
 
     public init(
         cosmetics: Binding<CosmeticPreferences>,
@@ -239,12 +241,20 @@ public struct MobileSettingsView: View {
         settingsSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    static let studioPassWords = [
+        "supporter", "studio pass", "cosmetic", "tip", "icon", "buy", "purchase", "restore Purchases"
+    ]
+
     private func matchesSearch(_ keywords: [String]) -> Bool {
-        let q = normalizedSearchQuery
+        Self.matches(normalizedSearchQuery, keywords)
+    }
+
+    static func matches(_ q: String, _ keywords: [String]) -> Bool {
         guard !q.isEmpty else { return true }
         // English always works; the words also match as the app shows them in its own language.
         return keywords.contains { word in
-            word.contains(q) || NSLocalizedString(word.prefix(1).uppercased() + word.dropFirst(), comment: "").lowercased().contains(q)
+            word.lowercased().contains(q)
+                || NSLocalizedString(word.prefix(1).uppercased() + word.dropFirst(), comment: "").lowercased().contains(q)
         }
     }
 
@@ -256,7 +266,7 @@ public struct MobileSettingsView: View {
             || matchesSearch(["storage", "privacy", "cache", "artwork", "disk", "notes", "offline"])
             || (playback != nil && matchesSearch(["scrobble", "scrobbling", "last.fm", "listenbrainz"]))
             || (playback != nil && matchesSearch(["lock screen", "widgets", "privacy", "hide", "track title", "dynamic island"]))
-            || matchesSearch(["supporter", "studio pass", "cosmetic", "tip", "icon"])
+            || matchesSearch(Self.studioPassWords)
             || matchesSearch(["charter", "principles", "free", "privacy", "offline"])
             || matchesSearch(["about", "version", "github", "source", "sonokeep"])
     }
@@ -297,7 +307,7 @@ public struct MobileSettingsView: View {
                             .listRowBackground(customRowBackground)
                     }
                 }
-                if matchesSearch(["supporter", "studio pass", "cosmetic", "tip", "icon"]) {
+                if matchesSearch(Self.studioPassWords) {
                     supporterSection
                         .listRowBackground(customRowBackground)
                 }
@@ -434,7 +444,7 @@ public struct MobileSettingsView: View {
                                 .foregroundStyle(palette.accentColor)
                         }
                     } label: {
-                        Label("Browser Wi-Fi Transfer", systemImage: "wifi")
+                        Label("Transfer from Web Browser", systemImage: "wifi")
                             .foregroundStyle(palette.primaryInk)
                     }
                     .contentShape(Rectangle())
@@ -491,7 +501,7 @@ public struct MobileSettingsView: View {
         } else if horizontalSizeClass == .regular {
             Text("Rescan linked folders from Files or external drives. Use Add Music in the sidebar to import new folders or start Wi-Fi transfer.")
         } else {
-            Text("Import local audio files or link folders from Files, transfer over local Wi-Fi, or pull DRM-free songs from the Music app.")
+            Text("Import audio files, link folders from Files, send music from a computer over Wi-Fi, or add songs without copy protection from the Music app.")
         }
     }
 
@@ -564,7 +574,7 @@ public struct MobileSettingsView: View {
                 )
 
                 Toggle(
-                    "Overnight Charging Top-Up",
+                    "Sync Overnight While Charging",
                     isOn: Binding(
                         get: { syncScope.allowOvernightChargingTopUp },
                         set: { newValue in
@@ -573,6 +583,18 @@ public struct MobileSettingsView: View {
                         }
                     )
                 )
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.backgroundRefreshStatusDidChangeNotification)) { _ in
+                    refreshStatus = UIApplication.shared.backgroundRefreshStatus
+                }
+
+                if syncScope.allowOvernightChargingTopUp, refreshStatus != .available {
+                    Label(
+                        "Background App Refresh is off, so SonoKeep can’t sync overnight. Turn it on for SonoKeep in the Settings app.",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(palette.cautionColor)
+                }
 
                 if let syncManager {
                     NavigationLink {
@@ -778,13 +800,21 @@ public struct MobileSettingsView: View {
     private var playbackSummary: String {
         var items: [String] = []
         if loudnessLevellingEnabled { items.append(String(localized: "Loudness On")) }
-        if crossfadeEnabled { items.append(String(localized: "Crossfade \(Self.crossfadeSeconds(crossfadeDurationSeconds)) s")) }
+        if let transition = Self.transitionSummary(
+            sweetFades: sweetFadesEnabled, crossfade: crossfadeEnabled, seconds: crossfadeDurationSeconds
+        ) { items.append(transition) }
         let resolvedDeviceName = playback?.telemetry.outputRouteName ?? state.activeRouteName
         let activeEQ = state.perRouteEQ.settings(for: state.activeRouteKind, deviceName: resolvedDeviceName)
         if activeEQ.isEnabled || activeEQ.headphoneProfileID != nil || activeEQ.crossfeedPreset != .off {
             items.append(String(localized: "EQ On"))
         }
         return items.isEmpty ? String(localized: "Standard") : items.joined(separator: " · ")
+    }
+
+    /// What is heard between two songs: the player leaves out the fixed crossfade while Sweet Fades is on.
+    static func transitionSummary(sweetFades: Bool, crossfade: Bool, seconds: Double) -> String? {
+        if sweetFades { return String(localized: "Sweet Fades") }
+        return crossfade ? String(localized: "Crossfade \(crossfadeSeconds(seconds)) s") : nil
     }
 
     /// The slider moves in half seconds, so 3.5 must not read as 4.
@@ -865,12 +895,12 @@ private struct NavigationAndGesturesSection: View {
                     Label("iPhone Tab Bar", systemImage: "rectangle.bottomthird.inset.filled")
                 }
             }
-            swipePicker(String(localized: "Leading Swipe"), selection: $leading, fromLeft: direction == .leftToRight)
-            swipePicker(String(localized: "Trailing Swipe"), selection: $trailing, fromLeft: direction != .leftToRight)
+            swipePicker(String(localized: "Swipe Right"), selection: $leading, fromLeft: direction == .leftToRight)
+            swipePicker(String(localized: "Swipe Left"), selection: $trailing, fromLeft: direction != .leftToRight)
         } header: {
             Text("Navigation & Gestures")
         } footer: {
-            Text("Choose what happens when you swipe a song in a list. In your own playlists, the trailing swipe removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.")
+            Text("Choose what happens when you swipe a song in a list. In your own playlists, swiping left removes the song from the playlist. On iPad, songs in wide tables and on artist and genre pages have no swipes: use the menu beside the song there. You can also use these actions with VoiceOver.")
         }
     }
 
@@ -1015,7 +1045,7 @@ private struct MobileScrobblePreferences: View {
                     Text("Status")
                     MobileInfoPopoverButton(
                         title: String(localized: "Scrobbling Privacy"),
-                        message: String(localized: "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens.")
+                        message: String(localized: "Off by default. When you turn on a service and save, it receives your song titles, artists, albums and listening times, including plays that are still waiting to be sent.")
                     )
                 }
             } footer: {
@@ -1036,7 +1066,7 @@ private struct MobileScrobblePreferences: View {
                     SecureField("User token", text: $draft.configuration.listenBrainzToken)
                 }
             } footer: {
-                Text("For a custom ListenBrainz server, enter its HTTPS base URL before entering your token.")
+                Text("If you use your own ListenBrainz server, enter its address (https://…) before your token.")
             }
 
             Section {
@@ -1047,7 +1077,7 @@ private struct MobileScrobblePreferences: View {
                     SecureField("Session key", text: $draft.configuration.lastFMSessionKey)
                 }
             } footer: {
-                Text("Last.fm requires all three keys to sign submissions. Credentials stay in this device’s Keychain.")
+                Text("Last.fm accepts your plays only with all three keys. They stay in this device’s Keychain.")
             }
 
             Section {
@@ -1066,7 +1096,7 @@ private struct MobileScrobblePreferences: View {
                 }
                 if let message { Text(message).font(.footnote) }
             } footer: {
-                Text("Changes take effect when you save. Disabling a service removes its credentials and keeps pending listens on this device.")
+                Text("Changes take effect when you save. Turning off a service deletes its keys from this device. Plays that were not sent yet are kept.")
             }
 
             Section("Offline Queue") {

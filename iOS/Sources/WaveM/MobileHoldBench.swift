@@ -111,12 +111,16 @@ struct MobileHoldBench: View {
                     }
                     .scrollDisabled(isScrubbingDepth)
                 } else {
-                    Text(wm("bench.wait"))
-                    Button(wm("play")) {
-                        if let id = workspace.selection?.trackID, let row = workspace.store.track(by: id) {
-                            Task { await workspace.player.play(tracks: [row], startingAt: 0) }
-                        }
-                    }.buttonStyle(MobileTextButtonStyle()).disabled(workspace.selection == nil)
+                    if workspace.store.isEmpty {
+                        startText(String(localized: "Songs you sync or import will appear here."))
+                    } else {
+                        startText(wm("bench.start"))
+                        Button(wm("play")) {
+                            if let id = workspace.selection?.trackID, let row = workspace.store.track(by: id) {
+                                Task { await workspace.player.play(tracks: [row], startingAt: 0) }
+                            }
+                        }.buttonStyle(MobileTextButtonStyle()).disabled(workspace.selection == nil)
+                    }
                 }
             }
         }
@@ -145,6 +149,12 @@ struct MobileHoldBench: View {
             isVisible = false
             unsubscribe()
         }
+    }
+
+    private func startText(_ words: String) -> some View {
+        Text(words).font(.subheadline)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var adjustments: some View {
