@@ -84,6 +84,14 @@ final class RandomPhoneSyncTests: XCTestCase {
         var there = try await phone.database.fetchTracks(ids: [first, second]).map(\.id)
         XCTAssertEqual(there, [first])
 
+        // Played on the Mac, but there is still no room for it.
+        var played = try await world.mac.database.fetchTracks(ids: [second])[0]
+        played.playCount += 1
+        try await world.mac.database.upsertTracks([played])
+        try await world.calmSync(phone)
+        there = try await phone.database.fetchTracks(ids: [first, second]).map(\.id)
+        XCTAssertEqual(there, [first])
+
         try await world.mac.database.deleteTracks(ids: [first])
         try await world.calmSync(phone)
         there = try await phone.database.fetchTracks(ids: [second]).map(\.id)
@@ -541,11 +549,14 @@ private final class Phone: Device {
         var remotePlaylists: [UUID: ManualPlaylist] = [:]
         var remoteSnapshots: [UUID: SyncPlaylistSnapshot] = [:]
         var remoteSmart: [UUID: SmartPlaylist] = [:]
+        var leftOut = Set<UUID>()
         while true {
             let response = try await link.changes(afterSeq: cursor, full: full)
             full = false
             entries += response.entries
             for track in response.tracks { remoteTracks[track.id] = track }
+            leftOut.subtract(response.tracks.map(\.id))
+            leftOut.formUnion(response.leftOutByLimit)
             for playlist in response.manualPlaylists { remotePlaylists[playlist.id] = playlist }
             for snapshot in response.playlistSnapshots { remoteSnapshots[snapshot.playlistID] = snapshot }
             for playlist in response.smartPlaylists { remoteSmart[playlist.id] = playlist }
@@ -577,7 +588,7 @@ private final class Phone: Device {
         var merged: [UUID: Track] = [:], songs: [Track] = [], returning = Set<UUID>()
         for remote in remoteTracks.values {
             guard let local = here[remote.id] else {
-                if !state.removedOnDevice.contains(remote.id) {
+                if !state.removedOnDevice.contains(remote.id), !leftOut.contains(remote.id) {
                     songs.append(remote)
                     returning.insert(remote.id)
                 }
@@ -793,7 +804,8 @@ private final class Link {
         }
         return SyncChangeLogResponseMessage(
             entries: first.entries, latestSeq: first.latestSeq, hasMore: first.hasMore, tracks: tracks,
-            manualPlaylists: first.manualPlaylists, smartPlaylists: first.smartPlaylists, playlistSnapshots: snapshots
+            manualPlaylists: first.manualPlaylists, smartPlaylists: first.smartPlaylists, playlistSnapshots: snapshots,
+            leftOutByLimit: first.leftOutByLimit
         )
     }
 

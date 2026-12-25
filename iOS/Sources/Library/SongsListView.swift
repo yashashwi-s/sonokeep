@@ -844,13 +844,9 @@ public struct SongsListView: View {
                             }
                         }
                         Divider()
-                        Button {
-                            sortAscending.toggle()
-                        } label: {
-                            Label(
-                                sortAscending ? "Sort Descending" : "Sort Ascending",
-                                systemImage: sortAscending ? "arrow.down" : "arrow.up"
-                            )
+                        Picker("Order", selection: $sortAscending) {
+                            Label("Ascending", systemImage: "arrow.up").tag(true)
+                            Label("Descending", systemImage: "arrow.down").tag(false)
                         }
                     } label: {
                         Label(
@@ -1092,11 +1088,11 @@ public struct SongsListView: View {
                             let chosen = items.filter { selectedIDs.contains($0.id) }
                             Section(MobileLibraryFormatting.songCountLabel(chosen.count)) {
                                 MarkedSongsMenuContent(store: store, songs: { chosen })
-                            }
-                            Button {
-                                trackIDsToAddToPlaylist = chosen.map(\.id)
-                            } label: {
-                                Label("Add to Playlist", systemImage: "text.badge.plus")
+                                Button {
+                                    trackIDsToAddToPlaylist = chosen.map(\.id)
+                                } label: {
+                                    Label("Add to Playlist", systemImage: "text.badge.plus")
+                                }
                             }
                             Button {
                                 tracksToEditTags = chosen

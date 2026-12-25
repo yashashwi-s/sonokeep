@@ -211,25 +211,25 @@ public struct ABXComparatorView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            HStack(spacing: 18) {
-                HStack(spacing: 8) {
-                    Text("Trials")
-                        .font(SKTokens.captionFont(textSize))
-                    Picker("Trials", selection: $trialCount) {
-                        Text("8").tag(8)
-                        Text("12").tag(12)
-                        Text("16 (Standard)").tag(16)
-                        Text("20").tag(20)
+            RowOrStack(spacing: 18, lineSpacing: 12) {
+                HStack(spacing: 18) {
+                    HStack(spacing: 8) {
+                        Text("Trials")
+                            .font(SKTokens.captionFont(textSize))
+                        Picker("Trials", selection: $trialCount) {
+                            Text("8").tag(8)
+                            Text("12").tag(12)
+                            Text("16 (Standard)").tag(16)
+                            Text("20").tag(20)
+                        }
+                        .labelsHidden()
+                        .frame(width: 120, alignment: .leading)
+                        .controlSize(.small)
                     }
-                    .labelsHidden()
-                    .frame(width: 120)
-                    .controlSize(.small)
+
+                    Toggle("Loudness match (Fingerprint / ReplayGain)", isOn: $loudnessMatchEnabled)
+                        .font(SKTokens.captionFont(textSize))
                 }
-
-                Toggle("Loudness match (Fingerprint / ReplayGain)", isOn: $loudnessMatchEnabled)
-                    .font(SKTokens.captionFont(textSize))
-
-                Spacer()
 
                 Button("Start Blind ABX Session") {
                     guard let a = trackA, let b = trackB else { return }
@@ -416,9 +416,9 @@ public struct ABXComparatorView: View {
         let stats = engine.revealedStatistics
         let revealed = engine.revealedTrials ?? []
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                if let stats {
-                    VStack(alignment: .leading, spacing: 4) {
+            RowOrStack(spacing: 12, lineSpacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let stats {
                         Text("Score: \(stats.correctGuesses) / \(stats.completedTrials) (\(shownNumber("%.1f%%", stats.accuracyPercent)))")
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(palette.ink)
@@ -428,23 +428,24 @@ public struct ABXComparatorView: View {
                             .help("p is the chance of scoring this well by guessing. Below 0.05 usually means you heard a real difference.")
                     }
                 }
-                Spacer()
-                Button(isExportingReport ? "Exporting…" : "Export Verifiable Log…") {
-                    exportReport()
+                HStack(spacing: 8) {
+                    Button(isExportingReport ? "Exporting…" : "Export Verifiable Log…") {
+                        exportReport()
+                    }
+                    .controlSize(.small)
+                    .disabled(isExportingReport)
+                    Button("New ABX Session") {
+                        auditionTask?.cancel()
+                        auditionTask = nil
+                        activeAuditionSlot = nil
+                        lastAuditionedTrackID = nil
+                        appState.endABXBlindSession()
+                        engine.reset()
+                        tick &+= 1
+                    }
+                    .prominentButton()
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
-                .disabled(isExportingReport)
-                Button("New ABX Session") {
-                    auditionTask?.cancel()
-                    auditionTask = nil
-                    activeAuditionSlot = nil
-                    lastAuditionedTrackID = nil
-                    appState.endABXBlindSession()
-                    engine.reset()
-                    tick &+= 1
-                }
-                .prominentButton()
-                .controlSize(.small)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -452,13 +453,16 @@ public struct ABXComparatorView: View {
                     HStack(spacing: 12) {
                         Text(String(localized: "Trial \(String(format: "%02d", trial.index + 1))"))
                             .font(SKTokens.monoCaption(textSize))
-                            .frame(width: 68, alignment: .leading)
+                            .fixedSize()
+                            .frame(minWidth: 68, alignment: .leading)
                         Text("Hidden X = \(trial.hiddenX.rawValue)")
                             .font(SKTokens.monoCaption(textSize))
-                            .frame(width: 96, alignment: .leading)
+                            .fixedSize()
+                            .frame(minWidth: 96, alignment: .leading)
                         Text("Guess = \(trial.guess?.rawValue ?? "-")")
                             .font(SKTokens.monoCaption(textSize))
-                            .frame(width: 84, alignment: .leading)
+                            .fixedSize()
+                            .frame(minWidth: 84, alignment: .leading)
                         Spacer()
                         Image(systemName: trial.isCorrect == true ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .foregroundStyle(trial.isCorrect == true ? Color.green : Color.red)

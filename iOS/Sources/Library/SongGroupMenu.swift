@@ -39,7 +39,6 @@ struct SongGroupMenuContent: View {
             Label("Add to Queue", systemImage: "text.append")
         }
         if let opener {
-            Divider()
             Button {
                 let ids = songs().map(\.id)
                 if !ids.isEmpty { opener.songsForPlaylist = SongPick(trackIDs: ids) }
@@ -108,9 +107,19 @@ struct MarkedSongsMenuContent: View {
 
 extension View {
     /// Play, Shuffle, Play Next, Add to Queue and Add to Playlist for everything a row stands for.
-    func songGroupMenu(store: MobileLibraryStore, isEmpty: Bool = false, songs: @escaping @MainActor () -> [Track]) -> some View {
+    /// `onDelete` is for playlists: it also works while they are empty, and asks before anything is deleted.
+    func songGroupMenu(
+        store: MobileLibraryStore, isEmpty: Bool = false, onDelete: (() -> Void)? = nil,
+        songs: @escaping @MainActor () -> [Track]
+    ) -> some View {
         contextMenu {
             SongGroupMenuContent(store: store, isEmpty: isEmpty, songs: songs)
+            if let onDelete {
+                Divider()
+                Button(role: .destructive, action: onDelete) {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
         }
     }
 }

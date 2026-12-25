@@ -326,6 +326,12 @@ public struct MobilePlaybackSettingsView: View {
                     .accessibilityValue("\(shownNumber("%.1f", draftCrossfadeDuration)) seconds")
                 }
                 .padding(.vertical, MobileDesignTokens.space4)
+
+                if sweetFadesEnabled {
+                    Text("Sweet Fades is on and takes the place of Fixed Crossfade.")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryInk)
+                }
             }
         } header: {
             Text("Transitions")
@@ -343,6 +349,9 @@ public struct MobilePlaybackSettingsView: View {
                     Text(action.displayName).tag(action)
                 }
             }
+            if let playback {
+                PlaybackAlbumSwipeToggleRow(controller: playback, isUsed: gesturePreferences.canChangeSongs)
+            }
             Picker("Double-Tap Artwork", selection: $gesturePreferences.doubleTapAction) {
                 ForEach(MobileArtworkGestureAction.allCases) { action in
                     Text(action.displayName).tag(action)
@@ -357,13 +366,10 @@ public struct MobilePlaybackSettingsView: View {
             if UIDevice.current.userInterfaceIdiom != .pad {
                 Toggle("Swipe Up to Peek Queue", isOn: $gesturePreferences.swipeUpForQueuePeek)
             }
-            if let playback {
-                PlaybackAlbumSwipeToggleRow(controller: playback)
-            }
         } header: {
             Text("Now Playing Gestures")
         } footer: {
-            Text("Customize artwork gestures in Now Playing. Enable album swipe for Poweramp-style next/previous album skipping. Always free.")
+            Text("Choose what happens when you tap, hold or swipe the cover in Now Playing. Swiping can also go to the next or previous album instead of the next song.")
         }
     }
 
@@ -414,7 +420,7 @@ public struct MobilePlaybackSettingsView: View {
                 Text("Audio Engine")
                 MobileInfoPopoverButton(
                     title: String(localized: "Supported Audio Formats"),
-                    message: String(localized: "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3, and DSD64/128/256 (.dsf, .dff via pure-Swift PCM decimation) play gaplessly on device. WMA (.wma) is not supported on iPhone and iPad.")
+                    message: String(localized: "SonoKeep plays FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3 and DSD64/128/256 (.dsf, .dff) without gaps between songs. DSD is converted to PCM while it plays. WMA (.wma) is not supported on iPhone and iPad.")
                 )
             }
         }
@@ -497,7 +503,7 @@ private struct PlaybackReplayGainSection: View {
 
     var body: some View {
         Section {
-            Picker("ReplayGain Mode", selection: $controller.replayGainSettings.mode) {
+            Picker("Loudness Levelling", selection: $controller.replayGainSettings.mode) {
                 ForEach(ReplayGainMode.allCases, id: \.self) { mode in
                     Text(modeLabel(mode)).tag(mode)
                 }
@@ -725,7 +731,7 @@ private struct PlaybackHardwareAndLockScreenSection: View {
 
     var body: some View {
         Section {
-            Toggle("±N sec Skip on Lock Screen", isOn: $controller.useSkipIntervalOnLockScreen)
+            Toggle("Skip by Seconds on Lock Screen", isOn: $controller.useSkipIntervalOnLockScreen)
             if controller.useSkipIntervalOnLockScreen {
                 Picker("Skip Interval", selection: $controller.lockScreenSkipIntervalSeconds) {
                     Text("10 s").tag(10.0)
@@ -735,7 +741,7 @@ private struct PlaybackHardwareAndLockScreenSection: View {
                 .pickerStyle(.segmented)
             }
 
-            Picker("Previous-Track Restart", selection: $controller.previousTrackRestartThresholdSeconds) {
+            Picker("Previous Restarts Song After", selection: $controller.previousTrackRestartThresholdSeconds) {
                 Text("2 s").tag(2.0)
                 Text("3 s").tag(3.0)
                 Text("5 s").tag(5.0)
@@ -773,16 +779,33 @@ private struct PlaybackHardwareAndLockScreenSection: View {
         } header: {
             Text("Lock Screen, Volume & Bluetooth")
         } footer: {
-            Text("Lock Screen skip replaces Next/Previous buttons with ±10/15/30 s jump controls. Bluetooth auto-resume is strictly opt-in per device.")
+            Text("The Lock Screen can show buttons that jump 10, 15 or 30 seconds instead of Next and Previous. With auto-resume, music goes on by itself when a Bluetooth device connects, but only on the devices you turn on here.")
         }
     }
 }
 
 private struct PlaybackAlbumSwipeToggleRow: View {
     @ObservedObject var controller: MobilePlaybackController
+    let isUsed: Bool
+    @Environment(\.mobileThemePalette) private var palette
 
     var body: some View {
-        Toggle("Swipe Artwork Changes Album", isOn: $controller.artworkSwipeNavigatesAlbums)
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle("Swipe Artwork Changes Album", isOn: $controller.artworkSwipeNavigatesAlbums)
+                .disabled(!isUsed)
+            if !isUsed {
+                Text("Set a gesture to “Previous / Next Song” to use this.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk)
+            }
+        }
+    }
+}
+
+extension MobileGesturePreferences {
+    /// Only a gesture that goes to the next song can go to the next album instead.
+    var canChangeSongs: Bool {
+        [swipeHorizontalAction, doubleTapAction, longPressAction].contains(.nextPreviousTrack)
     }
 }
 

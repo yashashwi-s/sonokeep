@@ -512,7 +512,7 @@ public final class MobileSyncBackgroundTasks {
                 isOvernightTopUpScheduled = false
                 lastBackgroundSubmissionError = UserFacingErrorFormatter.format(
                     error,
-                    fallback: String(localized: "Could not schedule overnight charging top-up."),
+                    fallback: String(localized: "Overnight sync could not be planned. Turn it off and on again in Mac Sync."),
                     nearbyDevice: true
                 )
             }

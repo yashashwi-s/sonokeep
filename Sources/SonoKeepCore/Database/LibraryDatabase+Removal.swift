@@ -198,6 +198,46 @@ extension LibraryDatabase {
         return result
     }
 
+    // MARK: - Moved folders
+
+    /// Where the removed songs of a folder were, with the number of their removal.
+    func removedPaths(sourceID: UUID) throws -> [(table: Int, id: String, path: String, sheet: String?)] {
+        var songs: [(table: Int, id: String, path: String, sheet: String?)] = []
+        for n in stride(from: 1, through: removalCount, by: 1) {
+            // Undone and forgotten removals have no table any more.
+            guard try !columnNames(of: "tracks_\(n)", in: "removed").isEmpty else { continue }
+            try execute("CREATE INDEX IF NOT EXISTS removed.search_\(n)_row ON search_\(n)(old_rowid);")
+            let stmt = try prepare("SELECT id, file_path, cue_sheet_path FROM removed.tracks_\(n) WHERE source_id = ?;")
+            defer { sqlite3_finalize(stmt) }
+            Self.bindText(stmt, 1, sourceID.uuidString)
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                songs.append((n, Self.columnString(stmt, 0), Self.columnString(stmt, 1), Self.columnOptionalString(stmt, 2)))
+            }
+        }
+        return songs
+    }
+
+    func setRemovedPath(table n: Int, id: String, path: String, relativePath: String?, sheet: String?) throws {
+        let handle = try requireHandle()
+        let track = try prepare("""
+        UPDATE removed.tracks_\(n) SET file_path = ?, relative_path = COALESCE(?, relative_path), cue_sheet_path = ? WHERE id = ?;
+        """)
+        defer { sqlite3_finalize(track) }
+        Self.bindText(track, 1, path)
+        Self.bindOptionalText(track, 2, relativePath)
+        Self.bindOptionalText(track, 3, sheet)
+        Self.bindText(track, 4, id)
+        let search = try prepare("""
+        UPDATE removed.search_\(n) SET file_path = ? WHERE old_rowid = (SELECT old_rowid FROM removed.tracks_\(n) WHERE id = ?);
+        """)
+        defer { sqlite3_finalize(search) }
+        Self.bindText(search, 1, path)
+        Self.bindText(search, 2, id)
+        guard sqlite3_step(track) == SQLITE_DONE, sqlite3_step(search) == SQLITE_DONE else {
+            throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
     // MARK: - Scratch database
 
     private static let removalStorePrefix = "sonokeep-removed-"
@@ -260,8 +300,8 @@ extension LibraryDatabase {
         return twins
     }
 
-    private func columnNames(of table: String) throws -> [String] {
-        let stmt = try prepare("SELECT name FROM pragma_table_info('\(table)', 'main');")
+    private func columnNames(of table: String, in schema: String = "main") throws -> [String] {
+        let stmt = try prepare("SELECT name FROM pragma_table_info('\(table)', '\(schema)');")
         defer { sqlite3_finalize(stmt) }
         var names: [String] = []
         while sqlite3_step(stmt) == SQLITE_ROW { names.append("\"\(Self.columnString(stmt, 0))\"") }

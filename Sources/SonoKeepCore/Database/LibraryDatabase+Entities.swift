@@ -1092,6 +1092,14 @@ extension LibraryDatabase {
         }
     }
 
+    /// Whether the cover is stored, without reading the picture.
+    public func hasArtwork(hash: String) throws -> Bool {
+        let stmt = try prepare("SELECT 1 FROM artwork_cache WHERE hash = ? LIMIT 1;")
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, hash)
+        return sqlite3_step(stmt) == SQLITE_ROW
+    }
+
     public func fetchArtwork(hash: String) throws -> CachedArtwork? {
         let stmt = try prepare("SELECT hash, mime_type, width, height, data FROM artwork_cache WHERE hash = ? LIMIT 1;")
         defer { sqlite3_finalize(stmt) }

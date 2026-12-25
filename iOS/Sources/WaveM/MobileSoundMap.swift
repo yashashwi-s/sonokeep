@@ -41,6 +41,8 @@ struct MobileSoundMap: View {
     @State private var choosing = false
     @State private var saving = false
     @State private var name = ""
+    /// What Append and Save did. The queue and the playlists are not on this page.
+    @State private var answer: String?
     @State private var loading = true
     @State private var scan: Task<Void, Never>?
     @State private var scanDone = 0
@@ -118,6 +120,7 @@ struct MobileSoundMap: View {
             playing = nil
             workspace.stopListening()
         }
+        .onChange(of: slots) { _, _ in answer = nil }
         .onChange(of: phase) { _, value in
             if value != .active {
                 auditionGeneration &+= 1
@@ -299,7 +302,8 @@ struct MobileSoundMap: View {
                 HStack {
                     Button(wm("map.order") + " · \(ids.count)") { expanded.toggle() }.buttonStyle(MobileTextButtonStyle())
                     Spacer()
-                    Button(wm("map.add")) { choosing = true }.buttonStyle(MobileTextButtonStyle()).disabled(slots.count >= 50)
+                    Button(wm("map.add")) { choosing = true }.buttonStyle(MobileTextButtonStyle())
+                        .disabled(slots.count >= 50 || store.isEmpty)
                 }
                 if let map {
                     Text(wm("map.coverage") + "  \(map.coverage.measuredCount) / \(map.coverage.provisionalCount) / \(missing)")
@@ -320,11 +324,15 @@ struct MobileSoundMap: View {
                 } else if missing > 0 {
                     Button(wm("map.analyze")) { startScan() }.buttonStyle(MobileTextButtonStyle())
                 }
+                if map != nil, slots.isEmpty {
+                    Text(wm("map.hint")).font(.subheadline)
+                }
                 if !slots.isEmpty {
                     ViewThatFits {
                         HStack { commitActions }
                         VStack(alignment: .leading) { commitActions }
                     }.disabled(solving || slots.contains(nil))
+                    if let answer { Text(answer).font(.callout) }
                     Button(wm("map.reverse")) { edit { $0.reverse() } }.buttonStyle(MobileTextButtonStyle())
                 }
                 ForEach(slots.indices, id: \.self) { i in
@@ -408,8 +416,8 @@ struct MobileSoundMap: View {
                 Image(systemName: playing == row.id ? "stop.fill" : "ear").frame(width: 44, height: 44)
             }.accessibilityLabel(wm("map.listen"))
             Menu {
-                Button(wm("up")) { move(row, at: i, by: -1) }.disabled(i == 0)
-                Button(wm("down")) { move(row, at: i, by: 1) }.disabled(i+1 >= slots.count)
+                Button(wm("map.earlier")) { move(row, at: i, by: -1) }.disabled(i == 0)
+                Button(wm("map.later")) { move(row, at: i, by: 1) }.disabled(i+1 >= slots.count)
                 Button(wm("remove")) { remove(row, at: i) }
             } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }.accessibilityLabel(wm("edit"))
         }
@@ -440,7 +448,26 @@ struct MobileSoundMap: View {
 
     private func commit(_ action: RouteCommit) {
         let draft = RouteDraft(orderedIDs: ids, pinnedIndices: pins.keys.sorted(), generation: revision)
-        workspace.perform { try await workspace.commit(draft, action: action) }
+        answer = nil
+        workspace.perform {
+            try await workspace.commit(draft, action: action)
+            // A new line may have been drawn meanwhile.
+            guard draft.orderedIDs == ids else { return }
+            answer = Self.answer(to: action, songs: draft.orderedIDs.count)
+        }
+    }
+
+    static func answer(to action: RouteCommit, songs: Int) -> String? {
+        switch action {
+        case .play:
+            return nil
+        case .append:
+            return String(localized: "Added \(countText(songs, "track")) to the queue")
+        case .savePlaylist(let name):
+            let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let shown = typed.isEmpty ? String(localized: "Untitled Playlist") : typed
+            return String(localized: "Saved “\(shown)” in Playlists.")
+        }
     }
 
     private func resolve(final: Bool) {

@@ -3424,8 +3424,8 @@ public struct StudioProfileDocument: Codable, Sendable, Hashable, Identifiable {
                 byID[remote.id] = remote
                 continue
             }
-            let remoteMs = Int64((remote.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
-            let localMs = Int64((existing.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
+            let remoteMs = Int64(clamped: (remote.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
+            let localMs = Int64(clamped: (existing.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
             if remoteMs > localMs || (remoteMs == localMs && remote.originDeviceID > existing.originDeviceID) {
                 byID[remote.id] = remote
             }
@@ -3434,8 +3434,8 @@ public struct StudioProfileDocument: Codable, Sendable, Hashable, Identifiable {
         // Remove any profile deleted at or after its latest edit timestamp.
         for (id, deletedAt) in mergedTombstones {
             if let profile = byID[id] {
-                let deletedMs = Int64((deletedAt.timeIntervalSince1970 * 1000.0).rounded())
-                let updatedMs = Int64((profile.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
+                let deletedMs = Int64(clamped: (deletedAt.timeIntervalSince1970 * 1000.0).rounded())
+                let updatedMs = Int64(clamped: (profile.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
                 if deletedMs >= updatedMs {
                     byID.removeValue(forKey: id)
                 }

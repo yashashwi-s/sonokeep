@@ -135,6 +135,19 @@ public struct MobileLivingRoomDisplayView: View {
                 .onTapGesture {
                     handleCanvasTap()
                 }
+                .background {
+                    // The Close button hides after a while. Escape has to work all the time.
+                    if !isExternalDisplay {
+                        Button("Close") {
+                            restoreIdleTimer()
+                            dismiss()
+                        }
+                        .keyboardShortcut(.cancelAction)
+                        .opacity(0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
                 .overlay(alignment: .top) {
                     if showsControls {
                         topControlBar(size: size, palette: palette, hairline: pixel)
@@ -701,7 +714,7 @@ public struct MobileLivingRoomDisplayView: View {
             Text("Living-Room StandBy")
                 .font(palette.usesSerif ? .system(.title2, design: .serif, weight: .semibold) : .title2.weight(.semibold))
                 .foregroundStyle(palette.primaryInk)
-            Text("Start playback to display artwork, live lyrics, and real-time audio telemetry.")
+            Text("Play a song to see its cover, live lyrics and sound levels here.")
                 .font(.subheadline)
                 .foregroundStyle(palette.secondaryInk)
                 .multilineTextAlignment(.center)

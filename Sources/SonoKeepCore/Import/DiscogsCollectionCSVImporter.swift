@@ -119,7 +119,14 @@ public enum RFC4180CSV {
     public static func escape(_ field: String) -> String {
         let needsQuotes = field.unicodeScalars.contains { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }
         guard needsQuotes else { return field }
-        return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        // Sign by sign: a quotation mark that an accent or a joiner follows is no quotation mark to a text search.
+        var quoted = "\"".unicodeScalars
+        for scalar in field.unicodeScalars {
+            if scalar == "\"" { quoted.append(scalar) }
+            quoted.append(scalar)
+        }
+        quoted.append("\"")
+        return String(quoted)
     }
 
     /// Serializes records with CRLF line endings (RFC 4180).
@@ -649,7 +656,7 @@ public enum PhysicalShelfExporter {
     static func timestamp(_ date: Date) -> String {
         let value = date.timeIntervalSince1970
         if value == value.rounded() {
-            return String(Int64(value))
+            return String(Int64(clamped: value))
         }
         return String(value)
     }

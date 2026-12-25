@@ -440,12 +440,12 @@ struct MobileAlbumActionsMenuContent: View {
         } label: {
             Label("Add to Queue", systemImage: "text.append")
         }
-        Divider()
         Button {
             onAddToPlaylist(album)
         } label: {
             Label("Add to Playlist", systemImage: "text.badge.plus")
         }
+        Divider()
         if let opener, let key = store.resolvedArtistKey(for: album.albumArtist), SongPage.artist(key) != opener.current {
             Button {
                 opener.page = SongPage.artist(key)

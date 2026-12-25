@@ -62,6 +62,52 @@ final class PhonePushTests: XCTestCase {
         XCTAssertEqual(stored?.skipCount, 20)
     }
 
+    /// The answer to a push was lost, and the phone is removed and paired again to get the sync going. It then sends the
+    /// same plays once more.
+    func testPlaysCountOnceWhenThePhoneIsPairedAgain() async throws {
+        let song = try await addSongs(1)[0]
+        let server = makeServer()
+        let push = SyncMutationPushMessage(
+            originDeviceID: phone, playDeltas: [SyncPlayCountDelta(trackID: song.id, playCountDelta: 3, skipCountDelta: 1)]
+        )
+        _ = try await server.handleMutationPush(push, fromPeerID: phone)
+        for _ in 0..<2 {
+            try await server.unpairPeer(peerID: phone)
+            await server.didPairPeer(SyncPairingResult(
+                peerID: phone, displayName: "Phone", deviceModel: "iPhone", persistentPSK: Data(repeating: 1, count: 32)
+            ))
+            _ = try await server.handleMutationPush(push, fromPeerID: phone)
+        }
+        let stored = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(stored?.playCount, 3)
+        XCTAssertEqual(stored?.skipCount, 1)
+    }
+
+    /// Every cover that was not saved yet, as after an import, read the whole library: minutes for some thousand albums.
+    func testAskingForCoversDoesNotReadTheWholeLibrary() async throws {
+        var songs = (0..<3_000).map { index -> Track in
+            var song = Track(filePath: "/music/\(index).flac", format: .flac, title: "Song \(index)")
+            song.artworkHash = "cover \(index / 10)"
+            return song
+        }
+        songs[0].isOffline = true
+        try await database.upsertTracks(songs)
+        let server = makeServer(), start = Date()
+        for album in 0..<200 {
+            do {
+                _ = try await server.handleArtwork(SyncArtworkRequestMessage(artworkSHA256: "cover \(album)"), fromPeerID: phone)
+                XCTFail("the files are not there")
+            } catch let error as SyncErrorMessage {
+                XCTAssertEqual(error.code, .artworkNotFound)
+            }
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        let found = try await database.fetchTracks(artworkHash: "cover 0", limit: 9)
+        XCTAssertEqual(Set(found.map(\.id)), Set(songs[1..<10].map(\.id)), "those that are there first")
+        let none = try await database.fetchTracks(artworkHash: "", limit: 9)
+        XCTAssertEqual(none, [])
+    }
+
     func testPlaysAndTheirMarkerAreSavedTogether() async throws {
         let song = try await addSongs(1)[0]
         let push = SyncMutationPushMessage(originDeviceID: phone, playDeltas: [SyncPlayCountDelta(trackID: song.id, playCountDelta: 3)])
