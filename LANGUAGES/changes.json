@@ -46977,6 +46977,24 @@
   ]
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Already on your shelf: %@. What you entered stays as it is.",
+  "language": "es",
+  "form": "",
+  "old": "Ya en tu estantería: %@. Lo que escribiste se queda como está.",
+  "new": "Ya en tu estantería: %@. Lo que has escrito se queda como está.",
+  "why": "same past tense as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "iPad Workspace",
+  "language": "es",
+  "form": "",
+  "old": "Espacio de trabajo en iPad",
+  "new": "Espacio de trabajo en el iPad",
+  "why": "article, as in the heading with the same words"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
@@ -69756,6 +69774,15 @@
   "form": "",
   "old": "Importé depuis un CSV Discogs : %@ (%lld dans votre bibliothèque).",
   "new": "Importé depuis un CSV Discogs : %@ (%lld dans votre bibliothèque).",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Already on your shelf: %@. What you entered stays as it is.",
+  "language": "fr",
+  "form": "",
+  "old": "Déjà sur votre étagère : %@. Ce que vous avez saisi reste inchangé.",
+  "new": "Déjà sur votre étagère : %@. Ce que vous avez saisi reste inchangé.",
   "why": "typography only"
  },
  {
@@ -159763,6 +159790,15 @@
   "earlier": [
    "估算你已用掉一天安全聆听量的多少。100% 为上限；按 WHO 标准为每周上限的七分之一。它根据你设定的参考声压级、音量和歌曲响度计算得出。并未进行实际测量，因此准确度取决于该声压级。不构成医疗建议。"
   ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Already on your shelf: %@. What you entered stays as it is.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已在你的架上：%@。你填写的内容保持不变。",
+  "new": "唱片架上已有：%@。你填写的内容保持不变。",
+  "why": "natural word order, name of the shelf"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
