@@ -260,9 +260,9 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         isPrivacyRedacted ? nil : activeSavedQueueName
     }
 
-    /// While music plays, every song and every pass of a loop writes this file again. Half an hour after the song must
+    /// While music plays, this file is written again at every song and at least every ten minutes. Half an hour after the song must
     /// have ended the app is gone, for example because the iPhone restarted, and nothing plays any more.
-    /// The whole length counts, because jumping back in a song does not write the file. A radio station has no length.
+    /// The whole length counts, because jumping back in a song does not write the file at once. A radio station has no length.
     func isOverdue(at now: Date) -> Bool {
         guard durationSeconds > 0 else { return false }
         let longestRest = durationSeconds / min(1, playbackRate)

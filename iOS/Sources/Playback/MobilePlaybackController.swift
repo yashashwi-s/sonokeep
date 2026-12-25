@@ -4719,8 +4719,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     )
                 }
                 // A repeating passage goes on past the time at which the song would have ended. Without this, the card on
-                // the Lock Screen would take the music for stopped.
-                if self.engine.isEngineLoopArmed, Date().timeIntervalSince(self.lastLoopCardRenewal) >= 30 {
+                // the Lock Screen would take the music for stopped. Jumping back by hand can do the same to the widgets.
+                let repeats = self.engine.isEngineLoopArmed || self.isABLoopActive
+                if Date().timeIntervalSince(self.lastLoopCardRenewal) >= (repeats ? 30 : 600) {
                     self.lastLoopCardRenewal = Date()
                     self.updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
                 }
