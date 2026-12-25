@@ -2,6 +2,9 @@ import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// Regression tests for Mac app memory safety and speed optimizations.
 @MainActor
@@ -157,4 +160,37 @@ final class NeonMemorySpeedTests: XCTestCase {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
         XCTAssertNil(weakMoveUM, "registerFileMoveUndo must not strongly retain UndoManager")
     }
+
+    #if os(macOS)
+    func testAudioUnitEditorWindowReleasesPanelAndObserverOnClose() async throws {
+        let state = try await makeState()
+        let descriptor = AudioUnitComponentDescriptor(
+            componentType: 0x61756678,
+            componentSubType: 0x6761696e,
+            componentManufacturer: 0x6170706c,
+            name: "Test Gain",
+            manufacturerName: "Test"
+        )
+        let slot = AudioUnitChainSlot(descriptor: descriptor)
+        state.audioUnitSlots = [slot]
+
+        // 1. User-initiated close (panel.close()) must clear both window entry and NotificationCenter observer.
+        state.openAudioUnitEditorWindow(slotID: slot.id)
+        let firstPanel = try XCTUnwrap(state.audioUnitEditorWindows[slot.id] as? NSWindow)
+        XCTAssertTrue(state.hasAudioUnitEditorCloseObserver(slotID: slot.id))
+
+        firstPanel.close()
+        XCTAssertNil(state.audioUnitEditorWindows[slot.id], "Closing AU editor panel must remove window entry")
+        XCTAssertFalse(state.hasAudioUnitEditorCloseObserver(slotID: slot.id), "Closing AU editor panel must remove willCloseNotification observer")
+
+        // 2. Programmatic close (closeAudioUnitEditorWindow) must also clear both window entry and observer.
+        state.openAudioUnitEditorWindow(slotID: slot.id)
+        XCTAssertNotNil(state.audioUnitEditorWindows[slot.id])
+        XCTAssertTrue(state.hasAudioUnitEditorCloseObserver(slotID: slot.id))
+
+        state.closeAudioUnitEditorWindow(slotID: slot.id)
+        XCTAssertNil(state.audioUnitEditorWindows[slot.id])
+        XCTAssertFalse(state.hasAudioUnitEditorCloseObserver(slotID: slot.id))
+    }
+    #endif
 }

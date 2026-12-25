@@ -18,6 +18,38 @@ public enum LibraryFolderFate: Sendable, Equatable {
     case folderNotFound
 }
 
+#if os(macOS)
+private struct AudioUnitEditorObserverKey: Hashable, Sendable {
+    let appStateID: ObjectIdentifier
+    let slotID: UUID
+}
+
+@MainActor
+private enum AudioUnitEditorObserverStore {
+    static var tokens: [AudioUnitEditorObserverKey: NSObjectProtocol] = [:]
+
+    static func set(_ token: NSObjectProtocol, for appState: AppState, slotID: UUID) {
+        let key = AudioUnitEditorObserverKey(appStateID: ObjectIdentifier(appState), slotID: slotID)
+        if let existing = tokens.removeValue(forKey: key) {
+            NotificationCenter.default.removeObserver(existing)
+        }
+        tokens[key] = token
+    }
+
+    static func remove(for appState: AppState, slotID: UUID) {
+        let key = AudioUnitEditorObserverKey(appStateID: ObjectIdentifier(appState), slotID: slotID)
+        if let token = tokens.removeValue(forKey: key) {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
+
+    static func hasObserver(for appState: AppState, slotID: UUID) -> Bool {
+        let key = AudioUnitEditorObserverKey(appStateID: ObjectIdentifier(appState), slotID: slotID)
+        return tokens[key] != nil
+    }
+}
+#endif
+
 // MARK: - Wave 3: Audiophile & Archivist Power Tools (C1-C4, All Free)
 
 @MainActor
@@ -221,6 +253,44 @@ extension AppState {
         }
     }
 
+    #if os(macOS)
+    internal func hasAudioUnitEditorCloseObserver(slotID: UUID) -> Bool {
+        AudioUnitEditorObserverStore.hasObserver(for: self, slotID: slotID)
+    }
+
+    private func attachAudioUnitEditorWindow(_ panel: NSPanel, forSlotID slotID: UUID) {
+        // Close/replace any existing panel for this slot (prevents async double-open leaks from requestViewController).
+        closeAudioUnitEditorWindow(slotID: slotID)
+
+        audioUnitEditorWindows[slotID] = panel
+        let observerKey = AudioUnitEditorObserverKey(appStateID: ObjectIdentifier(self), slotID: slotID)
+        let token = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: panel,
+            queue: .main
+        ) { [weak self, weak panel] _ in
+            MainActor.assumeIsolated {
+                guard let self else {
+                    if let stale = AudioUnitEditorObserverStore.tokens.removeValue(forKey: observerKey) {
+                        NotificationCenter.default.removeObserver(stale)
+                    }
+                    return
+                }
+                if let stateData = self.playbackEngine.audioUnitHost.refreshSavedFullState(forSlotID: slotID),
+                   let idx = self.preferences.audioUnitChain.slots.firstIndex(where: { $0.id == slotID }) {
+                    self.preferences.audioUnitChain.slots[idx].savedFullStateData = stateData
+                    self.savePreferences()
+                }
+                if panel == nil || (self.audioUnitEditorWindows[slotID] as? NSWindow) === panel {
+                    self.audioUnitEditorWindows.removeValue(forKey: slotID)
+                    AudioUnitEditorObserverStore.remove(for: self, slotID: slotID)
+                }
+            }
+        }
+        AudioUnitEditorObserverStore.set(token, for: self, slotID: slotID)
+    }
+    #endif
+
     /// Opens the Audio Unit's native Cocoa/SwiftUI view inside a floating macOS utility panel,
     /// falling back gracefully to SonoKeep's clean generic `AUParameterTree` editor when unavailable.
     public func openAudioUnitEditorWindow(slotID: UUID) {
@@ -240,6 +310,7 @@ extension AppState {
             au.requestViewController { [weak self] vc in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
+                    guard self.audioUnitSlots.contains(where: { $0.id == slotID }) else { return }
                     let panel = NSPanel(
                         contentRect: NSRect(x: 0, y: 0, width: 520, height: 380),
                         styleMask: [.titled, .closable, .resizable, .utilityWindow],
@@ -261,25 +332,9 @@ extension AppState {
                         )
                         panel.contentViewController = genericHost
                     }
+                    self.attachAudioUnitEditorWindow(panel, forSlotID: slotID)
                     panel.center()
                     panel.makeKeyAndOrderFront(nil)
-                    self.audioUnitEditorWindows[slotID] = panel
-
-                    NotificationCenter.default.addObserver(
-                        forName: NSWindow.willCloseNotification,
-                        object: panel,
-                        queue: .main
-                    ) { [weak self] _ in
-                        Task { @MainActor [weak self] in
-                            guard let self else { return }
-                            if let stateData = self.playbackEngine.audioUnitHost.refreshSavedFullState(forSlotID: slotID),
-                               let idx = self.preferences.audioUnitChain.slots.firstIndex(where: { $0.id == slotID }) {
-                                self.preferences.audioUnitChain.slots[idx].savedFullStateData = stateData
-                                self.savePreferences()
-                            }
-                            self.audioUnitEditorWindows.removeValue(forKey: slotID)
-                        }
-                    }
                 }
             }
         } else {
@@ -294,15 +349,20 @@ extension AppState {
             panel.contentViewController = NSHostingController(
                 rootView: AudioUnitGenericEditorView(appState: self, slotID: slotID)
             )
+            attachAudioUnitEditorWindow(panel, forSlotID: slotID)
             panel.center()
             panel.makeKeyAndOrderFront(nil)
-            audioUnitEditorWindows[slotID] = panel
         }
         #endif
     }
 
     public func closeAudioUnitEditorWindow(slotID: UUID) {
+        if let primary = primaryState {
+            primary.closeAudioUnitEditorWindow(slotID: slotID)
+            return
+        }
         #if os(macOS)
+        AudioUnitEditorObserverStore.remove(for: self, slotID: slotID)
         if let win = audioUnitEditorWindows.removeValue(forKey: slotID) as? NSWindow {
             win.close()
         }
