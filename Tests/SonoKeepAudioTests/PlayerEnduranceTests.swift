@@ -76,7 +76,12 @@ final class PlayerEnduranceTests: XCTestCase {
         await player.listen(6_000)
         player.engine.playbackSpeedRate = 2
         let changed = player.left.count
+        let deadline = ContinuousClock.now + .seconds(45)
         while player.engine.renderState.currentPositionSnapshot().mediaSpeedRate < 1.9, player.left.count < changed + 80_000 {
+            guard .now < deadline else {
+                XCTFail("the new speed was not heard: \(player.engine.status), \(player.engine.renderState.ringBuffer.availableToRead) frames buffered")
+                break
+            }
             try await Task.sleep(for: .milliseconds(5))
         }
         XCTAssertLessThan(player.left.count - changed, 22_050, "frames until the new speed was heard")
