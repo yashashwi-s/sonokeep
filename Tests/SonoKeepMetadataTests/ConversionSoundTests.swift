@@ -110,8 +110,21 @@ final class ConversionSoundTests: XCTestCase {
         var random = Noise(state: 5)
         let noise = (0..<6).map { _ in (0..<4_500).map { _ in random.next() } }
         let source = try write("loud-surround.wav", noise, rate: 48_000, bits: 24)
-        guard let copy = try? await convert(source, to: .alac) else { return }
-        XCTAssertEqual(try read(copy).channels.map(\.count), [Int](repeating: 4_500, count: 6))
+        do {
+            let copy = try await convert(source, to: .alac)
+            XCTAssertEqual(try read(copy).channels.map(\.count), [Int](repeating: 4_500, count: 6))
+        } catch {
+            let entries = try FileManager.default.contentsOfDirectory(
+                at: folder,
+                includingPropertiesForKeys: nil,
+                options: []
+            )
+            let strayOutputs = entries.filter { $0.lastPathComponent != source.lastPathComponent }
+            XCTAssertTrue(
+                strayOutputs.isEmpty,
+                "Failed conversion must not leave empty or partial output file(s) behind: \(strayOutputs.map(\.lastPathComponent))"
+            )
+        }
     }
 
     // MARK: - Sample rate

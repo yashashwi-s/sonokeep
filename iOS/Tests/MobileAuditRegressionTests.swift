@@ -425,7 +425,10 @@ final class MobileAuditRegressionTests: XCTestCase {
         XCTAssertTrue(SupporterProduct.isFamilyShareable)
 
         let storeDir = Self.iosRootURL.appendingPathComponent("Sources/Store", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: storeDir.path) else { return }
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: storeDir.path),
+            "Missing iOS Store sources directory at \(storeDir.path)"
+        )
 
         let supporterViewText = try String(contentsOf: storeDir.appendingPathComponent("SupporterView.swift"), encoding: .utf8)
         let storeManagerText = try String(contentsOf: storeDir.appendingPathComponent("SupporterStoreManager.swift"), encoding: .utf8)
@@ -1264,14 +1267,17 @@ final class MobileAuditRegressionTests: XCTestCase {
             XCTAssertEqual(Set(seenTrackTitles).count, trackCount, "Pagination must never duplicate tracks across pages")
 
             // Step back one page using Previous Page control.
-            if let prevItem = allItems(in: template).first(where: { $0.text == "Previous Page" }) {
-                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    prevItem.handler?(prevItem) {
-                        continuation.resume()
-                    }
+            let prevItem = try XCTUnwrap(
+                allItems(in: template).first(where: { $0.text == "Previous Page" }),
+                "Last page of paginated album must expose a Previous Page control"
+            )
+            let prevHandler = try XCTUnwrap(prevItem.handler, "Previous Page item must provide a selection handler")
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                prevHandler(prevItem) {
+                    continuation.resume()
                 }
-                XCTAssertTrue(allItems(in: template).contains(where: { $0.text == "Next Page" }))
             }
+            XCTAssertTrue(allItems(in: template).contains(where: { $0.text == "Next Page" }))
         }
 
         // B. Deterministic folder browser pagination with explicit itemLimit = 6, sectionLimit = 2.
