@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-25T00:01:56Z",
- "now": "SHORT: eight clips are cut and on the board in new versions; two strict viewers are judging them now.",
+ "updated": "2026-12-25T00:08:15Z",
+ "now": "SHORT: five clips are reworked and being judged again; three more are recorded once more.",
  "limits": {
   "at": "2026-12-25T00:01:56Z",
   "window": 22,
@@ -25,8 +25,8 @@
    "title": "SHORT-1: one player, many looks",
    "type": "film",
    "status": "testing",
-   "note": "The six looks now begin at the same line, so the words run through all of them. Being judged.",
-   "updated": "2026-12-25T00:01:56Z",
+   "note": "6 of 10: hard to fault, but nobody touches anything. The technical row is gone from the picture now. Being judged again.",
+   "updated": "2026-12-25T00:08:15Z",
    "commits": [],
    "media": [
     {
@@ -45,8 +45,8 @@
    "title": "SHORT-2: a finger on the equalizer",
    "type": "film",
    "status": "testing",
-   "note": "Slower drags, the finger lies exactly on its dot, and the words say what one hears. Being judged.",
-   "updated": "2026-12-25T00:01:56Z",
+   "note": "7 of 10, \"the best, I stay to hear it\". Its last words are clearer now. Being judged again.",
+   "updated": "2026-12-25T00:08:15Z",
    "commits": [],
    "media": [
     {
@@ -65,8 +65,8 @@
    "title": "SHORT-3: messy files become an album",
    "type": "film",
    "status": "testing",
-   "note": "Complete now: one messy name becomes a proper one, then all seven get one cover, and at the end it is an album. Being judged.",
-   "updated": "2026-12-25T00:01:56Z",
+   "note": "7 of 10, \"that is my folder\". Shorter now (14 seconds), and the clean names turn into the messy ones where it goes round. Being judged again.",
+   "updated": "2026-12-25T00:08:15Z",
    "commits": [],
    "media": [
     {
@@ -84,9 +84,9 @@
    "id": "SHORT-4",
    "title": "SHORT-4: the wall of covers",
    "type": "film",
-   "status": "testing",
-   "note": "New idea: it starts with the finger on the letters, and the covers follow it. Being judged.",
-   "updated": "2026-12-25T00:01:56Z",
+   "status": "doing",
+   "note": "7 of 10, \"the only one I might watch twice\". Recorded again with longer rests on fewer letters.",
+   "updated": "2026-12-25T00:08:15Z",
    "commits": [],
    "media": [
     {
@@ -104,9 +104,9 @@
    "id": "SHORT-5",
    "title": "SHORT-5: tap a line of the lyrics",
    "type": "film",
-   "status": "testing",
-   "note": "A tap every few seconds now, and the line that lights up is clear of the captions of the phone. The song has no singing, the words are made up; the clip text says so. Being judged.",
-   "updated": "2026-12-25T00:01:56Z",
+   "status": "doing",
+   "note": "6 of 10: the same two lines were tapped twice. Recorded again with four different lines.",
+   "updated": "2026-12-25T00:08:15Z",
    "commits": [],
    "media": [
     {
@@ -125,8 +125,8 @@
    "title": "SHORT-6: two files, one of them lies",
    "type": "film",
    "status": "testing",
-   "note": "First version on the board: two lossless files of one song, and the picture of the sound shows which one was an MP3. Both files were made for it from a song calculated by us, and the clip text says so. Not judged yet.",
-   "updated": "2026-12-24T21:28:00Z",
+   "note": "6 of 10: strongest idea, but the answer came before the question. Now the words and the pictures say it together, in 8 seconds. Being judged again.",
+   "updated": "2026-12-25T00:08:15Z",
    "commits": [],
    "media": [
     {
@@ -144,9 +144,9 @@
    "id": "SHORT-7",
    "title": "SHORT-7: five stars and play counts",
    "type": "film",
-   "status": "testing",
-   "note": "Twelve seconds instead of nineteen, recorded while the song plays. Being judged.",
-   "updated": "2026-12-25T00:01:56Z",
+   "status": "doing",
+   "note": "5 of 10: the playlist comes too late. Recorded again without pauses.",
+   "updated": "2026-12-25T00:08:15Z",
    "commits": [],
    "media": [
     {
@@ -187,8 +187,8 @@
    "title": "SHORT-10: the first minute",
    "type": "film",
    "status": "testing",
-   "note": "A strict viewer gave 4 of 10 for the uncut version. The new one opens with the finished collection and then shows the folder it came from, 19 seconds. Not judged yet.",
-   "updated": "2026-12-24T21:22:00Z",
+   "note": "5 of 10: too much waiting. Now 12 seconds, and it ends with the song playing. Being judged again.",
+   "updated": "2026-12-25T00:08:15Z",
    "commits": [],
    "media": [
     {
