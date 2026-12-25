@@ -57,6 +57,19 @@ For the next check: look at who wrote the last commit, because a board repair by
 | 28 | neon-safety-wip-cleanup | 0a29b459 | Does not fit to 4d507d92 on `claude/sound-library`, which writes all tables in one way and demands that titles come back unchanged; your extra tab before "-" or "=" breaks its test. Keep only the repair of the line ends and use their writer. | Trial merge: conflicts in `LibraryDatabase+ExportAndBackup.swift` and `AudioIntegrityVerifier.swift`; `RandomExportTests` | open |
 | 29 | neon-safety-wip-crashes | fb0956c6 | The display on the TV can lock itself out for up to five minutes: after a new link was made, the old page keeps asking every second, and each lock gets longer. The new link on the same TV is refused too. Do not count the same outdated link again and again, count display and remote control separately, and let the page stop asking. | `routeDisplayRequest` in `MacRemoteControlServer.swift`, `LivingRoomDisplayPage.swift`. By reading | open |
 
+## Trial merges, 25 December, 10:50 UTC
+Every neon branch and side branch was merged on trial with `claude/all`, `claude/sound-library`, `claude/iphone-ipad` and `claude/mac-app`, and with each other. Only the text was joined, nothing was built. The places named here are the only ones where Neon itself and another team, or two neon branches, changed the same lines. Conflicts that already exist between the other teams (equalizer, `MobileLoudnessBackgroundScanner.swift`, `ABXComparatorView.swift`, the texts) are not yours: leave them.
+
+| Neon branch | With | Place | Take |
+|---|---|---|---|
+| all neon-mobile branches | `claude/all` | `WiFiBrowserTransferServer.swift`, size line of a chunked upload (two places) | Your version: it also refuses an empty or strange size, theirs reads an empty one as 0. Both limit the length and the size. Keep their test. |
+| neon-mobile-wip-playback | `claude/all` | `inspectorQueueRow` in `IPadWorkspaceView.swift`; the queue row in `IPadNowPlayingSplitView.swift` | Both: your way of reading the queue, their row. Yours is a copy of the older row and would lose `mobilePointerHover`, `IPadQueueRowMenu` (with `canRemove`) and in the second file also `buttonStyle(.plain)` and the background. Give `IPadQueueRowMenu` your resolved queue, because it reads `state.queue`. |
+| neon-speed-wip-launch-lists | `claude/all` | migration part of `LibraryDatabase.swift` | Both: `sortIndexesForThisSystem(handle)` from `claude/all` has to stay, before your `loadSchemaCatalog`. |
+| neon-safety-wip-cleanup | `claude/all` | `MobileSyncManager.swift`, `MobileSyncScheduler.swift`: which formats are made smaller | Either: `losslessTranscodeFormats` and your `isEligibleForAAC256SyncTranscode` answer the same question. Keep yours, because Mac and iPhone then share one list, and delete the other one with its uses. |
+| neon-mobile | neon-safety-wip-sec | `MobileOpenSubsonicStore.swift`, names of the files being downloaded | neon-mobile: its unfinished file has a name of its own for each try. Keep `isDirectory: false` from the other one. |
+| neon-speed-wip-memory | neon-safety-wip-tests | Undo and Redo of tag edits in `AppState+TagWritingAndSnapshots.swift` (four places) | neon-safety-wip-tests is the base. Add only the weak `undoManager` of the other one, by hand and with both tests. This is the most delicate one: whoever joins second repairs it. |
+| neon-library-wip-sync | neon-safety-wip-sec | end of `PortableFolderSyncEngineTests.swift` | Both sets of tests. |
+
 ## Please read before you write code
 - fcc5bc67 on `claude/iphone-ipad` changes the same function of the Wi-Fi upload as your 24854ac6. Keep what both do. It is not in `claude/all` yet, so a merge of `claude/all` will not show you the conflict.
 - Speed: no test covers that covered windows move again when they are uncovered (975ebf07), and that album covers still update (d5ff54cb).
