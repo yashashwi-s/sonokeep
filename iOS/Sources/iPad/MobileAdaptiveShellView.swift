@@ -1357,10 +1357,7 @@ public struct MobileAdaptiveShellView<
             onOpenSettings: {
                 guard !workspace.hasOpenSheet else { return }
                 if tier != .compact {
-                    isPresentingNowPlaying = false
-                    workspace.openPage = nil
-                    iPadDetailPath = NavigationPath()
-                    sidebarDestination = .settings
+                    navigate(.settings, tier: tier)
                 } else if isPresentingNowPlaying {
                     pendingActionAfterNowPlayingDismiss = .openCompactSheet(.settings)
                     isPresentingNowPlaying = false
