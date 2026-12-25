@@ -87,6 +87,7 @@ def main(src, only=None):
     for v in json.load(open(f'{HERE}/work/variants.json', encoding='utf-8')):
         c = at.get((v['file'], v['key'], v['language'], v['form']))
         if c and v['old'] != c['old']: c.setdefault('also', {})[v['old']] = tidy(v['language'], v['new'])
+        if not c and v['old'] != v['new'] and v.get('alone', True): out.append({'file': v['file'], 'key': v['key'], 'language': v['language'], 'form': v['form'], 'old': v['old'], 'new': tidy(v['language'], v['new']), 'why': 'only the iPhone branch has this old text'})
     if not only: json.dump(out, open(f'{HERE}/changes.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(len(out), 'corrections,', bad, 'problems')
 if __name__ == '__main__': main(*sys.argv[1:])

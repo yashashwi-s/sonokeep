@@ -126,5 +126,13 @@
   "form": "",
   "old": "Pendant le balayage, touchez Placer un repère lorsqu’un son devient perçant (souvent 6 à 8 kHz avec des intra-auriculaires). SonoKeep y crée une atténuation dont vous ajustez le gain et le Q.",
   "new": "Pendant le balayage, touchez « Placer un repère » lorsqu’un son devient perçant (souvent 6 à 8 kHz avec des intra-auriculaires). SonoKeep y crée une atténuation dont vous ajustez le gain et le Q."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Works with Navidrome, Jellyfin, Gonic and other Subsonic servers. The password is saved in Keychain when you tap Save.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "适用于 Navidrome、Jellyfin、Gonic 及其他 Subsonic 服务器。轻点“保存”后，密码会存入钥匙串。",
+  "new": "适用于 Navidrome、Jellyfin、Gonic 及其他 Subsonic 服务器。轻点“存储”后，密码会存入钥匙串。"
  }
 ]

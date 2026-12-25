@@ -3952,15 +3952,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Opt-in AccurateRip verification and offline EAC/XLD log checking live in Library Health.",
-  "language": "de",
-  "form": "",
-  "old": "Die optionale AccurateRip-Überprüfung und die Offline-Prüfung von EAC/XLD-Logs findest du in der Mediatheksdiagnose.",
-  "new": "Die optionale AccurateRip-Überprüfung und die Offline-Prüfung von EAC/XLD-Logs findest du unter „Mediathek-Zustand“.",
-  "why": "must name the page as it is called"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Open in Library Health",
   "language": "de",
   "form": "",
@@ -7417,15 +7408,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Play counts, ratings, and listening stats stay on this device, syncing only with your paired Mac unless you opt into Last.fm or ListenBrainz scrobbling.",
-  "language": "de",
-  "form": "",
-  "old": "Wiedergabezahlen, Bewertungen und Hörstatistiken bleiben auf diesem Gerät. Sie werden nur mit deinem gekoppelten Mac abgeglichen, außer du aktivierst Last.fm oder ListenBrainz.",
-  "new": "Wiedergaben, Bewertungen und Hörstatistiken bleiben auf diesem Gerät. Sie werden nur mit deinem gekoppelten Mac abgeglichen, außer du aktivierst Last.fm oder ListenBrainz.",
-  "why": "word list: Wiedergaben"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "One-time purchase. No subscription. Unlocks Studio Pass cosmetics across Mac, iPhone, and iPad.",
   "language": "de",
   "form": "",
@@ -7539,15 +7521,6 @@
   "form": "",
   "old": "Änderungen speichern",
   "new": "Änderungen sichern",
-  "why": "word list: sichern"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Your unsaved edits will not be kept.",
-  "language": "de",
-  "form": "",
-  "old": "Deine ungespeicherten Änderungen werden nicht behalten.",
-  "new": "Deine ungesicherten Änderungen werden nicht behalten.",
   "why": "word list: sichern"
  },
  {
@@ -15722,6 +15695,609 @@
   "old": "JSON exportieren (.json)…",
   "new": "JSON exportieren (.json) …",
   "why": "space before the ellipsis"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Prussian Ink",
+  "language": "de",
+  "form": "",
+  "old": "Preußische Tinte",
+  "new": "Preußischblau",
+  "why": "colour name; literal 'Prussian Ink' means nothing in German"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Prussian Ink",
+  "language": "de",
+  "form": "",
+  "old": "Preußische Tinte",
+  "new": "Preußischblau",
+  "why": "colour name; literal 'Prussian Ink' means nothing in German"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ dB (Vol %@ dB + Trim %@ dB)",
+  "language": "de",
+  "form": "",
+  "old": "%@ dB (Lautst. %@ dB + Anpassung %@ dB)",
+  "new": "%@ dB (Lautst. %@ dB + Feinabgleich %@ dB)",
+  "why": "title of same row says Feinabgleich"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "%@ dB (Vol %@ dB + Trim %@ dB)",
+  "language": "de",
+  "form": "",
+  "old": "%@ dB (Lautst. %@ dB + Anpassung %@ dB)",
+  "new": "%@ dB (Lautst. %@ dB + Feinabgleich %@ dB)",
+  "why": "title of same row says Feinabgleich"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File contains too many %@ entries (maximum %lld).",
+  "language": "de",
+  "form": "",
+  "old": "Datei enthält zu viele %@-Einträge (maximal %lld).",
+  "new": "Datei enthält zu viele Einträge: %@ (maximal %lld).",
+  "why": "plural name inside compound was ungrammatical"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "File contains too many %@ entries (maximum %lld).",
+  "language": "de",
+  "form": "",
+  "old": "Datei enthält zu viele %@-Einträge (maximal %lld).",
+  "new": "Datei enthält zu viele Einträge: %@ (maximal %lld).",
+  "why": "plural name inside compound was ungrammatical"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Added %lld of %lld requested tracks under current Auto-DJ exclusions.",
+  "language": "de",
+  "form": "",
+  "old": "%lld von %lld gewünschten Titeln unter den aktuellen Auto-DJ-Ausschlüssen hinzugefügt.",
+  "new": "%lld von %lld gewünschten Titeln hinzugefügt. Mehr lassen die aktuellen Auto-DJ-Ausschlüsse nicht zu.",
+  "why": "word-for-word, hard to understand"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Added %lld of %lld requested tracks under current Auto-DJ exclusions.",
+  "language": "de",
+  "form": "",
+  "old": "%lld von %lld gewünschten Titeln unter den aktuellen Auto-DJ-Ausschlüssen hinzugefügt.",
+  "new": "%lld von %lld gewünschten Titeln hinzugefügt. Mehr lassen die aktuellen Auto-DJ-Ausschlüsse nicht zu.",
+  "why": "word-for-word, hard to understand"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No matching tracks satisfy rating, recency, and artist separation rules.",
+  "language": "de",
+  "form": "",
+  "old": "Keine passenden Titel erfüllen die Regeln zu Bewertung, Aktualität und Künstlerabstand.",
+  "new": "Keine passenden Titel erfüllen die Regeln für Bewertung, zuletzt Gehörtes und Künstlerabstand.",
+  "why": "recency is not Aktualität; same words as sibling"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No matching tracks satisfy rating, recency, and artist separation rules.",
+  "language": "de",
+  "form": "",
+  "old": "Keine passenden Titel erfüllen die Regeln zu Bewertung, Aktualität und Künstlerabstand.",
+  "new": "Keine passenden Titel erfüllen die Regeln für Bewertung, zuletzt Gehörtes und Künstlerabstand.",
+  "why": "recency is not Aktualität; same words as sibling"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Eligibility rules or source size limited %@; remaining slots used other eligible sources without duplicates.",
+  "language": "de",
+  "form": "",
+  "old": "Zulassungsregeln oder Quellengröße haben %@ begrenzt; die übrigen Plätze wurden ohne Duplikate aus anderen geeigneten Quellen gefüllt.",
+  "new": "Die Auto-DJ-Regeln oder die Größe der Quelle haben %@ begrenzt; die übrigen Plätze wurden ohne Duplikate aus anderen geeigneten Quellen gefüllt.",
+  "why": "Zulassungsregeln is jargon; rules are called Auto-DJ-Regeln"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Eligibility rules or source size limited %@; remaining slots used other eligible sources without duplicates.",
+  "language": "de",
+  "form": "",
+  "old": "Zulassungsregeln oder Quellengröße haben %@ begrenzt; die übrigen Plätze wurden ohne Duplikate aus anderen geeigneten Quellen gefüllt.",
+  "new": "Die Auto-DJ-Regeln oder die Größe der Quelle haben %@ begrenzt; die übrigen Plätze wurden ohne Duplikate aus anderen geeigneten Quellen gefüllt.",
+  "why": "Zulassungsregeln is jargon; rules are called Auto-DJ-Regeln"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Copy primary artist into empty album artist and populate sort tags",
+  "language": "de",
+  "form": "",
+  "old": "Hauptkünstler in leeren Album-Künstler kopieren und Sortier-Tags ausfüllen",
+  "new": "Hauptkünstler ins leere Feld „Album-Künstler“ kopieren und Sortier-Tags ausfüllen",
+  "why": "artist cannot be copied into an artist"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Copy primary artist into empty album artist and populate sort tags",
+  "language": "de",
+  "form": "",
+  "old": "Hauptkünstler in leeren Album-Künstler kopieren und Sortier-Tags ausfüllen",
+  "new": "Hauptkünstler ins leere Feld „Album-Künstler“ kopieren und Sortier-Tags ausfüllen",
+  "why": "artist cannot be copied into an artist"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rediscover gems",
+  "language": "de",
+  "form": "",
+  "old": "Juwelen neu entdecken",
+  "new": "Perlen neu entdecken",
+  "why": "gems are Perlen everywhere else"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Rediscover gems",
+  "language": "de",
+  "form": "",
+  "old": "Juwelen neu entdecken",
+  "new": "Perlen neu entdecken",
+  "why": "gems are Perlen everywhere else"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Car Drive",
+  "language": "de",
+  "form": "",
+  "old": "Auto-Laufwerk",
+  "new": "Autolaufwerk",
+  "why": "one spelling, four texts write Autolaufwerk"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Portable Player / DAP",
+  "language": "de",
+  "form": "",
+  "old": "Mobiler Player / DAP",
+  "new": "Tragbarer Player / DAP",
+  "why": "tragbarer Player on the same page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Portable players, SD cards, USB, car drives, and Rockbox sync",
+  "language": "de",
+  "form": "",
+  "old": "Mobile Player, SD-Karten, USB, Autolaufwerke und Rockbox-Sync",
+  "new": "Tragbare Player, SD-Karten, USB, Autolaufwerke und Rockbox-Sync",
+  "why": "tragbarer Player on the target page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Portable",
+  "language": "de",
+  "form": "",
+  "old": "Mobilgerät",
+  "new": "Player",
+  "why": "Mobilgerät means a phone; page says Player-Sync"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rockbox / Portable",
+  "language": "de",
+  "form": "",
+  "old": "Rockbox / Mobilgerät",
+  "new": "Rockbox / Player",
+  "why": "Mobilgerät means a phone; page says Player-Sync"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filter Record Rack to Owned Physically",
+  "language": "de",
+  "form": "",
+  "old": "Plattenregal auf physischen Besitz filtern",
+  "new": "Plattenregal nach „Physisch vorhanden“ filtern",
+  "why": "names the button, was stilted"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "6-band Tone Console, EqualizerAPO text import and export, ear resonance sweep",
+  "language": "de",
+  "form": "",
+  "old": "Tone Console mit 6 Bändern, EqualizerAPO-Text im- und exportieren, Suchton für Ohrresonanzen",
+  "new": "Klangkonsole mit 6 Bändern, EqualizerAPO-Text im- und exportieren, Testton für Ohrresonanzen",
+  "why": "feature is called Klangkonsole"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A → B musical bridges, Mood & Energy Quadrant, Album of the Day, and local credits graph",
+  "language": "de",
+  "form": "",
+  "old": "Musikalische Brücken von A → B, Stimmungs- und Energiequadrant, Album des Tages und lokaler Credits-Graph",
+  "new": "Musikalische Brücken von A → B, Stimmungs- und Energiefeld, Album des Tages und lokaler Credits-Graph",
+  "why": "page title says Stimmungs- und Energiefeld"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Save Edition",
+  "language": "de",
+  "form": "",
+  "old": "Ausgabe sichern",
+  "new": "Exemplar sichern",
+  "why": "sheet and word list say Exemplar for physical copy"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pin to Panel",
+  "language": "de",
+  "form": "",
+  "old": "Im Seitenbereich fixieren",
+  "new": "Rechts anheften",
+  "why": "word list: anheften, rechte Seitenleiste"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Saved EQ Preset",
+  "language": "de",
+  "form": "",
+  "old": "Gesichertes EQ-Preset",
+  "new": "EQ-Preset gesichert",
+  "why": "toast says what happened, like EQ-Preset gelöscht"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Bookmarked Radio Track",
+  "language": "de",
+  "form": "",
+  "old": "Gemerkter Radiotitel",
+  "new": "Radiotitel gemerkt",
+  "why": "toast says what happened"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Imported Radio Stations",
+  "language": "de",
+  "form": "",
+  "old": "Importierte Radiosender",
+  "new": "Radiosender importiert",
+  "why": "toast says what happened"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Add Peak Band",
+  "language": "de",
+  "form": "",
+  "old": "Peak-Band hinzufügen",
+  "new": "Glockenband hinzufügen",
+  "why": "filter type is called Glocke"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld ✓ smooth · %lld ~ workable · %lld ✕ clash · click any mark for reason",
+  "language": "de",
+  "form": "",
+  "old": "%lld ✓ fließend · %lld ~ machbar · %lld ✕ Konflikt · auf eine Markierung klicken für den Grund",
+  "new": "%lld ✓ fließend · %lld ~ brauchbar · %lld ✕ Reibung · für den Grund auf eine Markierung klicken",
+  "why": "grades are called Brauchbar and Reibung; smoother end"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Play or select any track to explore album pressings, collaborators, record labels, and era links across your local library.",
+  "language": "de",
+  "form": "",
+  "old": "Spiele oder wähle einen Titel, um Pressungen, Mitwirkende, Labels und Epochenbezüge in deiner lokalen Mediathek zu erkunden.",
+  "new": "Spiele oder wähle einen Titel, um Pressungen, Mitwirkende, Labels und Titel derselben Ära in deiner lokalen Mediathek zu entdecken.",
+  "why": "Epochenbezüge is stilted; section says Ära"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Dual-stream equal-power overlap active",
+  "language": "de",
+  "form": "",
+  "old": "Überlappung zweier Streams mit gleicher Leistung aktiv",
+  "new": "Leistungskonstante Überlappung zweier Streams aktiv",
+  "why": "equal-power was mistranslated"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Dual-stream equal-power overlap active",
+  "language": "de",
+  "form": "",
+  "old": "Überlappung zweier Streams mit gleicher Leistung aktiv",
+  "new": "Leistungskonstante Überlappung zweier Streams aktiv",
+  "why": "equal-power was mistranslated"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open SonoKeep on your iPhone or iPad, choose From Your Mac (or Settings → Mac Sync → Pair with Mac), and enter this code.",
+  "language": "de",
+  "form": "",
+  "old": "Öffne SonoKeep auf deinem iPhone oder iPad, wähle „Vom Mac“ (oder „Einstellungen → Mac-Sync → Mit Mac koppeln“) und gib diesen Code ein.",
+  "new": "Öffne SonoKeep auf deinem iPhone oder iPad, wähle „Von deinem Mac“ (oder „Einstellungen → Mac-Sync → Mit Mac koppeln“) und gib diesen Code ein.",
+  "why": "the button on iPhone says Von deinem Mac"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ · %lld smooth, %lld workable",
+  "language": "de",
+  "form": "",
+  "old": "%@ · %lld fließend, %lld machbar",
+  "new": "%@ · %lld fließend, %lld brauchbar",
+  "why": "same grades as in the flow strip (other half, belongs to bf038e2f)"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pause playback when headphones or a USB DAC are unplugged instead of switching to built-in speakers.",
+  "language": "de",
+  "form": "",
+  "old": "Beim Trennen von Kopfhörern oder USB-DAC die Wiedergabe anhalten, statt auf die eingebauten Lautsprecher zu wechseln.",
+  "new": "Beim Trennen von Kopfhörern oder USB-DAC die Wiedergabe pausieren, statt auf die eingebauten Lautsprecher zu wechseln.",
+  "why": "switch is called Bei Trennung pausieren; anhalten not used"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remote Token Copied",
+  "language": "de",
+  "form": "",
+  "old": "Remote-Token kopiert",
+  "new": "Kopplungs-Token kopiert",
+  "why": "same card calls it Kopplungs-Token"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Living-Room Web Display QR code",
+  "language": "de",
+  "form": "",
+  "old": "QR-Code der Wohnzimmer-Webanzeige",
+  "new": "QR-Code für das Wohnzimmer-Display",
+  "why": "card and page say Wohnzimmer-Display"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Close Living-Room Display",
+  "language": "de",
+  "form": "",
+  "old": "Wohnzimmer-Anzeige schließen",
+  "new": "Wohnzimmer-Display schließen",
+  "why": "one name for the display"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Deleted Playlist",
+  "language": "de",
+  "form": "",
+  "old": "Playlist gelöscht",
+  "new": "Gelöschte Playlist",
+  "why": "name of a source, not a status message"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Deleted Smart Playlist",
+  "language": "de",
+  "form": "",
+  "old": "Intelligente Playlist gelöscht",
+  "new": "Gelöschte intelligente Playlist",
+  "why": "name of a source, not a status message"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Opt-in AccurateRip verification and offline EAC/XLD log checking live in Library Health.",
+  "language": "de",
+  "form": "",
+  "old": "Die optionale AccurateRip-Überprüfung und die Offline-Prüfung von EAC/XLD-Logs findest du in der Mediatheksdiagnose.",
+  "new": "Die optionale AccurateRip-Prüfung und die Offline-Prüfung von EAC/XLD-Logs findest du unter „Mediathek-Zustand“.",
+  "why": "two words for one check",
+  "earlier": [
+   "Die optionale AccurateRip-Überprüfung und die Offline-Prüfung von EAC/XLD-Logs findest du unter „Mediathek-Zustand“."
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable AccurateRip verification",
+  "language": "de",
+  "form": "",
+  "old": "AccurateRip-Überprüfung aktivieren",
+  "new": "AccurateRip-Prüfung aktivieren",
+  "why": "page and messages say AccurateRip-Prüfung"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Verify Albums",
+  "language": "de",
+  "form": "",
+  "old": "Alben überprüfen",
+  "new": "Alben prüfen",
+  "why": "word list: prüfen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Re-verify",
+  "language": "de",
+  "form": "",
+  "old": "Erneut überprüfen",
+  "new": "Erneut prüfen",
+  "why": "word list: prüfen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Verify",
+  "language": "de",
+  "form": "",
+  "old": "Überprüfen",
+  "new": "Prüfen",
+  "why": "word list: prüfen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Checks rip checksums against the AccurateRip database. Sends disc IDs and checksums only.",
+  "language": "de",
+  "form": "",
+  "old": "Prüft Rip-Prüfsummen mit der AccurateRip-Datenbank. Sendet nur Disc-IDs und Prüfsummen.",
+  "new": "Gleicht Rip-Prüfsummen mit der AccurateRip-Datenbank ab. Sendet nur Disc-IDs und Prüfsummen.",
+  "why": "prüfen mit is wrong German here"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loudness-Matched Audition (%@ attenuation)",
+  "language": "de",
+  "form": "",
+  "old": "Hören bei gleicher Lautstärke (%@ Absenkung)",
+  "new": "Probehören bei gleicher Lautheit (%@ Absenkung)",
+  "why": "same screen says Probehören, gleiche Lautheit"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Hand Off to This Device",
+  "language": "de",
+  "form": "",
+  "old": "Auf dieses Gerät übergeben",
+  "new": "An dieses Gerät übergeben",
+  "why": "übergeben takes an, not auf"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Set Loop A",
+  "language": "de",
+  "form": "",
+  "old": "Schleife A setzen",
+  "new": "Schleifenpunkt A setzen",
+  "why": "A is a point, not a loop"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Set Loop B",
+  "language": "de",
+  "form": "",
+  "old": "Schleife B setzen",
+  "new": "Schleifenpunkt B setzen",
+  "why": "B is a point, not a loop"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Finish incomplete rules to preview matches.",
+  "language": "de",
+  "form": "",
+  "old": "Vervollständige unvollständige Regeln für eine Treffervorschau.",
+  "new": "Vervollständige alle Regeln, um die Treffer zu sehen.",
+  "why": "vervollständige unvollständige is clumsy"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "With a USB-C DAC, SonoKeep asks iOS to match the source rate up to 192 kHz. The DAC and iOS determine the actual output rate shown above.",
+  "language": "de",
+  "form": "",
+  "old": "Mit einem USB-C-DAC bittet SonoKeep iOS, die Quellen-Abtastrate bis 192 kHz anzupassen. DAC und iOS bestimmen die oben gezeigte tatsächliche Ausgaberate.",
+  "new": "Mit einem USB-C-DAC bittet SonoKeep iOS, die Ausgabe bis 192 kHz an die Abtastrate der Quelle anzupassen. DAC und iOS bestimmen die tatsächliche Ausgaberate, die oben steht.",
+  "why": "said the source rate is changed"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Clear plain lyrics and synced lyrics (LRC)",
+  "language": "de",
+  "form": "",
+  "old": "Unsynchronisierten und synchronisierten Songtext (LRC) löschen",
+  "new": "Reinen und synchronisierten Songtext (LRC) löschen",
+  "why": "same sheet says Reiner Songtext"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Clear plain lyrics",
+  "language": "de",
+  "form": "",
+  "old": "Unsynchronisierten Songtext löschen",
+  "new": "Reinen Songtext löschen",
+  "why": "same sheet says Reiner Songtext"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Clear on All Selected",
+  "language": "de",
+  "form": "",
+  "old": "Bei allen Ausgewählten löschen",
+  "new": "Bei allen Ausgewählten leeren",
+  "why": "result says Wird geleert, undo Leeren widerrufen"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your unsaved edits will not be kept.",
+  "language": "de",
+  "form": "",
+  "old": "Deine ungespeicherten Änderungen werden nicht behalten.",
+  "new": "Deine ungesicherten Änderungen gehen verloren.",
+  "why": "nicht behalten smells of translation",
+  "earlier": [
+   "Deine ungesicherten Änderungen werden nicht behalten."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Supported edits sync back to your Mac under its Library Only or Safe Tag Writing setting.",
+  "language": "de",
+  "form": "",
+  "old": "Unterstützte Bearbeitungen werden entsprechend der Mac-Einstellung „Nur Mediathek“ oder „Sicheres Tag-Schreiben“ zurücksynchronisiert.",
+  "new": "Unterstützte Änderungen werden auch an deinen Mac übertragen. Dort gilt seine Einstellung „Nur Mediathek“ oder „Sicheres Tag-Schreiben“.",
+  "why": "zurücksynchronisiert smells of translation"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Direct Wi-Fi Sync",
+  "language": "de",
+  "form": "",
+  "old": "Direkter WLAN-Abgleich",
+  "new": "Direkter WLAN-Sync",
+  "why": "app says WLAN-Sync"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Mac sync runs directly over your local Wi-Fi using TLS encryption and a one-time pairing code.",
+  "language": "de",
+  "form": "",
+  "old": "Der Abgleich mit dem Mac läuft direkt über dein lokales WLAN, verschlüsselt und mit einem einmaligen Kopplungscode.",
+  "new": "Der Mac-Sync läuft direkt über dein lokales WLAN, verschlüsselt und mit einem einmaligen Kopplungscode.",
+  "why": "app says Mac-Sync, not Abgleich"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Play counts, ratings, and listening stats stay on this device, syncing only with your paired Mac unless you opt into Last.fm or ListenBrainz scrobbling.",
+  "language": "de",
+  "form": "",
+  "old": "Wiedergabezahlen, Bewertungen und Hörstatistiken bleiben auf diesem Gerät. Sie werden nur mit deinem gekoppelten Mac abgeglichen, außer du aktivierst Last.fm oder ListenBrainz.",
+  "new": "Wiedergaben, Bewertungen und Hörstatistiken bleiben auf diesem Gerät. Sie werden nur mit deinem gekoppelten Mac synchronisiert, außer du aktivierst Last.fm oder ListenBrainz.",
+  "why": "one word for sync",
+  "earlier": [
+   "Wiedergaben, Bewertungen und Hörstatistiken bleiben auf diesem Gerät. Sie werden nur mit deinem gekoppelten Mac abgeglichen, außer du aktivierst Last.fm oder ListenBrainz."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your Mac could not send %@: %@%@. SonoKeep tries again on the next sync. ",
+  "language": "de",
+  "form": "",
+  "old": "Dein Mac konnte %@ nicht senden: %@%@. SonoKeep versucht es beim nächsten Abgleich erneut. ",
+  "new": "Dein Mac konnte %@ nicht senden: %@%@. SonoKeep versucht es beim nächsten Sync erneut. ",
+  "why": "one word for sync"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tracked automatically from device volume buttons to stay aligned with Hearing Dose.",
+  "language": "de",
+  "form": "",
+  "old": "Wird automatisch über die Lautstärketasten des Geräts erfasst, um mit der Hördosis abgestimmt zu bleiben.",
+  "new": "Wird automatisch von den Lautstärketasten des Geräts übernommen, damit die Hördosis stimmt.",
+  "why": "abgestimmt zu bleiben smells of translation"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Pinned lossless selections exceed your target budget by %@. Increase budget or unpin albums.",
+  "language": "de",
+  "form": "",
+  "old": "Die verlustfrei angehefteten Titel überschreiten dein Speicherziel um %@. Erhöhe das Ziel oder löse Alben.",
+  "new": "Die verlustfrei angehefteten Titel überschreiten dein Speicherbudget um %@. Erhöhe das Budget oder löse Alben.",
+  "why": "page says Speicherbudget, not Speicherziel"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No verification records yet.",
+  "language": "de",
+  "form": "",
+  "old": "Noch keine Prüfprotokolle.",
+  "new": "Noch keine Einträge im Prüfprotokoll.",
+  "why": "records are Einträge, the protocol is one"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -26159,15 +26735,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Disable Cursor Follows Playback",
-  "language": "es",
-  "form": "",
-  "old": "Desactivar El cursor sigue a la reproducción",
-  "new": "Desactivar «El cursor sigue a la reproducción»",
-  "why": "name of a setting in quotes"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Disable Playback Follows Cursor",
   "language": "es",
   "form": "",
@@ -31034,24 +31601,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%@ tracks marked offline (not deleted)",
-  "language": "es",
-  "form": "",
-  "old": "Pistas de %@ marcadas como no disponibles (no eliminadas)",
-  "new": "No disponibles: pistas de %@ (no se han eliminado)",
-  "why": "shorter"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%@ tracks restored online",
-  "language": "es",
-  "form": "",
-  "old": "Pistas de %@ disponibles de nuevo",
-  "new": "De nuevo disponibles: pistas de %@",
-  "why": "shorter"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Library Hydration Error",
   "language": "es",
   "form": "",
@@ -35363,15 +35912,6 @@
   "old": "Portada grande",
   "new": "Carátula grande",
   "why": "artwork is carátula"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "No folders directly contain songs in Flat mode. Switch to Hierarchical view to browse subfolders.",
-  "language": "es",
-  "form": "",
-  "old": "Ninguna carpeta contiene canciones directamente en el modo plano. Cambia a vista jerárquica para explorar subcarpetas.",
-  "new": "Ninguna carpeta contiene canciones directamente en la vista lineal. Cambia a la vista jerárquica para explorar las subcarpetas.",
-  "why": "the mode is called Lineal"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -39904,24 +40444,6 @@
   "why": "the page is translated"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Most Played Count",
-  "language": "es",
-  "form": "",
-  "old": "Cantidad en Más reproducidas",
-  "new": "Pistas de «Más reproducidas»",
-  "why": "same as on the Mac"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Recently Added Count",
-  "language": "es",
-  "form": "",
-  "old": "Cantidad en Recién añadido",
-  "new": "Pistas de «Recién añadido»",
-  "why": "same as on the Mac"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "“%@”: %@ is out of range, %@ is used.",
   "language": "es",
@@ -39938,18 +40460,6 @@
   "old": "«%@»: %@ está fuera del margen posible; se usa %@.",
   "new": "«%@»: %@ está fuera de rango; se usa %@.",
   "why": "margen is the headroom here"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "0 VU = −18 dBFS RMS (a sine with −15 dBFS peaks). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP).",
-  "language": "es",
-  "form": "",
-  "old": "0 VU = −18 dBFS RMS (onda senoidal con picos de −15 dBFS). El pico de muestra usa retención de 1 s, decaimiento de 20 dB/s y OVER ≥ −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128 con True Peak (dBTP) con sobremuestreo 4×.",
-  "new": "0 VU = −18 dBFS RMS (onda sinusoidal con picos de −15 dBFS). El pico de muestra usa retención de 1 s, decaimiento de 20 dB/s y OVER ≥ −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128, con el pico real (dBTP) sobremuestreado 4×.",
-  "why": "one word for sine, pico real for true peak",
-  "earlier": [
-   "0 VU = −18 dBFS RMS (onda sinusoidal con picos de −15 dBFS). El pico de muestra usa retención de 1 s, decaimiento de 20 dB/s y OVER ≥ −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128 con pico real (dBTP) con sobremuestreo 4×."
-  ]
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -40370,15 +40880,6 @@
   "old": "Analizar pista",
   "new": "Analizar canción",
   "why": "iPhone says canción for this thing"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Analyze tracks or pick a sector on the dial to see harmonically compatible songs from your library.",
-  "language": "es",
-  "form": "",
-  "old": "Analiza pistas o elige un sector en el dial para ver canciones armónicamente compatibles de tu biblioteca.",
-  "new": "Analiza canciones o elige un sector en el dial para ver las de tu biblioteca que son armónicamente compatibles.",
-  "why": "one name in one sentence"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -41755,48 +42256,6 @@
   "earlier": [
    "Mediciones técnicas"
   ]
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "token, apiKey, and apiSecret are required",
-  "language": "es",
-  "form": "",
-  "old": "se requieren token, apiKey y apiSecret",
-  "new": "faltan el token, la clave API o el secreto API",
-  "why": "clearer: variable names shown",
-  "earlier": [
-   "faltan token, apiKey o apiSecret"
-  ]
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "token, apiKey, and apiSecret are required",
-  "language": "es",
-  "form": "",
-  "old": "se requieren token, apiKey y apiSecret",
-  "new": "faltan el token, la clave API o el secreto API",
-  "why": "clearer: variable names shown",
-  "earlier": [
-   "faltan token, apiKey o apiSecret"
-  ]
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "username and apiKey are required for play-count import",
-  "language": "es",
-  "form": "",
-  "old": "se requieren username y apiKey para importar las reproducciones",
-  "new": "se requieren el nombre de usuario y la clave API para importar las reproducciones",
-  "why": "clearer: variable names shown"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "username and apiKey are required for play-count import",
-  "language": "es",
-  "form": "",
-  "old": "se requieren username y apiKey para importar las reproducciones",
-  "new": "se requieren el nombre de usuario y la clave API para importar las reproducciones",
-  "why": "clearer: variable names shown"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -43614,18 +44073,6 @@
   "old": "Generando biblioteca de ejemplo reproducible…",
   "new": "Creando la biblioteca de ejemplo…",
   "why": "clearer: 再生できる was a wrong reading"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Invalid facets or duplicate Inspector.",
-  "language": "es",
-  "form": "",
-  "old": "Facetas no válidas o inspector duplicado.",
-  "new": "Contiene un campo desconocido del navegador por columnas o más de un inspector.",
-  "why": "clearer: says now what is wrong",
-  "earlier": [
-   "Categorías no válidas o inspector duplicado."
-  ]
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -45820,6 +46267,490 @@
   "old": "Excluir reproducidas en los últimos",
   "new": "Excluir reproducidas recientemente",
   "why": "old text dangled when the value is Off, its default"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Harmonic Dial. No musical key detected yet.",
+  "language": "es",
+  "form": "",
+  "old": "Dial armónico. Aún no se ha detectado ninguna tonalidad.",
+  "new": "Rueda armónica. Aún no se ha detectado ninguna tonalidad.",
+  "why": "menu and title call it Rueda armónica"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "HARMONIC DIAL · CAMELOT TUNING",
+  "language": "es",
+  "form": "",
+  "old": "DIAL ARMÓNICO · AFINACIÓN CAMELOT",
+  "new": "RUEDA ARMÓNICA · AFINACIÓN CAMELOT",
+  "why": "menu and title call it Rueda armónica"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Harmonic dial, no musical key detected yet",
+  "language": "es",
+  "form": "",
+  "old": "Dial armónico, aún no se ha detectado la tonalidad",
+  "new": "Rueda armónica, aún no se ha detectado la tonalidad",
+  "why": "menu and title call it Rueda armónica"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Opens Harmonic Dial",
+  "language": "es",
+  "form": "",
+  "old": "Abre el Dial armónico",
+  "new": "Abre la rueda armónica",
+  "why": "menu and title call it Rueda armónica"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Harmonic Dial Unavailable",
+  "language": "es",
+  "form": "",
+  "old": "Dial armónico no disponible",
+  "new": "Rueda armónica no disponible",
+  "why": "menu and title call it Rueda armónica"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "6-band Tone Console, EqualizerAPO text import and export, ear resonance sweep",
+  "language": "es",
+  "form": "",
+  "old": "Tone Console de 6 bandas, importar y exportar texto de EqualizerAPO, barrido de resonancias del oído",
+  "new": "Consola de tono de 6 bandas, importar y exportar texto de EqualizerAPO, barrido de resonancias del oído",
+  "why": "Tone Console is Consola de tono everywhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "moderate confidence",
+  "language": "es",
+  "form": "",
+  "old": "confianza moderada",
+  "new": "confianza media",
+  "why": "media in the other confidence texts"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "moderate confidence",
+  "language": "es",
+  "form": "",
+  "old": "confianza moderada",
+  "new": "confianza media",
+  "why": "media in the other confidence texts"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pinned track %@ is not present in the Sound Map.",
+  "language": "es",
+  "form": "",
+  "old": "La pista fijada %@ no está en el mapa sonoro.",
+  "new": "La pista fijada %@ no está en el Mapa sonoro.",
+  "why": "view name written as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Pinned track %@ is not present in the Sound Map.",
+  "language": "es",
+  "form": "",
+  "old": "La pista fijada %@ no está en el mapa sonoro.",
+  "new": "La pista fijada %@ no está en el Mapa sonoro.",
+  "why": "view name written as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Sound Map supports up to 50 tracks (%lld in line)",
+  "language": "es",
+  "form": "",
+  "old": "El mapa sonoro admite hasta 50 pistas (%lld en la línea)",
+  "new": "El Mapa sonoro admite hasta 50 pistas (%lld en la línea)",
+  "why": "view name written as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Left out, because it cannot be used here: “%@”",
+  "language": "es",
+  "form": "",
+  "old": "Se omitió porque no se puede usar aquí: «%@»",
+  "new": "Se ha omitido porque no se puede usar aquí: «%@»",
+  "why": "perfect tense as in all messages"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Left out, because it cannot be used here: “%@”",
+  "language": "es",
+  "form": "",
+  "old": "Se omitió porque no se puede usar aquí: «%@»",
+  "new": "Se ha omitido porque no se puede usar aquí: «%@»",
+  "why": "perfect tense as in all messages"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Disable Cursor Follows Playback",
+  "language": "es",
+  "form": "",
+  "old": "Desactivar El cursor sigue a la reproducción",
+  "new": "Desactivar «El cursor sigue la reproducción»",
+  "why": "quotes the menu command wrongly",
+  "earlier": [
+   "Desactivar «El cursor sigue a la reproducción»"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "token, apiKey, and apiSecret are required",
+  "language": "es",
+  "form": "",
+  "old": "se requieren token, apiKey y apiSecret",
+  "new": "faltan el token, la clave de la API o el secreto de la API",
+  "why": "clave de la API everywhere else",
+  "earlier": [
+   "faltan el token, la clave API o el secreto API",
+   "faltan token, apiKey o apiSecret"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "token, apiKey, and apiSecret are required",
+  "language": "es",
+  "form": "",
+  "old": "se requieren token, apiKey y apiSecret",
+  "new": "faltan el token, la clave de la API o el secreto de la API",
+  "why": "clave de la API everywhere else",
+  "earlier": [
+   "faltan el token, la clave API o el secreto API",
+   "faltan token, apiKey o apiSecret"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "username and apiKey are required for play-count import",
+  "language": "es",
+  "form": "",
+  "old": "se requieren username y apiKey para importar las reproducciones",
+  "new": "se requieren el nombre de usuario y la clave de la API para importar las reproducciones",
+  "why": "clave de la API everywhere else",
+  "earlier": [
+   "se requieren el nombre de usuario y la clave API para importar las reproducciones"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "username and apiKey are required for play-count import",
+  "language": "es",
+  "form": "",
+  "old": "se requieren username y apiKey para importar las reproducciones",
+  "new": "se requieren el nombre de usuario y la clave de la API para importar las reproducciones",
+  "why": "clave de la API everywhere else",
+  "earlier": [
+   "se requieren el nombre de usuario y la clave API para importar las reproducciones"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "ENERGETIC",
+  "language": "es",
+  "form": "",
+  "old": "ENÉRGICA",
+  "new": "ENÉRGICO",
+  "why": "gender: the other labels are masculine"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid facets or duplicate Inspector.",
+  "language": "es",
+  "form": "",
+  "old": "Facetas no válidas o inspector duplicado.",
+  "new": "Contiene un campo desconocido del explorador de columnas o más de un inspector.",
+  "why": "column browser has one name",
+  "earlier": [
+   "Contiene un campo desconocido del navegador por columnas o más de un inspector.",
+   "Categorías no válidas o inspector duplicado."
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Promoted to %@",
+  "language": "es",
+  "form": "",
+  "old": "Trasladado a %@",
+  "new": "Incorporado a %@",
+  "why": "promote is incorporar, as on buttons"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inbox Promote Failed",
+  "language": "es",
+  "form": "",
+  "old": "Error al trasladar desde Entrada",
+  "new": "Error al incorporar desde Entrada",
+  "why": "promote is incorporar, as on buttons"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Promote from Inbox",
+  "language": "es",
+  "form": "",
+  "old": "Trasladar desde Entrada",
+  "new": "Incorporar desde Entrada",
+  "why": "promote is incorporar, as on buttons"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Promote %@ to %@",
+  "language": "es",
+  "form": "",
+  "old": "Trasladar %1$@ a %2$@",
+  "new": "Incorporar %1$@ a %2$@",
+  "why": "promote is incorporar, as on buttons"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Tracks Promoted",
+  "language": "es",
+  "form": "",
+  "old": "Pistas trasladadas",
+  "new": "Pistas incorporadas",
+  "why": "promote is incorporar, as on buttons"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ tracks marked offline (not deleted)",
+  "language": "es",
+  "form": "",
+  "old": "Pistas de %@ marcadas como no disponibles (no eliminadas)",
+  "new": "Las pistas de %@ no están disponibles (no se han eliminado)",
+  "why": "telegram style, now a sentence",
+  "earlier": [
+   "No disponibles: pistas de %@ (no se han eliminado)"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ tracks restored online",
+  "language": "es",
+  "form": "",
+  "old": "Pistas de %@ disponibles de nuevo",
+  "new": "Las pistas de %@ vuelven a estar disponibles",
+  "why": "telegram style, now a sentence",
+  "earlier": [
+   "De nuevo disponibles: pistas de %@"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Turn on Safe Tag Writing in Settings ▸ General to move files to Trash",
+  "language": "es",
+  "form": "",
+  "old": "Activa la escritura segura de etiquetas en Ajustes ▸ General para mover archivos a la papelera",
+  "new": "Activa la escritura segura de etiquetas en Ajustes ▸ General para trasladar archivos a la papelera",
+  "why": "trash verb is trasladar everywhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File Badge",
+  "language": "es",
+  "form": "",
+  "old": "Distintivo de archivo",
+  "new": "Insignia de archivo",
+  "why": "badge is insignia everywhere else"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Measured on this device. Pauses in Low Power Mode and when the device gets warm.",
+  "language": "es",
+  "form": "",
+  "old": "Se mide en este dispositivo. Se pausa en Modo de bajo consumo y cuando el dispositivo se calienta.",
+  "new": "Se mide en este dispositivo. Se pausa en el modo de bajo consumo y cuando el dispositivo se calienta.",
+  "why": "missing article, wrong capital"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Paused in Low Power Mode.",
+  "language": "es",
+  "form": "",
+  "old": "En pausa en modo de bajo consumo.",
+  "new": "En pausa por el modo de bajo consumo.",
+  "why": "same wording as sibling messages"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "No folders directly contain songs in Flat mode. Switch to Hierarchical view to browse subfolders.",
+  "language": "es",
+  "form": "",
+  "old": "Ninguna carpeta contiene canciones directamente en el modo plano. Cambia a vista jerárquica para explorar subcarpetas.",
+  "new": "Ninguna carpeta contiene canciones directamente en la vista «Lista única». Cambia a la vista «Jerárquica» para explorar las subcarpetas.",
+  "why": "hint now names the menu options",
+  "earlier": [
+   "Ninguna carpeta contiene canciones directamente en la vista lineal. Cambia a la vista jerárquica para explorar las subcarpetas."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Matched %@ in your library by %@.",
+  "language": "es",
+  "form": "",
+  "old": "En tu biblioteca, por %2$@: %1$@.",
+  "new": "Coincidencias en tu biblioteca por %2$@: %1$@.",
+  "why": "old text was hardly understandable"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Suspect (upsampled or from a lossy file)",
+  "language": "es",
+  "form": "",
+  "old": "Sospechoso (remuestreado o de un archivo con pérdida)",
+  "new": "Sospechoso (sobremuestreado o de un archivo con pérdida)",
+  "why": "upsampled is sobremuestreado; remuestreado is resampled"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Probably upsampled (any rate)",
+  "language": "es",
+  "form": "",
+  "old": "Probablemente remuestreado (cualquier frecuencia)",
+  "new": "Probablemente sobremuestreado (cualquier frecuencia)",
+  "why": "upsampled is sobremuestreado; remuestreado is resampled"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "DSD tracks are converted to PCM on iPhone and iPad for loudness-matched blind audition.",
+  "language": "es",
+  "form": "",
+  "old": "Las pistas DSD se convierten a PCM en el iPhone y el iPad para la audición a ciegas con volumen igualado.",
+  "new": "Las canciones DSD se convierten a PCM en el iPhone y el iPad para poder compararlas a ciegas a igual volumen.",
+  "why": "audición means hearing; canción on iPhone"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Dial Face",
+  "language": "es",
+  "form": "",
+  "old": "Esfera del dial",
+  "new": "Esfera de la rueda",
+  "why": "Harmonic Dial is now rueda armónica"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Analyze tracks or pick a sector on the dial to see harmonically compatible songs from your library.",
+  "language": "es",
+  "form": "",
+  "old": "Analiza pistas o elige un sector en el dial para ver canciones armónicamente compatibles de tu biblioteca.",
+  "new": "Analiza canciones o elige un sector de la rueda para ver las de tu biblioteca que son armónicamente compatibles.",
+  "why": "Harmonic Dial is now rueda armónica",
+  "earlier": [
+   "Analiza canciones o elige un sector en el dial para ver las de tu biblioteca que son armónicamente compatibles."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "0 VU = −18 dBFS RMS (a sine with −15 dBFS peaks). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP).",
+  "language": "es",
+  "form": "",
+  "old": "0 VU = −18 dBFS RMS (onda senoidal con picos de −15 dBFS). El pico de muestra usa retención de 1 s, decaimiento de 20 dB/s y OVER ≥ −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128 con True Peak (dBTP) con sobremuestreo 4×.",
+  "new": "0 VU = −18 dBFS RMS (onda sinusoidal con picos de −15 dBFS). El pico de muestra se retiene 1 s, cae 20 dB/s y avisa (OVER) a partir de −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128, con pico real (dBTP) y sobremuestreo 4×.",
+  "why": "word-for-word translation, now readable",
+  "earlier": [
+   "0 VU = −18 dBFS RMS (onda sinusoidal con picos de −15 dBFS). El pico de muestra usa retención de 1 s, decaimiento de 20 dB/s y OVER ≥ −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128, con el pico real (dBTP) sobremuestreado 4×.",
+   "0 VU = −18 dBFS RMS (onda sinusoidal con picos de −15 dBFS). El pico de muestra usa retención de 1 s, decaimiento de 20 dB/s y OVER ≥ −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128 con pico real (dBTP) con sobremuestreo 4×."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "With a USB-C DAC, SonoKeep asks iOS for the sample rate of the song. The DAC and iOS decide the rate really used, shown above.",
+  "language": "es",
+  "form": "",
+  "old": "Con un DAC USB-C, SonoKeep pide a iOS la frecuencia de muestreo de la canción. El DAC y iOS deciden la frecuencia real, mostrada arriba.",
+  "new": "Con un DAC USB-C, SonoKeep pide a iOS la frecuencia de muestreo de la canción. El DAC e iOS deciden la frecuencia real, que se muestra arriba.",
+  "why": "y becomes e before iOS"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Active track from %@ isn't synced here; loaded %lld available tracks.",
+  "language": "es",
+  "form": "plural.one",
+  "old": "La pista activa de %@ no está sincronizada aquí; se ha cargado %lld pista disponible.",
+  "new": "La canción activa de %@ no está sincronizada aquí; se ha cargado %lld canción disponible.",
+  "why": "canción on iPhone, as sibling messages"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Active track from %@ isn't synced here; loaded %lld available tracks.",
+  "language": "es",
+  "form": "plural.other",
+  "old": "La pista activa de %@ no está sincronizada aquí; se han cargado %lld pistas disponibles.",
+  "new": "La canción activa de %@ no está sincronizada aquí; se han cargado %lld canciones disponibles.",
+  "why": "canción on iPhone, as sibling messages"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Most Played Count",
+  "language": "es",
+  "form": "",
+  "old": "Cantidad en Más reproducidas",
+  "new": "Canciones de «Más reproducidas»",
+  "why": "canción on iPhone, not pista",
+  "earlier": [
+   "Pistas de «Más reproducidas»"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Recently Added Count",
+  "language": "es",
+  "form": "",
+  "old": "Cantidad en Recién añadido",
+  "new": "Canciones de «Recién añadido»",
+  "why": "canción on iPhone, not pista",
+  "earlier": [
+   "Pistas de «Recién añadido»"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Indexed %lld updated (%lld total) in %@. %@",
+  "language": "es",
+  "form": "sub.count.plural.one",
+  "old": "%arg actualizada indexada (%2$lld en total) en %3$@. %4$@",
+  "new": "%arg pista actualizada (%2$lld en total) en %3$@. %4$@",
+  "why": "two participles without a noun"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Indexed %lld updated (%lld total) in %@",
+  "language": "es",
+  "form": "sub.count.plural.one",
+  "old": "%arg actualizada indexada (%2$lld en total) en %3$@",
+  "new": "%arg pista actualizada (%2$lld en total) en %3$@",
+  "why": "two participles without a noun"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Indexed %lld updated (%lld total) in %@. %@",
+  "language": "es",
+  "form": "sub.count.plural.other",
+  "old": "%arg actualizadas indexadas (%2$lld en total) en %3$@. %4$@",
+  "new": "%arg pistas actualizadas (%2$lld en total) en %3$@. %4$@",
+  "why": "two participles without a noun"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Indexed %lld updated (%lld total) in %@",
+  "language": "es",
+  "form": "sub.count.plural.other",
+  "old": "%arg actualizadas indexadas (%2$lld en total) en %3$@",
+  "new": "%arg pistas actualizadas (%2$lld en total) en %3$@",
+  "why": "two participles without a noun"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark a download or ripping folder as an Inbox source to tag and audit new albums before promoting them into your main library folder.",
+  "language": "es",
+  "form": "",
+  "old": "Marca una carpeta de descargas o extracciones como fuente de entrada para etiquetar y revisar los álbumes nuevos antes de pasarlos a la carpeta principal de la biblioteca.",
+  "new": "Marca una carpeta de descargas o extracciones como fuente de entrada para etiquetar y revisar los álbumes nuevos antes de incorporarlos a la carpeta principal de la biblioteca.",
+  "why": "promote is incorporar everywhere else"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -51493,15 +52424,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Undo Move to Trash",
-  "language": "fr",
-  "form": "",
-  "old": "Annuler le placement dans la corbeille",
-  "new": "Annuler la mise à la corbeille",
-  "why": "Same words as the undo button"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "%@ · %lld non-kept (%@)",
   "language": "fr",
   "form": "plural.one",
@@ -54007,24 +54929,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%@ and a half out of five.",
-  "language": "fr",
-  "form": "",
-  "old": "%@ et demie sur cinq.",
-  "new": "%@ et demi sur cinq.",
-  "why": "value is Un, Deux: masculine number"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "%@ and a half out of five.",
-  "language": "fr",
-  "form": "",
-  "old": "%@ et demie sur cinq.",
-  "new": "%@ et demi sur cinq.",
-  "why": "value is Un, Deux: masculine number"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Audio file not found on disk at %@.",
   "language": "fr",
   "form": "",
@@ -54268,24 +55172,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Only stereo effect Audio Units (aufx/aumf) can be inserted in the playback chain.",
-  "language": "fr",
-  "form": "",
-  "old": "Seules les Audio Units d’effet stéréo (aufx/aumf) peuvent être insérées dans la chaîne de lecture.",
-  "new": "Seules les Audio Units d’effet stéréo peuvent être insérées dans la chaîne de lecture.",
-  "why": "clearer: internal type codes"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Audio Unit produced non-finite output and was bypassed for safety.",
-  "language": "fr",
-  "form": "",
-  "old": "L’Audio Unit a produit une sortie non finie et a été contournée par sécurité.",
-  "new": "L’Audio Unit a produit un signal non valide et a été contournée par sécurité.",
-  "why": "clearer: “non-finite output” is jargon"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "%@ does not expose stereo input and output busses.",
   "language": "fr",
   "form": "",
@@ -54370,24 +55256,6 @@
   "old": "La vitesse de lecture est verrouillée à 1x tant que le mode exclusif bit-perfect est actif.",
   "new": "La vitesse de lecture est verrouillée à 1× tant que le mode exclusif est actif.",
   "why": "clearer: one name: Exclusive Mode; × sign"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Audio Units bypassed during Exclusive Output.",
-  "language": "fr",
-  "form": "",
-  "old": "Les Audio Units sont contournées pendant la sortie exclusive.",
-  "new": "Les Audio Units sont contournées tant que le mode exclusif est actif.",
-  "why": "clearer: one name: Exclusive Mode"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Audio Units bypassed during Exclusive Output.",
-  "language": "fr",
-  "form": "",
-  "old": "Les Audio Units sont contournées pendant la sortie exclusive.",
-  "new": "Les Audio Units sont contournées tant que le mode exclusif est actif.",
-  "why": "clearer: one name: Exclusive Mode"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -54985,48 +55853,6 @@
   "old": "Nettoyer les espaces et appliquer NFC, casse de titre intelligente, supprimer les commentaires d’URL/d’extraction, générer les tags de tri",
   "new": "Nettoyer les espaces, unifier les caractères, casse de titre intelligente, supprimer les commentaires web et d’extraction, créer les tags de tri",
   "why": "clearer: jargon the English dropped"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Isolated out-of-process AUv3 hosting",
-  "language": "fr",
-  "form": "",
-  "old": "Hébergement AUv3 isolé hors processus",
-  "new": "AUv3, exécutée séparément de SonoKeep",
-  "why": "clearer: “out-of-process hosting” is programmer language"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Isolated out-of-process AUv3 hosting",
-  "language": "fr",
-  "form": "",
-  "old": "Hébergement AUv3 isolé hors processus",
-  "new": "AUv3, exécutée séparément de SonoKeep",
-  "why": "clearer: “out-of-process hosting” is programmer language"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "In-process legacy AUv2 hosting; failures isolate via automatic bypass",
-  "language": "fr",
-  "form": "",
-  "old": "Ancien hébergement AUv2 intégré au processus ; les défaillances sont isolées par contournement automatique",
-  "new": "Ancienne AUv2, exécutée dans SonoKeep ; contournée automatiquement en cas de défaillance",
-  "why": "clearer: Audio Unit is feminine as in the AUv3 text",
-  "earlier": [
-   "Ancien hébergement AUv2 intégré au processus ; les défaillances sont isolées par contournement automatique"
-  ]
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "In-process legacy AUv2 hosting; failures isolate via automatic bypass",
-  "language": "fr",
-  "form": "",
-  "old": "Ancien hébergement AUv2 intégré au processus ; les défaillances sont isolées par contournement automatique",
-  "new": "Ancienne AUv2, exécutée dans SonoKeep ; contournée automatiquement en cas de défaillance",
-  "why": "clearer: Audio Unit is feminine as in the AUv3 text",
-  "earlier": [
-   "Ancien hébergement AUv2 intégré au processus ; les défaillances sont isolées par contournement automatique"
-  ]
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -60954,6 +61780,599 @@
   "why": "as in the other text about it"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Only stereo effect Audio Units (aufx/aumf) can be inserted in the playback chain.",
+  "language": "fr",
+  "form": "",
+  "old": "Seules les Audio Units d’effet stéréo (aufx/aumf) peuvent être insérées dans la chaîne de lecture.",
+  "new": "Seuls les Audio Units d’effet stéréo peuvent être insérés dans la chaîne de lecture.",
+  "why": "Audio Unit is masculine on its own page",
+  "earlier": [
+   "Seules les Audio Units d’effet stéréo peuvent être insérées dans la chaîne de lecture."
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio Unit produced non-finite output and was bypassed for safety.",
+  "language": "fr",
+  "form": "",
+  "old": "L’Audio Unit a produit une sortie non finie et a été contournée par sécurité.",
+  "new": "L’Audio Unit a produit un signal non valide et a été contourné par sécurité.",
+  "why": "Audio Unit is masculine on its own page",
+  "earlier": [
+   "L’Audio Unit a produit un signal non valide et a été contournée par sécurité."
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio Units bypassed during DSD playback.",
+  "language": "fr",
+  "form": "",
+  "old": "Les Audio Units sont contournées pendant la lecture DSD.",
+  "new": "Les Audio Units sont contournés pendant la lecture DSD.",
+  "why": "Audio Unit is masculine on its own page"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audio Units bypassed during DSD playback.",
+  "language": "fr",
+  "form": "",
+  "old": "Les Audio Units sont contournées pendant la lecture DSD.",
+  "new": "Les Audio Units sont contournés pendant la lecture DSD.",
+  "why": "Audio Unit is masculine on its own page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio Units bypassed during Exclusive Output.",
+  "language": "fr",
+  "form": "",
+  "old": "Les Audio Units sont contournées pendant la sortie exclusive.",
+  "new": "Les Audio Units sont contournés tant que le mode exclusif est actif.",
+  "why": "Audio Unit is masculine on its own page",
+  "earlier": [
+   "Les Audio Units sont contournées tant que le mode exclusif est actif."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audio Units bypassed during Exclusive Output.",
+  "language": "fr",
+  "form": "",
+  "old": "Les Audio Units sont contournées pendant la sortie exclusive.",
+  "new": "Les Audio Units sont contournés tant que le mode exclusif est actif.",
+  "why": "Audio Unit is masculine on its own page",
+  "earlier": [
+   "Les Audio Units sont contournées tant que le mode exclusif est actif."
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audio Units Bypassed",
+  "language": "fr",
+  "form": "",
+  "old": "Audio Units contournées",
+  "new": "Audio Units contournés",
+  "why": "Audio Unit is masculine on its own page"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Audio Units Bypassed",
+  "language": "fr",
+  "form": "",
+  "old": "Audio Units contournées",
+  "new": "Audio Units contournés",
+  "why": "Audio Unit is masculine on its own page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Isolated out-of-process AUv3 hosting",
+  "language": "fr",
+  "form": "",
+  "old": "Hébergement AUv3 isolé hors processus",
+  "new": "AUv3, exécuté séparément de SonoKeep",
+  "why": "Audio Unit is masculine on its own page",
+  "earlier": [
+   "AUv3, exécutée séparément de SonoKeep"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Isolated out-of-process AUv3 hosting",
+  "language": "fr",
+  "form": "",
+  "old": "Hébergement AUv3 isolé hors processus",
+  "new": "AUv3, exécuté séparément de SonoKeep",
+  "why": "Audio Unit is masculine on its own page",
+  "earlier": [
+   "AUv3, exécutée séparément de SonoKeep"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "In-process legacy AUv2 hosting; failures isolate via automatic bypass",
+  "language": "fr",
+  "form": "",
+  "old": "Ancien hébergement AUv2 intégré au processus ; les défaillances sont isolées par contournement automatique",
+  "new": "Ancien AUv2, exécuté dans SonoKeep ; contourné automatiquement en cas de défaillance",
+  "why": "Audio Unit is masculine on its own page",
+  "earlier": [
+   "Ancienne AUv2, exécutée dans SonoKeep ; contournée automatiquement en cas de défaillance",
+   "Ancien hébergement AUv2 intégré au processus ; les défaillances sont isolées par contournement automatique"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "In-process legacy AUv2 hosting; failures isolate via automatic bypass",
+  "language": "fr",
+  "form": "",
+  "old": "Ancien hébergement AUv2 intégré au processus ; les défaillances sont isolées par contournement automatique",
+  "new": "Ancien AUv2, exécuté dans SonoKeep ; contourné automatiquement en cas de défaillance",
+  "why": "Audio Unit is masculine on its own page",
+  "earlier": [
+   "Ancienne AUv2, exécutée dans SonoKeep ; contournée automatiquement en cas de défaillance",
+   "Ancien hébergement AUv2 intégré au processus ; les défaillances sont isolées par contournement automatique"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Reported latency (%lld samples) exceeds dry compensation buffer; locked to 100%% wet.",
+  "language": "fr",
+  "form": "",
+  "old": "La latence annoncée (%lld échantillons) dépasse le tampon de compensation dry ; bloqué à 100 %% wet.",
+  "new": "La latence annoncée (%lld échantillons) est trop élevée pour garder du signal direct ; module bloqué à 100 %% effet.",
+  "why": "names the 100 % effet switch, no wet/dry",
+  "earlier": [
+   "La latence annoncée (%lld échantillons) dépasse le tampon de compensation dry ; bloqué à 100 %% wet."
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Plugin reported invalid latency; locked to 100% wet.",
+  "language": "fr",
+  "form": "",
+  "old": "Le module a annoncé une latence non valide ; bloqué à 100 % wet.",
+  "new": "Le module a annoncé une latence non valide ; bloqué à 100 % effet.",
+  "why": "names the 100 % effet switch, no wet",
+  "earlier": [
+   "Le module a annoncé une latence non valide ; bloqué à 100 % wet."
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Journeys & Credits",
+  "language": "fr",
+  "form": "",
+  "old": "Parcours et crédits",
+  "new": "Voyages et crédits",
+  "why": "Sonic Journey is voyage sonore; parcours is route"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Journeys & Credits",
+  "language": "fr",
+  "form": "",
+  "old": "Parcours et crédits",
+  "new": "Voyages et crédits",
+  "why": "Sonic Journey is voyage sonore; parcours is route"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Discovery Lab (Journeys & Credits)",
+  "language": "fr",
+  "form": "",
+  "old": "Labo découverte (parcours et crédits)",
+  "new": "Labo de découverte (voyages et crédits)",
+  "why": "same name as in command palette"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Journey Start",
+  "language": "fr",
+  "form": "",
+  "old": "Début du parcours",
+  "new": "Début du voyage",
+  "why": "Sonic Journey is voyage sonore"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Journey Start",
+  "language": "fr",
+  "form": "",
+  "old": "Début du parcours",
+  "new": "Début du voyage",
+  "why": "Sonic Journey is voyage sonore"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A → B musical bridges, Mood & Energy Quadrant, Album of the Day, and local credits graph",
+  "language": "fr",
+  "form": "",
+  "old": "Ponts musicaux A → B, quadrant humeur et énergie, album du jour et graphe local des crédits",
+  "new": "Transitions musicales A → B, cadran ambiance et énergie, album du jour et explorateur local des crédits",
+  "why": "names used on the page itself"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "6-band Tone Console, EqualizerAPO text import and export, ear resonance sweep",
+  "language": "fr",
+  "form": "",
+  "old": "Tone Console à 6 bandes, import et export de texte EqualizerAPO, balayage des résonances de l’oreille",
+  "new": "Console de tonalité à 6 bandes, importation et exportation de texte EqualizerAPO, balayage des résonances de l’oreille",
+  "why": "Tone Console has a French name"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Analytical Meters (Spectrum & Stereo dBFS)",
+  "language": "fr",
+  "form": "",
+  "old": "Vumètres d’analyse (spectre et dBFS stéréo)",
+  "new": "Indicateurs d’analyse (spectre et dBFS stéréo)",
+  "why": "page is called Indicateurs d’analyse"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open live 48-band spectrum, stereo RMS & peak-hold meters in the Right Panel",
+  "language": "fr",
+  "form": "",
+  "old": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les vumètres RMS et crête stéréo",
+  "new": "Ouvrir dans le panneau droit le spectre 48 bandes en direct et les indicateurs RMS et crête stéréo",
+  "why": "meters are indicateurs everywhere else"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pair your iPhone or iPad over Wi-Fi, or connect a portable player, SD card, USB drive, car drive, or Rockbox iPod.",
+  "language": "fr",
+  "form": "",
+  "old": "Jumelez votre iPhone ou iPad en Wi-Fi, ou connectez un baladeur, une carte SD, une clé USB, un disque pour la voiture ou un iPod sous Rockbox.",
+  "new": "Jumelez votre iPhone ou iPad en Wi-Fi, ou connectez un baladeur, une carte SD, une clé USB, une clé pour la voiture ou un iPod sous Rockbox.",
+  "why": "car drive had four names, preset says clé USB"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Plug in a portable player, SD card, USB drive, car drive, or Rockbox iPod, or choose any folder.",
+  "language": "fr",
+  "form": "",
+  "old": "Branchez un baladeur, une carte SD, une clé USB, un disque pour la voiture ou un iPod sous Rockbox, ou choisissez un dossier.",
+  "new": "Branchez un baladeur, une carte SD, une clé USB, une clé pour la voiture ou un iPod sous Rockbox, ou choisissez un dossier.",
+  "why": "car drive had four names, preset says clé USB"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose a portable player, SD card, USB drive, car drive, Rockbox iPod, or sync folder.",
+  "language": "fr",
+  "form": "",
+  "old": "Choisissez un baladeur, une carte SD, une clé USB, un support pour la voiture, un iPod Rockbox ou un dossier de synchro.",
+  "new": "Choisissez un baladeur, une carte SD, une clé USB, une clé pour la voiture, un iPod sous Rockbox ou un dossier de synchro.",
+  "why": "car drive had four names, preset says clé USB"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld copied · %lld transcoded · %lld unchanged · %@",
+  "language": "fr",
+  "form": "sub.transcoded.plural.one",
+  "old": "%arg transcodé",
+  "new": "%arg converti",
+  "why": "plan above says à convertir"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld copied · %lld transcoded · %lld unchanged · %@",
+  "language": "fr",
+  "form": "sub.transcoded.plural.other",
+  "old": "%arg transcodés",
+  "new": "%arg convertis",
+  "why": "plan above says à convertir"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Modified",
+  "language": "fr",
+  "form": "",
+  "old": "Modifié",
+  "new": "Modifiée",
+  "why": "only marks a disposition, feminine"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mid",
+  "language": "fr",
+  "form": "",
+  "old": "Médium",
+  "new": "Mid",
+  "why": "mid/side channel, not the midrange"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Align %@ s · %@ ppm",
+  "language": "fr",
+  "form": "",
+  "old": "Aligner %@ s · %@ ppm",
+  "new": "Alignement %@ s · %@ ppm",
+  "why": "a status value, not a command"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mixer",
+  "language": "fr",
+  "form": "",
+  "old": "Mixage",
+  "new": "Mixeur",
+  "why": "same thing as Mixeur pondéré"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "1. Output device profile (unless set to Defer to Genre)",
+  "language": "fr",
+  "form": "",
+  "old": "1. Profil du périphérique de sortie (sauf s’il cède au genre)",
+  "new": "1. Profil du périphérique de sortie (sauf s’il est réglé sur « Céder au genre »)",
+  "why": "names the menu item exactly"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Explicit output device profiles take priority over genre rules unless set to Defer to Genre.",
+  "language": "fr",
+  "form": "",
+  "old": "Les profils de périphérique de sortie priment sur les règles de genre, sauf s’ils sont réglés pour s’en remettre au genre.",
+  "new": "Les profils de périphérique de sortie priment sur les règles de genre, sauf s’ils sont réglés sur « Céder au genre ».",
+  "why": "names the menu item exactly"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Record Shortcut",
+  "language": "fr",
+  "form": "",
+  "old": "Enregistrer le raccourci",
+  "new": "Saisir un raccourci",
+  "why": "Enregistrer reads as Save; other states say Saisissez"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Click any shortcut cell to record. Press Escape to cancel or Delete to clear.",
+  "language": "fr",
+  "form": "",
+  "old": "Cliquez sur une case pour enregistrer. Appuyez sur Échap pour annuler ou Supprimer pour effacer.",
+  "new": "Cliquez sur une case pour saisir un raccourci. Appuyez sur Échap pour annuler ou sur Supprimer pour effacer.",
+  "why": "'pour enregistrer' read as Save"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Indexed %lld updated (%lld total) in %@. %@",
+  "language": "fr",
+  "form": "sub.count.plural.one",
+  "old": "%arg mise à jour indexée (%2$lld au total) dans %3$@. %4$@",
+  "new": "%arg piste ajoutée ou mise à jour (%2$lld au total) dans %3$@. %4$@",
+  "why": "'mises à jour indexées' said updates, not tracks"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Indexed %lld updated (%lld total) in %@. %@",
+  "language": "fr",
+  "form": "sub.count.plural.other",
+  "old": "%arg mises à jour indexées (%2$lld au total) dans %3$@. %4$@",
+  "new": "%arg pistes ajoutées ou mises à jour (%2$lld au total) dans %3$@. %4$@",
+  "why": "'mises à jour indexées' said updates, not tracks"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Indexed %lld updated (%lld total) in %@",
+  "language": "fr",
+  "form": "sub.count.plural.one",
+  "old": "%arg mise à jour indexée (%2$lld au total) dans %3$@",
+  "new": "%arg piste ajoutée ou mise à jour (%2$lld au total) dans %3$@",
+  "why": "'mises à jour indexées' said updates, not tracks"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Indexed %lld updated (%lld total) in %@",
+  "language": "fr",
+  "form": "sub.count.plural.other",
+  "old": "%arg mises à jour indexées (%2$lld au total) dans %3$@",
+  "new": "%arg pistes ajoutées ou mises à jour (%2$lld au total) dans %3$@",
+  "why": "'mises à jour indexées' said updates, not tracks"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Includes Studio Pass cosmetics on iPhone; applies free on Mac",
+  "language": "fr",
+  "form": "",
+  "old": "Inclut des éléments Studio Pass sur iPhone ; application gratuite sur Mac",
+  "new": "Contient des éléments Studio Pass sur iPhone ; gratuit sur Mac",
+  "why": "'application gratuite' read as a free app",
+  "earlier": [
+   "Inclut des éléments Studio Pass sur iPhone ; application gratuite sur Mac"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Includes Studio Pass cosmetics on iPad; applies free on Mac",
+  "language": "fr",
+  "form": "",
+  "old": "Inclut des éléments Studio Pass sur iPad ; application gratuite sur Mac",
+  "new": "Contient des éléments Studio Pass sur iPad ; gratuit sur Mac",
+  "why": "'application gratuite' read as a free app",
+  "earlier": [
+   "Inclut des éléments Studio Pass sur iPad ; application gratuite sur Mac"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Local-Only Diagnostics Export",
+  "language": "fr",
+  "form": "",
+  "old": "Export de diagnostic uniquement local",
+  "new": "Exportation locale du diagnostic",
+  "why": "word list: exportation, not export; clumsy order"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Probe Mode",
+  "language": "fr",
+  "form": "",
+  "old": "Mode sonde",
+  "new": "Mode de test",
+  "why": "probe is 'test' everywhere else here"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Undo Move to Trash",
+  "language": "fr",
+  "form": "",
+  "old": "Annuler le placement dans la corbeille",
+  "new": "Mise à la corbeille annulée",
+  "why": "toast after the undo, not a command",
+  "earlier": [
+   "Annuler la mise à la corbeille"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "When enabled, tracks modified in SonoKeep keep their local text tags while still merging ratings and play counts.",
+  "language": "fr",
+  "form": "",
+  "old": "Lorsque cette option est activée, les morceaux modifiés dans SonoKeep conservent leurs tags texte locaux, tout en fusionnant notes et nombres d’écoutes.",
+  "new": "Lorsque cette option est activée, les morceaux modifiés dans SonoKeep conservent leurs tags texte. Les notes et nombres d’écoutes sont tout de même fusionnés.",
+  "why": "dangling 'tout en fusionnant'"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose %@ Export",
+  "language": "fr",
+  "form": "",
+  "old": "Choisir l’export %@",
+  "new": "Choisir un fichier %@",
+  "why": "same words as the button that opens it"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Replace:",
+  "language": "fr",
+  "form": "",
+  "old": "Remplacer :",
+  "new": "Remplacer par :",
+  "why": "field holds the replacement, not the searched text",
+  "earlier": [
+   "Remplacer :"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Not in database",
+  "language": "fr",
+  "form": "",
+  "old": "Absent de la base de données",
+  "new": "Absente de la base de données",
+  "why": "feminine like 'Exacte' in the same column"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "✕ Mismatch · track %lld",
+  "language": "fr",
+  "form": "",
+  "old": "✕ Non concordant · piste %lld",
+  "new": "✕ Non concordante · piste %lld",
+  "why": "feminine like 'Exacte' in the same column"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "✕ Mismatch · tracks %@",
+  "language": "fr",
+  "form": "",
+  "old": "✕ Non concordant · pistes %@",
+  "new": "✕ Non concordante · pistes %@",
+  "why": "feminine like 'Exacte' in the same column"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "✕ Mismatch",
+  "language": "fr",
+  "form": "",
+  "old": "✕ Non concordant",
+  "new": "✕ Non concordante",
+  "why": "feminine like 'Exacte' in the same column"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mismatch · track %lld",
+  "language": "fr",
+  "form": "",
+  "old": "Non concordant · piste %lld",
+  "new": "Non concordante · piste %lld",
+  "why": "feminine like 'Exacte' in the same column"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mismatch · tracks %@",
+  "language": "fr",
+  "form": "",
+  "old": "Non concordant · pistes %@",
+  "new": "Non concordante · pistes %@",
+  "why": "feminine like 'Exacte' in the same column"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mismatch",
+  "language": "fr",
+  "form": "",
+  "old": "Non concordant",
+  "new": "Non concordante",
+  "why": "feminine like 'Exacte' in the same column"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Loading Mastering Atlas…",
+  "language": "fr",
+  "form": "",
+  "old": "Chargement de l’atlas de mastering…",
+  "new": "Chargement de l’Atlas de mastering…",
+  "why": "name of the page has a capital"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Applied %@, %@",
+  "language": "fr",
+  "form": "",
+  "old": "%1$@, %2$@ appliqués",
+  "new": "Boucle %1$@ appliquée, %2$@",
+  "why": "loop name and range, plural was wrong"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "B trim %@ dB",
+  "language": "fr",
+  "form": "",
+  "old": "Trim B %@ dB",
+  "new": "B ajusté de %@ dB",
+  "why": "English 'Trim' left; setup screen says ajusté"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or the sound of another room.",
+  "language": "fr",
+  "form": "",
+  "old": "Convolue la lecture avec une réponse impulsionnelle locale WAV, AIFF ou CAF pour la correction de pièce, le crossfeed ou le son d’une autre pièce.",
+  "new": "Applique à la lecture, par convolution, une réponse impulsionnelle locale WAV, AIFF ou CAF pour la correction de pièce, le crossfeed ou le son d’une autre pièce.",
+  "why": "'Convolue la lecture' is not French"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This code is single-use and is never saved. SonoKeep creates a private 256-bit key stored in Keychain on both devices.",
+  "language": "fr",
+  "form": "",
+  "old": "Ce code est à usage unique et n’est jamais enregistré. SonoKeep crée une clé privée 256 bits stockée dans le Trousseau sur les deux appareils.",
+  "new": "Ce code est à usage unique et n’est jamais enregistré. SonoKeep crée une clé privée 256 bits stockée dans le trousseau sur les deux appareils.",
+  "why": "trousseau is lower case everywhere else"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "≤ −24 dBFS ear-canal resonance sweep & EqualizerAPO export",
+  "language": "fr",
+  "form": "",
+  "old": "Balayage à bas niveau (≤ −24 dBFS) pour repérer les résonances de l’oreille, avec export EqualizerAPO",
+  "new": "Balayage à bas niveau (≤ −24 dBFS) pour repérer les résonances de l’oreille, avec exportation EqualizerAPO",
+  "why": "word list: exportation, not export"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Untitled Playlist",
   "language": "fr",
@@ -61003,6 +62422,15 @@
   "old": "Ouvrir",
   "new": "Ouvert",
   "why": "state read aloud beside Fermé"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Added",
+  "language": "fr",
+  "form": "",
+  "old": "Ajouté",
+  "new": "Ajoutés",
+  "why": "count head next to Modifiés"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -61074,24 +62502,6 @@
   "form": "",
   "old": "Impossible de charger %@ : %@%@",
   "new": "Impossible de charger %@ : %@%@",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Reported latency (%lld samples) exceeds dry compensation buffer; locked to 100%% wet.",
-  "language": "fr",
-  "form": "",
-  "old": "La latence annoncée (%lld échantillons) dépasse le tampon de compensation dry ; bloqué à 100 %% wet.",
-  "new": "La latence annoncée (%lld échantillons) dépasse le tampon de compensation dry ; bloqué à 100 %% wet.",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Plugin reported invalid latency; locked to 100% wet.",
-  "language": "fr",
-  "form": "",
-  "old": "Le module a annoncé une latence non valide ; bloqué à 100 % wet.",
-  "new": "Le module a annoncé une latence non valide ; bloqué à 100 % wet.",
   "why": "typography only"
  },
  {
@@ -66109,24 +67519,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Includes Studio Pass cosmetics on iPhone; applies free on Mac",
-  "language": "fr",
-  "form": "",
-  "old": "Inclut des éléments Studio Pass sur iPhone ; application gratuite sur Mac",
-  "new": "Inclut des éléments Studio Pass sur iPhone ; application gratuite sur Mac",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Includes Studio Pass cosmetics on iPad; applies free on Mac",
-  "language": "fr",
-  "form": "",
-  "old": "Inclut des éléments Studio Pass sur iPad ; application gratuite sur Mac",
-  "new": "Inclut des éléments Studio Pass sur iPad ; application gratuite sur Mac",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Atmosphere: %@",
   "language": "fr",
   "form": "",
@@ -67239,15 +68631,6 @@
   "form": "",
   "old": "Modèle :",
   "new": "Modèle :",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Replace:",
-  "language": "fr",
-  "form": "",
-  "old": "Remplacer :",
-  "new": "Remplacer :",
   "why": "typography only"
  },
  {
@@ -74104,15 +75487,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Queue two or more tracks to view harmonic transitions and arrange by flow.",
-  "language": "ja",
-  "form": "",
-  "old": "2曲以上をキューに入れると、和声遷移の表示とフロー順の並べ替えができます。",
-  "new": "2曲以上をキューに入れると、調のつながりを表示し、フロー順に並べ替えられます。",
-  "why": "和声遷移 is not a usual word"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "%lld ✓ smooth · %lld ~ workable · %lld ✕ clash · click any mark for reason",
   "language": "ja",
   "form": "",
@@ -76663,15 +78037,6 @@
   "old": "モーメンタリー %@、ショートターム %@、インテグレーテッド %@ LUFS、ラウドネスレンジ %@ LU、トゥルーピーク 左 %@、右 %@ dBTP",
   "new": "モーメンタリ%@、ショートターム%@、インテグレーテッド%@ LUFS、ラウドネスレンジ%@ LU、トゥルーピーク左%@、右%@ dBTP",
   "why": "same writing as on the Mac"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Analyze tracks or pick a sector on the dial to see harmonically compatible songs from your library.",
-  "language": "ja",
-  "form": "",
-  "old": "トラックを解析するかダイヤルのセクターを選ぶと、ライブラリから調和的に相性の良い曲が表示されます。",
-  "new": "曲を解析するかダイヤルの領域を選ぶと、調の相性が良い曲がライブラリから表示されます。",
-  "why": "セクター, 調和的に were literal"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -85345,18 +86710,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Opt-in tag write through Safe Tag Writing policy; SonoKeep never writes tags automatically",
-  "language": "ja",
-  "form": "",
-  "old": "タグの書き込みは任意で、安全なタグ書き込みの方針に従います。SonoKeepが自動でタグを書き込むことはありません",
-  "new": "ここをクリックし、「安全なタグ書き込み」がオンのときだけタグを書き込みます。",
-  "why": "clearer: clumsy order of the two conditions",
-  "earlier": [
-   "タグの書き込みは任意で、「安全なタグ書き込み」の設定に従います。SonoKeepが自動でタグを書き込むことはありません"
-  ]
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Enter a custom field key for Custom Field rules.",
   "language": "ja",
   "form": "",
@@ -86686,15 +88039,6 @@
   "old": "ファイル名からタグを解析できませんでした。",
   "new": "ファイル名からタグを読み取れませんでした。",
   "why": "clearer: 解析 is the sound analysis, here only read"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "File move rolled back: %@",
-  "language": "ja",
-  "form": "",
-  "old": "ファイルの移動を元に戻しました：%@",
-  "new": "ファイルの移動を中止しました：%@",
-  "why": "clearer: programmer word \"rolled back\""
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -88557,12 +89901,535 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mastering EQ. Output spectrum · Louder channel",
+  "language": "ja",
+  "form": "",
+  "old": "マスタリングEQ。出力スペクトル・大きい方のチャンネル",
+  "new": "マスタリングEQ。出力スペクトラム · 大きい方のチャンネル",
+  "why": "spectrum is スペクトラム beside it; separator is \" · \""
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Output spectrum · Louder channel",
+  "language": "ja",
+  "form": "",
+  "old": "出力スペクトル・大きい方のチャンネル",
+  "new": "出力スペクトラム · 大きい方のチャンネル",
+  "why": "spectrum is スペクトラム beside it; separator is \" · \""
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Output spectrum · Louder channel",
+  "language": "ja",
+  "form": "",
+  "old": "出力スペクトル・大きい方のチャンネル",
+  "new": "出力スペクトラム · 大きい方のチャンネル",
+  "why": "spectrum is スペクトラム beside it; separator is \" · \""
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Opt-in tag write through Safe Tag Writing policy; SonoKeep never writes tags automatically",
+  "language": "ja",
+  "form": "",
+  "old": "タグの書き込みは任意で、安全なタグ書き込みの方針に従います。SonoKeepが自動でタグを書き込むことはありません",
+  "new": "ボタンを押したときだけ、「安全なタグ書き込み」の設定に従ってタグに書き込みます。自動で書き込むことはありません。",
+  "why": "old text left out that nothing is automatic",
+  "earlier": [
+   "ここをクリックし、「安全なタグ書き込み」がオンのときだけタグを書き込みます。",
+   "タグの書き込みは任意で、「安全なタグ書き込み」の設定に従います。SonoKeepが自動でタグを書き込むことはありません"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "SONIC · on-device · %@ analyzed",
+  "language": "ja",
+  "form": "",
+  "old": "SONIC · デバイス上 · %@曲を解析済み",
+  "new": "サウンドラジオ · デバイス上 · %@曲を解析済み",
+  "why": "Sonic Radio is サウンドラジオ; matches メタデータラジオ badge"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "SONIC · on-device · %@ analyzed",
+  "language": "ja",
+  "form": "",
+  "old": "SONIC · デバイス上 · %@曲を解析済み",
+  "new": "サウンドラジオ · デバイス上 · %@曲を解析済み",
+  "why": "Sonic Radio is サウンドラジオ; matches メタデータラジオ badge"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Current Seed",
+  "language": "ja",
+  "form": "",
+  "old": "現在のシード",
+  "new": "現在の起点",
+  "why": "seed is 起点 everywhere else, not シード"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Seed",
+  "language": "ja",
+  "form": "",
+  "old": "シード",
+  "new": "起点",
+  "why": "seed is 起点 everywhere else, not シード"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Auto-DJ Seeds",
+  "language": "ja",
+  "form": "",
+  "old": "Auto-DJのシード",
+  "new": "Auto-DJの起点",
+  "why": "seed is 起点 everywhere else, not シード"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select a seed on the left and click Preview or Play Mix.",
+  "language": "ja",
+  "form": "",
+  "old": "左でシードを選択し、「プレビュー」または「ミックスを再生」をクリックしてください。",
+  "new": "左で起点を選択し、「プレビュー」または「ミックスを再生」をクリックしてください。",
+  "why": "seed is 起点 everywhere else, not シード"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Save Edition",
+  "language": "ja",
+  "form": "",
+  "old": "エディションを保存",
+  "new": "フィジカル盤を保存",
+  "why": "sheet is titled フィジカル盤を追加/編集"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Not played in 12+ months, rated 4+ stars or 10+ plays.",
+  "language": "ja",
+  "form": "",
+  "old": "12か月以上再生していない、評価4つ星以上または10回以上再生した曲。",
+  "new": "12か月以上再生していない曲のうち、評価が星4つ以上か、再生回数が10回以上のもの。",
+  "why": "評価4つ星 is unnatural; app says 星4つ"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Not This",
+  "language": "ja",
+  "form": "",
+  "old": "この曲は違う",
+  "new": "これは違う",
+  "why": "same command is これは違う in Radio"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Decodes OK. The file is the same as on %@.",
+  "language": "ja",
+  "form": "",
+  "old": "デコード正常。ファイルは%@と同じです。",
+  "new": "デコード正常。ファイルは%@の時点から変わっていません。",
+  "why": "%@ is a date; file cannot equal a date"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Decodes OK. The file is the same as on %@.",
+  "language": "ja",
+  "form": "",
+  "old": "デコード正常。ファイルは%@と同じです。",
+  "new": "デコード正常。ファイルは%@の時点から変わっていません。",
+  "why": "%@ is a date; file cannot equal a date"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File contains too many %@ entries (maximum %lld).",
+  "language": "ja",
+  "form": "",
+  "old": "ファイルに含まれる%@の項目が多すぎます（最大%lld）。",
+  "new": "ファイルに含まれる%@が多すぎます（最大%lld個）。",
+  "why": "read as entries inside a playlist; counter missing"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "File contains too many %@ entries (maximum %lld).",
+  "language": "ja",
+  "form": "",
+  "old": "ファイルに含まれる%@の項目が多すぎます（最大%lld）。",
+  "new": "ファイルに含まれる%@が多すぎます（最大%lld個）。",
+  "why": "read as entries inside a playlist; counter missing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Invalid virtual tag key '%@'.",
+  "language": "ja",
+  "form": "",
+  "old": "無効な仮想タグキー「%@」です。",
+  "new": "仮想タグ名「%@」は無効です。",
+  "why": "word order; parallel to カスタムフィールド名 error"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Invalid virtual tag key '%@'.",
+  "language": "ja",
+  "form": "",
+  "old": "無効な仮想タグキー「%@」です。",
+  "new": "仮想タグ名「%@」は無効です。",
+  "why": "word order; parallel to カスタムフィールド名 error"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Maximum 64 columns allowed.",
+  "language": "ja",
+  "form": "",
+  "old": "列は最大64までです。",
+  "new": "列は最大64個までです。",
+  "why": "counter missing"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Maximum 64 columns allowed.",
+  "language": "ja",
+  "form": "",
+  "old": "列は最大64までです。",
+  "new": "列は最大64個までです。",
+  "why": "counter missing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Align %@ s · %@ ppm",
+  "language": "ja",
+  "form": "",
+  "old": "調整 %@ s · %@ ppm",
+  "new": "時間合わせ %@ s · %@ ppm",
+  "why": "same value is called 時間合わせ in ABX setup"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Combined chain latency: %@ ms (%lld samples)",
+  "language": "ja",
+  "form": "",
+  "old": "チェーン全体の遅延：%@ ms（%lldサンプル）",
+  "new": "チェーン全体のレイテンシ：%@ ms（%lldサンプル）",
+  "why": "latency is レイテンシ in signal path and DSP"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Edition A clipped runs %lld, Edition B clipped runs %lld.",
+  "language": "ja",
+  "form": "",
+  "old": "エディションAのクリップ区間%lld、エディションBのクリップ区間%lld。",
+  "new": "クリップ箇所：エディションAは%lldか所、エディションBは%lldか所。",
+  "why": "visible label says クリップ箇所; counter missing"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Queue two or more tracks to view harmonic transitions and arrange by flow.",
+  "language": "ja",
+  "form": "",
+  "old": "2曲以上をキューに入れると、和声遷移の表示とフロー順の並べ替えができます。",
+  "new": "2曲以上をキューに入れると、キーのつながりを表示し、フロー順に並べ替えられます。",
+  "why": "key is キー on this strip, not 調",
+  "earlier": [
+   "2曲以上をキューに入れると、調のつながりを表示し、フロー順に並べ替えられます。"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "HARMONIC FLOW",
+  "language": "ja",
+  "form": "",
+  "old": "ハーモニック・フロー",
+  "new": "ハーモニックフロー",
+  "why": "no ・ as in ハーモニックダイヤル"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Harmonic flow energy contour",
+  "language": "ja",
+  "form": "",
+  "old": "ハーモニック・フローのエネルギー曲線",
+  "new": "ハーモニックフローのエネルギー曲線",
+  "why": "no ・ as in ハーモニックダイヤル"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Indexing artwork",
   "language": "ja",
   "form": "",
   "old": "アートワークを索引付け中",
-  "new": "アートワークを索引に追加中",
-  "why": "same text as on the iPhone"
+  "new": "アートワークを解析中",
+  "why": "literal 索引に追加; it reads artwork colours",
+  "earlier": [
+   "アートワークを索引に追加中"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Indexing artwork",
+  "language": "ja",
+  "form": "",
+  "old": "アートワークを索引に追加中",
+  "new": "アートワークを解析中",
+  "why": "literal 索引に追加; it reads artwork colours"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Analyze tracks or pick a sector on the dial to see harmonically compatible songs from your library.",
+  "language": "ja",
+  "form": "",
+  "old": "トラックを解析するかダイヤルのセクターを選ぶと、ライブラリから調和的に相性の良い曲が表示されます。",
+  "new": "曲を解析するかダイヤルの領域を選ぶと、キーの相性が良い曲がライブラリから表示されます。",
+  "why": "musical key is キー everywhere else",
+  "earlier": [
+   "曲を解析するかダイヤルの領域を選ぶと、調の相性が良い曲がライブラリから表示されます。"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Amplitude histogram. Edition A ceiling mass %@ percent, %lld clipped runs. Edition B ceiling mass %@ percent, %lld clipped runs.",
+  "language": "ja",
+  "form": "",
+  "old": "振幅ヒストグラム。エディションAは上限付近の割合%@パーセント、クリップ区間%lld。エディションBは上限付近の割合%@パーセント、クリップ区間%lld。",
+  "new": "振幅ヒストグラム。エディションAは上限付近の割合%@パーセント、クリップは%lldか所。エディションBは上限付近の割合%@パーセント、クリップは%lldか所。",
+  "why": "number had no counter; same word as elsewhere"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Reindex Now",
+  "language": "ja",
+  "form": "",
+  "old": "今すぐ索引を再作成",
+  "new": "インデックスを再作成",
+  "why": "section is called Spotlightインデックス"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Spotlight Reindex Cancelled",
+  "language": "ja",
+  "form": "",
+  "old": "Spotlightの再索引付けをキャンセルしました",
+  "new": "インデックスの再作成をキャンセルしました",
+  "why": "索引付け is jargon; follows the button"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Indexed %lld of %lld tracks.",
+  "language": "ja",
+  "form": "",
+  "old": "%2$lld曲中%1$lld曲を索引付けしました。",
+  "new": "%2$lld曲中%1$lld曲を登録しました。",
+  "why": "word list: 登録, not 索引付け"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Indexing %lld of %lld tracks…",
+  "language": "ja",
+  "form": "",
+  "old": "%2$lld曲中%1$lld曲を索引付け中…",
+  "new": "%2$lld曲中%1$lld曲を登録中…",
+  "why": "word list: 登録, not 索引付け"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Indexed %@",
+  "language": "ja",
+  "form": "",
+  "old": "%@を索引付けしました",
+  "new": "%@を登録しました",
+  "why": "word list: 登録, not 索引付け"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Index music in Spotlight",
+  "language": "ja",
+  "form": "",
+  "old": "音楽をSpotlightの索引に追加",
+  "new": "音楽をSpotlightに登録",
+  "why": "word list: 登録, not 索引"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Scrobbling & Now Playing",
+  "language": "ja",
+  "form": "",
+  "old": "スクロブルと再生中の通知を有効にする",
+  "new": "スクロブルと再生中の曲の送信を有効にする",
+  "why": "it sends the song, no notification; as spoken label"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ · %lld matched locally",
+  "language": "ja",
+  "form": "",
+  "old": "%@ · %lld件がローカルと一致",
+  "new": "%@ · %lld件がライブラリと一致",
+  "why": "matches the library, not \"the local\""
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File move rolled back: %@",
+  "language": "ja",
+  "form": "",
+  "old": "ファイルの移動を元に戻しました：%@",
+  "new": "ファイルの移動を中止し、元に戻しました：%@",
+  "why": "said nothing of the files being put back",
+  "earlier": [
+   "ファイルの移動を中止しました：%@"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.lines.partial",
+  "language": "ja",
+  "form": "",
+  "old": "クレジットを索引中",
+  "new": "クレジットの索引を作成中",
+  "why": "索引中 is no Japanese verb"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.lines.partial",
+  "language": "ja",
+  "form": "",
+  "old": "クレジットを索引化中",
+  "new": "クレジットの索引を作成中",
+  "why": "索引中 is no Japanese verb",
+  "earlier": [
+   "クレジットを索引中"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Unencrypted HTTP is only recommended on a trusted local network. Use HTTPS whenever possible.",
+  "language": "ja",
+  "form": "",
+  "old": "非暗号化HTTPは信頼できるローカルネットワークでのみ推奨されます。可能な限りHTTPSを使用してください。",
+  "new": "暗号化されないHTTPは、信頼できるローカルネットワークでのみ使ってください。できるだけHTTPSを使用してください。",
+  "why": "translated passive 推奨されます"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Any Text",
+  "language": "ja",
+  "form": "",
+  "old": "任意のテキスト",
+  "new": "任意のテキストフィールド",
+  "why": "field, not any text; as on the Mac"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "in the last (days)",
+  "language": "ja",
+  "form": "",
+  "old": "過去（日）以内",
+  "new": "指定日数以内",
+  "why": "過去（日）以内 is not readable"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "not in the last (days)",
+  "language": "ja",
+  "form": "",
+  "old": "過去（日）以内ではない",
+  "new": "指定日数以内ではない",
+  "why": "過去（日）以内 is not readable"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "0 VU = −18 dBFS RMS (a sine with −15 dBFS peaks). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP).",
+  "language": "ja",
+  "form": "",
+  "old": "0 VU = −18 dBFS RMS（ピーク−15 dBFSの正弦波）。サンプルピークはホールド1秒、減衰20 dB/s、OVER ≥ −0.1 dBFSです。ゴニオメータは45° M/Sベクトルスコープとピアソン位相相関（−1〜+1）を表示します。ラウドネスはITU-R BS.1770-4 / EBU R128に準拠し、4倍オーバーサンプリングのトゥルーピーク（dBTP）を計測します。",
+  "new": "0 VU = −18 dBFS RMS（ピーク−15 dBFSの正弦波）。サンプルピークはホールド1秒、減衰20 dB/s、OVER ≥ −0.1 dBFSです。ゴニオメーターは45° M/Sベクトルスコープとピアソン位相相関（−1〜+1）を表示します。ラウドネスはITU-R BS.1770-4 / EBU R128に準拠し、4倍オーバーサンプリングのトゥルーピーク（dBTP）を測定します。",
+  "why": "ゴニオメーター and 測定 as elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Artwork Cache",
+  "language": "ja",
+  "form": "",
+  "old": "アートワークのキャッシュ",
+  "new": "アートワークキャッシュ",
+  "why": "button on the same screen says アートワークキャッシュ"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Artwork cache cleared.",
+  "language": "ja",
+  "form": "",
+  "old": "アートワークのキャッシュを消去しました。",
+  "new": "アートワークキャッシュを消去しました。",
+  "why": "button on the same screen says アートワークキャッシュ"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Both devices stay on your local network with no cloud account.",
+  "language": "ja",
+  "form": "",
+  "old": "両デバイスはクラウドアカウント不要でローカルネットワーク内のみを使用します。",
+  "new": "どちらのデバイスもローカルネットワーク内だけで通信します。クラウドのアカウントは不要です。",
+  "why": "word-for-word translation"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Discovery works on the same Wi-Fi network or directly peer-to-peer with no cloud account.",
+  "language": "ja",
+  "form": "",
+  "old": "同一Wi-Fiネットワーク上またはピアツーピア接続で検出され、クラウドアカウントは不要です。",
+  "new": "同じWi-Fiネットワーク上か、デバイス同士の直接接続でMacを探します。クラウドのアカウントは不要です。",
+  "why": "word-for-word translation, subject missing"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This code is single-use and is never saved. SonoKeep creates a private 256-bit key stored in Keychain on both devices.",
+  "language": "ja",
+  "form": "",
+  "old": "このコードは1回限りで保存されません。SonoKeepは両デバイスのキーチェーンに保存される専用の256ビット鍵を生成します。",
+  "new": "このコードは1回限り有効で、保存されません。SonoKeepは専用の256ビットキーを作成し、両方のデバイスのキーチェーンに保存します。",
+  "why": "clumsy relative clause; 鍵 is キー elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The test tone could not start: %@",
+  "language": "ja",
+  "form": "",
+  "old": "テストトーンを再生できませんでした：%@",
+  "new": "テスト音を再生できませんでした：%@",
+  "why": "word list: テスト音"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Pinned %@ at −3.0 dB (Q 5.0).",
+  "language": "ja",
+  "form": "",
+  "old": "%@を−3.0 dBに固定しました（Q 5.0）。",
+  "new": "%@に−3.0 dBのピンを追加しました（Q 5.0）。",
+  "why": "button says ピンを追加; nothing is fixed"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "ROUTE EQ & APO",
+  "language": "ja",
+  "form": "",
+  "old": "出力EQとAPO",
+  "new": "出力別EQとAPO",
+  "why": "same EQ is 出力別EQ on this screen"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Decodes two songs and compares every sample, also between formats such as FLAC and WAV. 32-bit whole-number files are compared at 24 bits, DSD after conversion to PCM. FFT Align looks for a shift between the two.",
+  "language": "ja",
+  "form": "",
+  "old": "2曲をデコードし、FLACとWAVのように形式が違ってもすべてのサンプルを比較します。32ビット整数のファイルは24ビットで、DSDはPCMに変換してから比較します。FFT整列は両者のずれを探します。",
+  "new": "2曲をデコードし、FLACとWAVのように形式が違ってもすべてのサンプルを比較します。32ビット整数のファイルは24ビットで、DSDはPCMに変換してから比較します。「FFT位置合わせ」は両者のずれを探します。",
+  "why": "label on the card is FFT位置合わせ"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Restores low-level bass (80 Hz) and air (10 kHz) below your reference SPL using ISO 226:2023 equal-loudness contours. Exact 0.00 dB bypass at or above reference.",
+  "language": "ja",
+  "form": "",
+  "old": "基準音量より小さい音で聴くとき、ISO 226:2023の等ラウドネス曲線に基づいて低域（80 Hz）と高域（10 kHz）を補います。基準以上では何も変えません。",
+  "new": "基準音圧より小さい音で聴くとき、ISO 226:2023の等ラウドネス曲線に基づいて低域（80 Hz）と高域（10 kHz）を補います。基準以上では何も変えません。",
+  "why": "the setting on this screen is called 基準音圧（SPL）"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -88889,15 +90756,6 @@
   "why": "capture is キャプチャ"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.lines.partial",
-  "language": "ja",
-  "form": "",
-  "old": "クレジットを索引化中",
-  "new": "クレジットを索引中",
-  "why": "one name on Mac and iPhone"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "waveM.deck.title",
   "language": "ja",
@@ -88977,6 +90835,15 @@
   "old": "解像度",
   "new": "音質",
   "why": "value is bit depth and sample rate; 解像度 means an image"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Added",
+  "language": "ja",
+  "form": "",
+  "old": "追加済み",
+  "new": "追加",
+  "why": "count of a preview, nothing added yet"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -89748,15 +91615,6 @@
   "old": "잠자기 타이머 취소",
   "new": "취침 타이머 취소",
   "why": "one style / word list"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Night Contour & Clip Guard…",
-  "language": "ko",
-  "form": "",
-  "old": "야간 보정 및 클리핑 방지…",
-  "new": "나이트 컨투어 및 클리핑 방지…",
-  "why": "one name"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -93315,24 +95173,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Controls the active playback queue from any app",
-  "language": "ko",
-  "form": "",
-  "old": "모든 앱에서 활성 재생 대기열을 제어합니다",
-  "new": "모든 앱에서 현재 재생 대기열을 제어합니다",
-  "why": "natural"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Controls the active playback queue from any app",
-  "language": "ko",
-  "form": "",
-  "old": "모든 앱에서 활성 재생 대기열을 제어합니다",
-  "new": "모든 앱에서 현재 재생 대기열을 제어합니다",
-  "why": "natural"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Controls the active playback queue",
   "language": "ko",
   "form": "",
@@ -93420,24 +95260,6 @@
   "old": "선택한 트랙에, 선택이 없으면 재생 중인 트랙에 적용됩니다",
   "new": "선택한 트랙에 적용됩니다. 선택한 트랙이 없으면 재생 중인 트랙에 적용됩니다",
   "why": "natural"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Toggles the SonoKeep window or panel from any app",
-  "language": "ko",
-  "form": "",
-  "old": "모든 앱에서 SonoKeep 윈도우 또는 패널을 표시하거나 가립니다",
-  "new": "모든 앱에서 SonoKeep 윈도우 또는 패널을 보거나 가립니다",
-  "why": "word list"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Toggles the SonoKeep window or panel from any app",
-  "language": "ko",
-  "form": "",
-  "old": "모든 앱에서 SonoKeep 윈도우 또는 패널을 표시하거나 가립니다",
-  "new": "모든 앱에서 SonoKeep 윈도우 또는 패널을 보거나 가립니다",
-  "why": "word list"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -94146,24 +95968,6 @@
   "old": "현재 트랙을 계속 재생하고 클릭한 트랙을 바로 다음에 넣습니다.",
   "new": "현재 트랙을 계속 재생하고, 클릭한 트랙을 바로 다음에 넣습니다.",
   "why": "same"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Replaces the upcoming queue with the clicked track's full album in disc and track order.",
-  "language": "ko",
-  "form": "",
-  "old": "다음 대기열을 클릭한 트랙의 전체 앨범으로 교체하며 디스크 및 트랙 순서를 따릅니다.",
-  "new": "다음 대기열을 클릭한 트랙의 앨범 전체로 교체합니다. 디스크와 트랙 순서를 따릅니다.",
-  "why": "natural"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Replaces the upcoming queue with the clicked track's full album in disc and track order.",
-  "language": "ko",
-  "form": "",
-  "old": "다음 대기열을 클릭한 트랙의 전체 앨범으로 교체하며 디스크 및 트랙 순서를 따릅니다.",
-  "new": "다음 대기열을 클릭한 트랙의 앨범 전체로 교체합니다. 디스크와 트랙 순서를 따릅니다.",
-  "why": "natural"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -100620,15 +102424,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Auto-DJ: Never Played Mix",
-  "language": "ko",
-  "form": "",
-  "old": "Auto-DJ: 재생한 적 없는 곡 믹스",
-  "new": "Auto-DJ: 재생한 적 없음 믹스",
-  "why": "one name"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Queue highly rated tracks not heard recently",
   "language": "ko",
   "form": "",
@@ -102996,6 +104791,18 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open top artist in library",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리에서 상위 아티스트 열기",
+  "new": "상위 아티스트를 라이브러리에서 열기",
+  "why": "clearer",
+  "earlier": [
+   "많이 들은 아티스트를 라이브러리에서 열기"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Audition Edition Rocker",
   "language": "ko",
   "form": "",
@@ -104151,15 +105958,6 @@
   "old": "라우드니스 매칭(지문 / ReplayGain)",
   "new": "라우드니스 맞춤(지문/ReplayGain)",
   "why": "natural"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Start Blind ABX Session",
-  "language": "ko",
-  "form": "",
-  "old": "블라인드 ABX 시작",
-  "new": "블라인드 ABX 테스트 시작",
-  "why": "clearer"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -111399,15 +113197,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "No candidates returned. Refine the manual query or enable additional sources.",
-  "language": "ko",
-  "form": "",
-  "old": "후보가 없습니다. 수동 검색어를 다듬거나 다른 소스를 활성화하십시오.",
-  "new": "후보가 없습니다. 수동 검색어를 다듬거나 다른 소스를 활성화하세요.",
-  "why": "one style / word list"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Format Converter",
   "language": "ko",
   "form": "",
@@ -111602,15 +113391,6 @@
   "form": "",
   "old": "복사본 %lld 재생",
   "new": "%lld번째 사본 재생",
-  "why": "one word for copy"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Inspect spectrogram for copy %lld",
-  "language": "ko",
-  "form": "",
-  "old": "복사본 %lld의 스펙트로그램 검사",
-  "new": "%lld번째 사본의 스펙트로그램 검사",
   "why": "one word for copy"
  },
  {
@@ -112230,15 +114010,6 @@
   "old": "이동된 파일 재연결",
   "new": "이동한 파일 다시 연결",
   "why": "word list"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Enable File Embedding…",
-  "language": "ko",
-  "form": "",
-  "old": "파일 내장 활성화…",
-  "new": "파일에 내장 켜기…",
-  "why": "natural"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -113178,15 +114949,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Click to change Tag Write Policy",
-  "language": "ko",
-  "form": "",
-  "old": "태그 쓰기 정책을 변경하려면 클릭하십시오",
-  "new": "클릭하면 태그 쓰기 정책을 변경할 수 있습니다",
-  "why": "natural"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Custom Key:",
   "language": "ko",
   "form": "",
@@ -113589,15 +115351,6 @@
   "old": "앨범 %lld / %lld개",
   "new": "앨범 %2$lld개 중 %1$lld개",
   "why": "natural"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Paper and Instrument Finish",
-  "language": "ko",
-  "form": "",
-  "old": "종이 및 계측기 마감",
-  "new": "종이 및 미터 마감",
-  "why": "one word for meters"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -117087,15 +118840,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Direct",
-  "language": "ko",
-  "form": "",
-  "old": "다이렉트",
-  "new": "직접",
-  "why": "Korean word"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Loudness telemetry",
   "language": "ko",
   "form": "",
@@ -117966,15 +119710,6 @@
   "old": "톤 콘솔 초기화",
   "new": "톤 콘솔 재설정",
   "why": "one style / word list"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Clip Guard & Fine Trim",
-  "language": "ko",
-  "form": "",
-  "old": "클립 가드 및 정밀 트림",
-  "new": "클리핑 방지 및 음량 미세 조정",
-  "why": "same as Mac"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -121218,15 +122953,6 @@
   "old": "고정한 앨범과 트랙을 원본 음질로 먼저 계산하고, 나머지가 남은 공간을 채웁니다.",
   "new": "고정한 앨범과 트랙을 원본 음질로 먼저 계산하고, 남은 공간을 나머지로 채웁니다.",
   "why": "natural"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "ISO 226:2023 loudness, hearing dose, clip guard & DAC trim",
-  "language": "ko",
-  "form": "",
-  "old": "ISO 226:2023 라우드니스, 청취량, 클리핑 방지, DAC 미세 음량",
-  "new": "ISO 226:2023 라우드니스, 청취량, 클리핑 방지, DAC 음량 미세 조정",
-  "why": "one name"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -125431,18 +127157,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Your library is currently read-only. Keep edits inside SonoKeep only, or turn on Safe Tag Writing to update the files with automatic undo backups?",
-  "language": "ko",
-  "form": "",
-  "old": "라이브러리가 현재 읽기 전용입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜서 자동 실행 취소 백업과 함께 파일을 업데이트할까요?",
-  "new": "라이브러리가 현재 라이브러리 전용 모드입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜고 파일도 업데이트할까요? SonoKeep은 변경하기 전에 항상 스냅샷을 저장합니다.",
-  "why": "clearer: one name: Library Only; snapshot",
-  "earlier": [
-   "라이브러리가 현재 읽기 전용입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜고 파일도 업데이트할까요? 파일을 바꾸기 전에 실행 취소용 백업을 자동으로 만듭니다."
-  ]
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Safe Tag Writing writes atomically and saves an automatic rollback backup before changing any file. You can switch back anytime in Settings.",
   "language": "ko",
   "form": "",
@@ -127406,18 +129120,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Store tag edits only in SonoKeep's library, or write tags back to audio files with automatic rollback backups.",
-  "language": "ko",
-  "form": "",
-  "old": "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 자동 롤백 백업과 함께 오디오 파일에 다시 씁니다.",
-  "new": "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 스냅샷을 자동으로 저장하고 오디오 파일에 씁니다.",
-  "why": "clearer: one name: snapshot before tag writing",
-  "earlier": [
-   "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 자동 복원용 백업을 만들고 오디오 파일에 씁니다."
-  ]
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "SonoKeep will write future tag edits into your audio files using atomic writes and automatic rollback backups.",
   "language": "ko",
   "form": "",
@@ -128818,36 +130520,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Open top artist in library",
-  "language": "ko",
-  "form": "",
-  "old": "라이브러리에서 상위 아티스트 열기",
-  "new": "많이 들은 아티스트를 라이브러리에서 열기",
-  "why": "follows the new title Top Artists",
-  "earlier": [
-   "상위 아티스트를 라이브러리에서 열기"
-  ]
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Sort top artists",
-  "language": "ko",
-  "form": "",
-  "old": "상위 아티스트 정렬",
-  "new": "많이 들은 아티스트 정렬",
-  "why": "follows the new title Top Artists"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Open in New Tab",
-  "language": "ko",
-  "form": "",
-  "old": "새 탭에서 열기",
-  "new": "새로운 탭에서 열기",
-  "why": "word list: tabs are 새로운 탭; sidebar has it"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "New Workspace Tab",
   "language": "ko",
   "form": "",
@@ -128863,18 +130535,6 @@
   "old": "새 작업 공간 탭",
   "new": "새로운 작업 공간 탭",
   "why": "word list: tabs are 새로운 탭"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Middle-click sidebar opens in new tab",
-  "language": "ko",
-  "form": "",
-  "old": "사이드바를 가운데 클릭하면 새 탭에서 열기",
-  "new": "사이드바 항목을 가운데 클릭하면 새로운 탭에서 열기",
-  "why": "word list: tabs are 새로운 탭",
-  "earlier": [
-   "사이드바 항목을 가운데 클릭하면 새 탭에서 열기"
-  ]
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -128974,6 +130634,536 @@
   "earlier": [
    "부드러운 오래된 종이 색상"
   ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Starts the clicked track and replaces the upcoming queue with the rest of the current list.",
+  "language": "ko",
+  "form": "",
+  "old": "클릭한 트랙을 재생하고 다음 대기열을 현재 목록의 나머지로 교체합니다.",
+  "new": "클릭한 트랙을 재생하고 대기열을 현재 목록의 나머지로 교체합니다.",
+  "why": "다음 대기열 reads as 'the next queue'"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Starts the clicked track and replaces the upcoming queue with the rest of the current list.",
+  "language": "ko",
+  "form": "",
+  "old": "클릭한 트랙을 재생하고 다음 대기열을 현재 목록의 나머지로 교체합니다.",
+  "new": "클릭한 트랙을 재생하고 대기열을 현재 목록의 나머지로 교체합니다.",
+  "why": "다음 대기열 reads as 'the next queue'"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Replaces the entire upcoming queue with only the clicked track and plays it immediately.",
+  "language": "ko",
+  "form": "",
+  "old": "다음 대기열 전체를 클릭한 트랙 하나로 교체하고 바로 재생합니다.",
+  "new": "대기열 전체를 클릭한 트랙 하나로 교체하고 바로 재생합니다.",
+  "why": "다음 대기열 reads as 'the next queue'"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Replaces the entire upcoming queue with only the clicked track and plays it immediately.",
+  "language": "ko",
+  "form": "",
+  "old": "다음 대기열 전체를 클릭한 트랙 하나로 교체하고 바로 재생합니다.",
+  "new": "대기열 전체를 클릭한 트랙 하나로 교체하고 바로 재생합니다.",
+  "why": "다음 대기열 reads as 'the next queue'"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Replaces the upcoming queue with the clicked track's full album in disc and track order.",
+  "language": "ko",
+  "form": "",
+  "old": "다음 대기열을 클릭한 트랙의 전체 앨범으로 교체하며 디스크 및 트랙 순서를 따릅니다.",
+  "new": "대기열을 클릭한 트랙의 앨범 전체로 교체합니다. 디스크와 트랙 순서를 따릅니다.",
+  "why": "다음 대기열 reads as 'the next queue'",
+  "earlier": [
+   "다음 대기열을 클릭한 트랙의 앨범 전체로 교체합니다. 디스크와 트랙 순서를 따릅니다."
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Replaces the upcoming queue with the clicked track's full album in disc and track order.",
+  "language": "ko",
+  "form": "",
+  "old": "다음 대기열을 클릭한 트랙의 전체 앨범으로 교체하며 디스크 및 트랙 순서를 따릅니다.",
+  "new": "대기열을 클릭한 트랙의 앨범 전체로 교체합니다. 디스크와 트랙 순서를 따릅니다.",
+  "why": "다음 대기열 reads as 'the next queue'",
+  "earlier": [
+   "다음 대기열을 클릭한 트랙의 앨범 전체로 교체합니다. 디스크와 트랙 순서를 따릅니다."
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Controls the currently playing track from any app",
+  "language": "ko",
+  "form": "",
+  "old": "모든 앱에서 현재 재생 중인 트랙을 제어합니다",
+  "new": "다른 앱을 사용 중일 때도 현재 재생 중인 트랙을 제어합니다",
+  "why": "read as 'the track playing in all apps'"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Controls the currently playing track from any app",
+  "language": "ko",
+  "form": "",
+  "old": "모든 앱에서 현재 재생 중인 트랙을 제어합니다",
+  "new": "다른 앱을 사용 중일 때도 현재 재생 중인 트랙을 제어합니다",
+  "why": "read as 'the track playing in all apps'"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Controls the active playback queue from any app",
+  "language": "ko",
+  "form": "",
+  "old": "모든 앱에서 활성 재생 대기열을 제어합니다",
+  "new": "다른 앱을 사용 중일 때도 현재 재생 대기열을 제어합니다",
+  "why": "read as 'the queue in all apps'",
+  "earlier": [
+   "모든 앱에서 현재 재생 대기열을 제어합니다"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Controls the active playback queue from any app",
+  "language": "ko",
+  "form": "",
+  "old": "모든 앱에서 활성 재생 대기열을 제어합니다",
+  "new": "다른 앱을 사용 중일 때도 현재 재생 대기열을 제어합니다",
+  "why": "read as 'the queue in all apps'",
+  "earlier": [
+   "모든 앱에서 현재 재생 대기열을 제어합니다"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Applies to the currently playing track from any app",
+  "language": "ko",
+  "form": "",
+  "old": "모든 앱에서 현재 재생 중인 트랙에 적용됩니다",
+  "new": "다른 앱을 사용 중일 때도 현재 재생 중인 트랙에 적용됩니다",
+  "why": "read as 'the track playing in all apps'"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Applies to the currently playing track from any app",
+  "language": "ko",
+  "form": "",
+  "old": "모든 앱에서 현재 재생 중인 트랙에 적용됩니다",
+  "new": "다른 앱을 사용 중일 때도 현재 재생 중인 트랙에 적용됩니다",
+  "why": "read as 'the track playing in all apps'"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Toggles the SonoKeep window or panel from any app",
+  "language": "ko",
+  "form": "",
+  "old": "모든 앱에서 SonoKeep 윈도우 또는 패널을 표시하거나 가립니다",
+  "new": "다른 앱을 사용 중일 때도 SonoKeep 윈도우 또는 패널을 보거나 가립니다",
+  "why": "same wording as the other global shortcuts",
+  "earlier": [
+   "모든 앱에서 SonoKeep 윈도우 또는 패널을 보거나 가립니다"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Toggles the SonoKeep window or panel from any app",
+  "language": "ko",
+  "form": "",
+  "old": "모든 앱에서 SonoKeep 윈도우 또는 패널을 표시하거나 가립니다",
+  "new": "다른 앱을 사용 중일 때도 SonoKeep 윈도우 또는 패널을 보거나 가립니다",
+  "why": "same wording as the other global shortcuts",
+  "earlier": [
+   "모든 앱에서 SonoKeep 윈도우 또는 패널을 보거나 가립니다"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "6-band Tone Console, EqualizerAPO text import and export, ear resonance sweep",
+  "language": "ko",
+  "form": "",
+  "old": "6밴드 Tone Console, EqualizerAPO 텍스트 가져오기 및 내보내기, 귀 공명 스윕",
+  "new": "6밴드 톤 콘솔, EqualizerAPO 텍스트 가져오기 및 내보내기, 귀 공명 스윕",
+  "why": "Tone Console is 톤 콘솔 everywhere else"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Auto-DJ: Never Played Mix",
+  "language": "ko",
+  "form": "",
+  "old": "Auto-DJ: 재생한 적 없는 곡 믹스",
+  "new": "Auto-DJ: 재생한 적 없는 트랙 믹스",
+  "why": "재생한 적 없음 믹스 is not Korean grammar",
+  "earlier": [
+   "Auto-DJ: 재생한 적 없음 믹스"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Your library is currently read-only. Keep edits inside SonoKeep only, or turn on Safe Tag Writing to update the files with automatic undo backups?",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리가 현재 읽기 전용입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜서 자동 실행 취소 백업과 함께 파일을 업데이트할까요?",
+  "new": "현재 라이브러리 전용 모드입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜서 자동으로 백업하고 파일도 업데이트할까요?",
+  "why": "라이브러리가 … 라이브러리 전용 repeats itself",
+  "earlier": [
+   "라이브러리가 현재 라이브러리 전용 모드입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜고 파일도 업데이트할까요? SonoKeep은 변경하기 전에 항상 스냅샷을 저장합니다.",
+   "라이브러리가 현재 읽기 전용입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜고 파일도 업데이트할까요? 파일을 바꾸기 전에 실행 취소용 백업을 자동으로 만듭니다."
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld of %lld albums measured (%lld%%) · line: typical album, band: middle half",
+  "language": "ko",
+  "form": "",
+  "old": "앨범 %2$lld개 중 %1$lld개 측정됨(%3$lld%%) · 선: 일반적인 앨범, 띠: 중간 절반",
+  "new": "앨범 %2$lld개 중 %1$lld개 측정됨(%3$lld%%) · 선: 일반적인 앨범, 띠: 가운데 절반",
+  "why": "legend of the same chart says 가운데 절반"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Start Blind ABX Session",
+  "language": "ko",
+  "form": "",
+  "old": "블라인드 ABX 시작",
+  "new": "블라인드 ABX 세션 시작",
+  "why": "same window says 세션 everywhere else",
+  "earlier": [
+   "블라인드 ABX 테스트 시작"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Group Rules (Level %lld)",
+  "language": "ko",
+  "form": "",
+  "old": "규칙 그룹화(레벨 %lld)",
+  "new": "그룹 규칙(레벨 %lld)",
+  "why": "header names the rules of the group, not a command"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "PARTIAL",
+  "language": "ko",
+  "form": "",
+  "old": "일부 일치",
+  "new": "일부만 비교",
+  "why": "suffix after DIFFERENT too: only part was compared"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Direct",
+  "language": "ko",
+  "form": "",
+  "old": "다이렉트",
+  "new": "DSP 없음",
+  "why": "tag shown instead of DSP; 직접 says nothing",
+  "earlier": [
+   "직접"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clip Guard",
+  "language": "ko",
+  "form": "",
+  "old": "클리핑 방지",
+  "new": "클리핑 미터",
+  "why": "a detector; 클리핑 방지 is the limiter in Settings"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "CLIP GUARD",
+  "language": "ko",
+  "form": "",
+  "old": "클리핑 방지",
+  "new": "클리핑 미터",
+  "why": "a detector; 클리핑 방지 is the limiter"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Post-DSP Clip Guard",
+  "language": "ko",
+  "form": "",
+  "old": "클리핑 방지",
+  "new": "클리핑 미터",
+  "why": "a detector; 클리핑 방지 is the limiter"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Clip Guard & Fine Trim",
+  "language": "ko",
+  "form": "",
+  "old": "클립 가드 및 정밀 트림",
+  "new": "클리핑 미터 및 음량 미세 조정",
+  "why": "a detector; 클리핑 방지 is the limiter",
+  "earlier": [
+   "클리핑 방지 및 음량 미세 조정"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "ISO 226:2023 loudness, hearing dose, clip guard & DAC trim",
+  "language": "ko",
+  "form": "",
+  "old": "ISO 226:2023 라우드니스, 청취량, 클리핑 방지, DAC 미세 음량",
+  "new": "ISO 226:2023 라우드니스, 청취량, 클리핑 미터, DAC 음량 미세 조정",
+  "why": "same name as on the screen",
+  "earlier": [
+   "ISO 226:2023 라우드니스, 청취량, 클리핑 방지, DAC 음량 미세 조정"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Night Contour & Clip Guard…",
+  "language": "ko",
+  "form": "",
+  "old": "야간 보정 및 클리핑 방지…",
+  "new": "나이트 컨투어 및 클리핑 미터…",
+  "why": "menu opens that panel; same name as palette",
+  "earlier": [
+   "나이트 컨투어 및 클리핑 방지…"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "macOS Integration",
+  "language": "ko",
+  "form": "",
+  "old": "macOS 통합",
+  "new": "macOS 연동",
+  "why": "word list: Integration is 연동, not 통합"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Disabled",
+  "language": "ko",
+  "form": "",
+  "old": "비활성화됨",
+  "new": "꺼짐",
+  "why": "state of a switch named … 켜기"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Checking spectral integrity…",
+  "language": "ko",
+  "form": "",
+  "old": "스펙트럼 무결성 확인 중…",
+  "new": "스펙트럼 무결성 검사 중…",
+  "why": "same scan is 검사 중 in the other two texts"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Middle-click sidebar opens in new tab",
+  "language": "ko",
+  "form": "",
+  "old": "사이드바를 가운데 클릭하면 새 탭에서 열기",
+  "new": "사이드바 항목을 가운데 클릭하면 새로운 탭에서 열기",
+  "why": "word list and subtitle beside it: 새로운 탭",
+  "earlier": [
+   "사이드바 항목을 가운데 클릭하면 새 탭에서 열기"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open in New Tab",
+  "language": "ko",
+  "form": "",
+  "old": "새 탭에서 열기",
+  "new": "새로운 탭에서 열기",
+  "why": "word list: tabs stay 새로운 탭"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inspect spectrogram for copy %lld",
+  "language": "ko",
+  "form": "",
+  "old": "복사본 %lld의 스펙트로그램 검사",
+  "new": "%lld번째 사본의 스펙트로그램 보기",
+  "why": "opens the spectrogram; 검사 is a test",
+  "earlier": [
+   "%lld번째 사본의 스펙트로그램 검사"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inspect frequency spectrogram (⇧⌘Y)",
+  "language": "ko",
+  "form": "",
+  "old": "주파수 스펙트로그램 검사(⇧⌘Y)",
+  "new": "주파수 스펙트로그램 보기(⇧⌘Y)",
+  "why": "opens the spectrogram; 검사 is a test"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable File Embedding…",
+  "language": "ko",
+  "form": "",
+  "old": "파일 내장 활성화…",
+  "new": "커버 내장 켜기…",
+  "why": "파일에 내장 켜기 is broken grammar",
+  "earlier": [
+   "파일에 내장 켜기…"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Click to change Tag Write Policy",
+  "language": "ko",
+  "form": "",
+  "old": "태그 쓰기 정책을 변경하려면 클릭하십시오",
+  "new": "클릭하면 태그 쓰기 설정을 변경할 수 있습니다",
+  "why": "the setting is called 태그 쓰기, not 정책",
+  "earlier": [
+   "클릭하면 태그 쓰기 정책을 변경할 수 있습니다"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Store tag edits only in SonoKeep's library, or write tags back to audio files with automatic rollback backups.",
+  "language": "ko",
+  "form": "",
+  "old": "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 자동 롤백 백업과 함께 오디오 파일에 다시 씁니다.",
+  "new": "태그 편집 내용을 SonoKeep 라이브러리에만 저장할지, 오디오 파일에도 쓸지 선택합니다. 파일에 쓰기 전에는 스냅샷이 자동으로 저장됩니다.",
+  "why": "clumsy sentence; it explains a choice",
+  "earlier": [
+   "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 스냅샷을 자동으로 저장하고 오디오 파일에 씁니다.",
+   "태그 편집을 SonoKeep 라이브러리에만 저장하거나, 자동 복원용 백업을 만들고 오디오 파일에 씁니다."
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sibilance De-Ess",
+  "language": "ko",
+  "form": "",
+  "old": "치찰음 제거",
+  "new": "치찰음 줄이기",
+  "why": "reduces, not removes; same name as iPhone"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No candidates returned. Refine the manual query or enable additional sources.",
+  "language": "ko",
+  "form": "",
+  "old": "후보가 없습니다. 수동 검색어를 다듬거나 다른 소스를 활성화하십시오.",
+  "new": "후보가 없습니다. 수동 검색어를 다듬거나 다른 소스를 켜세요.",
+  "why": "word list: 켜다, not 활성화",
+  "earlier": [
+   "후보가 없습니다. 수동 검색어를 다듬거나 다른 소스를 활성화하세요."
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable step %lld: %@",
+  "language": "ko",
+  "form": "",
+  "old": "%lld단계 활성화: %@",
+  "new": "%lld단계 켜기: %@",
+  "why": "word list: 켜다, not 활성화"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Equalizer",
+  "language": "ko",
+  "form": "",
+  "old": "이퀄라이저 활성화",
+  "new": "이퀄라이저 켜기",
+  "why": "hints beside it say 이퀄라이저를 켜면"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enable Equalizer",
+  "language": "ko",
+  "form": "",
+  "old": "이퀄라이저 활성화",
+  "new": "이퀄라이저 켜기",
+  "why": "hints beside it say 이퀄라이저를 켜면"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Disable Equalizer",
+  "language": "ko",
+  "form": "",
+  "old": "이퀄라이저 비활성화",
+  "new": "이퀄라이저 끄기",
+  "why": "pair of 이퀄라이저 켜기; EQ 끄기 elsewhere"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enable Band",
+  "language": "ko",
+  "form": "",
+  "old": "밴드 활성화",
+  "new": "밴드 켜기",
+  "why": "word list: 켜다, not 활성화"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enable Tone Console",
+  "language": "ko",
+  "form": "",
+  "old": "톤 콘솔 활성화",
+  "new": "톤 콘솔 켜기",
+  "why": "word list: 켜다, not 활성화"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enable Matrix",
+  "language": "ko",
+  "form": "",
+  "old": "매트릭스 활성화",
+  "new": "매트릭스 켜기",
+  "why": "word list: 켜다, not 활성화"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enable Convolution",
+  "language": "ko",
+  "form": "",
+  "old": "컨볼루션 활성화",
+  "new": "컨볼루션 켜기",
+  "why": "word list: 켜다, not 활성화"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "LIMIT",
+  "language": "ko",
+  "form": "",
+  "old": "한계",
+  "new": "한도 도달",
+  "why": "other chip and text say 한도, not 한계"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Paper and Instrument Finish",
+  "language": "ko",
+  "form": "",
+  "old": "종이 및 계측기 마감",
+  "new": "종이 질감 및 미터 디자인",
+  "why": "the sheet it opens uses these names",
+  "earlier": [
+   "종이 및 미터 마감"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "DSD tracks are converted to PCM on iPhone and iPad for loudness-matched blind audition.",
+  "language": "ko",
+  "form": "",
+  "old": "DSD 트랙은 음량을 맞춘 블라인드 청취를 위해 iPhone과 iPad에서 PCM으로 변환됩니다.",
+  "new": "DSD 트랙은 라우드니스를 맞춰 블라인드 청음할 수 있도록 iPhone과 iPad에서 PCM으로 변환됩니다.",
+  "why": "word list: 청음, 라우드니스; switch there says 라우드니스 맞춤"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Turns this output down in steps of 0.5 dB, finer than the volume buttons. Saved for each output device.",
+  "language": "ko",
+  "form": "",
+  "old": "이 출력을 0.5dB씩 낮춥니다. 음량 버튼보다 세밀하며 출력 기기별로 저장됩니다.",
+  "new": "이 출력을 0.5 dB씩 낮춥니다. 음량 버튼보다 세밀하며 출력 기기마다 따로 저장됩니다.",
+  "why": "space before dB"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -135487,15 +137677,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Stream lossless FLAC and curated independent stations on demand",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "按需串流无损 FLAC 和精选独立电台",
-  "new": "按需播放无损 FLAC 和精选独立电台的流媒体",
-  "why": "按需串流 is clumsy"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Discovery Lab (Sonic Journeys & Credits)",
   "language": "zh-Hans",
   "form": "",
@@ -137617,15 +139798,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Erase embedded lyrics?",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "要清除内嵌歌词吗？",
-  "new": "要抹掉内嵌歌词吗？",
-  "why": "erase is stronger than clear"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Media",
   "language": "zh-Hans",
   "form": "",
@@ -139517,15 +141689,6 @@
   "form": "",
   "old": "打开远程控制后，配对令牌会显示在这里。",
   "new": "打开遥控后，配对令牌会显示在这里。",
-  "why": "one word for remote control"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Start Remote Control automatically when SonoKeep launches",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "SonoKeep 启动时自动开启远程控制",
-  "new": "SonoKeep 启动时自动开启遥控",
   "why": "one word for remote control"
  },
  {
@@ -149300,15 +151463,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Brings back the first look, text size and row spacing. Your saved colors stay.",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "恢复最初的外观、文字大小和行距。你保存的颜色会保留。",
-  "new": "恢复最初的外观、文字大小和行距。已存储的颜色不受影响。",
-  "why": "word list: 存储; no needless 你"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Opening another CUE sheet will discard your unsaved edits.",
   "language": "zh-Hans",
   "form": "",
@@ -149440,15 +151594,6 @@
   "form": "",
   "old": "已保存",
   "new": "已存储",
-  "why": "save is 存储"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Save Edition",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "保存版本",
-  "new": "存储版本",
   "why": "save is 存储"
  },
  {
@@ -149702,24 +151847,6 @@
   "old": "没有曲目符合当前启用的 Auto-DJ 规则。",
   "new": "没有曲目符合当前的 Auto-DJ 规则。",
   "why": "启用的 is superfluous"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Left Rail",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "左侧栏",
-  "new": "左侧边栏",
-  "why": "sidebar is 边栏"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Left Rail",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "左侧栏",
-  "new": "左侧边栏",
-  "why": "sidebar is 边栏"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -151814,24 +153941,6 @@
   "earlier": [
    "实时技术数据"
   ]
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "token, apiKey, and apiSecret are required",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "需要 token、apiKey 和 apiSecret",
-  "new": "需要令牌、API 密钥和 API 私钥",
-  "why": "clearer: variable names shown"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "token, apiKey, and apiSecret are required",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "需要 token、apiKey 和 apiSecret",
-  "new": "需要令牌、API 密钥和 API 私钥",
-  "why": "clearer: variable names shown"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -156450,8 +158559,11 @@
   "language": "zh-Hans",
   "form": "",
   "old": "可比特完美播放的 24 位高解析度 PCM 与 DSD 母版",
-  "new": "可比特完美播放的 24 位高解析度 PCM 与 DSD 母带",
-  "why": "word list: master = 母带"
+  "new": "24 位高解析度 PCM 与 DSD 母带，支持比特完美播放",
+  "why": "word list: master = 母带",
+  "earlier": [
+   "可比特完美播放的 24 位高解析度 PCM 与 DSD 母带"
+  ]
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -156477,8 +158589,422 @@
   "language": "zh-Hans",
   "form": "",
   "old": "源母版",
-  "new": "源母带",
-  "why": "word list: master = 母带"
+  "new": "音源",
+  "why": "word list: master = 母带",
+  "earlier": [
+   "源母带"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ is already assigned to the menu command %@.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "%@ 已分配给菜单命令%@。",
+  "new": "%@ 已分配给菜单命令“%@”。",
+  "why": "command name needs quotation marks"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "%@ is already assigned to the menu command %@.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "%@ 已分配给菜单命令%@。",
+  "new": "%@ 已分配给菜单命令“%@”。",
+  "why": "command name needs quotation marks"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "token, apiKey, and apiSecret are required",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "需要 token、apiKey 和 apiSecret",
+  "new": "需要令牌、API 密钥和 API 共享密钥",
+  "why": "API secret is 共享密钥 everywhere else",
+  "earlier": [
+   "需要令牌、API 密钥和 API 私钥"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "token, apiKey, and apiSecret are required",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "需要 token、apiKey 和 apiSecret",
+  "new": "需要令牌、API 密钥和 API 共享密钥",
+  "why": "API secret is 共享密钥 everywhere else",
+  "earlier": [
+   "需要令牌、API 密钥和 API 私钥"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Left Rail",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "左侧栏",
+  "new": "左侧",
+  "why": "placement choice next to 顶部; 左侧边栏 means the sidebar",
+  "earlier": [
+   "左侧边栏"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Left Rail",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "左侧栏",
+  "new": "左侧",
+  "why": "placement choice next to 顶部; 左侧边栏 means the sidebar",
+  "earlier": [
+   "左侧边栏"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Neutral console meter",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "中性控制台电平表",
+  "new": "中性控制台仪表",
+  "why": "word list: meters are 仪表"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Neutral console meter",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "中性控制台电平表",
+  "new": "中性控制台仪表",
+  "why": "word list: meters are 仪表"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "KEY",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "调号",
+  "new": "字段名称",
+  "why": "placeholder for a custom field name, not a musical key"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "MEDIA",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "唱片",
+  "new": "碟片",
+  "why": "same grade is called 碟片品相 in the editor"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "MEDIA",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "唱片",
+  "new": "碟片",
+  "why": "same grade is called 碟片品相 in the editor"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Main track library",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "主曲目库",
+  "new": "资料库中的所有曲目",
+  "why": "曲目库 is a second name for 资料库"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "6-band Tone Console, EqualizerAPO text import and export, ear resonance sweep",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "6 段 Tone Console、EqualizerAPO 文本导入与导出、耳道共振扫频",
+  "new": "6 段音色调校台、EqualizerAPO 文本导入与导出、耳道共振扫频",
+  "why": "Tone Console was left in English"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Stream lossless FLAC and curated independent stations on demand",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "按需串流无损 FLAC 和精选独立电台",
+  "new": "播放无损 FLAC 电台和精选独立电台",
+  "why": "translation smell; it plays stations",
+  "earlier": [
+   "按需播放无损 FLAC 和精选独立电台的流媒体"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Render local Story, Square, or Wide PNG summary",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "在本地生成竖屏、方形或宽幅 PNG 摘要",
+  "new": "在本地生成竖屏、方形或宽屏 PNG 摘要",
+  "why": "Wide is 宽屏 in the format picker"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld copied · %lld transcoded · %lld unchanged · %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已拷贝 %lld · 已转码 %lld · 未更改 %lld · %@",
+  "new": "已拷贝 %lld · 已转换 %lld · 未更改 %lld · %@",
+  "why": "plan and log on this screen say 转换"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Save Edition",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "保存版本",
+  "new": "存储实体副本",
+  "why": "sheet is called 编辑实体副本",
+  "earlier": [
+   "存储版本"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sleeve %@",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "封套 %@",
+  "new": "封套品相 %@",
+  "why": "parallel to 碟片品相 %@, value is a grade"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Your effect chain and plugin presets remain saved and resume automatically on standard PCM output.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "你的效果链和插件预设仍会保存，并在标准 PCM 输出时自动恢复。",
+  "new": "你的效果链和插件预设仍会保留，并在标准 PCM 输出时自动恢复。",
+  "why": "保存 not used; same sentence elsewhere says 保留"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Hide Live Meters",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "隐藏实时电平表",
+  "new": "隐藏实时仪表",
+  "why": "word list: meters are 仪表"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Show Live Meters",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "显示实时电平表",
+  "new": "显示实时仪表",
+  "why": "word list: meters are 仪表"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "On-Device History",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "历史记录保存在设备上",
+  "new": "历史记录存储在设备上",
+  "why": "word list: 存储, not 保存"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Turns this output down in steps of 0.5 dB, finer than the volume buttons. Saved for each output device.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "以 0.5 dB 为步进降低此输出，比音量键更精细，并按输出设备分别保存。",
+  "new": "以 0.5 dB 为步进降低此输出，比音量键更精细，并按输出设备分别存储。",
+  "why": "word list: 存储, not 保存"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "ISO 226:2023 loudness, hearing dose, clip guard & DAC trim",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "ISO 226:2023 响度、听力剂量、削波保护与 DAC 微调",
+  "new": "ISO 226:2023 响度、听力暴露量、削波保护与 DAC 微调",
+  "why": "word list: 听力暴露量, not 听力剂量"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Portable Setup & Shareable Skins",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "可携带设置与可分享皮肤",
+  "new": "便携设置与可分享皮肤",
+  "why": "one name for Portable Setup: 便携设置"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Living-Room Display URL Copied",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已拷贝客厅显示屏 URL",
+  "new": "已拷贝客厅显示屏地址",
+  "why": "button says 拷贝显示屏地址"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Start Remote Control automatically when SonoKeep launches",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "SonoKeep 启动时自动开启远程控制",
+  "new": "SonoKeep 启动时自动打开遥控",
+  "why": "word list: turn on is 打开",
+  "earlier": [
+   "SonoKeep 启动时自动开启遥控"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Brings back the first look, text size and row spacing. Your saved colors stay.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "恢复最初的外观、文字大小和行距。你保存的颜色会保留。",
+  "new": "恢复最初的外观、文字大小和行间距。已存储的颜色不受影响。",
+  "why": "control on this screen is named 行间距",
+  "earlier": [
+   "恢复最初的外观、文字大小和行距。已存储的颜色不受影响。"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Amplitude histogram. Edition A ceiling mass %@ percent, %lld clipped runs. Edition B ceiling mass %@ percent, %lld clipped runs.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "幅度直方图。版本 A 顶部占比百分之 %@，削波段 %lld 处。版本 B 顶部占比百分之 %@，削波段 %lld 处。",
+  "new": "振幅直方图。版本 A 顶部占比百分之 %@，削波段 %lld 处。版本 B 顶部占比百分之 %@，削波段 %lld 处。",
+  "why": "panel title says 振幅直方图"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Instrument Meter Face",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "仪器表盘样式",
+  "new": "仪表表盘样式",
+  "why": "word list: meters are 仪表, not 仪器"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enter a field key.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "请输入字段键。",
+  "new": "请输入字段名称。",
+  "why": "字段键 is literal; app says 字段名称"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Field key",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "字段键名",
+  "new": "字段名称",
+  "why": "one name for field key: 字段名称"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Custom key",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "自定义键",
+  "new": "自定义字段名称",
+  "why": "自定义键 is literal; app says 自定义字段名称"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Custom Key:",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "自定义键：",
+  "new": "自定义字段名称：",
+  "why": "自定义键 is literal; app says 自定义字段名称"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Scrobbling & Now Playing",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "启用 Scrobble 同步和“正在播放”",
+  "new": "启用 Scrobble 和“正在播放”",
+  "why": "同步 is not in the English; Scrobble stays Latin"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Last.fm scrobbling and Now Playing",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "启用 Last.fm 记录和“正在播放”",
+  "new": "启用 Last.fm Scrobble 和“正在播放”",
+  "why": "same switch, same name: Scrobble"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "High-Bias Master",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "高偏压母带",
+  "new": "高偏磁母带",
+  "why": "tape bias is 偏磁, not 偏压"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Missing Albums",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "缺少的专辑",
+  "new": "缺失专辑",
+  "why": "button below says 缺失专辑清单"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ ready to switch",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "%@可供切换",
+  "new": "“%@”可供切换",
+  "why": "library name in quotes, was glued to text"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select Audio Files to Convert",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "选择要转换的音频文件",
+  "new": "选取要转换的音频文件",
+  "why": "file panel: 选取 as in the word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select Music.app / iTunes Library.xml",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "选择“音乐”/ iTunes 的 Library.xml",
+  "new": "选取“音乐”/ iTunes 的 Library.xml",
+  "why": "file panel: 选取 as in the word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select Swinsian 3 Library.sqlite",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "选择 Swinsian 3 的 Library.sqlite",
+  "new": "选取 Swinsian 3 的 Library.sqlite",
+  "why": "file panel: 选取 as in the word list"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select a mono or stereo WAV, AIFF, or CAF impulse response (REW, AutoEQ Convolution, or room correction).",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "请选择单声道或立体声的 WAV、AIFF 或 CAF 脉冲响应（REW、AutoEQ Convolution 或房间校正）。",
+  "new": "请选取单声道或立体声的 WAV、AIFF 或 CAF 脉冲响应（REW、AutoEQ Convolution 或房间校正）。",
+  "why": "file panel: title already says 选取"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -156827,6 +159353,64 @@
   "earlier": [
    "已存储队列"
   ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Match",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "匹配条件",
+  "new": "匹配",
+  "why": "sentence reads: 匹配 [全部] 以下规则"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Works with Navidrome, Jellyfin, Gonic and other Subsonic servers. The password is saved in Keychain when you tap Save.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "适用于 Navidrome、Jellyfin、Gonic 及其他 Subsonic 服务器。轻点“保存”后，密码会存入钥匙串。",
+  "new": "适用于 Navidrome、Jellyfin、Gonic 及其他 Subsonic 服务器。轻点“存储”后，密码会存入钥匙串。",
+  "why": "only the iPhone branch has this old text"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ and a half out of five.",
+  "language": "fr",
+  "form": "",
+  "old": "%@ et demi sur cinq.",
+  "new": "%@ et demie sur cinq.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "%@ and a half out of five.",
+  "language": "fr",
+  "form": "",
+  "old": "%@ et demi sur cinq.",
+  "new": "%@ et demie sur cinq.",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sort top artists",
+  "language": "ko",
+  "form": "",
+  "old": "많이 들은 아티스트 정렬",
+  "new": "상위 아티스트 정렬",
+  "why": "the earlier correction is taken back",
+  "earlier": []
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Erase embedded lyrics?",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "要抹掉内嵌歌词吗？",
+  "new": "要清除内嵌歌词吗？",
+  "why": "the earlier correction is taken back",
+  "earlier": []
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",

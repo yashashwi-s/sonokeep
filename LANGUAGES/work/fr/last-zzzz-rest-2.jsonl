@@ -1,0 +1,28 @@
+{"id": "49592875", "form": "", "new": "Saisir un raccourci", "why": "Enregistrer reads as Save; other states say Saisissez"}
+{"id": "58f7212c", "form": "", "new": "Cliquez sur une case pour saisir un raccourci. Appuyez sur Échap pour annuler ou sur Supprimer pour effacer.", "why": "'pour enregistrer' read as Save"}
+{"id": "afab3b45", "form": "sub.count.plural.one", "new": "%arg piste ajoutée ou mise à jour (%2$lld au total) dans %3$@. %4$@", "why": "'mises à jour indexées' said updates, not tracks"}
+{"id": "afab3b45", "form": "sub.count.plural.other", "new": "%arg pistes ajoutées ou mises à jour (%2$lld au total) dans %3$@. %4$@", "why": "'mises à jour indexées' said updates, not tracks"}
+{"id": "4b52ddf9", "form": "sub.count.plural.one", "new": "%arg piste ajoutée ou mise à jour (%2$lld au total) dans %3$@", "why": "'mises à jour indexées' said updates, not tracks"}
+{"id": "4b52ddf9", "form": "sub.count.plural.other", "new": "%arg pistes ajoutées ou mises à jour (%2$lld au total) dans %3$@", "why": "'mises à jour indexées' said updates, not tracks"}
+{"id": "1994e216", "form": "", "new": "Contient des éléments Studio Pass sur iPhone ; gratuit sur Mac", "why": "'application gratuite' read as a free app"}
+{"id": "ffd2e7ca", "form": "", "new": "Contient des éléments Studio Pass sur iPad ; gratuit sur Mac", "why": "'application gratuite' read as a free app"}
+{"id": "00bbff49", "form": "", "new": "Exportation locale du diagnostic", "why": "word list: exportation, not export; clumsy order"}
+{"id": "39fc8d49", "form": "", "new": "Mode de test", "why": "probe is 'test' everywhere else here"}
+{"id": "60b0de2e", "form": "", "new": "Mise à la corbeille annulée", "why": "toast after the undo, not a command"}
+{"id": "53618d9b", "form": "", "new": "Lorsque cette option est activée, les morceaux modifiés dans SonoKeep conservent leurs tags texte. Les notes et nombres d’écoutes sont tout de même fusionnés.", "why": "dangling 'tout en fusionnant'"}
+{"id": "7f02742f", "form": "", "new": "Choisir un fichier %@", "why": "same words as the button that opens it"}
+{"id": "c7bc2d0e", "form": "", "new": "Ajoutés", "why": "count head next to Modifiés", "app": "Mac"}
+{"id": "af381ea1", "form": "", "new": "Remplacer par :", "why": "field holds the replacement, not the searched text"}
+{"id": "413a624b", "form": "", "new": "Absente de la base de données", "why": "feminine like 'Exacte' in the same column"}
+{"id": "7a9d3c6b", "form": "", "new": "✕ Non concordante · piste %lld", "why": "feminine like 'Exacte' in the same column"}
+{"id": "08b99213", "form": "", "new": "✕ Non concordante · pistes %@", "why": "feminine like 'Exacte' in the same column"}
+{"id": "d98d6088", "form": "", "new": "✕ Non concordante", "why": "feminine like 'Exacte' in the same column"}
+{"id": "c75289b1", "form": "", "new": "Non concordante · piste %lld", "why": "feminine like 'Exacte' in the same column"}
+{"id": "6fc238b0", "form": "", "new": "Non concordante · pistes %@", "why": "feminine like 'Exacte' in the same column"}
+{"id": "d6ebb351", "form": "", "new": "Non concordante", "why": "feminine like 'Exacte' in the same column"}
+{"id": "4badd418", "form": "", "new": "Chargement de l’Atlas de mastering…", "why": "name of the page has a capital"}
+{"id": "b4bee6c3", "form": "", "new": "Boucle %1$@ appliquée, %2$@", "why": "loop name and range, plural was wrong"}
+{"id": "b16674a0", "form": "", "new": "B ajusté de %@ dB", "why": "English 'Trim' left; setup screen says ajusté"}
+{"id": "47cfb481", "form": "", "new": "Applique à la lecture, par convolution, une réponse impulsionnelle locale WAV, AIFF ou CAF pour la correction de pièce, le crossfeed ou le son d’une autre pièce.", "why": "'Convolue la lecture' is not French"}
+{"id": "0cab51af", "form": "", "new": "Ce code est à usage unique et n’est jamais enregistré. SonoKeep crée une clé privée 256 bits stockée dans le trousseau sur les deux appareils.", "why": "trousseau is lower case everywhere else"}
+{"id": "2cae6927", "form": "", "new": "Balayage à bas niveau (≤ −24 dBFS) pour repérer les résonances de l’oreille, avec exportation EqualizerAPO", "why": "word list: exportation, not export"}

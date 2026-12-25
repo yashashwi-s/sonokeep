@@ -141,6 +141,7 @@ How sure: **Apple** = seen in Japanese text or titles of Apple's support pages (
 | Continue Listening | 続きを聴く | own, last look | 続けて聴く |
 | sample offset | サンプルオフセット | own, last look | サンプルのずれ |
 | bug | 不具合 | own, last look | バグ |
+| alphabet index (letter rail beside a list) | インデックスバー; its menu: 頭文字へ移動, 頭文字：%@ | own, last look | アルファベット索引, インデックスレール |
 
 ## Writing
 - **Counters:** songs 曲 (12曲), albums, discs and records 枚 (アルバム12枚), files 個 or 件 (個 where files are only counted), results, errors and mixed things 件, artists 人 or 組 (組 is right for bands), bands of the equalizer, tokens and other small parts 個. Plays 回, times 時間・分・秒.

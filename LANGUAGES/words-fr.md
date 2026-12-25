@@ -108,6 +108,7 @@ How sure is each entry:
 | true peak meter values | crête vraie | see above | True Peak |
 | Audio Unit | Audio Unit, masculine (un Audio Unit) | own | – |
 | meters (level displays) | indicateurs | own | – |
+| car drive (sync target) | clé pour la voiture | Mine: used in most texts | clé USB pour voiture |
 | click / tap | cliquer (Mac) / toucher (iPhone, iPad) | Known | taper, appuyer sur for a button |
 | not now | Plus tard | Known | |
 | Needle Drop (15-second audition) | écoute rapide | Mine: "aperçu rapide" is Quick Peek | aperçu rapide, needle drop |

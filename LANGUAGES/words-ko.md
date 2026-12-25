@@ -142,6 +142,7 @@ How sure: **Apple** = seen in Korean text or titles of Apple's support pages (24
 | New Playlist, New Playlist Folder | 새 플레이리스트, 새 플레이리스트 폴더 | own; tabs and browser windows stay 새로운 탭, 새로운 브라우저 윈도우 | 새로운 플레이리스트 폴더 |
 | notes of a physical copy, of an action group | 메모 | own; 노트 is only the note on an album | 노트 |
 | turn on, enable Safe Tag Writing | 안전한 태그 쓰기 켜기 | own; 켜다 in all other texts | 활성화 |
+| enable / disable (switch, button, menu) | 켜기 / 끄기 | own; Prevent Clipping is 클리핑 방지. 활성 stays for “active” (활성 탭), 활성화 only in the two HAL errors and in 1603f464 (활성화된 이유) | 활성화, 비활성화, 사용 |
 
 ## Writing
 - **Counters:** 노래 12곡, 트랙 12개, 앨범 12개, 아티스트 12명, everything else 개; a bare number of tracks without a noun: 12곡; plays 회 (12회 재생), times 시간 · 분 · 초. The noun stands before the number: 트랙 %lld개, not %lld개 트랙 (15 to 60). No space between a number or placeholder and 곡, 개, 회, 명, 분, 초; a space before Latin units (44.1 kHz, 3 dB).

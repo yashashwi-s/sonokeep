@@ -1,0 +1,23 @@
+{"id": "8e26d22a", "form": "", "new": "历史记录存储在设备上", "why": "word list: 存储, not 保存"}
+{"id": "ccaae9e1", "form": "", "new": "以 0.5 dB 为步进降低此输出，比音量键更精细，并按输出设备分别存储。", "why": "word list: 存储, not 保存"}
+{"id": "e3db3167", "form": "", "new": "ISO 226:2023 响度、听力暴露量、削波保护与 DAC 微调", "why": "word list: 听力暴露量, not 听力剂量"}
+{"id": "49a436c7", "form": "", "new": "便携设置与可分享皮肤", "why": "one name for Portable Setup: 便携设置"}
+{"id": "7ab7906c", "form": "", "new": "已拷贝客厅显示屏地址", "why": "button says 拷贝显示屏地址"}
+{"id": "4c75b0fd", "form": "", "new": "SonoKeep 启动时自动打开遥控", "why": "word list: turn on is 打开"}
+{"id": "f423df2a", "form": "", "new": "恢复最初的外观、文字大小和行间距。已存储的颜色不受影响。", "why": "control on this screen is named 行间距"}
+{"id": "ee4ea164", "form": "", "new": "振幅直方图。版本 A 顶部占比百分之 %@，削波段 %lld 处。版本 B 顶部占比百分之 %@，削波段 %lld 处。", "why": "panel title says 振幅直方图"}
+{"id": "d1815c2e", "form": "", "new": "仪表表盘样式", "why": "word list: meters are 仪表, not 仪器"}
+{"id": "29d92a3e", "form": "", "new": "请输入字段名称。", "why": "字段键 is literal; app says 字段名称"}
+{"id": "f1d871ed", "form": "", "new": "字段名称", "why": "one name for field key: 字段名称"}
+{"id": "13f502d8", "form": "", "new": "自定义字段名称", "why": "自定义键 is literal; app says 自定义字段名称"}
+{"id": "2d6a51a0", "form": "", "new": "自定义字段名称：", "why": "自定义键 is literal; app says 自定义字段名称"}
+{"id": "79d8d513", "form": "", "new": "启用 Scrobble 和“正在播放”", "why": "同步 is not in the English; Scrobble stays Latin"}
+{"id": "14b45792", "form": "", "new": "启用 Last.fm Scrobble 和“正在播放”", "why": "same switch, same name: Scrobble"}
+{"id": "7ac08343", "form": "", "new": "高偏磁母带", "why": "tape bias is 偏磁, not 偏压"}
+{"id": "066b2ed1", "form": "", "new": "缺失专辑", "why": "button below says 缺失专辑清单"}
+{"id": "59051395", "form": "", "new": "“%@”可供切换", "why": "library name in quotes, was glued to text"}
+{"id": "8665706b", "form": "", "new": "选取要转换的音频文件", "why": "file panel: 选取 as in the word list"}
+{"id": "a1de9acc", "form": "", "new": "选取“音乐”/ iTunes 的 Library.xml", "why": "file panel: 选取 as in the word list"}
+{"id": "6aaf9d20", "form": "", "new": "选取 Swinsian 3 的 Library.sqlite", "why": "file panel: 选取 as in the word list"}
+{"id": "ca519169", "form": "", "new": "请选取单声道或立体声的 WAV、AIFF 或 CAF 脉冲响应（REW、AutoEQ Convolution 或房间校正）。", "why": "file panel: title already says 选取"}
+{"id": "d557322e", "form": "", "new": "适用于 Navidrome、Jellyfin、Gonic 及其他 Subsonic 服务器。轻点“存储”后，密码会存入钥匙串。", "why": "button is 存储; iPhone tree still says 保存"}

@@ -45,7 +45,8 @@ How sure: **Apple** = seen in Chinese excerpts or titles of Apple's support page
 | liner notes / booklet | 内页说明 / 画册 | own; 画册 used most for the PDF | 小册子; 内页 for the booklet |
 | edition | 版本 | own | – |
 | pressing | 压片 | own; usual with collectors | – |
-| master, mastering | 母带, 母带制作 | own | – |
+| master (file or recording), mastering | 母带, 母带制作 | own | 母版 |
+| Edition Compare, Master Diff (the window) | 版本对比 | own | 母带对比, 母版对比 |
 | compilation | 合辑 | known | – |
 | lyrics / synced lyrics | 歌词 / 同步歌词 | Apple | – |
 | gapless | 无缝播放, 无缝 | own; usual word | 无间断 |
@@ -124,7 +125,7 @@ How sure: **Apple** = seen in Chinese excerpts or titles of Apple's support page
 | confidence | 置信度 | own | 可信度 |
 | acoustic fingerprint | 声学指纹 | own | 声纹 |
 | account | 账户 | known (Apple 账户) | 账号 |
-| storage (iPhone) | 储存空间 | known (iOS Settings) | 存储空间 |
+| storage (space on a device) | 储存空间 | known (iOS Settings) | 存储空间, 存储容量 |
 | Fine Volume Trim | 音量微调 | own | 精细衰减 |
 | Reference / Analytical Meters, instruments | 参考仪表 / 分析仪表 | own; meters are 仪表 | 仪器, 电平表 |
 | limiter | 限幅器 | own | 限制器 |

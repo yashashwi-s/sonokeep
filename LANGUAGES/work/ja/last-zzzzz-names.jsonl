@@ -1,0 +1,7 @@
+{"id": "95444af0", "form": "", "new": "インデックスバーを表示", "why": "one name for the letter rail"}
+{"id": "e4c87ca5", "form": "", "new": "インデックスバーを非表示", "why": "one name for the letter rail"}
+{"id": "1b8f43fb", "form": "", "new": "リストにインデックスバーを表示", "why": "one name for the letter rail"}
+{"id": "1ae5575a", "form": "", "new": "A〜Zインデックスバー", "why": "one name for the letter rail"}
+{"id": "cc6c25e9", "form": "", "new": "頭文字：%@", "why": "menu button beside 頭文字へ移動, shows letter"}
+{"id": "0f37c892", "form": "", "new": "頭文字へ移動、現在は%@", "why": "same words as 頭文字へ移動"}
+{"id": "7392e6e8", "form": "", "new": "選択中または再生中の曲を起点にサウンドラジオまたはメタデータラジオを開始", "why": "seed is 起点 everywhere"}

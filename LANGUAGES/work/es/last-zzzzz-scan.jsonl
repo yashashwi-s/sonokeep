@@ -1,0 +1,4 @@
+{"id": "4b52ddf9", "form": "sub.count.plural.one", "new": "%arg pista añadida o actualizada (%2$lld en total) en %3$@", "why": "the count includes new songs, a first scan said updated"}
+{"id": "afab3b45", "form": "sub.count.plural.one", "new": "%arg pista añadida o actualizada (%2$lld en total) en %3$@. %4$@", "why": "the count includes new songs, a first scan said updated"}
+{"id": "4b52ddf9", "form": "sub.count.plural.other", "new": "%arg pistas añadidas o actualizadas (%2$lld en total) en %3$@", "why": "the count includes new songs, a first scan said updated"}
+{"id": "afab3b45", "form": "sub.count.plural.other", "new": "%arg pistas añadidas o actualizadas (%2$lld en total) en %3$@. %4$@", "why": "the count includes new songs, a first scan said updated"}

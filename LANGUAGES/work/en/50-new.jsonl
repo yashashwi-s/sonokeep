@@ -8,3 +8,5 @@
 {"id": "47cfb481", "form": "", "new": "Applies a local WAV, AIFF, or CAF impulse response to playback, for room correction, crossfeed, or the sound of another room.", "why": "convolves playback is jargon"}
 {"id": "d34451f9", "form": "", "new": "Click the Output Device button in the transport bar to select a USB DAC, enable Exclusive Mode, and turn on automatic sample-rate switching. The sample rate is then converted only if the DAC does not support the file’s own rate.", "why": "the one of the file is not English"}
 {"id": "ea1687ae", "form": "", "new": "Decodes two songs and compares every sample, also between formats such as FLAC and WAV. 32-bit integer files are compared at 24 bits, DSD after conversion to PCM. FFT Align looks for a shift between the two.", "why": "whole-number files is not a term"}
+{"id": "4b52ddf9", "form": "", "new": "%lld added or updated (%lld total) in %@", "why": "Indexed N updated is unclear, and new songs count too"}
+{"id": "afab3b45", "form": "", "new": "%lld added or updated (%lld total) in %@. %@", "why": "Indexed N updated is unclear, and new songs count too"}

@@ -259,3 +259,6 @@ Estimated with `check_width.py`, not seen on a screen. No shorter word fits all 
 |---|---|---|---|
 | SonoKeepUI/Settings/PreferencesView.swift:1814, the crossfade value | Off: Desactivado, Désactivé | 46 | 78 |
 | SonoKeepUI/Browser/Wave2PowerViews.swift:399, how far apart an artist may come | Off: Desactivado, Désactivé | 58 | 78 |
+
+## Counted twice after a scan
+Read in the source, not run: SonoKeepUI/State/AppState.swift:7770–7780 and 7868–7877. An unchanged song that was offline and is back goes into `pendingBatch` (so into `importedCount`) and is added to `skippedUnchangedCount` as well. The message after the scan then names a total that is too high, up to twice the real one when a whole drive comes back.

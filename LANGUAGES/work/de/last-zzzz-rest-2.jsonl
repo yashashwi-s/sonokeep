@@ -1,0 +1,30 @@
+{"id": "d00bf0b0", "form": "", "new": "Beim Trennen von Kopfhörern oder USB-DAC die Wiedergabe pausieren, statt auf die eingebauten Lautsprecher zu wechseln.", "why": "switch is called Bei Trennung pausieren; anhalten not used"}
+{"id": "44e2efad", "form": "", "new": "Kopplungs-Token kopiert", "why": "same card calls it Kopplungs-Token"}
+{"id": "890e5aaa", "form": "", "new": "QR-Code für das Wohnzimmer-Display", "why": "card and page say Wohnzimmer-Display"}
+{"id": "6e85f1e7", "form": "", "new": "Wohnzimmer-Display schließen", "why": "one name for the display"}
+{"id": "247279ca", "form": "", "new": "Gelöschte Playlist", "why": "name of a source, not a status message"}
+{"id": "7e5a9737", "form": "", "new": "Gelöschte intelligente Playlist", "why": "name of a source, not a status message"}
+{"id": "5f0cd899", "form": "", "new": "Die optionale AccurateRip-Prüfung und die Offline-Prüfung von EAC/XLD-Logs findest du unter „Mediathek-Zustand“.", "why": "two words for one check"}
+{"id": "461ff31a", "form": "", "new": "AccurateRip-Prüfung aktivieren", "why": "page and messages say AccurateRip-Prüfung"}
+{"id": "98d10d34", "form": "", "new": "Alben prüfen", "why": "word list: prüfen"}
+{"id": "d9b6b8a2", "form": "", "new": "Erneut prüfen", "why": "word list: prüfen"}
+{"id": "42ce51b3", "form": "", "new": "Prüfen", "why": "word list: prüfen"}
+{"id": "c63a532b", "form": "", "new": "Gleicht Rip-Prüfsummen mit der AccurateRip-Datenbank ab. Sendet nur Disc-IDs und Prüfsummen.", "why": "prüfen mit is wrong German here"}
+{"id": "d5033a3b", "form": "", "new": "Probehören bei gleicher Lautheit (%@ Absenkung)", "why": "same screen says Probehören, gleiche Lautheit"}
+{"id": "a83c2deb", "form": "", "new": "An dieses Gerät übergeben", "why": "übergeben takes an, not auf"}
+{"id": "01528b2e", "form": "", "new": "Schleifenpunkt A setzen", "why": "A is a point, not a loop"}
+{"id": "f72c9c39", "form": "", "new": "Schleifenpunkt B setzen", "why": "B is a point, not a loop"}
+{"id": "d83837f0", "form": "", "new": "Vervollständige alle Regeln, um die Treffer zu sehen.", "why": "vervollständige unvollständige is clumsy"}
+{"id": "31f86417", "form": "", "new": "Mit einem USB-C-DAC bittet SonoKeep iOS, die Ausgabe bis 192 kHz an die Abtastrate der Quelle anzupassen. DAC und iOS bestimmen die tatsächliche Ausgaberate, die oben steht.", "why": "said the source rate is changed"}
+{"id": "c55e7629", "form": "", "new": "Reinen und synchronisierten Songtext (LRC) löschen", "why": "same sheet says Reiner Songtext"}
+{"id": "3b20ee6e", "form": "", "new": "Reinen Songtext löschen", "why": "same sheet says Reiner Songtext"}
+{"id": "ebbc16d8", "form": "", "new": "Bei allen Ausgewählten leeren", "why": "result says Wird geleert, undo Leeren widerrufen"}
+{"id": "3b3042ca", "form": "", "new": "Deine ungesicherten Änderungen gehen verloren.", "why": "nicht behalten smells of translation"}
+{"id": "9a045a1a", "form": "", "new": "Unterstützte Änderungen werden auch an deinen Mac übertragen. Dort gilt seine Einstellung „Nur Mediathek“ oder „Sicheres Tag-Schreiben“.", "why": "zurücksynchronisiert smells of translation"}
+{"id": "8e08e71c", "form": "", "new": "Direkter WLAN-Sync", "why": "app says WLAN-Sync"}
+{"id": "79584e58", "form": "", "new": "Der Mac-Sync läuft direkt über dein lokales WLAN, verschlüsselt und mit einem einmaligen Kopplungscode.", "why": "app says Mac-Sync, not Abgleich"}
+{"id": "e1c26524", "form": "", "new": "Wiedergaben, Bewertungen und Hörstatistiken bleiben auf diesem Gerät. Sie werden nur mit deinem gekoppelten Mac synchronisiert, außer du aktivierst Last.fm oder ListenBrainz.", "why": "one word for sync"}
+{"id": "c3288ae0", "form": "", "new": "Dein Mac konnte %@ nicht senden: %@%@. SonoKeep versucht es beim nächsten Sync erneut. ", "why": "one word for sync"}
+{"id": "cb19b9f6", "form": "", "new": "Wird automatisch von den Lautstärketasten des Geräts übernommen, damit die Hördosis stimmt.", "why": "abgestimmt zu bleiben smells of translation"}
+{"id": "de5f932b", "form": "", "new": "Die verlustfrei angehefteten Titel überschreiten dein Speicherbudget um %@. Erhöhe das Budget oder löse Alben.", "why": "page says Speicherbudget, not Speicherziel"}
+{"id": "a74f41a6", "form": "", "new": "Noch keine Einträge im Prüfprotokoll.", "why": "records are Einträge, the protocol is one"}

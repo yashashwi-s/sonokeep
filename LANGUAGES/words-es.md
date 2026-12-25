@@ -60,6 +60,7 @@ How sure: **Apple** = seen in Spanish text of Apple's support pages on 24 Decemb
 | signal path | ruta de señal | own | cadena de señal |
 | sample rate / bit depth | frecuencia de muestreo / profundidad de bits | known | tasa de muestreo |
 | resampled | remuestreado | own | – |
+| upsampled / upsampling, oversampled | sobremuestreado / sobremuestreo | own, last look; used everywhere | remuestreado (only "resampled") |
 | lossless / lossy | sin pérdida / con pérdida | known | lossless |
 | hi-res | alta resolución | known | – |
 | output / output device | salida / dispositivo de salida | known | – |
@@ -157,3 +158,5 @@ How sure: **Apple** = seen in Spanish text of Apple's support pages on 24 Decemb
 | Top Tracks, Top Songs (iPhone) | Canciones más escuchadas | own, last look | Pistas más escuchadas |
 | playback handoff | traspaso de reproducción | own, last look | pasar la reproducción |
 | Audio Purity | Pureza del audio | own, last look | Pureza de audio |
+| badge | insignia | own, last look | distintivo |
+| Harmonic Dial; dial (in it) | Rueda armónica; rueda (its face: esfera) | own, last look | Dial armónico |
