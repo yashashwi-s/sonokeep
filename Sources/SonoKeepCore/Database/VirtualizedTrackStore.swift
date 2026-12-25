@@ -551,7 +551,7 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         guard sortField.hasPrefix("virtual:") else { return false }
         let key = sortField.dropFirst("virtual:".count)
         guard let expression = virtualTags?.first(where: { $0.key == key })?.expression.lowercased() else { return true }
-        return ["rating", "is_loved", "play_count", "skip_count"].contains(where: expression.contains)
+        return ["rating", "is_loved", "loved", "play_count", "skip_count", "last_played"].contains(where: expression.contains)
     }
 
     /// Drops the lists made with other custom tags than the ones asked for now. Editing a tag changes what they show and in which order.
@@ -838,27 +838,12 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
     ) async throws -> IndexSet {
         guard !targetIDs.isEmpty else { return IndexSet() }
-        let ordered = try await orderedTrackIDs(
-            query: query,
-            sourceID: sourceID,
-            sort: sort,
-            // The list shows offline songs too, so they count as rows here.
-            onlineOnly: false,
-            virtualTags: virtualTags,
-            limit: nil
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        keepOnlyLists(with: virtualTags, for: trimmed, sort: sort)
+        return try await database.rowIndexes(
+            request(query: trimmed, sourceID: sourceID, sort: sort, virtualTags: virtualTags),
+            forTrackIDs: targetIDs
         )
-        var indexes = IndexSet()
-        var remaining = targetIDs.count
-        for (idx, id) in ordered.enumerated() {
-            if targetIDs.contains(id) {
-                indexes.insert(idx)
-                remaining -= 1
-                if remaining == 0 {
-                    break
-                }
-            }
-        }
-        return indexes
     }
 
     /// Resolves an arbitrary `IndexSet` of 0-based on-screen row indices into track IDs in ascending
