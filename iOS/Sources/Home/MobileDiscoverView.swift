@@ -5,6 +5,7 @@ public struct MobileDiscoverView: View {
     @ObservedObject private var store: MobileLibraryStore
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.openMobileImportHub) private var openImportHub
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -68,8 +69,18 @@ public struct MobileDiscoverView: View {
             }
 
             if store.isEmpty {
-                ContentUnavailableView("No Music Yet", systemImage: "music.note",
-                                       description: Text("Import songs or sync from your Mac to explore your library."))
+                ContentUnavailableView {
+                    Label("No Music Yet", systemImage: "music.note")
+                } description: {
+                    Text("Import songs or sync from your Mac to explore your library.")
+                } actions: {
+                    if let openImportHub {
+                        Button("Add Music") { openImportHub() }
+                            .buttonStyle(.borderedProminent)
+                            .mobileProminentButtonTint()
+                            .mobilePointerHover(.highlight)
+                    }
+                }
             } else {
                 Section {
                     MusicEntry(surface: .map, rowIcon: "circle.grid.cross")
