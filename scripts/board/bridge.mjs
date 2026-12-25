@@ -144,19 +144,18 @@ const picture = (n) => /\.(png|jpe?g)$/i.test(n), preview = (n) => /-preview\.mp
 async function files() {
   if (draft().tag_name !== named.tag_name) change({});
   const refs = git("ls-remote", "origin", process.env.FILES_REFS || "refs/heads/claude/files-*").split("\n").filter(Boolean).map((l) => l.split("\t")).sort((a, b) => a[1].localeCompare(b[1]));
-  const made = {}, done = [];
   for (const [sha, ref] of refs) {
     try {
-      const { area, list } = parcel(sha);
+      const made = {}, { area, list } = parcel(sha);
       for (const { name, sum, caption, file } of list) {
         if (!picture(name)) { run("gh", ["release", "upload", "film-cloud", file, "--clobber", "-R", REPO], { stdio: "inherit" }); console.log("kept", name, statSync(file).size); }
         if (picture(name) || preview(name)) { made[name] = toBoard(file, name, { digest: sum, area, caption, at: new Date().toISOString() }); console.log("made for the board", name); }
         rmSync(file, { force: true });
       }
-      done.push(ref);
+      if (Object.keys(made).length) { const { media, files } = pack(made); await save((s) => { Object.assign(s.media, media); }, files); }
+      git("push", "-q", "origin", `:${ref}`); // only now, so that nothing is lost on the way
     } catch (e) { console.log(`::warning::${ref}: ${String(e.message).slice(0, 300)}`); }
   }
-  return { ...pack(made), done };
 }
 
 /** Brings back what lay in the old store: GitHub still has every parcel, also after its branch is gone. */
@@ -203,9 +202,7 @@ if (process.argv[1]?.endsWith("bridge.mjs")) {
   if (what === "launch") await save((s) => { s.launch = JSON.parse(readFileSync(file, "utf8")); });
   if (what === "page") await save((s) => { s.page = { version: new Date().toISOString().replace(/\D/g, "").slice(0, 14), html: readFileSync(file, "utf8") }; });
   if (what === "sync") {
-    const { media, files: sealed, done } = await files();
-    if (Object.keys(media).length) await save((s) => { Object.assign(s.media, media); }, sealed);
-    for (const ref of done) git("push", "-q", "origin", `:${ref}`); // only now, so that nothing is lost on the way
+    await files();
     const inbox = await api().then((r) => r.inbox || []).catch((e) => { console.log(`::warning::comments: ${e.message}`); return []; });
     let old = null;
     if (process.env.GITHUB_EVENT_NAME !== "push" && new Date().getMinutes() < 10) try { old = history(); } catch (e) { console.log(`::warning::history: ${e.message.slice(0, 200)}`); }
