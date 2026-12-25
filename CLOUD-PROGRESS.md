@@ -38,6 +38,7 @@ For whoever merges claude/neon-mobile: PerRouteEQSheet keeps its `importEqualize
 Left: after "Stop After Current" at a normal end Play repeats the song, after a sleep timer it goes on (handleStreamCompleted); Repeat can be switched on during an Album Session; the sleeve in the player closes when its layout changes.
 IOS-109 (8670a192 to c54b6165), widgets, Siri, share sheet, Mac Sync pages; tests in MobileRound9OutsideTests; not in a check yet. MobileSyncManager only got `lastTriedPeerID`.
 Left: "… is not in range" stays after the Mac is back while automatic sync is off (handleDiscoveredMacsUpdate); after iOS ended the app with a paused station the widget shows the station, but Play starts the last song.
+IOS-103 to IOS-108 were read by another helper: a wrong test, a page shown twice by Back, and rows that reacted only on their words; repaired in a4e2065f and abfae2c9. IOS-109 was read only by the main run. All of it is in one check.
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 
 ## State (25 December, 14:25, end of the eighth cloud run)

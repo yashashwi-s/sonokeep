@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T10:09:00Z",
- "now": "All five parts of the app were walked through. Another reader looks for mistakes in today's changes before the Macs test everything.",
+ "updated": "2026-12-25T10:14:28Z",
+ "now": "Another reader found four small mistakes in today's changes; they are repaired, and everything goes to the Macs together.",
  "limits": {
-  "at": "2026-12-25T10:09:05Z",
-  "window": 18,
+  "at": "2026-12-25T10:14:33Z",
+  "window": 20,
   "reset": "2026-12-25T14:50:00Z",
   "week": 67
  },
@@ -1666,7 +1666,8 @@
     "d7af38d2",
     "08ee64ae",
     "a516830d",
-    "f85ba90f"
+    "f85ba90f",
+    "abfae2c9"
    ],
    "media": [],
    "comments": [],
@@ -1742,7 +1743,8 @@
     "a28f921e",
     "6a8462e9",
     "8181423b",
-    "a57b853f"
+    "a57b853f",
+    "a4e2065f"
    ],
    "media": [],
    "comments": [],
