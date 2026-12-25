@@ -169,7 +169,7 @@ struct HoldBenchView: View {
             if w > 0 { viewWidth = w }
         }
         .background(ListeningWindowVisibility(visible: $inWindow))
-        .onAppear { if reduceMotion { model.isFlat = true }; subscribe() }
+        .onAppear { if reduceMotion { model.isFlat = true }; subscribe(); syncObserverLiveState() }
         .onChange(of: inWindow) { _, visible in syncObserverLiveState(inWindow: visible) }
         .onChange(of: model.held != nil) { _, held in syncObserverLiveState(isHeld: held) }
         .onReceive(workspace.state.$playbackStatus) { status in syncObserverLiveState(playbackStatus: status) }
