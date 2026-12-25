@@ -1,14 +1,127 @@
 {
  "number": 14,
  "points": 900,
- "crop": [0, 150, 720, 246],
- "crops": {"0": [0, 90, 640, 130], "1": [0, 90, 640, 130]},
+ "crop": [
+  0,
+  434,
+  720,
+  206
+ ],
+ "crops": {
+  "0": [
+   0,
+   90,
+   640,
+   130
+  ],
+  "1": [
+   0,
+   90,
+   640,
+   130
+  ]
+ },
  "strip": true,
  "even": true,
  "size": 72,
- "parts": [["first+2.1", "second+0.95"], ["second+1.75", "second+6.2"], ["a+0.9", "b"], ["b+1.25", "a again"], ["a again+0.95", "b again"], ["b again+1.0", "b again+4.1"]],
+ "parts": [
+  [
+   "first+2.4",
+   "second+1.3"
+  ],
+  [
+   "second+1.85",
+   "second+6.55"
+  ],
+  [
+   "a+2.3",
+   "a+5.3"
+  ],
+  [
+   "b+0.95",
+   "a again"
+  ],
+  [
+   "a again+1.25",
+   "b again"
+  ],
+  [
+   "b again+1.6",
+   "b again+4.2"
+  ]
+ ],
  "caption": [
-  {"text": "The same song, 1987.", "from": 0, "to": 5.9, "at": [60, 520]},
-  {"text": "The 2012 remaster. Better?", "from": 7.4, "to": 11.6, "at": [60, 520]}
+  {
+   "text": "One song. This is the release of 1987.",
+   "from": 0,
+   "to": 5.4,
+   "at": [
+    60,
+    500
+   ]
+  },
+  {
+   "text": "The 2012 remaster. Better, or only louder?",
+   "from": 5.8,
+   "to": 9.8,
+   "at": [
+    60,
+    500
+   ]
+  },
+  {
+   "text": "Now matched: the same average loudness.",
+   "from": 10.2,
+   "to": 99,
+   "at": [
+    60,
+    610
+   ]
+  },
+  {
+   "text": "A: 1987",
+   "from": 10.2,
+   "to": 12.5,
+   "at": [
+    60,
+    740
+   ]
+  },
+  {
+   "text": "B: 2012",
+   "from": 12.9,
+   "to": 16.5,
+   "at": [
+    60,
+    740
+   ]
+  },
+  {
+   "text": "A: 1987",
+   "from": 16.9,
+   "to": 19.3,
+   "at": [
+    60,
+    740
+   ]
+  },
+  {
+   "text": "B: 2012",
+   "from": 19.6,
+   "to": 99,
+   "at": [
+    60,
+    740
+   ]
+  },
+  {
+   "text": "The remaster has lost its peaks.",
+   "from": 12.9,
+   "to": 99,
+   "at": [
+    60,
+    870
+   ]
+  }
  ]
 }

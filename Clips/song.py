@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes our own small piece of music as a lossless recording: song.py OUT.wav [SECONDS] [free]     "free": the tempo breathes and the accents change, as when people play
+"""Writes our own small piece of music as a lossless recording: song.py OUT.wav [SECONDS] [free]     "free": the tempo breathes, as when people play
 Bass, electric piano, a plucked melody, ride cymbal and brushes, all calculated here, so nobody else has rights in it.
 CD quality (44.1 kHz, 16 bit). The cymbal reaches the top of what a CD holds, much weaker than the low tones, as a real one does."""
 import sys
@@ -17,8 +17,8 @@ hz = lambda m: 440 * 2 ** ((m - 69) / 12)
 
 
 free = len(sys.argv) > 3 and sys.argv[3] == "free"
-wind = np.random.default_rng(8); points = np.arange(0, length + 40, beat * 2)
-moved = np.cumsum(np.r_[0, beat * 2 * wind.uniform(.72, 1.35, len(points) - 1)]); accent = 10 ** (wind.uniform(-5, 1, len(points)) / 20)
+wind = np.random.default_rng(11); points = np.arange(0, length + 40, beat * 2)
+moved = np.cumsum(np.r_[0, beat * 2 * wind.uniform(.72, 1.35, len(points) - 1)]); accent = 10 ** (wind.uniform(-1, 0, len(points)) / 20)
 
 
 def put(sound, at, gain=1.0, pan=0.0, wet=0.2):

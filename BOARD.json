@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "The recording of the last clip is done, it is being cut.",
- "updated": "2026-12-25T12:01:44Z",
+ "now": "This round is over: 88 percent of the window is nearly reached. Clip 12 has a better version, clip 14 a first one, clip 13 was dropped.",
+ "updated": "2026-12-25T12:15:14Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -191,19 +191,24 @@
    "id": "CLIP-14",
    "type": "film",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "clip-14-two-masters-preview.mp4",
+     "caption": "One song, two masters: louder, or better?"
+    }
+   ],
    "comments": [],
    "title": "One song, quiet original and loud remaster, at equal loudness",
-   "status": "doing",
-   "note": "The app does what it promises: after matching, both versions are equally loud, measured in the recording. The next recording shows both waveforms while one switches between them.",
-   "updated": "2026-12-25T11:02:07Z"
+   "status": "testing",
+   "note": "First version, no critic has seen it yet. The loud version was made by us with a limiter, the years are made up. One weak place: matched over the whole song, the loud one is still 2 to 3 dB louder in these short excerpts, so the clip only says the same average loudness. A recording with a more even song is under way and should solve that.",
+   "updated": "2026-12-25T12:15:14Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T12:01:34Z",
-  "window": 83,
+  "at": "2026-12-25T12:14:46Z",
+  "window": 87,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 75
+  "week": 76
  }
 }
