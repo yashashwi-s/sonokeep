@@ -53,6 +53,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
                                 )
                             }
                         }
+                        .prominentButton()
                         .controlSize(.small)
                         .disabled(isStarting || serverUsername.trimmingCharacters(in: .whitespaces).isEmpty || serverPassword.isEmpty)
                     }
