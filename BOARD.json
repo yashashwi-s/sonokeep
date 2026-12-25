@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-25T05:59:07Z",
- "now": "SHORT: the blind listening test is better. The record shelf is recorded once more, this time a record is played at the end.",
+ "updated": "2026-12-25T06:31:59Z",
+ "now": "SHORT: the record shelf is recorded with Play at the end; its file waits until the board answers again.",
  "limits": {
   "at": "2026-12-25T04:40:00Z",
   "window": 26,
