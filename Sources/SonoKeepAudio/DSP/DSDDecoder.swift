@@ -12,6 +12,15 @@ public enum DSDDecimationFactor: Int, Sendable, Equatable, CaseIterable {
     case factor8 = 8    // DSD64 -> 352.8 kHz, DSD128 -> 705.6 kHz
     case factor16 = 16  // DSD64 -> 176.4 kHz, DSD128 -> 352.8 kHz
     case factor32 = 32  // DSD64 -> 88.2 kHz,  DSD128 -> 176.4 kHz
+
+    /// The factor that ends at the rate of the output, so that nothing is converted twice. If none does, the lowest PCM
+    /// rate that is not below the output.
+    public static func fitting(dsdRate: Int, outputRate: Double) -> DSDDecimationFactor {
+        guard dsdRate > 0, outputRate > 0 else { return .factor16 }
+        func rate(_ factor: DSDDecimationFactor) -> Double { Double(dsdRate) / Double(factor.rawValue) }
+        if let exact = allCases.first(where: { abs(rate($0) - outputRate) < 1 }) { return exact }
+        return rate(.factor32) > outputRate ? .factor32 : .factor16
+    }
 }
 
 /// Output mode for `DSDDecoder`.

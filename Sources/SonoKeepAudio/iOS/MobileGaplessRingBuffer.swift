@@ -15,6 +15,8 @@ public struct MobileGaplessSegmentMarker: Sendable, Equatable {
     public var wasCrossfaded: Bool
     public var effectiveRate: Double
     public var isLoopWrap: Bool
+    /// The first frame of a song or place that was jumped to. Its gain comes in along with the fades around the jump.
+    public var isNewStream: Bool = false
 
     public static let empty = MobileGaplessSegmentMarker(
         ringFrame: 0,
@@ -41,7 +43,8 @@ public struct MobileGaplessSegmentMarker: Sendable, Equatable {
         sampleRate: Double = 48_000.0,
         wasCrossfaded: Bool = false,
         effectiveRate: Double = 1.0,
-        isLoopWrap: Bool = false
+        isLoopWrap: Bool = false,
+        isNewStream: Bool = false
     ) {
         self.ringFrame = ringFrame
         self.markerID = markerID
@@ -54,6 +57,7 @@ public struct MobileGaplessSegmentMarker: Sendable, Equatable {
         self.wasCrossfaded = wasCrossfaded
         self.effectiveRate = effectiveRate
         self.isLoopWrap = isLoopWrap
+        self.isNewStream = isNewStream
     }
 }
 
@@ -172,7 +176,7 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
 
     /// What a flush cuts off is not thrown away at once: a wave that ends in the middle clicks. Its next few milliseconds
     /// fade out while what follows, a new song or another place in this one, fades in. Used by the consumer only.
-    private let fadeFrames: Int
+    let fadeFrames: Int
     private let fadeOut: UnsafeMutablePointer<Float>
     private let tailLeft: UnsafeMutablePointer<Float>
     private let tailRight: UnsafeMutablePointer<Float>
@@ -247,6 +251,14 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
 
     public var currentReadFrame: UInt64 {
         readIndex.load(ordering: .acquiring)
+    }
+
+    /// The first frame the next `read` takes: behind everything a waiting flush is going to skip.
+    var nextReadFrame: UInt64 {
+        let r = readIndex.load(ordering: .acquiring)
+        guard flushRequested.load(ordering: .acquiring) else { return r }
+        let target = flushTargetWriteFrame.load(ordering: .acquiring)
+        return Int64(bitPattern: target &- r) > 0 ? target : r
     }
 
     public var isFlushPending: Bool {
