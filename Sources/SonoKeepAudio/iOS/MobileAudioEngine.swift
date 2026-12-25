@@ -2704,6 +2704,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let clamped = max(0.5, min(2.0, rate))
         let nextPitch = preservePitch ?? self.preservePitch
         let changed = abs(clamped - self.playbackRate) > 0.001 || nextPitch != self.preservePitch
+        // Read before the speed changes: the place is counted from the start of the song or the last jump at one speed.
+        let place = currentPlaybackTimeSeconds
         self.playbackRate = clamped
         self.preservePitch = nextPitch
         desiredPlaybackRateBits.store(clamped.bitPattern, ordering: .releasing)
@@ -2712,7 +2714,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         refreshFormatSnapshotDSPStages()
 
         if changed, currentTrack != nil {
-            seek(to: currentPlaybackTimeSeconds)
+            seek(to: place)
         }
     }
 
@@ -2729,6 +2731,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     public func applyDrive(_ drive: PracticeDrive) async throws -> DriveRatios {
         let ratios = try practiceController.apply(drive)
+        let place = currentPlaybackTimeSeconds
         practiceDrive = drive
         armedTrainingPlan = nil
         practicePassIndex = 0
@@ -2737,7 +2740,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         renderContext?.playbackRateBits.store(max(0.5, min(2.0, ratios.effectiveMediaRate)).bitPattern, ordering: .releasing)
         refreshFormatSnapshotDSPStages()
         if currentTrack != nil, activeStreamBox.current() != nil {
-            seek(to: currentPlaybackTimeSeconds)
+            seek(to: place)
         }
         return ratios
     }

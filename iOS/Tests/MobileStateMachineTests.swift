@@ -93,6 +93,27 @@ final class MobileStateMachineTests: XCTestCase {
         }
     }
 
+    func testAnotherSpeedStaysAtThePlaceThatIsHeard() async throws {
+        let songs = try songs([130_000])
+        let player = try await OfflinePhone(songs: songs, in: folder)
+        defer { player.close() }
+        let engine = player.controller.engine
+        for (rate, practice) in [(2.0, false), (1.0, false), (0.5, false), (1.0, false), (0.5, true)] {
+            await player.listen(8_000)
+            let place = engine.currentPlaybackTimeSeconds
+            if practice {
+                _ = try await engine.applyDrive(PracticeDrive(rate: rate))
+            } else {
+                player.controller.playbackRate = rate
+            }
+            XCTAssertEqual(engine.currentPlaybackTimeSeconds, place, accuracy: 0.001, "speed \(rate)")
+            for _ in 0..<2_000 where engine.renderContext?.isPlayingFlag.load(ordering: .acquiring) != true {
+                try await Task.sleep(for: .milliseconds(1))
+            }
+        }
+        report(player, "speed")
+    }
+
     /// The next song is decoded two to three seconds ahead, so it is heard although Repeat One has been switched on.
     func testRepeatOneInTheLastSecondsKeepsTheQueueAtTheSongThatIsHeard() async throws {
         let songs = try songs([60_000, 60_000, 60_000], albums: 9)
