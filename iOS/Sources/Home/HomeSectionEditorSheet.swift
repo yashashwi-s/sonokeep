@@ -385,7 +385,7 @@ public struct HomeSectionEditorSheet: View {
             .mobilePointerHover(.highlight)
             .disabled(manualDisabled)
 
-            let folderDisabled = store.allFlattenedFolders().isEmpty
+            let folderDisabled = store.folders.isEmpty // not every folder inside: the page is drawn at each letter
             Button {
                 showingFolderPicker = true
             } label: {

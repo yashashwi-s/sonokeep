@@ -310,4 +310,15 @@ final class MobileRedrawWorkTests: XCTestCase {
         store.applySurgicalTrackPatches(trackIDs: [other]) { $0.isLoved = false }
         try await check("One song less")
     }
+
+    // MARK: - Home
+
+    func testTheTopFoldersTellWhetherThereAreFoldersAtAll() async throws {
+        let full = try await makeStore(Self.songs(200))
+        XCTAssertFalse(full.folders.isEmpty)
+        XCTAssertFalse(full.allFlattenedFolders().isEmpty)
+        let empty = try await makeStore([])
+        XCTAssertTrue(empty.folders.isEmpty)
+        XCTAssertTrue(empty.allFlattenedFolders().isEmpty)
+    }
 }
