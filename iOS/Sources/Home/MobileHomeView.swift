@@ -636,7 +636,8 @@ public struct MobileHomeView: View {
             },
             onRequestRemoval: { removal in
                 pendingRemoval = removal
-            }
+            },
+            onWillPlay: { forgetMix() }
         )
     }
 

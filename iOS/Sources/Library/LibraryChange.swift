@@ -385,17 +385,21 @@ struct MobileAlbumActionsMenuContent: View {
     let onAddToPlaylist: (GroupedAlbum) -> Void
     let onEditTags: (GroupedAlbum) -> Void
     let onRequestRemoval: (SongRemoval) -> Void
+    /// Called before the album starts, for a page that has something else on its way to the player.
+    var onWillPlay: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.songPageOpener) private var opener
 
     var body: some View {
         Button {
+            onWillPlay()
             store.playAlbum(album, shuffled: false)
         } label: {
             Label("Play", systemImage: "play")
         }
         Button {
+            onWillPlay()
             store.playAlbum(album, shuffled: true)
         } label: {
             Label("Shuffle", systemImage: "shuffle")
