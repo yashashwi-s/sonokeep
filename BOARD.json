@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T08:05:00Z",
-  "now": "Looking for faults in backups, room correction, file tools and phone pairing.",
+  "updated": "2026-12-25T08:11:00Z",
+  "now": "Six faults of this round are on their way to a real Mac and a simulated iPhone; the search goes on.",
   "cards": [
     {
       "id": "SND-1",
@@ -558,9 +558,49 @@
       "type": "bug",
       "status": "testing",
       "note": "When filing albums into the library fails or is stopped, everything goes back. If one song could not go back, because something new lay in its place, nobody was told. Now the message names it. Proved with a test here; the check on a real Mac comes next.",
-      "updated": "2026-12-25T08:05:00Z",
+      "updated": "2026-12-25T08:11:00Z",
       "commits": [
         "3d43783b"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-40",
+      "title": "Room correction with a long filter made hi-res music silent",
+      "type": "bug",
+      "status": "testing",
+      "note": "A long filter of the kind that has its middle as the most important part was cut in the wrong place for music with a high sample rate, and hardly any sound was left. A damaged filter file turned all music silent; it is refused now. Proved with random tests here; the check on a real Mac is running.",
+      "updated": "2026-12-25T08:11:00Z",
+      "commits": [
+        "874e674b"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-41",
+      "title": "Exported tables could lose entries",
+      "type": "bug",
+      "status": "testing",
+      "note": "When a title had a comma or quotation mark directly followed by an accent sign, the columns of that line moved and entries were lost when the table was read again. Proved with random tests here; the check on a real Mac is running.",
+      "updated": "2026-12-25T08:11:00Z",
+      "commits": [
+        "4d507d92"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-42",
+      "title": "The phone stood still when it had thousands of changes to send",
+      "type": "bug",
+      "status": "testing",
+      "note": "6,000 edited songs took 125 seconds to prepare, now half a second. The first sync also no longer sends songs again for every old change. Proved with random tests here; the check on a real Mac is running.",
+      "updated": "2026-12-25T08:11:00Z",
+      "commits": [
+        "720a2687",
+        "c4ee52d5"
       ],
       "media": [],
       "comments": []
@@ -568,8 +608,8 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T07:46:29Z",
-    "window": 64,
+    "at": "2026-12-25T08:07:46Z",
+    "window": 69,
     "reset": "2026-12-25T09:50:00Z",
     "week": 61
   }
