@@ -985,6 +985,24 @@ extension LibraryDatabase {
         try execute("DELETE FROM play_history;")
     }
 
+    /// Forgets that these songs were ever played. The songs themselves may be gone already.
+    public func deleteListening(ofTracks ids: [UUID]) throws {
+        let handle = try requireHandle()
+        try withTransaction {
+            for table in ["play_history", "play_events", "play_stat_changes"] {
+                let stmt = try prepare("DELETE FROM \(table) WHERE track_id = ?;")
+                defer { sqlite3_finalize(stmt) }
+                for id in ids {
+                    sqlite3_reset(stmt)
+                    Self.bindText(stmt, 1, id.uuidString)
+                    guard sqlite3_step(stmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                }
+            }
+        }
+    }
+
     public func fetchPlayStatChanges(since: Date? = nil) throws -> [PlayStatChangeEvent] {
         let sql: String
         if since != nil {
