@@ -3,6 +3,7 @@ import Network
 import XCTest
 import SonoKeepCore
 import SonoKeepIntegrations
+import SonoKeepMetadata
 import SonoKeepSync
 @testable import SonoKeep
 
@@ -241,5 +242,21 @@ final class MobileDamagedFileTests: XCTestCase {
         }
         let usual = String(repeating: "(", count: 20) + "blue" + String(repeating: ")", count: 20)
         XCTAssertNotNil(try SearchQueryParser.parseStrict(usual).root)
+    }
+
+    // MARK: - Lyrics
+
+    /// 5,000 times in front of 20,000 timed words made 100 million words out of a file of 300 KB.
+    func testALyricLineWithThousandsOfTimesDoesNotFillTheMemory() {
+        let text = String(repeating: "[00:01.00]", count: 5_000) + String(repeating: "<00:01.10>la ", count: 20_000)
+        let start = Date()
+        let lines = LyricsManager.parseLRC(text).lines
+        XCTAssertLessThan(Date().timeIntervalSince(start), 20)
+        XCTAssertEqual(lines.count, 5_000)
+        XCTAssertTrue(lines.first?.text.hasPrefix("la la") == true)
+
+        // A chorus keeps its timed words.
+        let chorus = LyricsManager.parseLRC("[00:01.00][00:20.00]<00:01.00>Hey <00:01.50>you").lines
+        XCTAssertEqual(chorus.map(\.words.count), [2, 2])
     }
 }
