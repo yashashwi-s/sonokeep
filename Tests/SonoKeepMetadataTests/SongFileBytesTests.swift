@@ -358,6 +358,23 @@ let version = [0x0410, 0x0407, 0x0402, 0x0003][random.below(4)]
         }
     }
 
+    /// MP3 or ADPCM in a WAV, and Apple's old IMA kind of AIFF: the samples are counted in the file.
+    func testPackedSoundInWAVAndAIFFHasItsRealLength() throws {
+        func chunk(_ name: String, _ payload: Data) -> Data { all([Data(name.utf8), little(payload.count), payload]) }
+        for (kind, seconds) in [(2, 20.0), (0x55, 20.0), (7, 40_000.0 / 88_200), (1, 40_000.0 / 88_200)] {
+            let format = chunk("fmt ", all([little(kind, 2), little(2, 2), little(44_100), little(88_200), little(4, 2), little(4, 2)]))
+            let body = all([Data("WAVE".utf8), format, chunk("fact", little(882_000)), chunk("data", Data(count: 40_000))])
+            let url = folder.appendingPathComponent("packed.wav")
+            try all([Data("RIFF".utf8), little(body.count), body]).write(to: url)
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, seconds, accuracy: 0.000_001, "\(kind)")
+        }
+        let common = all([big(2, 2), big(13_782), big(16, 2), Data([0x40, 0x0E, 0xAC, 0x44, 0, 0, 0, 0, 0, 0]), Data("ima4".utf8), Data(count: 2)])
+        let body = all([Data("AIFCCOMM".utf8), big(common.count), common, Data("SSND".utf8), big(13_782 * 68 + 8), Data(count: 13_782 * 68 + 8)])
+        let url = folder.appendingPathComponent("packed.aifc")
+        try all([Data("FORM".utf8), big(body.count), body]).write(to: url)
+        XCTAssertEqual(try MetadataIO.readTrack(at: url).track.durationSeconds, 20, accuracy: 0.01)
+    }
+
     /// A song on a network drive: only its two ends cross the network, not 40 MB of sound.
     func testTheSoundIsNotRead() throws {
         var random = Random(1)
