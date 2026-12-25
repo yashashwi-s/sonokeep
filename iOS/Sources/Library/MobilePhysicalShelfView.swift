@@ -336,6 +336,7 @@ public struct MobilePhysicalShelfView: View {
                     RoundedRectangle(cornerRadius: 4)
                         .stroke(palette.steelReference.color.opacity(isSelected ? 0 : 0.5), lineWidth: hairline)
                 )
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])

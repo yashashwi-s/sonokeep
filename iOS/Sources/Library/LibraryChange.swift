@@ -271,7 +271,7 @@ extension MobilePlayShuffleBar {
                 .mobileButtonLabel()
                 .lineLimit(oneLine ? 1 : nil)
                 .fixedSize(horizontal: oneLine, vertical: false)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 30) // 44 points with the button's own edge
         }
         .buttonStyle(.borderedProminent)
         .mobileProminentButtonTint()
@@ -285,7 +285,7 @@ extension MobilePlayShuffleBar {
                 .mobileButtonLabel()
                 .lineLimit(oneLine ? 1 : nil)
                 .fixedSize(horizontal: oneLine, vertical: false)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 30) // 44 points with the button's own edge
         }
         .buttonStyle(.bordered)
         .mobilePointerHover(.highlight)

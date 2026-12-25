@@ -1257,6 +1257,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                             Image(systemName: "shuffle")
                                 .foregroundStyle(state.isShuffleEnabled ? palette.accentColor : palette.secondaryInk)
                                 .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .mobilePointerHover(.highlight)
@@ -1269,6 +1270,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                         } label: {
                             Image(systemName: "backward.fill")
                                 .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .mobilePointerHover(.highlight)
@@ -1281,6 +1283,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                         Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
                             .font(.title3)
                             .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .mobilePointerHover(.highlight)
@@ -1291,6 +1294,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                     } label: {
                         Image(systemName: "forward.fill")
                             .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(!state.canSkipForward)
@@ -1304,6 +1308,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                             Image(systemName: state.repeatMode == .one ? "repeat.1" : "repeat")
                                 .foregroundStyle(state.repeatMode == .off ? palette.secondaryInk : palette.accentColor)
                                 .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .mobilePointerHover(.highlight)
@@ -1320,6 +1325,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                         } label: {
                             Image(systemName: "quote.bubble")
                                 .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .mobilePointerHover(.highlight)
@@ -1330,6 +1336,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                         } label: {
                             Image(systemName: "list.bullet")
                                 .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .mobilePointerHover(.highlight)

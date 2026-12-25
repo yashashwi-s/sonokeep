@@ -289,7 +289,7 @@ public struct PerRouteEQSheet: View {
             Button {
                 controller.undoLastEQChange(for: selectedRoute, deviceName: activeDeviceName)
             } label: {
-                Label("Undo", systemImage: "arrow.uturn.backward").mobileButtonLabel().frame(minHeight: 44)
+                Label("Undo", systemImage: "arrow.uturn.backward").mobileButtonLabel().frame(minHeight: 44).contentShape(Rectangle())
             }
             .disabled(!controller.canUndoEQChange(for: selectedRoute, deviceName: activeDeviceName) || editingProfile != nil)
         }

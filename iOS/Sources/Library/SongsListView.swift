@@ -536,6 +536,7 @@ public struct SongsListView: View {
                                 .lineLimit(1)
                         }
                         .frame(minWidth: max(44, thumbPt + 12), minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selectedArtistFacetKey == nil ? .isSelected : [])
@@ -568,6 +569,7 @@ public struct SongsListView: View {
                                     .frame(maxWidth: max(60, thumbPt + 14))
                             }
                             .frame(minWidth: max(44, thumbPt + 12), minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -637,6 +639,7 @@ public struct SongsListView: View {
                             .foregroundStyle(palette.accentColor)
                             .padding(.horizontal, 12)
                             .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear artist filter \(activeFacet)")
