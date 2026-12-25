@@ -34,7 +34,7 @@ Needs a real iPad: moving and deleting rows of a playlist, dragging the whole qu
 
 Then, 10:40: IOS-84 and IOS-85 (0bdefad8 to e9d479b3), touch areas and cut words; tests in MobileCutOffTextTests. A segmented Picker gets `.mobileSegments()`: it becomes a menu when a name doesn't fit. A plain button needs `.contentShape(Rectangle())` inside its label. If testSegmentsBecomeAMenuWhenANameDoesNotFit is red, the segments need their own measurement.
 Left: titles still too long at 375 points: Marginalia Pin, New Accession Card, Tap to Sync, Sync Scope (de, es, fr).
-IOS-78 to IOS-87 are all in the newest check of this branch; the run of claude/iphone-ipad-wip-silent was stopped, it was started by mistake.
+GREEN on both, everything: 9e17da39 (470 iPhone tests, 2 skipped; all Mac tests), with IOS-78 to IOS-87.
 
 Then, 10:50: IOS-86 (8c0e3b70, 6ecbb5a2) and IOS-87 (ba37132e); tests in MobileLateAnswerTests. Music that has to be fetched first takes `player.beginMusicRequest()` when it is tapped and plays only if `isNewest(request)` when it is there. Restoring the last session is no request.
 Left: Hand Off from the Mac could use the same (it answers within a second at home).

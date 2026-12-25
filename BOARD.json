@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T06:01:11Z",
- "now": "This morning's repairs are being built and tested on the Macs. Nothing new starts before the result is there.",
+ "updated": "2026-12-25T06:08:53Z",
+ "now": "This morning's repairs passed all tests. Now: ways to lose something by accident, and small leftovers.",
  "limits": {
-  "at": "2026-12-25T05:49:49Z",
-  "window": 33,
+  "at": "2026-12-25T06:08:33Z",
+  "window": 37,
   "reset": "2026-12-25T09:50:00Z",
   "week": 57
  },
@@ -1262,9 +1262,9 @@
    "id": "IOS-78",
    "title": "The small player says why a song is not heard",
    "type": "bug",
-   "status": "testing",
-   "note": "A tap on a song whose file is missing or still in iCloud only changed the title in the small player. The reason stood in the full player alone. Now it stands in the small player too. The check on the Macs is running; how it looks was not seen in a picture.",
-   "updated": "2026-12-25T05:10:39Z"
+   "status": "done",
+   "note": "A tap on a song whose file is missing or still in iCloud only changed the title in the small player. The reason stood in the full player alone. Now it stands in the small player too. Built and all tests pass on the Macs; how it looks was not seen in a picture.",
+   "updated": "2026-12-25T06:08:53Z"
   },
   {
    "media": [],
@@ -1275,9 +1275,9 @@
    "id": "IOS-79",
    "title": "A saved queue on Home really plays",
    "type": "bug",
-   "status": "testing",
-   "note": "While the music was paused, also right after opening the app, a tap on a saved queue only loaded it and nothing was heard. A queue whose songs were all deleted did nothing at all. Now it plays, or a message says why it can't. The check on the Macs is running.",
-   "updated": "2026-12-25T04:57:47Z"
+   "status": "done",
+   "note": "While the music was paused, also right after opening the app, a tap on a saved queue only loaded it and nothing was heard. A queue whose songs were all deleted did nothing at all. Now it plays, or a message says why it can't. Built and all tests pass on the Macs.",
+   "updated": "2026-12-25T06:08:53Z"
   },
   {
    "media": [],
@@ -1288,9 +1288,9 @@
    "id": "IOS-80",
    "title": "Setting the end of a loop before its start says so",
    "type": "bug",
-   "status": "testing",
-   "note": "The button felt as if it had worked, but nothing changed. Now a line says that B has to come after A. On an iPad keyboard the shortcut still says nothing. The check on the Macs is running.",
-   "updated": "2026-12-25T04:57:47Z"
+   "status": "done",
+   "note": "The button felt as if it had worked, but nothing changed. Now a line says that B has to come after A. On an iPad keyboard the shortcut still says nothing. Built and all tests pass on the Macs.",
+   "updated": "2026-12-25T06:08:53Z"
   },
   {
    "media": [],
@@ -1303,9 +1303,9 @@
    "id": "IOS-81",
    "title": "Playlists do less work when they hold thousands of songs",
    "type": "speed",
-   "status": "testing",
-   "note": "A playlist's page copied all its songs at every play, pause and letter typed, and the list of playlists looked up every song. Now that happens only after something changed. Tests compare the new way with the plain one after every kind of change. The check is running; the gain was not measured.",
-   "updated": "2026-12-25T04:59:55Z"
+   "status": "done",
+   "note": "A playlist's page copied all its songs at every play, pause and letter typed, and the list of playlists looked up every song. Now that happens only after something changed. Tests compare the new way with the plain one after every kind of change. Built and all tests pass on the Macs; the gain was not measured.",
+   "updated": "2026-12-25T06:08:53Z"
   },
   {
    "media": [],
@@ -1319,9 +1319,9 @@
    "id": "IOS-82",
    "title": "The queue does less work when it holds thousands of songs",
    "type": "speed",
-   "status": "testing",
-   "note": "The queue on iPad and the queue page went through all songs at every play and pause. Now only after the queue changed. The check is running; the gain was not measured, and dragging the whole queue was not tried on an iPad.",
-   "updated": "2026-12-25T04:59:55Z"
+   "status": "done",
+   "note": "The queue on iPad and the queue page went through all songs at every play and pause. Now only after the queue changed. Built and all tests pass on the Macs; the gain was not measured, and dragging the whole queue was not tried on an iPad.",
+   "updated": "2026-12-25T06:08:53Z"
   },
   {
    "media": [],
@@ -1333,9 +1333,9 @@
    "id": "IOS-83",
    "title": "Choosing albums and artists for the sync, and arranging Home, do less work",
    "type": "speed",
-   "status": "testing",
-   "note": "Every tap sorted or searched all names again. Now that happens only when the names or the search change. The check is running; the gain was not measured.",
-   "updated": "2026-12-25T04:59:55Z"
+   "status": "done",
+   "note": "Every tap sorted or searched all names again. Now that happens only when the names or the search change. Built and all tests pass on the Macs; the gain was not measured.",
+   "updated": "2026-12-25T06:08:53Z"
   },
   {
    "media": [],
@@ -1346,9 +1346,9 @@
    "id": "IOS-84",
    "title": "Buttons answer to a tap anywhere on them",
    "type": "polish",
-   "status": "testing",
-   "note": "Some buttons, among them play and next in the iPad player bar, only took a tap exactly on the symbol. Now the whole area counts, and Play and Shuffle above lists are higher. The check is waiting; it was not tried on a device.",
-   "updated": "2026-12-25T05:05:08Z"
+   "status": "done",
+   "note": "Some buttons, among them play and next in the iPad player bar, only took a tap exactly on the symbol. Now the whole area counts, and Play and Shuffle above lists are higher. Built and all tests pass on the Macs; it was not tried on a device.",
+   "updated": "2026-12-25T06:08:53Z"
   },
   {
    "media": [],
@@ -1364,9 +1364,9 @@
    "id": "IOS-85",
    "title": "Words that were cut off can be read",
    "type": "polish",
-   "status": "testing",
-   "note": "Mostly in German, French and Spanish: tabs, Undo and Redo in the queue, titles of the playlist editors, error messages, and the buttons above the songs on a small iPad. Where words don't fit, a menu, a second line or a shorter word is used. Widths were worked out, not seen in pictures. The check is waiting.",
-   "updated": "2026-12-25T05:05:08Z"
+   "status": "done",
+   "note": "Mostly in German, French and Spanish: tabs, Undo and Redo in the queue, titles of the playlist editors, error messages, and the buttons above the songs on a small iPad. Where words don't fit, a menu, a second line or a shorter word is used. Widths were worked out, not seen in pictures. Built and all tests pass on the Macs.",
+   "updated": "2026-12-25T06:08:53Z"
   },
   {
    "media": [],
@@ -1379,9 +1379,9 @@
    "id": "IOS-86",
    "title": "Music that took long to arrive no longer interrupts what you started since",
    "type": "bug",
-   "status": "testing",
-   "note": "A song from a slow music server, or a file opened from Files, could replace an album or a radio station started meanwhile. Songs of a server album could also join the downloads. Now only the newest wish plays; a late file stays in the library. The check is waiting.",
-   "updated": "2026-12-25T05:10:39Z"
+   "status": "done",
+   "note": "A song from a slow music server, or a file opened from Files, could replace an album or a radio station started meanwhile. Songs of a server album could also join the downloads. Now only the newest wish plays; a late file stays in the library. Built and all tests pass on the Macs.",
+   "updated": "2026-12-25T06:08:53Z"
   },
   {
    "media": [],
@@ -1392,9 +1392,9 @@
    "id": "IOS-87",
    "title": "A period chosen in Insights stays chosen",
    "type": "bug",
-   "status": "testing",
-   "note": "While a long listening history was read again, the period or year just chosen jumped back. The check is waiting; there is no test of its own for it.",
-   "updated": "2026-12-25T05:05:35Z"
+   "status": "done",
+   "note": "While a long listening history was read again, the period or year just chosen jumped back. Built and all tests pass on the Macs; there is no test of its own for it.",
+   "updated": "2026-12-25T06:08:53Z"
   }
  ],
  "replies": []
