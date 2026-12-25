@@ -68,9 +68,9 @@ final class MobileNeonSyncTests: XCTestCase {
 
         let unhashable = Track(
             filePath: "/Mac/OfflineDrive/Song.flac",
+            fileHash: nil,
             format: .flac,
             title: "Transiently Unreadable",
-            fileHash: nil,
             contentSHA256: nil
         )
         let hashable = Track(
@@ -89,13 +89,26 @@ final class MobileNeonSyncTests: XCTestCase {
         XCTAssertEqual(plan.missingHashTracks.map(\.id), [unhashable.id])
     }
 
-    func testBackgroundDiscoverySuspensionPreservesCachedEndpointAndResumesOnForeground() async throws {
-        let db = try LibraryDatabase.inMemory()
-        let manager = MobileSyncManager(
-            database: db,
+    private func makeIsolatedManager(database: LibraryDatabase) -> MobileSyncManager {
+        let scheduler = MobileSyncScheduler(
+            database: database,
+            musicDirectoryURL: tempDir.appendingPathComponent("Music", isDirectory: true),
+            stagingDirectoryURL: tempDir.appendingPathComponent("Staging", isDirectory: true),
+            artworkCacheDirectoryURL: tempDir.appendingPathComponent("Artwork", isDirectory: true)
+        )
+        return MobileSyncManager(
+            database: database,
+            pskStore: InMemorySyncPSKStore(),
+            scheduler: scheduler,
             stateDirectoryURL: tempDir,
             observeAppLifecycle: false
         )
+    }
+
+    func testBackgroundDiscoverySuspensionPreservesCachedEndpointAndResumesOnForeground() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeIsolatedManager(database: db)
+        defer { manager.stopDiscovery() }
 
         let peerID = "mac-peer-bg"
         let endpoint = NWEndpoint.hostPort(host: "192.168.1.50", port: 54321)
@@ -114,11 +127,8 @@ final class MobileNeonSyncTests: XCTestCase {
 
     func testBackgroundDiscoveryDefersUntilForegroundAndResumesOnActivate() async throws {
         let db = try LibraryDatabase.inMemory()
-        let manager = MobileSyncManager(
-            database: db,
-            stateDirectoryURL: tempDir,
-            observeAppLifecycle: false
-        )
+        let manager = makeIsolatedManager(database: db)
+        defer { manager.stopDiscovery() }
 
         manager.handleAppDidEnterBackground()
         manager.startDiscovery()

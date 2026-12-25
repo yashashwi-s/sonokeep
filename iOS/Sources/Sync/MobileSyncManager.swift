@@ -1153,7 +1153,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             // Keep the flag if the scope was edited while this sync was running.
             if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange != true {
-                persistedState.peerMetadata[peerID]?.needsFullScopePull = retryRecordsAreOutdated
+                persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].needsFullScopePull =
+                    retryRecordsAreOutdated || !plan.missingHashTracks.isEmpty
             }
             if let latestChange = pullOutcome.latestChange {
                 persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].lastChange = latestChange
