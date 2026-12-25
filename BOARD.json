@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T02:03:00Z",
- "now": "One test is red, by chance of the slow test Mac as it looks. Small polish, then a last check.",
+ "updated": "2026-12-25T02:31:33Z",
+ "now": "The newest check of the Mac app is green, every test passed. I am reading the last changes once more and looking for small faults.",
  "limits": {
-  "at": "2026-12-25T01:59:22Z",
-  "window": 70,
+  "at": "2026-12-25T02:30:28Z",
+  "window": 79,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 49
+  "week": 50
  },
  "cards": [
   {
@@ -117,9 +117,9 @@
    "id": "MAC-8",
    "title": "Smooth with 50,000 songs",
    "type": "speed",
-   "status": "doing",
-   "note": "With 50,000 songs on a slow test Mac: the queue page opens in 420 ms instead of 1,330, selecting all songs takes 0.12 s instead of 3.6. Still slow there: the radio page (0.95 s, now being measured part by part) and the equalizer (0.84 s). The app you install is several times faster than this test build.",
-   "updated": "2026-12-24T19:47:00Z",
+   "status": "done",
+   "note": "With 50,000 songs on a slow test Mac, most pages now answer in 0.2 to 0.6 s; the queue page took 1.3 s and now takes about 0.35, a rating 0.7 and now about 0.35. Slowest left there: a full queue of 50,000 songs and the equalizer, both 0.7 to 0.8 s. The app you install should be faster than this test build, that was not measured. Proved by the check of 25 December, 08:00.",
+   "updated": "2026-12-25T02:31:33Z",
    "commits": [
     "3806cc4",
     "ff48832",
@@ -412,15 +412,15 @@
    "id": "MAC-30",
    "title": "A long recording lost its place when the drive disappeared",
    "type": "bug",
-   "status": "testing",
-   "note": "A drive that is pulled out counted as the end of the song, so an audiobook or concert started at 0:00 the next time. Now the place is kept, and the music waits at that song instead of running through the queue. Written with two tests, the check is still to come.",
+   "status": "done",
+   "note": "A drive that is pulled out counted as the end of the song, so an audiobook or concert started at 0:00 the next time. Now the place is kept, and the music waits at that song instead of running through the queue. Proved by the check of 25 December, 08:00. Never tried with a real drive.",
    "commits": [
     "8ed6972",
     "a4054c5"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:20:00Z"
+   "updated": "2026-12-25T02:31:33Z"
   },
   {
    "id": "MAC-31",
@@ -514,8 +514,8 @@
    "id": "MAC-37",
    "title": "Undo for playlists and replaced queues is exact",
    "type": "bug",
-   "status": "testing",
-   "note": "Two quick additions to a playlist both stay, a new playlist can be taken back, every replaced queue comes back in turn, and an open menu keeps its songs while a scan runs. Mostly proved by the check of 25 December, 03:15; after more than twenty edits, Undo can still offer a step that does nothing.",
+   "status": "done",
+   "note": "Two quick additions to a playlist both stay, a new playlist can be taken back, every replaced queue comes back in turn, an open menu keeps its songs while a scan runs, and Undo no longer offers steps that do nothing. Proved by the check of 25 December, 08:00.",
    "commits": [
     "8bb1a47",
     "39f6c81",
@@ -526,20 +526,20 @@
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T21:52:00Z"
+   "updated": "2026-12-25T02:31:33Z"
   },
   {
    "id": "MAC-38",
    "title": "Progress for the library check, duplicates and imports",
    "type": "feature",
-   "status": "testing",
-   "note": "They now show that they are running; the check and moving duplicates to the Trash show numbers and can be stopped. Only stopping the check has a test. Written with tests, the check is still to come.",
+   "status": "done",
+   "note": "They now show that they are running; the check and moving duplicates to the Trash show numbers and can be stopped. The tests pass, but only stopping the check has a test of its own. Proved by the check of 25 December, 08:00.",
    "commits": [
     "1507e55"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:26:00Z"
+   "updated": "2026-12-25T02:31:33Z"
   },
   {
    "id": "MAC-39",
