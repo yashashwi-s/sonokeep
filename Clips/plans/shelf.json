@@ -3,10 +3,18 @@
  "say": [
   {
    "from": 0,
+   "to": 7.7,
+   "lines": [
+    "Music files that stand",
+    "like records."
+   ]
+  },
+  {
+   "from": 8.0,
    "to": 99,
    "lines": [
-    "Run a finger",
-    "along the shelf."
+    "Take one out.",
+    "Play it."
    ]
   }
  ],
@@ -14,8 +22,8 @@
   {
    "page": "tall-shelf",
    "clip": "shelf",
-   "from": "lifted@+0.1",
-   "len": 11.083333333333334,
+   "from": "lifted@+0",
+   "len": 12,
    "view": 0.54,
    "fit": [
     0.97,
@@ -23,18 +31,19 @@
    ]
   }
  ],
- "loop": 0.3,
+ "loop": 0.35,
  "music": {
-  "song": 1079,
-  "from": 29.576462,
+  "song": 1042,
+  "from": 8.0,
   "round": true
  },
  "stills": [
   0,
   1.2,
-  3,
-  5,
-  7,
-  9
+  4,
+  7.5,
+  8.3,
+  9,
+  11
  ]
 }

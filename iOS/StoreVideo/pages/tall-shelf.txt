@@ -26,22 +26,18 @@ comb 0.3 0.3 Plum Branches|Seascape|Symphony No. 9|Yellow Room|Weather Systems|C
 sleep 1.5
 shot ready
 tree ready
-# once without a recording: the player opens for the first time
-touch 0.39 0.869
-sleep 3
-shot playing
-tree playing
-sweep 0.3 0.3 Low Tide|Church Bells|Weather Systems
-sleep 2
-shot again
 clip shelf slow
 sleep 0.3
+# nothing may play before, the small player would lie over Play
 # one record a second (120 a minute), and Play eight seconds after the finger touched the first
 sweep 0.65 0.35 Low Tide|Church Bells|Weather Systems|Yellow Room|Symphony No. 9|Seascape|Plum Branches
 mark lifted
 beatat 8 0.39 0.869
 mark play
-sleep 4.3
+# the small player comes where Play was a moment ago: a second tap opens it, with the cover large
+beatat 1.5 0.30 0.869
+mark open
+sleep 2.9
 end
 shot shelf end
 tree shelf end
