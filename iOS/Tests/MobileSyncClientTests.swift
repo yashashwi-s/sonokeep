@@ -874,6 +874,50 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertEqual(list?.trackIDs, [song.id])
     }
 
+    func testANewCoverFromTheMacsLibraryArrives() async throws {
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        let audio = try writeFixtureAudio(name: "Cover.flac", byteCount: 50_000, seed: 73)
+        var song = makeTrack(title: "Cover", fileSize: 50_000, contentSHA256: audio.sha256)
+        await handler.setFile(sha256: audio.sha256, url: audio.url)
+        await handler.configure(
+            entries: [ChangeLogEntry(seq: 1, entityType: .track, entityID: song.id.uuidString, op: .upsert)], tracks: [song]
+        )
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: InMemorySyncPSKStore())
+        try await manager.pair(
+            with: SyncDiscoveredMac(
+                peerID: handler.serverPeerID, displayName: handler.serverDisplayName,
+                endpoint: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!), txtRecords: ["pair": "1"]
+            ),
+            sixDigitCode: pairSession.code
+        )
+        let syncPort = await server.syncPort
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: try XCTUnwrap(syncPort))!)
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+
+        let cover = Data([1, 2, 3, 4]), hash = SyncSHA256.hashData(cover)
+        await handler.setArtwork(sha256: hash, data: cover)
+        song.artworkHash = hash
+        song.hasFrontCover = true
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 1, entityType: .track, entityID: song.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 2, entityType: .track, entityID: song.id.uuidString, op: .upsert)
+            ],
+            tracks: [song]
+        )
+        let second = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        XCTAssertEqual(second.downloadedAudioCount, 0)
+        let saved = try await db.fetchTrack(id: song.id)
+        XCTAssertEqual(saved?.artworkHash, hash)
+        let picture = try await db.fetchArtwork(hash: hash)
+        XCTAssertEqual(picture?.data, cover)
+    }
+
     func testASongDeletedOnThePhoneStaysDeletedWhenTheMacPlaysIt() async throws {
         let handler = LoopbackMacServerHandler()
         let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())

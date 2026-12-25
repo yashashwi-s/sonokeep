@@ -828,6 +828,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let effectivePriorityIDs = overridePriorityIDs ?? self.prioritizedTrackIDs
             let plan = try await scheduler.buildPlan(
                 incomingTracks: pullOutcome.tracksNeedingAudioOrCommit + tracksToRetry,
+                updatedTracks: pullOutcome.updatedTracks,
                 preferAAC256: negotiatedScope.saveSpaceTranscodeAAC256,
                 prioritizedTrackIDs: effectivePriorityIDs
             )
@@ -2051,7 +2052,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private struct RemotePullOutcome {
         let entriesCount: Int
         let latestServerSeq: Int64
-        let metadataUpdatedCount: Int
+        /// Songs that are here already and got new tags, ratings or covers.
+        let updatedTracks: [Track]
+        var metadataUpdatedCount: Int { updatedTracks.count }
         let tracksNeedingAudioOrCommit: [Track]
         /// Songs whose full record arrived, or that the Mac removed.
         let replacedOrRemovedTrackIDs: Set<UUID>
@@ -2390,7 +2393,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return RemotePullOutcome(
             entriesCount: allEntries.count,
             latestServerSeq: highestSeq,
-            metadataUpdatedCount: metadataUpdatesToUpsert.count,
+            updatedTracks: metadataUpdatesToUpsert,
             tracksNeedingAudioOrCommit: tracksNeedingTransfer,
             replacedOrRemovedTrackIDs: Set(remoteTracksByID.keys).union(
                 allEntries.lazy.filter { $0.entityType == .track && $0.op == .delete }.compactMap { UUID(uuidString: $0.entityID) }

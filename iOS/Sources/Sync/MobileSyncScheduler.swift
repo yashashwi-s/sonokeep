@@ -372,8 +372,10 @@ public final class MobileSyncScheduler: Sendable {
     /// - Filters out unsupported mobile formats (DSD `.dsf`/`.dff`, WMA `.wma`).
     /// - Deduplicates audio by `contentSHA256` against existing local tracks and within the batch.
     /// - Deduplicates album artwork hashes so each unique cover is downloaded at most once per album.
+    /// - `updatedTracks` are here already and only their tags changed. Their covers may still be missing.
     public func buildPlan(
         incomingTracks: [Track],
+        updatedTracks: [Track] = [],
         preferAAC256: Bool,
         prioritizedTrackIDs: [UUID] = [],
         explicitRecentlyAddedIDs: Set<UUID> = [],
@@ -406,13 +408,15 @@ public final class MobileSyncScheduler: Sendable {
         var uniqueArtworkHashes: [String] = []
         var seenArtworkHashes = Set<String>()
 
-        for (track, tier) in ordered {
+        for track in ordered.map(\.track) + updatedTracks {
             if let artHash = track.artworkHash, !artHash.isEmpty, seenArtworkHashes.insert(artHash).inserted {
-                if try await database.fetchArtwork(hash: artHash) == nil {
+                if try await !database.hasArtwork(hash: artHash) {
                     uniqueArtworkHashes.append(artHash)
                 }
             }
+        }
 
+        for (track, tier) in ordered {
             let rawSHA = (track.contentSHA256?.isEmpty == false ? track.contentSHA256 : track.fileHash) ?? ""
             guard !rawSHA.isEmpty else { continue }
 

@@ -75,6 +75,21 @@ final class MobileSyncSpaceTests: XCTestCase {
         XCTAssertEqual(try files(), ["\(next.contentSHA256!).mp3"])
     }
 
+    /// A new cover that is only in the Mac's library changes no file, so no song is loaded, but the cover must arrive.
+    func testANewCoverOfASongThatIsHereArrives() async throws {
+        let mac = Mac(), phone = try await makePhone(mac)
+        var song = await mac.add("Song", format: .flac, bytes: 20_000)
+        let scope = SyncScopeConfiguration(syncEntireLibrary: true)
+        _ = try await phone.sync([song], scope)
+        song.artworkHash = await mac.addCover(Data([1, 2, 3]))
+        let result = try await phone.sync([], updated: [song], scope)
+        XCTAssertEqual(result.downloadedArtworkCount, 1)
+        let cover = try await phone.database.fetchArtwork(hash: song.artworkHash!)
+        XCTAssertEqual(cover?.data, Data([1, 2, 3]))
+        let again = try await phone.sync([], updated: [song], scope)
+        XCTAssertEqual(again.downloadedArtworkCount, 0)
+    }
+
     private func files() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: music.path).sorted() }
 
     private func makePhone(_ mac: Mac) async throws -> Phone {
@@ -103,9 +118,12 @@ private struct Phone {
     let scheduler: MobileSyncScheduler
 
     func sync(
-        _ songs: [Track], _ scope: SyncScopeConfiguration, isRemoved: (@Sendable (UUID) async -> Bool)? = nil
+        _ songs: [Track], updated: [Track] = [], _ scope: SyncScopeConfiguration,
+        isRemoved: (@Sendable (UUID) async -> Bool)? = nil
     ) async throws -> MobileSyncExecutionResult {
-        let plan = try await scheduler.buildPlan(incomingTracks: songs, preferAAC256: scope.saveSpaceTranscodeAAC256)
+        let plan = try await scheduler.buildPlan(
+            incomingTracks: songs, updatedTracks: updated, preferAAC256: scope.saveSpaceTranscodeAAC256
+        )
         return try await scheduler.execute(
             plan: plan, session: session, peerID: "mac", scope: scope, isRemovedOnDevice: isRemoved
         )
@@ -122,6 +140,7 @@ private final class Counter: @unchecked Sendable {
 private actor Mac: SyncServerHandler {
     nonisolated let serverPeerID = "mac", serverDisplayName = "Mac", serverDeviceModel = "Mac"
     private var songs: [String: (format: AudioFormat, data: Data)] = [:]
+    private var covers: [String: Data] = [:]
     private var chunksLeft: Int?
     private(set) var requests: [Int64] = []
 
@@ -134,6 +153,11 @@ private actor Mac: SyncServerHandler {
         track.contentSHA256 = SyncSHA256.hashData(data)
         songs[track.contentSHA256!] = (format, data)
         return track
+    }
+
+    func addCover(_ data: Data) -> String {
+        covers[SyncSHA256.hashData(data)] = data
+        return SyncSHA256.hashData(data)
     }
 
     func cut(afterChunks count: Int?) { chunksLeft = count }
@@ -166,5 +190,10 @@ private actor Mac: SyncServerHandler {
     func handleScopeUpdate(_ req: SyncScopeUpdateMessage, fromPeerID: String) async throws -> SyncScopeResponseMessage { throw notNeeded() }
     func handleChangeLog(_ req: SyncChangeLogRequestMessage, fromPeerID: String) async throws -> SyncChangeLogResponseMessage { throw notNeeded() }
     func handleMutationPush(_ req: SyncMutationPushMessage, fromPeerID: String) async throws -> SyncMutationAckMessage { throw notNeeded() }
-    func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage { throw notNeeded() }
+    func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
+        guard let data = covers[req.artworkSHA256] else { throw SyncErrorMessage(code: .artworkNotFound, message: "no cover") }
+        return SyncArtworkResponseMessage(meta: SyncArtworkMeta(
+            artworkSHA256: req.artworkSHA256, mimeType: "image/png", width: 1, height: 1, byteCount: data.count
+        ), imageData: data)
+    }
 }
