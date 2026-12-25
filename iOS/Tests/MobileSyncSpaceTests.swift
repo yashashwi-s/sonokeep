@@ -62,6 +62,19 @@ final class MobileSyncSpaceTests: XCTestCase {
         }
     }
 
+    /// A song deleted on the phone while it arrives takes no space, so the next one still fits.
+    func testASongDeletedWhileItArrivesTakesNoSpace() async throws {
+        let mac = Mac(), phone = try await makePhone(mac)
+        let gone = await mac.add("A", format: .mp3, bytes: 80_000), next = await mac.add("B", format: .mp3, bytes: 80_000)
+        let asked = Counter()
+        let result = try await phone.sync(
+            [gone, next], SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: 100_000),
+            isRemoved: { id in id == gone.id && asked.next() > 1 }
+        )
+        XCTAssertEqual(result.tracksOverSpaceLimit.map(\.title), [])
+        XCTAssertEqual(try files(), ["\(next.contentSHA256!).mp3"])
+    }
+
     private func files() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: music.path).sorted() }
 
     private func makePhone(_ mac: Mac) async throws -> Phone {
@@ -97,6 +110,12 @@ private struct Phone {
             plan: plan, session: session, peerID: "mac", scope: scope, isRemovedOnDevice: isRemoved
         )
     }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func next() -> Int { lock.withLock { count += 1; return count } }
 }
 
 /// Sends songs as `MacCompanionSyncServer` does: only what `MacSyncTranscodeCache` converts comes as AAC.

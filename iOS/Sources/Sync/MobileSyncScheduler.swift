@@ -702,7 +702,11 @@ public final class MobileSyncScheduler: Sendable {
 
                 if await isRemovedOnDevice?(item.track.id) == true {
                     if (try? await database.fetchTrack(filePath: committedURL.path)) == nil {
-                        try? FileManager.default.removeItem(at: committedURL)
+                        let size = (try? FileManager.default.attributesOfItem(atPath: committedURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+                        // Counted above, but it takes no space any more.
+                        if (try? FileManager.default.removeItem(at: committedURL)) != nil, hasSpaceLimit {
+                            trackedUsedBytes = max(0, trackedUsedBytes - size)
+                        }
                     }
                     continue
                 }
