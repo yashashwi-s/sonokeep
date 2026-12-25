@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T10:21:06Z",
-  "now": "The iPhone's player and unusual music files are being tested with thousands of random situations.",
+  "updated": "2026-12-25T10:21:30Z",
+  "now": "Repairs for unusual music files go to a real Mac; the iPhone's player is still being tested with random situations.",
   "cards": [
     {
       "id": "SND-1",
@@ -711,6 +711,24 @@
       "updated": "2026-12-25T09:54:41Z",
       "commits": [
         "3ae8eff8"
+      ],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-51",
+      "title": "Unusual music files showed a wrong length",
+      "type": "bug",
+      "status": "testing",
+      "note": "Some old MP3 files, FLAC and WavPack files made by other programs, MP3 inside WAV and radio recordings showed a wrong length or none. They are right now, and normal files keep exactly the same values. A song that was cut off is no longer converted as if it were whole, and splitting an album says when songs are missing. One result to know: an MP3 cut out of a longer one that still names the old length cannot be converted any more; the message says that it is cut off. Proved with tests here, the check on a real Mac is next.",
+      "updated": "2026-12-25T10:21:30Z",
+      "commits": [
+        "db819aaa",
+        "abfe4a56",
+        "9e103087",
+        "b60f06ad",
+        "abd2c2a2",
+        "894da70b"
       ],
       "media": [],
       "comments": []

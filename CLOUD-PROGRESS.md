@@ -123,6 +123,9 @@
 | 44f87ebd, 3635c4a1 | phone sync, lab, before -> after: 200 unsaved covers 17 s -> under 1 s; 40,000 plays 7 -> 1.3 s, 160,000 plays 42 -> 5 s | pages the same as before; check to come |
 | 3ae8eff8 | other apps on the network (OpenSubsonic): plays sent again after a lost answer counted twice (`recordPlay(onlyOnce:)`, same song and same time) | the library part in the lab; the whole way in `testOpenSubsonicAppsCanLoveRateAndCopyTheWholeLibrary`, Mac check to come |
 | (no change) | scrobble queue, OpenSubsonic and remote control server (lost answers, limits, damaged requests) | read only, no other fault found |
+| db819aaa | an MP3 with varying bitrate and no length in its header got its length from the first frame | own tests; normal files unchanged; 0.09 -> 0.11 ms for constant bitrate without a header; Mac check to come |
+| abfe4a56, 9e103087 | a cut MP3 (with Xing), ALAC, AAC or WAV was converted as whole; the file check called half a WAV healthy; a CUE split was silent about songs behind the end. An MP3 with an old Xing header of a longer file is refused as cut off too | RandomSplitTests; check to come |
+| b60f06ad, abd2c2a2, 894da70b | length of FLAC and WavPack from a pipe (0 before), MP3/ADPCM in WAV, IMA in AIFF-C, Vorbis whose clock starts late | SongFileBytesTests, 540 random rounds of reading tags only against reading all; check to come |
 | (test) | the iPhone's A-B loop has its own test now | iPhone check to come |
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
@@ -168,8 +171,8 @@ In `AppState.performScan` (lines of this branch): 6996 the number is sent every 
 ## Open: found by reading, not proven
 - Pairing, by reading: when the last answer is lost the Mac has the new key and the phone none, so pair again (`SyncServiceEndpoints.swift` about 516); Cancel while a new code opens shows a dead code (about 402); `MobileSyncManager.swift` about 1645 saves the whole waiting queue after each piece. If the Mac app is quit between removing a phone and pairing it again, plays of a lost answer still count twice.
 - Lab only: two of the `MobileSyncClientTests` (pairing keys, auto-sync) fail on Linux, before and after this round.
-- Proven in the lab: a VBR MP3 without a Xing or VBRI header gets its length from its first frame (`ID3TagCodec.swift:2250`; 20 s read as 3.4 s), so a CUE split drops the later songs. Rare files; the cure has to read them whole while scanning.
-- A cut ALAC or MP3 is still converted as whole. `AudioIntegrityVerifier.verifyWithAVAudioFile` probably calls a cut WAV healthy. The help text at `Wave4DSPLabView.swift:543` is not exact for linear-phase filters any more.
+- Shown by runs, not repaired: a cut Ogg or Opus file gives an error instead of a song (`OggOpusCodec.parsePages`); of chained Ogg only the first part is counted (Vorbis: also played); joined MP3s whose first part has a Xing header show only that part's length; Opus that starts late is counted too long (by reading also in `NativeOpusDecoder.swift:267`).
+- The help text at `Wave4DSPLabView.swift:543` is not exact for linear-phase filters any more.
 - Backups: album notes are not part of a backup, a restore takes today's (`AppState+LibraryBackups.swift:162`). Relinking there is three steps (from line 240), a kill in between can leave a song twice. (Repaired without a test of its own: after a failed start "Save Backup As…" is refused, it would have saved the empty stand-in over a good backup.)
 - Lines in the UI that could show the new numbers of e5764693: moving `AppState.swift:6177`, `AppState+Wave3.swift:1475`; undo `AppState.swift:6217`, `AppState+Wave3.swift:1512`; inbox `NewMusicInboxView.swift:1869` and `:2029`; imports `ImportExportView.swift:1128`, `ImportWizardSheet.swift:292` and `:295`.
 - Except for FLAC, an edited song is still built whole in memory (a 520 MB WAV needs about 1 GB). `iOS/Sources/Ecosystem/MobileArchiveEditionSheet.swift` maps a file, not looked at. Drives with coarse file times hide a change of the same size.
