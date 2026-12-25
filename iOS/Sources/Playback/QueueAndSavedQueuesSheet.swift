@@ -355,12 +355,6 @@ public struct QueueAndSavedQueuesSheet: View {
                     }
                     .disabled(isArrangingFlow || controller.currentQueueIndex + 2 >= controller.queue.count)
                     Divider()
-                    Button("Clear Upcoming", systemImage: "text.badge.minus", role: .destructive) {
-                        controller.clearUpcoming()
-                        queueSearch = ""
-                    }
-                    .disabled(controller.currentQueueIndex + 1 >= controller.queue.count)
-                    Divider()
                     Button("Save Queue Session…", systemImage: "plus.rectangle.on.folder") {
                         newQueueName = defaultNewQueueName()
                         isShowingSaveAlert = true
@@ -371,6 +365,12 @@ public struct QueueAndSavedQueuesSheet: View {
                             isShowingSaveAsPlaylistAlert = true
                         }
                     }
+                    Divider()
+                    Button("Clear Upcoming", systemImage: "text.badge.minus", role: .destructive) {
+                        controller.clearUpcoming()
+                        queueSearch = ""
+                    }
+                    .disabled(controller.currentQueueIndex + 1 >= controller.queue.count)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -726,6 +726,7 @@ public struct QueueAndSavedQueuesSheet: View {
         .accessibilityLabel("\(track.displayTitle) by \(track.artistDisplay)")
         .accessibilityValue(isCurrent ? (controller.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")
         .contextMenu {
+            rowActions(index: index, track: track, isCurrent: isCurrent)
             let destinations = controller.savedQueues.filter { $0.id != controller.activeSavedQueueID }
             if !destinations.isEmpty {
                 Menu("Move to Saved Queue…", systemImage: "arrow.right.square") {
@@ -739,8 +740,45 @@ public struct QueueAndSavedQueuesSheet: View {
                     }
                 }
             }
+            Divider()
+            Button(role: .destructive) {
+                guard stillHolds(track, at: index) else { return }
+                controller.removeQueueItem(at: IndexSet(integer: index))
+            } label: {
+                Label("Remove", systemImage: "trash")
+            }
         }
         .accessibilityHint(isCurrent ? "Restarts the song" : "Plays from this position")
+    }
+
+    /// The first rows of the menu behind a long press. Without saved queues it was empty before.
+    @ViewBuilder
+    private func rowActions(index: Int, track: Track, isCurrent: Bool) -> some View {
+        if !isCurrent {
+            Button {
+                guard stillHolds(track, at: index) else { return }
+                Task { await controller.playQueueIndex(index) }
+            } label: {
+                Label("Play", systemImage: "play")
+            }
+        }
+        if QueuePlayNext.isOffered(for: index, current: controller.currentQueueIndex) {
+            Button {
+                guard stillHolds(track, at: index) else { return }
+                controller.moveQueueItem(
+                    from: IndexSet(integer: index), to: QueuePlayNext.destination(current: controller.currentQueueIndex)
+                )
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            } label: {
+                Label("Play Next", systemImage: "text.insert")
+            }
+        }
+        Divider()
+    }
+
+    /// The music may have moved on while the menu was open.
+    private func stillHolds(_ track: Track, at index: Int) -> Bool {
+        controller.queue.indices.contains(index) && controller.queue[index].id == track.id
     }
 
     private func transfer(_ track: Track, at index: Int, to queue: SavedQueue, move: Bool) {
@@ -851,6 +889,7 @@ public struct QueueAndSavedQueuesSheet: View {
                             } label: {
                                 Label("Rename", systemImage: "pencil")
                             }
+                            Divider()
                             Button(role: .destructive) {
                                 deletingQueue = saved
                             } label: {
@@ -1135,4 +1174,14 @@ private struct SavedQueuePreview: View {
             }
         }
     }
+}
+
+/// "Play Next" for a song that is already in the queue: it moves right behind the song that plays.
+enum QueuePlayNext {
+    /// Not for the song that plays and not for the one that follows anyway.
+    static func isOffered(for index: Int, current: Int) -> Bool {
+        index != current && index != current + 1
+    }
+
+    static func destination(current: Int) -> Int { current + 1 }
 }
