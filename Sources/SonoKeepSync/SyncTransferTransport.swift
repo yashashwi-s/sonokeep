@@ -551,7 +551,7 @@ public enum SyncTransportMode: Sendable, Hashable {
 
 /// What the pool needs from a connection. Tests put one in between that breaks.
 protocol SyncDataLane: Sendable {
-    func request(_ frame: SyncFrame) async throws -> SyncFrame
+    func request(_ frame: SyncFrame, timeoutSeconds: TimeInterval) async throws -> SyncFrame
     func close()
 }
 

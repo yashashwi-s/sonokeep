@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-25T01:32:18Z",
- "now": "The fifth version is being built and tested on Macs. Meanwhile everything newer is read, without a new fault: songs and playlists in folders of the Mac now reach the phone, and Wi-Fi Sync starts again by itself when macOS stops it.",
+ "updated": "2026-12-25T02:05:05Z",
+ "now": "The fifth version did not build: two branches had changed the same function in different ways. That is repaired. The sixth version, with fifty more small iPhone repairs, goes to the Macs at five past ten.",
  "limits": {
-  "at": "2026-12-25T01:32:18Z",
-  "window": 61,
+  "at": "2026-12-25T02:05:05Z",
+  "window": 73,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 48
+  "week": 49
  },
  "cards": [
   {
@@ -14,8 +14,8 @@
    "title": "One version of the app with everything together",
    "type": "test",
    "status": "testing",
-   "note": "The fifth version joins the work of the whole night on Mac, iPhone, iPad and sound, with all texts in seven languages. It is being built and tested on Macs now. Known before: two tests about small layout details on the Mac are red, a page 20 points too wide in a small window and two columns one point too narrow after Undo.",
-   "updated": "2026-12-25T01:31:15Z",
+   "note": "The fifth version did not build, although each branch alone does: the iPhone and the sound branch had changed the same function of the sync in different ways. Repaired. The sixth version is put together with everything up to half past seven and goes to the Macs at five past ten, the earliest time allowed.",
+   "updated": "2026-12-25T02:05:05Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "94 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
-   "updated": "2026-12-25T00:09:02Z",
+   "note": "95 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
+   "updated": "2026-12-25T02:05:05Z",
    "commits": [],
    "media": [],
    "comments": []
