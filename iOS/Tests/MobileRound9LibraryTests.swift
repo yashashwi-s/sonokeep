@@ -77,4 +77,14 @@ final class MobileRound9LibraryTests: XCTestCase {
         try await store.deleteTracks(ids: [try XCTUnwrap(after.songID)])
         XCTAssertEqual(after.artist(in: store)?.name, "Mira Vale")
     }
+
+    /// The Record Rack forgot that an album is owned on a record as soon as the album had another name.
+    func testTheRackStillKnowsTheRecordOfARenamedAlbum() throws {
+        let songs = [song("One", 1), song("Two", 2)]
+        let album = try XCTUnwrap(AlbumGrouper.group(tracks: songs).first)
+        let copy = PhysicalEdition(albumKey: "the old name", artist: "Tess Arden", title: "Low Tide", format: .lp12)
+        let links = [copy.id: [PhysicalEditionLink(editionID: copy.id, trackID: songs[1].id)]]
+        XCTAssertTrue(MobileRecordRackView.physicalFormats(of: [album], in: [copy]).isEmpty)
+        XCTAssertEqual(MobileRecordRackView.physicalFormats(of: [album], in: [copy], links: links), [album.id: .lp12])
+    }
 }
