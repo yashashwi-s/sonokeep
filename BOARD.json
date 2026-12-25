@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T02:37:36Z",
+ "updated": "2026-12-25T03:02:56Z",
  "now": "Waiting for the test Mac to check this morning's small repairs.",
  "limits": {
-  "at": "2026-12-25T02:34:12Z",
-  "window": 81,
+  "at": "2026-12-25T03:02:56Z",
+  "window": 84,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 50
+  "week": 51
  },
  "cards": [
   {
