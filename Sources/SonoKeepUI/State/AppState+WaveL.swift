@@ -818,9 +818,8 @@ public extension AppState {
                   isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                 return
             }
-            for (id, analysis) in fetched {
-                harmonicAnalysesByTrackID[id] = analysis
-            }
+            // Assigned once: every change draws the pages that show keys again.
+            if !fetched.isEmpty { harmonicAnalysesByTrackID.merge(fetched) { _, new in new } }
         }
     }
 
