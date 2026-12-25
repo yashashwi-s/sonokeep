@@ -1514,4 +1514,117 @@ final class LibraryDatabaseTests: XCTestCase {
         XCTAssertFalse(takes("/Volumes/Music/.Trashes/501/a.flac", exclude: SourceFilter().excludePatterns))
         XCTAssertFalse(takes("/Volumes/Music/._a.flac", exclude: ["*/._*"]))
     }
+
+    func testUpsertSmartPlaylistUnlessOlderRejectsOlderPreservesMacFolderAndBumpsResurrectionTimestamp() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let folder = PlaylistFolder(name: "Audiophile")
+        try await db.upsertPlaylistFolder(folder)
+
+        let t1 = Date(timeIntervalSince1970: 1_700_000_100)
+        let original = SmartPlaylist(
+            name: "Mac Rules",
+            folderID: folder.id,
+            rootGroup: SmartRuleGroup(children: [
+                .predicate(SmartRulePredicate(field: .rating, op: .greaterThanOrEqual, value: "80"))
+            ]),
+            dateCreated: t1,
+            dateModified: t1
+        )
+        try await db.upsertSmartPlaylist(original, originDeviceID: "mac")
+
+        // 1. Older incoming edit must be rejected without modifying stored playlist
+        var olderIncoming = original
+        olderIncoming.name = "Stale Phone Edit"
+        olderIncoming.folderID = nil
+        olderIncoming.dateModified = t1.addingTimeInterval(-60)
+        let appliedOlder = try await db.upsertSmartPlaylistUnlessOlder(olderIncoming, originDeviceID: "iphone-1")
+        XCTAssertFalse(appliedOlder)
+        let fetchedAfterOlder = try await db.fetchSmartPlaylist(id: original.id)
+        let afterOlder = try XCTUnwrap(fetchedAfterOlder)
+        XCTAssertEqual(afterOlder.name, "Mac Rules")
+        XCTAssertEqual(afterOlder.folderID, folder.id)
+        XCTAssertEqual(afterOlder.dateModified.timeIntervalSince1970, t1.timeIntervalSince1970, accuracy: 0.001)
+
+        // 2. Newer incoming edit is applied while preserving Mac's local folderID
+        var newerIncoming = original
+        newerIncoming.name = "Phone Updated"
+        newerIncoming.folderID = nil
+        newerIncoming.dateModified = t1.addingTimeInterval(60)
+        let appliedNewer = try await db.upsertSmartPlaylistUnlessOlder(newerIncoming, originDeviceID: "iphone-1")
+        XCTAssertTrue(appliedNewer)
+        let fetchedAfterNewer = try await db.fetchSmartPlaylist(id: original.id)
+        let afterNewer = try XCTUnwrap(fetchedAfterNewer)
+        XCTAssertEqual(afterNewer.name, "Phone Updated")
+        XCTAssertEqual(afterNewer.folderID, folder.id, "Incoming phone edit must preserve Mac folderID")
+        XCTAssertEqual(afterNewer.dateModified.timeIntervalSince1970, t1.addingTimeInterval(60).timeIntervalSince1970, accuracy: 0.001)
+
+        // 3. Deleting writes a tombstone in change_log; resurrecting must bump dateModified strictly past tombstone updated_at
+        try await db.deleteSmartPlaylist(id: original.id, originDeviceID: "mac")
+        let deletedLookup = try await db.fetchSmartPlaylist(id: original.id)
+        XCTAssertNil(deletedLookup)
+        let changeEntries = try await db.fetchChangeLog(afterSeq: 0)
+        let originalIDString = original.id.uuidString
+        let matchedTombstone = changeEntries.last(where: { entry in
+            entry.entityType == .smartPlaylist && entry.entityID == originalIDString && entry.op == .delete
+        })
+        let tombstone = try XCTUnwrap(matchedTombstone)
+
+        var resurrected = original
+        resurrected.name = "Resurrected From Phone"
+        resurrected.folderID = nil
+        resurrected.dateModified = tombstone.updatedAt.addingTimeInterval(-300)
+        let appliedResurrection = try await db.upsertSmartPlaylistUnlessOlder(resurrected, originDeviceID: "iphone-2")
+        XCTAssertTrue(appliedResurrection)
+        let fetchedRestored = try await db.fetchSmartPlaylist(id: original.id)
+        let restored = try XCTUnwrap(fetchedRestored)
+        XCTAssertEqual(restored.name, "Resurrected From Phone")
+        XCTAssertGreaterThan(
+            restored.dateModified.timeIntervalSince1970,
+            tombstone.updatedAt.timeIntervalSince1970,
+            "Resurrected smart playlist must bump dateModified strictly past tombstone change_log.updated_at"
+        )
+        await db.close()
+    }
+
+    func testPruneChangeLogRemovesOnlyEntriesUpToSeq() async throws {
+        let db = try LibraryDatabase.inMemory()
+        for index in 1...4 {
+            try await db.upsertTrack(
+                Track(filePath: "/Music/track-\(index).flac", format: .flac, title: "Track \(index)"),
+                originDeviceID: "mac"
+            )
+        }
+
+        let initial = try await db.fetchChangeLog(afterSeq: 0)
+        XCTAssertEqual(initial.count, 4)
+        let seqs = initial.map(\.seq)
+        XCTAssertEqual(seqs, seqs.sorted())
+        let latestBefore = try await db.latestChangeLogSeq()
+        XCTAssertEqual(latestBefore, seqs[3])
+
+        // Prune first two entries; entries > seqs[1] must remain intact
+        try await db.pruneChangeLog(upToSeq: seqs[1])
+        let remaining = try await db.fetchChangeLog(afterSeq: 0)
+        XCTAssertEqual(remaining.map(\.seq), [seqs[2], seqs[3]])
+        let latestAfterPartial = try await db.latestChangeLogSeq()
+        XCTAssertEqual(latestAfterPartial, seqs[3])
+
+        // Prune everything up to the latest seq
+        try await db.pruneChangeLog(upToSeq: seqs[3])
+        let afterFullPrune = try await db.fetchChangeLog(afterSeq: 0)
+        XCTAssertTrue(afterFullPrune.isEmpty)
+        let latestAfterFull = try await db.latestChangeLogSeq()
+        XCTAssertEqual(latestAfterFull, 0)
+
+        // Subsequent mutations continue cleanly and pruning upToSeq: 0 is a no-op
+        try await db.upsertTrack(
+            Track(filePath: "/Music/track-5.flac", format: .flac, title: "Track 5"),
+            originDeviceID: "mac"
+        )
+        try await db.pruneChangeLog(upToSeq: 0)
+        let afterNewWrite = try await db.fetchChangeLog(afterSeq: 0)
+        XCTAssertEqual(afterNewWrite.count, 1)
+        XCTAssertGreaterThan(afterNewWrite[0].seq, seqs[3])
+        await db.close()
+    }
 }
