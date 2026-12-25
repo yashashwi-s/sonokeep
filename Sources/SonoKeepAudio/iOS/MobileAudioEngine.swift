@@ -1863,7 +1863,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
     }
 
-    private nonisolated func signalDecodeWake() {
+    nonisolated func signalDecodeWake() {
         decodeWakeCondition.lock()
         decodeWakeCondition.broadcast()
         decodeWakeCondition.unlock()
@@ -2527,9 +2527,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             if self.privatePCMSource.isActive {
                 self.isPrivateOnlyEngineRunning = true
                 self.startPollTimer()
+                self.signalDecodeWake()
                 return
             }
             self.audioEngine?.pause()
+            self.signalDecodeWake()
         }
     }
 
