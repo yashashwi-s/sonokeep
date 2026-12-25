@@ -236,13 +236,22 @@ private final class BenchWorker: @unchecked Sendable {
     init(_ slabs: ProbeSlabs) { self.slabs = slabs }
     deinit { timer?.cancel() }
 
-    func reset() {
+    @discardableResult
+    func reset() -> [UUID] {
         history = nil
-        channels = channels.mapValues { existing in
-            guard existing.held == nil else { return existing }
-            return BenchChannel(existing.settings, isLive: existing.isLive)
+        var releasedHeldTokens: [UUID] = []
+        var nextChannels: [UUID: BenchChannel] = [:]
+        nextChannels.reserveCapacity(channels.count)
+        for (token, existing) in channels {
+            let wasHeld = existing.held != nil
+            if wasHeld {
+                releasedHeldTokens.append(token)
+            }
+            nextChannels[token] = BenchChannel(existing.settings, isLive: wasHeld ? true : existing.isLive)
         }
+        channels = nextChannels
         syncPollingState()
+        return releasedHeldTokens
     }
 
     func setLive(_ token: UUID, live: Bool) {
@@ -299,7 +308,7 @@ private final class BenchWorker: @unchecked Sendable {
         syncPollingState()
     }
 
-    func hold(_ frame: UInt64) throws -> BenchSlice {
+    func hold(_ frame: UInt64) throws -> (slice: BenchSlice, token: UUID) {
         for (token, channel) in channels {
             guard let h = channel.held ?? history, frame >= h.start, frame < h.end else { continue }
             frameID &+= 1
@@ -314,7 +323,7 @@ private final class BenchWorker: @unchecked Sendable {
                 first = max(first, h.dryStart + pre)
             }
             let n = max(1, min(maxLen, Int(h.end - first)))
-            return h.slice(at: first, count: n, track: track)
+            return (h.slice(at: first, count: n, track: track), token)
         }
         throw BenchError.stale
     }
@@ -325,6 +334,8 @@ private final class BenchWorker: @unchecked Sendable {
     private let replay: PrivatePCMSource
     private var observers: [UUID: @MainActor @Sendable (BenchFrame) -> Void] = [:]
     private var liveObservers: Set<UUID> = []
+    private var heldObservers: Set<UUID> = []
+    private var observerMutationCount: UInt64 = 0
     private var epoch: UInt64 = 1, lease: UInt64 = 0, generation: UInt64 = 0
     private var library = UUID(), track: UUID?
     var outputRate: () -> Double? = { nil }
@@ -353,15 +364,30 @@ private final class BenchWorker: @unchecked Sendable {
         self.track = track
         self.generation = generation
         epoch &+= 1
+        observerMutationCount &+= 1
+        if !heldObservers.isEmpty {
+            for token in heldObservers where observers[token] != nil {
+                liveObservers.insert(token)
+            }
+            heldObservers.removeAll()
+        }
         worker.slabs.enable(epoch: 0)
         let nextEpoch = epoch
+        let mutation = observerMutationCount
         if !liveObservers.isEmpty { worker.slabs.enable(epoch: nextEpoch) }
-        worker.queue.async { [worker, epoch = nextEpoch, library] in
+        worker.queue.async { [weak self, worker, epoch = nextEpoch, library, mutation] in
             worker.epoch = epoch
             worker.track = track
             worker.generation = generation
             worker.library = library
-            worker.reset()
+            let releasedHeldTokens = worker.reset()
+            guard !releasedHeldTokens.isEmpty else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.epoch == epoch, self.observerMutationCount == mutation else { return }
+                for token in releasedHeldTokens where self.observers[token] != nil {
+                    self.liveObservers.insert(token)
+                }
+            }
         }
     }
 
@@ -399,6 +425,7 @@ private final class BenchWorker: @unchecked Sendable {
 
     public func setBenchObserverLive(_ token: UUID, live: Bool) {
         guard observers[token] != nil else { return }
+        observerMutationCount &+= 1
         if live {
             liveObservers.insert(token)
             worker.slabs.enable(epoch: epoch)
@@ -416,6 +443,8 @@ private final class BenchWorker: @unchecked Sendable {
     public func removeBenchObserver(_ token: UUID) {
         observers[token] = nil
         liveObservers.remove(token)
+        heldObservers.remove(token)
+        observerMutationCount &+= 1
         if observers.isEmpty {
             worker.slabs.enable(epoch: 0)
             worker.slabs.armDifference(false)
@@ -435,10 +464,13 @@ private final class BenchWorker: @unchecked Sendable {
     }
 
     public func holdBench(at outputFrame: UInt64) async throws -> BenchSlice {
-        let result = try await withCheckedThrowingContinuation { (c: CheckedContinuation<BenchSlice, Error>) in
+        let (result, token) = try await withCheckedThrowingContinuation { (c: CheckedContinuation<(slice: BenchSlice, token: UUID), Error>) in
             worker.queue.async { [worker] in c.resume(with: Result { try worker.hold(outputFrame) }) }
         }
         guard result.epoch == epoch else { throw BenchError.stale }
+        if observers[token] != nil {
+            heldObservers.insert(token)
+        }
         return result
     }
 
