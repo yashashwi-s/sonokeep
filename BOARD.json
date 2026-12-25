@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-25T00:29:26Z",
- "now": "The repairs of the reviews are being checked on Apple's machines.",
+ "updated": "2026-12-25T01:14:51Z",
+ "now": "The first reviews are proven on Mac and iPhone. Next check from 08:00: key, tempo, fades, blind test, waveforms and loud crossfades.",
  "limits": {
-  "at": "2026-12-25T00:28:58Z",
-  "window": 41,
+  "at": "2026-12-25T01:08:00Z",
+  "window": 50,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 45
+  "week": 46
  },
  "cards": [
   {
@@ -347,9 +347,9 @@
    "id": "HIFI-26",
    "title": "Clicks that only the iPhone had",
    "type": "bug",
-   "status": "testing",
-   "note": "Tapping another song, the fine volume trim, jumping inside a song with Night Contour on and calling off the sleep timer could each click on the iPhone and iPad. All of them are now short smooth moves, measured with the iPhone's own sound code. The test on Apple's machines is still to come.",
-   "updated": "2026-12-25T00:20:47Z",
+   "status": "done",
+   "note": "Tapping another song, the fine volume trim, jumping inside a song with Night Contour on and calling off the sleep timer could each click on the iPhone and iPad. All of them are now short smooth moves, measured with the iPhone's own sound code. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-25T01:14:51Z",
    "commits": [
     "50a95d01"
    ],
@@ -360,9 +360,9 @@
    "id": "HIFI-27",
    "title": "DSD music on the iPhone was converted twice",
    "type": "bug",
-   "status": "testing",
-   "note": "The iPhone turned DSD into normal sound at a higher rate than the headphone device wanted, so iOS had to convert it a second time. Now it goes straight to the right rate where that is possible, and needs less power. It is flat over everything we can hear. The test on Apple's machines is still to come.",
-   "updated": "2026-12-25T00:20:47Z",
+   "status": "done",
+   "note": "The iPhone turned DSD into normal sound at a higher rate than the headphone device wanted, so iOS had to convert it a second time. Now it goes straight to the right rate where that is possible, and needs less power. It is flat over everything we can hear. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-25T01:14:51Z",
    "commits": [
     "50a95d01"
    ],
@@ -373,9 +373,9 @@
    "id": "HIFI-28",
    "title": "The app says when something is left out or turned down",
    "type": "polish",
-   "status": "testing",
-   "note": "Exporting an equalizer now says that the headphone correction is not in the file. Converting a special studio file that had to be turned down says by how much. And no text claims any more that the iPhone cannot play DSD. The test on Apple's machines is still to come.",
-   "updated": "2026-12-25T00:20:47Z",
+   "status": "done",
+   "note": "Exporting an equalizer now says that the headphone correction is not in the file. Converting a special studio file that had to be turned down says by how much. And no text claims any more that the iPhone cannot play DSD. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-25T01:14:51Z",
    "commits": [
     "f806df7d"
    ],
@@ -386,12 +386,79 @@
    "id": "HIFI-29",
    "title": "Eight faults found by a second pair of eyes",
    "type": "bug",
-   "status": "testing",
-   "note": "A review that doubted every repair found eight more: sound settings changed twice within a moment could still tick, room correction could start with a tiny gap, untouched playback was reached a fiftieth of a second late, and one broken value in a damaged file could silence the music after it. All are repaired with tests; 400 random rounds of quick changes end clean. The test on Apple's machines is still to come.",
-   "updated": "2026-12-25T00:29:26Z",
+   "status": "done",
+   "note": "A review that doubted every repair found eight more: sound settings changed twice within a moment could still tick, room correction could start with a tiny gap, untouched playback was reached a fiftieth of a second late, and one broken value in a damaged file could silence the music after it. All are repaired with tests; 400 random rounds of quick changes end clean. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-25T01:14:51Z",
    "commits": [
     "2173eff0",
     "cbd43d9"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-30",
+   "title": "Two loud songs in a crossfade went above the highest level",
+   "type": "bug",
+   "status": "testing",
+   "note": "When two loud songs overlap, their sum was too loud and a few samples were cut off, because the limiter only ran when an effect was on. Now it runs exactly while both are heard, and the songs before and after stay untouched. The test on Apple's machines is still to come.",
+   "updated": "2026-12-25T01:14:51Z",
+   "commits": [
+    "b20b037a"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-31",
+   "title": "Cutting silence also cut quiet music",
+   "type": "bug",
+   "status": "testing",
+   "note": "The silence trimmer took up to 5 seconds of a very quiet intro or a soft fade-out. Now it only removes real silence and steady background noise. A slider on the iPhone for gaps inside songs did nothing at all; it is gone. The test on Apple's machines is still to come.",
+   "updated": "2026-12-25T01:14:51Z",
+   "commits": [
+    "f3d96b42"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-32",
+   "title": "Musical key and tempo measured with 400 made-up songs",
+   "type": "test",
+   "status": "testing",
+   "note": "The key is exactly right in 86 of 100 songs, and nearly all others are its close neighbours. The confidence shown is honest. Tempo is right from 60 to 160 beats per minute when there are drums; faster songs are shown at half, which the Mac now says. An unsure key no longer replaces what is written in a file, and a held tone no longer gets a made-up tempo. The test on Apple's machines is still to come.",
+   "updated": "2026-12-25T01:14:51Z",
+   "commits": [
+    "e68c9b9f",
+    "26287b5b"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-33",
+   "title": "The blind test could give the answer away",
+   "type": "bug",
+   "status": "testing",
+   "note": "On the iPhone the quieter song was raised into the limiter, and the two songs could start at different moments. Both could be heard and spoil the test. Now both songs start at the same moment of the music and the louder one is turned down. The hidden choice itself is truly random. The test on Apple's machines is still to come.",
+   "updated": "2026-12-25T01:14:51Z",
+   "commits": [
+    "22dea171",
+    "a18937d6"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-34",
+   "title": "Waveforms show how dynamic a song is",
+   "type": "bug",
+   "status": "testing",
+   "note": "The inner part of the waveform, the average loudness, was always stretched to full height, so quiet and loud recordings looked alike. Now it has the same scale as the peaks. Stored waveforms are drawn anew once. The test on Apple's machines is still to come.",
+   "updated": "2026-12-25T01:14:51Z",
+   "commits": [
+    "dc9d041e"
    ],
    "media": [],
    "comments": []
