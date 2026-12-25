@@ -1,16 +1,16 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "The first two sound repairs are being tested on a real Mac and in the iPhone simulator. Loudness, DSD and changing songs come next.",
-  "updated": "2026-12-25T13:10:00Z",
+  "now": "One of the first two sound repairs failed its test on a real Mac and has to be repaired again. Loudness, DSD and changing songs come next.",
+  "updated": "2026-12-25T13:42:00Z",
   "cards": [
     {
       "id": "NAU-1",
       "title": "Room correction no longer risks a dropout while music plays",
       "type": "bug",
       "status": "testing",
-      "note": "Room correction did some work at the wrong moment, while sound was already playing, and could leave out a tiny piece of music when you jump within a song. That work is now done beforehand. Written with tests and read twice by the check; the test on a real Mac and in the iPhone simulator is running.",
-      "updated": "2026-12-25T13:10:00Z",
+      "note": "Room correction did some work at the wrong moment, while sound was already playing, and could leave out a tiny piece of music when you jump within a song. That work is now done beforehand. Written with tests and read twice by the check; the tests on a real Mac and in the iPhone simulator have run and show no fault in this part. It is not joined with the app yet.",
+      "updated": "2026-12-25T13:42:00Z",
       "commits": [
         "f34e1707"
       ],
@@ -32,9 +32,9 @@
       "id": "NAU-3",
       "title": "Slowed songs at 352.8 and 384 kHz keep their last moment",
       "type": "bug",
-      "status": "testing",
-      "note": "When a song at 352.8 or 384 kHz was played slowly for practice, its last 29 to 45 thousandths of a second were silent. Now 2.5 to 5 thousandths are left, as at other rates. Written with a test and read twice by the check; the test on a real Mac and in the iPhone simulator is running.",
-      "updated": "2026-12-25T13:10:00Z",
+      "status": "doing",
+      "note": "When a song at 352.8 or 384 kHz is played slowly for practice, its last moment is silent. The first repair was not enough: on a real Mac the last 20 thousandths of a second at 352.8 kHz are still nearly silent. It has to be repaired again.",
+      "updated": "2026-12-25T13:42:00Z",
       "commits": [
         "7c1b0674"
       ],
