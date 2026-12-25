@@ -675,7 +675,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             hasMore: hasMore,
             tracks: preparedTracks,
             manualPlaylists: served.playlists,
-            smartPlaylists: resolved.smartPlaylists,
+            smartPlaylists: Self.withoutFolders(resolved.smartPlaylists),
             studioCustomisation: studioPayload,
             playlistSnapshots: served.snapshots
         )
@@ -715,7 +715,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 latestSeq: latestSeq,
                 hasMore: hasMore,
                 manualPlaylists: served.playlists,
-                smartPlaylists: resolved.smartPlaylists,
+                smartPlaylists: Self.withoutFolders(resolved.smartPlaylists),
                 studioCustomisation: await studioCustomisationProvider?()
             )
         } else {
@@ -794,7 +794,12 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         }
     }
 
-    /// The playlists sent to a phone, read again together with their entry-level snapshots. Remembering what was sent is
+    /// The phone has no playlist folders, and its database refuses a playlist in a folder it does not know.
+    private static func withoutFolders(_ playlists: [SmartPlaylist]) -> [SmartPlaylist] {
+        playlists.map { var playlist = $0; playlist.folderID = nil; return playlist }
+    }
+
+    /// The playlists sent to a phone, outside their folders as above, read again together with their entry-level snapshots. Remembering what was sent is
     /// what lets a later removal on this Mac be told apart from a track the phone added.
     private func playlistsForServing(
         _ playlists: [ManualPlaylist]
@@ -815,7 +820,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             return snapshot
         }
         if changed { persistPlaylistSnapshots() }
-        return (current, snapshots)
+        return (current.map { var playlist = $0; playlist.folderID = nil; return playlist }, snapshots)
     }
 
     /// Fast O(changed) incremental delta path so 1 changed rating in 50,000 tracks responds in milliseconds.
@@ -953,7 +958,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             hasMore: hasMore,
             tracks: preparedTracks,
             manualPlaylists: served.playlists,
-            smartPlaylists: smartPlaylists,
+            smartPlaylists: Self.withoutFolders(smartPlaylists),
             studioCustomisation: studioPayload,
             playlistSnapshots: served.snapshots
         )

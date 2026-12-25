@@ -221,6 +221,36 @@ final class PhonePushTests: XCTestCase {
         XCTAssertEqual(kept?.sourceID, folder.id)
     }
 
+    /// The phone has no playlist folders. What it sends back must not take the playlists out of theirs.
+    func testPlaylistsInFoldersCanBeSavedOnThePhoneAndStayInThem() async throws {
+        let folder = PlaylistFolder(name: "Folder")
+        try await database.upsertPlaylistFolder(folder)
+        let manual = ManualPlaylist(name: "Manual", folderID: folder.id), smart = SmartPlaylist(name: "Smart", folderID: folder.id)
+        try await database.upsertManualPlaylist(manual)
+        try await database.upsertSmartPlaylist(smart)
+        let server = makeServer()
+        let all = try await server.handleChangeLog(SyncChangeLogRequestMessage(afterSeq: 0, snapshotCursor: ""), fromPeerID: phone)
+        let old = try await server.handleChangeLog(SyncChangeLogRequestMessage(afterSeq: 0), fromPeerID: phone)
+        try await database.upsertManualPlaylist(manual)
+        try await database.upsertSmartPlaylist(smart)
+        let changed = try await server.handleChangeLog(SyncChangeLogRequestMessage(afterSeq: all.latestSeq), fromPeerID: phone)
+        for answer in [all, old, changed] {
+            let onPhone = try LibraryDatabase.inMemory()
+            try await onPhone.upsertManualPlaylist(try XCTUnwrap(answer.manualPlaylists.first), originDeviceID: "mac")
+            try await onPhone.upsertSmartPlaylist(try XCTUnwrap(answer.smartPlaylists.first), originDeviceID: "mac")
+        }
+        var edited = try XCTUnwrap(all.smartPlaylists.first)
+        edited.name = "Edited"
+        edited.dateModified = edited.dateModified.addingTimeInterval(5)
+        _ = try await server.handleMutationPush(
+            SyncMutationPushMessage(originDeviceID: phone, playlistSnapshots: all.playlistSnapshots, smartPlaylists: [edited]), fromPeerID: phone
+        )
+        let storedSmart = try await database.fetchSmartPlaylist(id: smart.id), storedManual = try await database.fetchManualPlaylist(id: manual.id)
+        XCTAssertEqual(storedSmart?.name, "Edited")
+        XCTAssertEqual(storedSmart?.folderID, folder.id)
+        XCTAssertEqual(storedManual?.folderID, folder.id)
+    }
+
     func testAChoiceOfMusicMadeDuringASyncIsKept() async throws {
         _ = try await addSongs(3)
         let server = makeServer(), phone = phone

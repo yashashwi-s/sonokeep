@@ -515,6 +515,7 @@ extension LibraryDatabase {
             var playlist = playlist
             if let stored = try fetchSmartPlaylist(id: playlist.id) {
                 if playlist.dateModified < stored.dateModified { return false }
+                playlist.folderID = stored.folderID // The other device does not know the folders here.
             } else {
                 let stmt = try prepare("SELECT MAX(updated_at) FROM change_log WHERE entity_type = ? AND entity_id = ?;")
                 defer { sqlite3_finalize(stmt) }

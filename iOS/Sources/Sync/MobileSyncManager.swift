@@ -2322,7 +2322,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
         }
 
-        for remotePlaylist in remoteManualPlaylistsByID.values {
+        for var remotePlaylist in remoteManualPlaylistsByID.values {
+            remotePlaylist.folderID = nil // The database refuses a playlist in a folder of the Mac, which is not known here.
             remoteDeletedManualIDs.remove(remotePlaylist.id)
             let remoteSnapshot = remotePlaylistSnapshotsByID[remotePlaylist.id]
                 ?? makeSnapshot(from: remotePlaylist, originDeviceID: peer.peerID)
@@ -2349,7 +2350,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if playlistsChangedCount > 0 { savePersistedState() }
 
         // 5. Upsert smart playlists (LWW by dateModified) & apply remote smart playlist deletes.
-        for remoteSmart in remoteSmartPlaylistsByID.values {
+        for var remoteSmart in remoteSmartPlaylistsByID.values {
+            remoteSmart.folderID = nil
             remoteDeletedSmartIDs.remove(remoteSmart.id)
             if let localSmart = try await database.fetchSmartPlaylist(id: remoteSmart.id) {
                 if remoteSmart.dateModified >= localSmart.dateModified {
