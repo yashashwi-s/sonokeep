@@ -1,11 +1,11 @@
 {
  "area": "ios",
- "updated": "2026-12-25T09:03:53Z",
- "now": "All of this hour's repairs are waiting for a Mac to check them. Next: more faults that only show on real devices.",
+ "updated": "2026-12-25T09:52:46Z",
+ "now": "The Mac half of the check has finished, the iPhone half is running. Helpers walk through the first minutes and the iPad pages again.",
  "limits": {
-  "at": "2026-12-25T09:03:58Z",
-  "window": 87,
-  "reset": "2026-12-25T09:50:00Z",
+  "at": "2026-12-25T09:52:50Z",
+  "window": 1,
+  "reset": "2026-12-25T14:50:00Z",
   "week": 64
  },
  "cards": [
