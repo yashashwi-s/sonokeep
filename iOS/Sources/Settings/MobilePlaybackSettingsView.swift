@@ -596,9 +596,7 @@ private struct PlaybackSilenceAndFadeSection: View {
     @ObservedObject var controller: MobilePlaybackController
     @Environment(\.mobileThemePalette) private var palette
     @State private var draftSilenceThresholdDb: Double = -48.0
-    @State private var draftMinSilenceGapSeconds: Double = 2.0
     @State private var isEditingThreshold = false
-    @State private var isEditingMinGap = false
 
     private var pauseFadeBinding: Binding<Double> {
         Binding(
@@ -636,27 +634,6 @@ private struct PlaybackSilenceAndFadeSection: View {
                     .accessibilityLabel("Silence trimmer threshold")
                     .accessibilityValue(String(format: "%.0f dBFS", draftSilenceThresholdDb))
                 }
-
-                VStack(alignment: .leading, spacing: MobileDesignTokens.space4) {
-                    LabeledContent("Minimum Silence Gap") {
-                        Text(shownNumber("%.1f s", isEditingMinGap ? draftMinSilenceGapSeconds : controller.transitionSettings.minSilenceGapSeconds))
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(palette.secondaryInk)
-                    }
-                    Slider(
-                        value: $draftMinSilenceGapSeconds,
-                        in: 0.4...10.0,
-                        step: 0.2,
-                        onEditingChanged: { editing in
-                            isEditingMinGap = editing
-                            if !editing && abs(controller.transitionSettings.minSilenceGapSeconds - draftMinSilenceGapSeconds) > 0.01 {
-                                controller.transitionSettings.minSilenceGapSeconds = draftMinSilenceGapSeconds
-                            }
-                        }
-                    )
-                    .accessibilityLabel("Minimum silence gap")
-                    .accessibilityValue("\(shownNumber("%.1f", draftMinSilenceGapSeconds)) seconds")
-                }
             }
 
             Picker("Pause / Resume Fade", selection: pauseFadeBinding) {
@@ -667,27 +644,19 @@ private struct PlaybackSilenceAndFadeSection: View {
         } header: {
             Text("Silence Trimmer & Pause Fade")
         } footer: {
-            Text("Silence Trimmer trims extended dead air and hidden-track gaps while keeping consecutive album tracks gapless.")
+            Text("Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless.")
         }
         .onAppear {
             draftSilenceThresholdDb = controller.transitionSettings.silenceThresholdDb
-            draftMinSilenceGapSeconds = controller.transitionSettings.minSilenceGapSeconds
         }
         .onChange(of: controller.transitionSettings) { _, next in
             if !isEditingThreshold { draftSilenceThresholdDb = next.silenceThresholdDb }
-            if !isEditingMinGap { draftMinSilenceGapSeconds = next.minSilenceGapSeconds }
         }
         .onDisappear {
             if isEditingThreshold {
                 isEditingThreshold = false
                 if abs(controller.transitionSettings.silenceThresholdDb - draftSilenceThresholdDb) > 0.01 {
                     controller.transitionSettings.silenceThresholdDb = draftSilenceThresholdDb
-                }
-            }
-            if isEditingMinGap {
-                isEditingMinGap = false
-                if abs(controller.transitionSettings.minSilenceGapSeconds - draftMinSilenceGapSeconds) > 0.01 {
-                    controller.transitionSettings.minSilenceGapSeconds = draftMinSilenceGapSeconds
                 }
             }
         }
