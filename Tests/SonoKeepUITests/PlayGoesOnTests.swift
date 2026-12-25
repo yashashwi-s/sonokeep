@@ -146,6 +146,20 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.queueManager.currentIndex, 1)
     }
 
+    /// The queue then stands on the song before the removed one. Restarting that one played it, but no row was marked.
+    func testRestartOfTheSongBeforeARemovedOneMarksIt() async throws {
+        try await addSilentRows(3)
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
+        state.currentTrack = songs[1]
+        state.playbackStatus = .playing
+        state.removeQueueItem(at: 1)
+        XCTAssertNil(state.queueManager.playingIndex)
+        await state.restartTrack(songs[0])
+        XCTAssertNotNil(state.queueManager.playingIndex)
+        XCTAssertEqual(state.queueManager.currentTrackID, songs[0].id)
+        state.playbackStatus = .stopped
+    }
+
     /// The playing song was taken out of the queue, then Auto-DJ is switched on: the first song waiting is still the next one.
     func testAutoDJDoesNotSkipTheFirstWaitingSong() async throws {
         try await addSilentRows(12)

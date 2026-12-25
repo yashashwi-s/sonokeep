@@ -1420,7 +1420,7 @@ extension AppState {
             return
         }
         // Stopped in this very song: it is in the queue already.
-        if queueManager.currentTrackID == target.id {
+        if queueManager.playingIndex != nil, queueManager.currentTrackID == target.id {
             await startPlaybackOfCurrentQueueTrack(startAt: bookmark.positionSeconds)
             return
         }
