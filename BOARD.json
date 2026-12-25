@@ -2,7 +2,7 @@
   "area": "ios",
   "by": "neon",
   "now": "Our first batch of iPhone and iPad repairs is running on the Macs now; three more verified speed and memory improvements (iPad 50,000-song queue, album grouping memory, and Sound Map song picker) are ready on the branch for the next check.",
-  "updated": "2026-12-25T10:35:00Z",
+  "updated": "2026-12-25T10:41:38Z",
   "cards": [
     {
       "id": "NIO-1",
@@ -63,8 +63,8 @@
       "title": "Syncing with the Mac loses no tags or playlist changes and counts each play once",
       "type": "bug",
       "status": "testing",
-      "note": "Running on the Macs now (plus daily retry limit and listening-place reload protection ready for the next check; all 9 new database tests passed locally on Linux). Separate tag edits made on the Mac and the iPhone both survive a sync, a crashed sync can no longer count plays twice, large physical-shelf syncs keep records and links intact across pages, playlist edits made during a sync are protected, pausing during a library reload keeps your listening place, and songs the Mac could not read yet are retried cleanly without looping.",
-      "updated": "2026-12-25T10:35:00Z",
+      "note": "Being checked on the Macs now. Tag edits made on the Mac and on the iPhone both survive a sync, a sync that stops halfway no longer counts plays twice, playlists changed during a sync are kept, and pausing while the library loads keeps your place. Not finished: a song the Mac could not read for a while is tried once more and then forgotten; it should be tried again every day.",
+      "updated": "2026-12-25T10:41:38Z",
       "commits": [
         "6b750981",
         "12ee84a4",
