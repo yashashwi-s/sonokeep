@@ -29086,52 +29086,6 @@
         }
       }
     },
-    "Auto-sync when Mac is in range": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatisch synchronisieren, wenn Mac in Reichweite"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-sync when Mac is in range"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sincronizar automáticamente al detectar el Mac"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronisation auto dès que le Mac est à portée"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Macが圏内にあるときに自動同期"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mac이 범위 내에 있을 때 자동 동기화"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mac 在附近时自动同步"
-          }
-        }
-      }
-    },
     "AutoEQ Import": {
       "extractionState": "manual",
       "localizations": {
@@ -33746,52 +33700,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "浏览器"
-          }
-        }
-      }
-    },
-    "Browser Wi-Fi Transfer": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "WLAN-Übertragung per Browser"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Browser Wi-Fi Transfer"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transferencia Wi-Fi por navegador"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transfert Wi-Fi par navigateur"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ブラウザWi-Fi転送"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "브라우저 Wi-Fi 전송"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "浏览器 Wi-Fi 传输"
           }
         }
       }
@@ -93653,52 +93561,6 @@
         }
       }
     },
-    "Keep screen awake while syncing": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Display beim Synchronisieren aktiv lassen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep screen awake while syncing"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mantener pantalla activa al sincronizar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Garder l’écran allumé pendant la synchronisation"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期中は画面のスリープを防止"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "동기화 중 화면 켜짐 유지"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同步时保持屏幕常亮"
-          }
-        }
-      }
-    },
     "Keep the player canvas black on this device, regardless of skin.": {
       "localizations": {
         "de": {
@@ -127503,52 +127365,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sync Overnight While Charging"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sincronizar de noche al cargar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchroniser la nuit en charge"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "夜間の充電中に同期"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "야간 충전 중 동기화"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "夜间充电时同步"
-          }
-        }
-      }
-    },
-    "Sync overnight while charging": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nachts beim Laden synchronisieren"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync overnight while charging"
           }
         },
         "es": {
@@ -225929,6 +225745,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "“上一首”改为重播当前歌曲的时间"
+          }
+        }
+      }
+    },
+    "Auto-Sync When Mac Is in Range": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch synchronisieren, wenn Mac in Reichweite"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Sync When Mac Is in Range"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizar automáticamente al detectar el Mac"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisation auto dès que le Mac est à portée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Macが圏内にあるときに自動同期"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac이 범위 내에 있을 때 자동 동기화"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 在附近时自动同步"
           }
         }
       }

@@ -447,7 +447,7 @@ public struct MacSyncDetailView: View {
     private var optionsSection: some View {
         Section {
             Toggle(
-                "Keep screen awake while syncing",
+                "Keep Screen Awake While Syncing",
                 isOn: Binding(
                     get: { syncManager.scope.keepScreenAwakeWhileSyncing },
                     set: { newValue in
@@ -459,7 +459,7 @@ public struct MacSyncDetailView: View {
             )
 
             Toggle(
-                "Sync overnight while charging",
+                "Sync Overnight While Charging",
                 isOn: Binding(
                     get: { syncManager.scope.allowOvernightChargingTopUp },
                     set: { newValue in
@@ -479,7 +479,7 @@ public struct MacSyncDetailView: View {
                 .foregroundStyle(palette.cautionColor)
             }
 
-            Toggle("Auto-sync when Mac is in range", isOn: $syncManager.autoSyncEnabled)
+            Toggle("Auto-Sync When Mac Is in Range", isOn: $syncManager.autoSyncEnabled)
         } header: {
             Text("Options")
         } footer: {

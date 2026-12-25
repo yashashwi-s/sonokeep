@@ -503,7 +503,7 @@ private struct PlaybackReplayGainSection: View {
 
     var body: some View {
         Section {
-            Picker("ReplayGain Mode", selection: $controller.replayGainSettings.mode) {
+            Picker("Loudness Levelling", selection: $controller.replayGainSettings.mode) {
                 ForEach(ReplayGainMode.allCases, id: \.self) { mode in
                     Text(modeLabel(mode)).tag(mode)
                 }

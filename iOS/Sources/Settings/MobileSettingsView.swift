@@ -434,7 +434,7 @@ public struct MobileSettingsView: View {
                                 .foregroundStyle(palette.accentColor)
                         }
                     } label: {
-                        Label("Browser Wi-Fi Transfer", systemImage: "wifi")
+                        Label("Transfer from Web Browser", systemImage: "wifi")
                             .foregroundStyle(palette.primaryInk)
                     }
                     .contentShape(Rectangle())
