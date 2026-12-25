@@ -111,6 +111,11 @@ private struct ServerBrowser: View {
             tab = .albums
             order = .newest
         }
+        .onChange(of: order) { _, next in
+            // Before the first connection nothing is asked of the server without a tap on Connect.
+            guard isCatalogLive, !busy, next != loadedOrder, let profile = servers.activeProfile else { return }
+            loadCatalog(of: profile)
+        }
         .confirmationDialog("Delete this server?", isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
         ), titleVisibility: .visible, presenting: deleting) { profile in
@@ -220,17 +225,8 @@ private struct ServerBrowser: View {
                         }
                     }
                 }
-                Button {
-                    let selectedOrder = order
-                    detailError = nil
-                    servers.startCatalogRequest {
-                        guard await servers.testConnection(for: profile),
-                              servers.activeProfile?.id == profile.id else { return }
-                        await servers.loadCatalog(albumListType: selectedOrder.listType)
-                        if servers.lastError == nil, !Task.isCancelled { loadedOrder = selectedOrder }
-                    }
-                } label: {
-                    Label(loadedOrder == nil ? "Connect & Load Catalog" : "Refresh Catalog",
+                Button { loadCatalog(of: profile) } label: {
+                    Label(isCatalogLive ? "Refresh Catalog" : "Connect & Load Catalog",
                           systemImage: "arrow.clockwise")
                         .frame(minHeight: 44)
                 }
@@ -242,6 +238,23 @@ private struct ServerBrowser: View {
             Text(profile.name)
         }
         .disabled(busy)
+    }
+
+    /// Also after a look at another page, when this one starts anew but the server is still in use.
+    private var isCatalogLive: Bool {
+        loadedOrder != nil
+            || (servers.isServerInUse && !servers.isUsingOfflineCatalogSnapshot && !servers.albums.isEmpty)
+    }
+
+    private func loadCatalog(of profile: MobileOpenSubsonicServerProfile) {
+        let selectedOrder = order
+        detailError = nil
+        servers.startCatalogRequest {
+            guard await servers.testConnection(for: profile),
+                  servers.activeProfile?.id == profile.id else { return }
+            await servers.loadCatalog(albumListType: selectedOrder.listType)
+            if servers.lastError == nil, !Task.isCancelled { loadedOrder = selectedOrder }
+        }
     }
 
     @ViewBuilder
