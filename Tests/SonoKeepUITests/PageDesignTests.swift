@@ -18,8 +18,8 @@ final class PageDesignTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func opened(_ size: NSSize, dark: Bool = false, _ page: SidebarDestination, songs: [Track] = MacRobot.songs(48)) async throws -> MacRobot {
-        let robot = try await MacRobot(size: size, tracks: songs) { $0.destination = page }
+    private func opened(_ size: NSSize, dark: Bool = false, _ page: SidebarDestination, songs: [Track]? = nil) async throws -> MacRobot {
+        let robot = try await MacRobot(size: size, tracks: songs ?? MacRobot.songs(48)) { $0.destination = page }
         if dark { robot.state.editLook { $0.scheme = .dark } }
         await robot.show()
         await robot.settle(1)
