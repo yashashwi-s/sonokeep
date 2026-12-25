@@ -659,6 +659,7 @@ public struct CollectionFormatSummary: Sendable, Hashable {
         var lastArtists: [String] = []
         var lastAlbumID = -1
         var lastAlbumNonBlank = false
+        var lastHasExplicitAlbumArtist = false
 
         @inline(__always)
         func bump<K: Hashable>(_ dict: inout [K: Acc], key: K, albumID: Int, duration: Double, bytes: Int64) {
@@ -687,7 +688,7 @@ public struct CollectionFormatSummary: Sendable, Hashable {
                 && track.album == lastAlbum
                 && track.isCompilation == lastIsCompilation
                 && track.albumArtists == lastAlbumArtists
-                && (!track.albumArtists.isEmpty || track.isCompilation || track.artists == lastArtists) {
+                && (lastHasExplicitAlbumArtist || track.isCompilation || track.artists == lastArtists) {
                 albumID = lastAlbumID
                 albumNonBlank = lastAlbumNonBlank
             } else {
@@ -728,6 +729,7 @@ public struct CollectionFormatSummary: Sendable, Hashable {
                 lastArtists = track.artists
                 lastAlbumID = albumID
                 lastAlbumNonBlank = albumNonBlank
+                lastHasExplicitAlbumArtist = track.albumArtists.contains { !PlainText.isBlank($0) }
             }
 
             if albumNonBlank {

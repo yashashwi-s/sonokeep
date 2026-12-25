@@ -267,32 +267,36 @@ final class CollectionIntelligenceTests: XCTestCase {
             let orch = orchestras[Int(rng.next() % UInt64(orchestras.count))]
             let year: Int? = (i % 11 == 0) ? nil : (i % 13 == 0 ? 1400 : 1955 + Int(rng.next() % 72))
 
+            let size = Int64(1_000_000 + (i % 19) * 250_000)
+            let isHiRes = fmt.isLossless && (sr > 48_000 || bd > 16)
+            let movementNumber: Int? = (i % 3 == 0) ? ((i % 4) + 1) : nil
+            let movement: String? = movementNumber.map { "  Mov \($0)  " }
             var t = Track(
                 filePath: "/music/test_\(i).\(fmt.rawValue)",
-                fileSize: Int64(1_000_000 + (i % 19) * 250_000),
+                fileSize: size,
                 format: fmt,
                 sampleRate: sr,
                 bitDepth: bd,
                 durationSeconds: Double(60 + (i % 300)),
                 isLossless: fmt.isLossless,
-                isHiRes: fmt.isLossless && (sr > 48_000 || bd > 16),
+                isHiRes: isHiRes,
                 artworkHash: (i % 4 == 0) ? nil : "art_\(i % 17)",
+                lyricsPlain: (i % 6 == 0) ? "la la la" : nil,
                 title: "Track \(i)",
                 artists: art,
                 album: alb,
                 albumArtists: albArt,
-                isCompilation: (i % 7 == 0),
                 trackNumber: (i % 12) + 1,
                 discNumber: (i % 5 == 0) ? 2 : 1,
                 year: year,
                 grouping: grp,
+                isCompilation: (i % 7 == 0),
                 composers: comp,
                 work: work,
-                movement: (i % 3 == 0) ? "  Mov \((i % 4) + 1)  " : nil,
-                movementNumber: (i % 3 == 0) ? ((i % 4) + 1) : nil,
+                movement: movement,
+                movementNumber: movementNumber,
                 conductors: cond,
                 orchestra: orch,
-                lyricsPlain: (i % 6 == 0) ? "la la la" : nil,
                 isLoved: (i % 5 == 0)
             )
             t.dynamicRangeDR = (i % 4 == 0) ? nil : (5 + (i % 12))
@@ -458,5 +462,39 @@ final class CollectionIntelligenceTests: XCTestCase {
             XCTAssertEqual(report.totalPlays, expectedScoped.count)
             XCTAssertEqual(report.uniqueTracksCount, Set(expectedScoped.map(\.trackID)).count)
         }
+    }
+
+    func testCollectionFormatSummaryTreatsBlankAlbumArtistsByFallbackArtist() {
+        func makeSong(_ artist: String, albumArtists: [String]) -> Track {
+            Track(
+                filePath: "/music/\(artist)/\(UUID().uuidString).flac",
+                format: .flac,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                durationSeconds: 200,
+                isLossless: true,
+                title: "Song",
+                artists: [artist],
+                album: "Greatest Hits",
+                albumArtists: albumArtists,
+                year: 2000
+            )
+        }
+
+        for blank in [[" "], [""], ["\t", "  "]] {
+            let songs = ["Queen", "Abba", "Blur"].map { makeSong($0, albumArtists: blank) }
+            XCTAssertEqual(Set(songs.map { AlbumGrouper.canonicalAlbumKey(for: $0) }).count, 3)
+
+            let summary = CollectionFormatSummary.build(from: songs)
+            XCTAssertEqual(summary.totalAlbums, 3, "Album artist \(blank)")
+            XCTAssertEqual(summary.formats.first?.albumCount, 3, "Album artist \(blank)")
+            XCTAssertEqual(summary.years.first?.albumCount, 3, "Album artist \(blank)")
+        }
+
+        let sameArtistBlank = [makeSong("Queen", albumArtists: [" "]), makeSong("Queen", albumArtists: [" "])]
+        XCTAssertEqual(CollectionFormatSummary.build(from: sameArtistBlank).totalAlbums, 1)
+
+        let namedShared = [makeSong("Queen", albumArtists: ["Various"]), makeSong("Abba", albumArtists: ["Various"])]
+        XCTAssertEqual(CollectionFormatSummary.build(from: namedShared).totalAlbums, 1)
     }
 }
