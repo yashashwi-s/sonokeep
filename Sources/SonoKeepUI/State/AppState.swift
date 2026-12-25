@@ -5528,6 +5528,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Songs were added while nothing had been played yet.
             guard queueManager.queue.contains(where: { tracksByID[$0]?.isOffline != true }) else { return false }
             stoppedBecauseSongEnded = false
+            queueManager.stopAfterCurrent = false // as below
             Task { await advanceToNextPlayableTrack() }
             return true
         }

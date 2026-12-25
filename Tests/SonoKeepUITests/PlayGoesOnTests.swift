@@ -136,6 +136,18 @@ final class PlayGoesOnTests: XCTestCase {
         XCTAssertEqual(state.queueManager.currentIndex, 1)
     }
 
+    /// The same when nothing was played yet and songs were only added to the queue. The first press of Play did nothing.
+    func testStopAfterThisSongBeforeTheFirstSongMeansThatSong() async throws {
+        try await addSilentRows(2)
+        state.stopAfterCurrent = true
+        state.queueManager.append([songs[0].id, songs[1].id])
+        state.syncQueueSnapshot()
+        XCTAssertTrue(state.continueStoppedQueue())
+        await eventually(within: 3) { self.state.queueManager.currentIndex == 0 }
+        XCTAssertEqual(state.queueManager.currentIndex, 0)
+        XCTAssertTrue(state.stopAfterCurrent)
+    }
+
     func testRestartAfterStopKeepsTheQueue() async throws {
         try await addSilentRows(3)
         state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
