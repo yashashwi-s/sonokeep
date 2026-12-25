@@ -4,18 +4,20 @@
  "crop": [0, 90, 600, 276],
  "strip": true,
  "even": true,
- "square": [0, 90, 600, 400],
- "parts": [["play+0.55", "playing+27.2"]],
+ "square": [0, 90, 600, 243],
+ "top": 176,
+ "spectrum": {"y": 636, "height": 300, "first": "playing+0.439", "each": 3.6, "names": ["MP3", "FLAC", "AAC", "Ogg", "ALAC", "Opus", "WavPack"]},
+ "parts": [["playing-0.7", "playing+27.6"]],
  "size": 56,
  "caption": [
   {"text": "One piece of music, cut into seven files, seven formats.", "from": 0, "to": 99, "at": [60, 910]},
-  {"text": "Listen for the joins.", "from": 0, "to": 23.6, "at": [60, 992]},
-  {"text": "Six joins, no gap.", "from": 24, "to": 99, "at": [60, 992]}
+  {"text": "Listen for the joins.", "from": 0, "to": 22.7, "at": [60, 992]},
+  {"text": "Six joins, no gap.", "from": 23.1, "to": 99, "at": [60, 992]}
  ],
  "caption-square": [
-  {"text": "One piece of music, cut into seven", "from": 0, "to": 99, "at": [50, 26]},
-  {"text": "files, seven formats.", "from": 0, "to": 99, "at": [50, 106]},
-  {"text": "Listen for the joins.", "from": 0, "to": 23.6, "at": [50, 964]},
-  {"text": "Six joins, no gap.", "from": 24, "to": 99, "at": [50, 964]}
+  {"text": "One piece of music, cut into seven", "from": 0, "to": 99, "at": [50, 22]},
+  {"text": "files, seven formats.", "from": 0, "to": 99, "at": [50, 98]},
+  {"text": "Recorded sound. Hear a join?", "from": 0, "to": 22.7, "at": [50, 974]},
+  {"text": "Six joins, no gap.", "from": 23.1, "to": 99, "at": [50, 974]}
  ]
 }
