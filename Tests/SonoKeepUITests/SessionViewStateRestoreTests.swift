@@ -195,7 +195,7 @@ final class SessionViewStateRestoreTests: XCTestCase {
         )
         await session1.bootstrap()
 
-        let source = LibrarySource(name: "External SSD", rootPath: sourceDir.path, isOnline: true)
+        let source = LibrarySource(name: "External SSD", rootPath: sourceDir.path, isOnline: true, lastScanDate: Date())
         try await session1.database.upsertSource(source)
         session1.sources = try await session1.database.fetchSources()
         session1.destination = .source(source.id)
