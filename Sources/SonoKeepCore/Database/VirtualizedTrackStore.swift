@@ -441,6 +441,8 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         var libraryState = VirtualizedTrackStore.nextState()
         /// Also changes when only ratings or plays did, which matters for lists that look at them.
         var marksState = VirtualizedTrackStore.nextState()
+        /// The custom tags the kept lists were made with. Nil until a list needs them.
+        var virtualTags: [VirtualTagDefinition]?
     }
 
     private static let stateCounter = OSAllocatedUnfairLock(initialState: UInt64(0))
@@ -550,6 +552,23 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
                 state.marksState = Self.nextState()
             }
             // A page being read right now may still hold the old values.
+            state.generation &+= 1
+        }
+    }
+
+    /// Drops the lists made with other custom tags than the ones asked for now. Editing a tag changes what they show and in which order.
+    private func keepOnlyLists(with virtualTags: [VirtualTagDefinition], for query: String, sort: TrackSortSpec = TrackSortSpec()) {
+        guard lock.withLock({ $0.virtualTags != virtualTags }) else { return }
+        func needsTags(_ query: String) -> Bool { SearchQueryParser.parse(query).referencesVirtualTags }
+        guard sort.field.hasPrefix("virtual:") || needsTags(query) else { return }
+        lock.withLock { state in
+            defer { state.virtualTags = virtualTags }
+            guard state.virtualTags != nil, state.virtualTags != virtualTags else { return }
+            state.pages = state.pages.filter { !$0.key.queryKey.sort.field.hasPrefix("virtual:") && !needsTags($0.key.queryKey.query) }
+            state.metadata = state.metadata.filter { !needsTags($0.key.query) }
+            state.lastHitPageKey = nil
+            state.lastHitPage = nil
+            // A page being read right now may still follow the old tags.
             state.generation &+= 1
         }
     }
@@ -684,6 +703,7 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
     ) async throws -> Int {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let cKey = CountKey(query: trimmed, sourceID: sourceID)
+        keepOnlyLists(with: virtualTags, for: trimmed)
 
         let (cached, generation) = lock.withLock { state -> (Int?, UInt64) in
             if var meta = state.metadata[cKey], let total = meta.totalCount {
@@ -849,6 +869,7 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         guard !rowIndexes.isEmpty else { return [] }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let qKey = QueryKey(query: trimmed, sort: sort, sourceID: sourceID)
+        keepOnlyLists(with: virtualTags, for: trimmed, sort: sort)
 
         // Fast path: if every requested row is already resident in the bounded page cache, return synchronously.
         let cachedIDs = lock.withLock { state -> [UUID]? in
@@ -877,6 +898,7 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
     ) async throws -> [TrackRowSummary] {
         let pKey = PageKey(queryKey: queryKey, pageIndex: pageIndex)
         let cKey = CountKey(query: queryKey.query, sourceID: queryKey.sourceID)
+        keepOnlyLists(with: virtualTags, for: queryKey.query, sort: queryKey.sort)
 
         let lookup = lock.withLock { state -> (rows: [TrackRowSummary]?, generation: UInt64) in
             guard let hit = state.pages[pKey] else { return (nil, state.generation) }
