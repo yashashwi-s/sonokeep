@@ -144,6 +144,9 @@ public struct MacSyncPairingSheet: View {
                 }
 
                 Section("How Pairing Works") {
+                    Label("SonoKeep has to be on your Mac too. It is free at sonokeep.com.", systemImage: "laptopcomputer")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     Label("Both devices stay on your local network with no cloud account.", systemImage: "wifi")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -198,7 +201,7 @@ public struct MacSyncPairingSheet: View {
                 } header: {
                     Text("Nearby Macs")
                 } footer: {
-                    Text("Discovery works on the same Wi-Fi network or directly peer-to-peer with no cloud account.")
+                    Text("Your Mac is found when both are on the same Wi-Fi network, or close to each other with Wi-Fi turned on. No cloud account is needed.")
                 }
             }
         }
@@ -294,7 +297,7 @@ public struct MacSyncPairingSheet: View {
                     .disabled(isPairing)
                 }
 
-                Text("This code is single-use and is never saved. SonoKeep creates a private 256-bit key stored in Keychain on both devices.")
+                Text("This code works only once and is not saved. After that, your Mac and this device recognize each other by a secret key kept in the Keychain of both.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

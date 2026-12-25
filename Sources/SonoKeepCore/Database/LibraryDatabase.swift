@@ -466,6 +466,44 @@ public actor LibraryDatabase {
         CREATE INDEX IF NOT EXISTS idx_track_practice_loops_path ON track_practice_loops(track_path);
         """
 
+    /// The order of `MAC_LOCALIZED` changes with the language, the region and the version of the system. An index that was
+    /// written in another order no longer finds its songs, and every change to them fails as if the file were damaged.
+    /// `user_version` tells for which system the indexes were looked at last, so this costs nothing at a usual start.
+    private static func sortIndexesForThisSystem(_ handle: OpaquePointer) {
+        func firstNumber(_ sql: String) -> Int? {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { return nil }
+            defer { sqlite3_finalize(stmt) }
+            return sqlite3_step(stmt) == SQLITE_ROW ? columnInt(stmt, 0) : nil
+        }
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let system = "\(Locale.current.identifier)|\(Locale.current.collatorIdentifier ?? "")|\(version.majorVersion).\(version.minorVersion)"
+        let mark = Int(system.utf8.reduce(5381 as UInt32) { $0 &* 33 ^ UInt32($1) } >> 1)
+        guard firstNumber("PRAGMA user_version;") != mark else { return }
+        let columns = [
+            ("tracks", "idx_tracks_sort_title", "effective_sort_title", "1"),
+            ("tracks", "idx_tracks_sort_artist", "effective_sort_artist", "1"),
+            ("tracks", "idx_tracks_sort_album", "effective_sort_album", "1"),
+            ("tracks", "idx_tracks_sort_album_artist", "effective_sort_album_artist", "1"),
+            ("tracks", "idx_tracks_sort_composer", "effective_sort_composer", "1"),
+            ("tracks", "idx_tracks_work", "work", "1"),
+            ("tracks", "idx_tracks_genre_localized", "genre_display", "1"),
+            ("track_multi_values", "idx_tmv_field_value", "value", "field"),
+            ("track_custom_fields", "idx_tcf_key_value", "value", "key"),
+        ]
+        // Read along the index: an entry that comes before the one in front of it is out of order.
+        let isOutOfOrder = columns.contains { table, index, column, part in
+            firstNumber("""
+            SELECT EXISTS(SELECT 1 FROM (
+                SELECT \(column) AS entry, LAG(\(column)) OVER () AS front, \(part) AS part, LAG(\(part)) OVER () AS front_part
+                FROM \(table) INDEXED BY \(index)
+            ) WHERE front > entry COLLATE MAC_LOCALIZED AND part IS front_part);
+            """) == 1
+        }
+        if isOutOfOrder, (try? executeRaw(handle, sql: "REINDEX MAC_LOCALIZED;")) == nil { return }
+        try? executeRaw(handle, sql: "PRAGMA user_version = \(mark);")
+    }
+
     private static func createSchemaAndSeed(_ handle: OpaquePointer, databaseURL: URL?) throws {
         // An older app doesn't know what a newer one keeps in there and could damage it.
         if let stored = storedSchemaVersion(handle), stored > currentSchemaVersion {
@@ -474,6 +512,7 @@ public actor LibraryDatabase {
         // Fast-path cold open for databases already migrated to currentSchemaVersion:
         // avoids redundant write-lock transactions, DDL parsing, and re-seeding on startup.
         if isAlreadyAtCurrentSchemaVersion(handle) {
+            sortIndexesForThisSystem(handle)
             if !tableExists(handle, name: "artwork_archive_signatures") {
                 try executeRaw(handle, sql: artworkArchiveSchema)
             }
@@ -525,6 +564,7 @@ public actor LibraryDatabase {
 
         // Create a verified pre-migration backup on disk BEFORE running any DDL or migration statements.
         let preState = try createPreMigrationBackupIfNeeded(handle, databaseURL: databaseURL)
+        if preState.hadTracksTable { sortIndexesForThisSystem(handle) }
         let isUpgradingFromPreV5 = (preState.existingVersion != nil && preState.existingVersion! < 5)
             || (preState.existingVersion == nil && preState.hadTracksTable)
 

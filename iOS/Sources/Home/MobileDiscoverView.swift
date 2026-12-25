@@ -5,6 +5,7 @@ public struct MobileDiscoverView: View {
     @ObservedObject private var store: MobileLibraryStore
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.mobilePlaybackController) private var playback
+    @Environment(\.openMobileImportHub) private var openImportHub
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -68,8 +69,18 @@ public struct MobileDiscoverView: View {
             }
 
             if store.isEmpty {
-                ContentUnavailableView("No Music Yet", systemImage: "music.note",
-                                       description: Text("Import songs or sync from your Mac to explore your library."))
+                ContentUnavailableView {
+                    Label("No Music Yet", systemImage: "music.note")
+                } description: {
+                    Text("Import songs or sync from your Mac to explore your library.")
+                } actions: {
+                    if let openImportHub {
+                        Button("Add Music") { openImportHub() }
+                            .buttonStyle(.borderedProminent)
+                            .mobileProminentButtonTint()
+                            .mobilePointerHover(.highlight)
+                    }
+                }
             } else {
                 Section {
                     MusicEntry(surface: .map, rowIcon: "circle.grid.cross")
@@ -159,10 +170,10 @@ public struct MobileDiscoverView: View {
                         .mobileButtonLabel()
                 }
                 if profiles.vectors.isEmpty {
-                    Text("Using local metadata such as genre, tempo, era and mood. Sync acoustic profiles from your Mac for more detail.")
+                    Text("Chosen by the genre, tempo, era and mood in your tags. If your Mac has analyzed your music, sync with it to choose by sound too.")
                         .foregroundStyle(.secondary)
                 } else if tab == .journey {
-                    Text("Transitions use acoustic similarity when both songs have profiles and metadata otherwise.")
+                    Text("Songs next to each other sound alike when both were analyzed. Otherwise SonoKeep goes by their tags, such as genre and tempo.")
                         .foregroundStyle(.secondary)
                 }
             } else {
@@ -601,9 +612,9 @@ private actor DiscoveryWorker {
             case .sonic:
                 detail = String(localized: "Matching acoustic profiles on this device.")
             case .metadata(.libraryUnderThreshold, _, _):
-                detail = String(localized: "Using genre, era and artist. Acoustic radio needs \(minimum) eligible songs.")
+                detail = String(localized: "Chosen by genre, era and artist. To choose by sound, SonoKeep needs at least \(minimum) songs in your library.")
             case .metadata:
-                detail = String(localized: "Using genre, era and artist. Acoustic radio needs a matching seed profile and \(minimum) analyzed songs.")
+                detail = String(localized: "Chosen by genre, era and artist. To choose by sound, SonoKeep needs this song and \(minimum) songs in your library to be analyzed.")
             }
             return DiscoveryPreview(request: request, name: String(localized: "\(title) Radio"),
                                     items: radio.items.map { .init(track: $0.track, reason: $0.reason) },

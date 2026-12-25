@@ -268,7 +268,7 @@ public final class MobileRemoteControlClient: ObservableObject {
                 switch state {
                 case .ready:
                     guard case .hostPort(let host, let port) = connection.currentPath?.remoteEndpoint else {
-                        self.fail(String(localized: "Couldn’t resolve this Mac. Enter its address manually."))
+                        self.fail(String(localized: "SonoKeep couldn’t find the address of this Mac. Enter it yourself."))
                         return
                     }
                     self.disconnect()
@@ -287,7 +287,7 @@ public final class MobileRemoteControlClient: ObservableObject {
                     } else {
                         self.pairingToken = ""
                     }
-                case .failed: self.fail(String(localized: "Couldn’t reach this Mac. Check its remote settings."))
+                case .failed: self.fail(String(localized: "Couldn’t reach this Mac. Check that Remote Control is on in SonoKeep on the Mac and that both are on the same Wi-Fi network."))
                 default: break
                 }
             }
@@ -296,7 +296,7 @@ public final class MobileRemoteControlClient: ObservableObject {
         resolveTimeout = Task { [weak self, weak connection] in
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled, let self, let connection, self.resolver === connection else { return }
-            self.fail(String(localized: "Discovery timed out. Enter the Mac’s local address manually."))
+            self.fail(String(localized: "Your Mac didn’t answer in time. Try again, or enter its address yourself."))
         }
     }
 

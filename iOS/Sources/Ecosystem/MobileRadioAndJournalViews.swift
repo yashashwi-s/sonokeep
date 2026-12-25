@@ -83,6 +83,7 @@ private struct RadioBrowser: View {
             }
         }
         .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if playback != nil, radio.isPlaying || radio.isBuffering {
@@ -370,6 +371,7 @@ public struct MobileListeningJournalView: View {
             }
         }
         .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Listening Journal")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadHistory() }

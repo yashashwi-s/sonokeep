@@ -105,6 +105,8 @@ public struct MobileHeardInFullView: View {
         .task(id: exportRenderKey) {
             guard !isLoading else { return }
             renderedPNGData = nil
+            // A year without an album has nothing to share.
+            guard !records.isEmpty else { return }
             await renderExportPNG()
         }
     }

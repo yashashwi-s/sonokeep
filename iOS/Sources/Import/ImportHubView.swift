@@ -180,7 +180,7 @@ public struct ImportHubView: View {
             } header: {
                 Text("Files and External Drives")
             } footer: {
-                Text("Works with iCloud Drive, On My iPhone or iPad, USB-C drives, SMB network shares, and cloud storage apps. Linked folders stay in place when the storage provider allows persistent folder access.")
+                Text("Works with iCloud Drive, On My iPhone or iPad, USB-C drives, network drives (SMB) and cloud storage apps. A linked folder stays where it is. If a storage app does not allow that, SonoKeep copies the files instead.")
             }
 
             Section {
@@ -333,6 +333,8 @@ public struct ImportHubView: View {
                     .mobilePointerHover(.highlight)
                 } header: {
                     Text(wm("flight.count"))
+                } footer: {
+                    Text("To remove them later, open Songs, tap Select, mark them and tap the trash.")
                 }
             }
 

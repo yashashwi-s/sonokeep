@@ -109,6 +109,9 @@ public struct MobileYearsAndFormatsView: View {
     @State private var name = ""
     @State private var message: String?
     @State private var saving = false
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var tracksToEditTags: [Track]?
+    @State private var removal: SongRemoval?
     @Environment(\.mobileThemePalette) private var palette
 
     public init(store: MobileLibraryStore) { self.store = store }
@@ -140,6 +143,9 @@ public struct MobileYearsAndFormatsView: View {
         .mobileGroupedListSurface()
         .navigationTitle("Years & Formats")
         .iPadNowPlayingToolbarItem()
+        .modifier(ChosenSongSheets(trackIDs: $trackIDsToAddToPlaylist, tracks: $tracksToEditTags, store: store))
+        .opensSongPages(store: store)
+        .confirmSongRemoval($removal, store: store)
         .task(id: store.searchIndexVersion) {
             let library = store.tracks
             let work = Task.detached(priority: .userInitiated) { () -> (CollectionFormatSummary, Int, Int) in
@@ -307,20 +313,11 @@ public struct MobileYearsAndFormatsView: View {
                 }.pickerStyle(.segmented)
                 if showingAlbums {
                     ForEach(results.albums) { album in
-                        NavigationLink {
-                            AlbumDetailView(albumID: album.id, store: store)
-                        } label: {
-                            resultLabel(album.title.shownName, album.albumArtist.shownName)
-                        }
+                        albumRow(album)
                     }
                 } else {
                     ForEach(NumberedRows(tracks)) { row in
-                        let index = row.index
-                        let track = row.item
-                        Button { store.play(tracks: tracks, startingAt: index) } label: {
-                            resultLabel(track.displayTitle, "\(track.artistDisplay) · \(track.album) · \(track.format.displayName)")
-                        }
-                        .buttonStyle(.plain)
+                        songRow(row.item, index: row.index, in: tracks)
                     }
                 }
             }
@@ -337,12 +334,35 @@ public struct MobileYearsAndFormatsView: View {
         }
     }
 
-    private func resultLabel(_ title: String, _ subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-            Text(subtitle).font(.caption).foregroundStyle(.secondary)
+    private func albumRow(_ album: GroupedAlbum) -> some View {
+        NavigationLink {
+            AlbumDetailView(albumID: album.id, store: store)
+        } label: {
+            AlbumListRow(album: album, store: store)
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        .mobilePointerHover(.highlight)
+        .contextMenu {
+            MobileAlbumActionsMenuContent(
+                album: album,
+                store: store,
+                onAddToPlaylist: { trackIDsToAddToPlaylist = $0.trackIDs },
+                onEditTags: { tracksToEditTags = $0.tracks },
+                onRequestRemoval: { removal = $0 }
+            )
+        }
+    }
+
+    private func songRow(_ track: Track, index: Int, in tracks: [Track]) -> some View {
+        let details = [track.artistDisplay, track.album, track.format.displayName].filter { !$0.isEmpty }
+        return MobileRichTrackRow(
+            track: track,
+            subtitle: details.joined(separator: " · "),
+            store: store,
+            onPlay: { store.play(tracks: tracks, startingAt: index) },
+            onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+            onEditTags: { tracksToEditTags = $0 },
+            onRequestRemoval: { removal = $0 }
+        )
     }
 }
 
@@ -371,34 +391,7 @@ public struct MobileBookmarksHubView: View {
                 ForEach(groups) { group in
                     Section {
                         ForEach(group.items) { item in
-                            Button {
-                                guard let track = group.track, let playback else { return }
-                                Task {
-                                    await playback.play(tracks: [track], startingAt: 0, sourceLabel: String(localized: "Bookmarks"),
-                                                        elapsedSeconds: item.positionSeconds)
-                                }
-                            } label: {
-                                HStack {
-                                    Image(systemName: "play.fill").foregroundStyle(.tint)
-                                    Text(item.formattedTimestamp).monospacedDigit()
-                                    Text(item.name).foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(group.track == nil || playback == nil)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button("Delete", role: .destructive) {
-                                    Task {
-                                        do {
-                                            try await store.database.deleteBookmarkForGood(item)
-                                            await playback?.refreshBookmarksForCurrentTrack()
-                                            await load()
-                                        } catch { errorMessage = error.plainText }
-                                    }
-                                }
-                            }
+                            bookmarkRow(item, of: group.track)
                         }
                     } header: {
                         VStack(alignment: .leading) {
@@ -415,8 +408,62 @@ public struct MobileBookmarksHubView: View {
         .mobileGroupedListSurface()
         .navigationTitle("Bookmarks")
         .iPadNowPlayingToolbarItem()
+        .opensSongPages(store: store)
         .task(id: store.searchIndexVersion) { await load() }
         .refreshable { await load() }
+    }
+
+    private func bookmarkRow(_ item: TrackBookmark, of track: Track?) -> some View {
+        Button { play(item, of: track) } label: {
+            HStack {
+                Image(systemName: "play.fill").foregroundStyle(.tint)
+                Text(item.formattedTimestamp).monospacedDigit()
+                Text(item.name).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(track == nil || playback == nil)
+        .mobilePointerHover(.highlight)
+        // Outside of `disabled`: a bookmark whose song is gone can still be deleted.
+        .contextMenu {
+            if let track {
+                Button { play(item, of: track) } label: {
+                    Label("Play", systemImage: "play")
+                }
+                .disabled(playback == nil)
+                Divider()
+                SongPageButtons(track: track, store: store)
+                Divider()
+            }
+            Button(role: .destructive) { delete(item) } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) { delete(item) } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+
+    private func play(_ item: TrackBookmark, of track: Track?) {
+        guard let track, let playback else { return }
+        Task {
+            await playback.play(tracks: [track], startingAt: 0, sourceLabel: String(localized: "Bookmarks"),
+                                elapsedSeconds: item.positionSeconds)
+        }
+    }
+
+    private func delete(_ item: TrackBookmark) {
+        Task {
+            do {
+                try await store.database.deleteBookmarkForGood(item)
+                await playback?.refreshBookmarksForCurrentTrack()
+                await load()
+            } catch { errorMessage = error.plainText }
+        }
     }
 
     private func load() async {
@@ -439,7 +486,7 @@ public struct MobileBookmarksHubView: View {
                 }
                 return resolved.map { id, items in
                     BookmarkGroup(id: id, track: byID[id], items: items.sorted { $0.positionSeconds < $1.positionSeconds })
-                }.sorted { ($0.track?.displayTitle ?? "") < ($1.track?.displayTitle ?? "") }
+                }.sorted { ($0.track?.displayTitle ?? "").localizedStandardCompare($1.track?.displayTitle ?? "") == .orderedAscending }
             }.value
             if !Task.isCancelled { groups = result; errorMessage = nil }
         } catch { errorMessage = error.plainText }

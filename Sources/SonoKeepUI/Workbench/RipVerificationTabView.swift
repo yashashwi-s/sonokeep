@@ -500,7 +500,12 @@ public struct RipVerificationTabView: View {
                         .font(SKTokens.bodyFont(textSize, weight: .medium))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
-                    Text("\(album.artist)\(album.discNumber.map { " · Disc \($0)" } ?? "") · \(countText(album.trackURLs.count, "track"))\(album.localLogURL != nil ? " · local .log found" : "")")
+                    Text(verbatim: [
+                        album.artist,
+                        album.discNumber.map { String(localized: "Disc \($0)") },
+                        countText(album.trackURLs.count, "track"),
+                        album.localLogURL == nil ? nil : String(localized: "local .log found")
+                    ].compactMap { $0 }.joined(separator: " · "))
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
