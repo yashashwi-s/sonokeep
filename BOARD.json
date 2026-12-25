@@ -13,7 +13,7 @@
     },
     {
      "file": "film-old-landscape-preview.mp4",
-     "caption": "The whole film in landscape, fourth version"
+     "caption": "The whole film in landscape, finished"
     },
     {
      "file": "film-old-landscape-short-preview.mp4",
@@ -23,9 +23,9 @@
    "comments": [
     "cmy1i9l364zpl"
    ],
-   "status": "testing",
-   "note": "The fifth version is finished and in the private store in full quality. Checked: all 3750 pictures, none black or repeated, sound to the end. New: a curtain behind the first words instead of the loud wallpaper, a low chest instead of the cartons behind \"Then it ended up in a box\", a clearer record in the app, and the iPad no longer dips a corner into the desk while it turns. The new preview and the new short cut are made and checked too, but not delivered yet: the board went offline at about 11:25 on 25 December. Until they arrive, the preview and short cut here are the fourth version. The critic gave the fourth version 8 of 10; nobody but me has looked at the fifth.",
-   "updated": "2026-12-25T07:02:00Z"
+   "status": "done",
+   "note": "Finished, fifth version: the same film, song and rhythm, 62.5 seconds, 1920 by 1080, 60 pictures a second, and a short cut of 26.5 seconds that starts where the box opens. Checked: all 3750 pictures are there, none black or repeated, sound to the end, and all four files arrived unchanged. New since yesterday: Mac, iPad and iPhone stand on the desk instead of floating, a curtain behind the first words instead of the loud wallpaper, a low chest instead of the cartons behind \"Then it ended up in a box\", the record in the app turns as in the real app, the disc looks real, and the iPad no longer dips a corner into the desk while it turns. A critic gave the fourth version 8 of 10; nobody but me has looked at the fifth.",
+   "updated": "2026-12-25T08:53:51Z"
   }
  ],
  "replies": [
@@ -76,14 +76,20 @@
    "text": "The fifth and last version is finished, in full quality, 62.5 seconds. The new preview and short cut follow by themselves as soon as the board takes files again; until then you see the fourth version here.",
    "status": "doing",
    "at": "2026-12-25T07:02:00Z"
+  },
+  {
+   "to": "cmy1i9l364zpl",
+   "text": "The fifth and last version of the landscape film is on this ticket, in full quality, together with the short cut of 26.5 seconds.",
+   "status": "done",
+   "at": "2026-12-25T08:53:51Z"
   }
  ],
- "now": "The fifth version of the film in landscape is finished. Its preview and short cut wait to be delivered, because the board has been offline since about 11:25.",
- "updated": "2026-12-25T07:02:00Z",
+ "now": "The film in landscape and its short cut are finished.",
+ "updated": "2026-12-25T08:53:51Z",
  "limits": {
-  "at": "2026-12-25T06:57:38Z",
-  "window": 53,
+  "at": "2026-12-25T08:53:51Z",
+  "window": 83,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 59
+  "week": 63
  }
 }
