@@ -2,6 +2,7 @@ import CoreTransferable
 import SonoKeepCore
 import SonoKeepIntegrations
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 public struct MobileInternetRadioView: View {
@@ -77,12 +78,14 @@ private struct RadioBrowser: View {
                                 Button("Delete", role: .destructive) { radio.deleteStation(station.id) }
                             }
                         }
+                        .modifier(DeleteMenu(delete: station.isBuiltIn ? nil : { radio.deleteStation(station.id) }))
                 }
             } footer: {
                 Text("Streaming starts when you play a station. Lossless streams can use more mobile data.")
             }
         }
         .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if playback != nil, radio.isPlaying || radio.isBuffering {
@@ -187,13 +190,16 @@ private struct RadioBrowser: View {
         }
     }
 
+    private func heardText(_ item: RadioDiscoveryBookmark) -> String {
+        [item.artist, item.title].filter { !$0.isEmpty }.joined(separator: " — ")
+    }
+
     private var heardSection: some View {
         Section {
             DisclosureGroup(isExpanded: $heardExpanded) {
                 ForEach(radio.discoveryBookmarks) { item in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text([item.artist, item.title].filter { !$0.isEmpty }.joined(separator: " — "))
-                            .textSelection(.enabled)
+                        Text(heardText(item))
                         Text("\(item.stationName) · \(item.heardAt.formatted(date: .abbreviated, time: .shortened))")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -201,10 +207,28 @@ private struct RadioBrowser: View {
                     .swipeActions(allowsFullSwipe: false) {
                         Button("Delete", role: .destructive) { radio.deleteBookmark(item.id) }
                     }
+                    .modifier(DeleteMenu(copies: heardText(item)) { radio.deleteBookmark(item.id) })
                 }
             } label: {
                 Label("Heard on Radio (\(radio.discoveryBookmarks.count))", systemImage: "bookmark")
                     .frame(minHeight: 44)
+            }
+        }
+    }
+}
+
+/// Delete with a long press or a right click. A mouse cannot swipe a row.
+private struct DeleteMenu: ViewModifier {
+    var copies: String?
+    let delete: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            if let copies {
+                Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = copies }
+            }
+            if let delete {
+                Button("Delete", systemImage: "trash", role: .destructive, action: delete)
             }
         }
     }
@@ -370,6 +394,7 @@ public struct MobileListeningJournalView: View {
             }
         }
         .mobileGroupedListSurface()
+        .mobileReadableFormMargins()
         .navigationTitle("Listening Journal")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadHistory() }

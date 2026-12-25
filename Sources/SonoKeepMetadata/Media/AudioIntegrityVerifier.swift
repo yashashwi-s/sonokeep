@@ -80,10 +80,7 @@ public struct AudioIntegrityBatchReport: Codable, Sendable {
     }
 
     private func csvEscape(_ s: String) -> String {
-        if s.contains(",") || s.contains("\"") || s.contains("\n") {
-            return "\"\(s.replacingOccurrences(of: "\"", with: "\"\""))\""
-        }
-        return s
+        RFC4180CSV.escape(s)
     }
 }
 
@@ -276,7 +273,8 @@ public enum AudioIntegrityVerifier {
 
     private static func result(track: Track, decodedFrames: Int64, declaredFrames: Int64, sampleRate: Double) -> AudioIntegrityResult {
         let decodedSec = Double(decodedFrames) / sampleRate
-        let declaredSec = Double(declaredFrames) / sampleRate
+        // Apple's reader shortens some songs to what is left of the file. The file itself still says how long it was.
+        let declaredSec = max(Double(declaredFrames) / sampleRate, FormatConverter.declaredSeconds(of: URL(fileURLWithPath: track.filePath)) ?? 0)
         if decodedFrames == 0 {
             return AudioIntegrityResult(
                 trackID: track.id,
@@ -400,6 +398,21 @@ public enum AudioIntegrityVerifier {
                 expectedDurationSeconds: track.durationSeconds,
                 decodedDurationSeconds: 0,
                 detail: String(localized: "Truncated DSD header")
+            )
+        }
+        // The header says how much sound belongs to the song. Without this, half a file passed as verified.
+        let found = MetadataIO.validateFileIntegrity(at: url)
+        if found.isCorrupt {
+            return AudioIntegrityResult(
+                trackID: track.id,
+                title: track.displayTitle,
+                filePath: track.filePath,
+                formatLabel: track.format.displayName,
+                status: .warning,
+                decodedFrames: 0,
+                expectedDurationSeconds: track.durationSeconds,
+                decodedDurationSeconds: 0,
+                detail: found.reason ?? String(localized: "Truncated DSD header")
             )
         }
         return AudioIntegrityResult(

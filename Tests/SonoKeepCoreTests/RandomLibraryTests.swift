@@ -30,6 +30,19 @@ final class RandomLibraryTests: XCTestCase {
         }
     }
 
+    func testAPlaySentAgainCountsOnce() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let songs = (0..<2).map { Track(filePath: "/Music/\($0).flac", format: .flac, title: "\($0)") }
+        try await db.upsertTracks(songs)
+        let time = Date(timeIntervalSince1970: 1_700_000_000.123)
+        for played in [time, time, time.addingTimeInterval(200)] {
+            for song in songs { try await db.recordPlay(trackID: song.id, playedAt: played, onlyOnce: true) }
+        }
+        try await db.recordPlay(trackID: songs[0].id, playedAt: time)
+        let counts = try await db.fetchTracks(ids: songs.map(\.id)).map(\.playCount)
+        XCTAssertEqual(counts, [3, 2])
+    }
+
     func testAnyOrderOfChangesKeepsTheLibraryWhole() async throws {
         let environment = ProcessInfo.processInfo.environment
         let start = environment["SONOKEEP_LIBRARY_START"].flatMap(Int.init) ?? 0
@@ -174,6 +187,12 @@ final class RandomLibraryTests: XCTestCase {
                 try await db.relocateSource(sources[index], from: old)
                 for (id, song) in songs where song.source == sources[index].id && song.path.hasPrefix(old + "/") {
                     songs[id]?.path = sources[index].rootPath + song.path.dropFirst(old.count)
+                }
+                // Songs that wait for an undo move along.
+                for n in removed.indices {
+                    for (id, song) in removed[n].songs where song.source == sources[index].id && song.path.hasPrefix(old + "/") {
+                        removed[n].songs[id]?.path = sources[index].rootPath + song.path.dropFirst(old.count)
+                    }
                 }
             default:
                 let index = random.below(3), isOffline = random.chance(50)

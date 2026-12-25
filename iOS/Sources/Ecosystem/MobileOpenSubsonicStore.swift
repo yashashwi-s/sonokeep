@@ -1535,6 +1535,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         pathMonitor = monitor
     }
 
+    /// A server can send any number as a length, and adding two of the largest as whole numbers stops the app.
+    nonisolated static func totalSeconds(of songs: [OpenSubsonicSong]) -> Double {
+        songs.reduce(0.0) { $0 + Double($1.duration) }
+    }
+
     public func makeTrack(from song: OpenSubsonicSong, localURL: URL) -> Track {
         let ext = localURL.pathExtension.isEmpty ? (song.suffix ?? "flac") : localURL.pathExtension
         let format = AudioFormat.from(fileExtension: ext)
@@ -1546,7 +1551,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         let bitrate = isReduced && song.duration > 0
             ? Int(clamped: (Double(fileSize) * 8 / Double(song.duration) / 1_000).rounded())
             : song.bitRate ?? 0
-        return Track(
+        var track = Track(
             id: Self.deterministicTrackUUID(forSongID: song.id, serverID: activeProfile?.id),
             sourceID: activeProfile?.id ?? UUID(),
             filePath: localURL.path,
@@ -1571,10 +1576,12 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             trackNumber: song.track,
             discNumber: song.discNumber,
             year: song.year,
-            rating: (song.userRating ?? 0) * 20,
+            rating: min(5, max(0, song.userRating ?? 0)) * 20,
             playCount: song.playCount ?? 0,
             isLoved: song.starred != nil
         )
+        track.removeImpossibleNumbers()
+        return track
     }
 
     private static func deterministicTrackUUID(forSongID songID: String, serverID: UUID?) -> UUID {
@@ -1603,6 +1610,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
         ))
     }
+
+    /// For a start before the first unlock of the device, when nothing saved could be read.
+    func readSavedAgain() { loadPersistedProfiles() }
 
     private func loadPersistedProfiles() {
         if let data = userDefaults.data(forKey: DefaultsKey.profiles),

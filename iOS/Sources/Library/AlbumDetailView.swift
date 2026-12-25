@@ -43,16 +43,17 @@ public struct AlbumDetailView: View {
     @State private var showingSessionDialog: Bool = false
     @State private var cachedDiscSections: [DiscSection] = []
     @State private var cachedDiscSectionsKey: String = ""
-    @State private var anchorTrackID: UUID?
+    @State private var place: AlbumPagePlace?
+    @State private var booklet: AlbumBooklet?
+    @State private var reverseSleeve: GroupedAlbum?
 
     public init(albumID: String, store: MobileLibraryStore) {
         self.albumID = albumID
         self.store = store
     }
 
-    /// An album's ID is made from its name and artist. One of its songs still leads to it after either is edited.
     private var album: GroupedAlbum? {
-        store.album(by: albumID) ?? anchorTrackID.flatMap { store.album(containing: $0) }
+        store.album(by: albumID) ?? place?.album(in: store)
     }
 
     private struct DiscSection: Identifiable, Sendable {
@@ -99,13 +100,12 @@ public struct AlbumDetailView: View {
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: largeTitleShows)
             }
         }
-        // Asked again when the first song changes: once that one was removed, it could not lead to the album any more.
-        .onChange(of: album?.tracks.first?.id, initial: true) { _, first in
-            if let first { anchorTrackID = first }
+        .onChange(of: album.map { AlbumPagePlace($0) }, initial: true) { _, shown in
+            if let shown { place = shown }
         }
         .opensSongPages(store: store, from: .album(albumID))
         .iPadNowPlayingToolbarItem()
-        .modifier(KeepsOpenPage(route: .album(albumID)))
+        .modifier(KeepsOpenPage(route: .album(album?.id ?? albumID)))
         .environment(\.songPageOpener, nil) // the page below must not answer for this one
         .musicHost()
         .toolbar {
@@ -152,6 +152,7 @@ public struct AlbumDetailView: View {
                 .mobilePresentationSizingPage()
             }
         }
+        .modifier(AlbumHeaderSheets(booklet: $booklet, reverseSleeve: $reverseSleeve, store: store))
         .confirmSongRemoval($removal, store: store) {
             if album == nil { dismiss() }
         }
@@ -328,24 +329,7 @@ public struct AlbumDetailView: View {
                     } label: {
                         Label("Add Album to Playlist", systemImage: "text.badge.plus")
                     }
-                    if let compareTrack = alternateEditionAnchorTrack {
-                        Button {
-                            editionCompareTrack = compareTrack
-                        } label: {
-                            Label("Compare Editions", systemImage: "slider.horizontal.2.rectangle.and.arrow.triangle.2.circlepath")
-                        }
-                    }
-                    Button {
-                        showingNewPhysicalCopy = true
-                    } label: {
-                        Label("Add Physical Copy", systemImage: "books.vertical")
-                    }
                     Divider()
-                    Button {
-                        tracksToEditTags = album.tracks
-                    } label: {
-                        Label("Edit Album Tags", systemImage: "tag")
-                    }
                     let allLoved = album.tracks.allSatisfy { (store.track(by: $0.id) ?? $0).isLoved }
                     Button {
                         let targetLove = !allLoved
@@ -361,6 +345,24 @@ public struct AlbumDetailView: View {
                             allLoved ? "Remove Love from Album" : "Love All Songs",
                             systemImage: allLoved ? "heart.slash" : "heart"
                         )
+                    }
+                    Button {
+                        tracksToEditTags = album.tracks
+                    } label: {
+                        Label("Edit Album Tags", systemImage: "tag")
+                    }
+                    Divider()
+                    if let compareTrack = alternateEditionAnchorTrack {
+                        Button {
+                            editionCompareTrack = compareTrack
+                        } label: {
+                            Label("Compare Editions", systemImage: "slider.horizontal.2.rectangle.and.arrow.triangle.2.circlepath")
+                        }
+                    }
+                    Button {
+                        showingNewPhysicalCopy = true
+                    } label: {
+                        Label("Add Physical Copy", systemImage: "books.vertical")
                     }
                     Divider()
                     Button(role: .destructive) {
@@ -468,9 +470,7 @@ public struct AlbumDetailView: View {
             Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(items) { item in
                 if let related = store.album(containing: item.track.id), related.id != album?.id {
-                    NavigationLink {
-                        AlbumDetailView(albumID: related.id, store: store)
-                    } label: {
+                    SongPageLink(.album(related.id), showsArrow: true) {
                         creditLabel(related.title.shownName, item: item)
                     }
                 } else if let track = store.track(by: item.track.id) {
@@ -628,7 +628,7 @@ public struct AlbumDetailView: View {
                     )
                 }
                 .frame(width: artEdge, height: artEdge)
-                .mobileSleeveCorner(album: album, store: store)
+                .mobileSleeveCorner(album: album, store: store) { reverseSleeve = $0 }
 
                 VStack(alignment: .leading, spacing: 10) {
                     heroTitle(album)
@@ -648,7 +648,7 @@ public struct AlbumDetailView: View {
                     adaptivePlaybackButtons(album)
                         .frame(maxWidth: 380, alignment: .leading)
                         .padding(.top, 6)
-                    AlbumBookletButton(album: album)
+                    AlbumBookletButton(album: album) { booklet = $0 }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -674,7 +674,7 @@ public struct AlbumDetailView: View {
                     )
                 }
                 .frame(width: stackedEdge, height: stackedEdge)
-                .mobileSleeveCorner(album: album, store: store)
+                .mobileSleeveCorner(album: album, store: store) { reverseSleeve = $0 }
 
                 VStack(spacing: 4) {
                     heroTitle(album)
@@ -695,7 +695,7 @@ public struct AlbumDetailView: View {
                 adaptivePlaybackButtons(album)
                     .frame(maxWidth: horizontalSizeClass == .regular ? 380 : .infinity)
                     .padding(.top, 2)
-                AlbumBookletButton(album: album)
+                AlbumBookletButton(album: album) { booklet = $0 }
             }
             .frame(maxWidth: .infinity)
         }
@@ -1250,15 +1250,21 @@ enum MobileAlbumBooklets {
     }
 }
 
+private struct AlbumBooklet: Identifiable {
+    let id = UUID()
+    let title: String
+    let assets: [DigitalBookletAsset]
+}
+
 private struct AlbumBookletButton: View {
     let album: GroupedAlbum
+    let open: (AlbumBooklet) -> Void
     @State private var assets: [DigitalBookletAsset] = []
-    @State private var presented = false
 
     var body: some View {
         VStack(spacing: 0) {
             if !assets.isEmpty {
-                Button { presented = true } label: {
+                Button { open(AlbumBooklet(title: album.title.shownName, assets: assets)) } label: {
                     Label("Booklet", systemImage: "book").mobileButtonLabel().frame(minHeight: 44)
                 }
                 .buttonStyle(.borderless)
@@ -1269,19 +1275,33 @@ private struct AlbumBookletButton: View {
             let found = await MobileAlbumBooklets.discover(for: album.tracks)
             if !Task.isCancelled { assets = found }
         }
-        .sheet(isPresented: $presented) {
-            NavigationStack {
-                MobileAlbumBookletViewer(assets: assets)
-                    .navigationTitle(album.title.shownName)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { presented = false }
+    }
+}
+
+/// What the buttons at the top of an album open. The page holds these sheets: the top is built anew when the iPhone is
+/// turned, and a booklet that was open closed just when somebody turned the iPhone to read it.
+private struct AlbumHeaderSheets: ViewModifier {
+    @Binding var booklet: AlbumBooklet?
+    @Binding var reverseSleeve: GroupedAlbum?
+    let store: MobileLibraryStore
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $booklet) { opened in
+                NavigationStack {
+                    MobileAlbumBookletViewer(assets: opened.assets)
+                        .navigationTitle(opened.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { booklet = nil }
+                            }
                         }
-                    }
-            }.mobileSheetTheme()
+                }
+                .mobileSheetTheme()
                 .mobilePresentationSizingPage()
-        }
+            }
+            .reverseSleeveSheet($reverseSleeve, store: store)
     }
 }
 

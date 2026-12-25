@@ -15,6 +15,8 @@ public struct MainWindowView: View {
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var panelStillSlidesIn = false
+    @State private var panelStillSlidesOut = false
+    @State private var panelOpenedAt = Date.distantPast
     @State private var availableDecades: [Int] = []
     @State private var availableGenres: [String] = []
     @State private var selectedPromoteSourceID: UUID?
@@ -103,9 +105,21 @@ public struct MainWindowView: View {
 
     private var rightPanelPresentedBinding: Binding<Bool> {
         Binding(
-            get: { !appState.studioWorkspace.rightPanelSlots.isEmpty || panelStillSlidesIn },
+            get: { (!appState.studioWorkspace.rightPanelSlots.isEmpty && !panelStillSlidesOut) || panelStillSlidesIn },
             set: { isPresented in
-                guard isPresented else { return appState.setStudioRightPanelVisible(false) }
+                guard isPresented else {
+                    // Held back by the lines below, nobody can close it.
+                    guard !panelStillSlidesOut else { return }
+                    guard Date().timeIntervalSince(panelOpenedAt) < 0.45 else { return appState.setStudioRightPanelVisible(false) }
+                    // The other way round: this speaks of the panel that was closed a moment ago and still slid out when the
+                    // next one was opened. That one must stay, and slides in right after.
+                    panelStillSlidesOut = true
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        panelStillSlidesOut = false
+                    }
+                    return
+                }
                 // SwiftUI also writes this for a panel that still slides in. When it was closed again in that moment, by Undo or
                 // a second click, the system forgets about the closing. So it slides in, and is closed right after that.
                 guard appState.studioWorkspace.rightPanelSlots.isEmpty, !panelStillSlidesIn else { return }
@@ -199,6 +213,9 @@ public struct MainWindowView: View {
                         Rectangle().strokeBorder(palette.selectionBorder, lineWidth: 2).allowsHitTesting(false)
                     }
                 }
+        }
+        .onChange(of: appState.studioWorkspace.rightPanelSlots.isEmpty) { _, isClosed in
+            if !isClosed { panelOpenedAt = Date() }
         }
     }
 

@@ -121,6 +121,32 @@ final class AlbumPageFaultTests: XCTestCase {
         XCTAssertEqual(UserDefaults.standard.string(forKey: key), AlbumGridQualityFilter.all.rawValue)
     }
 
+    /// An album that is not in the library: every filter chosen afterwards jumped back to All.
+    func testAnAlbumThatIsNotThereLeavesTheFilterAlone() async throws {
+        let key = "albumGrid.qualityFilter"
+        let before = UserDefaults.standard.string(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        UserDefaults.standard.set(AlbumGridQualityFilter.all.rawValue, forKey: key)
+        let songs = [song(1, album: "One", artist: "Artist"), song(2, album: "Two (Disc 1)", artist: "Artist")]
+        let robot = try await openWindow(songs)
+        defer { robot.close() }
+        robot.state.destination = .albums
+        await robot.settle(1)
+        robot.state.pendingAlbumSelection = PendingAlbumSelection(album: "Nowhere", albumArtist: "Artist")
+        await robot.settle(0.5)
+        // The first choice may be taken back, for the album's sake. The second one stays.
+        for _ in 0..<2 {
+            UserDefaults.standard.set(AlbumGridQualityFilter.lossless.rawValue, forKey: key)
+            await robot.settle(1)
+        }
+        XCTAssertEqual(UserDefaults.standard.string(forKey: key), AlbumGridQualityFilter.lossless.rawValue)
+
+        // Insights leaves "(Disc 1)" out of the name.
+        robot.state.pendingAlbumSelection = PendingAlbumSelection(album: "Two", albumArtist: "Artist")
+        let isOpen = await eventually { await robot.settle(0.05); return robot.state.pendingAlbumSelection == nil }
+        XCTAssertTrue(isOpen)
+    }
+
     /// Above 5,000 songs, albums on a drive that is away were missing, and with all music there the page said "No Albums".
     func testGoToAlbumFindsAnAlbumOnADriveThatIsAway() async throws {
         let songs = [song(1, album: "Here", artist: "Artist"), song(2, album: "Away", artist: "Artist", isOffline: true),

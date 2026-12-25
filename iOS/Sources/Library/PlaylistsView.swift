@@ -101,6 +101,7 @@ public struct PlaylistsView: View {
     @State private var importingM3U = false
     @State private var isProcessingM3UImport = false
     @State private var m3uImportAlertMessage: String?
+    @State private var presence = PagePresence()
     @State private var repeatedDrop: RepeatedSongs?
 
     private static let m3uContentTypes: [UTType] = {
@@ -192,7 +193,9 @@ public struct PlaylistsView: View {
                                     }
                                 }
                                 .mobilePointerHover(.highlight)
-                                .songGroupMenu(store: store, isEmpty: count == 0) { store.tracks(for: playlist) }
+                                .songGroupMenu(store: store, isEmpty: count == 0, onDelete: { smartPendingDeletion = playlist }) {
+                                    store.tracks(for: playlist)
+                                }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) {
                                         smartPendingDeletion = playlist
@@ -236,7 +239,12 @@ public struct PlaylistsView: View {
                                     }
                                 }
                                 .mobilePointerHover(.highlight)
-                                .songGroupMenu(store: store, isEmpty: summary.localCount == 0) { store.tracks(for: playlist) }
+                                .songGroupMenu(
+                                    store: store, isEmpty: summary.localCount == 0,
+                                    onDelete: { manualPendingDeletion = playlist }
+                                ) {
+                                    store.tracks(for: playlist)
+                                }
                                 .mobilePlaylistTrackDropTarget(
                                     playlistID: playlist.id,
                                     playlistName: playlist.name
@@ -259,6 +267,7 @@ public struct PlaylistsView: View {
             }
         }
         .navigationTitle("Playlists")
+        .opensSongPages(store: store)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -367,24 +376,33 @@ public struct PlaylistsView: View {
                 .mobileSheetTheme()
         }
         .fileImporter(isPresented: $importingM3U, allowedContentTypes: Self.m3uContentTypes) { result in
+            let presence = presence
             Task { @MainActor in
                 isProcessingM3UImport = true
                 defer { isProcessingM3UImport = false }
+                let message: String
                 do {
                     let url = try result.get()
                     let outcome = try await store.importM3UPlaylist(from: url)
                     if outcome.matchedTrackIDs.isEmpty {
-                        m3uImportAlertMessage = String(localized: "No songs in \"\(outcome.playlistName)\" matched your local library.")
+                        message = String(localized: "No songs in \"\(outcome.playlistName)\" matched your local library.")
                     } else if outcome.unmatchedCount > 0 {
-                        m3uImportAlertMessage = String(localized: "Imported \"\(outcome.playlistName)\" with \(outcome.matchedTrackIDs.count) songs (\(outcome.unmatchedCount) not found locally).")
+                        message = String(localized: "Imported \"\(outcome.playlistName)\" with \(outcome.matchedTrackIDs.count) songs (\(outcome.unmatchedCount) not found locally).")
                     } else {
-                        m3uImportAlertMessage = String(localized: "Imported \"\(outcome.playlistName)\" with \(outcome.matchedTrackIDs.count) songs.")
+                        message = String(localized: "Imported \"\(outcome.playlistName)\" with \(outcome.matchedTrackIDs.count) songs.")
                     }
                 } catch {
-                    m3uImportAlertMessage = error.plainText
+                    message = error.plainText
+                }
+                // A file that is still in iCloud takes a while, and another page may be open by now.
+                if presence.isLeft {
+                    MobileIntentRouter.shared.say(message, title: String(localized: "Import Playlist"))
+                } else {
+                    m3uImportAlertMessage = message
                 }
             }
         }
+        .keepsTrack(in: presence)
         .alert("Import Playlist", isPresented: Binding(
             get: { m3uImportAlertMessage != nil },
             set: { if !$0 { m3uImportAlertMessage = nil } }
@@ -907,11 +925,18 @@ public struct SmartPlaylistDetailView: View {
 
                     if matchedTracks.isEmpty {
                         Section {
-                            ContentUnavailableView(
-                                "No Matching Songs",
-                                systemImage: "gearshape.2",
-                                description: Text("Adjust the smart playlist rules to match songs in your library.")
-                            )
+                            ContentUnavailableView {
+                                MobileEmptyTitle("No Matching Songs", systemImage: "gearshape.2")
+                            } description: {
+                                Text("Adjust the smart playlist rules to match songs in your library.")
+                            } actions: {
+                                Button("Edit Rules") {
+                                    showingEditor = true
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .mobileProminentButtonTint()
+                                .mobilePointerHover(.highlight)
+                            }
                         }
                     } else {
                         Section("Matching Songs") {
@@ -1296,6 +1321,7 @@ private struct PlaylistTrackPickerSheet: View {
                         let ordered = store.tracks.map(\.id).filter { selectedIDs.contains($0) }
                         change.perform(String(localized: "Couldn't add these songs")) {
                             try await onAdd(ordered)
+                            MobileHaptics.selectionConfirmed()
                             dismiss()
                         }
                     }

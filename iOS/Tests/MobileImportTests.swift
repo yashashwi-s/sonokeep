@@ -951,7 +951,7 @@ final class MobileImportTests: XCTestCase {
         let fullText = AppleMusicAppImporter.formatSummaryMessage(
             totalInspected: 9, imported: 1, skippedDRMOrCloud: 0, duplicatesSkipped: 0, failed: 1, ranOutOfSpace: true
         )
-        XCTAssertTrue(fullText.contains("There isn't enough storage space available."))
+        XCTAssertTrue(fullText.contains("There isn't enough storage space available. Free up some space, then try again."))
         XCTAssertTrue(AppleMusicAppImporter.isStorageFull(at: tempRootURL, forBytes: Int64.max / 2))
     }
 

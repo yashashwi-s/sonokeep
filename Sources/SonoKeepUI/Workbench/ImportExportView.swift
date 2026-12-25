@@ -1461,6 +1461,11 @@ public struct ImportExportView: View {
     }
 
     private func createBackupToCustomPath() async {
+        // Only an empty stand-in is open then. It must not take the place of a good backup.
+        guard appState.databaseOpenError == nil else {
+            errorBanner = String(localized: "Could not create library backup.")
+            return
+        }
         guard let dest = NativeFilePanels.chooseSaveFile(
             title: String(localized: "Save Library Backup"),
             defaultFilename: "SonoKeep-Library-Backup.sqlite",

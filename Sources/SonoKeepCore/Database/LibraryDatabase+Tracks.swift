@@ -221,7 +221,7 @@ extension LibraryDatabase {
             let findRowStmt = try prepare("""
             SELECT rowid, duration_seconds, cue_start_seconds, cue_end_seconds, file_size,
                    is_hires, is_lossless, format, sample_rate, bit_depth, is_offline, is_corrupt,
-                   album, is_compilation, album_artist_display, artists_json, genres_json
+                   album, is_compilation, album_artist_display, artists_json, genres_json, file_path, cue_sheet_path
             FROM tracks WHERE id = ?;
             """)
             defer { sqlite3_finalize(findRowStmt) }
@@ -264,6 +264,7 @@ extension LibraryDatabase {
             defer { sqlite3_finalize(insTcfStmt) }
 
             var statsDelta = LibraryStatsDelta()
+            var moves: [MovedMarks] = []
 
             for original in tracks {
                 var track = original
@@ -278,6 +279,12 @@ extension LibraryDatabase {
                 if sqlite3_step(findRowStmt) == SQLITE_ROW {
                     existingRowID = sqlite3_column_int64(findRowStmt, 0)
                     statsDelta.recordSQLRow(findRowStmt, startCol: 1, sign: -1)
+                    let oldPath = Self.columnString(findRowStmt, 17), oldSheet = Self.columnOptionalString(findRowStmt, 18)
+                    if oldPath != track.filePath || oldSheet != track.cueSheetPath {
+                        moves.append(MovedMarks(
+                            trackID: idStr, oldPath: oldPath, oldSheet: oldSheet, newPath: track.filePath, newSheet: track.cueSheetPath
+                        ))
+                    }
                 }
 
                 if let existingRowID {
@@ -422,6 +429,7 @@ extension LibraryDatabase {
                 }
             }
 
+            try moveMarks(moves)
             try Self.applyLibraryStatsDelta(statsDelta, handle: handle)
         }
 
@@ -535,9 +543,37 @@ extension LibraryDatabase {
         }
     }
 
+    /// Bookmarks and practice loops know their song by its ID and by its file, so they go along when the file has a new place.
+    /// Otherwise the next song in the old place would show them, and a song that is scanned in anew would not.
+    private func moveMarks(_ moves: [MovedMarks]) throws {
+        guard !moves.isEmpty else { return }
+        let handle = try requireHandle()
+        for table in ["track_bookmarks", "track_practice_loops"] {
+            let stmt = try prepare("""
+            UPDATE \(table) SET track_path = ?, cue_sheet_path = ?
+            WHERE track_path = ? AND cue_sheet_path IS ?
+              AND (track_id = ? OR NOT EXISTS (SELECT 1 FROM tracks t WHERE t.id = track_id));
+            """)
+            defer { sqlite3_finalize(stmt) }
+            for move in moves {
+                sqlite3_reset(stmt)
+                Self.bindText(stmt, 1, move.newPath)
+                Self.bindOptionalText(stmt, 2, move.newSheet)
+                Self.bindText(stmt, 3, move.oldPath)
+                Self.bindOptionalText(stmt, 4, move.oldSheet)
+                Self.bindText(stmt, 5, move.trackID)
+                guard sqlite3_step(stmt) == SQLITE_DONE else { throw SonoKeepError.databaseError(Self.errorMessage(handle)) }
+            }
+        }
+    }
+
+    private struct MovedMarks {
+        let trackID: String, oldPath: String, oldSheet: String?, newPath: String, newSheet: String?
+    }
+
     /// Removes rows that another row for the same audio file now stands for (old ID → remaining ID).
     /// Playlist entries, listening history, notes, linked editions and saved queues move to the remaining row. Bookmarks
-    /// and practice loops know the file's path and find it by that.
+    /// and practice loops do too, except those of a whole file that is now cut into songs: their times count from its start.
     public func replaceTracks(_ replacements: [UUID: UUID], originDeviceID: String = "local") throws {
         guard !replacements.isEmpty else { return }
         let handle = try requireHandle()
@@ -580,6 +616,20 @@ extension LibraryDatabase {
                     guard sqlite3_step(updStmt) == SQLITE_DONE else {
                         throw SonoKeepError.databaseError(Self.errorMessage(handle))
                     }
+                }
+            }
+
+            for table in ["track_bookmarks", "track_practice_loops"] {
+                let updStmt = try prepare("""
+                UPDATE \(table) SET track_id = n.id, track_path = n.file_path, cue_sheet_path = n.cue_sheet_path
+                FROM tracks n WHERE track_id = ? AND n.id = ? AND n.cue_track_number IS \(table).cue_track_number;
+                """)
+                defer { sqlite3_finalize(updStmt) }
+                for (oldID, newID) in replacements {
+                    sqlite3_reset(updStmt)
+                    Self.bindText(updStmt, 1, oldID.uuidString)
+                    Self.bindText(updStmt, 2, newID.uuidString)
+                    guard sqlite3_step(updStmt) == SQLITE_DONE else { throw SonoKeepError.databaseError(Self.errorMessage(handle)) }
                 }
             }
 
@@ -1719,17 +1769,26 @@ extension LibraryDatabase {
 
     // MARK: - Play Recording & Ratings (with PlayStatChangeEvent sync hooks)
 
+    /// `onlyOnce` leaves out a play of this song at exactly this time that is there already.
     public func recordPlay(
         trackID: UUID,
         completed: Bool = true,
         durationPlayed: Double = 0,
-        playedAt: Date = Date()
+        playedAt: Date = Date(),
+        onlyOnce: Bool = false
     ) throws {
         guard let track = try fetchTrack(id: trackID) else {
             throw SonoKeepError.databaseError("Track not found for recordPlay: \(trackID.uuidString)")
         }
 
         let handle = try requireHandle()
+        if onlyOnce {
+            let known = try prepare("SELECT 1 FROM play_events WHERE track_id = ? AND played_at = ? LIMIT 1;")
+            defer { sqlite3_finalize(known) }
+            Self.bindText(known, 1, trackID.uuidString)
+            sqlite3_bind_double(known, 2, playedAt.timeIntervalSince1970)
+            if sqlite3_step(known) == SQLITE_ROW { return }
+        }
         try withTransaction {
             if completed {
                 let upd = try prepare("UPDATE tracks SET play_count = play_count + 1, last_played = MAX(COALESCE(last_played, 0), ?) WHERE id = ?;")
@@ -2423,7 +2482,6 @@ extension LibraryDatabase {
                     }
                 }
             }
-            guard !rows.isEmpty else { return 0 }
 
             let updTrackStmt = try prepare("""
             UPDATE tracks
@@ -2463,6 +2521,7 @@ extension LibraryDatabase {
             }
 
             var updatedCount = 0
+            var moves: [MovedMarks] = []
             for row in rows {
                 let newFilePath = rewritePath(row.filePath)
                 let newCuePath = row.cueSheetPath.map(rewritePath)
@@ -2497,9 +2556,21 @@ extension LibraryDatabase {
                 guard sqlite3_step(updFtsStmt) == SQLITE_DONE else {
                     throw SonoKeepError.databaseError(Self.errorMessage(handle))
                 }
+                moves.append(MovedMarks(
+                    trackID: row.id, oldPath: row.filePath, oldSheet: row.cueSheetPath, newPath: newFilePath, newSheet: newCuePath
+                ))
 
                 updatedCount += 1
             }
+            // Songs that were taken out and may come back again belong to the new place as well.
+            for (table, id, path, sheet) in try removedPaths(sourceID: sourceID) {
+                let newPath = rewritePath(path), newSheet = sheet.map(rewritePath)
+                guard newPath != path else { continue }
+                let relativePath = sourceRoot.flatMap { newPath.hasPrefix($0 + "/") ? String(newPath.dropFirst($0.count + 1)) : nil }
+                try setRemovedPath(table: table, id: id, path: newPath, relativePath: relativePath, sheet: newSheet)
+                moves.append(MovedMarks(trackID: id, oldPath: path, oldSheet: sheet, newPath: newPath, newSheet: newSheet))
+            }
+            try moveMarks(moves)
             return updatedCount
         }
     }

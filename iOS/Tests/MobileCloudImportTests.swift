@@ -226,7 +226,14 @@ final class MobileCloudImportTests: XCTestCase {
         XCTAssertEqual(importer.retryableFileCount, 1)
         await importer.retryFailedImports()
         XCTAssertEqual(importer.retryableFileCount, 1)
-        await importer.deleteFailedImports()
+        let asked = importer.failedFiles()
+        // A second one fails while the question is open. Nobody was asked about that one.
+        try Data("not music either".utf8).write(to: inbox.appendingPathComponent("00000002__Later.mp3"))
+        await importer.ingestShareExtensionInbox()
+        XCTAssertEqual(importer.retryableFileCount, 2)
+        await importer.deleteFailedImports(asked)
+        XCTAssertEqual(importer.retryableFileCount, 1)
+        await importer.deleteFailedImports(importer.failedFiles())
         XCTAssertEqual(importer.retryableFileCount, 0)
         XCTAssertEqual(names(in: folder.appendingPathComponent("ImportRetry", isDirectory: true)), [])
     }

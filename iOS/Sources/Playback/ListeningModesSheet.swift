@@ -73,8 +73,14 @@ struct MobileDriveModeView: View {
             Text(controller.currentTrack?.displayTitle ?? String(localized: "Not Playing"))
                 .font(.largeTitle.bold())
             if let track = controller.currentTrack {
-                Text(track.artistDisplay).font(.title2.weight(.medium))
-                Text(track.album).font(.title3).foregroundStyle(.secondary)
+                if let problem = controller.silenceReason {
+                    // The player that says it lies behind this page.
+                    Text(problem).font(.title3.weight(.medium)).foregroundStyle(.orange)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
+                } else {
+                    Text(track.artistDisplay).font(.title2.weight(.medium))
+                    Text(track.album).font(.title3).foregroundStyle(.secondary)
+                }
             }
         }
         .multilineTextAlignment(.center)
@@ -94,9 +100,12 @@ struct MobileDriveModeView: View {
                 }
                 Spacer(minLength: 4)
                 driveButton("forward.fill", String(localized: "Next song"), size: 60) { skip(forward: true) }
+                    .disabled(!controller.hasSongToSkipTo)
+                    .opacity(controller.hasSongToSkipTo || controller.currentTrack == nil ? 1 : 0.35)
             }
             .frame(maxWidth: 390)
             .disabled(controller.currentTrack == nil)
+            .opacity(controller.currentTrack == nil ? 0.35 : 1)
         }
     }
 
@@ -113,6 +122,8 @@ struct MobileDriveModeView: View {
     }
 
     private func skip(forward: Bool) {
+        // After the last song a swipe would stop the music.
+        guard !forward || controller.hasSongToSkipTo else { return }
         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         Task {
             if forward { await controller.nextTrack() }
@@ -241,8 +252,7 @@ struct MobilePracticePanel: View {
         .onChange(of: controller.currentTrack?.id) { _, _ in
             bookmarkName = ""
             loopEndWasRefused = false
-            showingSaveLoopAlert = false
-            renamingLoop = nil
+            showingSaveLoopAlert = false // it names a passage of the song before
         }
         .alert("Save Practice Loop", isPresented: $showingSaveLoopAlert) {
             TextField("Loop name", text: $saveLoopNameDraft)
@@ -270,7 +280,7 @@ struct MobilePracticePanel: View {
             TextField("Loop name", text: $renameLoopDraft)
             Button("Save") {
                 let updatedName = renameLoopDraft
-                Task { _ = await controller.renamePracticeLoop(id: target.id, name: updatedName) }
+                Task { _ = await controller.renamePracticeLoop(target, name: updatedName) }
                 renamingLoop = nil
                 renameLoopDraft = ""
             }
@@ -425,6 +435,8 @@ struct MobilePracticePanel: View {
                 .buttonStyle(.plain)
                 .disabled(!controller.isABLoopActive)
             }
+
+            markProblem(aboutLoop: true)
 
             Button("Clear Loop") {
                 controller.clearABLoop()
@@ -594,6 +606,15 @@ struct MobilePracticePanel: View {
         }
     }
 
+    @ViewBuilder
+    private func markProblem(aboutLoop: Bool) -> some View {
+        if let problem = controller.markProblem, controller.markProblemIsAboutLoop == aboutLoop {
+            Label(problem, systemImage: "exclamationmark.triangle")
+                .font(.subheadline)
+                .foregroundStyle(palette.cautionColor)
+        }
+    }
+
     private var bookmarks: some View {
         Section("Track Bookmarks") {
             TextField("Label (optional)", text: $bookmarkName)
@@ -612,6 +633,7 @@ struct MobilePracticePanel: View {
                     .frame(minHeight: 44)
             }
             .disabled(controller.currentTrack == nil)
+            markProblem(aboutLoop: false)
             ForEach(controller.currentTrackBookmarks) { bookmark in
                 Button { controller.jumpToBookmark(bookmark) } label: {
                     LabeledContent(bookmark.name, value: bookmark.formattedTimestamp)
@@ -619,6 +641,11 @@ struct MobilePracticePanel: View {
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) { // nor a bookmark
                     Button("Delete", role: .destructive) {
+                        Task { await controller.deleteBookmark(bookmark) }
+                    }
+                }
+                .contextMenu {
+                    Button("Delete", systemImage: "trash", role: .destructive) {
                         Task { await controller.deleteBookmark(bookmark) }
                     }
                 }

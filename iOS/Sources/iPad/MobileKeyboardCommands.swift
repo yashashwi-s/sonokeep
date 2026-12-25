@@ -12,6 +12,8 @@ public extension Notification.Name {
     static let sonoKeepMobileNavigateAlbumRoute = Notification.Name("audio.sonokeep.mobile.navigateAlbumRoute")
     /// Requests Up Next panels to scroll immediately to the currently playing track (`⇧⌘J`).
     static let sonoKeepMobileJumpToPlayingTrack = Notification.Name("audio.sonokeep.mobile.jumpToPlayingTrack")
+    /// Asks the open player of one window to show its queue, or to leave it (`⌘U`).
+    static let sonoKeepMobileToggleQueue = Notification.Name("audio.sonokeep.mobile.toggleQueue")
 }
 
 // MARK: - Text Input Focus Detection (Guards Spacebar & Bare-Key Shortcuts)
@@ -711,7 +713,7 @@ public struct MobileKeyboardCommands: Commands {
             .keyboardShortcut("3", modifiers: .command)
             .disabled(actions?.onSelectSearch == nil)
 
-            Button("OpenSubsonic & Navidrome") {
+            Button("Servers") {
                 actions?.onSelectOpenSubsonic?()
             }
             .keyboardShortcut("4", modifiers: .command)

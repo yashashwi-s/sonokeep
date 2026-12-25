@@ -11,6 +11,7 @@ public struct MobileMasteringAtlasView: View {
     @Environment(\.mobileThemePalette) private var theme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.openMobileImportHub) private var openImportHub
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     @State private var summary: MasteringAtlasSummary = .empty
@@ -23,6 +24,8 @@ public struct MobileMasteringAtlasView: View {
     @State private var scanCompleted: Int = 0
     @State private var scanTotal: Int = 0
     @State private var scanPauseReason: String?
+    /// What the last measuring did. The box with its progress is gone once every song is measured.
+    @State private var scanResult: String?
     @State private var scanTask: Task<Void, Never>?
     @State private var scanID = UUID()
     /// Measured since this screen opened. The song list only learns about them at the end.
@@ -110,7 +113,19 @@ public struct MobileMasteringAtlasView: View {
                         .foregroundStyle(palette.terracottaLow.color)
                 }
             }
+            if let scanResult {
+                Text(scanResult)
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk.color)
+            }
         }
+    }
+
+    static func resultText(measured: Int, failed: Int) -> String? {
+        guard measured + failed > 0 else { return nil }
+        let songs = countText(measured, "song")
+        guard failed > 0 else { return String(localized: "Measured: \(songs).") }
+        return String(localized: "Measured: \(songs). Not possible: \(countText(failed, "song")).")
     }
 
     private var measurementBanner: some View {
@@ -322,6 +337,11 @@ public struct MobileMasteringAtlasView: View {
             .frame(height: 240)
             .accessibilityChartDescriptor(MasteringAtlasChartDescriptor(summary: summary))
             .accessibilityLabel("Mastering Atlas scatter plot, \(summary.measuredAlbumCount) measured albums")
+
+            Text("Each dot is an album. The higher it is, the greater the difference between its quiet and loud passages. Tap a dot to see which album it is.")
+                .font(.caption)
+                .foregroundStyle(palette.secondaryInk.color)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .overlay(
@@ -438,6 +458,11 @@ public struct MobileMasteringAtlasView: View {
         VStack(spacing: 10) {
             if summary.points.isEmpty && summary.missingTrackCount == 0 {
                 emptyPlotText("Your library is empty", "Import songs or sync from your Mac to explore your library.")
+                if let openImportHub {
+                    Button("Add Music") { openImportHub() }
+                        .buttonStyle(.borderedProminent)
+                        .mobileProminentButtonTint()
+                }
             } else if summary.points.isEmpty {
                 emptyPlotText(
                     "No Measured Albums Yet",
@@ -497,6 +522,7 @@ public struct MobileMasteringAtlasView: View {
     private func startBackgroundMeasurement() {
         scanTask?.cancel()
         scanPauseReason = nil
+        scanResult = nil
 
         let pending = store.tracks.filter { !measuredIDs.contains($0.id) && !$0.isOffline && !$0.isCorrupt && !$0.format.isDSD && ($0.dynamicRangeDR ?? 0) <= 0 }
         guard !pending.isEmpty else {
@@ -535,6 +561,7 @@ public struct MobileMasteringAtlasView: View {
             let analyzer = MasterFingerprintAnalyzer()
             var completed = 0
             var leftInCloud = 0
+            var failed = 0
             var chartedAt = Date()
             for track in pending {
                 await MobileBackgroundWork.waitUntilForeground()
@@ -570,6 +597,8 @@ public struct MobileMasteringAtlasView: View {
                         song.peakToLoudnessRatio = ratio
                         return true
                     }
+                } else {
+                    failed += 1
                 }
 
                 completed += 1
@@ -589,6 +618,7 @@ public struct MobileMasteringAtlasView: View {
             if leftInCloud > 0, scanPauseReason == nil {
                 scanPauseReason = String(localized: "Skipped because they are still in iCloud: \(countText(leftInCloud, "song"))")
             }
+            scanResult = Self.resultText(measured: completed - leftInCloud - failed, failed: failed)
             await loadSummary()
             guard !Task.isCancelled else { return }
             await store.reload()

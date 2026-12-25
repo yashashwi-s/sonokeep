@@ -108,6 +108,7 @@ public struct MobileHomeView: View {
                 .mobileSheetTheme()
         }
         .modifier(ChosenSongSheets(trackIDs: $trackIDsToAddToPlaylist, tracks: $tracksToEditTags, store: store))
+        .opensLibraryPages(store: store)
         .opensSongPages(store: store)
         .confirmSongRemoval($pendingRemoval, store: store)
         .confirmationDialog(
@@ -448,9 +449,7 @@ public struct MobileHomeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 sectionHeader(title: item.displayTitle, subtitle: subtitle) {
                     if case .smartPlaylist(let id) = item.kind {
-                        NavigationLink {
-                            SmartPlaylistDetailView(playlistID: id, store: store)
-                        } label: {
+                        LibraryPageLink(.smartPlaylist(id)) {
                             sectionTrailingLabel("Open")
                         }
                     } else {
@@ -474,9 +473,7 @@ public struct MobileHomeView: View {
                 if !preview.songs.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         sectionHeader(title: title, subtitle: MobileLibraryFormatting.songCountLabel(preview.count)) {
-                            NavigationLink {
-                                ManualPlaylistDetailView(playlistID: playlist.id, store: store)
-                            } label: {
+                            LibraryPageLink(.playlist(playlist.id)) {
                                 sectionTrailingLabel("Open")
                             }
                         }
@@ -494,9 +491,7 @@ public struct MobileHomeView: View {
                 if !previewTracks.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         sectionHeader(title: title, subtitle: MobileLibraryFormatting.songCountLabel(node.totalTrackCount)) {
-                            NavigationLink {
-                                FolderNodeDetailView(node: node, store: store)
-                            } label: {
+                            LibraryPageLink(.folder(node.path)) {
                                 sectionTrailingLabel("Open")
                             }
                         }
@@ -696,7 +691,13 @@ public struct MobileHomeView: View {
             late.cancel()
             guard !Task.isCancelled else { return }
             buildingMix = nil
-            guard !picks.isEmpty else { return }
+            guard !picks.isEmpty else {
+                // A mood leaves out songs that are kept out of mixes, and those can be all of them.
+                MobileIntentRouter.shared.say(
+                    String(localized: "No matching songs are available on this device."), title: title
+                )
+                return
+            }
             playMix(picks, title: title)
         }
     }
@@ -730,9 +731,7 @@ public struct MobileHomeView: View {
                     seeAllDestinationButton(sidebarDestination: .library(.artists)) { ArtistsListView(store: store) }
                 }
                 adaptiveCardList(items: artists, dividerLeading: 60) { _, artist in
-                    NavigationLink {
-                        ArtistDetailView(artistKey: artist.id, store: store)
-                    } label: {
+                    LibraryPageLink(.artist(artist.id)) {
                         HStack(spacing: 12) {
                             Image(systemName: "music.mic").foregroundStyle(.secondary).accessibilityHidden(true)
                             VStack(alignment: .leading) {
@@ -764,7 +763,7 @@ public struct MobileHomeView: View {
                 sectionHeader(title: item.displayTitle, subtitle: nil) { EmptyView() }
                 adaptiveCardList(items: shown, dividerLeading: 60) { _, bookmark in
                     if let track = store.track(by: bookmark.trackID) {
-                        Button {
+                        let resume: () -> Void = {
                             guard let playback else { return }
                             forgetMix()
                             Task {
@@ -775,7 +774,8 @@ public struct MobileHomeView: View {
                                     elapsedSeconds: bookmark.positionSeconds
                                 )
                             }
-                        } label: {
+                        }
+                        Button(action: resume) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Label(bookmark.name.isEmpty ? track.displayTitle : bookmark.name, systemImage: "bookmark")
                                 Text("\(track.displayTitle) · \(MobileLibraryFormatting.trackDuration(bookmark.positionSeconds))")
@@ -787,6 +787,7 @@ public struct MobileHomeView: View {
                         .buttonStyle(.plain)
                         .disabled(playback == nil)
                         .accessibilityHint("Plays from the bookmark")
+                        .contextMenu { songMenu(for: track, onPlay: resume) }
                     }
                 }
             }
@@ -915,6 +916,7 @@ public struct MobileHomeView: View {
                         } label: {
                             Label("Resume Queue", systemImage: "play")
                         }
+                        Divider()
                         Button(role: .destructive) {
                             queuePendingDeletion = queue
                         } label: {
@@ -939,9 +941,7 @@ public struct MobileHomeView: View {
 
             adaptiveCardList(items: shown, dividerLeading: 58) { _, playlist in
                 let count = store.songCount(in: playlist)
-                NavigationLink {
-                    SmartPlaylistDetailView(playlistID: playlist.id, store: store)
-                } label: {
+                LibraryPageLink(.smartPlaylist(playlist.id)) {
                     HStack(spacing: 12) {
                         Image(systemName: "gearshape.2")
                             .font(.body)
@@ -1129,9 +1129,7 @@ public struct MobileHomeView: View {
     }
 
     private func compactAlbumRow(_ album: GroupedAlbum) -> some View {
-        NavigationLink {
-            AlbumDetailView(albumID: album.id, store: store)
-        } label: {
+        LibraryPageLink(.album(album.id)) {
             HStack(spacing: 12) {
                 MobileArtworkImage(
                     artworkHash: album.artworkHash,
@@ -1168,9 +1166,7 @@ public struct MobileHomeView: View {
 
     private func albumShelfCard(_ album: GroupedAlbum, width: CGFloat? = nil) -> some View {
         let albumCardWidth = width ?? self.albumCardWidth
-        return NavigationLink {
-            AlbumDetailView(albumID: album.id, store: store)
-        } label: {
+        return LibraryPageLink(.album(album.id)) {
             VStack(alignment: .leading, spacing: 6) {
                 MobileArtworkImage(
                     artworkHash: album.artworkHash,

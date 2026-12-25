@@ -894,9 +894,14 @@ extension AppState {
         isMuted.toggle()
     }
 
+    /// DSD goes to the DAC untouched. A paused one does not lock the volume of the radio that plays instead.
+    var isVolumeLocked: Bool {
+        (primaryState ?? self).playbackEngine.isDoPActive && !internetRadioPlayer.isOn
+    }
+
     public func setVolume(_ value: Float) {
         // DSD goes to the DAC untouched. A change here would do nothing now and surprise the listener on the next track.
-        guard !(primaryState ?? self).playbackEngine.isDoPActive else {
+        guard !isVolumeLocked else {
             showToast(AppVolumeFormatter.dsdVolumeLockedLabel)
             return
         }

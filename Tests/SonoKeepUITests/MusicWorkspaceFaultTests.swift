@@ -47,10 +47,11 @@ final class MusicWorkspaceFaultTests: XCTestCase {
             bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
             hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
         ))
-        // `setColor` takes only colours of the bitmap's own kind; `NSColor.red` left it empty.
+        // `setColor` does nothing here, so the bytes are written.
         let paint = try XCTUnwrap(color.usingColorSpace(.deviceRGB))
-        for x in 0..<8 { for y in 0..<8 { bitmap.setColor(paint, atX: x, y: y) } }
-        XCTAssertEqual(bitmap.colorAt(x: 4, y: 4)?.alphaComponent ?? 0, 1, accuracy: 0.01)
+        let bytes = [paint.redComponent, paint.greenComponent, paint.blueComponent, 1].map { UInt8(($0 * 255).rounded()) }
+        let data = try XCTUnwrap(bitmap.bitmapData)
+        for y in 0..<8 { for x in 0..<8 { for part in 0..<4 { data[y * bitmap.bytesPerRow + x * 4 + part] = bytes[part] } } }
         return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
     }
 

@@ -135,6 +135,19 @@ public struct MobileLivingRoomDisplayView: View {
                 .onTapGesture {
                     handleCanvasTap()
                 }
+                .background {
+                    // The Close button hides after a while. Escape has to work all the time.
+                    if !isExternalDisplay {
+                        Button("Close") {
+                            restoreIdleTimer()
+                            dismiss()
+                        }
+                        .keyboardShortcut(.cancelAction)
+                        .opacity(0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
                 .overlay(alignment: .top) {
                     if showsControls {
                         topControlBar(size: size, palette: palette, hairline: pixel)
@@ -504,7 +517,9 @@ public struct MobileLivingRoomDisplayView: View {
         titleLines: Int = 2
     ) -> some View {
         let textAlignment: TextAlignment = alignment == .center ? .center : .leading
-        let artist = track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay
+        let problem = controller.silenceReason
+        let artistName = track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay
+        let artist = problem ?? artistName
         let albumLine = formattedAlbumYearLine(for: track)
 
         return VStack(alignment: alignment, spacing: 4) {
@@ -524,7 +539,7 @@ public struct MobileLivingRoomDisplayView: View {
                       : .system(size: artistSize * artistScale, weight: .regular))
                 .foregroundStyle(palette.secondaryInk)
                 .multilineTextAlignment(textAlignment)
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : (problem == nil ? 1 : 3))
 
             if !albumLine.isEmpty && (alignment == .center || isPad || !hasAnyLyrics) {
                 Text(albumLine)
@@ -701,7 +716,7 @@ public struct MobileLivingRoomDisplayView: View {
             Text("Living-Room StandBy")
                 .font(palette.usesSerif ? .system(.title2, design: .serif, weight: .semibold) : .title2.weight(.semibold))
                 .foregroundStyle(palette.primaryInk)
-            Text("Start playback to display artwork, live lyrics, and real-time audio telemetry.")
+            Text("Play a song to see its cover, live lyrics and sound levels here.")
                 .font(.subheadline)
                 .foregroundStyle(palette.secondaryInk)
                 .multilineTextAlignment(.center)

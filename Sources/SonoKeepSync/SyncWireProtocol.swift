@@ -558,6 +558,8 @@ public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
     public let playlistSnapshots: [SyncPlaylistSnapshot]
     /// Set while more pages of a paged snapshot remain. Send it back as `snapshotCursor`.
     public let nextSnapshotCursor: String?
+    /// Songs in `tracks` that the space limit leaves out. A device that has them wants their edits, others skip them.
+    public let leftOutByLimit: Set<UUID>
 
     public init(
         entries: [ChangeLogEntry],
@@ -568,7 +570,8 @@ public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
         smartPlaylists: [SmartPlaylist] = [],
         studioCustomisation: SyncedStudioCustomisation? = nil,
         playlistSnapshots: [SyncPlaylistSnapshot] = [],
-        nextSnapshotCursor: String? = nil
+        nextSnapshotCursor: String? = nil,
+        leftOutByLimit: Set<UUID> = []
     ) {
         self.entries = entries
         self.latestSeq = latestSeq
@@ -579,11 +582,12 @@ public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
         self.studioCustomisation = studioCustomisation
         self.playlistSnapshots = playlistSnapshots
         self.nextSnapshotCursor = nextSnapshotCursor
+        self.leftOutByLimit = leftOutByLimit
     }
 
     private enum CodingKeys: String, CodingKey {
         case entries, latestSeq, hasMore, tracks, manualPlaylists, smartPlaylists, studioCustomisation
-        case playlistSnapshots, nextSnapshotCursor
+        case playlistSnapshots, nextSnapshotCursor, leftOutByLimit
     }
 
     public init(from decoder: Decoder) throws {
@@ -597,6 +601,7 @@ public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
         self.studioCustomisation = try c.decodeIfPresent(SyncedStudioCustomisation.self, forKey: .studioCustomisation)
         self.playlistSnapshots = try c.decodeIfPresent([SyncPlaylistSnapshot].self, forKey: .playlistSnapshots) ?? []
         self.nextSnapshotCursor = try c.decodeIfPresent(String.self, forKey: .nextSnapshotCursor)
+        self.leftOutByLimit = try c.decodeIfPresent(Set<UUID>.self, forKey: .leftOutByLimit) ?? []
     }
 }
 

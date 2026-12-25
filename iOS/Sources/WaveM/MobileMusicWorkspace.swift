@@ -21,7 +21,7 @@ extension MusicSurface {
     var mobileTitle: String {
         switch self {
         case .map: return wm("map.title")
-        case .bench: return wm("bench.hold")
+        case .bench: return wm("bench.title")
         case .lines: return wm("lines.title")
         case .rehearsal: return wm("deck.title")
         }
@@ -71,6 +71,9 @@ final class MobileMusicWorkspace: ObservableObject, MusicRouting {
         selection = route.selection ?? selection
         if root == nil { root = route } else { path.append(route) }
     }
+
+    /// The page on top.
+    var shownSurface: MusicSurface? { (path.last ?? root)?.surface }
 
     func returnToOrigin() {
         stopListening()
@@ -124,6 +127,17 @@ final class MobileMusicWorkspace: ObservableObject, MusicRouting {
             player.privateListen.release(token)
             if request == auditionRevision { throw error }
         }
+    }
+
+    /// The song at hand. One that is only paused goes on where it stands, and its queue stays.
+    func playSelection() async {
+        guard let id = selection?.trackID, let track = store.track(by: id) else { return }
+        if player.currentTrack?.id == id {
+            player.resumePlayback()
+            return
+        }
+        await player.play(tracks: [track], startingAt: 0)
+        if let problem = player.lastPlaybackError { error = problem }
     }
 
     /// The songs of a list that `commit` accepts, in the same order.
@@ -239,14 +253,21 @@ struct MusicEntry: View {
 private struct MusicHost: ViewModifier {
     @Environment(\.musicWorkspace) private var workspace
     @State private var presented = false
+    @State private var place = SheetPlace()
     func body(content: Content) -> some View {
         content.environment(\.presentMusicWorkspace, { presented = true })
             .environment(\.showsMusicWorkspace, presented)
             .focusedSceneValue(\.musicCommand, { surface in
+                // Its key pressed twice must not put the same page on top of itself, and behind another open sheet,
+                // such as the tag editor, it would only come up once that one is closed.
+                // A page inside the window can have a host of its own, so the open tool is asked, not this host.
                 guard let workspace else { return }
+                let isOpen = workspace.root != nil
+                guard isOpen ? workspace.shownSurface != surface : !place.hasPageOnTop else { return }
                 workspace.open(surface)
-                presented = true
+                if !isOpen { presented = true }
             })
+            .background { SheetPlaceReader(place: place).accessibilityHidden(true) }
             .sheet(isPresented: $presented, onDismiss: { workspace?.close() }) {
                 if let workspace {
                     MusicNavigation(workspace: workspace)

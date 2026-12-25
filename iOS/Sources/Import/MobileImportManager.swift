@@ -282,6 +282,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         sampleTask?.cancel()
     }
 
+    /// The user deleted every song. "Added 7 songs." on the page of the empty library would be about songs that are gone.
+    func forgetLastResult() {
+        lastImportSummary = nil
+        lastRefusalMessage = nil
+    }
+
     private func showProgress(_ text: String, _ step: Int, of total: Int) {
         guard !stopRequested else { return }
         importProgressText = text
@@ -464,7 +470,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         guard let database else {
             var report = MobileImportReport()
             report.failedItems = urls.map {
-                MobileImportFailedItem(filename: $0.lastPathComponent, reason: String(localized: "Library database is unavailable."), stagedFilePath: nil)
+                MobileImportFailedItem(filename: $0.lastPathComponent, reason: String(localized: "Your library could not be opened. Close SonoKeep and open it again."), stagedFilePath: nil)
             }
             applyFinishedReport(report, imported: [])
             return
@@ -903,14 +909,22 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     public func unlinkFolder(id: UUID, removeTracks: Bool = true) async {
         // After a running scan. It could not save what it found any more, not even the songs of other folders.
         await runSerializedImport {
-            if removeTracks, let database, await !handOverSongs(of: id, in: database) { return }
+            if let database {
+                do {
+                    if removeTracks, await !handOverSongs(of: id, in: database) { throw MobileMusicError.busy }
+                    try await database.deleteSource(id: id, deleteTracks: removeTracks)
+                } catch {
+                    // The folder stays linked: without it, its songs would stay in the library and could not be played.
+                    lastImportSummary = String(localized: "Couldn’t save to the library.")
+                    return
+                }
+            }
             linkedFoldersStore.remove(id: id)
             linkedCopies.save([:], folder: id)
             linkedFolders = linkedFoldersStore.allRecords()
             RemovedLinkedSongs.handOver(from: id, to: linkedFolders)
-            guard let database else { return }
-            try? await database.deleteSource(id: id, deleteTracks: removeTracks)
-            if removeTracks {
+            if removeTracks, let database {
+                if (try? await database.fetchTrackCount()) == 0 { forgetLastResult() }
                 NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
             }
         }
@@ -960,14 +974,25 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     /// Preserve the original, explicitly requested sample library and its classical
     /// metadata. A preview always keeps the actual seven files that were auditioned.
     public func importSampleMusic() async {
-        do { _ = try await keepFlight(nil) }
-        catch is CancellationError { lastImportSummary = String(localized: "Stopped before the end.") }
-        catch { lastImportSummary = error.plainText }
+        _ = try? await keepFlight(nil)
     }
 
+    /// The page that asked for the songs may be closed when it fails, so "Add Music" can say it too.
     @discardableResult
     func keepFlight(
         _ flight: ListeningFlight?, onStep: @escaping @MainActor @Sendable (Int, Int) -> Void = { _, _ in }
+    ) async throws -> FlightReceipt {
+        do {
+            return try await addFlight(flight, onStep: onStep)
+        } catch {
+            lastImportSummary = error is CancellationError
+                ? String(localized: "Stopped before the end.") : error.plainText
+            throw error
+        }
+    }
+
+    private func addFlight(
+        _ flight: ListeningFlight?, onStep: @escaping @MainActor @Sendable (Int, Int) -> Void
     ) async throws -> FlightReceipt {
         try await runSerializedImport {
             try Task.checkCancellation()
@@ -1152,7 +1177,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     private func performImportFromAppleMusicLibrary() async -> (imported: Int, skippedDRMOrCloud: Int, message: String) {
         guard let database else {
-            let msg = String(localized: "Library database is unavailable.")
+            let msg = String(localized: "Your library could not be opened. Close SonoKeep and open it again.")
             lastImportSummary = msg
             return (0, 0, msg)
         }
@@ -1374,7 +1399,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             self.isWiFiTransferRunning = false
             let message = UserFacingErrorFormatter.format(
                 error,
-                fallback: String(localized: "Could not start the local Wi-Fi transfer server.")
+                fallback: String(localized: "Wi-Fi transfer could not start. Check that Wi-Fi is on, then try again.")
             )
             self.wifiTransferErrorMessage = message
             self.lastImportSummary = message
@@ -1425,7 +1450,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     private func performHandleIncomingWiFiFile(stagedURL: URL, originalFilename: String) async -> WiFiUploadImportOutcome {
         guard let database else {
-            let reason = String(localized: "Library database is unavailable.")
+            let reason = String(localized: "Your library could not be opened. Close SonoKeep and open it again.")
             var report = MobileImportReport()
             report.failedItems.append(retainForRetry(stagedURL, reason: reason, filename: originalFilename))
             applyFinishedReport(report, imported: [], fromBrowser: true)
@@ -1493,10 +1518,17 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
     }
 
+    /// The files that wait under "Files to Try Again".
+    func failedFiles() -> [URL] { stagedFiles(in: retryDirectory) }
+
     /// Files that will never be readable would otherwise ask to be tried again for ever.
-    func deleteFailedImports() async {
+    /// Only those somebody was asked about: a shared file that failed since then is still to be tried again.
+    func deleteFailedImports(_ asked: [URL]) async {
+        let names = Set(asked.map(\.lastPathComponent))
         await runSerializedImport {
-            for file in stagedFiles(in: retryDirectory) { try? FileManager.default.removeItem(at: file) }
+            for file in stagedFiles(in: retryDirectory) where names.contains(file.lastPathComponent) {
+                try? FileManager.default.removeItem(at: file)
+            }
             retryableFileCount = stagedFiles(in: retryDirectory).count
         }
     }
@@ -1555,7 +1587,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
             showProgress(String(localized: "Importing shared file \(index + 1) of \(files.count)"), index, of: files.count)
             guard let database else {
-                report.failedItems.append(retainForRetry(url, reason: String(localized: "Library database is unavailable.")))
+                report.failedItems.append(retainForRetry(url, reason: String(localized: "Your library could not be opened. Close SonoKeep and open it again.")))
                 continue
             }
             let name = Self.stripInboxTimestampPrefix(from: url.lastPathComponent)
@@ -2351,7 +2383,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         do {
             try JSONEncoder().encode(receipt).write(to: receiptURL, options: .atomic)
         } catch {
-            lastImportSummary = String(localized: "\(report.summaryText) Couldn’t save the import receipt.")
+            lastImportSummary = String(localized: "\(report.summaryText) The list of added songs couldn’t be saved.")
         }
         if !imported.isEmpty || removedTracks {
             NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)

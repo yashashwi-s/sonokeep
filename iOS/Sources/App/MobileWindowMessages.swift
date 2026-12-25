@@ -21,17 +21,44 @@ final class WindowPlace {
     }
 }
 
-/// Something that went wrong outside of any window, for example a file from the Files app that could not be added.
+/// Whether a page is still on screen when something that was started there ends. SwiftUI does not say it, and a page
+/// that was left can't show an alert any more.
+@MainActor
+final class PagePresence {
+    /// Nil until the page has appeared. When a page swaps its content, the new one can appear before the old one is gone.
+    private var shown: Int?
+
+    var isLeft: Bool { shown == 0 }
+
+    func appeared() { shown = (shown ?? 0) + 1 }
+    func disappeared() { shown = max(0, (shown ?? 0) - 1) }
+}
+
+extension View {
+    func keepsTrack(in presence: PagePresence) -> some View {
+        onAppear { presence.appeared() }
+            .onDisappear { presence.disappeared() }
+    }
+}
+
+/// Something that went wrong outside of any window, for example a file from the Files app that could not be added,
+/// or that ended after its page was left.
 struct MobileWindowMessage: Equatable {
-    enum Kind { case queue, openedFile }
+    enum Kind: Equatable {
+        case queue, playlist, openedFile
+        /// With the title it would have had on its page.
+        case page(String)
+    }
 
     let kind: Kind
     let text: String
 
-    var title: LocalizedStringKey {
+    var title: Text {
         switch kind {
-        case .queue: return "Couldn’t Resume Queue"
-        case .openedFile: return "Import Failed"
+        case .queue: return Text("Couldn’t Resume Queue")
+        case .playlist: return Text("Couldn’t Play Playlist")
+        case .openedFile: return Text("Import Failed")
+        case .page(let title): return Text(verbatim: title)
         }
     }
 }
@@ -60,7 +87,7 @@ struct WindowMessages: ViewModifier {
                 guard isWanted else { return }
                 await waitForMessage()
             }
-            .alert(message?.title ?? "", isPresented: $isShown) {
+            .alert(message?.title ?? Text(verbatim: ""), isPresented: $isShown) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(message?.text ?? "")

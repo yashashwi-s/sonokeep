@@ -262,11 +262,9 @@ public enum ListeningJournalService {
 
     private static func csvEscape(_ s: String) -> String {
         // Spreadsheets run a cell that starts with = + - @ as a formula. A tab in front keeps an album called "=" text.
-        let text = (s.first.map { "=+-@".contains($0) } ?? false) ? "\t" + s : s
-        if text != s || text.contains(",") || text.contains("\"") || text.contains("\n") || text.contains("\r") {
-            return "\"\(text.replacingOccurrences(of: "\"", with: "\"\""))\""
-        }
-        return text
+        guard let first = s.unicodeScalars.first, "=+-@".unicodeScalars.contains(first) else { return RFC4180CSV.escape(s) }
+        let escaped = RFC4180CSV.escape("\t" + s)
+        return escaped.hasPrefix("\"") ? escaped : "\"\(escaped)\""
     }
 
     /// Stateful RFC 4180 CSV parser supporting quoted multiline fields and `""` quote escaping.

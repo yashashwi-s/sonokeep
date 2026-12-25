@@ -111,6 +111,9 @@ public struct MobilePressingForensicsView: View {
             await reloadLedger()
         }
         .onDisappear {
+            // Whoever comes back, for example from the player, finds out why nothing is running any more.
+            if isComparing { compareError = String(localized: "Cancelled.") }
+            if isVerifyingVault { vaultStatusMessage = String(localized: "Cancelled.") }
             cancelCompare()
             cancelVerify()
         }
@@ -126,6 +129,10 @@ public struct MobilePressingForensicsView: View {
             infoMessage: String(localized: "Decodes two songs and compares every sample, also between formats such as FLAC and WAV. 32-bit whole-number files are compared at 24 bits, DSD after conversion to PCM. FFT Align looks for a shift between the two.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
+                Text("Choose two songs to find out whether they hold exactly the same sound, even in different file formats.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk.color)
+                    .fixedSize(horizontal: false, vertical: true)
                 trackSlotButton(slot: .a, track: trackA)
                     .disabled(isComparing)
                 trackSlotButton(slot: .b, track: trackB)
@@ -305,7 +312,7 @@ public struct MobilePressingForensicsView: View {
                 }
 
                 if ledgerEntries.isEmpty {
-                    Text(ledgerFilter == nil ? "No verification records yet." : "No checks with this result.")
+                    Text(ledgerFilter == nil ? "No checks yet. Check a song now and again later to see whether its file was damaged or replaced." : "No checks with this result.")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk.color)
                 } else {

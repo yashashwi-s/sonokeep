@@ -43,6 +43,9 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
 
     private let lock = NSLock()
     private var backend: Backend?
+    /// The songs of a chained Opus file, and which of them the decoder is for. The other decoders do this themselves.
+    private var opusParts: [NativeOpusDecoder.Part] = []
+    private var opusPart = 0
     private var _currentFrame: Int64 = 0
     private var reachedEOF: Bool = false
     private var closed: Bool = false
@@ -70,12 +73,14 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         switch resolved {
         case .opus:
             let dec = try NativeOpusDecoder(url: url)
+            let (parts, totalFrames) = dec.findParts()
+            self.opusParts = parts
             self.backend = .opus(dec)
             self.format = FormatInfo(
                 sampleRate: dec.info.sampleRate,
                 channels: dec.info.channels,
                 bitDepth: dec.info.bitDepth,
-                totalFrames: dec.info.totalFrames,
+                totalFrames: totalFrames,
                 codecName: "Opus",
                 decoderName: "SonoKeep Native Ogg Opus (CoreAudio)"
             )
@@ -141,7 +146,10 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
 
         switch active {
         case .opus(let dec):
-            let read = try dec.readFrames(into: interleavedBuffer, maxFrames: maxFrames)
+            var read = try dec.readFrames(into: interleavedBuffer, maxFrames: maxFrames)
+            while read == 0, opusPart + 1 < opusParts.count {
+                read = try enterOpusPart(opusPart + 1, leaving: dec).readFrames(into: interleavedBuffer, maxFrames: maxFrames)
+            }
             if read == 0 {
                 reachedEOF = true
             } else {
@@ -181,7 +189,9 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
 
         switch active {
         case .opus(let dec):
-            try dec.seek(toFrame: clamped)
+            let index = opusParts.lastIndex { $0.firstFrame <= clamped } ?? 0
+            let current = index == opusPart ? dec : try enterOpusPart(index, leaving: dec)
+            try current.seek(toFrame: clamped - opusParts[index].firstFrame)
             _currentFrame = clamped
             reachedEOF = (format.totalFrames > 0 && clamped >= format.totalFrames)
 
@@ -462,6 +472,14 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
     }
 
     // MARK: - Helpers
+
+    private func enterOpusPart(_ index: Int, leaving decoder: NativeOpusDecoder) throws -> NativeOpusDecoder {
+        let next = try decoder.decoder(for: opusParts[index])
+        decoder.close()
+        backend = .opus(next)
+        opusPart = index
+        return next
+    }
 
     private func handleCReadResult(_ read: Int64, err: SKCodecError, codec: String) throws -> Int {
         if read < 0 {

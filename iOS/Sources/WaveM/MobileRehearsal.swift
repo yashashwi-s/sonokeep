@@ -210,7 +210,13 @@ struct MobileRehearsal: View {
         .alert(wm("name"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(wm("name"), text: $loopName)
             Button(wm("save")) {
-                if let id = renaming?.id { Task { _ = await player.renamePracticeLoop(id: id, name: loopName) } }
+                if let loop = renaming {
+                    let name = loopName
+                    Task {
+                        guard !(await player.renamePracticeLoop(loop, name: name)) else { return }
+                        workspace.error = player.markProblem
+                    }
+                }
                 renaming = nil
             }
             Button(wm("cancel"), role: .cancel) {}
@@ -276,7 +282,8 @@ struct MobileRehearsal: View {
                 try await ensureTrack()
                 player.abLoopStartSeconds = a
                 player.abLoopEndSeconds = b
-                _ = await player.saveCurrentPracticeLoop()
+                guard await player.saveCurrentPracticeLoop() == nil else { return }
+                workspace.error = player.markProblem ?? MobileMusicError.invalid.plainText
             }
         }.disabled(!valid).buttonStyle(MobileTextButtonStyle())
     }
@@ -308,7 +315,8 @@ struct MobileRehearsal: View {
         HStack {
             Button { nudge(-1) } label: { Image(systemName: "minus").frame(width: 44,height: 44) }
                 .accessibilityLabel(wm("deck.step") + " −")
-                .keyboardShortcut(.leftArrow, modifiers: [])
+                // In the fields for A and B the arrows belong to the text.
+                .keyboardShortcut(focusedField == nil ? KeyboardShortcut(.leftArrow, modifiers: []) : nil)
             Spacer()
             ZStack {
                 Canvas { context, size in
@@ -361,7 +369,7 @@ struct MobileRehearsal: View {
             Spacer()
             Button { nudge(1) } label: { Image(systemName: "plus").frame(width: 44,height: 44) }
                 .accessibilityLabel(wm("deck.step") + " +")
-                .keyboardShortcut(.rightArrow, modifiers: [])
+                .keyboardShortcut(focusedField == nil ? KeyboardShortcut(.rightArrow, modifiers: []) : nil)
         }
     }
 

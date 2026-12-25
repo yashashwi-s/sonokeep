@@ -14,6 +14,8 @@ public struct GenresListView: View {
 
 public struct ComposersListView: View {
     @ObservedObject private var store: MobileLibraryStore
+    @Environment(\.mobileThemePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var composers: [ClassicalComposerNode]?
     @State private var loadedVersion: Int = -1
 
@@ -44,30 +46,22 @@ public struct ComposersListView: View {
                                 store: store
                             )
                         } label: {
-                            HStack(spacing: 12) {
-                                MobileArtworkImage(
-                                    artworkHash: composer.artworkHash,
-                                    trackFilePath: fallbackFilePath(for: composer),
-                                    size: 48,
-                                    cornerRadius: 8,
-                                    cache: store.artworkCache
-                                )
-                                .frame(width: 48, height: 48).accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(composer.composer.shownName).font(.headline)
-                                    let works = composer.works.count
-                                    Text("\(countText(works, "work")) · \(recordingSummary(composer.recordingCount, composer.totalDurationSeconds))")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
+                            composerRow(composer)
                         }
-                    }.mobileGroupedListSurface()
+                        .listRowBackground(MobileRowSurface(palette.canvasBackground))
+                        .mobilePointerHover(.highlight)
+                        .songGroupMenu(store: store) { composer.trackIDs.compactMap { store.track(by: $0) } }
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .background(palette.canvasBackground)
                 }
             } else {
                 ProgressView("Organizing works…")
             }
         }
         .navigationTitle("Composers")
+        .opensSongPages(store: store)
         .iPadNowPlayingToolbarItem()
         .task(id: store.searchIndexVersion) {
             let version = store.searchIndexVersion
@@ -87,6 +81,34 @@ public struct ComposersListView: View {
             }
         }
     }
+
+    /// The same row as in Genres.
+    private func composerRow(_ composer: ClassicalComposerNode) -> some View {
+        let works = countText(composer.works.count, "work")
+        let recordings = recordingSummary(composer.recordingCount, composer.totalDurationSeconds)
+        return HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                MobileArtworkImage(
+                    artworkHash: composer.artworkHash,
+                    trackFilePath: fallbackFilePath(for: composer),
+                    size: 44,
+                    cornerRadius: 8,
+                    cache: store.artworkCache
+                )
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(composer.composer.shownName)
+                    .font(.body)
+                    .foregroundStyle(palette.primaryInk)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
+                Text("\(works) · \(recordings)")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk)
+            }
+        }
+    }
 }
 
 private func recordingSummary(_ count: Int, _ duration: Double) -> String {
@@ -99,6 +121,9 @@ private struct ComposerWorks: View {
     @ObservedObject var store: MobileLibraryStore
     @State private var composer: ClassicalComposerNode?
     @State private var resolvedVersion: Int
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var tracksToEditTags: [Track]?
+    @State private var removal: SongRemoval?
 
     init(
         composerID: String,
@@ -143,6 +168,10 @@ private struct ComposerWorks: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }.frame(minHeight: 44)
                             }
+                            .mobilePointerHover(.highlight)
+                            .songGroupMenu(store: store) {
+                                work.recordings.flatMap(\.trackIDs).compactMap { store.track(by: $0) }
+                            }
                         }
                     }
                     if !untagged.isEmpty {
@@ -150,9 +179,16 @@ private struct ComposerWorks: View {
                             ForEach(NumberedRows(untagged)) { row in
                                 let index = row.index
                                 let track = row.item
-                                Button { store.play(tracks: untagged, startingAt: index) } label: {
-                                    Label(track.displayTitle, systemImage: "play.fill").frame(minHeight: 44)
-                                }
+                                MobileRichTrackRow(
+                                    track: track,
+                                    subtitle: track.album,
+                                    showArtwork: false,
+                                    store: store,
+                                    onPlay: { store.play(tracks: untagged, startingAt: index) },
+                                    onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+                                    onEditTags: { tracksToEditTags = $0 },
+                                    onRequestRemoval: { removal = $0 }
+                                )
                             }
                         } header: {
                             Text("Tracks without work tags")
@@ -173,6 +209,9 @@ private struct ComposerWorks: View {
             }
         }
         .iPadNowPlayingToolbarItem()
+        .modifier(ChosenSongSheets(trackIDs: $trackIDsToAddToPlaylist, tracks: $tracksToEditTags, store: store))
+        .opensSongPages(store: store)
+        .confirmSongRemoval($removal, store: store)
         .task(id: store.searchIndexVersion) {
             let version = store.searchIndexVersion
             guard resolvedVersion != version else { return }
@@ -330,8 +369,12 @@ private struct RecordingMovements: View {
     let recordingID: String
     let fallbackTitle: String
     @ObservedObject var store: MobileLibraryStore
+    @Environment(\.mobileThemePalette) private var palette
     @State private var recording: ClassicalRecordingNode?
     @State private var resolvedVersion: Int
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var tracksToEditTags: [Track]?
+    @State private var removal: SongRemoval?
 
     init(
         composerID: String,
@@ -361,30 +404,7 @@ private struct RecordingMovements: View {
                     }
                     Section("Movements") {
                         ForEach(recording.movements) { item in
-                            Button {
-                                let tracks = recording.trackIDs.compactMap { store.track(by: $0) }
-                                if let index = tracks.firstIndex(where: { $0.id == item.trackID }) {
-                                    store.play(tracks: tracks, startingAt: index)
-                                }
-                            } label: {
-                                HStack(spacing: 12) {
-                                    let number = item.movementNumber ?? item.trackNumber
-                                    if let number {
-                                        Text(String(number)).monospacedDigit().foregroundStyle(Color.secondary)
-                                    }
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Text(movementName(item.title, besideNumber: number))
-                                        HStack {
-                                            if let disc = item.discNumber { Text("Disc \(disc)") }
-                                            Text(item.formatBadge).padding(.horizontal, 6).padding(.vertical, 3)
-                                                .background(Color.secondary.opacity(0.1), in: Capsule())
-                                        }.font(.caption).foregroundStyle(Color.secondary)
-                                    }
-                                    Spacer()
-                                    Text(MobileLibraryFormatting.trackDuration(item.durationSeconds))
-                                        .font(.caption.monospacedDigit())
-                                }.frame(minHeight: 44).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
+                            movementRow(item, of: recording)
                         }
                     }
                 }
@@ -400,6 +420,9 @@ private struct RecordingMovements: View {
             }
         }
         .iPadNowPlayingToolbarItem()
+        .modifier(ChosenSongSheets(trackIDs: $trackIDsToAddToPlaylist, tracks: $tracksToEditTags, store: store))
+        .opensSongPages(store: store)
+        .confirmSongRemoval($removal, store: store)
         .task(id: store.searchIndexVersion) {
             let version = store.searchIndexVersion
             guard resolvedVersion != version else { return }
@@ -425,6 +448,83 @@ private struct RecordingMovements: View {
             }
         }
     }
+
+    private func play(_ trackID: UUID, of recording: ClassicalRecordingNode) {
+        let tracks = recording.trackIDs.compactMap { store.track(by: $0) }
+        guard let index = tracks.firstIndex(where: { $0.id == trackID }) else { return }
+        store.play(tracks: tracks, startingAt: index)
+    }
+
+    @ViewBuilder
+    private func movementRow(_ item: ClassicalMovementItem, of recording: ClassicalRecordingNode) -> some View {
+        let row = Button { play(item.trackID, of: recording) } label: {
+            movementLabel(item)
+        }
+        .buttonStyle(.plain)
+        if let track = store.track(by: item.trackID) {
+            HStack(spacing: 8) {
+                row
+                Menu {
+                    movementMenu(track, of: recording)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(palette.secondaryInk)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("More actions for \(track.displayTitle)")
+            }
+            .mobilePointerHover(.highlight)
+            .contextMenu { movementMenu(track, of: recording) }
+            .modifier(MobileSongSwipes(
+                track: track,
+                store: store,
+                addToPlaylist: { trackIDsToAddToPlaylist = $0 },
+                editTags: { tracksToEditTags = $0 }
+            ))
+        } else {
+            row
+        }
+    }
+
+    private func movementMenu(_ track: Track, of recording: ClassicalRecordingNode) -> some View {
+        MobileTrackActionsMenuContent(
+            track: track,
+            store: store,
+            onPlay: { play(track.id, of: recording) },
+            onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+            onEditTags: { tracksToEditTags = $0 },
+            onRequestRemoval: { removal = $0 }
+        )
+    }
+
+    private func movementLabel(_ item: ClassicalMovementItem) -> some View {
+        let number = item.movementNumber ?? item.trackNumber
+        let isPlayingThis = store.nowPlayingTrackID == item.trackID
+        return HStack(spacing: 12) {
+            if let number {
+                Text(String(number)).monospacedDigit().foregroundStyle(Color.secondary)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(movementName(item.title, besideNumber: number))
+                    .font(.body.weight(isPlayingThis ? .semibold : .regular))
+                    .foregroundStyle(isPlayingThis ? palette.accentColor : palette.primaryInk)
+                HStack {
+                    if let disc = item.discNumber { Text("Disc \(disc)") }
+                    Text(item.formatBadge).padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(Color.secondary.opacity(0.1), in: Capsule())
+                }
+                .font(.caption)
+                .foregroundStyle(Color.secondary)
+            }
+            Spacer()
+            Text(MobileLibraryFormatting.trackDuration(item.durationSeconds))
+                .font(.caption.monospacedDigit())
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
 }
 
 private struct CategoryBrowser: View {
@@ -439,6 +539,13 @@ private struct CategoryBrowser: View {
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.mobileLayoutMetrics) private var metrics
     @ScaledMetric(relativeTo: .headline) private var tileWidth: CGFloat = 260
+    @State private var opened: OpenedCategory?
+
+    private struct OpenedCategory: Hashable {
+        let group: MobileCategoryGroup
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.group.id == rhs.group.id }
+        func hash(into hasher: inout Hasher) { hasher.combine(group.id) }
+    }
 
     var body: some View {
         Group {
@@ -449,9 +556,7 @@ private struct CategoryBrowser: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: max(260, tileWidth)), spacing: 16, alignment: .top)],
                               spacing: 16) {
                         ForEach(groups) { group in
-                            NavigationLink {
-                                detail(for: group)
-                            } label: {
+                            OpeningRow(open: { opened = OpenedCategory(group: group) }) {
                                 row(for: group, artSize: 56)
                                     .padding(12)
                                     .background(palette.surfaceBackground,
@@ -467,9 +572,7 @@ private struct CategoryBrowser: View {
                 .background(palette.canvasBackground)
             } else {
                 List(groups) { group in
-                    NavigationLink {
-                        detail(for: group)
-                    } label: {
+                    OpeningRow(showsArrow: true, open: { opened = OpenedCategory(group: group) }) {
                         row(for: group, artSize: 44)
                     }
                     .listRowBackground(MobileRowSurface(palette.canvasBackground))
@@ -483,6 +586,7 @@ private struct CategoryBrowser: View {
         }
         .navigationTitle(LocalizedStringKey(title))
         .opensSongPages(store: store)
+        .navigationDestination(item: $opened) { detail(for: $0.group) }
     }
 
     private func detail(for group: MobileCategoryGroup) -> some View {
@@ -660,9 +764,7 @@ public struct MobileCategoryDetailView: View {
                             spacing: 18
                         ) {
                             ForEach(current.albums) { album in
-                                NavigationLink {
-                                    AlbumDetailView(albumID: album.id, store: store)
-                                } label: {
+                                SongPageLink(.album(album.id)) {
                                     VStack(alignment: .leading, spacing: 6) {
                                         MobileArtworkImage(
                                             artworkHash: album.artworkHash,
@@ -757,29 +859,8 @@ public struct MobileCategoryDetailView: View {
             if !current.albums.isEmpty {
                 Section("Albums") {
                     ForEach(current.albums) { album in
-                        NavigationLink {
-                            AlbumDetailView(albumID: album.id, store: store)
-                        } label: {
-                            HStack(spacing: 12) {
-                                MobileArtworkImage(
-                                    artworkHash: album.artworkHash,
-                                    trackFilePath: album.artworkFallbackFilePath,
-                                    size: 48,
-                                    cornerRadius: 6,
-                                    cache: store.artworkCache
-                                )
-                                .frame(width: 48, height: 48)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(album.title.shownName)
-                                        .font(.body)
-                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                    Text(album.albumArtist.shownName)
-                                        .font(.caption)
-                                        .foregroundStyle(palette.secondaryInk)
-                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                                }
-                            }
+                        SongPageLink(.album(album.id), showsArrow: true) {
+                            AlbumListRow(album: album, store: store)
                         }
                         .mobilePointerHover(.highlight)
                         .contextMenu { albumMenu(album) }

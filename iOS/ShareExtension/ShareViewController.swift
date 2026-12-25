@@ -523,7 +523,7 @@ final class ShareViewController: UIViewController {
             lines.append(String(localized: "Could not import \(countText(outcome.failedCount, "file"))."))
         }
         if outcome.isDeviceFull {
-            lines.append(String(localized: "There isn't enough storage space available."))
+            lines.append(String(localized: "There isn't enough storage space available. Free up some space, then try again."))
         }
         if outcome.refusedCount > 0 {
             lines.append(String(localized: "Skipped \(countText(outcome.refusedCount, "unsupported file"))."))
@@ -531,6 +531,12 @@ final class ShareViewController: UIViewController {
         if hasFiles {
             let files = countText(outcome.stagedCount, "file")
             lines.append(String(localized: "Open SonoKeep to add \(files) to your library."))
+        } else if outcome.failedCount > 0 && !outcome.isDeviceFull {
+            // The format was not the problem, so other files would not help.
+            lines = [String(localized: "SonoKeep couldn’t receive the files. Open SonoKeep and add them from Files.")]
+            if outcome.refusedCount > 0 {
+                lines.append(String(localized: "Skipped \(countText(outcome.refusedCount, "unsupported file"))."))
+            }
         } else if !outcome.isDeviceFull {
             lines.append(String(localized: "Share supported audio files to try again."))
         }

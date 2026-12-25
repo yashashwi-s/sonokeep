@@ -158,11 +158,14 @@ struct MobileAlbumsEmptyView: View {
                 description: Text("Albums you sync or import will appear here.")
             )
         case .filter:
-            ContentUnavailableView(
-                "No \(query.filter.title)",
-                systemImage: "square.stack",
-                description: Text("No releases classified under \(query.filter.title).")
-            )
+            ContentUnavailableView {
+                Label("No \(query.filter.title)", systemImage: "square.stack")
+            } description: {
+                Text("No releases classified under \(query.filter.title).")
+            } actions: {
+                Button("Clear Filters", action: onShowAll)
+                    .buttonStyle(MobileTextButtonStyle())
+            }
         case .search:
             ContentUnavailableView.search(text: query.search)
         case .searchWithFilter:
@@ -655,9 +658,7 @@ public struct AlbumsGridView: View {
         let matteRGB = palette.studio.surfaces.surface
         let secondaryLine = albumYearAndEditionLine(for: album)
 
-        return NavigationLink {
-            AlbumDetailView(albumID: album.id, store: store)
-        } label: {
+        return SongPageLink(.album(album.id)) {
             VStack(alignment: .leading, spacing: MobileDesignTokens.space8) {
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)

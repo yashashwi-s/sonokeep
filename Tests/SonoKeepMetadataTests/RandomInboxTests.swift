@@ -88,6 +88,36 @@ final class RandomInboxTests: XCTestCase {
         }
     }
 
+    /// Two albums are filed and stopped during the second one, while something new lies in the old place of the first song.
+    func testASongThatCannotGoBackIsReported() throws {
+        let root = try TestAudioFixtures.makeTempDirectory(prefix: "InboxBlocked")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let downloads = root.appendingPathComponent("Downloads", isDirectory: true), library = root.appendingPathComponent("Library", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        for name in ["Ann - Red - 01 One", "Ann - Red - 02 Two", "Bob - Blue - 01 One", "Bob - Blue - 02 Two"] {
+            try name.write(to: downloads.appendingPathComponent("\(name).mp3"), atomically: true, encoding: .utf8)
+        }
+        let before = try files(in: downloads)
+        let service = NewMusicInboxService(), pattern = "%albumartist%/%album%/%track:02d% %title%"
+        let groups = try service.scan(watchFolders: [downloads], libraryRoot: library, organizePattern: pattern, existingLibraryTracks: []).albumGroups
+        XCTAssertEqual(groups.count, 2)
+        let blocked = try XCTUnwrap(groups.first?.tracks.first?.track.filePath)
+        XCTAssertThrowsError(try service.fileIntoLibrary(groups: groups, libraryRoot: library, organizePattern: pattern) { done, _ in
+            guard done == 3 else { return }
+            try "new".write(toFile: blocked, atomically: true, encoding: .utf8)
+            throw Stopped()
+        }) { error in
+            let failures = (error as? FileOrganizerRollbackError)?.rollbackFailures ?? []
+            XCTAssertEqual(failures.count, 1, "\(error)")
+            XCTAssertTrue(failures.first?.contains(URL(fileURLWithPath: blocked).lastPathComponent) == true, "\(failures)")
+        }
+        // The new file is untouched, the song is still in the library, the other three are back.
+        var expected = before
+        expected[URL(fileURLWithPath: blocked).lastPathComponent] = "new"
+        XCTAssertEqual(try files(in: downloads), expected)
+        XCTAssertEqual(try files(in: library).count, 1)
+    }
+
     /// Archives with wrong numbers in them, also the large ones of archives above 4 GB, must be refused, never crash.
     func testDamagedArchivesAreRefused() throws {
         let root = try TestAudioFixtures.makeTempDirectory(prefix: "DamagedZip")

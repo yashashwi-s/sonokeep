@@ -11,7 +11,6 @@ struct MobileListeningFlightView: View {
     @State private var tool: Instrument = .compare
     @State private var key: String?
     @State private var front = false
-    @State private var keeping: Task<Void, Never>?
     @State private var scrub: Double?
     @State private var isShown = false
     private var palette: WaveKReferencePalette { theme.instrument }
@@ -78,8 +77,7 @@ struct MobileListeningFlightView: View {
         }
         .onDisappear {
             isShown = false
-            keeping?.cancel()
-            room.cancel()
+            room.leave()
         }
     }
 
@@ -90,8 +88,7 @@ struct MobileListeningFlightView: View {
                 Spacer(minLength: 12)
                 Button(wm("done")) {
                     isShown = false
-                    keeping?.cancel()
-                    room.cancel()
+                    room.leave()
                     done()
                 }
                     .buttonStyle(.bordered)
@@ -109,10 +106,7 @@ struct MobileListeningFlightView: View {
                     keepProgress
                 } else {
                     Button {
-                        keeping = Task {
-                            await room.keep()
-                            if room.phase == .kept { done() }
-                        }
+                        room.startKeeping(whenKept: done)
                     } label: {
                         Text(wm("flight.keep")).frame(maxWidth: .infinity)
                     }
@@ -123,7 +117,15 @@ struct MobileListeningFlightView: View {
             .controlSize(.large)
             .frame(maxWidth: 480)
             .padding(.horizontal, 20)
-            .padding(.vertical, 10)
+            .padding(.top, 10)
+            Text("To remove them later, open Songs, tap Select, mark them and tap the trash.")
+                .font(.caption)
+                .foregroundStyle(palette.secondaryInk.color)
+                .multilineTextAlignment(.center)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // the page behind must stay in sight
+                .frame(maxWidth: 480)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
         }
         .frame(maxWidth: .infinity)
         .background(palette.instrumentPaper.color)
@@ -135,10 +137,10 @@ struct MobileListeningFlightView: View {
             ImportProgressRow(
                 text: String(localized: "Importing \(step.song) of \(step.total)"),
                 fraction: Double(step.song - 1) / Double(max(1, step.total)),
-                onStop: { keeping?.cancel() }
+                onStop: { room.stopKeeping() }
             )
         } else {
-            ImportProgressRow(text: String(localized: "Preparing import"), onStop: { keeping?.cancel() })
+            ImportProgressRow(text: String(localized: "Preparing import"), onStop: { room.stopKeeping() })
         }
     }
 
