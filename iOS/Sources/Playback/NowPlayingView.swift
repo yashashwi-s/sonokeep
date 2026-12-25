@@ -1665,27 +1665,35 @@ private struct NowPlayingSideBreakBanner: View {
     @ObservedObject var sessionController: MobileAlbumSessionController
     let palette: MobileThemePalette
     let onContinue: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if let label = sessionController.pendingSideBreakLabel {
-            HStack(spacing: 10) {
-                Image(systemName: "record.circle")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(palette.playerAccent)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("End of side · Ready for \(label)")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(palette.primaryInk)
-                        .lineLimit(2)
-                    if let glance = sessionController.formattedGlanceLine {
-                        Text(glance)
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
+            // Beside the button, large text has room for a few letters on each line.
+            let layout = typeSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 10))
+            layout {
+                HStack(spacing: 10) {
+                    Image(systemName: "record.circle")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(palette.playerAccent)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("End of side · Ready for \(label)")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(palette.primaryInk)
+                            .lineLimit(typeSize >= .xxLarge ? nil : 3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let glance = sessionController.formattedGlanceLine {
+                            Text(glance)
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(palette.secondaryInk)
+                                .lineLimit(1)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Continue", action: onContinue)
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.borderedProminent)
@@ -1693,6 +1701,7 @@ private struct NowPlayingSideBreakBanner: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1) // like the message about an error
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
