@@ -4092,10 +4092,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         activeDSPStages: activeDSPStageLabels()
                     )
                     currentFormatSnapshot = hydrated
+                    // The settings may have changed since this song's gain was worked out, seconds ago.
+                    reapplyCurrentTrackReplayGain()
                     let dur = activeStreamBox.current()?.currentTrackDurationSeconds ?? info.track.effectiveDurationSeconds
                     currentTrackDuration = dur > 0 ? dur : info.track.effectiveDurationSeconds
                     if !isPrivateAuditionActive {
-                        onGaplessTrackAdvanced?(info.track, hydrated)
+                        onGaplessTrackAdvanced?(info.track, currentFormatSnapshot)
                     }
                 }
             case .streamCompleted:
