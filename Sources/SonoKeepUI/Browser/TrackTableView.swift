@@ -4972,7 +4972,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             cell.labelField.delegate = self
 
             tableView.editColumn(colIdx, row: row, with: nil, select: true)
-            if tableView.editedRow == -1 {
+            if tableView.editedRow == -1 && cell.labelField.currentEditor() == nil {
                 tableView.window?.makeFirstResponder(cell.labelField)
                 cell.labelField.currentEditor()?.selectAll(nil)
             }
