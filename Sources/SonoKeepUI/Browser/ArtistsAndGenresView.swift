@@ -1625,6 +1625,8 @@ private struct MiniAlbumStripView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
+        // As high as its tiles. Otherwise it takes half of the height that the songs below need.
+        .heightOfItsOwn()
         .background(palette.background)
         .onDisappear {
             pendingFilterTapTask?.cancel()
