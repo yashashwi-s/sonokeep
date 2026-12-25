@@ -1,7 +1,7 @@
 {
  "area": "film",
  "now": "Four clips are finished: 1, 3, 7 and 8, with the kit. The iPad clip waits for a free Mac.",
- "updated": "2026-12-25T03:06:00Z",
+ "updated": "2026-12-25T04:05:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -73,11 +73,11 @@
    "title": "The iPad in landscape, with keyboard and finger",
    "type": "film",
    "status": "doing",
-   "note": "Four recordings in a simulator, no clip yet: the slow simulator missed short taps, so the robot never got into an album. It taps longer now and repeats a tap until it sees the result. Recorded again.",
+   "note": "The reason is found: every touch landed a little too high, so large covers were hit and small buttons were not. Repaired and recorded again.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T03:06:00Z"
+   "updated": "2026-12-25T04:05:00Z"
   },
   {
    "id": "CLIP-6",
@@ -158,8 +158,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T02:52:45Z",
-  "window": 83,
+  "at": "2026-12-25T03:50:11Z",
+  "window": 88,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
  }

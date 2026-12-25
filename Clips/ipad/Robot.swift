@@ -127,7 +127,11 @@ final class Robot: XCTestCase {
     /// Every touch is written down, so that cut.py can draw where the finger really was.
     private func follow(_ points: [CGPoint], _ times: [Double], lift: Double) -> String? {
         let start = Date().timeIntervalSince1970
-        let result = Finger.follow(points.map { NSValue(cgPoint: $0) }, times: times.map { NSNumber(value: $0) }, lift: lift, orientation: orientation)
+        // The simulator takes points as if the iPad stood upright, also when it is turned. So they are turned here, with the size of
+        // the app: the test itself believes it runs on a screen of 768 points, and every touch was 24 points too high.
+        if size == .zero { size = app.frame.size }
+        let upright = orientation == 3 ? points.map { CGPoint(x: size.height - $0.y, y: $0.x) } : points
+        let result = Finger.follow(upright.map { NSValue(cgPoint: $0) }, times: times.map { NSNumber(value: $0) }, lift: lift, orientation: orientation == 3 ? 1 : orientation)
         let end = Date().timeIntervalSince1970
         let path = zip(points, times).map { String(format: "%.3f,%.1f,%.1f", $1, $0.x, $0.y) }.joined(separator: " ")
         touches += String(format: "%.3f\t%.3f\t%.3f\t%@\n", start, end, lift, path)
