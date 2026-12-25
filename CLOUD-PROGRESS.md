@@ -14,9 +14,10 @@
 
 For this branch: The iPhone and iPad app.
 
-## State (25 December, 09:10, seventh cloud run)
+## State (25 December, 09:45, end of the seventh cloud run)
 
-Waiting for one check: IOS-76 (48827415), R-97 of REVIEW.md. Every page that looks for Macs now has its own number for each window (MobileRemoteControlClient `beginViewing(viewerID:)`, MobileSyncManager `beginDiscovery(for: UUID)`). Tests: two in MobileTwoWindowsTests.
+GREEN on both, everything: fc3235f2 (450 iPhone tests, 2 skipped; all Mac tests), with IOS-76 (48827415), R-97 of REVIEW.md. Every page that looks for Macs now has its own number for each window (MobileRemoteControlClient `beginViewing(viewerID:)`, MobileSyncManager `beginDiscovery(for: UUID)`). Tests: two in MobileTwoWindowsTests. Two real windows on an iPad were not tried.
+Read for the same fault: every `onDisappear` and the changes of a window's phase in iOS/Sources that a search finds; no other shared service is stopped by one window for the other.
 Not changed: the page of loved songs (SonoKeepMobileApp.swift, `lovedList`) goes through all songs whenever it is drawn; `cachedLovedTracks` can't serve it, it has another order and ends at 128 songs. Not measured.
 
 ## State (25 December, 09:00, end of the sixth cloud run)

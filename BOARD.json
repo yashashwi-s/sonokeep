@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T03:32:50Z",
- "now": "The seventh round: Mac Remote in two iPad windows is repaired and goes to the Macs for a check.",
+ "updated": "2026-12-25T04:10:46Z",
+ "now": "The seventh round is finished: Mac Remote in two iPad windows is repaired, and every test that can run passed on the iPhone and the Mac.",
  "limits": {
-  "at": "2026-12-25T03:32:24Z",
-  "window": 87,
+  "at": "2026-12-25T04:10:29Z",
+  "window": 89,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 51
+  "week": 52
  },
  "cards": [
   {
@@ -1235,9 +1235,9 @@
    "id": "IOS-76",
    "title": "Mac Remote keeps working in one iPad window when the other is closed",
    "type": "bug",
-   "status": "testing",
-   "note": "With Mac Remote open in two windows, closing one froze the song, the time and the list of Macs in the other. The search for Macs on the sync pages had the same fault. Two tests are written; the check on the Macs is running.",
-   "updated": "2026-12-25T03:32:50Z"
+   "status": "done",
+   "note": "With Mac Remote open in two windows, closing one froze the song, the time and the list of Macs in the other. The search for Macs on the sync pages had the same fault. Proved by two tests of the part that starts and stops the search and the updates; two real windows on an iPad were not tried.",
+   "updated": "2026-12-25T04:10:46Z"
   }
  ],
  "replies": []
