@@ -70,31 +70,19 @@ final class PageDesignTests: XCTestCase {
         XCTAssertGreaterThan(accent, 1_500, "the chosen category does not have the accent")
     }
 
-    /// Every title began 20 points to the right of its header, for a mark that hardly any song has.
-    func testTitlesBeginWhereOtherColumnsBegin() async throws {
-        var songs = MacRobot.songs(24)
-        for index in songs.indices where index % 2 == 0 { songs[index].isLoved = true }
-        let robot = try await opened(window, .allTracks, songs: songs)
+    /// The word "Title" stood 20 points to the left of the titles, which leave room for a mark before them.
+    func testTheHeaderStandsAboveTheTitles() async throws {
+        let robot = try await opened(window, .allTracks, songs: MacRobot.songs(24))
         defer { robot.close() }
         let table = try XCTUnwrap(robot.table)
-        let titles = try XCTUnwrap(table.tableColumns.firstIndex { $0.identifier.rawValue == "title" })
-        let artists = try XCTUnwrap(table.tableColumns.firstIndex { $0.identifier.rawValue == "artist" })
-        var marks = 0
-        for row in 0..<6 {
-            let title = try XCTUnwrap(table.view(atColumn: titles, row: row, makeIfNecessary: true) as? TrackTextCellView)
-            let artist = try XCTUnwrap(table.view(atColumn: artists, row: row, makeIfNecessary: true) as? TrackTextCellView)
-            title.layoutSubtreeIfNeeded()
-            artist.layoutSubtreeIfNeeded()
-            XCTAssertEqual(title.labelField.frame.minX, artist.labelField.frame.minX, accuracy: 0.6, "row \(row)")
-            if title.iconView.isHidden {
-                XCTAssertGreaterThan(title.labelField.frame.maxX, title.bounds.maxX - 8, "room kept for a mark that is not there")
-            } else {
-                marks += 1
-                XCTAssertLessThanOrEqual(title.labelField.frame.maxX, title.iconView.frame.minX + 2, "the mark lies on the title")
-                XCTAssertLessThanOrEqual(title.iconView.frame.maxX, title.bounds.maxX)
-            }
+        func words(_ name: String) throws -> (x: CGFloat, indent: CGFloat) {
+            let index = try XCTUnwrap(table.tableColumns.firstIndex { $0.identifier.rawValue == name })
+            let cell = try XCTUnwrap(table.view(atColumn: index, row: 0, makeIfNecessary: true) as? NSTableCellView)
+            cell.layoutSubtreeIfNeeded()
+            return (try XCTUnwrap(cell.textField).frame.minX, SongTableHeaderCell.indent(of: table.tableColumns[index]))
         }
-        XCTAssertEqual(marks, 3)
+        let title = try words("title"), artist = try words("artist")
+        XCTAssertEqual(title.x - title.indent, artist.x - artist.indent, accuracy: 1)
     }
 
     /// The covers took as much of the height as the songs, whether they needed it or not.

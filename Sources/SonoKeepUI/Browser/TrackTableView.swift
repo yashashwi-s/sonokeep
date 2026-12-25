@@ -945,6 +945,9 @@ internal final class SongTableHeader: NSTableHeaderView {
 /// its own `draw(withFrame:in:)`, macOS 26 lays a soft scroll edge over the first row, and pictures of the window lose it.
 /// Holds nothing of its own: AppKit copies header cells bit by bit while a column is dragged.
 internal final class SongTableHeaderCell: NSTableHeaderCell {
+    /// Titles leave room for the mark of the playing or loved song before them. Their header stands above the words.
+    static func indent(of column: NSTableColumn) -> CGFloat { column.identifier.rawValue == "title" ? 20 : 0 }
+
     override func drawInterior(withFrame frame: NSRect, in view: NSView) {
         guard let header = view as? NSTableHeaderView, let look = (header.tableView as? SonoKeepNSTableView)?.headerLook else {
             return super.drawInterior(withFrame: frame, in: view)
@@ -969,6 +972,9 @@ internal final class SongTableHeaderCell: NSTableHeaderCell {
         style.lineBreakMode = .byTruncatingTail
         let text = NSAttributedString(string: stringValue, attributes: [.font: look.lettering, .foregroundColor: look.ink, .paragraphStyle: style])
         var space = field.insetBy(dx: 7, dy: 0)
+        let indent = min(Self.indent(of: table.tableColumns[column]), max(0, space.width - 40))
+        space.origin.x += indent
+        space.size.width -= indent
         if let arrow = table.indicatorImage(in: table.tableColumns[column]) {
             let size = arrow.size
             let tinted = arrow.withSymbolConfiguration(.init(paletteColors: [look.ink])) ?? arrow
