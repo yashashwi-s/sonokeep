@@ -75,21 +75,29 @@ public enum OggOpusCodec {
     // MARK: - Page Parsing
 
     public static func parsePages(from data: Data) throws -> [OggPage] {
-        try parsePages(from: data, copyingPayload: true)
+        let (pages, damage) = try parsePages(from: data, copyingPayload: true)
+        if let damage { throw SonoKeepError.corruptFile(damage) }
+        return pages
     }
 
     /// Without copies the payloads are slices of `data`: enough to read the tags, and an hour of music is not copied twice.
-    private static func parsePages(from data: Data, copyingPayload: Bool) throws -> [OggPage] {
+    /// `damage` says that the end of the file is missing; the pages are the ones in front of the cut.
+    private static func parsePages(from data: Data, copyingPayload: Bool) throws -> (pages: [OggPage], damage: String?) {
         guard !data.isEmpty else {
             throw SonoKeepError.corruptFile("No Ogg pages found")
         }
         var pages: [OggPage] = []
         var reader = BinaryReader(data: data)
 
+        func cut(_ reason: String) throws -> (pages: [OggPage], damage: String?) {
+            guard !pages.isEmpty else { throw SonoKeepError.corruptFile(reason) }
+            return (pages, reason)
+        }
+
         while reader.remaining > 0 {
             let pageStart = reader.offset
             guard reader.remaining >= 27 else {
-                throw SonoKeepError.corruptFile(
+                return try cut(
                     "Truncated Ogg page or trailing unparsed bytes at offset \(pageStart) (\(reader.remaining) byte(s) remaining)"
                 )
             }
@@ -113,13 +121,13 @@ public enum OggOpusCodec {
             let crc = try reader.readUInt32LE()
             let segCount = Int(try reader.readUInt8())
             guard segCount <= reader.remaining else {
-                throw SonoKeepError.corruptFile("Truncated Ogg segment table at offset \(pageStart)")
+                return try cut("Truncated Ogg segment table at offset \(pageStart)")
             }
             let segBytes = try reader.readBytes(segCount)
             let segmentTable = Array(segBytes)
             let payloadSize = segmentTable.reduce(0) { $0 + Int($1) }
             guard payloadSize <= reader.remaining else {
-                throw SonoKeepError.corruptFile(
+                return try cut(
                     "Truncated Ogg page payload at offset \(pageStart) (expected \(payloadSize), remaining \(reader.remaining))"
                 )
             }
@@ -147,7 +155,7 @@ public enum OggOpusCodec {
         guard !pages.isEmpty, reader.offset == data.count else {
             throw SonoKeepError.corruptFile("Incomplete Ogg container consumption (\(reader.offset)/\(data.count) bytes)")
         }
-        return pages
+        return (pages, nil)
     }
 
     /// Reconstructs logical packets from a sequence of pages for a given bitstream serial number.
@@ -199,18 +207,31 @@ public enum OggOpusCodec {
         return false
     }
 
+    /// Whether other songs follow the first one, as in recordings of the radio and in joined files.
+    private static func isChained(_ pages: [OggPage]) -> Bool {
+        guard let first = pages.firstIndex(where: { !$0.isBOS }) else { return false }
+        return pages[first...].contains { $0.isBOS }
+    }
+
+    /// The length of a file whose own numbers do not say it, from the player.
+    private static func playedSeconds(_ url: URL, _ format: AudioFormat) -> Double? {
+        guard let reader = try? NativeSandboxAudioReader(url: url, format: format) else { return nil }
+        defer { reader.close() }
+        return reader.format.totalFrames > 0 ? reader.format.durationSeconds : nil
+    }
+
     // MARK: - Read Ogg Vorbis / Ogg Opus
 
     public static func readOggOrOpus(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
-        let pages = try parsePages(from: data, copyingPayload: false)
+        let (pages, damage) = try parsePages(from: data, copyingPayload: false)
         guard let bosPage = pages.first(where: { $0.isBOS }) ?? pages.first else {
             throw SonoKeepError.corruptFile("Ogg file missing BOS page")
         }
         let serial = bosPage.serialNumber
 
         // Verify first page CRC for quick corruption check
-        var isCorrupt = false
-        var corruptionReason: String? = nil
+        var isCorrupt = damage != nil
+        var corruptionReason = damage
         let expectedFirstCRC = bosPage.serializeWithValidCRC()
         let firstStoredCRC = bosPage.checksum
         let firstCalcCRC = UInt32(expectedFirstCRC[22])
@@ -265,9 +286,18 @@ public enum OggOpusCodec {
             track.channels = max(1, channels)
             // Opus internally runs at 48 kHz; display 48000 if inputRate == 0
             track.sampleRate = inputRate > 0 ? inputRate : 48000
-            if lastGranule > UInt64(preSkip) {
-                track.durationSeconds = Double(lastGranule - UInt64(preSkip)) / 48000.0
+            var beginning = NativeOpusDecoder.Beginning()
+            for page in pages[afterTwoPacketsIdx...] where page.serialNumber == serial {
+                beginning.add(lacing: page.segmentTable, body: page.payload)
+                if page.granulePosition != UInt64.max {
+                    beginning.end(granule: page.granulePosition, isLastPage: page.isEOS)
+                    break
+                }
             }
+            if lastGranule > beginning.granule + UInt64(preSkip) {
+                track.durationSeconds = Double(lastGranule - beginning.granule - UInt64(preSkip)) / 48000.0
+            }
+            if isChained(pages), let seconds = playedSeconds(url, .opus) { track.durationSeconds = seconds }
             if track.durationSeconds > 0 {
                 // Exclude OpusHead + OpusTags header/artwork pages from audio bitrate calculation
                 let audioPageBytes = afterTwoPacketsIdx < pages.count
@@ -303,11 +333,10 @@ public enum OggOpusCodec {
             track.sampleRate = sampleRate > 0 ? sampleRate : 44100
             if sampleRate > 0 && lastGranule > 0 {
                 track.durationSeconds = Double(lastGranule) / Double(sampleRate)
-                if beginsLate(pages, serial: serial, largestBlock: 1 << Int(idPacket[28] >> 4)),
-                   let reader = try? NativeSandboxAudioReader(url: url, format: .ogg) {
-                    if reader.format.totalFrames > 0 { track.durationSeconds = reader.format.durationSeconds }
-                    reader.close()
-                }
+            }
+            let largestBlock = 1 << Int(idPacket[28] >> 4)
+            if isChained(pages) || beginsLate(pages, serial: serial, largestBlock: largestBlock), let seconds = playedSeconds(url, .ogg) {
+                track.durationSeconds = seconds
             }
             if nominalBitrate > 0 {
                 track.bitrateKbps = Int(nominalBitrate / 1000)
