@@ -30,15 +30,17 @@ Rule: a row that can leave its list opens its page by value (`LibraryPageLink` w
 To try on a device: an album opened from Home and from Search, and back, on iPhone and iPad, also while the iPad is turned.
 IOS-105 and IOS-106 (b3d7aa47 to 8ed2e1d6), iPad and tool pages; tests in MobileRound9IpadTests; in the same check.
 Rule: a layout that swaps its pages asks `workspace.layout(shown:measured:)`, so that an open sheet is not torn down.
-Left: Command-B in the iPad player shows nothing when the bookmark can't be saved; Option-Command-1 to 4 can open a tool behind an open sheet; a deleted Ear-Match pin keeps its band after Apply (sound).
+Left: a deleted Ear-Match pin keeps its band after Apply (sound).
 To try on an iPad: turn it with lyrics timing open, and with the inspector in its own column.
 IOS-107 (664a0ddb to 8181423b), library pages, and IOS-108 (cf16554c to c9b8144f), player; tests in MobileRound9LibraryTests and MobileRound9PlayerTests; not in a check yet.
 Rule: rows in lists of the library open their page with `SongPageLink` or `OpeningRow` (Library/OpeningRows.swift); the page needs `opensSongPages`, or the row is dead.
 For whoever merges claude/neon-mobile: PerRouteEQSheet keeps its `importEqualizerAPO`, but calls `saveImportedEQPreset` and shows `saved.name`; `unlinkFolder` is the one of this branch.
-Left: after "Stop After Current" at a normal end Play repeats the song, after a sleep timer it goes on (handleStreamCompleted); Repeat can be switched on during an Album Session; the sleeve in the player closes when its layout changes.
 IOS-109 (8670a192 to c54b6165), widgets, Siri, share sheet, Mac Sync pages; tests in MobileRound9OutsideTests; not in a check yet. MobileSyncManager only got `lastTriedPeerID`.
 Left: "… is not in range" stays after the Mac is back while automatic sync is off (handleDiscoveredMacsUpdate); after iOS ended the app with a paused station the widget shows the station, but Play starts the last song.
 IOS-103 to IOS-108 were read by another helper: a wrong test, a page shown twice by Back, and rows that reacted only on their words; repaired in a4e2065f and abfae2c9. IOS-109 too: a widget could call repeating music stopped, repaired in 3d39b3c9. All of it is in one check.
+IOS-110 (85e2b530 to 2a8d3fa7), small open points; tests in MobileRound9LeftTests; not in a check yet.
+Left on purpose: after a whole album was renamed and an iPad window changed its width, Back can lead to one page "not found". Left: when iOS ends the app after Stop After Current or a sleep timer, Play repeats the finished song (tests want that place).
+Decision: the queued check of 34a2fc84 is not replaced any more, the Macs are busy and a new push goes to the end of the line.
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 
 ## State (25 December, 14:25, end of the eighth cloud run)

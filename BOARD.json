@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T10:14:28Z",
- "now": "Another reader found four small mistakes in today's changes; they are repaired, and everything goes to the Macs together.",
+ "updated": "2026-12-25T10:20:40Z",
+ "now": "Most of today's repairs wait for a free Mac. One helper checks what happens when a button is tapped twice or a page is left too early.",
  "limits": {
-  "at": "2026-12-25T10:14:33Z",
-  "window": 20,
+  "at": "2026-12-25T10:20:44Z",
+  "window": 24,
   "reset": "2026-12-25T14:50:00Z",
   "week": 67
  },
@@ -1800,6 +1800,24 @@
    "title": "Widgets, Siri, sharing and Mac Sync tell the truth",
    "note": "Siri says why a heart or bookmark was not saved, and what to do when there is nothing to resume. A Control Center button for a deleted playlist says so in the app. Widgets no longer show a song as playing long after the iPhone restarted. With two Macs, Try Again means the right one, and a Mac can be unpaired during a sync. Pairing says where the code comes from. Written with tests, not checked on a Mac yet; widgets and Siri need a real iPhone.",
    "updated": "2026-12-25T10:09:00Z"
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "85e2b530",
+    "ce45691f",
+    "2a34d574",
+    "2b240f99",
+    "378e1078",
+    "2a8d3fa7"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-110",
+   "title": "Small open points in the player and on the iPad",
+   "note": "After Stop After Current, Play goes on with the next song. Repeat and shuffle say why they are locked during an Album Session, on the iPhone, the iPad and with the keyboard. A bookmark on the iPad gets an answer. The Reverse Sleeve and the lyric card stay open when the player is laid out anew. A tool no longer comes up behind an open sheet. Written with tests, not checked on a Mac yet.",
+   "updated": "2026-12-25T10:20:40Z"
   }
  ],
  "replies": []
