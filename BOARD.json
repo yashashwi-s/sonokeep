@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T10:25:20Z",
- "now": "The last check had one red test, and that was the test's own fault. Six cards are proved. A scroll bar that was half outside the window is repaired and waits for the test Mac.",
+ "updated": "2026-12-25T10:48:39Z",
+ "now": "Waiting for the test Mac: other branches are ahead in the queue. It then checks the five small repairs and the scroll bar of the albums.",
  "limits": {
-  "at": "2026-12-25T10:25:20Z",
-  "window": 26,
+  "at": "2026-12-25T10:48:39Z",
+  "window": 44,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 68
+  "week": 70
  },
  "cards": [
   {
