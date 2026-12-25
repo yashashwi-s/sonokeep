@@ -1,0 +1,28 @@
+mac: build success, tests cancelled
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.300 (0.302) seconds
+	 Executed 10 tests, with 0 failures (0 unexpected) in 61.577 (61.579) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 1.103 (1.106) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 1.725 (1.727) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.045 (0.047) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.441 (0.446) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.737 (0.739) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.831 (1.831) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 0.170 (0.174) seconds
+	 Executed 22 tests, with 0 failures (0 unexpected) in 0.350 (0.355) seconds
+	 Executed 23 tests, with 0 failures (0 unexpected) in 9.686 (9.691) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.034 (0.034) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.743 (0.744) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 43.278 (43.279) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 52.390 (52.391) seconds
+	 Executed 30 tests, with 0 failures (0 unexpected) in 8.561 (8.568) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.033 (0.033) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.038 (0.039) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.009 (0.010) seconds
+	 Executed 5 tests, with 1 test skipped and 0 failures (0 unexpected) in 4.312 (4.313) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.023 (0.024) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.057 (0.058) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.126 (0.128) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.534 (0.535) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.222 (0.225) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 25.498 (25.501) seconds
