@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-25T03:56:00Z",
-  "now": "Everything the other runs made until nine is read, without a new fault. It is being joined into the sixth version, which goes to the Macs at five past ten.",
+  "updated": "2026-12-25T04:35:00Z",
+  "now": "The sixth version, everything the other runs made until ten, is with the Macs now. The answer takes about an hour or two.",
   "limits": {
-    "at": "2026-12-25T03:55:15Z",
-    "window": 89,
+    "at": "2026-12-25T04:35:10Z",
+    "window": 91,
     "reset": "2026-12-25T04:50:00Z",
-    "week": 51
+    "week": 52
   },
   "cards": [
     {
@@ -14,8 +14,8 @@
       "title": "One version of the app with everything together",
       "type": "test",
       "status": "testing",
-      "note": "The fifth version did not build, although each branch alone does: the iPhone and the sound branch had changed the same function of the sync in different ways. Repaired. The sixth version is put together with everything up to half past seven and goes to the Macs at five past ten, the earliest time allowed.",
-      "updated": "2026-12-25T02:05:05Z",
+      "note": "The sixth version is put together: the newest work of the Mac, the iPhone, the library and the sound, each of which passed its own checks. It is with the Macs since five past ten.",
+      "updated": "2026-12-25T04:35:00Z",
       "commits": [],
       "media": [],
       "comments": []
