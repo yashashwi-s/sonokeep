@@ -20,6 +20,10 @@ if os.path.exists(here + "/lyrics"):
     for f in os.listdir(here + "/lyrics"):
         LYRICS[f[:-4]] = open(os.path.join(here, "lyrics", f)).read().strip()
 # A song about winter would tie the video to a season.
+# Lengths of the classical pieces as they are really played. Those of the App Store library are too short for somebody who knows them.
+LENGTHS = {"Symphony No. 7 in A major, Op. 92": [832, 521, 513, 504], 'Symphony No. 9 "From the New World"': [708, 740, 472, 691],
+           "Goldberg Variations, BWV 988": [232, 115, 108, 92, 276, 492, 110, 238], "Gymnopédies & Gnossiennes": [206, 177, 159, 211, 168, 199],
+           "Nocturnes": [341, 268, 272, 353, 365], "Préludes, Book I": [188, 231, 129, 252, 151, 384]}
 SKIP = {"Carnival in the Snow", "Snow at Kambara"}
 
 
@@ -32,8 +36,10 @@ def one(job):
     os.makedirs(folder, exist_ok=True)
     f = f"{folder}/{t['disc_number'] or 1}{t['track_number'] or 0:02d} {clean(t['title'])}.flac"
     bits = t["bit_depth"] or 16
+    known = LENGTHS.get(t["album"], [])
+    length = known[t["track_number"] - 1] if 0 < (t["track_number"] or 0) <= len(known) else max(20, t["duration_seconds"])
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"anoisesrc=d=0.5:seed={i + 1}:a=0.004:r={t['sample_rate']}",
-                    "-af", f"apad=whole_dur={max(20, t['duration_seconds'])}", "-ac", "2", "-c:a", "flac", "-compression_level", "0",
+                    "-af", f"apad=whole_dur={length}", "-ac", "2", "-c:a", "flac", "-compression_level", "0",
                     "-sample_fmt", "s32" if bits > 16 else "s16"] + (["-bits_per_raw_sample", "24"] if bits > 16 else []) + [f], check=True)
     tags = dict(TITLE=t["title"], ALBUM=t["album"], DATE=t["year"], TRACKNUMBER=t["track_number"], DISCNUMBER=t["disc_number"], WORK=t["work"],
                 MOVEMENTNAME=t["movement"], MOVEMENT=t["movement_number"], MOVEMENTTOTAL=t["movement_total"], SYNCEDLYRICS=LYRICS.get(t["title"]))

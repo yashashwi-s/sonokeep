@@ -42,9 +42,9 @@ def works():
     beethoven, brahms = "Ludwig van Beethoven", "Johannes Brahms"
     # album, year, composer, work, conductor, orchestra, players, movements, seconds, picture
     box = [
-        ("Beethoven: Symphony No. 5 (1958)", 1958, beethoven, b5, "Edvard Lindqvist", "Halden Radio Orchestra", "", fifth, [512, 641, 331, 527], "Yellow Room"),
-        ("Beethoven: Symphony No. 5 (2014)", 2014, beethoven, b5, "Ingrid Solvay", "Marlowe Chamber Orchestra", "", fifth, [421, 538, 298, 634], "Woven"),
-        ("Brahms: Symphony No. 4 (1961)", 1961, brahms, b4, "Edvard Lindqvist", "Halden Radio Orchestra", "",
+        ("Beethoven: Symphony No. 5 (1958)", 1958, beethoven, b5, "Edvard Lind", "Halden Symphony", "", fifth, [512, 641, 331, 527], "Yellow Room"),
+        ("Beethoven: Symphony No. 5 (2014)", 2014, beethoven, b5, "Ines Solvay", "Marlowe Players", "", fifth, [421, 538, 298, 634], "Woven"),
+        ("Brahms: Symphony No. 4 (1961)", 1961, brahms, b4, "Edvard Lind", "Halden Symphony", "",
          ["Allegro non troppo", "Andante moderato", "Allegro giocoso", "Allegro energico e passionato"], [782, 734, 371, 648], "Rock at Sea"),
         ("Brahms: Piano Quintet (1998)", 1998, brahms, "Piano Quintet in F minor, Op. 34", "", "", "Lena Hart, Marlowe Quartet",
          ["Allegro non troppo", "Andante, un poco adagio", "Scherzo. Allegro", "Finale. Poco sostenuto"], [901, 552, 457, 664], "Pastures"),

@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "The new recordings of nine clips are here and are being cut. The iPad robot did not find its covers and is repaired.",
- "updated": "2026-12-24T23:54:00Z",
+ "now": "Two critics looked at clips 1 and 8. Their points are changed, and the last recordings for clips 1 to 8 are next.",
+ "updated": "2026-12-25T00:06:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -19,7 +19,7 @@
    "title": "The same song twice: which file is really lossless?",
    "type": "film",
    "status": "doing",
-   "note": "A rough version is here. A critical viewer gave it 6 of 10: the test song looked like noise and the first file stayed too long. Both are changed, and both pictures now stand side by side at the end. It is recorded again. For January: a real lossless recording that you may use would be better than our calculated song.",
+   "note": "The second critic gave 6 of 10 as well: too slow and no clear end. Now 17 seconds instead of 27, straight from one picture to the other, and the end says what is seen. Recorded once more for a clean last picture.",
    "commits": [],
    "media": [
     {
@@ -32,106 +32,106 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-24T19:40:00Z"
+   "updated": "2026-12-25T00:06:00Z"
   },
   {
    "id": "CLIP-2",
    "title": "One window, four people: list, columns, lyrics, themes, layouts",
    "type": "film",
    "status": "doing",
-   "note": "The song plays and the layouts change, but the menus took too long and one showed something that does not belong here. Now by keyboard; recorded again.",
+   "note": "Shorter: menus by name, layouts by keyboard, no paid things in the picture. A new recording runs.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T21:12:00Z"
+   "updated": "2026-12-25T00:06:00Z"
   },
   {
    "id": "CLIP-3",
    "title": "An ugly album put right, and one step back",
    "type": "film",
    "status": "doing",
-   "note": "The undo works: the old state is back and the files stay as they are. At the end a path of the machine appeared; recorded again without it, and shorter.",
+   "note": "Works from the bad tags to the undo. The letters were too small for a phone; recorded again with larger ones.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T21:12:00Z"
+   "updated": "2026-12-25T00:06:00Z"
   },
   {
    "id": "CLIP-4",
    "title": "Draw the sound: a point on the equalizer, and you hear it",
    "type": "film",
    "status": "todo",
-   "note": "The song plays, the equalizer is on, but there was no point to drag yet. Corrected, recorded again.",
+   "note": "The song plays, the curve is there, but the first grip missed the point. A new recording runs.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T21:12:00Z"
+   "updated": "2026-12-25T00:06:00Z"
   },
   {
    "id": "CLIP-5",
    "title": "The iPad in landscape, with keyboard and finger",
    "type": "film",
    "status": "todo",
-   "note": "Its first recording in an iPad simulator waits for a free Mac.",
+   "note": "In the first recording the finger touched the wrong places, because the iPad lies on its side. Repaired, waits for a Mac.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:40:00Z"
+   "updated": "2026-12-25T00:06:00Z"
   },
   {
    "id": "CLIP-6",
    "title": "No mouse: everything by typing",
    "type": "film",
    "status": "todo",
-   "note": "A fault in the app: after Command-K the typing still goes into the search field below. Noted for the Mac app. The clip now uses the search instead; recorded again.",
+   "note": "Works from the search to the full player without the mouse. Recorded again with larger letters.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T21:12:00Z"
+   "updated": "2026-12-25T00:06:00Z"
   },
   {
    "id": "CLIP-7",
    "title": "Moving in: old ratings, play counts and dates are there again",
    "type": "film",
    "status": "todo",
-   "note": "The whole story is right: stars, plays and dates come back, from 2009 on. Only the player bar was cut off below; recorded again.",
+   "note": "A closer picture. Recorded again so that it ends at the oldest songs of 2009.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T21:12:00Z"
+   "updated": "2026-12-25T00:06:00Z"
   },
   {
    "id": "CLIP-8",
    "title": "Classical music: works and movements",
    "type": "film",
    "status": "todo",
-   "note": "The story is right and the titles can be read. Only the player bar was cut off below; recorded again.",
+   "note": "The critic, somebody who knows classical music, gave 6 of 10: a Beethoven Seventh of 22 minutes is laughed at. All lengths are real now, the names are short enough to read, and the two conductors come much sooner. Recorded again.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T21:12:00Z"
+   "updated": "2026-12-25T00:06:00Z"
   },
   {
    "id": "CLIP-9",
    "title": "Half a million songs, prepared for your Mac",
    "type": "film",
-   "status": "todo",
-   "note": "The library, the steps and the edit are written. A trial with 20,000 songs on a GitHub Mac comes next; the real one with 500,000 is for your Mac.",
+   "status": "you",
+   "note": "The trial with 20,000 songs worked. For the film with 500,000 it needs your Mac: a new user account and about 4 GB of free space, then one command. It is in the notes of the clips. Without it this clip is left out.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:43:00Z"
+   "updated": "2026-12-25T00:06:00Z"
   },
   {
    "id": "CLIP-10",
    "title": "How few rows of a huge list really exist",
    "type": "film",
-   "status": "todo",
-   "note": "Written: the list, and beside it a small window that counts the rows really in memory. Its first trial comes next. The count includes rows kept for reuse.",
+   "status": "done",
+   "note": "Dropped as a film. Counting the rows stops the app for 5 to 9 seconds each time, and one sees that. What it measured stays as a fact: 19 to 21 rows in memory for 20,000 songs.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:43:00Z"
+   "updated": "2026-12-25T00:06:00Z"
   },
   {
    "id": "CLIP-11",
@@ -147,9 +147,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T23:50:21Z",
-  "window": 0,
+  "at": "2026-12-24T23:59:26Z",
+  "window": 19,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 40
+  "week": 42
  }
 }

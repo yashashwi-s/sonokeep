@@ -41,6 +41,11 @@ mark first verdict
 point 660 178
 sleep 2
 mark first seen
+# off the picture, so that its cross is not in the comparison at the end
+point 640 470
+sleep 0.3
+mark first clear
+sleep 0.2
 click Done
 sleep 0.4
 click~ (second file)
@@ -52,6 +57,11 @@ wait 15 kHz, which is typical
 mark second verdict
 point 660 178
 sleep 3.8
+mark second seen
+point 640 470
+sleep 0.3
+mark second clear
+sleep 0.6
 shot second spectrogram
 mark end
 tree second spectrogram

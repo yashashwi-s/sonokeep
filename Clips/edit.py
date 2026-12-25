@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cuts a clip from its recording: edit.py CLIP FOLDER. The cut is in cuts/CLIP.json:
   crop    [x, y, width, height] in points of the recording: the part of the screen that is shown (16:9)
-  square  the same for the square version (1:1), leave it out if there is none
+  square  the same for the square version, leave it out if there is none. A wider part gets plain paper above and below
   parts   [[from, to], ...] places in the recording: seconds, or "name of a mark+1.5"
   keys    [x, y]: the pressed shortcuts are written there for 1.8 seconds, when they were really pressed. Leave it out if they are not needed
   pan     {at, seconds, to: [x, y]}: the one calm movement of the picture, only with a single part. The size stays
@@ -43,7 +43,7 @@ def make(name, crop, w, h, captions, rate):
         t = f"clip((t-{begin:.3f})/{cut['pan']['seconds']},0,1)"; soft = f"({t}*{t}*{t}*({t}*({t}*6-15)+10))"
         x, y = f"'{x}+({end[0] - x})*{soft}'", f"'{y}+({end[1] - y})*{soft}'"
     for i, (a, b) in enumerate(parts):
-        g.append(f"[0:v]trim={a}:{b},setpts=PTS-STARTPTS,fps=60,crop={cw}:{ch}:{x}:{y},scale={w}:{h}:flags=lanczos,format=yuv420p,settb=1/60[v{i}]")
+        g.append(f"[0:v]trim={a}:{b},setpts=PTS-STARTPTS,fps=60,crop={cw}:{ch}:{x}:{y},scale={w}:{round(h * min(1, ch / cw * w / h) / 2) * 2}:flags=lanczos,pad={w}:{h}:0:(oh-ih)/2:0xf4f1ea,format=yuv420p,settb=1/60[v{i}]")
         if audio: g.append(f"[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS[a{i}]")
     v, a, length = "v0", "a0", parts[0][1] - parts[0][0]
     for i in range(1, len(parts)):
@@ -53,8 +53,12 @@ def make(name, crop, w, h, captions, rate):
     if "beside" in cut:
         b = cut["beside"]; bx, by, bw, bh = [round(n * scale / 2) * 2 for n in b["crop"]]; half = (w - 60) // 4 * 2; tall = round(half * bh / bw / 2) * 2
         room = [f"[0:v]trim=start={when(b[side])},setpts=PTS-STARTPTS,select='eq(n,0)',crop={bw}:{bh}:{bx}:{by},scale={half}:{tall}:flags=lanczos,tpad=stop_mode=clone:stop_duration={b['seconds']},fps=60,trim=duration={b['seconds']},setpts=PTS-STARTPTS[{side}]" for side in ("left", "right")]
-        top = (h - tall) // 2 + 30; size = cut.get("size", 40)
-        words = ",".join(f"drawtext=fontfile={font}:text='{n}':fontsize={size}:fontcolor=0x1c1b19:x={20 + i * (half + 20)}:y={top - size - 22}" for i, n in enumerate(b["names"]))
+        top, size, words = (h - tall) // 2 + 50, cut.get("size", 40) if w > 1200 else 33, []
+        for i, name_ in enumerate(b["names"]):
+            for line, said in enumerate(name_.split("\n")):
+                f = f"{folder}/{name}-beside-{i}{line}.txt"; open(f, "w").write(said)
+                words.append(f"drawtext=fontfile={font}:textfile={f}:fontsize={size}:fontcolor=0x1c1b19:x={20 + i * (half + 20)}:y={top - (size + 14) * (name_.count(chr(10)) + 1 - line) - 6}")
+        words = ",".join(words)
         g.extend(room); g.append(f"color=0xf4f1ea:s={w}x{h}:r=60:d={b['seconds']}[paper];[paper][left]overlay=20:{top}[one];[one][right]overlay={40 + half}:{top},{words},format=yuv420p,settb=1/60[beside]")
         g.append(f"[{v}][beside]xfade=transition=fade:duration={FADE}:offset={length - FADE:.4f}[last]"); v = "last"; length += b["seconds"] - FADE
         assert not audio, "the pictures at the end have no sound"
@@ -62,7 +66,8 @@ def make(name, crop, w, h, captions, rate):
     for n, c in enumerate(captions):
         assert c["to"] - c["from"] >= 1.8, "words stay at least 1.8 seconds"
         t = f"{folder}/{name}-words-{n}.txt"; open(t, "w").write(c["text"])
-        alpha = f"min(1\\,min((t-{c['from']})/.25\\,({c['to']}-t)/.25))"
+        rise = f"(t-{c['from']})/.25" if c["from"] else "1"        # words of the first picture are there from the first picture on
+        alpha = f"min(1\\,min({rise}\\,({c['to']}-t)/.25))"
         draw.append(f"drawtext=fontfile={font}:textfile={t}:fontsize={cut.get('size', 40)}:fontcolor=0x1c1b19:alpha='{alpha}':x={c['at'][0]}:y={c['at'][1]}:enable='between(t,{c['from']},{c['to']})'"
                     ":box=1:boxcolor=0xf4f1ea:boxborderw=18")
     g.append(f"[{v}]{','.join(draw) or 'null'}[video]")
