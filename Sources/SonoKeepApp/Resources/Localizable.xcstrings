@@ -128484,7 +128484,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dateien & Dynamik"
+            "value": "Dateien & Dynamisches"
           }
         },
         "en": {
@@ -128502,7 +128502,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fichiers et dynamique"
+            "value": "Fichiers et éléments dynamiques"
           }
         },
         "ja": {
@@ -131204,49 +131204,49 @@
         }
       }
     },
-    "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it was to be luck.": {
+    "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it is to do that well by guessing.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finde heraus, ob du wirklich einen Unterschied zwischen zwei Versionen hörst. X ist insgeheim A oder B, und du rätst, welche. Am Ende siehst du dein Ergebnis und wie wahrscheinlich es Zufall war."
+            "value": "Finde heraus, ob du wirklich einen Unterschied zwischen zwei Versionen hörst. X ist insgeheim A oder B, und du rätst, welche. Am Ende siehst du dein Ergebnis und wie wahrscheinlich man es durch bloßes Raten erreicht."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it was to be luck."
+            "value": "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it is to do that well by guessing."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comprueba si de verdad oyes la diferencia entre dos versiones. X es en secreto A o B, y tú adivinas cuál. Al final verás tu puntuación y la probabilidad de que fuera suerte."
+            "value": "Comprueba si de verdad oyes la diferencia entre dos versiones. X es en secreto A o B, y tú adivinas cuál. Al final verás tu puntuación y la probabilidad de acertar tanto adivinando."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vérifiez si vous entendez vraiment une différence entre deux versions. X est secrètement A ou B, et vous devinez laquelle. À la fin, vous voyez votre score et la probabilité qu’il soit dû au hasard."
+            "value": "Vérifiez si vous entendez vraiment une différence entre deux versions. X est secrètement A ou B, et vous devinez laquelle. À la fin, vous voyez votre score et la probabilité d’en obtenir un aussi bon au hasard."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2つのバージョンの違いを本当に聴き分けられるか確かめます。XはひそかにAかBのどちらかで、それを当てます。最後に、正解数と偶然である確率が表示されます。"
+            "value": "2つのバージョンの違いを本当に聴き分けられるか確かめます。XはひそかにAかBのどちらかで、それを当てます。最後に、正解数と、当て推量でその成績になる確率が表示されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "두 버전의 차이를 정말 들을 수 있는지 확인합니다. X는 몰래 A 또는 B이며, 어느 쪽인지 맞히면 됩니다. 마지막에 점수와 그것이 운이었을 확률이 표시됩니다."
+            "value": "두 버전의 차이를 정말 들을 수 있는지 확인합니다. X는 몰래 A 또는 B이며, 어느 쪽인지 맞히면 됩니다. 마지막에 점수와, 찍어서 그만큼 맞힐 확률이 표시됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "看看你是否真能听出两个版本的区别。X 暗中是 A 或 B，由你来猜是哪一个。最后会显示你的得分，以及纯属运气的可能性。"
+            "value": "看看你是否真能听出两个版本的区别。X 暗中是 A 或 B，由你来猜是哪一个。最后会显示你的得分，以及靠猜测取得同样成绩的概率。"
           }
         }
       }
@@ -307473,7 +307473,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klangkonsole & Hörvergleich"
+            "value": "Klangkonsole & Gehörabgleich"
           }
         },
         "en": {
@@ -307491,13 +307491,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Console de tonalité et banc d’écoute comparée"
+            "value": "Console de tonalité et calage à l’oreille"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "トーンコンソールと聴き比べベンチ"
+            "value": "トーンコンソールと耳合わせベンチ"
           }
         },
         "ko": {
