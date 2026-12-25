@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T10:34:59Z",
-  "now": "Repairs for unusual music files wait for a real Mac; the iPhone's player is still being tested with random situations.",
+  "updated": "2026-12-25T10:49:25Z",
+  "now": "Nearly all repairs of today are proved on a real Mac. The iPhone's player is still being tested with random situations.",
   "cards": [
     {
       "id": "SND-1",
@@ -582,9 +582,9 @@
       "id": "SND-41",
       "title": "Exported tables could lose entries",
       "type": "bug",
-      "status": "testing",
-      "note": "When a title had a comma or quotation mark directly followed by an accent sign, the columns of that line moved and entries were lost when the table was read again. Proved with random tests here; the check on a real Mac is running.",
-      "updated": "2026-12-25T08:11:00Z",
+      "status": "done",
+      "note": "When a title had a comma or quotation mark directly followed by an accent sign, the columns of that line moved and entries were lost when the table was read again. Proved on a real Mac.",
+      "updated": "2026-12-25T10:49:25Z",
       "commits": [
         "4d507d92"
       ],
@@ -695,9 +695,9 @@
       "id": "SND-49",
       "title": "Search for faults in scrobbling, radio, network access and unusual music files",
       "type": "test",
-      "status": "doing",
-      "note": "Lost answers, damaged messages, files without the usual information about their length.",
-      "updated": "2026-12-25T09:52:31Z",
+      "status": "done",
+      "note": "Finished. Faults were found in the access of other music apps and in unusual music files, each with its own ticket. Scrobbling was read without a fault; the radio was not looked at again.",
+      "updated": "2026-12-25T10:49:25Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -706,9 +706,9 @@
       "id": "SND-50",
       "title": "Plays from other music apps could count twice",
       "type": "bug",
-      "status": "testing",
-      "note": "Apps that play music from the Mac over the network send their plays again when the answer got lost. Each play now counts once. The check on a real Mac comes next. Sending plays to Last.fm and ListenBrainz was read as well, without a fault.",
-      "updated": "2026-12-25T09:54:41Z",
+      "status": "done",
+      "note": "Apps that play music from the Mac over the network send their plays again when the answer got lost. Each play now counts once. Sending plays to Last.fm and ListenBrainz was read as well, without a fault. Proved on a real Mac.",
+      "updated": "2026-12-25T10:49:25Z",
       "commits": [
         "3ae8eff8"
       ],
@@ -719,9 +719,9 @@
       "id": "SND-51",
       "title": "Unusual music files showed a wrong length",
       "type": "bug",
-      "status": "testing",
-      "note": "Some old MP3 files, FLAC and WavPack files made by other programs, MP3 inside WAV and radio recordings showed a wrong length or none. They are right now, and normal files keep exactly the same values. A song that was cut off is no longer converted as if it were whole, and splitting an album says when songs are missing. One result to know: an MP3 cut out of a longer one that still names the old length cannot be converted any more; the message says that it is cut off. Proved with tests here, the check on a real Mac is next.",
-      "updated": "2026-12-25T10:21:30Z",
+      "status": "done",
+      "note": "Some old MP3 files, FLAC and WavPack files made by other programs, MP3 inside WAV and radio recordings showed a wrong length or none. They are right now, and normal files keep exactly the same values. A song that was cut off is no longer converted as if it were whole, and splitting an album says when songs are missing. One result to know: an MP3 cut out of a longer one that still names the old length cannot be converted any more; the message says that it is cut off. Proved on a real Mac.",
+      "updated": "2026-12-25T10:49:25Z",
       "commits": [
         "db819aaa",
         "abfe4a56",
@@ -751,9 +751,9 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T10:34:48Z",
-    "window": 31,
+    "at": "2026-12-25T10:49:09Z",
+    "window": 44,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 68
+    "week": 70
   }
 }

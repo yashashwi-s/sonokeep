@@ -131,6 +131,8 @@
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
 
+**Mac check of 981c8f24: green in every test, so every row up to 894da70b is proven there.** Its iPhone check was still running when this was written.
+
 **Checks of b935877e: iPhone green; Mac: only RandomExportTests, the same invisible sign, this time in an artist (test corrected).**
 
 **Checks of 8e6898d7: iPhone green; Mac: again only that one test, repaired in b935877e.** So every row up to 3635c4a1 is proven there (speed only in the lab, "Save Backup As…" after a failed start only builds), the CSV repair with the check of b935877e.
