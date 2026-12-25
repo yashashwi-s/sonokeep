@@ -158,7 +158,7 @@ extension AppState {
                 try fm.copyItem(at: backup, to: library)
                 // A file saved while an app had it open keeps its latest changes next to it.
                 try? fm.copyItem(atPath: backup.path + "-wal", toPath: library.path + "-wal")
-                guard LibraryDatabase.isIntactLibrary(at: library) else { throw LibraryFileDamagedError() }
+                try LibraryDatabase.prepareRestoredLibrary(at: library)
                 try? fm.copyItem(at: notes, to: folder.appendingPathComponent(LocalAlbumNotesStore.defaultFilename))
             }.value
         } catch {

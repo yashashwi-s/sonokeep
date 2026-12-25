@@ -135,6 +135,36 @@ extension LibraryDatabase {
         return firstValues("SELECT COUNT(*) FROM tracks;") != nil && firstValues("PRAGMA quick_check(1);") == ["ok"]
     }
 
+    /// Makes the copy of a backup ready for use. Throws when it is damaged. Damage in an index or in the search costs no song
+    /// and `quick_check` does not see it, but later changes would fail. So these are made anew from the songs.
+    public nonisolated static func prepareRestoredLibrary(at url: URL) throws {
+        guard isIntactLibrary(at: url) else { throw LibraryFileDamagedError() }
+        let handle = try openFile(url, flags: SQLITE_OPEN_READWRITE)
+        defer { sqlite3_close_v2(handle) }
+        guard !indexesMatchTheirRows(handle) else { return }
+        do {
+            try executeRaw(handle, sql: "BEGIN IMMEDIATE; REINDEX;")
+            for table in searchTables where tableExists(handle, name: table) {
+                try executeRaw(handle, sql: "INSERT INTO \(table)(\(table)) VALUES('rebuild');")
+            }
+            try executeRaw(handle, sql: "COMMIT;")
+        } catch { throw LibraryFileDamagedError() }
+        guard indexesMatchTheirRows(handle) else { throw LibraryFileDamagedError() }
+    }
+
+    private nonisolated static let searchTables = ["tracks_fts", "tracks_lyrics_fts"]
+
+    private nonisolated static func indexesMatchTheirRows(_ handle: OpaquePointer) -> Bool {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "PRAGMA integrity_check(1);", -1, &statement, nil) == SQLITE_OK, let statement else { return false }
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_step(statement) == SQLITE_ROW, columnString(statement, 0) == "ok" else { return false }
+        return searchTables.allSatisfy { table in
+            !tableExists(handle, name: table)
+                || (try? executeRaw(handle, sql: "INSERT INTO \(table)(\(table)) VALUES('integrity-check');")) != nil
+        }
+    }
+
     private nonisolated static func openFile(_ url: URL, flags: Int32) throws -> OpaquePointer {
         var handle: OpaquePointer?
         guard sqlite3_open_v2(url.path, &handle, flags | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK, let handle else {

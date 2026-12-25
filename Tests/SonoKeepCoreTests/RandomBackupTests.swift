@@ -241,6 +241,50 @@ final class RandomBackupTests: XCTestCase {
         }
     }
 
+    // MARK: - Damage
+
+    /// A backup that is taken as good must give back every song, answer a search and take changes.
+    func testDamagedBackupsAreRefusedOrWork() async throws {
+        var random = Random(1)
+        let good = folder.appendingPathComponent("good.sqlite")
+        let db = try LibraryDatabase(url: good)
+        try await fill(db, &random, songs: 150)
+        let count = 150
+        await db.close()
+        let bytes = try Data(contentsOf: good)
+        try await rounds(25) { round in
+            var random = Random(round)
+            var data = bytes
+            switch random.below(4) {
+            case 0: data = data.prefix(random.below(data.count))
+            case 1:
+                let start = random.below(data.count), length = min(data.count - start, 1 + random.below(9_000))
+                data.replaceSubrange(start..<(start + length), with: Data(repeating: random.chance(50) ? 0 : 0xA5, count: length))
+            case 2: for _ in 0..<(1 + random.below(40)) { data[random.below(data.count)] = UInt8(random.below(256)) }
+            default:
+                // One page in the place of another, as after a write that went astray.
+                let from = random.below(data.count / 4096) * 4096, to = random.below(data.count / 4096) * 4096
+                data.replaceSubrange(to..<(to + 4096), with: bytes[from..<(from + 4096)])
+            }
+            let file = folder.appendingPathComponent("damaged-\(round).sqlite")
+            defer { for ending in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: file.path + ending) } }
+            try data.write(to: file)
+            if (try? LibraryDatabase.prepareRestoredLibrary(at: file)) == nil { return }
+            guard let copy = try? LibraryDatabase(url: file) else { return }
+            do {
+                let tracks = try await copy.fetchAllTracks()
+                XCTAssertEqual(tracks.count, count, "round \(round): songs are missing")
+                let again = try await copy.fetchTracks(ids: tracks.map(\.id), includeBlobs: true)
+                _ = try await copy.searchTracks(query: "a", limit: 500)
+                try await copy.upsertTracks(again)
+            } catch {
+                // Single changed letters, as in the name of a column or the ID of a folder, nothing can tell from right ones.
+                if "\(error)".contains("malformed") { XCTFail("round \(round): \(error)") }
+            }
+            await copy.close()
+        }
+    }
+
     /// "Save Library Backup" may be pointed at the backup of last month, or at the library itself.
     func testSavingABackupNeverCostsTheOneBeforeOrTheLibrary() async throws {
         var random = Random(2)
