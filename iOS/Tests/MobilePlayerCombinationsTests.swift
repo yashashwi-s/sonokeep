@@ -98,4 +98,47 @@ final class MobilePlayerCombinationsTests: XCTestCase {
         XCTAssertNil(player.abLoopStartSeconds)
         XCTAssertNil(player.abLoopEndSeconds)
     }
+
+    // MARK: - Album session
+
+    /// A session took shuffle and Repeat away before the queue was noted. A shuffled saved queue came back in its
+    /// shuffled order for good, and after Undo the session went on over the old queue: shuffle could not be used.
+    func testAnAlbumSessionLeavesTheSavedQueueAndUndoAsTheyWere() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let queued = try ["A", "B", "C", "D"].map { try writeSong($0) }
+        let album = try ["Side 1", "Side 2"].map { try writeSong($0, album: "Session") }
+        try await database.upsertTracks(queued + album)
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        await player.play(tracks: queued, startingAt: 0)
+        await player.saveCurrentQueue(named: "Evening")
+        let savedID = try XCTUnwrap(player.activeSavedQueueID)
+        player.crossfadeEnabled = true
+        player.repeatMode = .all
+        player.setShuffleMode(.tracks)
+        let shuffled = player.queue.map(\.id)
+
+        let session = player.albumSessionController
+        await session.startSession(
+            albumKey: "session", albumTitle: "Session", albumArtist: "Artist", tracks: album, playback: player
+        )
+        XCTAssertTrue(session.isSessionActive)
+        XCTAssertFalse(player.isShuffleEnabled)
+        XCTAssertFalse(player.crossfadeEnabled)
+        XCTAssertEqual(player.repeatMode, .off)
+        let kept = player.sessionState(forSavedQueue: savedID)
+        XCTAssertTrue(kept.isShuffleEnabled)
+        XCTAssertEqual(kept.repeatMode, .all)
+        XCTAssertEqual(kept.originalPositions?.count, queued.count)
+
+        player.undoLastQueueMutation()
+        XCTAssertFalse(session.isSessionActive)
+        XCTAssertEqual(player.queue.map(\.id), shuffled)
+        XCTAssertEqual(player.activeSavedQueueID, savedID)
+        XCTAssertEqual(player.shuffleMode, .tracks)
+        XCTAssertEqual(player.repeatMode, .all)
+        XCTAssertTrue(player.crossfadeEnabled)
+        player.toggleShuffle()
+        XCTAssertEqual(player.queue.map(\.title), ["A", "B", "C", "D"])
+    }
 }

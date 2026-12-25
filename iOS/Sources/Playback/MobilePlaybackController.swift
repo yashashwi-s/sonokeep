@@ -748,6 +748,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let keepsPlayingSong: Bool
         /// How far the change itself moved the playing song within the queue.
         var indexShift = 0
+        /// Undoing the change ends the album session it began.
+        var startsAlbumSession = false
     }
 
     private var savedQueueSessionStates: [String: SavedQueueSessionState] = [:]
@@ -1841,7 +1843,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         finalizePlaySessionDurationIfNeeded()
         storeSavedQueuePlaceBeforeLeaving()
 
-        if !queue.isEmpty { captureQueueUndoSnapshot(label: String(localized: "Album Session"), leaving: queue) }
+        if !queue.isEmpty {
+            captureQueueUndoSnapshot(label: String(localized: "Album Session"), leaving: queue)
+            undoStack[undoStack.count - 1].startsAlbumSession = true
+        }
+        // Only now: the saved queue and Undo have noted the order, shuffle and repeat of the queue that is left.
+        applyAlbumSessionPlaybackState(.sessionLocked)
         saveResumePosition()
         queueSourceLabel = sourceLabel
         savedQueueSwitchGeneration += 1
@@ -2491,6 +2498,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     private func applyQueueSnapshot(_ snap: QueueUndoSnapshot) {
+        if snap.startsAlbumSession, albumSessionController.isSessionActive {
+            _ = albumSessionController.endSessionSynchronouslyAndPersist(playback: self)
+        }
         // Hearts, ratings and play counts given since the change stay: the queue's own songs come first.
         // Only places are looked up: a table of the songs themselves takes 170 MB for 50,000 of them.
         let staying = queue

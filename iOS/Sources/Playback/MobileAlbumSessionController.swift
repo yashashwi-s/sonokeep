@@ -110,7 +110,6 @@ public final class MobileAlbumSessionController: ObservableObject {
         currentTrackID = ordered.first?.id
         currentTrackElapsed = 0
 
-        playback.applyAlbumSessionPlaybackState(.sessionLocked)
         await playback.playForAlbumSession(
             tracks: ordered,
             sourceLabel: String(localized: "\(albumTitle) · Session")
