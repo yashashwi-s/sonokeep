@@ -266,6 +266,8 @@ final class PlayGoesOnTests: XCTestCase {
         await playing.value
         await pause(0.3)
         XCTAssertEqual(state.playbackEngine.status, .paused)
-        XCTAssertNotNil(state.internetRadioPlayer.activeStation)
+        // This station cannot be reached and may have given up by itself. Switched off by the song, it says no error.
+        let radio = state.internetRadioPlayer
+        XCTAssertTrue(radio.activeStation != nil || radio.lastError != nil)
     }
 }
