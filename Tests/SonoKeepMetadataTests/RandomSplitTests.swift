@@ -123,6 +123,35 @@ final class RandomSplitTests: XCTestCase {
         #endif
     }
 
+    /// The songs behind the end of the file were left out, and the split looked complete.
+    func testASplitSaysThatSongsAreMissing() async throws {
+        var dice = Dice(state: 3)
+        let album = folder.appendingPathComponent("album.wav")
+        _ = try writeNoise(32_000 * 4, rate: 32_000, to: album, dice: &dice)
+        let whole = try Data(contentsOf: album)
+        func text(_ last: String) -> String {
+            "FILE \"album.wav\" WAVE\n" + ["00:00:00", "00:01:00", last].enumerated().map {
+                "  TRACK \($0 + 1) AUDIO\n    TITLE \"Song\"\n    INDEX 01 \($1)\n"
+            }.joined()
+        }
+        // Whole, but the sheet names a song after its end. Then cut in the middle of the last song.
+        for (round, (last, bytes, written)) in [("00:04:00", whole.count, 2), ("00:02:00", whole.count * 3 / 4, 3), ("00:02:00", whole.count, 3)].enumerated() {
+            try whole.prefix(bytes).write(to: album)
+            let output = folder.appendingPathComponent("songs\(round)")
+            do {
+                let songs = try await CueSheetEngine.splitCueSheet(
+                    CueSheetEngine.parse(text: text(last)), audioURL: album, outputDirectory: output,
+                    preset: ConversionPreset(id: "test.wav", name: "WAV", targetFormat: .wav)
+                )
+                XCTAssertEqual(round, 2, "\(songs.count) songs and no word about the missing part")
+            } catch {
+                XCTAssertNotEqual(round, 2, "\(error)")
+                XCTAssertTrue("\(error)".contains("album.wav is cut off"), "\(error)")
+            }
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: output.path).count, written, "round \(round)")
+        }
+    }
+
     /// Apple's reader shortens a cut WAV to what is left of it.
     func testHalfAWAVDoesNotPassTheCheck() throws {
         var dice = Dice(state: 4)
