@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T11:35:39Z",
- "now": "Three reviewers read all sound repairs of the last day once more and look for mistakes in them.",
+ "updated": "2026-12-25T12:01:09Z",
+ "now": "The repairs are finished here. The big check on the Macs is next.",
  "limits": {
   "at": "2026-12-25T11:34:21Z",
   "window": 64,
@@ -521,12 +521,23 @@
    "id": "HIFI-37",
    "title": "Every sound repair of the last day is doubted once more",
    "type": "test",
-   "status": "doing",
-   "note": "One reviewer measures the effects, one checks the players on Mac and iPhone, one reads all words about sound in seven languages.",
-   "commits": [],
+   "status": "testing",
+   "note": "Seven mistakes were found and repaired: a thump when changing headphones with very high quality files; room correction that began with the wrong file (two cases); a crossfade shown too early; music that was changed although the app called it untouched, after a jump in pause; Audio Units that went on for seconds after switching off; a loudness setting the iPhone ignored for the next song. Many translations about sound were also put right. All sound repairs are measured on the cloud machine; the test on a Mac and an iPhone simulator is still to come.",
+   "commits": [
+    "679bc579",
+    "1a56a957",
+    "9a61428b",
+    "024bd616",
+    "78413742",
+    "e341932b",
+    "de37c184",
+    "e6ab838f",
+    "c1453bd9",
+    "06220c5b"
+   ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T11:35:39Z"
+   "updated": "2026-12-25T12:01:09Z"
   }
  ],
  "replies": []

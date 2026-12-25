@@ -93,6 +93,10 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Words about sound in seven languages | some translations said something else: resampled for upsampled (es), level for gain (de), crosstalk for crossfeed (fr, es, zh), lossless for non-destructive (zh); "Invert Phase" flips polarity; the blind test explained its probability wrongly | about 1,650 texts read in all languages; numbers, units and placeholders compared by script | fixed in both apps (c1453bd9, 06220c5b); not built yet |
 | Equalizer and headphone changes at 192 and 384 kHz | thumped: up to 2.0 and 3.27 times the steady level (1.36 at 48 kHz) | lab: 90 changes between built-in headphones, two tones; own test, fails on the old code | fixed: at most 1.35, no extra cost measurable; a band moved between extremes can still reach 1.8 (4.35 before); Mac check open (679bc579) |
 | Room correction chosen while stopped, or still being converted when a song starts | the song began with the old filter and jumped to the new one | lab; own tests, fail on the old code; 150 starts with two threads | fixed: right from the first sample; Mac check open (1a56a957, 9a61428b) |
+| Mac: crossfade in the signal path | shown 2 to 3 s before it was heard, and gone before it ended, so "Lossless" could show during it | lab, the real player; own test, fails on the old code | fixed; Mac check open (024bd616) |
+| Mac: pause, jump, resume in bit-perfect exclusive mode | about 32,000 frames with speed and effects were played while the path said untouched | lab, the real player; own tests, fail on the old code | fixed, also when the mode is switched off in pause; Mac check open (78413742, e341932b); no real DAC tried |
+| Mac: Audio Units switched on or off | 2 to 3 s already processed were still heard, no longer named and without the limiter | lab, the real player with a stand-in for an Audio Unit; own test, fails on the old code | fixed; Mac check open (e6ab838f) |
+| iPhone: ReplayGain changed in the last seconds of a song | was ignored for the whole next song | lab, the iPhone's own player; own test, fails on the old code | fixed; iPhone check open (de37c184) |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
 | Integrated loudness of whole songs | 12 made-up songs of 40 s, -44 to -7 LUFS, 44.1 to 192 kHz, three of them 5.1: the same as ffmpeg's ebur128 to the 0.1 LU it prints; true peak within 0.3 dB, and never below the sample peak as ffmpeg's sometimes is | lab | right |
 | Short-term and momentary loudness | Tech 3341 cases 9 and 12: -22.98 and -22.96 at the worst rate, wanted -23 | lab | right |
@@ -120,6 +124,7 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 - 96 kHz copies of radio or early digital recordings may still be called "possibly upsampled".
 
 ## Faults for other runs
+- claude/sound-library: a rehearsal left with a speed other than 1 keeps its reader for the next songs. At a gapless join it ignores the change of song: song two was heard in full while song one was shown, and only song one was reported as finished (lab, Mac player, `AudioPlaybackEngine.swift` about line 5337). The iPhone has the same code (`MobileAudioEngine.swift` about line 3333, read only). Idea: handle joins that are no loop repeats there, or set the speed back when the song changes.
 - claude/sound-library: each song of a gapless album is converted alone when song and output rate differ, so the ends of the filter are lost at the join. In a numpy model (44.1 to 48 kHz, tone at -6 dBFS) this is a tick of about -34 dBFS. Idea: keep one converter while the next song has the same rate. Not measured with Apple's converter.
 - claude/sound-library: an A-B loop with rate conversion throws away what the converter still holds at B, so the loop may end a little early (Mac and iPhone; read, not measured).
 - claude/sound-library: `PortableFolderSyncEngine` tags converted files with `try?`; if that fails the file has no tags and nobody is told.
@@ -160,5 +165,5 @@ Nothing is left to repair here that is known and safe before the launch. Open: o
 The lab also runs the repository's own test files: DSPTests, DSDAndDecoderTests, BroadcastLoudnessDetectorTests and AutoEQCatalogTests all pass there; in Wave4DSPLabTests one of its tests cannot run, because it needs Apple's file reader.
 
 ## Unfinished work on other branches
-25 December, 17:15: reviews of the effects and of both players run on claude/audiophile-wip-review-dsp and claude/audiophile-wip-review-engine; the one of the words is merged.
+25 December, 17:35: the three reviews (effects, players, words) are merged; nothing is left on their branches.
 None; all claude/audiophile-wip-* branches are merged.
