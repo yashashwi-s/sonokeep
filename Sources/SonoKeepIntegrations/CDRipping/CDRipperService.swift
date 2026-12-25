@@ -942,19 +942,17 @@ public actor CDRipperService {
         }
     }
 
-    private func encodeWithFFmpeg(
-        ffmpegPath: String,
+    internal static func ffmpegEncodeArguments(
         inputURL: URL,
         outputURL: URL,
         preset: ConversionPreset,
         metadata: CDRipTrackMetadata
-    ) throws {
-        #if MAC_APP_STORE
-        throw CDRipperError.unavailableInSandbox(Self.availabilityNotice)
-        #else
+    ) -> [String] {
         var args: [String] = [
+            "-nostdin",
             "-y",
             "-v", "error",
+            "-protocol_whitelist", "file",
             "-i", inputURL.path
         ]
 
@@ -998,10 +996,29 @@ public actor CDRipperService {
         }
 
         args.append(outputURL.path)
+        return args
+    }
+
+    private func encodeWithFFmpeg(
+        ffmpegPath: String,
+        inputURL: URL,
+        outputURL: URL,
+        preset: ConversionPreset,
+        metadata: CDRipTrackMetadata
+    ) throws {
+        #if MAC_APP_STORE
+        throw CDRipperError.unavailableInSandbox(Self.availabilityNotice)
+        #else
+        let args = Self.ffmpegEncodeArguments(
+            inputURL: inputURL,
+            outputURL: outputURL,
+            preset: preset,
+            metadata: metadata
+        )
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ffmpegPath)
-        process.arguments = ["-nostdin"] + args
+        process.arguments = args
         let stderrPipe = Pipe()
         process.standardInput = FileHandle.nullDevice
         process.standardError = stderrPipe

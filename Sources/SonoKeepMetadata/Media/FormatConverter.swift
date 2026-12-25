@@ -913,22 +913,24 @@ public enum FormatConverter {
 
     // MARK: - FFmpeg Fallback Transcoder
 
-    private static func convertWithFFmpeg(
-        ffmpeg: URL,
-        sourceURL: URL,
-        outputURL: URL,
+    internal static func ffmpegConversionArguments(
+        sourcePath: String,
+        outputPath: String,
         preset: ConversionPreset,
         sourceFormat: AudioFormat,
         sourceBitDepth: Int,
         sourceSampleRate: Int,
         trimStartSeconds: Double?,
         trimEndSeconds: Double?,
-        level: Float
-    ) throws {
-        #if MAC_APP_STORE
-        throw SonoKeepError.unsupportedFormat(String(localized: "External FFmpeg conversion is disabled in Mac App Store builds."))
-        #else
-        var args: [String] = ["-y", "-v", "error", "-i", sourceURL.path]
+        level: Float,
+        codecArgs: [String]
+    ) -> [String] {
+        var args: [String] = [
+            "-y",
+            "-v", "error",
+            "-protocol_whitelist", "file",
+            "-i", sourcePath
+        ]
         // Place -ss AFTER -i for sample-accurate seeking on VBR MP3/AAC/Ogg/Opus CUE splits
         if let start = trimStartSeconds, start > 0 {
             args.append(contentsOf: ["-ss", String(format: "%.6f", start)])
@@ -952,13 +954,43 @@ public enum FormatConverter {
         }
         if !filters.isEmpty { args.append(contentsOf: ["-af", filters.joined(separator: ",")]) }
 
+        args.append(contentsOf: codecArgs)
+        args.append(outputPath)
+        return args
+    }
+
+    private static func convertWithFFmpeg(
+        ffmpeg: URL,
+        sourceURL: URL,
+        outputURL: URL,
+        preset: ConversionPreset,
+        sourceFormat: AudioFormat,
+        sourceBitDepth: Int,
+        sourceSampleRate: Int,
+        trimStartSeconds: Double?,
+        trimEndSeconds: Double?,
+        level: Float
+    ) throws {
+        #if MAC_APP_STORE
+        throw SonoKeepError.unsupportedFormat(String(localized: "External FFmpeg conversion is disabled in Mac App Store builds."))
+        #else
         let codecArgs = buildCodecArgs(
             preset: preset,
             sourceBitDepth: sourceFormat.isDSD ? 24 : sourceBitDepth,
             ffmpeg: ffmpeg
         )
-        args.append(contentsOf: codecArgs)
-        args.append(outputURL.path)
+        let args = ffmpegConversionArguments(
+            sourcePath: sourceURL.path,
+            outputPath: outputURL.path,
+            preset: preset,
+            sourceFormat: sourceFormat,
+            sourceBitDepth: sourceBitDepth,
+            sourceSampleRate: sourceSampleRate,
+            trimStartSeconds: trimStartSeconds,
+            trimEndSeconds: trimEndSeconds,
+            level: level,
+            codecArgs: codecArgs
+        )
 
         let res = try ExternalToolLocator.runProcess(executable: ffmpeg, arguments: args)
         guard res.exitCode == 0 else {

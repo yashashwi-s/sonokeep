@@ -76,6 +76,8 @@ public final class MacRemoteControlServer: @unchecked Sendable {
     private var activeConfig: Configuration?
     private var boundPort: UInt16 = 0
     private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var controlAuthThrottle = LoginThrottle()
+    private var displayAuthThrottle = LoginThrottle()
     /// A phone or a display needs one or two at a time; more than this is another device misbehaving.
     private static let maxConnections = 64
     /// Each connection serves one request.
@@ -160,6 +162,8 @@ public final class MacRemoteControlServer: @unchecked Sendable {
             listener = nil
             boundPort = 0
             connections = [:]
+            controlAuthThrottle = LoginThrottle()
+            displayAuthThrottle = LoginThrottle()
             return ended
         }
         old?.cancel()
@@ -226,8 +230,9 @@ public final class MacRemoteControlServer: @unchecked Sendable {
                 let bodyAvailable = accumulated.count - bodyStart
                 if bodyAvailable >= contentLength || isComplete {
                     let bodyData = Data(accumulated[bodyStart..<(bodyStart + min(contentLength, bodyAvailable))])
+                    let client = LoginThrottle.client(for: connection.endpoint)
                     Task {
-                        let response = await self.routeRequest(headerText: headerText, body: bodyData)
+                        let response = await self.routeRequest(headerText: headerText, body: bodyData, client: client)
                         self.sendHTTPResponse(response, on: connection)
                     }
                     return
@@ -242,7 +247,7 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         }
     }
 
-    private struct HTTPResponse: Sendable {
+    internal struct HTTPResponse: Sendable {
         var status: Int
         var contentType: String?
         var body: Data
@@ -251,7 +256,7 @@ public final class MacRemoteControlServer: @unchecked Sendable {
 
     private static let displayAuthCookieName = "sk_display_auth"
 
-    private func routeRequest(headerText: String, body: Data) async -> HTTPResponse {
+    internal func routeRequest(headerText: String, body: Data, client: String, now: Date = Date()) async -> HTTPResponse {
         let lines = headerText.components(separatedBy: "\r\n")
         guard let requestLine = lines.first else {
             return HTTPResponse(status: 400, contentType: "application/json; charset=utf-8", body: Data(#"{"error":"Malformed request"}"#.utf8))
@@ -272,8 +277,13 @@ public final class MacRemoteControlServer: @unchecked Sendable {
             headers[k] = v
         }
 
-        let (expectedControlToken, expectedDisplayToken) = lock.withLock {
-            (activeConfig?.sharedToken ?? "", activeConfig?.displayToken ?? "")
+        let (expectedControlToken, expectedDisplayToken, controlRetryAfter, displayRetryAfter) = lock.withLock {
+            (
+                activeConfig?.sharedToken ?? "",
+                activeConfig?.displayToken ?? "",
+                controlAuthThrottle.retryAfterSeconds(client, now: now),
+                displayAuthThrottle.retryAfterSeconds(client, now: now)
+            )
         }
         let comps = URLComponents(string: "http://localhost" + rawTarget)
         let path = comps?.path ?? rawTarget
@@ -289,13 +299,28 @@ public final class MacRemoteControlServer: @unchecked Sendable {
                 path: path,
                 comps: comps,
                 headers: headers,
-                expectedDisplayToken: expectedDisplayToken
+                expectedDisplayToken: expectedDisplayToken,
+                client: client,
+                retryAfter: displayRetryAfter,
+                now: now
             )
+        }
+
+        if let controlRetryAfter {
+            return Self.tooManyRequestsResponse(retryAfter: controlRetryAfter, isDisplayRoute: false)
         }
 
         // Authenticate constant-time bearer token for /api/* endpoints (strictly sharedToken, never displayToken)
         let provided = headers[RemoteControlConstants.tokenHeaderName.lowercased()]
-        guard RemoteTokenVerifier.matches(provided, expected: expectedControlToken) else {
+        let isAuthorized = RemoteTokenVerifier.matches(provided, expected: expectedControlToken)
+        lock.withLock {
+            if isAuthorized {
+                controlAuthThrottle.recordSuccess(client)
+            } else {
+                controlAuthThrottle.recordFailure(client, credential: provided ?? "", now: now)
+            }
+        }
+        guard isAuthorized else {
             return HTTPResponse(status: 401, contentType: "application/json; charset=utf-8", body: Data(#"{"error":"Unauthorized remote token"}"#.utf8))
         }
 
@@ -334,7 +359,10 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         path: String,
         comps: URLComponents?,
         headers: [String: String],
-        expectedDisplayToken: String
+        expectedDisplayToken: String,
+        client: String,
+        retryAfter: Int?,
+        now: Date
     ) async -> HTTPResponse {
         guard method == "GET" else {
             return HTTPResponse(
@@ -350,9 +378,21 @@ public final class MacRemoteControlServer: @unchecked Sendable {
             )
         }
 
+        if let retryAfter {
+            return Self.tooManyRequestsResponse(retryAfter: retryAfter, isDisplayRoute: true)
+        }
+
         if path == "/display",
            let queryToken = comps?.queryItems?.first(where: { $0.name == "token" })?.value {
-            guard RemoteTokenVerifier.matches(queryToken, expected: expectedDisplayToken) else {
+            let isQueryAuthorized = RemoteTokenVerifier.matches(queryToken, expected: expectedDisplayToken)
+            lock.withLock {
+                if isQueryAuthorized {
+                    displayAuthThrottle.recordSuccess(client)
+                } else {
+                    displayAuthThrottle.recordFailure(client, credential: queryToken, now: now)
+                }
+            }
+            guard isQueryAuthorized else {
                 return Self.displayUnauthorizedResponse()
             }
             let safeToken = Self.sanitizeHeaderValue(expectedDisplayToken).replacingOccurrences(of: ";", with: "")
@@ -374,6 +414,14 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         let cookieToken = Self.cookieValue(named: Self.displayAuthCookieName, from: headers["cookie"])
         let isAuthorized = RemoteTokenVerifier.matches(headerToken, expected: expectedDisplayToken)
             || RemoteTokenVerifier.matches(cookieToken, expected: expectedDisplayToken)
+        lock.withLock {
+            if isAuthorized {
+                displayAuthThrottle.recordSuccess(client)
+            } else {
+                let presented = "\(headerToken ?? "")\0\(cookieToken ?? "")"
+                displayAuthThrottle.recordFailure(client, credential: presented, now: now)
+            }
+        }
         guard isAuthorized else {
             return Self.displayUnauthorizedResponse()
         }
@@ -469,6 +517,32 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         )
     }
 
+    private static func tooManyRequestsResponse(retryAfter: Int, isDisplayRoute: Bool) -> HTTPResponse {
+        let retryHeader = ("Retry-After", "\(max(1, retryAfter))")
+        if isDisplayRoute {
+            return HTTPResponse(
+                status: 429,
+                contentType: "text/plain; charset=utf-8",
+                body: Data("Too Many Requests".utf8),
+                extraHeaders: [
+                    retryHeader,
+                    ("Cache-Control", "no-store"),
+                    ("X-Content-Type-Options", "nosniff"),
+                    ("Referrer-Policy", "no-referrer")
+                ]
+            )
+        }
+        return HTTPResponse(
+            status: 429,
+            contentType: "application/json; charset=utf-8",
+            body: Data(#"{"error":"Too many failed authentication attempts"}"#.utf8),
+            extraHeaders: [
+                retryHeader,
+                ("Cache-Control", "no-store")
+            ]
+        )
+    }
+
     private static func cookieValue(named name: String, from cookieHeader: String?) -> String? {
         guard let cookieHeader, !cookieHeader.isEmpty else { return nil }
         for part in cookieHeader.split(separator: ";") {
@@ -530,6 +604,7 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         case 401: statusText = "Unauthorized"
         case 405: statusText = "Method Not Allowed"
         case 413: statusText = "Content Too Large"
+        case 429: statusText = "Too Many Requests"
         default: statusText = "Not Found"
         }
         var headerLines: [String] = ["HTTP/1.1 \(res.status) \(statusText)"]

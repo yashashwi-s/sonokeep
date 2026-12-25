@@ -672,15 +672,21 @@ public enum LivingRoomDisplayPage {
           const entries = [];
           const tsRegex = /\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?\\]/g;
           const offsetRegex = /^\\[offset:\\s*([+-]?\\d+)\\s*\\]$/i;
+          const wordTagRegex = /<\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?>/g;
 
           for (const rawLine of lines) {
             const trimmed = rawLine.trim();
             if (!trimmed) continue;
             const offsetMatch = trimmed.match(offsetRegex);
             if (offsetMatch) {
-              offsetSec = (parseInt(offsetMatch[1], 10) || 0) / 1000;
-              continue;
+              offsetSec = -(parseInt(offsetMatch[1], 10) || 0) / 1000;
             }
+          }
+
+          for (const rawLine of lines) {
+            const trimmed = rawLine.trim();
+            if (!trimmed) continue;
+            if (offsetRegex.test(trimmed)) continue;
             tsRegex.lastIndex = 0;
             const timestamps = [];
             let match;
@@ -695,7 +701,7 @@ public enum LivingRoomDisplayPage {
               timestamps.push(mins * 60 + secs + frac);
             }
             if (timestamps.length === 0) continue;
-            const text = trimmed.replace(tsRegex, '').trim();
+            const text = trimmed.replace(tsRegex, '').replace(wordTagRegex, '').trim();
             if (!text) continue;
             for (const t of timestamps) {
               entries.push({ time: Math.max(0, t + offsetSec), text });
@@ -906,20 +912,35 @@ public enum LivingRoomDisplayPage {
           else if (k === 'n') toggleNight();
         });
 
+        let authStopped = false;
+        let pollTimerId = null;
+
         async function pollState() {
+          if (authStopped) return;
           try {
             const resp = await fetch('/display/state', {
               method: 'GET',
               credentials: 'same-origin',
               cache: 'no-store'
             });
+            if (resp.status === 401 || resp.status === 403) {
+              authStopped = true;
+              if (pollTimerId !== null) {
+                clearTimeout(pollTimerId);
+                pollTimerId = null;
+              }
+              el.connBadge.classList.add('visible');
+              return;
+            }
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             const snap = await resp.json();
             applySnapshot(snap);
           } catch (_) {
             el.connBadge.classList.add('visible');
           } finally {
-            setTimeout(pollState, 1000);
+            if (!authStopped) {
+              pollTimerId = setTimeout(pollState, 1000);
+            }
           }
         }
 
