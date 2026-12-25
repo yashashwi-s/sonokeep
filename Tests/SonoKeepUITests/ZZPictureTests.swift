@@ -6,9 +6,12 @@ import SonoKeepTestSupport
 import SonoKeepIntegrations
 @testable import SonoKeepUI
 
-/// Small pictures of pages to look at (`zprobe: error: PIC name base64`), and with each one that nothing lies outside the window.
+/// Small pictures of pages to look at (`zprobe: error: PIC name base64 PIC name base64 …`), and with each one that nothing lies outside the window.
 @MainActor
 final class ZZPictureTests: XCTestCase {
+    /// All pictures of a test go into one line: the check keeps only the last 80 lines, and red tests must not fall out of it.
+    private static var taken: [String] = []
+
     /// At most 1,000 points wide, so that all of them fit into the result.
     private func send(_ window: NSWindow, _ name: String) {
         guard let image = Self.onScreen(window) else { return print("zprobe: error: PIC \(name) none") }
@@ -22,7 +25,7 @@ final class ZZPictureTests: XCTestCase {
         small.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         guard let made = small.makeImage(),
               let data = NSBitmapImageRep(cgImage: made).representation(using: .jpeg, properties: [.compressionFactor: 0.3]) else { return }
-        print("zprobe: error: PIC \(name) \(data.base64EncodedString())")
+        Self.taken.append("PIC \(name) \(data.base64EncodedString())")
     }
 
     /// What the window server shows of the window.
@@ -109,6 +112,8 @@ final class ZZPictureTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        if !Self.taken.isEmpty { print("zprobe: error: \(Self.taken.joined(separator: " "))") }
+        Self.taken = []
         StudioPassManager.shared.setOwnedForTesting(false)
         try await super.tearDown()
     }

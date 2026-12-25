@@ -301,6 +301,18 @@ final class ToolFaultTests: XCTestCase {
         )
     }
 
+    /// The list said "1" for 120 missing files, beside a relinker that said "120".
+    func testTheHealthListCountsSongs() {
+        func finding(_ songs: [UUID]) -> LibraryHealthIssue {
+            LibraryHealthIssue(kind: .movedOrMissingFiles, severity: .critical, title: "", detail: "", trackIDs: songs, suggestedFixDescription: "")
+        }
+        let songs = (0..<5).map { _ in UUID() }
+        XCTAssertEqual(LibraryHealthView.songCount([]), 0)
+        XCTAssertEqual(LibraryHealthView.songCount([finding(songs)]), 5)
+        XCTAssertEqual(LibraryHealthView.songCount([finding(Array(songs[0..<3])), finding(Array(songs[2..<5]))]), 5)
+        XCTAssertEqual(LibraryHealthView.songCount([finding([])]), 1)
+    }
+
     func testATypedHomeFolderIsTheHomeFolder() {
         XCTAssertEqual(folderURL(typed: " ~/Music/Converted ").path, NSHomeDirectory() + "/Music/Converted")
         XCTAssertEqual(folderURL(typed: "/Volumes/Music").path, "/Volumes/Music")
