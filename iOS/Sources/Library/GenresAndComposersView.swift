@@ -121,6 +121,9 @@ private struct ComposerWorks: View {
     @ObservedObject var store: MobileLibraryStore
     @State private var composer: ClassicalComposerNode?
     @State private var resolvedVersion: Int
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var tracksToEditTags: [Track]?
+    @State private var removal: SongRemoval?
 
     init(
         composerID: String,
@@ -165,6 +168,10 @@ private struct ComposerWorks: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }.frame(minHeight: 44)
                             }
+                            .mobilePointerHover(.highlight)
+                            .songGroupMenu(store: store) {
+                                work.recordings.flatMap(\.trackIDs).compactMap { store.track(by: $0) }
+                            }
                         }
                     }
                     if !untagged.isEmpty {
@@ -172,9 +179,16 @@ private struct ComposerWorks: View {
                             ForEach(NumberedRows(untagged)) { row in
                                 let index = row.index
                                 let track = row.item
-                                Button { store.play(tracks: untagged, startingAt: index) } label: {
-                                    Label(track.displayTitle, systemImage: "play.fill").frame(minHeight: 44)
-                                }
+                                MobileRichTrackRow(
+                                    track: track,
+                                    subtitle: track.album,
+                                    showArtwork: false,
+                                    store: store,
+                                    onPlay: { store.play(tracks: untagged, startingAt: index) },
+                                    onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+                                    onEditTags: { tracksToEditTags = $0 },
+                                    onRequestRemoval: { removal = $0 }
+                                )
                             }
                         } header: {
                             Text("Tracks without work tags")
@@ -195,6 +209,9 @@ private struct ComposerWorks: View {
             }
         }
         .iPadNowPlayingToolbarItem()
+        .modifier(ChosenSongSheets(trackIDs: $trackIDsToAddToPlaylist, tracks: $tracksToEditTags, store: store))
+        .opensSongPages(store: store)
+        .confirmSongRemoval($removal, store: store)
         .task(id: store.searchIndexVersion) {
             let version = store.searchIndexVersion
             guard resolvedVersion != version else { return }
@@ -352,8 +369,12 @@ private struct RecordingMovements: View {
     let recordingID: String
     let fallbackTitle: String
     @ObservedObject var store: MobileLibraryStore
+    @Environment(\.mobileThemePalette) private var palette
     @State private var recording: ClassicalRecordingNode?
     @State private var resolvedVersion: Int
+    @State private var trackIDsToAddToPlaylist: [UUID]?
+    @State private var tracksToEditTags: [Track]?
+    @State private var removal: SongRemoval?
 
     init(
         composerID: String,
@@ -383,30 +404,7 @@ private struct RecordingMovements: View {
                     }
                     Section("Movements") {
                         ForEach(recording.movements) { item in
-                            Button {
-                                let tracks = recording.trackIDs.compactMap { store.track(by: $0) }
-                                if let index = tracks.firstIndex(where: { $0.id == item.trackID }) {
-                                    store.play(tracks: tracks, startingAt: index)
-                                }
-                            } label: {
-                                HStack(spacing: 12) {
-                                    let number = item.movementNumber ?? item.trackNumber
-                                    if let number {
-                                        Text(String(number)).monospacedDigit().foregroundStyle(Color.secondary)
-                                    }
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Text(movementName(item.title, besideNumber: number))
-                                        HStack {
-                                            if let disc = item.discNumber { Text("Disc \(disc)") }
-                                            Text(item.formatBadge).padding(.horizontal, 6).padding(.vertical, 3)
-                                                .background(Color.secondary.opacity(0.1), in: Capsule())
-                                        }.font(.caption).foregroundStyle(Color.secondary)
-                                    }
-                                    Spacer()
-                                    Text(MobileLibraryFormatting.trackDuration(item.durationSeconds))
-                                        .font(.caption.monospacedDigit())
-                                }.frame(minHeight: 44).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
+                            movementRow(item, of: recording)
                         }
                     }
                 }
@@ -422,6 +420,9 @@ private struct RecordingMovements: View {
             }
         }
         .iPadNowPlayingToolbarItem()
+        .modifier(ChosenSongSheets(trackIDs: $trackIDsToAddToPlaylist, tracks: $tracksToEditTags, store: store))
+        .opensSongPages(store: store)
+        .confirmSongRemoval($removal, store: store)
         .task(id: store.searchIndexVersion) {
             let version = store.searchIndexVersion
             guard resolvedVersion != version else { return }
@@ -446,6 +447,83 @@ private struct RecordingMovements: View {
                 resolvedVersion = version
             }
         }
+    }
+
+    private func play(_ trackID: UUID, of recording: ClassicalRecordingNode) {
+        let tracks = recording.trackIDs.compactMap { store.track(by: $0) }
+        guard let index = tracks.firstIndex(where: { $0.id == trackID }) else { return }
+        store.play(tracks: tracks, startingAt: index)
+    }
+
+    @ViewBuilder
+    private func movementRow(_ item: ClassicalMovementItem, of recording: ClassicalRecordingNode) -> some View {
+        let row = Button { play(item.trackID, of: recording) } label: {
+            movementLabel(item)
+        }
+        .buttonStyle(.plain)
+        if let track = store.track(by: item.trackID) {
+            HStack(spacing: 8) {
+                row
+                Menu {
+                    movementMenu(track, of: recording)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(palette.secondaryInk)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("More actions for \(track.displayTitle)")
+            }
+            .mobilePointerHover(.highlight)
+            .contextMenu { movementMenu(track, of: recording) }
+            .modifier(MobileSongSwipes(
+                track: track,
+                store: store,
+                addToPlaylist: { trackIDsToAddToPlaylist = $0 },
+                editTags: { tracksToEditTags = $0 }
+            ))
+        } else {
+            row
+        }
+    }
+
+    private func movementMenu(_ track: Track, of recording: ClassicalRecordingNode) -> some View {
+        MobileTrackActionsMenuContent(
+            track: track,
+            store: store,
+            onPlay: { play(track.id, of: recording) },
+            onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+            onEditTags: { tracksToEditTags = $0 },
+            onRequestRemoval: { removal = $0 }
+        )
+    }
+
+    private func movementLabel(_ item: ClassicalMovementItem) -> some View {
+        let number = item.movementNumber ?? item.trackNumber
+        let isPlayingThis = store.nowPlayingTrackID == item.trackID
+        return HStack(spacing: 12) {
+            if let number {
+                Text(String(number)).monospacedDigit().foregroundStyle(Color.secondary)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(movementName(item.title, besideNumber: number))
+                    .font(.body.weight(isPlayingThis ? .semibold : .regular))
+                    .foregroundStyle(isPlayingThis ? palette.accentColor : palette.primaryInk)
+                HStack {
+                    if let disc = item.discNumber { Text("Disc \(disc)") }
+                    Text(item.formatBadge).padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(Color.secondary.opacity(0.1), in: Capsule())
+                }
+                .font(.caption)
+                .foregroundStyle(Color.secondary)
+            }
+            Spacer()
+            Text(MobileLibraryFormatting.trackDuration(item.durationSeconds))
+                .font(.caption.monospacedDigit())
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
 
