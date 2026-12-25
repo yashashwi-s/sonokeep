@@ -108,7 +108,13 @@ public final class MobileRadioStore: ObservableObject {
     @discardableResult
     public func answer(_ button: InternetRadioPlayer.SystemButton) -> Bool {
         guard player.systemStation != nil else { return false }
-        if button == .pause || button == .stop || (button == .toggle && player.isOn) {
+        let isStarting = button == .play || (button == .toggle && !player.isOn)
+        let isPausing = button == .pause || (button == .toggle && player.isOn)
+        if isStarting || button == .stop {
+            wasInterrupted = false
+            isInterrupted = false
+            outputLeftDuringInterruption = false
+        } else if isPausing {
             wasInterrupted = false
         }
         if !player.isOn, button == .play || button == .toggle { activateAudioSession() }

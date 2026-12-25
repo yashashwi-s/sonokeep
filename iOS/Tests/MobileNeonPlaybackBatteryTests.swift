@@ -194,6 +194,69 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: sessionFile.path))
     }
 
+    func testRestoreLastSessionPrefersNewerUserDefaultsOverStaleFile() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let appGroupDefaults = makeIsolatedDefaults("session-fallback-group")
+        let placeDefaults = makeIsolatedDefaults("session-fallback-place")
+        let sessionFile = tempDir.appendingPathComponent("implicit-session-stale.json", isDirectory: false)
+
+        let wavA = tempDir.appendingPathComponent("stale-a.wav")
+        let wavB = tempDir.appendingPathComponent("fresh-b.wav")
+        try writeWAV(to: wavA, durationSeconds: 2.0)
+        try writeWAV(to: wavB, durationSeconds: 2.0)
+        let trackA = makeTrack(url: wavA, title: "Stale Song")
+        let trackB = makeTrack(url: wavB, title: "Fresh Fallback Song")
+        try await db.upsertTracks([trackA, trackB])
+
+        let staleDate = Date(timeIntervalSince1970: 5_000)
+        let freshDate = staleDate.addingTimeInterval(60)
+        let staleSnapshot = MobileImplicitSessionSnapshot(
+            queueTrackIDs: [trackA.id],
+            currentQueueIndex: 0,
+            elapsedSeconds: 0.2,
+            isShuffleEnabled: false,
+            repeatMode: .off,
+            activeSavedQueueID: nil,
+            queueSourceLabel: "Stale File",
+            updatedAt: staleDate
+        )
+        let freshSnapshot = MobileImplicitSessionSnapshot(
+            queueTrackIDs: [trackB.id],
+            currentQueueIndex: 0,
+            elapsedSeconds: 0.9,
+            isShuffleEnabled: false,
+            repeatMode: .off,
+            activeSavedQueueID: nil,
+            queueSourceLabel: "Fresh Fallback",
+            updatedAt: freshDate
+        )
+
+        let encoder = JSONEncoder()
+        try encoder.encode(staleSnapshot).write(to: sessionFile, options: .atomic)
+        let freshData = try encoder.encode(freshSnapshot)
+        appGroupDefaults.set(freshData, forKey: "audio.sonokeep.mobile.implicitSession.v1")
+
+        let picked = MobilePlaybackController.loadImplicitSessionSnapshot(
+            fileURL: sessionFile,
+            defaultsData: freshData
+        )
+        XCTAssertEqual(picked, freshSnapshot, "Newer UserDefaults fallback must win over stale file snapshot")
+
+        let restored = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: appGroupDefaults,
+            enableSystemIntegration: false,
+            placeDefaults: placeDefaults,
+            sessionStorageURL: sessionFile
+        )
+        defer { restored.stopPlayback() }
+        await restored.restoreLastSessionIfNeeded()
+        XCTAssertEqual(restored.queue.map(\.id), [trackB.id])
+        XCTAssertEqual(restored.queueSourceLabel, "Fresh Fallback")
+        XCTAssertEqual(restored.currentTime, 0.9, accuracy: 0.05)
+    }
+
     // MARK: - Commit 2: Internet Radio Unplug & Interruption State Machine
 
     func testRadioHeadphoneUnplugTearsDownActiveStreamAndKeepsPausedStation() {
@@ -279,6 +342,44 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         store.stop()
     }
 
+    func testRadioManualPlayClearsStaleInterruptionState() {
+        let store = MobileRadioStore(userDefaults: makeIsolatedDefaults("radio-stale-interruption"))
+        store.isBuiltInSpeakerRoute = { true }
+        let station = InternetRadioStation(
+            name: "Resumed Radio",
+            streamURL: "https://example.invalid/stream.mp3"
+        )
+        store.player.play(station: station)
+
+        // Interruption begins and headphones unplug, but iOS never delivers .ended.
+        store.handleInterruption(type: AVAudioSession.InterruptionType.began.rawValue, options: nil)
+        store.handleRouteChange(reasonRaw: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue)
+        XCTAssertNil(store.player.activeStation)
+
+        // Listener explicitly starts the radio again via system Play command.
+        XCTAssertTrue(store.answer(.play))
+        XCTAssertEqual(store.player.activeStation?.id, station.id)
+
+        // If the listener later pauses and a late/stray .ended(.shouldResume) arrives, radio stays paused.
+        XCTAssertTrue(store.answer(.pause))
+        store.handleInterruption(
+            type: AVAudioSession.InterruptionType.ended.rawValue,
+            options: AVAudioSession.InterruptionOptions.shouldResume.rawValue
+        )
+        XCTAssertNil(store.player.activeStation, "Stale interruption state must be cleared by explicit answer(.play)")
+
+        // And a fresh interruption later on built-in speaker (without unplugging) must still auto-resume,
+        // proving stale isInterrupted / outputLeftDuringInterruption flags did not leak across calls.
+        XCTAssertTrue(store.answer(.play))
+        store.handleInterruption(type: AVAudioSession.InterruptionType.began.rawValue, options: nil)
+        store.handleInterruption(
+            type: AVAudioSession.InterruptionType.ended.rawValue,
+            options: AVAudioSession.InterruptionOptions.shouldResume.rawValue
+        )
+        XCTAssertEqual(store.player.activeStation?.id, station.id, "Fresh interruption must resume cleanly once stale flags were cleared")
+        store.stop()
+    }
+
     // MARK: - Commit 3: Cold-Launch Background Mode & Background Waveform/Artwork Gating
 
     func testColdLaunchInBackgroundEntersBackgroundPlaybackModeImmediately() throws {
@@ -292,11 +393,11 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
             userDefaults: makeIsolatedDefaults("cold-bg"),
             enableSystemIntegration: false,
             placeDefaults: makeIsolatedDefaults("cold-bg-place"),
-            sessionStorageURL: tempDir.appendingPathComponent("cold-bg-session.json")
+            sessionStorageURL: tempDir.appendingPathComponent("cold-bg-session.json"),
+            syncInitialBackgroundState: true
         )
         defer { controller.stopPlayback() }
 
-        controller.syncInitialBackgroundStateIfNeeded()
         XCTAssertTrue(controller.isAppInBackground)
         XCTAssertTrue(engine.isBackgroundPlaybackMode)
 
@@ -310,7 +411,19 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         let db = try LibraryDatabase.inMemory()
         let wavURL = tempDir.appendingPathComponent("bg-waveform.wav")
         try writeWAV(to: wavURL, durationSeconds: 1.5)
-        let track = makeTrack(url: wavURL, title: "Background Song", durationSeconds: 1.5)
+
+        let artHash = "neon-bg-art-\(UUID().uuidString)"
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64))
+        let pngData = renderer.pngData { ctx in
+            UIColor(red: 0.2, green: 0.45, blue: 0.85, alpha: 1.0).setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        }
+        _ = MobileArtworkCache.shared.storeArtworkData(pngData, hash: artHash)
+        defer { MobileArtworkCache.shared.invalidate(hash: artHash) }
+
+        var track = makeTrack(url: wavURL, title: "Background Song", durationSeconds: 1.5)
+        track.artworkHash = artHash
+        track.lyricsSyncedLRC = "[00:00.50]Quiet night melody"
         try await db.upsertTracks([track])
 
         let decodeCounter = OSAllocatedUnfairLock(initialState: 0)
@@ -330,14 +443,31 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
 
         controller.handleEnterBackground()
         await controller.play(tracks: [track], startingAt: 0, sourceLabel: nil, elapsedSeconds: 0, startPaused: true)
-        try? await Task.sleep(for: .milliseconds(250))
+
+        let bgDeadline = Date().addingTimeInterval(2.5)
+        while (controller.artworkSeed == nil || controller.currentArtworkTintColor == nil || controller.parsedSyncedLyrics.isEmpty)
+                && Date() < bgDeadline {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
 
         XCTAssertEqual(decodeCounter.withLock { $0 }, 0, "Must not decode spectral waveform while screen is locked in background")
         XCTAssertNil(controller.waveform.loadedTrackID)
-        XCTAssertNil(controller.currentArtworkImage)
+        XCTAssertNil(controller.currentArtworkImage, "Must not retain large UI artwork image while in background")
+        XCTAssertNotNil(controller.artworkSeed, "Artwork palette must remain ready in background so unlock never flashes default colors")
+        XCTAssertNotNil(controller.currentArtworkTintColor, "Artwork tint must remain ready in background")
+        XCTAssertEqual(controller.parsedSyncedLyrics.map(\.text), ["Quiet night melody"], "Lyrics must remain ready in background")
 
         controller.handleEnterForeground()
         XCTAssertEqual(controller.waveform.loadedTrackID, track.id, "Foreground return must hydrate deferred waveform")
+
+        let fgDeadline = Date().addingTimeInterval(2.5)
+        while controller.currentArtworkImage == nil && Date() < fgDeadline {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertNotNil(controller.currentArtworkImage, "Foreground return must rehydrate UI artwork image")
+        XCTAssertNotNil(controller.artworkSeed)
+        XCTAssertNotNil(controller.currentArtworkTintColor)
+        XCTAssertEqual(controller.parsedSyncedLyrics.map(\.text), ["Quiet night melody"])
     }
 
     // MARK: - Commit 4: Paused Decode Loop Zero-Wakeup, Idle ABX Engine Pause & Loudness BGTask
@@ -401,19 +531,35 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         final class Recorder: @unchecked Sendable {
             private let lock = NSLock()
             var completions: [Bool] = []
+            var completedAfterUnwind: [Bool] = []
             var rescheduleCount = 0
             var cancelCount = 0
-            func recordComplete(_ ok: Bool) { lock.withLock { completions.append(ok) } }
+            private var unwound = false
+
+            func markUnwound() { lock.withLock { unwound = true } }
+            func recordComplete(_ ok: Bool) {
+                lock.withLock {
+                    completions.append(ok)
+                    completedAfterUnwind.append(unwound)
+                }
+            }
             func recordReschedule() { lock.withLock { rescheduleCount += 1 } }
             func recordCancel() { lock.withLock { cancelCount += 1 } }
+            func snapshotCompletions() -> [Bool] { lock.withLock { completions } }
         }
 
-        // 1. Expiration completes once with `false` and reschedules.
+        // 1. Expiration waits for `work` to unwind any in-flight SQLite save, then completes once with `false` and reschedules once.
         let expRec = Recorder()
         let (expWork, expire) = MobileLoudnessBackgroundScanner.runBackgroundProcessingBatch(
             maxTracks: 150,
+            expirationUnwindLimit: .seconds(2),
             scan: { _ in
-                try? await Task.sleep(for: .seconds(5))
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                // Simulate finishing an in-flight SQLite upsert before returning (detached so sleep is not aborted by cancellation).
+                await Task.detached { try? await Task.sleep(for: .milliseconds(80)) }.value
+                expRec.markUnwound()
                 return 3
             },
             cancelScan: { expRec.recordCancel() },
@@ -422,12 +568,65 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
             complete: { expRec.recordComplete($0) }
         )
         expire()
-        expire() // Idempotent second call must not double-complete.
+        expire() // Idempotent second call must not double-complete or double-reschedule.
         await expWork.value
         XCTAssertEqual(expRec.completions, [false])
+        XCTAssertEqual(expRec.completedAfterUnwind, [true], "complete(false) must wait for scan unwind so SQLite is never mid-save")
         XCTAssertEqual(expRec.rescheduleCount, 1)
 
-        // 2. Normal batch with scanned == 0 must NOT reschedule (prevents infinite nightly loops on corrupt/evicted files).
+        // 2. Bounded unwind limit guarantees `complete(false)` still fires once even if a scan hangs past the limit.
+        final class HungGate: @unchecked Sendable {
+            private let lock = NSLock()
+            private var released = false
+            private var continuation: CheckedContinuation<Void, Never>?
+
+            func wait() async {
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    let shouldResumeNow: Bool = lock.withLock {
+                        if released { return true }
+                        continuation = cont
+                        return false
+                    }
+                    if shouldResumeNow { cont.resume() }
+                }
+            }
+
+            func release() {
+                let cont: CheckedContinuation<Void, Never>? = lock.withLock {
+                    released = true
+                    let c = continuation
+                    continuation = nil
+                    return c
+                }
+                cont?.resume()
+            }
+        }
+        let hungRec = Recorder()
+        let hungGate = HungGate()
+        let (hungWork, expireHung) = MobileLoudnessBackgroundScanner.runBackgroundProcessingBatch(
+            maxTracks: 150,
+            expirationUnwindLimit: .milliseconds(120),
+            scan: { _ in
+                await hungGate.wait()
+                return 0
+            },
+            cancelScan: { hungRec.recordCancel() },
+            hasMoreTracks: { true },
+            scheduleNext: { hungRec.recordReschedule() },
+            complete: { hungRec.recordComplete($0) }
+        )
+        expireHung()
+        expireHung()
+        let hungDeadline = Date().addingTimeInterval(2.0)
+        while hungRec.snapshotCompletions().isEmpty && Date() < hungDeadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        hungGate.release()
+        await hungWork.value
+        XCTAssertEqual(hungRec.completions, [false])
+        XCTAssertEqual(hungRec.rescheduleCount, 1)
+
+        // 3. Normal batch with scanned == 0 must NOT reschedule (prevents infinite nightly loops on corrupt/evicted files).
         let zeroRec = Recorder()
         let (zeroWork, _) = MobileLoudnessBackgroundScanner.runBackgroundProcessingBatch(
             maxTracks: 150,
@@ -441,7 +640,7 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         XCTAssertEqual(zeroRec.completions, [true])
         XCTAssertEqual(zeroRec.rescheduleCount, 0)
 
-        // 3. Normal batch with scanned > 0 and remaining tracks reschedules and completes with `true`.
+        // 4. Normal batch with scanned > 0 and remaining tracks reschedules and completes with `true`.
         let moreRec = Recorder()
         let (moreWork, _) = MobileLoudnessBackgroundScanner.runBackgroundProcessingBatch(
             maxTracks: 150,
