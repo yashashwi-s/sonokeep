@@ -44,6 +44,8 @@ public struct MobileTravelVaultView: View {
     @State private var activeTab: SelectionTab = .albums
     @State private var searchText = ""
     @State private var matches: Matches?
+    /// The albums there are now. A pin stays when its album is deleted or renamed, but it counts no more.
+    @State private var albumKeys: Set<String>?
 
     /// Decimal SI gigabytes (1,000,000,000 B) matching `ByteCountFormatter` `.file` and iOS Storage.
     private static let bytesPerGBInt: Int64 = 1_000_000_000
@@ -54,7 +56,7 @@ public struct MobileTravelVaultView: View {
     private struct PlanTaskKey: Hashable {
         let policy: TravelVaultBudgetPolicy
         let trackCount: Int
-        let albumCount: Int
+        let libraryVersion: Int
     }
 
     public init(store: MobileLibraryStore) {
@@ -83,8 +85,18 @@ public struct MobileTravelVaultView: View {
         PlanTaskKey(
             policy: policy,
             trackCount: store.tracks.count,
-            albumCount: store.groupedAlbums.count
+            libraryVersion: store.searchIndexVersion
         )
+    }
+
+    private var shownPins: (albums: Int, tracks: Int) {
+        let albums = albumKeys.map { policy.pinnedAlbumKeys.intersection($0) } ?? policy.pinnedAlbumKeys
+        let tracks = policy.pinnedTrackIDs.filter { store.track(by: $0) != nil }
+        return (albums.count, tracks.count)
+    }
+
+    nonisolated static func albumKeys(of tracks: [Track]) -> Set<String> {
+        Set(tracks.map { TravelVaultPlanner.canonicalAlbumKey(for: $0) })
     }
 
     private struct FilterKey: Hashable {
@@ -177,6 +189,11 @@ public struct MobileTravelVaultView: View {
             }
         }
         .task(id: filterKey) { await updateMatches() }
+        .task(id: [store.searchIndexVersion, store.tracks.count]) {
+            let tracks = store.tracks
+            let keys = await Task.detached(priority: .userInitiated) { Self.albumKeys(of: tracks) }.value
+            if !Task.isCancelled { albumKeys = keys }
+        }
         .task(id: planTaskKey) {
             let tracks = store.tracks
             let activePolicy = policy
@@ -373,9 +390,10 @@ public struct MobileTravelVaultView: View {
     // MARK: - Pin / Unpin Albums & Tracks
 
     private var pinSelectionCard: some View {
-        instrumentCard(
+        let pins = shownPins
+        return instrumentCard(
             title: String(localized: "PIN LOSSLESS FAVORITES"),
-            trailing: "\(countText(policy.pinnedAlbumKeys.count, "ALBUM", plural: "ALBUMS")) · \(countText(policy.pinnedTrackIDs.count, "TRACK", plural: "TRACKS"))",
+            trailing: "\(countText(pins.albums, "ALBUM", plural: "ALBUMS")) · \(countText(pins.tracks, "TRACK", plural: "TRACKS"))",
             infoTitle: String(localized: "Pinned Lossless Favorites"),
             infoMessage: String(localized: "Pinned albums and tracks count first, at their original quality. The rest fills the space that is left.")
         ) {

@@ -535,6 +535,7 @@ public struct StudioLinkConsoleView: View {
     }
 
     @State private var viewerID = UUID()
+    @State private var showingMacSync = false
 
     public init(console: StudioLinkSessionController = .shared) {
         self.console = console
@@ -573,6 +574,9 @@ public struct StudioLinkConsoleView: View {
         .foregroundStyle(palette.primaryInk.color)
         .navigationTitle("Studio Link Console")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showingMacSync) {
+            if let syncManager { MacSyncDetailView(syncManager: syncManager) }
+        }
         .onAppear {
             console.beginViewing(viewerID: viewerID, scenePhase: scenePhase)
             syncManager?.beginDiscovery(for: viewerID)
@@ -605,75 +609,7 @@ public struct StudioLinkConsoleView: View {
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 if let syncManager {
-                    if syncManager.pairedPeers.isEmpty {
-                        Text("No paired Mac yet. Pair in Mac Sync first.")
-                            .font(.caption)
-                            .foregroundStyle(palette.secondaryInk.color)
-                        if let selectSidebar {
-                            Button { selectSidebar(.macSync) } label: { macSyncLinkLabel }
-                                .buttonStyle(.plain)
-                        } else {
-                            NavigationLink { MacSyncDetailView(syncManager: syncManager) } label: { macSyncLinkLabel }
-                                .buttonStyle(.plain)
-                        }
-                    } else {
-                        ForEach(syncManager.pairedPeers) { peer in
-                            let inRange = syncManager.isPeerInRange(peer.peerID)
-                            let isActivePeer: Bool = {
-                                if case .connected(let id, _) = console.connectionState {
-                                    return id == peer.peerID
-                                }
-                                return false
-                            }()
-                            let isConnecting = console.isConnecting(to: peer.peerID)
-                            HStack(spacing: 10) {
-                                Image(systemName: isActivePeer ? "lock.shield.fill" : "laptopcomputer")
-                                    .foregroundStyle(isActivePeer ? palette.celadonHigh.color : palette.secondaryInk.color)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(peer.displayName)
-                                        .font(.subheadline.weight(.semibold))
-                                    Text(peerStatus(isActive: isActivePeer, isConnecting: isConnecting, inRange: inRange))
-                                        .font(.caption2)
-                                        .foregroundStyle(palette.secondaryInk.color)
-                                }
-                                Spacer()
-                                if isActivePeer {
-                                    Button("Disconnect") {
-                                        console.disconnect()
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 44)
-                                    .contentShape(Rectangle())
-                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(criticalAlertColor.opacity(0.6), lineWidth: hairline))
-                                    .buttonStyle(.plain)
-                                } else if isConnecting {
-                                    ProgressView()
-                                    Button("Cancel") {
-                                        console.disconnect()
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 44)
-                                    .contentShape(Rectangle())
-                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
-                                    .buttonStyle(.plain)
-                                } else {
-                                    Button("Connect") {
-                                        Task { await console.connect(peer: peer, using: syncManager) }
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(palette.instrumentPaper.color)
-                                    .padding(.horizontal, 14)
-                                    .frame(minHeight: 44)
-                                    .contentShape(Rectangle())
-                                    .background(palette.primaryInk.color, in: RoundedRectangle(cornerRadius: 4))
-                                    .buttonStyle(.plain)
-                                    .disabled(console.connectionState == .connecting)
-                                }
-                            }
-                        }
-                    }
+                    FollowsMacSync(syncManager: syncManager) { pairedMacs(syncManager) }
                 } else {
                     Text("Mac Sync is not ready. Close this page and open it again.")
                         .font(.caption)
@@ -692,6 +628,80 @@ public struct StudioLinkConsoleView: View {
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(criticalAlertColor.opacity(0.55), lineWidth: hairline))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pairedMacs(_ syncManager: MobileSyncManager) -> some View {
+        if syncManager.pairedPeers.isEmpty {
+            Text("No paired Mac yet. Pair in Mac Sync first.")
+                .font(.caption)
+                .foregroundStyle(palette.secondaryInk.color)
+            if let selectSidebar {
+                Button { selectSidebar(.macSync) } label: { macSyncLinkLabel }
+                    .buttonStyle(.plain)
+            } else {
+                // The page is opened below: pairing takes this button away, and a link would take its page along.
+                Button { showingMacSync = true } label: { macSyncLinkLabel }
+                    .buttonStyle(.plain)
+            }
+        } else {
+            ForEach(syncManager.pairedPeers) { peer in
+                let inRange = syncManager.isPeerInRange(peer.peerID)
+                let isActivePeer: Bool = {
+                    if case .connected(let id, _) = console.connectionState {
+                        return id == peer.peerID
+                    }
+                    return false
+                }()
+                let isConnecting = console.isConnecting(to: peer.peerID)
+                HStack(spacing: 10) {
+                    Image(systemName: isActivePeer ? "lock.shield.fill" : "laptopcomputer")
+                        .foregroundStyle(isActivePeer ? palette.celadonHigh.color : palette.secondaryInk.color)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(peer.displayName)
+                            .font(.subheadline.weight(.semibold))
+                        Text(peerStatus(isActive: isActivePeer, isConnecting: isConnecting, inRange: inRange))
+                            .font(.caption2)
+                            .foregroundStyle(palette.secondaryInk.color)
+                    }
+                    Spacer()
+                    if isActivePeer {
+                        Button("Disconnect") {
+                            console.disconnect()
+                        }
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(criticalAlertColor.opacity(0.6), lineWidth: hairline))
+                        .buttonStyle(.plain)
+                    } else if isConnecting {
+                        ProgressView()
+                        Button("Cancel") {
+                            console.disconnect()
+                        }
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
+                        .buttonStyle(.plain)
+                    } else {
+                        Button("Connect") {
+                            Task { await console.connect(peer: peer, using: syncManager) }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.instrumentPaper.color)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                        .background(palette.primaryInk.color, in: RoundedRectangle(cornerRadius: 4))
+                        .buttonStyle(.plain)
+                        .disabled(console.connectionState == .connecting)
+                    }
                 }
             }
         }
@@ -780,6 +790,16 @@ public struct StudioLinkConsoleView: View {
             hairline: hairline,
             content: content
         )
+    }
+}
+
+/// Draws its content again when a Mac is found or paired. The environment only hands the manager over.
+private struct FollowsMacSync<Content: View>: View {
+    @ObservedObject var syncManager: MobileSyncManager
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { content() }
     }
 }
 

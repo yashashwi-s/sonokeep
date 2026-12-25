@@ -178,6 +178,13 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         return shownTier == .compact ? .compact : .split
     }
 
+    /// The same for a layout inside the window that has its own pages, such as the player with two columns or one.
+    /// Reads the open sheets only when the two differ, so opening one redraws nothing.
+    @MainActor func layout(shown: Bool?, measured: Bool) -> Bool {
+        guard let shown, shown != measured, hasOpenSheet else { return measured }
+        return shown
+    }
+
     init(preferences: MobileInspectorPreferences = .init()) {
         self.preferences = preferences
         storedWidth = preferences.width
@@ -461,6 +468,8 @@ public struct IPadWorkspaceView<
     @Environment(\.layoutDirection) private var direction
     @Environment(\.displayScale) private var displayScale
     @State private var hoveringDivider = false
+    /// Whether the inspector has its own column right now. A sheet opened from it goes when it changes its place.
+    @State private var showsInspectorColumn: Bool?
     @GestureState private var dividerTranslation: CGFloat = 0
     private var workspace: IPadWorkspacePresentation { scenePresentation ?? localPresentation }
 
@@ -863,9 +872,10 @@ public struct IPadWorkspaceView<
     }
 
     private func columns(_ metrics: MobileLayoutMetrics) -> some View {
-        let pinned = metrics.supportsPersistentInspector && workspace.inspectorVisible
+        let hasColumn = workspace.layout(shown: showsInspectorColumn, measured: metrics.supportsPersistentInspector)
+        let pinned = hasColumn && workspace.inspectorVisible
         let drawer = !metrics.supportsDualPane && workspace.drawerVisible
-        let floating = !metrics.supportsPersistentInspector && workspace.floatingInspector
+        let floating = !hasColumn && workspace.floatingInspector
         let widest = metrics.widestInspector(besideSidebar: workspace.sidebarVisible ? sidebarWidth(metrics) : 0)
         // The chosen width is kept for the next wide window. Only what is shown gives way.
         let width = min(widest, workspace.inspectorWidth ?? metrics.idealInspectorWidth)
@@ -937,9 +947,10 @@ public struct IPadWorkspaceView<
             .animation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion), value: drawer)
             .animation(MobileDesignTokens.subtleAnimation(reduceMotion: reduceMotion), value: floating)
         }
-        .onChange(of: metrics.layoutTier) { _, tier in
-            workspace.drawerVisible = false
-            if tier == .workstation, workspace.floatingInspector {
+        .onChange(of: metrics.layoutTier) { _, _ in workspace.drawerVisible = false }
+        .onChange(of: hasColumn, initial: true) { _, pinned in
+            showsInspectorColumn = pinned
+            if pinned, workspace.floatingInspector {
                 workspace.inspectorVisible = true
                 workspace.floatingInspector = false
             }
