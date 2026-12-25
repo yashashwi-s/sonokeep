@@ -1893,18 +1893,20 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if !batch.statChangeIDs.isEmpty {
             try await database.clearPlayStatChanges(ids: batch.statChangeIDs)
         }
+        if batch.upToOutSeq > 0 {
+            peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
+            try await database.upsertSyncPeer(withNewestScope(peer))
+        }
+        if !meta.pendingOutboundQueue.isEmpty, meta.pendingOutboundQueue[0].payload.batchID == batch.payload.batchID {
+            meta.pendingOutboundQueue.removeFirst()
+        }
         meta.pendingOutboundBatch = nil
         meta.pendingOutboundBatchID = meta.pendingOutboundQueue.first?.payload.batchID
         if let studioUpdatedAt = batch.studioUpdatedAt {
             meta.lastSyncedStudioAppearanceAt = studioUpdatedAt
         }
         storeOutboundState(meta, forPeerID: peer.peerID)
-        savePersistedStateInBackground()
-
-        if batch.upToOutSeq > 0 {
-            peer.lastOutSeq = max(peer.lastOutSeq, batch.upToOutSeq)
-            try? await database.upsertSyncPeer(withNewestScope(peer))
-        }
+        await savePersistedStateInBackground().value
 
         if !ack.alreadyApplied {
             let p = batch.payload
@@ -1993,7 +1995,6 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
 
             let ack = try await session.pushMutations(head.payload)
-            meta.pendingOutboundQueue.removeFirst()
             try await commitAcknowledgedOutboundBatch(
                 head,
                 ack: ack,

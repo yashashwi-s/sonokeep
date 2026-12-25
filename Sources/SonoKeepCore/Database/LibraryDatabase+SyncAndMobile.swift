@@ -495,10 +495,21 @@ extension LibraryDatabase {
                     track.isLoved = now.isLoved
                     track.lovedUpdatedAt = now.lovedUpdatedAt
                 }
-                if isNewer(now.tagsUpdatedAt, than: old.tagsUpdatedAt, track.tagsUpdatedAt), let edited = try fetchTrack(id: now.id) {
-                    track.copyDescriptiveTags(from: edited)
-                    track.userEditedFields = edited.userEditedFields
-                    track.tagsUpdatedAt = edited.tagsUpdatedAt
+                let localTagEditedDuringPull = now.tagsUpdatedAt != old.tagsUpdatedAt
+                    && (now.tagsUpdatedAt ?? .distantPast) > (old.tagsUpdatedAt ?? .distantPast)
+                if (isNewer(now.tagsUpdatedAt, than: old.tagsUpdatedAt, track.tagsUpdatedAt)
+                    || (localTagEditedDuringPull && !now.userEditedFields.isEmpty)),
+                   let edited = try fetchTrack(id: now.id) {
+                    if !edited.userEditedFields.isEmpty {
+                        track.copyUserEdits(from: edited)
+                        track.userEditedFields.formUnion(edited.userEditedFields)
+                    } else {
+                        track.copyDescriptiveTags(from: edited)
+                        track.userEditedFields = edited.userEditedFields
+                    }
+                    if let editedAt = edited.tagsUpdatedAt {
+                        track.tagsUpdatedAt = max(editedAt, track.tagsUpdatedAt ?? editedAt)
+                    }
                 }
                 return track
             }, originDeviceID: originDeviceID)
@@ -906,7 +917,7 @@ extension LibraryDatabase {
 
     public func updatePlayCountSyncedBaseline(trackID: UUID, baseline: Int) throws {
         let handle = try requireHandle()
-        let stmt = try prepare("UPDATE tracks SET play_count_synced_baseline = ? WHERE id = ?;")
+        let stmt = try prepare("UPDATE tracks SET play_count_synced_baseline = MAX(COALESCE(play_count_synced_baseline, 0), ?) WHERE id = ?;")
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_int(stmt, 1, Int32(clamping: max(0, baseline)))
         Self.bindText(stmt, 2, trackID.uuidString)

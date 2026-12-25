@@ -984,9 +984,11 @@ public final class MobileSyncScheduler: Sendable {
             incoming.lovedUpdatedAt = existing.lovedUpdatedAt
         }
         if !existing.userEditedFields.isEmpty, isNewer(existing.tagsUpdatedAt, than: incoming.tagsUpdatedAt) {
-            incoming.copyDescriptiveTags(from: existing)
-            incoming.userEditedFields = existing.userEditedFields
-            incoming.tagsUpdatedAt = existing.tagsUpdatedAt
+            incoming.copyUserEdits(from: existing)
+            incoming.userEditedFields.formUnion(existing.userEditedFields)
+            if let existingAt = existing.tagsUpdatedAt {
+                incoming.tagsUpdatedAt = max(existingAt, incoming.tagsUpdatedAt ?? existingAt)
+            }
         }
         if let played = existing.lastPlayed {
             incoming.lastPlayed = max(played, incoming.lastPlayed ?? .distantPast)
