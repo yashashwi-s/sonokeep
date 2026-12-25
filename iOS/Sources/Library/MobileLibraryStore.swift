@@ -2176,7 +2176,7 @@ public final class MobileLibraryStore: ObservableObject {
             func eligible(_ members: [Track]) -> Bool {
                 members.contains { accepts($0.id) }
             }
-            func eligible(_ members: [SharedSong]) -> Bool {
+            func eligibleSongs(_ members: [SharedSong]) -> Bool {
                 members.contains { accepts($0.id) }
             }
             let hits = fuzzyIndex.search(
@@ -2194,7 +2194,7 @@ public final class MobileLibraryStore: ObservableObject {
                     guard !Task.isCancelled else { return [] }
                     let members = group[keyPath: songs]
                     let title = group[keyPath: name]
-                    guard eligible(members), let rank = scoreName(title) else { continue }
+                    guard eligibleSongs(members), let rank = scoreName(title) else { continue }
                     matches.append(FuzzyNameMatch(normalizedKey: group[keyPath: id], name: title,
                                                   trackCount: members.count, score: rank))
                 }
@@ -2209,7 +2209,7 @@ public final class MobileLibraryStore: ObservableObject {
             }
             for playlist in smartPlaylists {
                 guard !Task.isCancelled else { return empty }
-                guard let rank = scoreName(playlist.name), smartPlaylistTracksByID[playlist.id].map({ eligible($0) }) == true else { continue }
+                guard let rank = scoreName(playlist.name), smartPlaylistTracksByID[playlist.id].map({ eligibleSongs($0) }) == true else { continue }
                 playlists.append(FuzzyPlaylistMatch(playlistID: playlist.id, name: playlist.name,
                                                     isSmart: true, score: rank))
             }
