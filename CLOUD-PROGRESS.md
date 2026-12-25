@@ -9,6 +9,8 @@ Written, waiting for the check, nothing proved yet:
 - 281b5363 key dial above 10,000 songs (`countSongsByKey` asks the database, `testTheKeyDialCountsTheWholeLibrary`).
 - 058a8628 AppleScript's `track count` of smart playlists (`AppState+ScriptCounts.swift`): counted only when asked, before for every script that only read names. In a large library the main thread waits while all songs are read; that is how scripting works, only a script can cause it, and the count is kept until something is saved, at most 60 s.
 - aa09d119 tests for the coloured waveform, the letters and hidden empty sidebar sections. If one is red: is the choice dead, or the test wrong?
+- bfe7f10c the health check from ⌘K or after a restored backup read `allTracks`, which was still empty (`testTheHealthCheckLooksAtTheWholeLibrary`).
+- All other uses of `allTracks` were gone through by reading: every page except Songs, Albums, Inbox and Theater loads the library first, and folder watching, Auto DJ, play from ⌘K and the journal ask the database. Nothing else found.
 Decided: no undo for Remove Source with its songs. It asks first, and bringing back songs, playlists, ratings and folder permission exactly is too risky before the launch.
 
 ## Cloud run 3 (25 December, from 00:42)
