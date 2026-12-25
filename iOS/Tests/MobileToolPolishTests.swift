@@ -11,4 +11,14 @@ final class MobileToolPolishTests: XCTestCase {
             XCTAssertFalse(surface.mobileTitle.hasPrefix("waveM."), "Without a translation: \(surface)")
         }
     }
+
+    @MainActor
+    func testTheSoundMapSaysWhatAppendAndSaveDid() throws {
+        let added = try XCTUnwrap(MobileSoundMap.answer(to: .append, songs: 3))
+        XCTAssertTrue(added.contains("3"), added)
+        let saved = try XCTUnwrap(MobileSoundMap.answer(to: .savePlaylist(name: " Evening "), songs: 3))
+        XCTAssertTrue(saved.contains("Evening"), saved)
+        XCTAssertFalse(saved.contains(" Evening "), "The playlist is saved without the spaces")
+        XCTAssertNil(MobileSoundMap.answer(to: .play, songs: 3), "The music is the answer")
+    }
 }

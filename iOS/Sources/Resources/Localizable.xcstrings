@@ -222621,6 +222621,53 @@
         }
       }
     },
+    "waveM.map.earlier": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Up"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach oben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上へ移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위로 이동"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上移"
+          }
+        }
+      }
+    },
     "waveM.map.empty": {
       "extractionState": "manual",
       "localizations": {
@@ -222711,6 +222758,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "无匹配 · 扩大搜索范围"
+          }
+        }
+      }
+    },
+    "waveM.map.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs that sound alike lie close together. Choose Draw and pull a line across the map: the songs along it become a running order."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel, die ähnlich klingen, liegen nah beieinander. Wähle „Zeichnen“ und zieh eine Linie über die Karte: Die Titel entlang der Linie werden zur Reihenfolge."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones que suenan parecido están cerca. Elige Dibujar y traza una línea en el mapa: las canciones que recorre forman el orden de reproducción."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux au son proche sont voisins. Choisissez Tracer et tirez une ligne sur la carte : les morceaux qu’elle longe forment l’ordre de lecture."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "似た響きの曲は近くに並びます。「描く」を選んで地図に線を引くと、線に沿った曲が再生順になります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비슷하게 들리는 노래는 가까이 있습니다. ‘그리기’를 선택하고 맵에 선을 그으면 그 선을 따라 있는 노래가 재생 순서가 됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声音相近的歌曲彼此靠近。选择“绘制”并在地图上画一条线，沿线的歌曲就会组成播放顺序。"
+          }
+        }
+      }
+    },
+    "waveM.map.later": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Down"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach unten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bajar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descendre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下へ移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래로 이동"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下移"
           }
         }
       }
