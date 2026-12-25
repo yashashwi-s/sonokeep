@@ -20,6 +20,24 @@ enum MobileLibraryWindowRequest: Equatable, Sendable {
     }
 }
 
+extension MobileDeepLinkDestination {
+    /// The part of the sidebar that a link opens.
+    var sidebarDestination: IPadSidebarDestination? {
+        switch self {
+        case .home: return .home
+        case .library, .recentlyAdded: return .library(.albums)
+        case .loved: return .library(.songs)
+        case .search: return .search
+        case .nowPlaying: return nil
+        }
+    }
+
+    /// The sidebar shows this part already, so choosing it changes nothing on screen.
+    func staysOnPage(_ shown: IPadSidebarDestination) -> Bool {
+        sidebarDestination == shown
+    }
+}
+
 /// Scene-keyed deep-link & cross-window notification router so multiple iPadOS windows never
 /// leave dead handlers on close or hijack newly created `⌘N` windows with stale destinations.
 @MainActor
@@ -274,6 +292,8 @@ public struct MobileAdaptiveShellView<
     @State private var sidebarDestination: IPadSidebarDestination = .home
     @State private var iPadDetailPath = NavigationPath()
     @State private var compactLibraryPath = NavigationPath()
+    /// Goes up when a link asks for the Library, which brings its first page back.
+    @State private var compactLibraryResets = 0
     @State private var lastLibraryCategory: MobileLibraryCategory = .albums
     @State private var isPresentingNowPlaying = false
     @State private var nowPlayingPanel: IPadNowPlayingPanel = .upNext
@@ -892,10 +912,22 @@ public struct MobileAdaptiveShellView<
         }
     }
 
+    /// Most pages open with links that no path records, so an empty path alone leaves the old page on screen.
+    private func leaveOpenPages(for destination: MobileDeepLinkDestination) {
+        if destination.staysOnPage(sidebarDestination), destination != .search || workspace.openPage != nil {
+            workspace.stackResets += 1
+        }
+        switch destination {
+        case .library, .loved, .recentlyAdded: compactLibraryResets += 1
+        case .home, .search, .nowPlaying: break
+        }
+    }
+
     private func handleDeepLink(_ destination: MobileDeepLinkDestination) {
         workspace.floatingInspector = false
         workspace.drawerVisible = false
         if destination != .nowPlaying {
+            leaveOpenPages(for: destination)
             workspace.openPage = nil
             compactSource = nil
             dropWaitingSheet()
@@ -1095,6 +1127,7 @@ public struct MobileAdaptiveShellView<
                     compactUtilityToolbar
                 }
             }
+            .id(compactLibraryResets)
         }
     }
 

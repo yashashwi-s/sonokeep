@@ -66,4 +66,14 @@ final class MobileTwoWindowsTests: XCTestCase {
         XCTAssertFalse(try needsLibrary("sonokeep://playback/toggle"))
         XCTAssertFalse(MobileWindowLink.needsLibraryWindow(URL(fileURLWithPath: "/loved/song.mp3")))
     }
+
+    /// An album was open from Albums. "Library" in the widget showed the app, and the album stayed.
+    func testALinkToThePartThatIsOpenGoesBackToItsFirstPage() {
+        XCTAssertTrue(MobileDeepLinkDestination.library.staysOnPage(.library(.albums)))
+        XCTAssertTrue(MobileDeepLinkDestination.recentlyAdded.staysOnPage(.library(.albums)))
+        XCTAssertTrue(MobileDeepLinkDestination.loved.staysOnPage(.library(.songs)))
+        XCTAssertTrue(MobileDeepLinkDestination.home.staysOnPage(.home))
+        XCTAssertFalse(MobileDeepLinkDestination.library.staysOnPage(.library(.songs)))
+        XCTAssertFalse(MobileDeepLinkDestination.nowPlaying.staysOnPage(.home), "The player only lies on top")
+    }
 }
