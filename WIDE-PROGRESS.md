@@ -35,3 +35,4 @@ The short cut: pictures 720-1560, 1920-2040, 2880-3120 and 3360-3750 of the full
 - All four files arrived unchanged on the afternoon of 25 December.
 
 - 25 December 16:25, a later run: version 5 and its short cut downloaded and checked again (3750 and 1590 pictures, none black or frozen, peaks -2.3 and -2.5 dB, sound to the end), looked at one picture a second: nothing broken. No new comment. Decision: no sixth version, only matters of taste are left and a drawing takes hours.
+- 25 December 17:25, a later run: no new comment, all four files are still in the draft as they were checked at 16:25 (not downloaded again). Nothing done, nothing open.

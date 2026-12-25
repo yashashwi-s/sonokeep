@@ -85,11 +85,11 @@
   }
  ],
  "now": "The film in landscape and its short cut are finished.",
- "updated": "2026-12-25T10:54:49Z",
+ "updated": "2026-12-25T11:53:33Z",
  "limits": {
-  "at": "2026-12-25T10:54:40Z",
-  "window": 46,
+  "at": "2026-12-25T11:53:26Z",
+  "window": 79,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 70
+  "week": 75
  }
 }
