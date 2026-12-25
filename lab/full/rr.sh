@@ -1,0 +1,1 @@
+docker run --rm --cpus 1 -e SONOKEEP_SYNC_SEED=$1 $OLDE -e SONOKEEP_SYNC_ROUNDS=$2 -v /tmp/lab/lab-full:/w:ro -w /w lab timeout 100 .build/debug/LabPackageTests.xctest LabTests.RandomSpaceTests 2>&1 | grep -E "error:|Executed|atal" | sort -u | cut -c1-${3:-2500}
