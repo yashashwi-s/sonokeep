@@ -72,12 +72,12 @@
    "at": "2026-12-25T02:27:43Z"
   }
  ],
- "now": "The fourth version of the film in landscape is on the ticket. A fifth with the last weaker shots repaired is being drawn, about two and a half hours.",
- "updated": "2026-12-25T02:27:43Z",
+ "now": "The fifth version of the film in landscape is being drawn: 8 of 12 parts are ready. The fourth is on the ticket.",
+ "updated": "2026-12-25T04:24:00Z",
  "limits": {
-  "at": "2026-12-25T02:27:43Z",
-  "window": 79,
+  "at": "2026-12-25T04:23:37Z",
+  "window": 91,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 50
+  "week": 52
  }
 }
