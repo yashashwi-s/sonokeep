@@ -643,6 +643,7 @@ public final class MobileLibraryStore: ObservableObject {
     private var trackDeltaCancellable: AnyCancellable?
     private var folderMoveCancellable: AnyCancellable?
     private var memoryWarningCancellable: AnyCancellable?
+    private var playRequests = 0
     private var activeReloadGeneration: UInt64 = 0
     private var libraryChangeReloadTask: Task<Void, Never>?
     private var hasUnseenLibraryChange = false
@@ -2267,6 +2268,8 @@ public final class MobileLibraryStore: ObservableObject {
         guard !tracks.isEmpty else { return }
         let clamped = max(0, min(tracks.count - 1, index))
         guard let handler = onPlayTracks else { return }
+        playRequests &+= 1
+        let request = playRequests
         let changed = trackIDsNewerThanLists
         // Copying a whole library for one changed song takes several frames, so that happens beside the main thread.
         if tracks.count > 2_000, !changed.isEmpty {
@@ -2275,6 +2278,8 @@ public final class MobileLibraryStore: ObservableObject {
                 let songs = await Task.detached(priority: .userInitiated) {
                     Self.replacing(changed, in: tracks, from: table)
                 }.value
+                // Another tap came meanwhile. It counts, not this one.
+                guard request == self.playRequests else { return }
                 await handler(songs, clamped)
             }
             return

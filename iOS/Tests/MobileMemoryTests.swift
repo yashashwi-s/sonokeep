@@ -267,6 +267,21 @@ final class MobileMemoryTests: XCTestCase {
         XCTAssertEqual(played.filter(\.isLoved).map(\.id), [list[1_500].id])
     }
 
+    /// The long list takes a moment to copy. A short one tapped right after it must not be pushed aside by it.
+    func testTheLastOfTwoQuickTapsPlays() async throws {
+        let store = try await makeStore(Self.songs(2_400))
+        let list = store.tracks
+        await store.setLoved(true, for: [list[0].id])
+        var played: [Int] = []
+        store.onPlayTracks = { songs, _ in played.append(songs.count) }
+        store.play(tracks: list, startingAt: 0)
+        store.play(tracks: Array(list.prefix(3)), startingAt: 0)
+        let isPlayed = await eventually { !played.isEmpty }
+        XCTAssertTrue(isPlayed)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(played, [3])
+    }
+
     func testAMemoryWarningLetsGoOfTheSortedCopyOfTheLibrary() async throws {
         let store = try await makeStore(Self.songs(50))
         store.cachedSongListResult = MobileLibraryStore.CachedSongListResult(
