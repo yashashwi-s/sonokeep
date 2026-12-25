@@ -4941,9 +4941,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             bookmarkConfirmationDismissTask?.cancel()
         }
         cacheResolvedTracks(online)
-        let clamped = max(0, min(index, online.count - 1))
+        // `index` counts the songs that are offline too.
+        let start = min(tracks.prefix(max(0, index)).filter { !$0.isOffline }.count, online.count - 1)
         let metaMap = tracksByID(including: online)
-        queueManager.replaceQueue(online.map(\.id), startAt: clamped, tracksByID: metaMap, preserveOrder: preserveOrder)
+        queueManager.replaceQueue(online.map(\.id), startAt: start, tracksByID: metaMap, preserveOrder: preserveOrder)
         recordQueueReplacementUndoIfNeeded(previous: previousQueue, previousTime: previousTime, wasPlaying: wasPlaying)
         syncQueueSnapshot()
         await startPlaybackOfCurrentQueueTrack()
