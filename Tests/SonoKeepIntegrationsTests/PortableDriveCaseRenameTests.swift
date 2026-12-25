@@ -640,4 +640,71 @@ final class PortableDriveCaseRenameTests: XCTestCase {
             )
         }
     }
+
+    /// Fault #86 / Step 6: If replacing an existing managed file fails mid-sync, the earlier manifest owner
+    /// and path index must be restored so the next sync updates the file in place instead of creating "(2)".
+    func testFailedReplaceRestoresEarlierOwnerSoNextSyncDoesNotDoubleSong() async throws {
+        let srcDir = try makeTempDir("replace_fail_src")
+        let drive = try makeTempDir("replace_fail_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: drive)
+        }
+
+        let sourceFile = srcDir.appendingPathComponent("One.wav")
+        try Data("version-1".utf8).write(to: sourceFile)
+
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: drive)
+        profile.transcodeRule = .keepOriginal
+        profile.pruneRemovedSonoKeepFiles = false
+        profile.artworkPolicy.writeFolderCoverJPG = false
+        let engine = PortableFolderSyncEngine()
+
+        let track1 = Track(
+            filePath: sourceFile.path, format: .wav, sampleRate: 44_100, bitDepth: 16,
+            durationSeconds: 1, isLossless: true,
+            title: "One", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1
+        )
+        let plan1 = engine.planSync(profile: profile, tracks: [track1], playlists: [], destinationURL: drive)
+        let rep1 = try await engine.executeSync(plan: plan1, profile: profile, destinationURL: drive)
+        XCTAssertEqual(rep1.copiedCount, 1)
+        XCTAssertEqual(rep1.failedCount, 0)
+
+        let targetRel = "Music/Artist/Album/01 One.wav"
+        let targetURL = drive.appendingPathComponent(targetRel)
+        let originalBytes = try Data(contentsOf: targetURL)
+
+        // Force replaceItemAt to fail cleanly by temporarily putting a non-empty directory at targetURL.
+        try FileManager.default.removeItem(at: targetURL)
+        try FileManager.default.createDirectory(at: targetURL, withIntermediateDirectories: true)
+        try Data("blocker".utf8).write(to: targetURL.appendingPathComponent("keep"))
+
+        // Re-added track (new ID) with edited source bytes tries to replace targetURL and fails.
+        try Data("version-2-edited".utf8).write(to: sourceFile)
+        let track2 = Track(
+            filePath: sourceFile.path, format: .wav, sampleRate: 44_100, bitDepth: 16,
+            durationSeconds: 1, isLossless: true,
+            title: "One", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], trackNumber: 1
+        )
+        let plan2 = engine.planSync(profile: profile, tracks: [track2], playlists: [], destinationURL: drive)
+        let rep2 = try await engine.executeSync(plan: plan2, profile: profile, destinationURL: drive)
+        XCTAssertEqual(rep2.failedCount, 1)
+        XCTAssertEqual(rep2.copiedCount, 0)
+
+        // Earlier owner must still be in the manifest after the failed replace.
+        let manifestAfterFail = try XCTUnwrap(engine.readManifest(at: drive))
+        XCTAssertNotNil(manifestAfterFail.entries[track1.id.uuidString], "Earlier owner must be restored after replace failure")
+
+        // Restore the original regular file (simulating transient I/O error clearing) and sync again.
+        try FileManager.default.removeItem(at: targetURL)
+        try originalBytes.write(to: targetURL)
+
+        let plan3 = engine.planSync(profile: profile, tracks: [track2], playlists: [], destinationURL: drive)
+        let rep3 = try await engine.executeSync(plan: plan3, profile: profile, destinationURL: drive)
+        XCTAssertEqual(rep3.failedCount, 0)
+        XCTAssertEqual(rep3.warnings, [])
+        let wavs = try regularRelativeFiles(under: drive).filter { $0.hasSuffix(".wav") }
+        XCTAssertEqual(wavs, [targetRel], "Next sync must replace in place, never create '01 One (2).wav'")
+        XCTAssertEqual(try Data(contentsOf: targetURL), Data("version-2-edited".utf8))
+    }
 }

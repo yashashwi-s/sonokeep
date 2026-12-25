@@ -1568,14 +1568,12 @@ public final class PortableFolderSyncEngine: Sendable {
                                 track: track,
                                 artworkPolicy: profile.artworkPolicy
                             )
-                            transcoded += 1
                         } else {
                             try fm.copyItem(at: sourceURL, to: tmpURL)
                             if !track.userEditedFields.isEmpty {
                                 // Not every format can be written. The unedited copy is still good music.
                                 try? MetadataIO.writeUserEdits(of: track, intoCopyAt: tmpURL)
                             }
-                            copied += 1
                         }
 
                         let writtenSize = ((try? fm.attributesOfItem(atPath: tmpURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
@@ -1596,13 +1594,16 @@ public final class PortableFolderSyncEngine: Sendable {
                         DriveFlush.keepOrder(tmpURL)
 
                         let writtenNorm = effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased()
+                        let priorOwnerByPath = ownerByLowerPath[writtenNorm]
+                        var removedOwner: (key: String, id: UUID, record: SyncedTrackRecord)? = nil
                         var supersededOwnerRelPath: String? = nil
-                        if let owner = ownerByLowerPath[writtenNorm], owner != track.id.uuidString, let ownerID = UUID(uuidString: owner),
+                        if let owner = priorOwnerByPath, owner != track.id.uuidString, let ownerID = UUID(uuidString: owner),
                            let ownerRecord = manifestEntries[owner],
                            ownerRecord.relativePath.precomposedStringWithCanonicalMapping.lowercased() == writtenNorm {
                             if !Self.hasExactSamePathBytes(ownerRecord.relativePath, effectiveRelPath) {
                                 supersededOwnerRelPath = ownerRecord.relativePath
                             }
+                            removedOwner = (owner, ownerID, ownerRecord)
                             // The file there was another song. Forgotten first: after a pulled cable the list must not say
                             // that the other song is still here.
                             manifestEntries[owner] = nil
@@ -1616,27 +1617,48 @@ public final class PortableFolderSyncEngine: Sendable {
                         }
                         ownerByLowerPath[writtenNorm] = track.id.uuidString
 
-                        if fm.fileExists(atPath: destURL.path) {
-                            _ = try fm.replaceItemAt(destURL, withItemAt: tmpURL)
-                        } else if pendingOldManagedRelPath == nil {
-                            // Written down first: a player unplugged right after the move would otherwise hold a file
-                            // SonoKeep does not know, and the next sync would add "Song (2)" beside it.
-                            let intent = PortableSyncJournalEvent(
-                                kind: .upsert, profileID: profile.id, deviceKind: profile.deviceKind,
-                                trackID: track.id, record: syncedRecord, coverPath: nil, timestamp: Date()
-                            )
-                            self.appendJournalEvent(intent, to: destinationURL)
-                            do {
+                        do {
+                            if fm.fileExists(atPath: destURL.path) {
+                                _ = try fm.replaceItemAt(destURL, withItemAt: tmpURL)
+                            } else if pendingOldManagedRelPath == nil {
+                                // Written down first: a player unplugged right after the move would otherwise hold a file
+                                // SonoKeep does not know, and the next sync would add "Song (2)" beside it.
+                                let intent = PortableSyncJournalEvent(
+                                    kind: .upsert, profileID: profile.id, deviceKind: profile.deviceKind,
+                                    trackID: track.id, record: syncedRecord, coverPath: nil, timestamp: Date()
+                                )
+                                self.appendJournalEvent(intent, to: destinationURL)
+                                do {
+                                    try fm.moveItem(at: tmpURL, to: destURL)
+                                } catch {
+                                    var withdrawn = intent
+                                    withdrawn.kind = .remove
+                                    withdrawn.record = nil
+                                    self.appendJournalEvent(withdrawn, to: destinationURL)
+                                    throw error
+                                }
+                            } else {
                                 try fm.moveItem(at: tmpURL, to: destURL)
-                            } catch {
-                                var withdrawn = intent
-                                withdrawn.kind = .remove
-                                withdrawn.record = nil
-                                self.appendJournalEvent(withdrawn, to: destinationURL)
-                                throw error
                             }
+                        } catch {
+                            ownerByLowerPath[writtenNorm] = priorOwnerByPath
+                            if let prior = removedOwner {
+                                manifestEntries[prior.key] = prior.record
+                                self.appendJournalEvent(
+                                    PortableSyncJournalEvent(
+                                        kind: .upsert, profileID: profile.id, deviceKind: profile.deviceKind,
+                                        trackID: prior.id, record: prior.record, coverPath: nil, timestamp: Date()
+                                    ),
+                                    to: destinationURL
+                                )
+                            }
+                            throw error
+                        }
+
+                        if item.action == .transcode {
+                            transcoded += 1
                         } else {
-                            try fm.moveItem(at: tmpURL, to: destURL)
+                            copied += 1
                         }
 
                         // On case-sensitive drives, another track's superseded path differing only in case is a distinct file.
@@ -2176,7 +2198,12 @@ public final class PortableFolderSyncEngine: Sendable {
                     NSLocalizedDescriptionKey: String(localized: "Cannot create M4A output (\(String(status)))")
                 ])
             }
-            defer { ExtAudioFileDispose(outRef) }
+            var outputDisposed = false
+            defer {
+                if !outputDisposed {
+                    ExtAudioFileDispose(outRef)
+                }
+            }
 
             // Samples that are only copied stay exactly the same. Everything else rounded to 16 bits gets dither.
             let writes16Bit = outDesc.mFormatID == kAudioFormatAppleLossless && !use24BitALAC
@@ -2347,20 +2374,27 @@ public final class PortableFolderSyncEngine: Sendable {
                     }
                 }
             }
+            outputDisposed = true
+            let disposeStatus = ExtAudioFileDispose(outRef)
+            guard disposeStatus == noErr else {
+                throw NSError(domain: "PortableFolderSyncEngine", code: Int(disposeStatus), userInfo: [
+                    NSLocalizedDescriptionKey: String(localized: "Audio write failed (\(String(disposeStatus)))")
+                ])
+            }
         }
 
         // P0-D: Write MP4 metadata tags + optional baseline JPEG cover artwork to the finalized M4A file
         // so Rockbox, DAPs, and car head units index artist/album/title/track/cover properly.
-        if let rawM4A = try? Data(contentsOf: destinationURL) {
-            var artworks: [EmbeddedArtwork] = []
-            if artworkPolicy.embedBaselineJPEG,
-               let jpegData = Self.loadBaselineJPEGArtwork(from: sourceURL, maxDimensionPx: artworkPolicy.maxDimensionPx) {
-                artworks = [EmbeddedArtwork(kind: .frontCover, mimeType: "image/jpeg", description: "Cover", data: jpegData)]
-            }
-            if let taggedM4A = try? MP4TagCodec.writeMP4(originalData: rawM4A, track: track, artworks: artworks) {
-                try? taggedM4A.write(to: destinationURL, options: .atomic)
-            }
+        // Never swallow errors here: on a nearly full drive, writing the tagged copy fails and must abort
+        // the song rather than replacing the existing drive copy with an untagged file.
+        let rawM4A = try Data(contentsOf: destinationURL)
+        var artworks: [EmbeddedArtwork] = []
+        if artworkPolicy.embedBaselineJPEG,
+           let jpegData = Self.loadBaselineJPEGArtwork(from: sourceURL, maxDimensionPx: artworkPolicy.maxDimensionPx) {
+            artworks = [EmbeddedArtwork(kind: .frontCover, mimeType: "image/jpeg", description: "Cover", data: jpegData)]
         }
+        let taggedM4A = try MP4TagCodec.writeMP4(originalData: rawM4A, track: track, artworks: artworks)
+        try taggedM4A.write(to: destinationURL, options: .atomic)
     }
 
     /// Frames to export for a CUE track; everything up to the end of the file when there is no end time.
