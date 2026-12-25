@@ -59,4 +59,18 @@ final class MobileToolPagesTests: XCTestCase {
         XCTAssertEqual(found.map(\.id), [new.id, old.id])
         XCTAssertTrue(MobileHarmonicDial.songsToAnalyze(in: others, known: [:]).isEmpty, "No button that does nothing")
     }
+
+    // MARK: - Session lines
+
+    func testFollowingANameLeavesOutSongsThatCantBePlayed() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).flac")
+        try Data([1]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let first = song("First", path: file.path), last = song("Last", path: file.path)
+        let rows = [
+            first, song("Away", path: file.path, offline: true), song("Gone", path: file.path + ".missing"),
+            song("Skipped", path: file.path, skipped: true), last
+        ]
+        XCTAssertEqual(MobileMusicWorkspace.playable(rows), [first.id, last.id])
+    }
 }
