@@ -109,24 +109,24 @@ public struct MobileAnnotatedFolioView: View {
             .mobileSheetTheme()
             .mobilePresentationSizingPage()
         }
-        .sheet(item: $editingItem, onDismiss: followLibrary) { item in
+        .sheet(item: $editingItem, onDismiss: { followLibrary() }) { item in
             if let track = selectedTrack {
                 MarginaliaEditorSheet(
                     track: track,
                     existing: item,
                     defaultTimestamp: item.timestampSeconds,
-                    onSave: saveMarginalia
+                    onSave: { await saveMarginalia($0) }
                 )
             }
         }
-        .sheet(isPresented: $showingNewEditor, onDismiss: followLibrary) {
+        .sheet(isPresented: $showingNewEditor, onDismiss: { followLibrary() }) {
             if let track = selectedTrack {
                 let defaultTime = isSelectedTrackPlaying ? playback.clock.currentTime : 0.0
                 MarginaliaEditorSheet(
                     track: track,
                     existing: nil,
                     defaultTimestamp: defaultTime,
-                    onSave: saveMarginalia
+                    onSave: { await saveMarginalia($0) }
                 )
             }
         }
@@ -147,7 +147,7 @@ public struct MobileAnnotatedFolioView: View {
             // The first songs can arrive while this page is open.
             if !isEmpty, selectedTrack == nil { selectedTrack = playback.currentTrack ?? store.tracks.first }
         }
-        .onAppear(perform: followLibrary)
+        .onAppear { followLibrary() }
         .onChange(of: store.searchIndexVersion) { _, _ in followLibrary() }
         .task(id: selectedTrack?.id) {
             selectionWasInLibrary = selectedTrack.map { store.track(by: $0.id) != nil } ?? false
