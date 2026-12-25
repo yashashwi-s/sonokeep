@@ -388,16 +388,21 @@ final class MobileAppContainer: ObservableObject {
             return
         }
         guard let importer = importManager, let library = libraryStore else { return }
+        let playback = playbackController
+        let request = playback.beginMusicRequest()
         Task {
-            await playbackController.restoreLastSessionIfNeeded()
+            await playback.restoreLastSessionIfNeeded()
             let song = await importer.addOpenedFile(url)
             await library.reload()
             guard let song else {
                 MobileIntentRouter.shared.openedFileError = importer.lastRefusalMessage ?? importer.lastImportSummary
                 return
             }
+            // Another import, a scan or a download from iCloud can come first and take minutes. Whoever started other
+            // music meanwhile goes on hearing that. The song is in the library.
+            guard playback.isNewest(request) else { return }
             // Tapping a file in Files means that somebody wants to hear it. The queue before can be brought back.
-            await playbackController.play(tracks: [song], startingAt: 0)
+            await playback.play(tracks: [song], startingAt: 0)
             MobileIntentRouter.shared.openDestination(.nowPlaying)
         }
     }

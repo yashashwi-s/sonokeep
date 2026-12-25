@@ -1155,10 +1155,13 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         queueOwner = playback
         let generation = prefetchGeneration
         let targetProfileID = activeProfile?.id
+        let request = playback.beginMusicRequest()
         lastError = nil
         do {
             let firstTrack = try await downloadSongForOffline(songs[index])
             guard prefetchGeneration == generation, activeProfile?.id == targetProfileID else { return }
+            // The song took a while, and the listener started other music meanwhile.
+            guard playback.isNewest(request) else { return }
             await playback.play(tracks: [firstTrack], startingAt: 0)
 
             // Prefetch remaining songs sequentially in background so multi-track albums stay gapless & low-CPU.
