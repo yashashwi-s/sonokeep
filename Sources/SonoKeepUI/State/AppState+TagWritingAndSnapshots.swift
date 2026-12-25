@@ -152,6 +152,42 @@ extension AppState {
         return result.success
     }
 
+    /// Persists synced LRC lyrics into the active library database without modifying any files on disk
+    /// (used when saving from Lyrics Sync Studio in Read-Only Library Mode).
+    /// Preserves existing plain lyrics, updates FTS/in-memory state, and records an undoable transaction.
+    @discardableResult
+    public func saveSyncedLyricsToLibrary(_ renderedLRC: String, for track: Track) async -> Bool {
+        let cleanSynced = renderedLRC.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanSynced.isEmpty else { return false }
+        let targetState = primaryState ?? self
+        guard let row = await targetState.rowToEdit(track) else {
+            showSongIsGone(track)
+            return false
+        }
+        var updated = row
+        updated.lyricsSyncedLRC = cleanSynced
+        let existingPlain = row.lyricsPlain?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if existingPlain.isEmpty {
+            updated.lyricsPlain = LyricsManager.stripTimestamps(from: cleanSynced)
+        }
+        updated.hasLyricsFlag = true
+
+        let initiatingUndo = self.undoManager
+        let result = await targetState.commitTagEditsInternal(
+            updatedTracks: [updated],
+            operationName: String(localized: "Saved Synced Lyrics"),
+            artworkEdits: [:],
+            fileMoves: [],
+            forceLibraryOnly: true,
+            suppressToast: true,
+            undoManager: initiatingUndo
+        )
+        if !result.success, let err = result.errorMessage {
+            showToast(String(localized: "Save Failed"), detail: err, isError: true)
+        }
+        return result.success
+    }
+
     /// Applies a confirmed cover candidate to the scoped tracks.
     /// In read-only mode (`tagWritePolicy == .neverModifyFiles`), saves strictly inside SQLite (`artwork_cache` + `tracks.artwork_hash`),
     /// NEVER modifies audio files on disk, invalidates `ArtworkImageCache`, and records an undoable transaction with toast Undo + UndoManager support.
