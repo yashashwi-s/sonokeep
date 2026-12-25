@@ -1549,6 +1549,9 @@ internal final class AudioRenderState: @unchecked Sendable {
     private let atomicSampleRateBits = CompatAtomicUInt64(Double(44_100.0).bitPattern)
     private let atomicDelayFrames = CompatAtomicUInt64(0)
     private let atomicIsCrossfading = CompatAtomicBool(false)
+    /// Written by the reader, seconds ahead of what is heard. Two loud songs together go above full scale, so the limiter
+    /// has to run exactly while they are heard together.
+    let heardCrossfade = HeardFade()
     let telemetryTap = AudioTelemetryTap()
 
     // Click-free fade envelope (0.0...1.0)
@@ -1705,6 +1708,7 @@ internal final class AudioRenderState: @unchecked Sendable {
             segmentMetadataByID = segmentMetadataByID.filter { $0.value.generation >= cutoff }
         }
         metadataLock.unlock()
+        heardCrossfade.reset()
 
         let clampedRate = max(8000.0, sampleRate)
         os_unfair_lock_lock(&controlLock)
@@ -1990,6 +1994,7 @@ internal final class AudioRenderState: @unchecked Sendable {
             || convolution.isAudioThreadEngaged
             || stereoMatrix.isAudioThreadEngaged
             || crossfeed.isAudioThreadActive
+            || heardCrossfade.touches(blockEndingAt: ringBuffer.currentReadFrame, frames: count)
         if bp && !muted && !anyDSPAudioActive && !replayGainProcessor.isAudioThreadEngaged && abs(abx - 1.0) < 0.0001 && abs(fineTrim - 1.0) < 0.0001 && totalGain >= 0.9999 {
             return false
         }
@@ -2006,7 +2011,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                 crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 clippingDetector.observeStereo(left: lPtr, right: rPtr, frameCount: count)
                 let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
-                let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadEngaged || stereoMatrix.isAudioThreadEngaged || crossfeed.isAudioThreadActive || auActive
+                let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadEngaged || stereoMatrix.isAudioThreadEngaged || crossfeed.isAudioThreadActive || auActive || heardCrossfade.touches(blockEndingAt: ringBuffer.currentReadFrame, frames: count)
                 replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
 
                 pushTelemetryBeforeVolume(left: lPtr, right: rPtr, frameCount: count)
@@ -2273,6 +2278,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                     || convolution.isAudioThreadEngaged
                     || stereoMatrix.isAudioThreadEngaged
                     || crossfeed.isAudioThreadActive
+                    || heardCrossfade.touches(blockEndingAt: ringBuffer.currentReadFrame, frames: count)
                 let isUnitySteady = (
                     localBitPerfect &&
                     !localMuted &&
@@ -2342,7 +2348,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                             clippingDetector.observeStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 6. Soft-knee brickwall limiter LAST (only when net RG gain > 0 dB or DSP/AU is active)
                             let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
-                            let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadEngaged || stereoMatrix.isAudioThreadEngaged || crossfeed.isAudioThreadActive || auActive
+                            let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadEngaged || stereoMatrix.isAudioThreadEngaged || crossfeed.isAudioThreadActive || auActive || heardCrossfade.touches(blockEndingAt: ringBuffer.currentReadFrame, frames: count)
                             replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
                             pushTelemetryBeforeVolume(left: lPtr, right: rPtr, frameCount: count)
                             telemetryAlreadyPushed = true
@@ -5466,6 +5472,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                         }
                     }
 
+                    rState.heardCrossfade.note(
+                        isRunning: feeder.isCrossfading,
+                        blockStart: ringWriteBefore,
+                        blockFrames: writtenToRing + Int(Double(speedDSP.bufferedInputFrameCount) / max(0.5, appliedRate))
+                    )
                     for ev in transitions {
                         let emitRatio = (produced > 0 && writtenToRing > 0)
                             ? (Double(writtenToRing) / Double(produced))

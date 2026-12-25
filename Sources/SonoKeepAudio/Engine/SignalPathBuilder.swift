@@ -389,6 +389,7 @@ public enum SignalPathBuilder {
                     || context.convolutionName != nil
                     || context.stereoMatrixSummary != nil
                     || context.crossfeedPreset != .off
+                    || context.isCrossfading
                     || (context.audioUnitsActiveCount > 0 && context.audioUnitsBypassedReason == nil)
             )
             if runsLimiter {

@@ -819,31 +819,6 @@ private struct GlidingGain {
     }
 }
 
-/// Where in the ring a fade begins and ends, `.max` while unknown. The decoder writes it, everyone else asks what is heard.
-private final class HeardFade: Sendable {
-    private let from = CompatAtomicUInt64(.max)
-    private let to = CompatAtomicUInt64(.max)
-
-    func reset() {
-        from.store(.max, ordering: .releasing)
-        to.store(.max, ordering: .releasing)
-    }
-
-    func note(isRunning: Bool, blockStart: UInt64, blockFrames: Int) {
-        let isNoted = from.load(ordering: .relaxed) != .max && to.load(ordering: .relaxed) == .max
-        if isRunning, !isNoted {
-            to.store(.max, ordering: .releasing)
-            from.store(blockStart, ordering: .releasing)
-        } else if !isRunning, isNoted {
-            to.store(blockStart &+ UInt64(max(0, blockFrames)), ordering: .releasing)
-        }
-    }
-
-    func isAudible(at heard: UInt64) -> Bool {
-        heard >= from.load(ordering: .acquiring) && heard < to.load(ordering: .acquiring)
-    }
-}
-
 /// Real-time audio render context shared between the `AVAudioSourceNode` render thread
 /// and `MobileAudioEngine`. Zero heap allocations and zero blocking locks on the render thread.
 internal final class MobileAudioRenderContext: @unchecked Sendable {
@@ -1379,6 +1354,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
             || convolutionEngine.isAudioThreadEngaged
             || stereoMatrixDSP.isAudioThreadEngaged
             || crossfeedDSP.isAudioThreadActive
+            // Two loud songs together go above full scale.
+            || crossfade.touches(blockEndingAt: ringBuffer.currentReadFrame, frames: frameCount)
         replayGainProcessor.processLimiterStereo(
             left: left,
             right: right,
@@ -3091,6 +3068,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let raisesLevel = (currentFormatSnapshot.replayGainDB ?? 0) > 0.001 || (!isPrivateAuditionActive && abs(auditionGainTrimDb) >= 0.005)
             || equalizerDSP.isEffectivelyActive || nightContourDSP.isAudioThreadActive || convolutionEngine.isAudioThreadActive
             || stereoMatrixDSP.currentSettings.isEffectivelyActive || crossfeedDSP.isActive
+            || (!isPrivateAuditionActive && renderContext?.isCrossfadeAudible == true)
         if replayGainSettings.preventClipping, raisesLevel {
             labels.append(String(localized: "Peak Limiter"))
         }

@@ -265,4 +265,21 @@ final class MobileRenderSoundTests: XCTestCase {
         player.context.resetForNewStream(generation: 2, originRingFrame: player.ring.currentWriteFrame, baseSeconds: 0)
         XCTAssertFalse(player.context.isSleepFading)
     }
+
+    /// Two loud songs together go above full scale. Before and after it nothing raises the level, and nothing is changed.
+    func testACrossfadeOfLoudSongsNeverClips() {
+        let player = Player()
+        player.setGain(0)
+        let music = (0..<30_000).map { frame -> Float in
+            let tone = 0.95 * sin(2 * .pi * 220 * Double(frame) / Self.rate)
+            return Float((10_000..<20_000).contains(frame) ? tone * 1.38 : tone)
+        }
+        player.write(music, music)
+        player.context.noteCrossfade(isRunning: true, blockStart: 10_000, blockFrames: 5_000)
+        player.context.noteCrossfade(isRunning: false, blockStart: 15_000, blockFrames: 5_000)
+        let out = player.play(30_000, block: 500)
+        XCTAssertLessThanOrEqual(out.left.map(abs).max() ?? 2, Self.ceiling)
+        XCTAssertEqual(Array(out.left[2_000..<9_500]), Array(music[2_000..<9_500]))
+        XCTAssertEqual(Array(out.left[21_000...]), Array(music[21_000...]))
+    }
 }

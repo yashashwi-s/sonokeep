@@ -260,6 +260,7 @@ final class SignalPathTruthTests: XCTestCase {
             state.setBitPerfectAllowed(isProtected && volume == 1)
             state.resetForNewStream(track: track, startSeconds: 0, sampleRate: engineRate, isDoP: isDoP, fadeInMs: 0)
             if sleeps { state.startSleepFadeOut(durationSeconds: 1) }
+            if crossfades { state.heardCrossfade.note(isRunning: true, blockStart: 0, blockFrames: Self.frames) }
             _ = ring.write(left: left, right: right, frameCount: Self.frames)
             let out = render(state, frames: Self.frames, as: halFormat)
 
