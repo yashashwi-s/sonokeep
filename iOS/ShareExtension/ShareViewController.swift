@@ -411,6 +411,7 @@ final class ShareViewController: UIViewController {
             let suggestedExt = URL(fileURLWithPath: suggestedName).pathExtension.lowercased()
             let isKnown = SupportedMobileFormats.isSupported(fileExtension: suggestedExt)
                 || SupportedMobileFormats.refusedExtensions.contains(suggestedExt)
+                || suggestedExt == sourceURL.pathExtension.lowercased()
             if !isKnown && !sourceURL.pathExtension.isEmpty {
                 rawName = "\(suggestedName).\(sourceURL.pathExtension)"
             } else {
