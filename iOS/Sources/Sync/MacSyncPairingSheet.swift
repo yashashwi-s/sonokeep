@@ -22,6 +22,7 @@ public struct MacSyncPairingSheet: View {
     @State private var pairingTask: Task<Void, Never>?
     @State private var errorMessage: String?
     @State private var discoveryAttempt = 0
+    @State private var viewerID = UUID()
     @State private var showSearchTroubleshooting: Bool = false
     @FocusState private var isCodeFieldFocused: Bool
 
@@ -60,7 +61,7 @@ public struct MacSyncPairingSheet: View {
             .interactiveDismissDisabled(isPairing)
             .task(id: discoveryAttempt) {
                 showSearchTroubleshooting = false
-                syncManager.beginDiscovery(for: "pairing")
+                syncManager.beginDiscovery(for: viewerID)
                 try? await Task.sleep(nanoseconds: 12_000_000_000)
                 if !Task.isCancelled && syncManager.discoveredMacs.isEmpty {
                     if reduceMotion {
@@ -79,7 +80,7 @@ public struct MacSyncPairingSheet: View {
                 }
             }
             .onDisappear {
-                syncManager.endDiscovery(for: "pairing")
+                syncManager.endDiscovery(for: viewerID)
                 clearTransientCode()
             }
         }

@@ -1,10 +1,10 @@
 {
   "area": "all",
-  "updated": "2026-12-25T03:03:13Z",
-  "now": "Everything the other runs made until twenty past eight is read, without a new fault. It is being joined into the sixth version, which goes to the Macs at five past ten.",
+  "updated": "2026-12-25T03:56:00Z",
+  "now": "Everything the other runs made until nine is read, without a new fault. It is being joined into the sixth version, which goes to the Macs at five past ten.",
   "limits": {
-    "at": "2026-12-25T03:04:15Z",
-    "window": 85,
+    "at": "2026-12-25T03:55:15Z",
+    "window": 89,
     "reset": "2026-12-25T04:50:00Z",
     "week": 51
   },

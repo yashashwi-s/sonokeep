@@ -19,6 +19,8 @@ public struct MobileRemoteControlView: View {
     @State private var seekCommitToken: UUID?
     @State private var showsToken = false
     @State private var confirmingForget = false
+    @State private var viewerID = UUID()
+    @State private var isShown = false
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.nowPlayingLibrary) private var library
@@ -78,9 +80,9 @@ public struct MobileRemoteControlView: View {
         .navigationTitle("Mac Remote")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            client.startDiscovery()
-            client.resumePollingFromBackground()
-            syncManager?.beginDiscovery(for: "remote")
+            isShown = true
+            client.beginViewing(viewerID: viewerID)
+            syncManager?.beginDiscovery(for: viewerID)
             if !isDraggingVolume, volumeCommit == nil {
                 draftVolume = Double(client.snapshot.volume)
             }
@@ -90,18 +92,18 @@ public struct MobileRemoteControlView: View {
         }
         .onDisappear {
             // Keep active Mac connection alive across tab navigation; stop Bonjour discovery when off-screen.
-            client.stopDiscovery()
-            syncManager?.endDiscovery(for: "remote")
+            isShown = false
+            client.endViewing(viewerID: viewerID, windowIsPutAway: false)
+            syncManager?.endDiscovery(for: viewerID)
             showsToken = false
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase != .active { showsToken = false }
+            guard isShown else { return }
             if phase == .active {
-                client.startDiscovery()
-                client.resumePollingFromBackground()
+                client.beginViewing(viewerID: viewerID)
             } else {
-                showsToken = false
-                client.stopDiscovery()
-                client.suspendPollingForBackground()
+                client.endViewing(viewerID: viewerID, windowIsPutAway: true)
             }
         }
         .onChange(of: client.connectionState) { _, state in
