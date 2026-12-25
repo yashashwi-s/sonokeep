@@ -1,16 +1,16 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "First Mac and iPhone check finished: room correction repair passed on both Mac and iPhone; fixing the 352.8 kHz test threshold while finishing loudness, key detection and playback state repairs.",
-  "updated": "2026-12-25T13:49:00Z",
+  "now": "Room correction is tested on Mac and iPhone. The silent moment at the end of slowed songs is now really repaired on a side branch and waits for the next check.",
+  "updated": "2026-12-25T15:57:38Z",
   "cards": [
     {
       "id": "NAU-1",
       "title": "Room correction no longer grabs memory or stutters during a jump",
       "type": "bug",
       "status": "done",
-      "note": "Room correction used to grab temporary memory while sound played and could drop a block during a jump while clearing its filter. It now runs without memory allocations and clears its filter inside the sound path without blocking. Proved green on both Mac and iPhone checks (commit cdc7c073) with three new tests.",
-      "updated": "2026-12-25T13:49:00Z",
+      "note": "Room correction could leave out a tiny piece of sound when you jumped within a song. It no longer does, and it needs no new memory while music plays. Tested on Mac and iPhone.",
+      "updated": "2026-12-25T15:57:38Z",
       "commits": [
         "f34e1707"
       ],
@@ -22,8 +22,8 @@
       "title": "Equalizer, room correction, DSD and loudness need less computing power",
       "type": "speed",
       "status": "doing",
-      "note": "Measured before any change: a one-hour loudness session takes 10.5 seconds of sorting, a 100,000-band equalizer file takes 8.1 seconds, DSD256 uses 12.4% of a core, and a one-minute 192 kHz waveform takes 1.03 seconds. Finishing loudness and key-detection speedups with measurements now.",
-      "updated": "2026-12-25T13:49:00Z",
+      "note": "Measuring the loudness of long sessions and finding the key of a song are written to need less work, with the same results as before. Not on the Macs yet. Next: the equalizer, DSD files and waveforms.",
+      "updated": "2026-12-25T15:57:38Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -33,8 +33,8 @@
       "title": "Slowed practice playback at 352.8 and 384 kHz no longer cuts off the end",
       "type": "bug",
       "status": "doing",
-      "note": "Slowing a 352.8 or 384 kHz recording cut off the last 29 to 45 ms to hard silence. The repair passed on iPhone and at 384 kHz on Mac; at 352.8 kHz the new test asked for 0.1 RMS in the last 20 ms while the natural fade-out read 0.020 (compared to 0.000 before). Adjusting the test to check the trailing silence directly before re-checking on Mac.",
-      "updated": "2026-12-25T13:49:00Z",
+      "note": "The end of a slowed song was nearly silent for a moment. The first repair was not enough on a Mac. The second one keeps the sound to the end; it was compared on another computer with several kinds of music and speeds and waits for the next Mac check.",
+      "updated": "2026-12-25T15:57:38Z",
       "commits": [
         "7c1b0674"
       ],
@@ -46,8 +46,8 @@
       "title": "No clicks or stuck music when songs change, you skip fast or switch the speaker",
       "type": "bug",
       "status": "doing",
-      "note": "Finishing the first Mac playback state repair (keeping jumps from overwriting active fades and protecting DoP markers) and then moving to iPhone pause/seek, missing-file stop, and USB DAC sample-rate handoff repairs.",
-      "updated": "2026-12-25T13:49:00Z",
+      "note": "The first repair is written on a side branch: a jump no longer disturbs a fade that is running. The review found that Pause during a fade could make a small click; that is repaired before it goes to the Macs. Next: the same subjects on the iPhone.",
+      "updated": "2026-12-25T15:57:38Z",
       "commits": [],
       "media": [],
       "comments": []
