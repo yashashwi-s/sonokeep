@@ -198,7 +198,7 @@ private final class LyingMac: SyncDataLane, @unchecked Sendable {
     func stopLying() { lock.withLock { lies = 0 } }
     func close() {}
 
-    func request(_ frame: SyncFrame) async throws -> SyncFrame {
+    func request(_ frame: SyncFrame, timeoutSeconds: TimeInterval) async throws -> SyncFrame {
         let question = try frame.decodeJSON(SyncFileChunkRequestMessage.self)
         return try lock.withLock { try answer(question) }
     }

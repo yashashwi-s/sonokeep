@@ -230,12 +230,14 @@ final class InspectorEditTests: XCTestCase {
         XCTAssertTrue(isShown)
         await robot.show()
         let table = try XCTUnwrap(robot.table)
-        // Until the list has read this row, Option-Return does nothing, and on a slow machine that takes a while.
+        robot.window.makeFirstResponder(table)
+        table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        await robot.settle(0.2)
+        // The song is read first; when the list reloads meanwhile, the key does nothing.
         var isEditing = false
         for _ in 0..<5 where !isEditing {
             robot.window.makeFirstResponder(table)
             table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
-            await robot.settle(0.2)
             table.onOptionReturnPressed?()
             isEditing = await eventually(within: 2) { await robot.settle(0.05); return robot.isTyping }
         }
