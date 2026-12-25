@@ -1,17 +1,20 @@
 {
  "number": 12,
  "points": 900,
- "crop": [0, 90, 600, 307],
+ "crop": [0, 90, 600, 276],
  "strip": true,
- "square": [0, 52, 600, 500],
+ "square": [0, 90, 600, 431],
  "parts": [["play+0.55", "playing+27.2"]],
- "size": 44,
+ "size": 56,
  "caption": [
-  {"text": "One piece of music, cut into seven files. Each is a different format.", "from": 0, "to": 7, "at": [60, 1008]},
-  {"text": "Listen for the joins.", "from": 7.5, "to": 28.8, "at": [60, 1008]}
+  {"text": "One piece of music, cut into seven files, seven formats.", "from": 0, "to": 99, "at": [60, 910]},
+  {"text": "Listen for the joins.", "from": 0, "to": 23.6, "at": [60, 992]},
+  {"text": "Six joins, no gap.", "from": 24, "to": 99, "at": [60, 992]}
  ],
  "caption-square": [
-  {"text": "One piece of music, cut into seven files.", "from": 0, "to": 99, "at": [60, 22]},
-  {"text": "Each is a different format. Listen for the joins.", "from": 0, "to": 99, "at": [60, 1012]}
+  {"text": "One piece of music, cut into seven", "from": 0, "to": 99, "at": [50, 14]},
+  {"text": "files, seven formats.", "from": 0, "to": 99, "at": [50, 80]},
+  {"text": "Listen for the joins.", "from": 0, "to": 23.6, "at": [50, 980]},
+  {"text": "Six joins, no gap.", "from": 24, "to": 99, "at": [50, 980]}
  ]
 }

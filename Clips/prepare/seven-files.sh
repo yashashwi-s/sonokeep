@@ -10,7 +10,7 @@ for kind in mp3 flac aac ogg alac opus wv; do
   n=$((n+1)); from=$(((n-1)*172800)); to_=$((n*172800)); [ $n = 7 ] && to_=99999999      # 3.6 seconds each, cut at the exact sample
   ffmpeg -v error -y -i "$music-whole.wav" -af "atrim=start_sample=$from:end_sample=$to_,asetpts=N/SR/TB" -c:a pcm_s16le "$work/$n.wav"
   case $kind in
-    mp3) e=mp3; c="-c:a libmp3lame -b:a 320k -id3v2_version 3";; flac) e=flac; c="-c:a flac";; aac) e=m4a; c="-c:a aac -b:a 256k";;
+    mp3) e=mp3; c="-c:a libmp3lame -q:a 0 -id3v2_version 3";; flac) e=flac; c="-c:a flac";; aac) e=m4a; c="-c:a aac -b:a 256k";;
     ogg) e=ogg; c="-c:a copy";; alac) e=m4a; c="-c:a alac";; opus) e=opus; c="-c:a copy";; wv) e=wv; c="-c:a wavpack";;
   esac
   in="$work/$n.wav"

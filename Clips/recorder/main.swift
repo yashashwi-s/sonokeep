@@ -291,6 +291,14 @@ for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separa
     case "right~": fine = press(rest, loose: true, button: .right)
     case "point": if let p = place(rest) { glide(to: p) }
     case "press": if let p = place(rest) { toFront(); click(p) }
+    case "toggle": // the row with exactly this title, clicked with Command held: selected or not
+        if let row = everything().filter({ role($0) == kAXStaticTextRole && labels($0).contains(rest) }).compactMap({ frame($0) }).min(by: { $0.midY < $1.midY }) {
+            toFront(); glide(to: CGPoint(x: row.minX + 60, y: row.midY)); pause(0.2)
+            for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
+                let event = CGEvent(mouseEventSource: source, mouseType: kind, mouseCursorPosition: pointer, mouseButton: .left)
+                event?.flags = .maskCommand; event?.setIntegerValueField(.mouseEventClickState, value: 1); event?.post(tap: .cghidEventTap); pause(0.07)
+            }
+        } else { fine = false }
     case "drag": // x y x y seconds
         let n = rest.split(separator: " ").compactMap { Double($0) }
         glide(to: CGPoint(x: n[0], y: n[1])); pause(0.25); post(.leftMouseDown, pointer, state: 1); pause(0.15)

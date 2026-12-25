@@ -24,6 +24,10 @@ column Genre
 column Year
 column Album
 column Rating
+# The heading's edges: number and format wide enough to be read, the title a little narrower.
+drag 40 144 50 144 0.8
+drag 292 144 232 144 0.8
+drag 532 144 582 144 0.8
 scroll -9000 1
 sleep 1
 shot list
@@ -35,9 +39,12 @@ sleep 1.5
 mark play
 play After Rain, part 1
 mark playing
-sleep 0.4
-point 600 500
-sleep 14
+# Only the playing row stays coloured.
+sleep 0.7
+toggle After Rain, part 1
+sleep 0.3
+point 640 500
+sleep 13
 shot in the middle
 sleep 14
 mark end
