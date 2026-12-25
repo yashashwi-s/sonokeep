@@ -110,13 +110,9 @@ public struct PlaybackSettingsView: View {
                         )
                         .frame(minWidth: 140, idealWidth: 185, maxWidth: 200)
 
-                        Text(appState.preferences.crossfadeSeconds <= 0.05
+                        SettingsReadout(text: appState.preferences.crossfadeSeconds <= 0.05
                             ? String(localized: "Off")
-                            : shownNumber("%.1f s", appState.preferences.crossfadeSeconds))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 46, alignment: .trailing)
+                            : shownNumber("%.1f s", appState.preferences.crossfadeSeconds), minWidth: 46)
                     }
                 }
 

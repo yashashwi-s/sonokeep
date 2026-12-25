@@ -389,6 +389,23 @@ internal struct SettingsRow<Control: View>: View {
     }
 }
 
+/// The value beside a slider. "Off" is a longer word in Spanish and French, and larger text needs more room.
+internal struct SettingsReadout: View {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    let text: String
+    let minWidth: CGFloat
+
+    var body: some View {
+        Text(text)
+            .font(SKTokens.monoCaption(textSize))
+            .monospacedDigit()
+            .foregroundStyle(palette.secondaryInk)
+            .fixedSize()
+            .frame(minWidth: minWidth, alignment: .trailing)
+    }
+}
+
 // MARK: - Pane 1: General
 
 private struct GeneralSettingsPane: View {
@@ -1839,11 +1856,7 @@ private struct AudioSettingsPane: View {
                         )
                         .frame(width: 190)
 
-                        Text(appState.preferences.crossfadeSeconds <= 0.05 ? String(localized: "Off") : shownNumber("%.1f s", appState.preferences.crossfadeSeconds))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 46, alignment: .trailing)
+                        SettingsReadout(text: appState.preferences.crossfadeSeconds <= 0.05 ? String(localized: "Off") : shownNumber("%.1f s", appState.preferences.crossfadeSeconds), minWidth: 46)
                     }
                 }
 
@@ -1906,11 +1919,7 @@ private struct AudioSettingsPane: View {
                         .accessibilityValue("\(String(format: "%.0f", appState.preferences.pauseFadeMilliseconds)) milliseconds")
                         .frame(width: 190)
 
-                        Text(String(format: "%.0f ms", appState.preferences.pauseFadeMilliseconds))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 46, alignment: .trailing)
+                        SettingsReadout(text: String(format: "%.0f ms", appState.preferences.pauseFadeMilliseconds), minWidth: 46)
                     }
                 }
 
@@ -1977,11 +1986,7 @@ private struct AudioSettingsPane: View {
                         .accessibilityValue("\(shownNumber("%+.1f", appState.preferences.replayGain.preampDb)) decibels")
                         .frame(width: 190)
 
-                        Text(shownNumber("%+.1f dB", appState.preferences.replayGain.preampDb))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 54, alignment: .trailing)
+                        SettingsReadout(text: shownNumber("%+.1f dB", appState.preferences.replayGain.preampDb), minWidth: 54)
                     }
                 }
                 .disabled(isReplayGainOff)
@@ -2011,11 +2016,7 @@ private struct AudioSettingsPane: View {
                         .accessibilityValue("\(shownNumber("%+.1f", appState.preferences.replayGain.nonReplayGainPreampDb)) decibels")
                         .frame(width: 190)
 
-                        Text(shownNumber("%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 54, alignment: .trailing)
+                        SettingsReadout(text: shownNumber("%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb), minWidth: 54)
                     }
                 }
                 .disabled(isReplayGainOff)

@@ -23,4 +23,13 @@ final class SheetsAndSettingsTests: XCTestCase {
         XCTAssertFalse(source.contains(".id(\"Text & Spacing\")"))
         XCTAssertFalse(source.contains("highlightedSection == \""))
     }
+
+    /// "Desactivado" had room for seven letters and broke into two lines.
+    func testALongWordBesideASliderStaysInOneLine() {
+        func size(_ text: String) -> NSSize {
+            NSHostingView(rootView: HStack { SettingsReadout(text: text, minWidth: 46) }.frame(width: 46)).fittingSize
+        }
+        XCTAssertEqual(size("Desactivado").height, size("Off").height, accuracy: 0.5)
+        XCTAssertGreaterThan(NSHostingView(rootView: SettingsReadout(text: "Desactivado", minWidth: 46)).fittingSize.width, 50)
+    }
 }
