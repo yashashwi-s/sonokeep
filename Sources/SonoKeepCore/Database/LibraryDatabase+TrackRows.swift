@@ -317,6 +317,21 @@ extension LibraryDatabase {
         return total
     }
 
+    /// How long the given songs are, in seconds. Songs that are not in the library are left out.
+    public func trackLengths(of ids: Set<UUID>) throws -> [UUID: Double] {
+        let chosen = try rows(of: ids)
+        var lengths: [UUID: Double] = [:]
+        lengths.reserveCapacity(chosen.count)
+        let length = """
+            CASE WHEN t.cue_start_seconds IS NOT NULL AND t.cue_end_seconds IS NOT NULL AND t.cue_end_seconds > t.cue_start_seconds
+            THEN t.cue_end_seconds - t.cue_start_seconds ELSE t.duration_seconds END
+            """
+        try readRows(", \(length)", of: Array(chosen.keys)) { stmt in
+            if let id = chosen[sqlite3_column_int64(stmt, 0)] { lengths[id] = sqlite3_column_double(stmt, 1) }
+        }
+        return lengths
+    }
+
     /// Where each letter begins in the list. Empty when the list is not in the order of a text column.
     func alphabetAnchors(_ request: TrackListRequest, locale: Locale) throws -> [AlphabetIndexAnchor] {
         guard let column = Self.alphabetSortColumn(for: request.sort.field) else { return [] }
