@@ -5458,6 +5458,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if queueManager.jumpTo(index: index) != nil {
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack()
+        preloadNextInEngine()
+        // The next song may already be buffered. It is not in the queue any more.
+        playbackEngine.dropBufferedTransition()
         }
     }
 
@@ -6072,8 +6075,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Next or a double-click may have advanced the queue while the play was being recorded.
             // The finished track may also have been taken out of the queue while it was still playing.
             let queueID = queueManager.currentTrackID
-            let finishedTrackLeftQueue = (queueManager.playingIndex == nil || queueID != engineTrack.id)
-                && queueManager.trackIDWhenSongEnds == engineTrack.id
+            // Out of the queue, the engine may also have gone on with a song that is not next any more, or not queued at all.
+            let finishedTrackLeftQueue = queueManager.playingIndex == nil
+                || (queueID != engineTrack.id && queueManager.trackIDWhenSongEnds == engineTrack.id)
             guard queueID == finished.id || finishedTrackLeftQueue else { return }
             let nextID = queueManager.nextTrack(manual: false)
             syncQueueSnapshot()
