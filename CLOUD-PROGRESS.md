@@ -102,6 +102,11 @@
 | 26afbb59, 96ae8b63 | phone sync: a song that gets into "most played", "recently added", a smart playlist or under the space limit only because another one left was never sent, as it has no change of its own. The Mac now sends a mark of the selection (`selectionMark`); when it differs, the phone asks once for everything chosen | two own tests, each failed before; lab: 600 rounds of `testSongsComeAndGo` with these choices; Mac and iPhone check to come. claude/iphone-ipad: take over `lastSelection` in `MobileSyncManager` |
 | 0e9abba0 | phone sync: a smart playlist in random order with a limit was drawn anew at every look (also between the pages of one answer), so together with the row above every sync would have sent other songs until the phone is full. The Mac draws with a seed of the playlist now, and a seeded order changes by one song when one comes or goes (`SmartPlaylistEvaluator.drawn`) | own test, failed before; lab: evaluator tests, all sync tests 80 rounds; check to come |
 | 767cf432 | phone sync: when the phone decided whose notes, bookmarks and loops to send, it drew other songs than the Mac from a playlist in random order, so theirs stayed on the phone. Same seed on both sides now (`SmartPlaylist.syncRandomSeed`) | `testARandomDrawIsTheSameAmongFewerSongs`, lab; the phone's line needs the iPhone check. claude/iphone-ipad: take it over in `resolveSidecarScope` |
+| bca9dfc4, 653b9442, dcc1fd58 | phone sync, scheduler: with "Save space" DSD was taken for AAC (wrong name, cut transfers from byte 0 again); the small copy stayed when songs share audio; a song deleted while it arrived stayed in the space count | `MobileSyncSpaceTests`, failed before; lab with the real scheduler; iPhone check to come |
+| 802c0e4a | of two copies of a song the Mac could pick the one on a drive that is away, and it failed at every sync (`fetchTrack(contentSHA256:)`) | `testASongIsSentFromTheCopyThatIsThere`, lab; check to come |
+| 96f0652b | a new cover that is only in the Mac's library never reached the phone | own test, lab; iPhone check to come |
+| dd117d25, 081e97e1, 9900f20b | a space limit, "Save space" or choice of music changed on the phone during a sync fell back to the old one | own tests; lab: random test with the real `MobileSyncManager`, 108 rounds; iPhone check to come |
+| c6c0c6cf | with a space limit, a song left out by it but played on the Mac was fetched, or reported as "left out" at every sync. The answer names such songs now (`leftOutByLimit`), and a phone that does not have them skips them | `testASongThatFitsAfterAnotherIsGoneArrives` failed before; lab with the real phone code; check to come |
 | 3fc5c474 | loudness range: EBU Tech 3342 takes the nearest rank, the app took the lower one; one quiet passage in a short song gave 9.8 instead of 4.0 LU | own test; the gate alone in the lab, old and new; Mac check to come |
 | (test) | the iPhone's A-B loop has its own test now | iPhone check to come |
 
@@ -164,11 +169,14 @@ In `AppState.performScan` (lines of this branch): 6996 the number is sent every 
 7. Songs whose sample rate differs from the device: each song has its own converter, so a join can be off by up to 0.086 for under 1 ms (measured earlier). Risky to change before launch.
 8. (random tests for the inbox added in 2440b62)
 9. A CUE sheet of which songs are left out is read again at every scan (`AppState.performScan`, `isUnchanged` compares with `sheet.tracks.count`). Only costs time.
-- Phone sync, by reading: `MacCompanionSyncServer`, list of changes: with the whole library or artists chosen AND a space limit, a changed song that the limit left out is sent all the same (`needsFullScopeSets` does not look at the limit). The phone stops at its own limit, so at worst it takes the place of a chosen song. Asking for the limit there would stop edits of songs that are on the phone but no longer chosen: not before launch.
+- Phone sync, proven in the lab: a song the Mac cannot read and has not marked offline has no hash, so the phone skips it without a word (`MobileSyncScheduler.buildPlan`), also when the file is back. The cure would be a full pull at every sync while such a file is missing: not before launch.
+- Phone sync, by reading: a song shown between its new cover's hash and the picture can keep the old cover (`MobileArtworkCache.swift` about 882); 20 songs in a row that cannot be sent end every sync at the same place (`maxFailuresInARow`, on purpose).
+- Phone sync, seed 810005: a smart playlist deleted on the Mac while a phone renames it twice, with the answer to the first one lost: it comes back with a new date, so the second name counts as older. Seed 920010: a saved queue changed on two devices in the same millisecond stays different. Both very rare, only that edit is concerned; default seeds of the tests are green.
+- Lab: the real `MobileSyncManager` and `MobileSyncScheduler` run on Linux now, see LAB.md, 6.
 
 ## Not started
 - Player: random tests of the play counts at app level (read, no fault found).
-- Syncing with a phone, not in the random test: covers, AAC conversion, large batches, pairing. The space limit is tested for the choice of songs only, not for what the phone does when it is full.
+- Syncing with a phone, not in the random test: the AAC encoder itself, large batches, pairing. (The space limit, AAC on and off, covers and a full disk are in the lab-only `RandomSpaceTests`.)
 - Lab for the phone sync: the stand-ins it needs are on claude/sound-library-wip-lab (lab/sync/LabSrc) since 25 December, 11:30.
 
 ## The owner's newest wish (24 December, 14:47; newer than the task text, and it wins where the two differ)
