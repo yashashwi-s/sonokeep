@@ -147,16 +147,22 @@ public final class MobileIntentRouter: ObservableObject {
     @Published public private(set) var pendingDestination: MobileDeepLinkDestination?
     @Published public private(set) var lastCommandError: String?
     @Published public var queueResumeError: String?
+    /// Why the playlist of a button in Control Center did not play.
+    @Published var playlistError: String?
     /// Why a file opened from another app could not be added.
     @Published var openedFileError: String?
 
-    var hasWindowMessage: Bool { queueResumeError != nil || openedFileError != nil }
+    var hasWindowMessage: Bool { queueResumeError != nil || playlistError != nil || openedFileError != nil }
 
     /// The next message for the user. It is gone afterwards, so of several open windows only one can show it.
     func takeWindowMessage() -> MobileWindowMessage? {
         if let text = queueResumeError {
             queueResumeError = nil
             return MobileWindowMessage(kind: .queue, text: text)
+        }
+        if let text = playlistError {
+            playlistError = nil
+            return MobileWindowMessage(kind: .playlist, text: text)
         }
         guard let text = openedFileError else { return nil }
         openedFileError = nil
@@ -377,7 +383,16 @@ public final class MobileIntentRouter: ObservableObject {
         do {
             let tracks = try await resolvePlaylistTracks(id: id, isSmart: isSmart)
             guard !tracks.isEmpty else {
-                lastCommandError = String(localized: "Playlist has no playable songs.")
+                let db = try resolveDatabase()
+                let isThere: Bool
+                if isSmart {
+                    isThere = try await db.fetchSmartPlaylist(id: id) != nil
+                } else {
+                    isThere = try await db.fetchManualPlaylist(id: id) != nil
+                }
+                lastCommandError = isThere
+                    ? String(localized: "Playlist has no playable songs.")
+                    : String(localized: "This playlist no longer exists. Choose another playlist.")
                 return false
             }
             if playbackController != nil {
@@ -480,7 +495,10 @@ public final class MobileIntentRouter: ObservableObject {
             }
         }
         await concrete?.restoreLastSessionIfNeeded()
-        guard controller.currentTrack != nil || !controller.queue.isEmpty else { return nil }
+        guard controller.currentTrack != nil || !controller.queue.isEmpty else {
+            lastCommandError = String(localized: "There is nothing to resume yet. Choose a song in SonoKeep first.")
+            return nil
+        }
         let shouldPlay = !controller.isPlaying
         // A song that could not be opened before may work now. Its old message must not end the wait below.
         concrete?.clearPlaybackError()
@@ -550,13 +568,20 @@ public final class MobileIntentRouter: ObservableObject {
     /// Toggles the Loved flag on the currently playing track from Widgets, Control Center, Live Activities, or CarPlay.
     @discardableResult
     public func toggleLoveCurrentTrack() async -> Bool {
+        lastCommandError = nil
         if let concrete = playbackController as? MobilePlaybackController {
             if let radio = concrete.liveRadio, radio.player.systemStation != nil {
                 return saveAnnouncedSong(of: radio, in: concrete)
             }
             await concrete.restoreLastSessionIfNeeded()
-            guard concrete.currentTrack != nil else { return false }
+            guard let song = concrete.currentTrack?.id else { return false }
+            let wasLoved = concrete.isCurrentTrackLoved
             await concrete.toggleLoveCurrentTrack()
+            // A heart that could not be saved jumps back. Siri must not call that "removed from Loved".
+            if concrete.currentTrack?.id == song, concrete.isCurrentTrackLoved == wasLoved {
+                lastCommandError = concrete.lastPlaybackError
+                return false
+            }
             postPlaybackStateNotification(action: "loveCurrentTrack")
             return true
         }
@@ -652,6 +677,7 @@ public final class MobileIntentRouter: ObservableObject {
     /// Drops a timestamped bookmark on the currently playing track (Action Button, Shortcuts, CarPlay, Control Center).
     @discardableResult
     public func bookmarkCurrentTrack(note: String? = nil) async -> Bool {
+        lastCommandError = nil
         if let concrete = playbackController as? MobilePlaybackController {
             if let radio = concrete.liveRadio, radio.player.systemStation != nil {
                 return saveAnnouncedSong(of: radio, in: concrete)
@@ -659,6 +685,7 @@ public final class MobileIntentRouter: ObservableObject {
             await concrete.restoreLastSessionIfNeeded()
             guard concrete.currentTrack != nil else { return false }
             let created = await concrete.addBookmark(name: note)
+            if created == nil { lastCommandError = concrete.markProblem }
             postPlaybackStateNotification(action: "bookmarkCurrentTrack")
             return created != nil
         }
@@ -725,10 +752,11 @@ public final class MobileIntentRouter: ObservableObject {
     @discardableResult
     public func playConfiguredTarget(kind: String, id: UUID) async -> Bool {
         switch kind {
-        case "manualPlaylist":
-            return await playPlaylist(id: id, isSmart: false)
-        case "smartPlaylist":
-            return await playPlaylist(id: id, isSmart: true)
+        case "manualPlaylist", "smartPlaylist":
+            let played = await playPlaylist(id: id, isSmart: kind == "smartPlaylist")
+            // A button in Control Center can't say why nothing happened. SonoKeep says it when it is opened next.
+            playlistError = played ? nil : lastCommandError
+            return played
         case "savedQueue":
             return await resumeLastOrFirstSavedQueue(targetSavedQueueID: id)
         default:
@@ -743,6 +771,12 @@ public final class MobileIntentRouter: ObservableObject {
     }
 
     var isRadioOnAir: Bool { stationOnAir != nil }
+
+    /// A station that was paused last. Play, heart and bookmark outside the app still mean it, not the song before it.
+    var isRadioPaused: Bool {
+        guard let radio = (playbackController as? MobilePlaybackController)?.liveRadio else { return false }
+        return !radio.isOn && radio.player.systemStation != nil
+    }
 
     /// Heart and bookmark in CarPlay: `nil` while no station is on or paused, else whether its song is on the Heard List.
     var isStationSongSaved: Bool? {

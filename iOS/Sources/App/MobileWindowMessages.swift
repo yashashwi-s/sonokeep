@@ -23,7 +23,7 @@ final class WindowPlace {
 
 /// Something that went wrong outside of any window, for example a file from the Files app that could not be added.
 struct MobileWindowMessage: Equatable {
-    enum Kind { case queue, openedFile }
+    enum Kind { case queue, playlist, openedFile }
 
     let kind: Kind
     let text: String
@@ -31,6 +31,7 @@ struct MobileWindowMessage: Equatable {
     var title: LocalizedStringKey {
         switch kind {
         case .queue: return "Couldn’t Resume Queue"
+        case .playlist: return "Couldn’t Play Playlist"
         case .openedFile: return "Import Failed"
         }
     }
