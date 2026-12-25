@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T03:23:16Z",
- "now": "Waiting for a free Mac for the last two checks. New work starts at 10:22, when the plan has room again.",
+ "updated": "2026-12-25T03:43:59Z",
+ "now": "Plain AAC files and safer reading are proved. Next, from 10:22: an A-B loop must not click when it repeats.",
  "cards": [
   {
    "id": "SND-1",
@@ -384,8 +384,8 @@
    "title": "A test of the player stood still once on the test Mac",
    "type": "bug",
    "status": "testing",
-   "note": "One check hung for over an hour, a later one failed in the test of a cleared A-B loop. Explained: after a jump the test player waited for sound before taking its next block, while the app waited for that block. By the code, a real device always takes the next block, so this should not happen in the app. Repeated with the app's own buffer in the test lab: 100 of 200 tries got stuck before, none with the repaired test player. The check on a real Mac is still to come.",
-   "updated": "2026-12-25T02:49:59Z",
+   "note": "One check hung for over an hour, a later one failed in the test of a cleared A-B loop. Explained: after a jump the test player waited for sound before taking its next block, while the app waited for that block. By the code, a real device always takes the next block, so this should not happen in the app. Repeated with the app's own buffer in the test lab: 100 of 200 tries got stuck before, none with the repaired test player. The check on a real Mac is still to come. The test also depended on how fast the Mac is; that is corrected too.",
+   "updated": "2026-12-25T03:43:59Z",
    "commits": [
     "c4e1271b",
     "d40521d4"
@@ -441,9 +441,9 @@
    "id": "SND-31",
    "title": "A tag edit no longer overwrites what another app has just saved",
    "type": "bug",
-   "status": "testing",
-   "note": "When another app replaced, deleted or renamed a song in the moment SonoKeep prepared its edit, the old song was written over it. Now the file is left alone and a message says so. Also: a song moved to another drive could be lost when its original disappeared at the last moment. A song that another app cuts short while SonoKeep edits it could also end the app; that is prevented now. Large songs on drives without quick copies need some time and space for a private copy. Proved in the test lab; the first two repairs also on a real Mac, the check of the last one is still to come.",
-   "updated": "2026-12-25T02:49:59Z",
+   "status": "done",
+   "note": "When another app replaced, deleted or renamed a song in the moment SonoKeep prepared its edit, the old song was written over it. Now the file is left alone and a message says so. Also: a song moved to another drive could be lost when its original disappeared at the last moment. A song that another app cuts short while SonoKeep edits it could also end the app; that is prevented now. Large songs on drives without quick copies need some time and space for a private copy. Proved in the test lab, and all tests of these repairs passed on a real Mac and a simulated iPhone.",
+   "updated": "2026-12-25T03:43:59Z",
    "commits": [
     "6d2ba66c",
     "224c5aca",
@@ -456,20 +456,31 @@
    "id": "SND-32",
    "title": "Plain AAC files were left out of the library",
    "type": "bug",
-   "status": "testing",
-   "note": "Files ending in .aac that are not wrapped in an MP4, for example recorded radio, were refused as \"Invalid MP4\". Now they are read with length, quality and tags. Their tags cannot be changed in SonoKeep yet; an edit is refused and the file stays as it is. Proved in the test lab, also with files made by another program; the check on a real Mac is still to come.",
-   "updated": "2026-12-25T02:38:46Z",
+   "status": "done",
+   "note": "Files ending in .aac that are not wrapped in an MP4, for example recorded radio, were refused as \"Invalid MP4\". Now they are read with length, quality and tags. Their tags cannot be changed in SonoKeep yet; an edit is refused and the file stays as it is. Proved in the test lab, also with files made by another program, on a real Mac and on a simulated iPhone.",
+   "updated": "2026-12-25T03:43:59Z",
    "commits": [
     "29add28c"
    ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-33",
+   "title": "An A-B loop can click each time it repeats",
+   "type": "bug",
+   "status": "todo",
+   "note": "Found while explaining the hanging test: the player jumps from the end of the loop to its start without a fade, so unless both points happen to fit, there can be a small click at each repeat. A very short fade at the seam should remove it. Next point.",
+   "updated": "2026-12-25T03:43:59Z",
+   "commits": [],
    "media": [],
    "comments": []
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T03:23:16Z",
-  "window": 87,
+  "at": "2026-12-25T03:43:30Z",
+  "window": 88,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
  }
