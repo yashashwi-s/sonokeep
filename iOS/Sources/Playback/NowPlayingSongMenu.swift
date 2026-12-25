@@ -127,11 +127,20 @@ struct NowPlayingSongMenu: View {
             } label: {
                 Label("Go to Album", systemImage: "square.stack")
             }
-            Button {
-                destination = .artist(AlbumGrouper.normalizeGroupingToken(album.albumArtist))
-            } label: {
-                Label(album.albumArtist == track.artistDisplay ? "Go to Artist" : "Go to Album Artist",
-                      systemImage: "music.mic")
+            // Artists listed by song have no "Various Artists": the page would only say "Artist Not Found".
+            if let key = store.resolvedArtistKey(for: album.albumArtist) {
+                Button {
+                    destination = .artist(key)
+                } label: {
+                    Label(album.albumArtist == track.artistDisplay ? "Go to Artist" : "Go to Album Artist",
+                          systemImage: "music.mic")
+                }
+            } else if case .artist(let key)? = SongPage.artistPage(of: track, in: store) {
+                Button {
+                    destination = .artist(key)
+                } label: {
+                    Label("Go to Artist", systemImage: "music.mic")
+                }
             }
             Divider()
         }
@@ -140,15 +149,7 @@ struct NowPlayingSongMenu: View {
     @ViewBuilder
     private var stopAfterCurrent: some View {
         if let playback {
-            Button {
-                playback.stopAfterCurrentTrack.toggle()
-                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-            } label: {
-                Label(
-                    playback.stopAfterCurrentTrack ? "Cancel Stop After Current" : "Stop After Current",
-                    systemImage: playback.stopAfterCurrentTrack ? "stop.circle.fill" : "stop.circle"
-                )
-            }
+            StopRows(playback: playback, session: playback.albumSessionController)
             Divider()
         }
     }
@@ -190,5 +191,31 @@ struct NowPlayingSongMenu: View {
                 }
         }
         .mobilePresentationSizingPage()
+    }
+}
+
+/// What ends the music, or the fixed order of an Album Session. On the iPhone nothing else led out of a session, and
+/// shuffle stayed locked until another album was started. It watches the player, so that the words are never old ones.
+private struct StopRows: View {
+    @ObservedObject var playback: MobilePlaybackController
+    @ObservedObject var session: MobileAlbumSessionController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            playback.stopAfterCurrentTrack.toggle()
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        } label: {
+            Label(
+                playback.stopAfterCurrentTrack ? "Cancel Stop After Current" : "Stop After Current",
+                systemImage: playback.stopAfterCurrentTrack ? "stop.circle.fill" : "stop.circle"
+            )
+        }
+        if session.isSessionActive {
+            Button("End Album Session", systemImage: "record.circle", role: .destructive) {
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                Task { _ = await session.endSession(playback: playback) }
+            }
+        }
     }
 }

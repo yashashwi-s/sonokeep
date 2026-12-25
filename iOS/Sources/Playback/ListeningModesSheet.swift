@@ -73,8 +73,14 @@ struct MobileDriveModeView: View {
             Text(controller.currentTrack?.displayTitle ?? String(localized: "Not Playing"))
                 .font(.largeTitle.bold())
             if let track = controller.currentTrack {
-                Text(track.artistDisplay).font(.title2.weight(.medium))
-                Text(track.album).font(.title3).foregroundStyle(.secondary)
+                if let problem = controller.silenceReason {
+                    // The player that says it lies behind this page.
+                    Text(problem).font(.title3.weight(.medium)).foregroundStyle(.orange)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
+                } else {
+                    Text(track.artistDisplay).font(.title2.weight(.medium))
+                    Text(track.album).font(.title3).foregroundStyle(.secondary)
+                }
             }
         }
         .multilineTextAlignment(.center)
@@ -246,8 +252,7 @@ struct MobilePracticePanel: View {
         .onChange(of: controller.currentTrack?.id) { _, _ in
             bookmarkName = ""
             loopEndWasRefused = false
-            showingSaveLoopAlert = false
-            renamingLoop = nil
+            showingSaveLoopAlert = false // it names a passage of the song before
         }
         .alert("Save Practice Loop", isPresented: $showingSaveLoopAlert) {
             TextField("Loop name", text: $saveLoopNameDraft)
@@ -275,7 +280,7 @@ struct MobilePracticePanel: View {
             TextField("Loop name", text: $renameLoopDraft)
             Button("Save") {
                 let updatedName = renameLoopDraft
-                Task { _ = await controller.renamePracticeLoop(id: target.id, name: updatedName) }
+                Task { _ = await controller.renamePracticeLoop(target, name: updatedName) }
                 renamingLoop = nil
                 renameLoopDraft = ""
             }

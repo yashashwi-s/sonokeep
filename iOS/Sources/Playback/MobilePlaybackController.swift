@@ -1347,6 +1347,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     public func playQueueIndex(_ index: Int) async {
+        await playQueueIndex(index, from: 0.0)
+    }
+
+    private func playQueueIndex(_ index: Int, from seconds: Double) async {
         guard queue.indices.contains(index) else { return }
         beginMusicRequest()
         isMiniPlayerDismissed = false
@@ -1356,7 +1360,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         saveResumePosition()
         currentQueueIndex = index
         lastPlaybackError = nil
-        await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+        await startPlayingCurrentQueueIndex(startAtSeconds: seconds, startPaused: false)
+    }
+
+    /// Goes back to a song that a page is still about, although the music has moved on. The queue stays as it is.
+    /// A song that has left it meanwhile comes in behind the one that plays.
+    func returnToSong(_ track: Track, at seconds: Double) async {
+        var place = Self.occurrence(of: track.id, in: queue.map(\.id), nearest: currentQueueIndex)
+        if place == nil {
+            enqueueNext([track])
+            place = Self.occurrence(of: track.id, in: queue.map(\.id), nearest: currentQueueIndex)
+        }
+        guard let place else { return }
+        await playQueueIndex(place, from: max(0.0, seconds))
     }
 
     public func togglePlayPause() {
@@ -1493,20 +1509,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// Jumps to the first track of the next distinct album in the active queue (Poweramp-style album skip).
     public func nextAlbum() async {
-        guard !queue.isEmpty, queue.indices.contains(currentQueueIndex) else { return }
+        guard let index = nextAlbumIndex else { return }
+        await playQueueIndex(index)
+    }
+
+    /// Where the next album in the queue begins, or nil when none follows.
+    var nextAlbumIndex: Int? {
+        guard queue.indices.contains(currentQueueIndex) else { return nil }
         let currentKey = AlbumGrouper.canonicalAlbumKey(for: queue[currentQueueIndex])
-        if let nextIndex = ((currentQueueIndex + 1)..<queue.count).first(where: {
-            AlbumGrouper.canonicalAlbumKey(for: queue[$0]) != currentKey
-        }) {
-            await playQueueIndex(nextIndex)
-            return
-        }
-        if repeatMode == .all,
-           let wrappedIndex = (0..<currentQueueIndex).first(where: {
-               AlbumGrouper.canonicalAlbumKey(for: queue[$0]) != currentKey
-           }) {
-            await playQueueIndex(wrappedIndex)
-        }
+        let isOther: (Int) -> Bool = { AlbumGrouper.canonicalAlbumKey(for: self.queue[$0]) != currentKey }
+        if let following = ((currentQueueIndex + 1)..<queue.count).first(where: isOther) { return following }
+        return repeatMode == .all ? (0..<currentQueueIndex).first(where: isOther) : nil
     }
 
     /// Jumps to the start of the current album (if partway through) or the first track of the preceding album in the queue.
@@ -2898,6 +2911,32 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return preset
     }
 
+    /// Many files are simply called "ParametricEQ". The second one gets a name of its own and does not take the place
+    /// of a preset that is already there. The same file again changes nothing.
+    @discardableResult
+    func saveImportedEQPreset(name: String, from settings: EQSettings) -> EQPreset {
+        func sounds(_ bands: [EQBand]) -> [EQBand] {
+            let anyID = settings.parametricBands.first?.id ?? UUID()
+            return bands.map { band in
+                var plain = band
+                plain.id = anyID
+                return plain
+            }
+        }
+        let wanted = sounds(settings.parametricBands)
+        var free = name
+        var number = 2
+        while let taken = customEQPreset(named: free) {
+            let isTheSame = taken.preampDb == settings.preampDb
+                && taken.graphicGainsDb == settings.graphicGainsDb
+                && sounds(taken.parametricBands) == wanted
+            if isTheSame { return taken }
+            free = "\(name) \(number)"
+            number += 1
+        }
+        return saveCustomEQPreset(name: free, from: settings)
+    }
+
     public func deleteCustomEQPreset(id: String) {
         customEQPresets.removeAll { $0.id == id }
     }
@@ -3430,20 +3469,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     @discardableResult
     public func renamePracticeLoop(id: UUID, name: String) async -> Bool {
+        guard let loop = currentTrackPracticeLoops.first(where: { $0.id == id }) else { return false }
+        return await renamePracticeLoop(loop, name: name)
+    }
+
+    /// The song may have ended while the new name was typed. The loop is renamed all the same.
+    @discardableResult
+    func renamePracticeLoop(_ loop: TrackPracticeLoop, name: String) async -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let index = currentTrackPracticeLoops.firstIndex(where: { $0.id == id }) else {
-            return false
-        }
-        var updated = currentTrackPracticeLoops[index]
-        updated.name = trimmed
-        updated.updatedAt = Date()
+        guard !trimmed.isEmpty else { return false }
+        var renamed = loop
+        renamed.name = trimmed
+        renamed.updatedAt = Date()
         if let database {
-            let renamed = updated
-            guard await keepsMark({ try await database.upsertPracticeLoop(renamed) }) else { return false }
+            let saved = renamed
+            guard await keepsMark({ try await database.upsertPracticeLoop(saved) }) else { return false }
             await refreshPracticeLoopsForCurrentTrack()
-        } else {
-            currentTrackPracticeLoops[index] = updated
+        } else if let index = currentTrackPracticeLoops.firstIndex(where: { $0.id == loop.id }) {
+            currentTrackPracticeLoops[index] = renamed
         }
         return true
     }
@@ -4159,6 +4202,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         refreshPreloadedNextTrack()
         syncSleepTimerLiveSnapshot()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+    }
+
+    /// Why nothing is heard, for pages that lie over the player and hide its message.
+    var silenceReason: String? {
+        guard !isPlaying, let problem = lastPlaybackError, !problem.isEmpty else { return nil }
+        return problem
     }
 
     public func clearPlaybackError() {

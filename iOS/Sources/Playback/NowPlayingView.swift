@@ -94,6 +94,7 @@ private struct NowPlayingStage: View {
         QueueAndSavedQueuesSheet.openingHeight(page: pageHeight, largeText: typeSize.isAccessibilitySize)
     }
     @State private var syncSource: MobileTapToSyncLyricsSheet.Source?
+    @State private var lyricCard: UIImage?
     @State private var showingDrive = false
     @State private var showingLivingRoomDisplay = false
     @State private var showingPractice = false
@@ -105,8 +106,13 @@ private struct NowPlayingStage: View {
     @State private var jumpDestination: NowPlayingJumpDestination?
     @State private var isScrubbingActive = false
 
+    private var showingLyricCard: Binding<Bool> {
+        Binding(get: { lyricCard != nil }, set: { if !$0 { lyricCard = nil } })
+    }
+
     private var isCovered: Bool {
-        showingInstruments || showingDrive || showingLivingRoomDisplay || showingPractice
+        if lyricCard != nil { return true }
+        return showingInstruments || showingDrive || showingLivingRoomDisplay || showingPractice
             || showingLinerNotes || showingSignalPath || showingEQSheet || showingSleepTimerSheet
             || showingQueue.wrappedValue || syncSource != nil || jumpDestination != nil
             || showingSongMenuPage || showsMusicWorkspace
@@ -140,8 +146,7 @@ private struct NowPlayingStage: View {
             return
         }
         if let album = library.album(containing: track.id) {
-            let albumArtistKey = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
-            if !albumArtistKey.isEmpty {
+            if let albumArtistKey = library.resolvedArtistKey(for: album.albumArtist) {
                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                 jumpDestination = .artist(albumArtistKey)
             }
@@ -234,6 +239,9 @@ private struct NowPlayingStage: View {
         }
         .sheet(item: $syncSource) { source in
             MobileTapToSyncLyricsSheet(controller: controller, source: source).mobileSheetTheme()
+        }
+        .sheet(isPresented: showingLyricCard) {
+            if let lyricCard { LyricShareCardSheet(image: lyricCard) }
         }
         .fullScreenCover(isPresented: $showingDrive) {
             MobileDriveModeView(controller: controller)
@@ -762,7 +770,7 @@ private struct NowPlayingStage: View {
 
     private var liveLyrics: some View {
         NowPlayingLiveLyricsView(
-            clock: controller.clock, controller: controller
+            clock: controller.clock, controller: controller, onShareCard: { lyricCard = $0 }
         ) {
             guard let track = controller.currentTrack else { return }
             syncSource = .init(track: track, lyrics: controller.currentLyrics, syncedLines: controller.parsedSyncedLyrics)
@@ -1034,7 +1042,10 @@ private struct NowPlayingStage: View {
         case .none: break
         case .nextPreviousTrack:
             // The Next button is off after the last song. Swiping the cover would stop the music there.
-            guard previous || controller.artworkSwipeNavigatesAlbums || controller.hasSongToSkipTo else { return }
+            // "Next Album" must not stand there either when no other album follows.
+            let hasNext = controller.artworkSwipeNavigatesAlbums
+                ? controller.nextAlbumIndex != nil : controller.hasSongToSkipTo
+            guard previous || hasNext else { return }
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             if controller.artworkSwipeNavigatesAlbums {
                 feedback = ArtworkFeedback(
@@ -1264,11 +1275,22 @@ private struct NowPlayingStage: View {
 
     // MARK: - Transport Controls (Shuffle, Previous, Play/Pause, Next, Repeat)
 
+    /// During an Album Session the order is fixed. The button answered as if it had worked, and nothing changed.
+    private func changeShuffle(_ change: () -> Void) {
+        let before = controller.shuffleMode
+        change()
+        if controller.shuffleMode != before {
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        } else if controller.albumSessionController.isSessionActive {
+            feedback = ArtworkFeedback(text: String(localized: "An Album Session plays in order."), symbol: "record.circle")
+        }
+    }
+
     private var transportControls: some View {
-        HStack(spacing: 0) {
+        let nothingToShuffle = controller.queue.count < 2 && controller.shuffleMode == .off
+        return HStack(spacing: 0) {
             Button {
-                controller.cycleShuffleMode()
-                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                changeShuffle { controller.cycleShuffleMode() }
             } label: {
                 ZStack(alignment: .bottomTrailing) {
                     Image(systemName: "shuffle")
@@ -1283,22 +1305,24 @@ private struct NowPlayingStage: View {
                 }
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
+                .opacity(nothingToShuffle ? 0.35 : 1)
             }
             .buttonStyle(.plain)
+            .disabled(nothingToShuffle)
             .background(controller.isShuffled ? palette.playerAccent.opacity(0.13) : .clear, in: Circle())
             .contextMenu {
                 Button {
-                    controller.setShuffleMode(.off)
+                    changeShuffle { controller.setShuffleMode(.off) }
                 } label: {
                     Label("Shuffle Off", systemImage: controller.shuffleMode == .off ? "checkmark" : "arrow.right")
                 }
                 Button {
-                    controller.setShuffleMode(.tracks)
+                    changeShuffle { controller.setShuffleMode(.tracks) }
                 } label: {
                     Label("Shuffle Songs", systemImage: controller.shuffleMode == .tracks ? "checkmark" : "shuffle")
                 }
                 Button {
-                    controller.setShuffleMode(.albums)
+                    changeShuffle { controller.setShuffleMode(.albums) }
                 } label: {
                     Label("Shuffle Albums", systemImage: controller.shuffleMode == .albums ? "checkmark" : "square.stack")
                 }
@@ -1720,6 +1744,7 @@ private struct NowPlayingSideBreakBanner: View {
 private struct NowPlayingLiveLyricsView: View {
     @ObservedObject var clock: MobilePlaybackClock
     @ObservedObject var controller: MobilePlaybackController
+    let onShareCard: (UIImage) -> Void
     let onOpenTapSync: () -> Void
 
     var body: some View {
@@ -1734,7 +1759,8 @@ private struct NowPlayingLiveLyricsView: View {
             onOpenTapSync: onOpenTapSync,
             trackTitle: controller.currentTrack?.displayTitle,
             trackArtist: controller.currentTrack?.artistDisplay,
-            trackID: controller.currentTrack?.id
+            trackID: controller.currentTrack?.id,
+            onShareCard: onShareCard
         )
     }
 }
