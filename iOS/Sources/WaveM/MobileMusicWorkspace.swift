@@ -148,8 +148,12 @@ final class MobileMusicWorkspace: ObservableObject, MusicRouting {
         }
         switch action {
         case .play: await player.play(tracks: ordered, startingAt: 0)
-        case .append: player.enqueueLast(ordered)
-        case .savePlaylist(let name): _ = try await store.createManualPlaylist(name: name, trackIDs: draft.orderedIDs)
+        case .append:
+            player.enqueueLast(ordered)
+            MobileHaptics.queueAdded()
+        case .savePlaylist(let name):
+            _ = try await store.createManualPlaylist(name: name, trackIDs: draft.orderedIDs)
+            MobileHaptics.selectionConfirmed()
         }
     }
 
