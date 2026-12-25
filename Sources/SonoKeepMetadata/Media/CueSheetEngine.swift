@@ -69,59 +69,46 @@ public enum CueSheetEngine {
         }
     }
 
-    /// Resolves symlinks on the deepest existing ancestor of `url`, then appends remaining path components.
-    private static func canonicalResolvedPath(for url: URL) -> String {
-        let fm = FileManager.default
-        var current = url.standardizedFileURL
-        var trailing: [String] = []
-        while !fm.fileExists(atPath: current.path) {
-            if let linkDest = try? fm.destinationOfSymbolicLink(atPath: current.path) {
-                let target = linkDest.hasPrefix("/")
-                    ? URL(fileURLWithPath: linkDest)
-                    : current.deletingLastPathComponent().appendingPathComponent(linkDest)
-                var resolved = target.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL
-                for comp in trailing.reversed() {
-                    resolved.appendPathComponent(comp)
-                }
-                return resolved.standardizedFileURL.path
-            }
-            let parent = current.deletingLastPathComponent()
-            if parent.path == current.path { break }
-            trailing.append(current.lastPathComponent)
-            current = parent
+    /// Checks that `candidate` stays lexically inside `baseDir` (tolerating `/var` vs `/private/var`
+    /// prefix differences without dereferencing a user's symlinked audio file inside the album folder).
+    private static func isLexicallyContained(_ candidate: URL, inside baseDir: URL) -> Bool {
+        let stdCandidateURL = candidate.standardizedFileURL
+        let stdCandidate = stdCandidateURL.path
+        let stdBase = baseDir.standardizedFileURL.path
+        let stdBasePrefix = stdBase.hasSuffix("/") ? stdBase : (stdBase + "/")
+        if stdCandidate.hasPrefix(stdBasePrefix) {
+            return true
         }
-        var resolved = current.resolvingSymlinksInPath().standardizedFileURL
-        for comp in trailing.reversed() {
-            resolved.appendPathComponent(comp)
+        let resolvedBase = baseDir.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolvedBasePrefix = resolvedBase.hasSuffix("/") ? resolvedBase : (resolvedBase + "/")
+        if stdCandidate.hasPrefix(resolvedBasePrefix) {
+            return true
         }
-        return resolved.standardizedFileURL.path
-    }
-
-    private static func isContained(_ candidate: URL, inside baseDir: URL) -> Bool {
-        let resolvedBase = canonicalResolvedPath(for: baseDir)
-        let basePrefix = resolvedBase.hasSuffix("/") ? resolvedBase : (resolvedBase + "/")
-        let resolvedCandidate = canonicalResolvedPath(for: candidate)
-        return resolvedCandidate.hasPrefix(basePrefix)
+        let parentResolved = stdCandidateURL.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+        let parentPrefix = parentResolved.hasSuffix("/") ? parentResolved : (parentResolved + "/")
+        return (parentPrefix + stdCandidateURL.lastPathComponent).hasPrefix(resolvedBasePrefix)
     }
 
     private static func resolveContainedAudioFile(named rawName: String, inside baseDir: URL) -> URL? {
         let fm = FileManager.default
         let normalized = rawName.replacingOccurrences(of: "\\", with: "/")
-        guard !normalized.isEmpty, !normalized.hasPrefix("/") else { return nil }
+        guard !normalized.isEmpty else { return nil }
 
-        let direct = baseDir.appendingPathComponent(normalized).standardizedFileURL
-        guard isContained(direct, inside: baseDir) else { return nil }
-        if fm.fileExists(atPath: direct.path) {
-            return direct
+        let isAbsoluteOrDrive = normalized.hasPrefix("/")
+            || ImporterPathRemapper.isWindowsDrivePath(normalized)
+        if !isAbsoluteOrDrive {
+            let direct = baseDir.appendingPathComponent(normalized).standardizedFileURL
+            if isLexicallyContained(direct, inside: baseDir), fm.fileExists(atPath: direct.path) {
+                return direct
+            }
         }
 
-        // Fallback to basename inside the album folder only when the reference does not traverse parent folders.
-        let components = normalized.split(separator: "/").map(String.init)
-        guard !components.contains("..") else { return nil }
-        let baseName = URL(fileURLWithPath: normalized).lastPathComponent
-        guard !baseName.isEmpty, baseName != ".", baseName != ".." else { return nil }
-        let fallback = baseDir.appendingPathComponent(baseName).standardizedFileURL
-        guard isContained(fallback, inside: baseDir), fm.fileExists(atPath: fallback.path) else {
+        // Fall back to the bare filename right beside the sheet (supports moved albums whose CUE
+        // references legacy absolute paths like "C:\Rips\disc.wav" or "../OldAlbum/disc.wav").
+        let bareName = URL(fileURLWithPath: normalized).lastPathComponent
+        guard !bareName.isEmpty, bareName != ".", bareName != ".." else { return nil }
+        let fallback = baseDir.appendingPathComponent(bareName).standardizedFileURL
+        guard isLexicallyContained(fallback, inside: baseDir), fm.fileExists(atPath: fallback.path) else {
             return nil
         }
         return fallback
@@ -413,24 +400,19 @@ public enum CueSheetEngine {
             let declaredName = audioFileName(for: cueTrack, in: sheet)
             if !isMultiFile && !isAudioURLDirectory {
                 if let sheetDir {
-                    if !declaredName.isEmpty {
-                        let normalized = declaredName.replacingOccurrences(of: "\\", with: "/")
-                        if normalized.hasPrefix("/") {
-                            throw SonoKeepError.corruptFile(String(localized: "CUE sheet audio reference '\(declaredName)' must stay inside the album folder"))
-                        }
-                        let candidateFromSheet = sheetDir.appendingPathComponent(normalized).standardizedFileURL
-                        if !isContained(candidateFromSheet, inside: sheetDir) {
-                            throw SonoKeepError.corruptFile(String(localized: "CUE sheet audio reference '\(declaredName)' must stay inside the album folder"))
-                        }
+                    if isLexicallyContained(audioURL, inside: sheetDir) {
+                        return audioURL
                     }
-                    guard isContained(audioURL, inside: sheetDir) else {
-                        throw SonoKeepError.corruptFile(String(localized: "CUE sheet audio file '\(audioURL.lastPathComponent)' must stay inside the album folder"))
+                    if !declaredName.isEmpty,
+                       let besideSheet = resolveContainedAudioFile(named: declaredName, inside: sheetDir) {
+                        return besideSheet
                     }
+                    throw SonoKeepError.corruptFile(String(localized: "CUE sheet audio file '\(audioURL.lastPathComponent)' must stay inside the album folder"))
                 }
                 return audioURL
             }
             guard !declaredName.isEmpty else {
-                if let sheetDir, !isContained(audioURL, inside: sheetDir) {
+                if let sheetDir, !isLexicallyContained(audioURL, inside: sheetDir) {
                     throw SonoKeepError.corruptFile(String(localized: "CUE sheet audio file must stay inside the album folder"))
                 }
                 return audioURL

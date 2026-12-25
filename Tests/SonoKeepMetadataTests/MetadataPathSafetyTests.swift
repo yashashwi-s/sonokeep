@@ -18,10 +18,13 @@ final class MetadataPathSafetyTests: XCTestCase {
         try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
 
         let validWav = discDir.appendingPathComponent("disc.wav")
-        let outsideWav = outsideDir.appendingPathComponent("other.wav")
+        let besideWav = albumDir.appendingPathComponent("beside.wav")
+        let outsideWav = outsideDir.appendingPathComponent("secret.wav")
         try TestAudioFixtures.writeSineWAV(to: validWav, durationSeconds: 2.0)
+        try TestAudioFixtures.writeSineWAV(to: besideWav, durationSeconds: 2.0)
         try TestAudioFixtures.writeSineWAV(to: outsideWav, durationSeconds: 2.0)
 
+        // User-maintained symlink inside the album folder pointing to audio stored elsewhere
         let symlinkWav = albumDir.appendingPathComponent("linked.wav")
         try FileManager.default.createSymbolicLink(at: symlinkWav, withDestinationURL: outsideWav)
 
@@ -44,7 +47,7 @@ final class MetadataPathSafetyTests: XCTestCase {
         let expandedValid = try CueSheetEngine.expandToVirtualTracks(validSheet, audioURL: albumDir)
         XCTAssertEqual(expandedValid.count, 1)
 
-        // 2. Leading slash absolute path is rejected
+        // 2. External absolute path or parent traversal NEVER opens Outside/secret.wav when not beside the sheet
         let absCue = """
         TITLE "Album"
         FILE "\(outsideWav.path)" WAVE
@@ -57,10 +60,9 @@ final class MetadataPathSafetyTests: XCTestCase {
         XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(absSheet, audioURL: albumDir))
         XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(absSheet, audioURL: outsideWav))
 
-        // 3. Parent traversal escaping albumDir is rejected
         let parentCue = """
         TITLE "Album"
-        FILE "../Outside/other.wav" WAVE
+        FILE "../Outside/secret.wav" WAVE
           TRACK 01 AUDIO
             TITLE "One"
             INDEX 01 00:00:00
@@ -70,7 +72,34 @@ final class MetadataPathSafetyTests: XCTestCase {
         XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(parentSheet, audioURL: albumDir))
         XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(parentSheet, audioURL: outsideWav))
 
-        // 4. Symlink resolving outside albumDir is rejected
+        // 3. Legacy absolute Windows paths and parent-relative paths STILL find a file sitting right beside the sheet
+        let legacyWinCue = """
+        TITLE "Album"
+        FILE "C:\\OldRips\\beside.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "One"
+            INDEX 01 00:00:00
+        """
+        let legacyWinSheet = try CueSheetEngine.parse(text: legacyWinCue, sheetPath: cueURL.path)
+        let resolvedWin = CueSheetEngine.existingAudioFiles(in: legacyWinSheet, sheetURL: cueURL)
+        XCTAssertEqual(resolvedWin.map(\.lastPathComponent), ["beside.wav"])
+        let expandedWin = try CueSheetEngine.expandToVirtualTracks(legacyWinSheet, audioURL: albumDir)
+        XCTAssertEqual(expandedWin.count, 1)
+
+        let legacyRelCue = """
+        TITLE "Album"
+        FILE "../OldAlbum/beside.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "One"
+            INDEX 01 00:00:00
+        """
+        let legacyRelSheet = try CueSheetEngine.parse(text: legacyRelCue, sheetPath: cueURL.path)
+        let resolvedRel = CueSheetEngine.existingAudioFiles(in: legacyRelSheet, sheetURL: cueURL)
+        XCTAssertEqual(resolvedRel.map(\.lastPathComponent), ["beside.wav"])
+        let expandedRel = try CueSheetEngine.expandToVirtualTracks(legacyRelSheet, audioURL: albumDir)
+        XCTAssertEqual(expandedRel.count, 1)
+
+        // 4. User's symlinked audio file inside the album folder still works
         let linkCue = """
         TITLE "Album"
         FILE "linked.wav" WAVE
@@ -79,9 +108,12 @@ final class MetadataPathSafetyTests: XCTestCase {
             INDEX 01 00:00:00
         """
         let linkSheet = try CueSheetEngine.parse(text: linkCue, sheetPath: cueURL.path)
-        XCTAssertTrue(CueSheetEngine.existingAudioFiles(in: linkSheet, sheetURL: cueURL).isEmpty)
-        XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(linkSheet, audioURL: albumDir))
-        XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(linkSheet, audioURL: symlinkWav))
+        let resolvedLink = CueSheetEngine.existingAudioFiles(in: linkSheet, sheetURL: cueURL)
+        XCTAssertEqual(resolvedLink.map(\.lastPathComponent), ["linked.wav"])
+        let expandedLinkFromDir = try CueSheetEngine.expandToVirtualTracks(linkSheet, audioURL: albumDir)
+        XCTAssertEqual(expandedLinkFromDir.count, 1)
+        let expandedLinkDirect = try CueSheetEngine.expandToVirtualTracks(linkSheet, audioURL: symlinkWav)
+        XCTAssertEqual(expandedLinkDirect.count, 1)
     }
 
     // MARK: - Archive Destination Containment & Expansion Bounds
