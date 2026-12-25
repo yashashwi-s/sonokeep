@@ -226,7 +226,7 @@ final class RunningWorkTests: XCTestCase {
             policy: .canWriteTags,
             operationName: "Edit",
             transactionID: id,
-            onProgress: { index in
+            onProgress: { index, _ in
                 if index == 2 { work.requestStop() }
                 try work.startItem(index)
             }
@@ -250,7 +250,7 @@ final class RunningWorkTests: XCTestCase {
         let moves = urls.map {
             FileMoveRecord(trackID: UUID(), sourcePath: $0.path, destinationPath: target.appendingPathComponent($0.lastPathComponent).path)
         }
-        XCTAssertThrowsError(try FileOrganizer.executeMoves(moves, policy: .canWriteTags, onProgress: { index in
+        XCTAssertThrowsError(try FileOrganizer.executeMoves(moves, policy: .canWriteTags, onProgress: { index, _ in
             if index == 3 { throw CancellationError() }
         })) { XCTAssertTrue($0 is CancellationError) }
         for url in urls { XCTAssertTrue(FileManager.default.fileExists(atPath: url.path)) }

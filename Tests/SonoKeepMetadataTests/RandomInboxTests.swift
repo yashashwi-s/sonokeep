@@ -8,6 +8,8 @@ import XCTest
 ///
 /// `SONOKEEP_INBOX_ROUNDS` runs more rounds.
 final class RandomInboxTests: XCTestCase {
+    private struct Stopped: Error {}
+
     private func files(in folder: URL) throws -> [String: String] {
         var files: [String: String] = [:]
         for path in try FileManager.default.subpathsOfDirectory(atPath: folder.path) {
@@ -54,6 +56,18 @@ final class RandomInboxTests: XCTestCase {
             }
             let rest = try scan()
             if !rest.isEmpty {
+                // The user stops the filing after any song: every file and every folder is as it was, with nothing to undo.
+                let now = try files(in: home), folders = try FileManager.default.subpathsOfDirectory(atPath: home.path).sorted()
+                let stop = 1 + random.below(rest.reduce(0) { $0 + $1.trackCount })
+                var steps: [Int] = []
+                XCTAssertThrowsError(try service.fileIntoLibrary(groups: rest, libraryRoot: library, organizePattern: "%albumartist%/%album%/%track:02d% %title%") { done, _ in
+                    steps.append(done)
+                    if done >= stop { throw Stopped() }
+                }, "round \(round), stopped") { XCTAssertTrue($0 is Stopped, "round \(round): \($0)") }
+                XCTAssertEqual(steps, Array(1...stop), "round \(round)")
+                XCTAssertEqual(try files(in: home), now, "round \(round): stopped after \(stop)")
+                XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: home.path).sorted(), folders, "round \(round): folders")
+                XCTAssertEqual(service.undoStackCount, filings, "round \(round)")
                 XCTAssertNoThrow(try service.fileIntoLibrary(groups: rest, libraryRoot: library, organizePattern: "%albumartist%/%album%/%track:02d% %title%"), "round \(round), all albums")
                 filings += 1
             }

@@ -246,6 +246,8 @@ public final class FolderWatcher: @unchecked Sendable {
         }
 
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey]
+        let keySet = Set(keys)
+        let excluded = ExcludePatterns(source.filter)
         var discovered: [URL] = []
         var skippedWMA: [URL] = []
         var unreadable: [URL] = []
@@ -254,10 +256,12 @@ public final class FolderWatcher: @unchecked Sendable {
         var hadDisconnectError = false
         var enumeratedCount = 0
 
-        func add(_ found: URL, as url: URL) {
-            if matchesAudioSource(url: found, filter: source.filter, isMacAppStore: isMacAppStore) {
+        func add(_ found: URL, as listed: @autoclosure () -> URL) {
+            if matchesAudioSource(url: found, filter: source.filter, excluded: excluded, isMacAppStore: isMacAppStore) {
+                let url = listed()
                 if listedPaths.insert(url.path).inserted { discovered.append(url) }
-            } else if isSkippedMacAppStoreWMA(url: found, filter: source.filter, isMacAppStore: isMacAppStore) {
+            } else if isSkippedMacAppStoreWMA(url: found, filter: source.filter, excluded: excluded, isMacAppStore: isMacAppStore) {
+                let url = listed()
                 if listedPaths.insert(url.path).inserted { skippedWMA.append(url) }
             }
         }
@@ -293,7 +297,7 @@ public final class FolderWatcher: @unchecked Sendable {
                     break
                 }
                 if enumeratedCount % 32 == 0 { try onFound?(discovered.count) }
-                let vals = try? itemURL.resourceValues(forKeys: Set(keys))
+                let vals = try? itemURL.resourceValues(forKeys: keySet)
                 if vals?.isSymbolicLink == true {
                     if source.filter.followSymlinks {
                         let resolved = itemURL.resolvingSymlinksInPath()
@@ -326,15 +330,22 @@ public final class FolderWatcher: @unchecked Sendable {
         }
         try onFound?(discovered.count)
         return SourceScanDiscovery(
-            supportedURLs: discovered.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending },
-            skippedWMAURLs: skippedWMA.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending },
+            supportedURLs: sortedAsInFinder(discovered),
+            skippedWMAURLs: sortedAsInFinder(skippedWMA),
             unreadableFolders: unreadable
         )
+    }
+
+    private static func sortedAsInFinder(_ urls: [URL]) -> [URL] {
+        urls.map { (url: $0, path: $0.path) }
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+            .map(\.url)
     }
 
     private static func matchesAudioSource(
         url: URL,
         filter: SourceFilter,
+        excluded: ExcludePatterns,
         isMacAppStore: Bool = AppDistribution.isMacAppStore
     ) -> Bool {
         let ext = url.pathExtension.lowercased()
@@ -342,31 +353,34 @@ public final class FolderWatcher: @unchecked Sendable {
         guard isCue || AudioFormat.isSupportedInCurrentBuild(fileExtension: ext, isMacAppStore: isMacAppStore) else {
             return false
         }
-        return matchesSourceFilterRules(url: url, isCue: isCue, filter: filter)
+        return matchesSourceFilterRules(url: url, isCue: isCue, filter: filter, excluded: excluded)
     }
 
     private static func isSkippedMacAppStoreWMA(
         url: URL,
         filter: SourceFilter,
+        excluded: ExcludePatterns,
         isMacAppStore: Bool
     ) -> Bool {
         let ext = url.pathExtension.lowercased()
         guard AudioFormat.isUnsupportedInMacAppStore(fileExtension: ext, isMacAppStore: isMacAppStore) else {
             return false
         }
-        return matchesSourceFilterRules(url: url, isCue: false, filter: filter)
+        return matchesSourceFilterRules(url: url, isCue: false, filter: filter, excluded: excluded)
     }
 
-    private static func matchesSourceFilterRules(url: URL, isCue: Bool, filter: SourceFilter) -> Bool {
+    private static func matchesSourceFilterRules(url: URL, isCue: Bool, filter: SourceFilter, excluded: ExcludePatterns) -> Bool {
+        let name = url.lastPathComponent
+        if filter.ignoreHiddenFiles && name.hasPrefix(".") { return false }
         let path = url.path
-        if isCue {
-            // Respect hidden files and exclude globs for .cue sheets without rejecting via allowedFormats
-            if filter.ignoreHiddenFiles && url.lastPathComponent.hasPrefix(".") { return false }
-            if filter.excludePatterns.contains(where: { !$0.isEmpty && SourceFilter.globMatch(pattern: $0, text: path) }) { return false }
-        } else {
-            guard filter.matchesPath(path) else { return false }
+        // CUE sheets are never left out because of the allowed formats.
+        if !isCue {
+            if let allowed = filter.allowedFormats, !allowed.isEmpty,
+               !allowed.contains(AudioFormat.from(fileExtension: url.pathExtension.lowercased())) { return false }
+            if !filter.includePatterns.isEmpty,
+               !filter.includePatterns.contains(where: { !$0.isEmpty && SourceFilter.globMatch(pattern: $0, text: path) }) { return false }
         }
-        return true
+        return !excluded.matches(path)
     }
 
     // MARK: - Live FSEvents Watching
@@ -807,6 +821,8 @@ public final class FolderWatcher: @unchecked Sendable {
         }
 
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey, .contentModificationDateKey]
+        let keySet = Set(keys)
+        let excluded = ExcludePatterns(source.filter)
         var snapshot: [String: Date] = [:]
         var visitedDirs: Set<String> = [rootURL.path]
         var hadDisconnectError = false
@@ -830,7 +846,7 @@ public final class FolderWatcher: @unchecked Sendable {
 
             for case let itemURL as URL in enumerator {
                 if hadDisconnectError { break }
-                let vals = try? itemURL.resourceValues(forKeys: Set(keys))
+                let vals = try? itemURL.resourceValues(forKeys: keySet)
                 if vals?.isSymbolicLink == true {
                     if source.filter.followSymlinks {
                         let resolved = itemURL.resolvingSymlinksInPath().standardizedFileURL
@@ -840,7 +856,7 @@ public final class FolderWatcher: @unchecked Sendable {
                                 if visitedDirs.insert(resolved.path).inserted {
                                     enumerateDir(resolved)
                                 }
-                            } else if matchesAudioSource(url: resolved, filter: source.filter) {
+                            } else if matchesAudioSource(url: resolved, filter: source.filter, excluded: excluded) {
                                 let mtime = (try? resolved.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
                                 snapshot[resolved.path] = mtime
                             }
@@ -852,7 +868,7 @@ public final class FolderWatcher: @unchecked Sendable {
                 guard vals?.isRegularFile == true else { continue }
                 // Skip per-file resolvingSymlinksInPath() on regular files to avoid expensive SMB/NFS realpath RPCs
                 let canonicalURL = itemURL.standardizedFileURL
-                if matchesAudioSource(url: canonicalURL, filter: source.filter) {
+                if matchesAudioSource(url: canonicalURL, filter: source.filter, excluded: excluded) {
                     snapshot[canonicalURL.path] = vals?.contentModificationDate ?? .distantPast
                 }
             }
@@ -1055,6 +1071,7 @@ public final class FolderWatcher: @unchecked Sendable {
         var dirPathOrder: [String] = []
         var mergedDirsByPath: [String: MergedPathEntry] = [:]
 
+        let excluded = ExcludePatterns(source.filter)
         for item in sorted {
             let itemURL = item.path.isEmpty ? rootURL : URL(fileURLWithPath: item.path).standardizedFileURL
 
@@ -1083,7 +1100,7 @@ public final class FolderWatcher: @unchecked Sendable {
                 continue
             }
 
-            guard Self.matchesAudioSource(url: itemURL, filter: source.filter) else { continue }
+            guard Self.matchesAudioSource(url: itemURL, filter: source.filter, excluded: excluded) else { continue }
             let cleanPath = itemURL.path
             if isPathSuppressed(cleanPath, now: now) {
                 continue

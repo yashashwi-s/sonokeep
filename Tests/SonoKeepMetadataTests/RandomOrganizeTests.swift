@@ -7,6 +7,7 @@ import XCTest
 ///
 /// `SONOKEEP_ORGANIZE_ROUNDS` runs more rounds.
 final class RandomOrganizeTests: XCTestCase {
+    private struct Stopped: Error {}
     private var root: URL!
 
     override func setUpWithError() throws {
@@ -61,7 +62,22 @@ final class RandomOrganizeTests: XCTestCase {
                 XCTAssertEqual(try files(in: folder), before, label)
             }
 
-            let done = try FileOrganizer.executeMoves(moves, removeEmptySourceDirs: random.chance(50))
+            // The user stops after any song: every file and every folder is as it was.
+            if let stop = moves.indices.randomElement(using: &random) {
+                let folders = try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted()
+                XCTAssertThrowsError(try FileOrganizer.executeMoves(moves, removeEmptySourceDirs: true) { done, _ in
+                    if done > stop { throw Stopped() }
+                }, label) { XCTAssertTrue($0 is Stopped, "\(label): \($0)") }
+                XCTAssertEqual(try files(in: folder), before, "\(label): stopped after \(stop + 1)")
+                XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted(), folders, "\(label): folders")
+            }
+
+            var steps: [Int] = []
+            let done = try FileOrganizer.executeMoves(moves, removeEmptySourceDirs: random.chance(50)) { done, total in
+                XCTAssertEqual(total, moves.count, label)
+                steps.append(done)
+            }
+            XCTAssertEqual(steps, Array(moves.indices.map { $0 + 1 }), label)
             XCTAssertEqual(try files(in: folder).values.sorted(), before.values.sorted(), "\(label): after the move")
             for move in moves { XCTAssertTrue(FileManager.default.fileExists(atPath: move.destinationPath), "\(label): \(move.destinationPath)") }
 
@@ -79,7 +95,15 @@ final class RandomOrganizeTests: XCTestCase {
                 XCTAssertEqual(back, before.count - 1, "\(label): the other files are back")
                 try FileManager.default.removeItem(at: place)
             }
-            XCTAssertNoThrow(try FileOrganizer.undoMoves(done), label)
+            // A stopped undo loses nothing either, and doing it again finishes it.
+            if done.count > 1 {
+                let stop = 1 + random.below(done.count - 1)
+                XCTAssertThrowsError(try FileOrganizer.undoMoves(done) { number, _ in if number >= stop { throw Stopped() } }, label)
+                XCTAssertEqual(try files(in: folder).values.sorted(), before.values.sorted(), "\(label): undo stopped after \(stop)")
+            }
+            steps = []
+            XCTAssertNoThrow(try FileOrganizer.undoMoves(done) { number, _ in steps.append(number) }, label)
+            XCTAssertEqual(steps, Array(done.indices.map { $0 + 1 }), label)
             XCTAssertEqual(try files(in: folder), before, "\(label): after undo")
             if testRun?.failureCount ?? 0 > 0 { return }
         }

@@ -466,7 +466,8 @@ extension LibraryDatabase {
     }
 
     /// Saves songs as merged from what another device sent. `before` holds the rows they were merged with: what was played,
-    /// rated or edited here since those were read is carried over, instead of being overwritten.
+    /// rated or edited here since those were read is carried over, instead of being overwritten. A song that was deleted
+    /// here since then stays deleted.
     public func upsertPulledTracks(_ merged: [Track], readAs before: [Track], originDeviceID: String) throws {
         try withTransaction {
             let readBefore = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -477,8 +478,9 @@ extension LibraryDatabase {
                 guard let date else { return false }
                 return others.allSatisfy { date > $0 ?? .distantPast }
             }
-            try upsertTracks(try merged.map { incoming -> Track in
-                guard let old = readBefore[incoming.id], let now = stored[incoming.id] else { return incoming }
+            try upsertTracks(try merged.compactMap { incoming -> Track? in
+                guard let old = readBefore[incoming.id] else { return incoming }
+                guard let now = stored[incoming.id] else { return nil }
                 var track = incoming
                 track.playCount += max(0, now.playCount - old.playCount)
                 track.skipCount += max(0, now.skipCount - old.skipCount)
@@ -526,6 +528,7 @@ extension LibraryDatabase {
             var playlist = playlist
             if let stored = try fetchSmartPlaylist(id: playlist.id) {
                 if playlist.dateModified < stored.dateModified { return false }
+                playlist.folderID = stored.folderID // The other device does not know the folders here.
             } else {
                 let stmt = try prepare("SELECT MAX(updated_at) FROM change_log WHERE entity_type = ? AND entity_id = ?;")
                 defer { sqlite3_finalize(stmt) }

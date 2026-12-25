@@ -26,12 +26,18 @@ final class RandomPhoneSyncTests: XCTestCase {
         try await play(crashes: true, phones: 2, rounds: 4)
     }
 
-    private func play(crashes: Bool, phones: Int = 1, rounds: Int) async throws {
+    /// Songs are added and deleted on both sides, a drive comes and goes, a folder is removed, and the choice of music
+    /// changes on the phone and on the Mac.
+    func testSongsComeAndGo() async throws {
+        try await play(crashes: true, songsComeAndGo: true, rounds: 6)
+    }
+
+    private func play(crashes: Bool, phones: Int = 1, songsComeAndGo: Bool = false, rounds: Int) async throws {
         let environment = ProcessInfo.processInfo.environment
         let rounds = environment["SONOKEEP_SYNC_ROUNDS"].flatMap(Int.init) ?? rounds
         let first = environment["SONOKEEP_SYNC_SEED"].flatMap(UInt64.init) ?? 1
         for seed in first..<(first + UInt64(rounds)) {
-            let world = try await SyncWorld(seed: seed, crashes: crashes, phones: phones)
+            let world = try await SyncWorld(seed: seed, crashes: crashes, phones: phones, songsComeAndGo: songsComeAndGo)
             let problems = try await world.run()
             world.cleanUp()
             XCTAssertTrue(problems.isEmpty, "seed \(seed):\n" + problems.prefix(40).joined(separator: "\n"))
@@ -160,7 +166,18 @@ private final class Phone: Device {
         }
         var snapshots: [UUID: SyncPlaylistSnapshot] = [:]
         var queue: [Batch] = []
+        /// `MobilePeerSyncMetadata`
+        var lastSyncedScope: SyncScopeConfiguration?
+        var hasUnpushedScopeChange = false
+        var scopeUpdatedAt: Date?
+        var needsFullScopePull = false
+        var removedOnDevice = Set<UUID>()
+        var tracksToRetry: [Track] = []
+        /// Songs the Mac no longer has. They stay until the user has answered.
+        var questions = Set<UUID>()
     }
+    /// The Mac's songs can change, so the choice of music is part of the sync.
+    var hasChoice = false
     var state = State()
     private var stateFile: URL { folder.appendingPathComponent("state.json") }
     var snapshots: [UUID: SyncPlaylistSnapshot] {
@@ -197,7 +214,10 @@ private final class Phone: Device {
         let previous = snapshots[playlist.id] ?? SyncPlaylistSnapshot(
             playlistID: playlist.id, name: "", metadataUpdatedAt: .distantPast, originDeviceID: peerID, entries: []
         )
-        return previous.reconciled(with: playlist, originDeviceID: peerID)
+        // Songs deleted from this device are gone from its playlists too. They must stay in the playlist on the Mac.
+        var absent = Set(previous.liveTrackIDs).subtracting(playlist.trackIDs)
+        if !absent.isEmpty { absent.subtract(try await database.fetchTracks(ids: Array(absent)).map(\.id)) }
+        return previous.reconciled(with: playlist, originDeviceID: peerID, absentTrackIDs: absent)
     }
 
     /// `drainPendingOutboundQueue` and `commitAcknowledgedOutboundBatch`
@@ -307,13 +327,70 @@ private final class Phone: Device {
 
     /// `MobileSyncScheduler.execute` for songs that are on the phone with another content: the Mac has written their tags.
     /// The files themselves are in `RandomSongTransferTests`.
-    func transfer(_ songs: [Track], _ link: Link, editDuringSync: () async throws -> Void) async throws {
+    /// Returns the songs that could not come.
+    func transfer(_ songs: [Track], _ link: Link, editDuringSync: () async throws -> Void) async throws -> [Track] {
+        var failed: [Track] = []
         for song in songs.sorted(by: { $0.id.uuidString < $1.id.uuidString }) {
             try await editDuringSync()
             try link.maybeStop()
-            guard let existing = try await database.fetchTrack(id: song.id) else { continue }
-            try await database.upsertTrack(Self.committed(song, existing: existing), originDeviceID: macID)
+            if state.removedOnDevice.contains(song.id) { continue }
+            guard try await link.hasFile(song) else {
+                failed.append(song)
+                continue
+            }
+            var new = song
+            if let existing = try await database.fetchTrack(id: song.id) {
+                new = Self.committed(song, existing: existing)
+            } else {
+                new.playCountSyncedBaseline = new.playCount
+            }
+            new.filePath = "/phone/\(song.contentSHA256 ?? "")"
+            try await database.upsertTrack(new, originDeviceID: macID)
         }
+        return failed
+    }
+
+    /// `reconcileScope` and `applyScopeResponse`
+    func reconcileChoice(_ link: Link, _ peer: inout SyncPeerRecord) async throws {
+        var answer = try await link.scope(nil)
+        if state.hasUnpushedScopeChange, state.lastSyncedScope == answer
+            || (state.scopeUpdatedAt ?? .distantPast) >= (peer.lastSyncAt ?? .distantPast) {
+            answer = try await link.scope(peer.scope)
+        }
+        if state.lastSyncedScope != answer {
+            state.needsFullScopePull = true
+            if !state.hasUnpushedScopeChange || answer != peer.scope { state.removedOnDevice = [] }
+        }
+        state.hasUnpushedScopeChange = false
+        state.lastSyncedScope = answer
+        try saveState()
+        peer.scope = answer
+    }
+
+    /// `updateScope`, out of reach of the Mac
+    func choose(_ scope: SyncScopeConfiguration) async throws {
+        guard var peer = try await database.fetchSyncPeer(peerID: macID) else { return }
+        if peer.scope != scope { state.removedOnDevice = [] }
+        peer.scope = scope
+        try await database.upsertSyncPeer(peer)
+        state.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: state.scopeUpdatedAt, now: clock.now)
+        state.hasUnpushedScopeChange = true
+        try saveState()
+    }
+
+    /// `MobileLibraryStore.deleteTracks` and `noteTracksRemovedOnDevice`
+    func delete(_ id: UUID) async throws {
+        _ = try await database.deleteMobileTracks(ids: [id], managedDirectory: nil)
+        state.removedOnDevice.insert(id)
+        state.tracksToRetry.removeAll { $0.id == id }
+        try saveState()
+    }
+
+    /// `confirmPendingDeletions` and `dismissPendingDeletions`
+    func answer(_ id: UUID, delete: Bool) async throws {
+        if delete { _ = try await database.deleteMobileTracks(ids: [id], managedDirectory: nil) }
+        state.questions.remove(id)
+        try saveState()
     }
 
     /// `makeCommittedLocalTrack` and `keepNewerPhoneEdits`, word for word where the row is concerned
@@ -341,27 +418,31 @@ private final class Phone: Device {
         local.resumePositionSeconds = existing.resumePositionSeconds
         local.isSkippedInAutomation = existing.isSkippedInAutomation
 
-        let existingPending = max(0, existing.playCount - existing.playCountSyncedBaseline)
-        let remotePreservedPending = remoteTrack.playCountSyncedBaseline >= existing.playCountSyncedBaseline
-            && (remoteTrack.playCount - remoteTrack.playCountSyncedBaseline) >= existingPending
-        if remotePreservedPending && (remoteTrack.playCountSyncedBaseline > 0 || existingPending > 0) {
-            local.playCount = max(remoteTrack.playCount, existing.playCount)
-            local.playCountSyncedBaseline = min(remoteTrack.playCountSyncedBaseline, local.playCount)
-        } else {
-            let macCount = remoteTrack.playCountSyncedBaseline > 0 ? remoteTrack.playCountSyncedBaseline : remoteTrack.playCount
-            let remoteIncrease = max(0, macCount - existing.playCountSyncedBaseline)
-            local.playCount = existing.playCountSyncedBaseline + remoteIncrease + existingPending
-            local.playCountSyncedBaseline = existing.playCountSyncedBaseline + remoteIncrease
-        }
+        let plays = SyncMergeEngine.playCounts(ofArrived: remoteTrack, onto: existing)
+        local.playCount = plays.count
+        local.playCountSyncedBaseline = plays.baseline
         return local
+    }
+
+    /// The same in `MobileSyncManager`
+    func putBackIntoPlaylists(_ returning: Set<UUID>) async throws {
+        for snapshot in Array(snapshots.values) where !returning.isDisjoint(with: snapshot.liveTrackIDs) {
+            guard var playlist = try await database.fetchManualPlaylist(id: snapshot.playlistID) else { continue }
+            let whole = try await self.snapshot(of: playlist).liveTrackIDs
+            guard whole != playlist.trackIDs else { continue }
+            playlist.trackIDs = whole
+            try await database.upsertManualPlaylist(playlist, originDeviceID: macID)
+        }
     }
 
     /// `pullRemoteChanges`. Also returns the songs whose file has to come again.
     func pull(
         _ link: Link, _ peer: inout SyncPeerRecord, editDuringSync: () async throws -> Void
-    ) async throws -> (latest: Int64, songs: [Track]) {
+    ) async throws -> (latest: Int64, songs: [Track], mentioned: Set<UUID>, replaced: Set<UUID>) {
         var cursor = peer.lastInSeq
-        var full = link.asksForEverything
+        let isFull = state.needsFullScopePull
+        var full = isFull || link.asksForEverything
+        var mayNeedMore = hasChoice && !isFull && !peer.scope.syncEntireLibrary
         var highest = cursor
         var entries: [ChangeLogEntry] = []
         var remoteTracks: [UUID: Track] = [:]
@@ -378,21 +459,74 @@ private final class Phone: Device {
             for playlist in response.smartPlaylists { remoteSmart[playlist.id] = playlist }
             guard response.hasMore, let last = response.entries.last?.seq, last > cursor else {
                 highest = max(highest, response.entries.last?.seq ?? cursor, response.latestSeq)
+                // `playlistsNeedMoreSongs`
+                if mayNeedMore {
+                    mayNeedMore = false
+                    let needed = Set(remotePlaylists.values.flatMap(\.trackIDs)).subtracting(remoteTracks.keys)
+                    if try await database.fetchTracks(ids: Array(needed)).count < needed.count {
+                        full = true
+                        cursor = highest
+                        continue
+                    }
+                }
                 break
             }
             cursor = last
             highest = max(highest, last)
         }
 
-        let known = try await database.fetchTracks(ids: Array(remoteTracks.keys))
-        var merged: [Track] = [], songs: [Track] = []
-        for local in known {
-            guard let remote = remoteTracks[local.id] else { continue }
+        let mentioned = Set(entries.filter { $0.entityType == .track }.compactMap { UUID(uuidString: $0.entityID) }).union(remoteTracks.keys)
+        let known = try await database.fetchTracks(ids: Array(mentioned))
+        var here = Dictionary(uniqueKeysWithValues: known.map { ($0.id, $0) })
+        if !state.questions.isDisjoint(with: remoteTracks.keys) {
+            state.questions.subtract(remoteTracks.keys)
+            try saveState()
+        }
+        var merged: [UUID: Track] = [:], songs: [Track] = [], returning = Set<UUID>()
+        for remote in remoteTracks.values {
+            guard let local = here[remote.id] else {
+                if !state.removedOnDevice.contains(remote.id) {
+                    songs.append(remote)
+                    returning.insert(remote.id)
+                }
+                continue
+            }
             let track = SyncMergeEngine.mergePulledTrack(local: local, localPeerID: peerID, remote: remote, remoteOrigin: macID)
-            if remote.contentSHA256 == local.contentSHA256 { merged.append(track) } else { songs.append(track) }
+            if remote.contentSHA256 == local.contentSHA256 { merged[track.id] = track } else { songs.append(track) }
+        }
+        try await putBackIntoPlaylists(returning)
+        // Songs that are away or not chosen come only as an entry.
+        struct Payload: Decodable { var rating: Int?; var isLoved: Bool?; var updatedAt: Date? }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        for entry in entries where entry.entityType == .track {
+            guard let id = UUID(uuidString: entry.entityID), var local = here[id] else { continue }
+            if entry.op == .delete { state.questions.insert(id) }
+            guard remoteTracks[id] == nil, let payload = try? decoder.decode(Payload.self, from: Data(entry.payloadJSON.utf8)) else { continue }
+            let date = payload.updatedAt ?? entry.updatedAt
+            if entry.op == .rating, let rating = payload.rating {
+                let new = SyncMergeEngine.mergeRating(
+                    localRating: local.rating, localUpdatedAt: local.ratingUpdatedAt, localOriginDeviceID: peerID,
+                    incoming: SyncRatingUpdate(trackID: id, rating: rating, updatedAt: date, originDeviceID: entry.originDeviceID)
+                )
+                guard new.didChange else { continue }
+                local.rating = new.rating
+                local.ratingUpdatedAt = new.updatedAt
+            } else if entry.op == .loved, let isLoved = payload.isLoved {
+                let new = SyncMergeEngine.mergeLoved(
+                    localIsLoved: local.isLoved, localUpdatedAt: local.lovedUpdatedAt, localOriginDeviceID: peerID,
+                    incoming: SyncLovedUpdate(trackID: id, isLoved: isLoved, updatedAt: date, originDeviceID: entry.originDeviceID)
+                )
+                guard new.didChange else { continue }
+                local.isLoved = new.isLoved
+                local.lovedUpdatedAt = new.updatedAt
+            } else { continue }
+            here[id] = local
+            merged[id] = local
         }
         try await editDuringSync()
-        try await database.upsertPulledTracks(merged, readAs: known, originDeviceID: macID)
+        try await database.upsertPulledTracks(Array(merged.values), readAs: known, originDeviceID: macID)
+        if !state.questions.isEmpty { try saveState() }
         try link.maybeStop()
 
         var deleted = Set<UUID>(), deletedSmart = Set<UUID>()
@@ -432,28 +566,36 @@ private final class Phone: Device {
             try await database.upsertSmartPlaylist(playlist, originDeviceID: macID)
         }
         for id in deletedSmart { try await database.deleteSmartPlaylist(id: id, originDeviceID: macID) }
-        return (highest, songs)
+        let gone = entries.filter { $0.entityType == .track && $0.op == .delete }.compactMap { UUID(uuidString: $0.entityID) }
+        return (highest, songs, mentioned, Set(remoteTracks.keys).union(gone))
     }
 
     /// `syncWithPeer`
     func sync(_ link: Link, editDuringSync: () async throws -> Void) async throws {
         defer { try? saveState() }
         guard var peer = try await database.fetchSyncPeer(peerID: macID) else { throw Broken() }
+        if hasChoice { try await reconcileChoice(link, &peer) }
         try await push(link, &peer)
         try await editDuringSync()
         try link.maybeStop()
+        let isFull = state.needsFullScopePull
         let pulled = try await pull(link, &peer, editDuringSync: editDuringSync)
-        try await transfer(pulled.songs, link, editDuringSync: editDuringSync)
+        let again = isFull ? [] : state.tracksToRetry.filter { !pulled.replaced.contains($0.id) }
+        let failed = try await transfer(pulled.songs + again, link, editDuringSync: editDuringSync)
         try link.maybeStop()
         // `performSyncSidecarBundle`
-        let mine = try await database.fetchLocalSidecarBundle(originDeviceID: peerID, albumNotes: await notes.allNotes())
-        try await editDuringSync()
-        let theirs = try await link.sidecar(mine)
-        try await applySidecar(theirs, to: self, originDeviceID: peerID)
-        try link.maybeStop()
+        if !hasChoice {
+            let mine = try await database.fetchLocalSidecarBundle(originDeviceID: peerID, albumNotes: await notes.allNotes())
+            try await editDuringSync()
+            let theirs = try await link.sidecar(mine)
+            try await applySidecar(theirs, to: self, originDeviceID: peerID)
+            try link.maybeStop()
+        }
         peer.lastInSeq = max(peer.lastInSeq, pulled.latest)
         peer.lastSyncAt = clock.now
         try await database.upsertSyncPeer(peer)
+        if !state.hasUnpushedScopeChange { state.needsFullScopePull = again.contains { pulled.mentioned.contains($0.id) } }
+        state.tracksToRetry = failed
     }
 }
 
@@ -474,6 +616,7 @@ private func applySidecar(_ incoming: SKS3SidecarBundle, to device: Device, orig
 private final class Link {
     let server: MacCompanionSyncServer
     let mac: Power
+    let macDatabase: LibraryDatabase
     let phone: Power
     let phoneID: String
     let pageSize: Int
@@ -489,9 +632,10 @@ private final class Link {
     /// What somebody does on the Mac while it works on a push.
     var useMacDuringPush: () async throws -> Void = {}
 
-    init(server: MacCompanionSyncServer, mac: Power, phone: Power, phoneID: String, dice: Dice, trouble: Int) {
+    init(server: MacCompanionSyncServer, mac: Device, phone: Power, phoneID: String, dice: Dice, trouble: Int) {
         self.server = server
-        self.mac = mac
+        self.mac = mac.power
+        macDatabase = mac.database
         self.phone = phone
         self.phoneID = phoneID
         self.dice = dice
@@ -561,6 +705,24 @@ private final class Link {
         )
     }
 
+    /// `getScope`, or `updateScope` with a new choice
+    func scope(_ new: SyncScopeConfiguration?) async throws -> SyncScopeConfiguration {
+        try maybeStop()
+        let answer = try await answered {
+            if let new { return try await server.handleScopeUpdate(wire(SyncScopeUpdateMessage(peerID: phoneID, scope: new)), fromPeerID: phoneID) }
+            return try await server.handleScopeGet(SyncScopeGetMessage(peerID: phoneID), fromPeerID: phoneID)
+        }
+        try maybeStop()
+        return try wire(answer).scope
+    }
+
+    /// Whether the Mac can send the file now. A drive that is away has none.
+    func hasFile(_ song: Track) async throws -> Bool {
+        if mac.isOff { throw Broken() }
+        guard let hash = song.contentSHA256, let track = try await macDatabase.fetchTrack(contentSHA256: hash) else { return false }
+        return !track.isOffline && !dice.chance(trouble)
+    }
+
     func sidecar(_ bundle: SKS3SidecarBundle) async throws -> SKS3SidecarBundle {
         try maybeStop()
         let sent = try wire(bundle)
@@ -586,6 +748,7 @@ private final class SyncWorld {
     var server: MacCompanionSyncServer
     let folder: URL
     let crashes: Bool
+    let songsComeAndGo: Bool
     let writesTags: Bool
     var tracks: [UUID] = []
     var problems: [String] = []
@@ -609,14 +772,24 @@ private final class SyncWorld {
     /// again because the Mac's answer was not saved. What is removed, renamed or deleted there before the next sync may
     /// come back.
     var unsure = Set<UUID>()
+    let sources = [UUID(), UUID()]
+    /// Songs on the phone, and those the user took away there. A new choice of music asks for them again.
+    var onPhone = Set<UUID>(), takenAway = Set<UUID>()
+    /// Songs that were deleted on one side, whose plays may have been lost with them, and what the Mac has deleted.
+    var deletedSomewhere = Set<UUID>(), deletedOnMac = Set<UUID>()
+    /// Songs the user wants to keep although the Mac has deleted them.
+    var kept = Set<UUID>()
+    /// Other music was chosen on the Mac and the phone does not know yet: what is deleted there now may still come again.
+    var macChose = false
     /// The times of the tag edits that replaced a value.
     var tagTimes: [String: [String: Date]] = [:]
     /// Tags edited on a Mac that writes them into the file. Such an edit gets no time, so an older phone edit wins.
     var untimed = Set<String>()
 
-    init(seed: UInt64, crashes: Bool, phones count: Int) async throws {
+    init(seed: UInt64, crashes: Bool, phones count: Int, songsComeAndGo: Bool) async throws {
         self.seed = seed
         self.crashes = crashes
+        self.songsComeAndGo = songsComeAndGo
         dice = Dice(state: seed &* 7_919)
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("RandomPhoneSync-\(UUID().uuidString)")
         let skewed = seed % 4 != 0
@@ -654,6 +827,16 @@ private final class SyncWorld {
         try await mac.database.upsertTracks(songs)
         for phone in phones { try await phone.database.upsertTracks(songs.map { var song = $0; song.playCountSyncedBaseline = song.playCount; return song }, originDeviceID: macID) }
         for (index, id) in tracks.enumerated() { plays[id] = index }
+        if songsComeAndGo {
+            for (index, source) in sources.enumerated() {
+                try await mac.database.upsertSource(LibrarySource(id: source, name: "Drive \(index)", rootPath: "/drive\(index)"))
+            }
+            for phone in phones {
+                phone.hasChoice = true
+                phone.state.lastSyncedScope = SyncScopeConfiguration(syncEntireLibrary: true)
+                try await phone.choose(SyncScopeConfiguration(syncEntireLibrary: true))
+            }
+        }
         if crashes {
             try await mac.database.watch(mac.power)
             for phone in phones { try await phone.database.watch(phone.power) }
@@ -689,7 +872,7 @@ private final class SyncWorld {
     }
 
     func link(_ phone: Phone, _ dice: Dice, trouble: Int) -> Link {
-        Link(server: server, mac: mac.power, phone: phone.power, phoneID: phone.peerID, dice: dice, trouble: trouble)
+        Link(server: server, mac: mac, phone: phone.power, phoneID: phone.peerID, dice: dice, trouble: trouble)
     }
 
     func cleanUp() { try? FileManager.default.removeItem(at: folder) }
@@ -767,13 +950,111 @@ private final class SyncWorld {
         }
     }
 
+    func present(on device: Device) async throws -> [UUID] {
+        songsComeAndGo ? try await device.database.fetchTracks(ids: tracks).map(\.id).sorted { $0.uuidString < $1.uuidString } : tracks
+    }
+
+    /// Adds, deletes or hides songs, or chooses other music.
+    private func comeAndGo(_ device: Device) async throws {
+        let songs = try await present(on: device)
+        if let phone = device as? Phone {
+            switch dice.below(5) {
+            case 0, 1:
+                guard let id = dice.pick(songs) else { return }
+                // The Mac never hears that the song was put there when it goes before the next sync.
+                for list in try await phone.database.fetchManualPlaylists()
+                where list.trackIDs.contains(id) && phone.snapshots[list.id]?.liveTrackIDs.contains(id) != true {
+                    removed[list.id, default: []].insert(id)
+                }
+                try await phone.delete(id)
+                if !macChose { takenAway.insert(id) }
+                deletedSomewhere.insert(id)
+                onPhone.remove(id)
+            case 2, 3:
+                guard let id = dice.pick(phone.state.questions.sorted { $0.uuidString < $1.uuidString }) else { return }
+                if try await mac.database.fetchTrack(id: id) != nil { problems.append("a question about a song the Mac still has") }
+                let yes = dice.chance(50)
+                try await phone.answer(id, delete: yes)
+                if yes { kept.remove(id) } else { kept.insert(id) }
+                if yes {
+                    deletedSomewhere.insert(id)
+                    onPhone.remove(id)
+                }
+            default:
+                try await phone.choose(try await choice())
+                takenAway = []
+            }
+            return
+        }
+        switch dice.below(9) {
+        case 0, 1, 2:
+            let id = uuid(), index = tracks.count
+            tracks.append(id)
+            var song = Track(id: id, filePath: "/drive/\(index).flac", format: .flac, title: "Song \(index)")
+            song.sourceID = dice.pick(sources)
+            song.album = "Album \(index % 2)"
+            song.artists = ["Artist \(index % 3)"]
+            song.contentSHA256 = SyncSHA256.hashData(Data(id.uuidString.utf8))
+            try await mac.database.upsertTracks([song])
+            plays[id] = 0
+        case 3, 4:
+            guard let id = dice.pick(songs) else { return }
+            try await gone([id])
+            try await mac.database.deleteTracks(ids: [id])
+        case 5, 6:
+            guard let source = dice.pick(sources) else { return }
+            let isOnline = try await mac.database.fetchSource(id: source)?.isOnline ?? false
+            try await mac.database.markSourceOffline(sourceID: source, isOffline: isOnline)
+        case 7:
+            guard dice.chance(40), let source = dice.pick(sources), let folder = try await mac.database.fetchSource(id: source) else { return }
+            try await gone(try await mac.database.fetchTracks(ids: tracks).filter { $0.sourceID == source }.map(\.id))
+            try await mac.database.deleteSource(id: source, deleteTracks: true)
+            try await mac.database.upsertSource(folder)
+        default:
+            let scope = try await choice()
+            try await mac.database.updateSyncPeer(peerID: phones[0].peerID) { $0.scope = scope }
+            macChose = true
+            takenAway = []
+        }
+    }
+
+    private func gone(_ ids: [UUID]) async throws {
+        deletedSomewhere.formUnion(ids)
+        deletedOnMac.formUnion(ids)
+        for list in try await mac.database.fetchManualPlaylists() {
+            for id in ids where list.trackIDs.contains(id) { removed[list.id, default: []].insert(id) }
+        }
+    }
+
+    private func choice() async throws -> SyncScopeConfiguration {
+        switch dice.below(4) {
+        case 0: SyncScopeConfiguration(syncEntireLibrary: true)
+        case 1: SyncScopeConfiguration(artistNames: ["Artist \(dice.below(3))"])
+        case 2: SyncScopeConfiguration(artistNames: ["Artist 0"], manualPlaylistIDs: Set(try await mac.database.fetchManualPlaylists().prefix(2).map(\.id)))
+        default: SyncScopeConfiguration(syncEntireLibrary: true, keepScreenAwakeWhileSyncing: dice.chance(50))
+        }
+    }
+
+    /// Nothing the phone had may be missing unless somebody there deleted it, and nothing deleted there may be back.
+    private func checkPhone(_ when: String) async throws {
+        let phone = phones[0], now = Set(try await present(on: phone))
+        for id in onPhone.subtracting(now) { problems.append("\(when): song \(tracks.firstIndex(of: id)!) went without a question") }
+        for id in now.subtracting(onPhone).intersection(takenAway) { problems.append("\(when): deleted song \(tracks.firstIndex(of: id)!) came back") }
+        onPhone = now
+        if phone.state.lastSyncedScope == (try await mac.database.fetchSyncPeer(peerID: phone.peerID)?.scope) { macChose = false }
+        for id in phone.state.questions where try await mac.database.fetchTrack(id: id) != nil {
+            problems.append("\(when): a question about song \(tracks.firstIndex(of: id)!), which the Mac has")
+        }
+    }
+
     /// Plays and rates some songs on the Mac.
     func useMac() async throws { try await mac.power.whileOn { try await self.useMacNow() } }
 
     private func useMacNow() async throws {
+        let present = try await present(on: mac)
         for _ in 0..<(1 + dice.below(6)) {
             time.time += 31 // Two plays of a song in the same second count as one.
-            guard let track = dice.pick(tracks) else { return }
+            guard let track = dice.pick(present) else { return }
             if dice.chance(50) {
                 try await mac.database.recordPlay(trackID: track, durationPlayed: 30, playedAt: mac.clock.now)
                 plays[track, default: 0] += 1
@@ -793,13 +1074,15 @@ private final class SyncWorld {
         time.time += Double(dice.below(2_000_000)) / 1_000
         let database = device.database
         let now = device.clock.now
-        guard let track = dice.pick(tracks) else { return }
+        if songsComeAndGo, dice.chance(35) { return try await comeAndGo(device) }
+        let present = try await present(on: device)
+        guard let track = dice.pick(present) else { return }
         func tombstone(_ kind: String, _ id: String, trackID: UUID? = nil, albumKey: String? = nil) async throws {
             try await database.upsertSidecarTombstone(SidecarTombstone(
                 entityKind: kind, entityID: id, deletedAt: device.clock.now, trackID: trackID, albumKey: albumKey
             ))
         }
-        switch dice.below(22) {
+        switch dice.below(songsComeAndGo ? 13 : 22) {
         case 0, 1:
             let old = try await database.fetchTrack(id: track)!
             try await database.setRating(trackID: track, rating: dice.below(101), now: now)
@@ -817,7 +1100,7 @@ private final class SyncWorld {
             events += 1
         case 5, 6, 7: try await editTags(device, track)
         case 8: // A new playlist
-            let playlist = ManualPlaylist(id: uuid(), name: text("List"), trackIDs: Array(tracks.prefix(3)), dateCreated: now, dateModified: now)
+            let playlist = ManualPlaylist(id: uuid(), name: text("List"), trackIDs: Array(present.prefix(3)), dateCreated: now, dateModified: now)
             try await database.upsertManualPlaylist(playlist)
             added[playlist.id] = Set(playlist.trackIDs)
             changed("playlist|\(playlist.id)", from: nil, to: playlist.name)
@@ -833,7 +1116,7 @@ private final class SyncWorld {
                 playlist.trackIDs.removeAll { $0 == gone }
                 removed[playlist.id, default: []].insert(gone)
             case 2, 3:
-                let new = tracks.filter { !added[playlist.id, default: []].contains($0) }
+                let new = present.filter { !added[playlist.id, default: []].contains($0) }
                 guard let song = dice.pick(new) else { return }
                 playlist.trackIDs.insert(song, at: dice.below(playlist.trackIDs.count + 1))
                 added[playlist.id, default: []].insert(song)
@@ -1043,15 +1326,63 @@ private final class SyncWorld {
         } catch is Broken {} catch where phone.power.isOff {}
     }
 
+    /// With nothing in the way any more, the phone has all chosen music and both sides agree about every song they share.
+    private func finishSongs() async throws -> [String] {
+        let phone = phones[0]
+        for source in sources { try await mac.database.markSourceOffline(sourceID: source, isOffline: false) }
+        for _ in 0..<3 { try await calmSync(phone) }
+        try await checkPhone("chosen music")
+        // Then everything, which also asks for the songs again that were deleted on the phone.
+        try await phone.choose(SyncScopeConfiguration(syncEntireLibrary: true, albumKeys: ["everything"]))
+        takenAway = []
+        for _ in 0..<3 { try await calmSync(phone) }
+        try await checkPhone("everything")
+        let onMac = try await contents(mac), there = try await contents(phone)
+        let macSongs = Set(try await present(on: mac))
+        for id in macSongs.subtracting(onPhone) { problems.append("song \(tracks.firstIndex(of: id)!) never arrived") }
+        for key in Set(onMac.keys).union(there.keys).sorted() where onMac[key] != there[key] {
+            let id = UUID(uuidString: String(key.suffix(36)))
+            if key == "events" || id.map({ deletedOnMac.contains($0) }) == true { continue }
+            if key.hasPrefix("songs|") {
+                // The phone keeps a playlist entry of a song that is still there but gone from the Mac.
+                let ofMac = Set(macSongs.map { "\(tracks.firstIndex(of: $0)!)" })
+                func shared(_ all: [String: String]) -> [String]? { all[key]?.split(separator: " ").map(String.init).filter { ofMac.contains($0) } }
+                if shared(onMac) == shared(there) || unsure.contains(id!) && shared(onMac)?.sorted() == shared(there)?.sorted() { continue }
+            }
+            problems.append("different: \(key): Mac \(onMac[key] ?? "nothing"), phone \(there[key] ?? "nothing")")
+        }
+        let asked = phone.state.questions
+        for id in deletedOnMac where onPhone.contains(id) && !asked.contains(id) && !kept.contains(id) {
+            problems.append("no question about song \(tracks.firstIndex(of: id)!)")
+        }
+        for (id, count) in plays where macSongs.contains(id) {
+            let found = Int(onMac["plays|\(id)"]!)!
+            if found > count || (found < count && !deletedSomewhere.contains(id)) {
+                problems.append("plays of song \(tracks.firstIndex(of: id)!): \(found) instead of \(count)")
+            }
+        }
+        for (id, songs) in added where !unsure.contains(id) && !deletedOnce.contains("playlist|\(id)") {
+            guard let list = try await mac.database.fetchManualPlaylist(id: id) else { problems.append("lost playlist"); continue }
+            for song in songs.subtracting(removed[id, default: []]).intersection(macSongs) where !list.trackIDs.contains(song) {
+                problems.append("song \(tracks.firstIndex(of: song)!) is gone from \(list.name)")
+            }
+            if Set(list.trackIDs).count != list.trackIDs.count { problems.append("a song twice in \(list.name)") }
+        }
+        return problems
+    }
+
     func calmSync(_ phone: Phone) async throws { try await phone.sync(link(phone, Dice(state: 1), trouble: 0)) {} }
 
     func run() async throws -> [String] {
         for phone in phones { links.append(link(phone, Dice(state: dice.next()), trouble: 0)) }
-        for _ in 0..<(4 + dice.below(10)) {
+        if songsComeAndGo { onPhone = Set(tracks) }
+        for index in 0..<(4 + dice.below(10)) {
             for _ in 0..<dice.below(8) { try await edit(someDevice) }
             try await sync(phones.count == 1 ? 0 : dice.below(phones.count))
             try await startAgain()
+            if songsComeAndGo { try await checkPhone("sync \(index)") }
         }
+        if songsComeAndGo { return try await finishSongs() }
         for (phone, link) in zip(phones, links) {
             for message in link.late { _ = try await server.handleMutationPush(message, fromPeerID: phone.peerID) }
             for message in link.lateNotes { _ = try await server.handleSidecarSync(message, fromPeerID: phone.peerID) }

@@ -27,22 +27,27 @@ public enum ITunesLibraryImporter {
 
     /// Imports tracks, manual playlists, playlist folders, and Smart Playlists (including decoded binary
     /// `Smart Criteria` / `Smart Info`) from a macOS Music.app or iTunes `Library.xml` file.
+    ///
+    /// `onProgress` hears after every hundredth song, and at the end, how many entries are read and how many there are. The
+    /// import ends when it throws; nothing has been changed by then.
     public static func importLibrary(
         from xmlURL: URL,
         sourceID: UUID? = nil,
-        pathRemappings: [(from: String, to: String)] = []
+        pathRemappings: [(from: String, to: String)] = [],
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> ITunesImportResult {
         guard FileManager.default.fileExists(atPath: xmlURL.path) else {
             throw SonoKeepError.fileNotFound(xmlURL.path)
         }
         let data = try Data(contentsOf: xmlURL)
-        return try importLibrary(data: data, sourceID: sourceID, pathRemappings: pathRemappings)
+        return try importLibrary(data: data, sourceID: sourceID, pathRemappings: pathRemappings, onProgress: onProgress)
     }
 
     public static func importLibrary(
         data: Data,
         sourceID: UUID? = nil,
-        pathRemappings: [(from: String, to: String)] = []
+        pathRemappings: [(from: String, to: String)] = [],
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> ITunesImportResult {
         let plistObj: Any
         do {
@@ -62,7 +67,8 @@ public enum ITunesLibraryImporter {
             // Sort by integer Track ID for deterministic output
             let sortedEntries = tracksDict.sorted { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) }
             var protectedCount = 0
-            for (keyStr, dict) in sortedEntries {
+            for (index, (keyStr, dict)) in sortedEntries.enumerated() {
+                if index > 0, index % 100 == 0 { try onProgress?(index, sortedEntries.count) }
                 // Skip pure video/podcast non-music items if marked as Movie/TV Show
                 if (dict["Has Video"] as? Bool) == true || (dict["Movie"] as? Bool) == true || (dict["TV Show"] as? Bool) == true {
                     continue
@@ -76,6 +82,7 @@ public enum ITunesLibraryImporter {
                 trackIDMap[itunesID] = track.id
                 result.tracks.append(track)
             }
+            if !sortedEntries.isEmpty { try onProgress?(sortedEntries.count, sortedEntries.count) }
             if protectedCount > 0 {
                 result.warnings.append(String(localized: "Copy-protected songs that only play in Apple Music were left out (\(protectedCount))."))
             }

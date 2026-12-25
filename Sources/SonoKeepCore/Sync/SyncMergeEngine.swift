@@ -435,6 +435,18 @@ public enum SyncMergeEngine {
         max(0, track.playCount - track.playCountSyncedBaseline)
     }
 
+    /// The play count and baseline of a song whose file has arrived on this device. `planned` is the row the transfer was
+    /// planned with: the Mac's own when the song was not here, otherwise the outcome of `mergePulledTrack`, which already
+    /// holds the plays the Mac has not heard of. `existing` is the row as it is now, with every play since.
+    public static func playCounts(ofArrived planned: Track, onto existing: Track) -> (count: Int, baseline: Int) {
+        // Without a baseline the count is the Mac's own, unless it is what this device has played by itself.
+        let isOwnCount = planned.playCountSyncedBaseline == 0 && existing.playCountSyncedBaseline == 0
+            && existing.playCount >= planned.playCount
+        let macCount = planned.playCountSyncedBaseline > 0 || isOwnCount ? planned.playCountSyncedBaseline : planned.playCount
+        let baseline = max(existing.playCountSyncedBaseline, macCount)
+        return (baseline + pendingPlayCountDelta(for: existing), baseline)
+    }
+
     // MARK: 2. LWW Ratings & Loved Merge
 
     /// Last-Write-Wins rating merge using monotonic timestamps and deterministic `originDeviceID` tie-breaking.

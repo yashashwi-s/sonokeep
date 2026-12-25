@@ -167,7 +167,7 @@ public final class ResumableFileWriter: @unchecked Sendable {
 
     public init(stagingDirectory: URL, contentSHA256: String, preferAAC256: Bool = false) throws {
         try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
-        let sanitized = contentSHA256.filter { $0.isHexDigit || $0 == "-" || $0 == "_" }
+        let sanitized = Self.sanitized(contentSHA256)
         let baseName = sanitized.isEmpty ? UUID().uuidString : sanitized
         let suffix = preferAAC256 ? "-aac256.skpart" : ".skpart"
         let fileName = baseName + suffix
@@ -187,6 +187,23 @@ public final class ResumableFileWriter: @unchecked Sendable {
 
     deinit {
         closeHandle()
+    }
+
+    private static func sanitized(_ contentSHA256: String) -> String {
+        contentSHA256.filter { $0.isHexDigit || $0 == "-" || $0 == "_" }
+    }
+
+    /// Deletes half-loaded files of songs that nobody will ask for again, because they have changed or gone on the Mac.
+    /// Only when no download is running. `hashes` are the songs that will be tried again.
+    public static func removeAbandonedParts(in stagingDirectory: URL, keeping hashes: Set<String>) {
+        let kept = Set(hashes.map(sanitized).flatMap { ["\($0).skpart", "\($0)-aac256.skpart"] })
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: stagingDirectory, includingPropertiesForKeys: [.isRegularFileKey]
+        )) ?? []
+        for file in files where file.pathExtension == "skpart" && !kept.contains(file.lastPathComponent) {
+            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     /// Resets a stale `.skpart` file back to byte 0 (e.g., if remote totalBytes shrank after transcode switch).

@@ -1,0 +1,229 @@
+import Foundation
+import SonoKeepCore
+
+/// Loads of a song file what its tag reader looks at: the tags, the pictures and the sizes, not the sound. A lossless
+/// album on a network drive is then a few hundred kilobytes to read instead of all of it.
+///
+/// The result is as long as the file and holds zeros where nothing was loaded. Nothing in it points at the file, so a song
+/// that is cut or taken away meanwhile cannot end the app, as it can with a mapped file.
+struct SongFileBytes {
+    /// Files up to this size are read at once.
+    static let smallFile = 256 * 1024
+    private static let blockSize = 64 * 1024
+    /// Kept as a mapped file above this size when the layout is not known, because it would not fit into memory.
+    private static let largestFullRead = 64 * 1024 * 1024
+
+    private struct Changed: Error {}
+
+    private let descriptor: Int32
+    private let size: Int
+    private let bytes: UnsafeMutableRawPointer
+    private var isLoaded: [Bool]
+    private let onRead: ((_ count: Int) -> Void)?
+
+    /// The bytes of `url` for `MetadataIO.readTrack`. For tests, `gapByte` fills what was not loaded, and `onRead` hears
+    /// the size of each read.
+    static func load(_ url: URL, gapByte: UInt8 = 0, onRead: ((_ count: Int) -> Void)? = nil) throws -> Data {
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
+        // Let Foundation word the error.
+        guard descriptor >= 0 else { return try Data(contentsOf: url) }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0 else {
+            return try Data(contentsOf: url)
+        }
+        let size = Int(info.st_size)
+        let isSmall = size <= smallFile
+        // Pages of mapped memory that nobody writes to cost nothing.
+        let memory = isSmall ? malloc(size) : mmap(nil, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0)
+        guard let bytes = memory, bytes != MAP_FAILED else { return try Data(contentsOf: url, options: .mappedIfSafe) }
+        func release() { if isSmall { free(bytes) } else { munmap(bytes, size) } }
+
+        var file = SongFileBytes(
+            descriptor: descriptor, size: size, bytes: bytes,
+            isLoaded: Array(repeating: false, count: (size + blockSize - 1) / blockSize),
+            onRead: onRead
+        )
+        do {
+            if try isSmall || !file.loadKnownLayout() {
+                guard size <= largestFullRead else {
+                    release()
+                    return try Data(contentsOf: url, options: .mappedIfSafe)
+                }
+                try file.need(0, size)
+            }
+        } catch is Changed {
+            // Another app is writing the file right now. Take it as it is at this moment.
+            release()
+            return try Data(contentsOf: url)
+        } catch {
+            release()
+            throw error
+        }
+        if gapByte != 0 { file.fillGaps(with: gapByte) }
+        // Not before everything is loaded: a very short Data is a copy and lets go of the memory at once.
+        return Data(bytesNoCopy: bytes, count: size, deallocator: .custom { pointer, count in
+            if isSmall { free(pointer) } else { munmap(pointer, count) }
+        })
+    }
+
+    /// Loads the bytes from `start` up to `end`, as far as the file has them.
+    private mutating func need(_ start: Int, _ end: Int) throws {
+        let end = min(end, size)
+        guard start >= 0, start < end else { return }
+        var block = start / Self.blockSize
+        let lastBlock = (end - 1) / Self.blockSize
+        while block <= lastBlock {
+            guard !isLoaded[block] else { block += 1; continue }
+            var next = block
+            while next <= lastBlock, !isLoaded[next] { isLoaded[next] = true; next += 1 }
+            var position = block * Self.blockSize
+            let stop = min(size, next * Self.blockSize)
+            while position < stop {
+                let count = pread(descriptor, bytes + position, stop - position, off_t(position))
+                if count < 0 && errno == EINTR { continue }
+                if count < 0 { throw SonoKeepError.corruptFile(String(cString: strerror(errno))) }
+                if count == 0 { throw Changed() }
+                onRead?(count)
+                position += count
+            }
+            block = next
+        }
+    }
+
+    private func fillGaps(with value: UInt8) {
+        for block in isLoaded.indices where !isLoaded[block] {
+            let start = block * Self.blockSize
+            memset(bytes + start, Int32(value), min(Self.blockSize, size - start))
+        }
+    }
+
+    private func byte(_ position: Int) -> UInt8 { bytes.load(fromByteOffset: position, as: UInt8.self) }
+
+    private func number(_ position: Int, bytes count: Int, littleEndian: Bool = false) -> UInt64 {
+        (0..<count).reduce(0) { $0 << 8 | UInt64(byte(position + (littleEndian ? count - 1 - $1 : $1))) }
+    }
+
+    private func isText(_ text: StaticString, at position: Int) -> Bool {
+        position + text.utf8CodeUnitCount <= size && memcmp(bytes + position, text.utf8Start, text.utf8CodeUnitCount) == 0
+    }
+
+    // MARK: - Where the tags are
+
+    /// Each branch takes the steps of the reader for that format. False when the kind of file is not certain, or when its
+    /// reader looks at all of it: then everything is needed.
+    private mutating func loadKnownLayout() throws -> Bool {
+        try need(0, Self.blockSize)
+        if isText("fLaC", at: 0) { return try loadFLAC(from: 0) }
+        if isText("RIFF", at: 0) || isText("RF64", at: 0) || isText("BW64", at: 0) {
+            guard isText("WAVE", at: 8) else { return false }
+            return try loadChunks(sound: ["data"], from: 12, sizeBytes: 4, littleEndian: true)
+        }
+        if isText("FORM", at: 0) {
+            guard isText("AIFF", at: 8) || isText("AIFC", at: 8) else { return false }
+            return try loadChunks(sound: ["SSND"], from: 12, sizeBytes: 4)
+        }
+        if isText("FRM8", at: 0) {
+            guard isText("DSD ", at: 12) else { return false }
+            return try loadChunks(sound: ["DSD ", "DST "], from: 16, sizeBytes: 8)
+        }
+        if isText("DSD ", at: 0) { return try loadDSF() }
+        if isText("wvpk", at: 0) {
+            try need(0, 8 + Int(number(4, bytes: 4, littleEndian: true)))
+            return try loadTagsAtEnd()
+        }
+        if isText("MAC ", at: 0) {
+            let header = Int(number(8, bytes: 4, littleEndian: true))
+            try need(header, header + 24)
+            return try loadTagsAtEnd()
+        }
+        if isText("ftyp", at: 4) { return try loadMP4() }
+        if isText("ID3", at: 0) || (byte(0) == 0xFF && byte(1) & 0xE0 == 0xE0) { return try loadMP3() }
+        return false
+    }
+
+    private mutating func loadFLAC(from start: Int) throws -> Bool {
+        var position = start + 4
+        while position + 4 <= size {
+            try need(position, position + 4)
+            let isLast = byte(position) & 0x80 != 0
+            position += 4 + Int(number(position + 1, bytes: 3))
+            guard position <= size else { return false }
+            try need(start, position)
+            if isLast { break }
+        }
+        try need(position, position + 2)
+        return true
+    }
+
+    private mutating func loadChunks(sound: Set<String>, from start: Int, sizeBytes: Int, littleEndian: Bool = false) throws -> Bool {
+        var position = start
+        while position + 4 + sizeBytes <= size {
+            try need(position, position + 4 + sizeBytes)
+            let name = String(decoding: UnsafeRawBufferPointer(start: bytes + position, count: 4), as: UTF8.self)
+            let length = number(position + 4, bytes: sizeBytes, littleEndian: littleEndian)
+            position += 4 + sizeBytes
+            // Cut off, longer than 4 GB or of unknown length: rare enough to read all of it.
+            guard length <= UInt64(size - position) else { return false }
+            // The sound of a compressed DFF file begins with its length.
+            try need(position, position + (sound.contains(name) ? 32 : Int(length)))
+            position += Int(length) + Int(length & 1)
+        }
+        return true
+    }
+
+    private mutating func loadDSF() throws -> Bool {
+        let format = number(4, bytes: 8, littleEndian: true)
+        let tags = number(20, bytes: 8, littleEndian: true)
+        guard format <= 1024, tags <= UInt64(size) else { return false }
+        let formatSize = number(Int(format) + 4, bytes: 8, littleEndian: true)
+        guard formatSize <= 1024 else { return false }
+        if tags > 0 { try need(Int(tags), size) }
+        return true
+    }
+
+    private mutating func loadMP4() throws -> Bool {
+        var position = 0
+        while position + 8 <= size {
+            try need(position, position + 16)
+            let shortLength = number(position, bytes: 4)
+            guard shortLength != 1 || position + 16 <= size else { return false }
+            let length = shortLength == 1 ? number(position + 8, bytes: 8) : shortLength
+            guard length >= 8, length <= UInt64(size - position) else { return false }
+            if !isText("mdat", at: position + 4) && !isText("free", at: position + 4) {
+                try need(position, position + Int(length))
+            }
+            position += Int(length)
+        }
+        return true
+    }
+
+    private mutating func loadMP3() throws -> Bool {
+        var sound = 0
+        while sound + 10 <= size {
+            try need(sound, sound + 10)
+            guard isText("ID3", at: sound) else { break }
+            let length = (6..<10).reduce(0) { $0 << 7 | Int(byte(sound + $1) & 0x7F) }
+            let next = sound + 10 + length + (byte(sound + 5) & 0x10 != 0 ? 10 : 0)
+            guard next <= size else { return false }
+            sound = next
+        }
+        // The first frame is searched for in 64 KB, and the two after it have to fit it.
+        try need(0, sound + 80 * 1024)
+        let isFLAC = isText("fLaC", at: sound)
+        guard try isFLAC ? loadFLAC(from: sound) : loadTagsAtEnd() else { return false }
+        // Without music here the name of the file decides what it is, and so who reads it.
+        let whole = Data(bytesNoCopy: bytes, count: size, deallocator: .none)
+        return MetadataIO.detectMagicFormat(data: whole) == (isFLAC ? .flac : .mp3)
+    }
+
+    /// An APE tag, with an ID3v1 tag behind it or not.
+    private mutating func loadTagsAtEnd() throws -> Bool {
+        try need(size - Self.blockSize / 2, size)
+        for end in [size, size - 128] where isText("APETAGEX", at: end - 32) {
+            let length = Int(number(end - 20, bytes: 4, littleEndian: true))
+            try need(max(0, end - length - 32), end)
+        }
+        return true
+    }
+}

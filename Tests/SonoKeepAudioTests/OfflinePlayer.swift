@@ -68,6 +68,30 @@ struct CountedSong {
     }
 }
 
+/// Ends the tests with a crash report, which shows where every thread is, when the main thread stands still for two minutes.
+/// On 25 December 2026 a run hung for an hour in one of the player tests and nothing said where.
+private final class StandstillWatch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last = ContinuousClock.now
+    private var isOver = false
+
+    init() {
+        let thread = Thread { [self] in
+            while true {
+                Thread.sleep(forTimeInterval: 1)
+                let (last, isOver) = lock.withLock { (self.last, self.isOver) }
+                if isOver { return }
+                if .now - last > .seconds(120) { fatalError("The main thread has stood still for two minutes in a player test.") }
+            }
+        }
+        thread.name = "Standstill watch"
+        thread.start()
+    }
+
+    func tick() { lock.withLock { last = .now } }
+    func end() { lock.withLock { isOver = true } }
+}
+
 /// The real player with a queue, playing into memory several times faster than time passes. Nothing reaches a speaker.
 @MainActor
 final class OfflinePlayer {
@@ -106,8 +130,11 @@ final class OfflinePlayer {
             self.finished.append((song.number, self.left.count))
             self.run { await self.songEnded(track) }
         }
+        let watch = StandstillWatch()
         device = Task { @MainActor [weak self] in
+            defer { watch.end() }
             while !Task.isCancelled {
+                watch.tick()
                 guard let self else { return }
                 let rate = self.renderBlock()
                 try? await Task.sleep(for: .microseconds(Int(Double(self.blockFrames) / rate / self.speed * 1_000_000)))
@@ -157,9 +184,16 @@ final class OfflinePlayer {
     func listen(_ frames: Int) async {
         let target = left.count + frames
         var idle = 0
+        var moved = ContinuousClock.now
         while left.count < target {
+            if .now - moved > .seconds(45) {
+                problem("silent for 45 seconds: \(engine.status), \(shownSong), \(pending) commands open, "
+                    + "\(engine.renderState.ringBuffer.availableToRead) frames buffered, end marked \(engine.renderState.isEndMarked)")
+                return
+            }
             let before = left.count
             try? await Task.sleep(for: .milliseconds(2))
+            if left.count != before { moved = .now }
             idle = left.count == before && engine.status != .loading && pending == 0 ? idle + 1 : 0
             if engine.status != .playing, idle > 20 { return }
         }

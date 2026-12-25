@@ -851,6 +851,46 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: recovered.filePath)), fixtures[1].data)
     }
 
+    /// The library here refuses a song or a playlist in a folder it does not know, and nearly every song of a Mac is in one.
+    func testSongsAndPlaylistsInFoldersOfTheMacArrive() async throws {
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        let audio = try writeFixtureAudio(name: "Folder.flac", byteCount: 50_000, seed: 72)
+        var song = makeTrack(title: "In a folder", fileSize: 50_000, contentSHA256: audio.sha256)
+        song.sourceID = UUID()
+        var playlist = ManualPlaylist(name: "In a folder", trackIDs: [song.id])
+        playlist.folderID = UUID()
+        await handler.setFile(sha256: audio.sha256, url: audio.url)
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 1, entityType: .track, entityID: song.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 2, entityType: .manualPlaylist, entityID: playlist.id.uuidString, op: .upsert)
+            ],
+            tracks: [song], manualPlaylists: [playlist]
+        )
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: InMemorySyncPSKStore())
+        try await manager.pair(
+            with: SyncDiscoveredMac(
+                peerID: handler.serverPeerID, displayName: handler.serverDisplayName,
+                endpoint: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!), txtRecords: ["pair": "1"]
+            ),
+            sixDigitCode: pairSession.code
+        )
+        let syncPort = await server.syncPort
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: try XCTUnwrap(syncPort))!)
+        let report = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        XCTAssertEqual(report.downloadedAudioCount, 1)
+        let saved = try await db.fetchTrack(id: song.id)
+        XCTAssertEqual(saved?.title, "In a folder")
+        XCTAssertNil(saved?.sourceID)
+        let list = try await db.fetchManualPlaylist(id: playlist.id)
+        XCTAssertEqual(list?.trackIDs, [song.id])
+    }
+
     func testASongDeletedOnThePhoneStaysDeletedWhenTheMacPlaysIt() async throws {
         let handler = LoopbackMacServerHandler()
         let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())

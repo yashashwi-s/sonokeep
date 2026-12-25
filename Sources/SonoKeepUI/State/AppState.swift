@@ -6937,7 +6937,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         createDirectories: true,
                         removeEmptySourceDirs: false,
                         policy: policy,
-                        onProgress: { try work.startItem($0) }
+                        onProgress: { done, _ in try work.startItem(done) }
                     )
             }.value
             work.set(done: moves.count)

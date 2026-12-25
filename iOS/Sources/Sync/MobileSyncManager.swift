@@ -723,12 +723,16 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         let previousAAC = targetPeer.scope.saveSpaceTranscodeAAC256
+        let choosesOtherMusic = !Self.selectsSameMusic(targetPeer.scope, newScope)
         targetPeer.scope = newScope
         // Noted before anything waits, so that a sync that is just ending does not write the old choice back.
         chosenScopes[targetPeer.peerID] = newScope
         var meta = persistedState.peerMetadata[targetPeer.peerID] ?? MobilePeerSyncMetadata()
         meta.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: meta.scopeUpdatedAt)
         meta.hasUnpushedScopeChange = true
+        // Another choice asks for deleted music back. What is deleted from now on stays away, however often the next
+        // syncs are cut.
+        if choosesOtherMusic { meta.removedOnDeviceTrackIDs = [] }
         if previousAAC && !newScope.saveSpaceTranscodeAAC256 {
             meta.needsLosslessUpgrade = true
         }
@@ -1128,6 +1132,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let songsToRetry = (execution.failedTracks + execution.tracksOverSpaceLimit)
                 .filter { !deletedHere.contains($0.id) }
             persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].tracksToRetry = songsToRetry
+            // Everything the Mac has for this device is here or in that list, so no other half-loaded file will be
+            // finished. With a second Mac one could belong to a sync with it that was cut.
+            if persistedState.peerMetadata.keys.allSatisfy({ $0 == peerID }) {
+                ResumableFileWriter.removeAbandonedParts(
+                    in: scheduler.stagingDirectoryURL,
+                    keeping: Set(songsToRetry.flatMap { [$0.contentSHA256, $0.fileHash].compactMap { $0 } })
+                )
+            }
             let failures = [
                 Self.formatFailedSummary(tracks: execution.failedTracks),
                 Self.formatOverLimitSummary(tracks: execution.tracksOverSpaceLimit)
@@ -1581,8 +1593,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             if meta.lastSyncedScope.map({ Self.selectsSameMusic($0, resp.scope) }) != true {
                 meta.needsFullScopePull = true
-                // A changed selection asks for deleted music back. Going on with a sync that was interrupted does not.
-                meta.removedOnDeviceTrackIDs = []
+                // Other music chosen on the Mac asks for deleted music back. Going on with an interrupted sync does not, and
+                // a choice made here has done so already.
+                let chosenHere = meta.hasUnpushedScopeChange
+                    ? chosenScopes[peerID] ?? pairedPeers.first { $0.peerID == peerID }?.scope : nil
+                if meta.lastSyncedScope != nil, chosenHere.map({ Self.selectsSameMusic($0, resp.scope) }) != true {
+                    meta.removedOnDeviceTrackIDs = []
+                }
             }
             if !choiceIsNewer {
                 meta.hasUnpushedScopeChange = false
@@ -2464,6 +2481,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         for merged in sorted.metadataOnly { localTracksByID[merged.id] = merged }
         try Task.checkCancellation()
 
+        try await putBackIntoPlaylists(
+            Set(tracksNeedingTransfer.map(\.id)).subtracting(localTracksByID.keys), originDeviceID: peer.peerID
+        )
+
         // 2. Apply compact change_log entries (e.g., 1 rating change in 50k tracks, or deletions).
         for entry in allEntries where entry.entityType == .track {
             guard let trackID = UUID(uuidString: entry.entityID) else { continue }
@@ -2591,7 +2612,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
         }
 
-        for remotePlaylist in remoteManualPlaylistsByID.values {
+        for var remotePlaylist in remoteManualPlaylistsByID.values {
+            remotePlaylist.folderID = nil // The database refuses a playlist in a folder of the Mac, which is not known here.
             remoteDeletedManualIDs.remove(remotePlaylist.id)
             let remoteSnapshot = remotePlaylistSnapshotsByID[remotePlaylist.id]
                 ?? makeSnapshot(from: remotePlaylist, originDeviceID: peer.peerID)
@@ -2626,7 +2648,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         if playlistsChangedCount > 0 { savePersistedState() }
 
         // 5. Upsert smart playlists (LWW by dateModified) & apply remote smart playlist deletes.
-        for remoteSmart in remoteSmartPlaylistsByID.values {
+        for var remoteSmart in remoteSmartPlaylistsByID.values {
+            remoteSmart.folderID = nil
             remoteDeletedSmartIDs.remove(remoteSmart.id)
             if let localSmart = try await database.fetchSmartPlaylist(id: remoteSmart.id) {
                 if remoteSmart.dateModified >= localSmart.dateModified {
@@ -2664,6 +2687,19 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             playlistsChangedCount: playlistsChangedCount,
             studioApplied: studioApplied
         )
+    }
+
+    /// Songs that were deleted here and come again take their places in the playlists again, before they arrive. Once they
+    /// are here, a playlist without them would mean that the user has taken them out, on the Mac too.
+    private func putBackIntoPlaylists(_ returning: Set<UUID>, originDeviceID: String) async throws {
+        guard !returning.isEmpty else { return }
+        for snapshot in Array(persistedState.playlistSnapshots.values) where !returning.isDisjoint(with: snapshot.liveTrackIDs) {
+            guard var playlist = try await database.fetchManualPlaylist(id: snapshot.playlistID) else { continue }
+            let whole = try await buildUpdatedPlaylistSnapshot(for: playlist).liveTrackIDs
+            guard whole != playlist.trackIDs else { continue }
+            playlist.trackIDs = whole
+            try await database.upsertManualPlaylist(playlist, originDeviceID: originDeviceID)
+        }
     }
 
     /// True when a changed playlist names songs that are neither here nor on their way, or has new rules.

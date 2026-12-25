@@ -1509,7 +1509,7 @@ extension AppState {
                     createDirectories: true,
                     removeEmptySourceDirs: removeEmptySourceDirs,
                     policy: policy,
-                    onProgress: { try work.startItem($0) }
+                    onProgress: { done, _ in try work.startItem(done) }
                 )
             }.value
             work.set(done: moves.count)
