@@ -1055,6 +1055,7 @@ public struct IPadWorkspaceView<
             } label: {
                 Image(systemName: "sidebar.left").frame(width: 44, height: 44)
             }
+            .mobilePointerHover(.highlight)
             .accessibilityLabel("Toggle Sources")
             // The highlighted row in the sidebar and the page's own title already say this.
             if !(expanded && workspace.sidebarVisible) {
@@ -1081,6 +1082,7 @@ public struct IPadWorkspaceView<
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .mobilePointerHover(.highlight)
                 .accessibilityLabel("Now Playing")
                 .accessibilityHint("Restores the minimized player for your paused queue")
                 .help("Restore Mini Player")
@@ -1092,12 +1094,14 @@ public struct IPadWorkspaceView<
                 }
                 .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
             }
+            .mobilePointerHover(.highlight)
             .accessibilityLabel("Command Palette")
             .help("Command Palette (⌘K)")
             Button { workspace.toggleInspector(persistent: metrics.supportsPersistentInspector) } label: {
                 Image(systemName: "sidebar.right").frame(width: 44, height: 44)
                     .foregroundStyle(visible ? palette.accentColor : palette.primaryInk)
             }
+            .mobilePointerHover(.highlight)
             .accessibilityLabel(visible ? "Hide Listening Inspector" : "Show Listening Inspector")
             .help("Listening Inspector (⌥⌘I)")
             Menu {
@@ -1119,6 +1123,7 @@ public struct IPadWorkspaceView<
             } label: {
                 Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
             }
+            .mobilePointerHover(.highlight)
             .accessibilityLabel("Window options")
         }
         .padding(.horizontal, 10)
@@ -1377,7 +1382,9 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                         Image(systemName: "ellipsis.circle")
                             .foregroundStyle(palette.primaryInk)
                             .frame(width: 44, height: 44)
-                    }.accessibilityLabel("More playback actions")
+                    }
+                    .mobilePointerHover(.highlight)
+                    .accessibilityLabel("More playback actions")
                 }
             }
             .padding(.horizontal, metrics.horizontalMargin)
@@ -1500,6 +1507,7 @@ struct IPadListeningInspector: View {
                         Image(systemName: openBooklet == nil ? "book" : "book.fill")
                             .frame(width: 44, height: 44)
                     }
+                    .mobilePointerHover(.highlight)
                     .accessibilityLabel(openBooklet == nil ? "Open album booklet" : "Close booklet")
                     .accessibilityAddTraits(openBooklet == nil ? [] : .isSelected)
                 }
@@ -1512,6 +1520,7 @@ struct IPadListeningInspector: View {
                 }
                 // Escape closes the inspector only where it lies over the page.
                 .keyboardShortcut(workspace.floatingInspector ? KeyboardShortcut.cancelAction : nil)
+                .mobilePointerHover(.highlight)
                 .accessibilityLabel("Close Listening Inspector")
             }
             .padding(.leading, 16)
@@ -1528,6 +1537,7 @@ struct IPadListeningInspector: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .mobilePointerHover(.highlight)
                     .accessibilityLabel(panel.title)
                     .accessibilityAddTraits(openBooklet == nil && workspace.panel == panel ? .isSelected : [])
                     .help(panel.title)
@@ -1653,6 +1663,7 @@ struct IPadListeningInspector: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .mobilePointerHover(.highlight)
                             .mobileDraggableTrack(track, fromQueue: true)
                             .contextMenu { // a mouse cannot swipe a row
                                 IPadQueueRowMenu(index: index, state: state, actions: actions)

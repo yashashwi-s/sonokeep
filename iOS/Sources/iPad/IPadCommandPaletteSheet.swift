@@ -230,6 +230,7 @@ struct IPadCommandPaletteSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .mobilePointerHover(.highlight)
         .listRowBackground(highlighted ? palette.accentSoftFill : Color.clear)
         .accessibilityAddTraits(highlighted ? .isSelected : [])
     }

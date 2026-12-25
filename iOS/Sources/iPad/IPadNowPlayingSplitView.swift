@@ -799,6 +799,7 @@ public struct IPadNowPlayingSplitView<
                         Image(systemName: "gauge.with.needle").frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .mobilePointerHover(.highlight)
                     .accessibilityLabel("Reference Instruments")
                     .help("Reference Instruments")
 
@@ -1881,6 +1882,7 @@ private struct IPadSessionSideBadge: View {
                 .frame(minHeight: MobileDesignTokens.minTapTarget)
                 .contentShape(Rectangle())
             }
+            .mobilePointerHover(.highlight)
             .accessibilityLabel("Active album session, \(glance)")
         }
     }
