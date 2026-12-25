@@ -92,7 +92,7 @@ public struct ArtistsListView: View {
                                         VStack(spacing: 10) {
                                             MobileArtworkImage(
                                                 artworkHash: artist.artworkHash,
-                                                trackFilePath: artist.albums.first?.artworkFallbackFilePath ?? artist.tracks.first?.artworkFallbackFilePath,
+                                                trackFilePath: artist.albums.first?.artworkFallbackFilePath ?? artist.songs.first?.song.artworkFallbackFilePath,
                                                 size: 136,
                                                 cornerRadius: 68,
                                                 cache: store.artworkCache
@@ -106,7 +106,7 @@ public struct ArtistsListView: View {
                                                     .foregroundStyle(palette.primaryInk)
                                                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                                     .multilineTextAlignment(.center)
-                                                Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.tracks.count))")
+                                                Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.songs.count))")
                                                     .font(palette.captionFont(.caption, baseSize: 12))
                                                     .foregroundStyle(palette.secondaryInk)
                                                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
@@ -166,7 +166,7 @@ public struct ArtistsListView: View {
                                 HStack(spacing: 12) {
                                     MobileArtworkImage(
                                         artworkHash: artist.artworkHash,
-                                        trackFilePath: artist.albums.first?.artworkFallbackFilePath ?? artist.tracks.first?.artworkFallbackFilePath,
+                                        trackFilePath: artist.albums.first?.artworkFallbackFilePath ?? artist.songs.first?.song.artworkFallbackFilePath,
                                         size: 46,
                                         cornerRadius: 23,
                                         cache: store.artworkCache
@@ -177,7 +177,7 @@ public struct ArtistsListView: View {
                                         Text(artist.name.shownName)
                                             .font(palette.bodyFont(.body, baseSize: 17))
                                             .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                                        Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.tracks.count))")
+                                        Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.songs.count))")
                                             .font(palette.captionFont(.caption, baseSize: 12))
                                             .foregroundStyle(.secondary)
                                     }
@@ -323,7 +323,7 @@ public struct ArtistDetailView: View {
             }
         }
         .onAppear {
-            if anchorTrackID == nil { anchorTrackID = artist?.tracks.first?.id }
+            if anchorTrackID == nil { anchorTrackID = artist?.songs.first?.id }
         }
         .opensSongPages(store: store, from: .artist(artistKey))
         .iPadNowPlayingToolbarItem()
@@ -391,7 +391,7 @@ public struct ArtistDetailView: View {
 
                     Spacer()
 
-                    Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.tracks.count))")
+                    Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.songs.count))")
                         .font(.subheadline)
                         .foregroundStyle(palette.secondaryInk)
                 }
@@ -404,7 +404,7 @@ public struct ArtistDetailView: View {
                             .accessibilityAddTraits(.isHeader)
                         VStack(spacing: 0) {
                             ForEach(Array(topSongs.enumerated()), id: \.element.id) { idx, track in
-                                artistTrackRow(index: idx, track: track, tracks: topSongs)
+                                artistTrackRow(index: idx, track: track, tracks: { topSongs })
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 6)
                                 if idx < topSongs.count - 1 {
@@ -467,13 +467,12 @@ public struct ArtistDetailView: View {
                         .accessibilityAddTraits(.isHeader)
 
                     LazyVStack(spacing: 0) {
-                        ForEach(NumberedRows(artist.tracks)) { row in
+                        ForEach(NumberedRows(artist.songs)) { row in
                             let index = row.index
-                            let track = row.item
-                            artistTrackRow(index: index, track: track, tracks: artist.tracks)
+                            artistTrackRow(index: index, track: row.item.song, tracks: { artist.tracks })
                                 .padding(.vertical, 6)
                                 .padding(.horizontal, 14)
-                            if index < artist.tracks.count - 1 {
+                            if index < artist.songs.count - 1 {
                                 Divider()
                                     .padding(.leading, 14)
                             }
@@ -515,7 +514,7 @@ public struct ArtistDetailView: View {
             if !topSongs.isEmpty {
                 Section("Top Songs") {
                     ForEach(Array(topSongs.enumerated()), id: \.element.id) { idx, track in
-                        artistTrackRow(index: idx, track: track, tracks: topSongs)
+                        artistTrackRow(index: idx, track: track, tracks: { topSongs })
                     }
                 }
             }
@@ -559,10 +558,8 @@ public struct ArtistDetailView: View {
             }
 
             Section("Songs") {
-                ForEach(NumberedRows(artist.tracks)) { row in
-                    let index = row.index
-                    let track = row.item
-                    artistTrackRow(index: index, track: track, tracks: artist.tracks)
+                ForEach(NumberedRows(artist.songs)) { row in
+                    artistTrackRow(index: row.index, track: row.item.song, tracks: { artist.tracks })
                 }
             }
         }
@@ -579,7 +576,7 @@ public struct ArtistDetailView: View {
         return Array(ranked.prefix(5))
     }
 
-    private func artistTrackRow(index: Int, track snapshot: Track, tracks: [Track]) -> some View {
+    private func artistTrackRow(index: Int, track snapshot: Track, tracks: @escaping () -> [Track]) -> some View {
         let track = store.track(by: snapshot.id) ?? snapshot
         return MobileRichTrackRow(
             track: track,
@@ -589,7 +586,7 @@ public struct ArtistDetailView: View {
             isPlaybackPlaying: store.isPlaybackPlaying,
             store: store,
             onPlay: {
-                let liveTracks = tracks.map { store.track(by: $0.id) ?? $0 }
+                let liveTracks = tracks().map { store.track(by: $0.id) ?? $0 }
                 store.play(tracks: liveTracks, startingAt: index)
             },
             onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },

@@ -221,8 +221,11 @@ final class MobileAppContainer: ObservableObject {
         importer: MobileImportManager, sync: MobileSyncManager
     ) {
         Task { [weak self] in
+            // A long queue takes as long to read as the library and would hold it up. The library knows its songs.
+            let isLibraryFirst = playback.hasLongSessionToRestore
+            if isLibraryFirst { await library.reload() }
             await playback.restoreLastSessionIfNeeded()
-            await library.reload()
+            if !isLibraryFirst { await library.reload() }
             await playback.refreshSavedQueues()
             guard let self else { return }
             // C4: Do NOT fetch StoreKit products on startup; keep launch strictly zero-network.
@@ -625,16 +628,22 @@ private final class MainShellNowPlayingBridge: ObservableObject {
     private var cancellable: AnyCancellable?
 
     init(playback: MobilePlaybackController) {
-        self.state = IPadNowPlayingState(from: playback)
+        self.state = Self.state(of: playback)
         self.cancellable = playback.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self, weak playback] _ in
                 guard let self, let playback else { return }
-                let next = IPadNowPlayingState(from: playback)
+                let next = Self.state(of: playback)
                 if next != self.state {
                     self.state = next
                 }
             }
+    }
+
+    private static func state(of playback: MobilePlaybackController) -> IPadNowPlayingState {
+        let state = IPadNowPlayingState(from: playback)
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return state }
+        return state.withoutQueue(revision: playback.queueRevision)
     }
 }
 

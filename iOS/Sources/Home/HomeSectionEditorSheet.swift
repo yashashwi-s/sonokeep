@@ -513,7 +513,7 @@ public struct HomeSectionEditorSheet: View {
                                 Text(genre.name)
                                     .foregroundStyle(Color.primary)
                                 Spacer()
-                                Text(MobileLibraryFormatting.songCountLabel(genre.tracks.count))
+                                Text(MobileLibraryFormatting.songCountLabel(genre.songs.count))
                                     .font(.caption)
                                     .foregroundStyle(Color.secondary)
                                 if alreadyAdded {

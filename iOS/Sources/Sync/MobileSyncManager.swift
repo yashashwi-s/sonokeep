@@ -358,7 +358,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     @Published public private(set) var lastSyncReceipt: MobileLastSyncReceipt?
     @Published public private(set) var matchedTrackCount: Int = 0
     @Published public private(set) var activeCheckpoint: MobileSyncCheckpoint?
+    /// The albums without their songs.
     @Published public private(set) var availableAlbumsForScope: [GroupedAlbum] = []
+    private var isScopeCatalogInUse = false
     @Published public private(set) var availableArtistsForScope: [String] = []
     @Published public private(set) var availableManualPlaylistsForScope: [ManualPlaylist] = []
     @Published public private(set) var availableSmartPlaylistsForScope: [SmartPlaylist] = []
@@ -1128,7 +1130,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             failedTransferSummary = failures.isEmpty ? nil : failures.joined(separator: "\n")
             await savePersistedStateInBackground().value
             try await reloadPairedPeers()
-            await refreshScopeCatalog()
+            await refreshScopeCatalogIfInUse()
 
             backgroundTasks.finishContinuedTask(success: true)
             phase = .idle
@@ -1224,7 +1226,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         savePersistedState()
 
         notificationCenter.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
-        await refreshScopeCatalog()
+        await refreshScopeCatalogIfInUse()
         if leftover > 0 { throw MusicCleanupError(count: leftover) }
         return decision
     }
@@ -1447,14 +1449,28 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     // MARK: - Scope Catalog Refresh
 
     public func refreshScopeCatalog() async {
+        isScopeCatalogInUse = true
+        await readScopeCatalog()
+    }
+
+    /// Reads the whole library once more, so a sync leaves it alone until a page has asked for the lists.
+    private func refreshScopeCatalogIfInUse() async {
+        if isScopeCatalogInUse { await readScopeCatalog() }
+    }
+
+    private func readScopeCatalog() async {
         do {
-            let albums = try await database.fetchGroupedAlbums(includeOffline: true)
+            // The lists only show names. The songs of the albums would stay in memory a second time: 65 MB for 50,000.
+            let database = self.database
+            let (albums, artists) = try await Task.detached(priority: .userInitiated) {
+                () -> ([GroupedAlbum], [String]) in
+                let albums = try await database.fetchGroupedAlbums(includeOffline: true).map(Self.withoutSongs)
+                let artists = Set(albums.map(\.albumArtist).filter { !$0.isEmpty })
+                    .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                return (albums, artists)
+            }.value
             let manualPlaylists = try await database.fetchManualPlaylists()
             let smartPlaylists = try await database.fetchSmartPlaylists()
-            let artists = await Task.detached(priority: .userInitiated) {
-                Set(albums.map(\.albumArtist).filter { !$0.isEmpty })
-                    .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-            }.value
             availableAlbumsForScope = albums
             availableArtistsForScope = artists
             availableManualPlaylistsForScope = manualPlaylists
@@ -1462,6 +1478,16 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         } catch {
             // Keep existing catalog snapshot on transient DB errors.
         }
+    }
+
+    nonisolated private static func withoutSongs(_ album: GroupedAlbum) -> GroupedAlbum {
+        GroupedAlbum(
+            id: album.id, title: album.title, albumArtist: album.albumArtist, releaseType: album.releaseType,
+            year: album.year, discCount: album.discCount, trackCount: album.trackCount,
+            totalDurationSeconds: album.totalDurationSeconds, artworkHash: album.artworkHash,
+            isCompilation: album.isCompilation, isLossless: album.isLossless, isHiRes: album.isHiRes,
+            genres: album.genres, tracks: []
+        )
     }
 
     // MARK: - Private Two-Way Sync Helpers
@@ -2389,9 +2415,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
         }
         let localTracks = targetIDs.isEmpty ? [] : try await database.fetchTracks(ids: Array(targetIDs))
-        var localTracksByID: [UUID: Track] = [:]
-        localTracksByID.reserveCapacity(localTracks.count)
-        for t in localTracks { localTracksByID[t.id] = t }
+        var localTracksByID = SongTable(localTracks)
 
         var metadataUpdatesToUpsert: [Track] = []
         var tracksNeedingTransfer: [Track] = []
@@ -2407,8 +2431,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
         // 1. Reconcile full track records returned by Mac.
         let removedHere = persistedState.peerMetadata[peer.peerID]?.removedOnDeviceTrackIDs ?? []
+        // The first sync brings every song, and a table of 50,000 of them takes 170 MB. Only their IDs are asked for below.
+        let remoteTracks = Array(remoteTracksByID.values)
+        remoteTracksByID.removeAll()
         let sorted = await Self.sortRemoteTracks(
-            Array(remoteTracksByID.values), localTracksByID: localTracksByID, removedHere: removedHere,
+            remoteTracks, localTracksByID: localTracksByID, removedHere: removedHere,
             preferAAC256: peer.scope.saveSpaceTranscodeAAC256, remoteOrigin: peer.peerID, localPeerID: localPeerID
         )
         metadataUpdatesToUpsert = sorted.metadataOnly
@@ -2424,7 +2451,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 break // Below, where the whole list is known.
 
             case .rating:
-                guard remoteTracksByID[trackID] == nil, var local = localTracksByID[trackID] else { continue }
+                guard !presentRemoteIDs.contains(trackID), var local = localTracksByID[trackID] else { continue }
                 if let payload = decodeSimplePayload(entry.payloadJSON),
                    let rating = payload.rating {
                     let updatedAt = payload.updatedAt ?? entry.updatedAt
@@ -2448,7 +2475,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 }
 
             case .loved:
-                guard remoteTracksByID[trackID] == nil, var local = localTracksByID[trackID] else { continue }
+                guard !presentRemoteIDs.contains(trackID), var local = localTracksByID[trackID] else { continue }
                 if let payload = decodeSimplePayload(entry.payloadJSON),
                    let isLoved = payload.isLoved {
                     let updatedAt = payload.updatedAt ?? entry.updatedAt
@@ -2477,7 +2504,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         deletedCandidateIDs = Self.removedSongs(in: allEntries, listedByMac: presentRemoteIDs)
-            .filter { localTracksByID[$0] != nil }
+            .filter { localTracksByID.contains($0) }
 
         // Batch upsert metadata-only updates cleanly tagged with the Mac's origin so outbound sync never re-pushes them.
         if !metadataUpdatesToUpsert.isEmpty {
@@ -2495,7 +2522,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         // 3. Evaluate deletions strictly under zero-silent-delete rules.
         var newlyQueuedCount = 0
         if !deletedCandidateIDs.isEmpty {
-            let localIDs = Set(localTracksByID.keys)
+            let localIDs = Set(localTracksByID.ids)
             let remotePresent = localIDs.subtracting(deletedCandidateIDs)
             let decision = SyncMergeEngine.evaluateDeletions(
                 localTrackIDs: localIDs,
@@ -2599,7 +2626,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             latestChange: allEntries.last(where: { $0.seq == highestSeq }).map(MacChange.init),
             metadataUpdatedCount: metadataUpdatesToUpsert.count,
             tracksNeedingAudioOrCommit: tracksNeedingTransfer,
-            replacedOrRemovedTrackIDs: Set(remoteTracksByID.keys).union(
+            replacedOrRemovedTrackIDs: presentRemoteIDs.union(
                 allEntries.lazy.filter { $0.entityType == .track && $0.op == .delete }.compactMap { UUID(uuidString: $0.entityID) }
             ),
             mentionedTrackIDs: targetIDs,
@@ -2786,14 +2813,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// Splits the Mac's songs into those that only need their tags updated here and those whose file is missing.
     /// Looks at every file once, so it runs away from the main thread.
     nonisolated private static func sortRemoteTracks(
-        _ remoteTracks: [Track], localTracksByID: [UUID: Track], removedHere: Set<UUID>,
+        _ remoteTracks: [Track], localTracksByID: SongTable, removedHere: Set<UUID>,
         preferAAC256: Bool, remoteOrigin: String, localPeerID: String
     ) async -> (metadataOnly: [Track], needingTransfer: [Track]) {
         let fm = FileManager.default
         var metadataOnly: [Track] = []
         var needingTransfer: [Track] = []
         for remoteTrack in remoteTracks {
-            if removedHere.contains(remoteTrack.id), localTracksByID[remoteTrack.id] == nil { continue }
+            if removedHere.contains(remoteTrack.id), !localTracksByID.contains(remoteTrack.id) { continue }
             guard SupportedMobileFormats.isSupported(format: remoteTrack.format) else {
                 needingTransfer.append(remoteTrack) // Tracked as skipped unsupported in plan
                 continue

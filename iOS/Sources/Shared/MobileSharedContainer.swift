@@ -110,9 +110,24 @@ public enum MobileTrackPathResolver {
         musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
         linkedFolders: LinkedFoldersStore = .shared
     ) async -> Int {
+        let folders = await repairRelocatedFolders(
+            in: database, musicDirectoryURL: musicDirectoryURL, linkedFolders: linkedFolders
+        )
+        guard let library = try? await database.fetchAllTracks() else { return folders }
+        let songs = await repairRelocatedSongs(
+            library, in: database, musicDirectoryURL: musicDirectoryURL, linkedFolders: linkedFolders
+        )
+        return folders + songs
+    }
+
+    /// The first part: folders that lie in the place of an older container, with the songs in them.
+    static func repairRelocatedFolders(
+        in database: LibraryDatabase,
+        musicDirectoryURL: URL,
+        linkedFolders: LinkedFoldersStore = .shared
+    ) async -> Int {
         let fm = FileManager.default
         let currentMusicRoot = trimmedDirectoryPath(musicDirectoryURL.path)
-        let currentMusicPrefix = currentMusicRoot + "/"
         var repairedCount = 0
 
         if let sources = try? await database.fetchSources() {
@@ -138,11 +153,19 @@ public enum MobileTrackPathResolver {
             }
         }
 
-        // Fast-check tracks whose path contains an older container prefix outside currentMusicPrefix.
-        guard let allTracks = try? await database.fetchAllTracks(sort: TrackSortSpec(field: "title", ascending: true)) else {
-            return repairedCount
-        }
+        return repairedCount
+    }
 
+    /// The second part: songs that still have an older path after the first. `allTracks` is the library as it was read
+    /// after that, so the start of the app does not read 50,000 songs twice.
+    static func repairRelocatedSongs(
+        _ allTracks: [Track],
+        in database: LibraryDatabase,
+        musicDirectoryURL: URL,
+        linkedFolders: LinkedFoldersStore = .shared
+    ) async -> Int {
+        let fm = FileManager.default
+        let currentMusicPrefix = trimmedDirectoryPath(musicDirectoryURL.path) + "/"
         var newPlaces: [UUID: (old: String, path: String)] = [:]
         for track in allTracks {
             guard !track.filePath.isEmpty, !track.filePath.hasPrefix(currentMusicPrefix) else { continue }
@@ -160,21 +183,18 @@ public enum MobileTrackPathResolver {
             }
         }
 
-        if !newPlaces.isEmpty {
-            // Looking for every file takes a while. A heart or a play made meanwhile stays.
-            let places = newPlaces
-            let changed = try? await database.changeMobileTracks(Array(places.keys)) { track in
-                guard let place = places[track.id], place.old == track.filePath else { return false }
-                track.filePath = place.path
-                if (track.relativePath ?? "").isEmpty, place.path.hasPrefix(currentMusicPrefix) {
-                    track.relativePath = String(place.path.dropFirst(currentMusicPrefix.count))
-                }
-                return true
+        guard !newPlaces.isEmpty else { return 0 }
+        // Looking for every file takes a while. A heart or a play made meanwhile stays.
+        let places = newPlaces
+        let changed = try? await database.changeMobileTracks(Array(places.keys)) { track in
+            guard let place = places[track.id], place.old == track.filePath else { return false }
+            track.filePath = place.path
+            if (track.relativePath ?? "").isEmpty, place.path.hasPrefix(currentMusicPrefix) {
+                track.relativePath = String(place.path.dropFirst(currentMusicPrefix.count))
             }
-            repairedCount += changed?.count ?? 0
+            return true
         }
-
-        return repairedCount
+        return changed?.count ?? 0
     }
 
     private static func sanitizedRelativePath(_ raw: String?) -> String? {
