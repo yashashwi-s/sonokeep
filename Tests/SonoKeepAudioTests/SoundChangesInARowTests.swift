@@ -179,6 +179,32 @@ final class SoundChangesInARowTests: XCTestCase {
         XCTAssertEqual(room.currentLoadedInfo?.targetSampleRate, 44_100)
     }
 
+    /// Another output device starts the conversion in the background and the song right after it.
+    func testASongThatStartsDuringTheConversionHasTheRoomCorrectionOfItsSampleRate() throws {
+        let room = ConvolutionEngine(sampleRate: 44_100)
+        var impulse = [Float](repeating: 0, count: 100_000)
+        impulse[0] = 0.5
+        try room.loadRawImpulse(left: impulse, sampleRate: 44_100)
+        var settings = room.currentSettings
+        settings.isEnabled = true
+        room.updateSettings(settings)
+        let latency = room.latencyMilliseconds // tells when the conversion has begun
+        let slow = expectation(description: "the conversion in the background")
+        DispatchQueue.global().async {
+            room.updateSampleRate(48_000)
+            slow.fulfill()
+        }
+        while room.latencyMilliseconds == latency { usleep(100) }
+        room.updateSampleRate(48_000)
+        room.reset()
+        let isReady = room.currentLoadedInfo?.targetSampleRate == 48_000
+        let sound = tone(blocks: 40, before: { block in
+            if block == 20 { self.wait(for: [slow], timeout: 30) }
+        }, process: room.processStereo)
+        XCTAssertTrue(isReady)
+        XCTAssertLessThan(sharpestCorner(sound, from: 1_100), 0.003)
+    }
+
     func testReplayGainSwitchedOffOrMetAtAJoinIsAMoveAlsoWithoutOtherEffects() {
         for isJoin in [false, true] {
             let ring = StereoPCMRingBuffer(capacityPowerOfTwo: 16_384)
