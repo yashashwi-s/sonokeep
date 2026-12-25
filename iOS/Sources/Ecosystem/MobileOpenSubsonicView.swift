@@ -497,6 +497,7 @@ private struct ServerSheet: View {
     private var hasEdits: Bool {
         name != (editing?.name ?? "") || address != (editing?.serverURL ?? "")
             || username != (editing?.username ?? "") || !password.isEmpty
+            || budget != max(512, editing?.maxOfflineCacheMB ?? 2048)
     }
 
     var body: some View {
