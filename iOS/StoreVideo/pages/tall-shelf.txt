@@ -17,8 +17,8 @@ sweep 0.4 0.4 Raven,|Vine|The Red Kerchief|Rain Below|Préludes|Sunny Autumn|Vio
 sleep 1
 shot after one
 tree after one
-# the third shelf goes down to just above the card with the cover
-slide 0.5 0.62 0.5 0.474 0.8
+# the third shelf goes up to just above the card with the cover; the finger begins between two shelves, on a record it would take that one
+slide 0.5 0.679 0.5 0.533 0.8
 sleep 1.5
 shot low shelf
 tree low shelf
