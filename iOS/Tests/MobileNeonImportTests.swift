@@ -128,12 +128,16 @@ final class MobileNeonImportTests: XCTestCase {
     func testWiFiIdleTimeoutCleansStagedTempFileAndClearsReceivingProgress() async throws {
         let stagingDir = tempRootURL.appendingPathComponent("WiFiTimeoutStaging", isDirectory: true)
         let lastProgress = LockedBox<WiFiIncomingFile?>(nil)
+        let sawNonNilProgress = LockedBox<Bool>(false)
         let server = WiFiBrowserTransferServer(
             stagingDirectory: stagingDir,
             availableBytesProvider: { 4 * 1_073_741_824 },
-            ioIdleTimeoutSeconds: 0.25,
+            ioIdleTimeoutSeconds: 0.5,
             onFileReceived: { _, _ in .imported(title: "Never", artist: "Never") },
-            onReceiving: { file in lastProgress.set(file) }
+            onReceiving: { file in
+                if file != nil { sawNonNilProgress.set(true) }
+                lastProgress.set(file)
+            }
         )
         let info = try await server.start(preferredPort: 0)
         defer { server.stop() }
@@ -146,10 +150,15 @@ final class MobileNeonImportTests: XCTestCase {
             + String(repeating: "A", count: 64)
         try await sendRawData(Data(partialRequest.utf8), over: connection)
 
-        // Wait past the 0.25s idle timeout for server cleanup.
-        try await Task.sleep(for: .milliseconds(700))
+        // Send a second small chunk past the 300ms progress report interval before stalling.
+        try await Task.sleep(for: .milliseconds(350))
+        try await sendRawData(Data(repeating: 0x42, count: 64), over: connection)
+
+        // Wait past the 0.5s idle timeout for server cleanup.
+        try await Task.sleep(for: .milliseconds(900))
 
         let remainingFiles = (try? FileManager.default.contentsOfDirectory(atPath: stagingDir.path)) ?? []
+        XCTAssertTrue(sawNonNilProgress.get(), "Upload should have reported active receiving progress before stalling")
         XCTAssertTrue(remainingFiles.isEmpty, "Stalled partial staging file must be deleted after idle timeout")
         XCTAssertNil(lastProgress.get(), "Stalled upload progress must clear on timeout")
     }
@@ -370,25 +379,35 @@ final class MobileNeonImportTests: XCTestCase {
             try writeMinimalWAV(to: url, frequencyHz: 200 + Double(i) * 10)
             fileURLs.append(url)
         }
+        // Trailing iCloud placeholder runs after all 30 local songs, proving mid-import SQLite persistence.
+        try Data("stand-in".utf8).write(to: folder.appendingPathComponent(".Cloud 0.wav.icloud"))
 
         // Seed track #25 as an existing offline track whose file disappeared, triggering giveFile() mid-batch.
         let offlineHash = try SyncSHA256.hashFile(at: fileURLs[24])
         let offlineTrack = Track(
             filePath: "/missing/drive/25 Track.wav",
+            isOffline: true,
             format: .wav,
             sampleRate: 44_100,
             bitDepth: 16,
             durationSeconds: 0.2,
             isLossless: true,
             title: "Recovered Track",
-            contentSHA256: offlineHash,
-            isOffline: true
+            contentSHA256: offlineHash
         )
         try await database.upsertTrack(offlineTrack)
 
         let manager = makeManager()
+        let savedMidImport = LockedBox<Int>(0)
+        let db = database!
+        manager.downloadFromCloud = { _ in
+            let count = (try? await db.fetchAllTracks().count) ?? 0
+            savedMidImport.set(count)
+            return false
+        }
         await manager.importFileURLs([folder], linkFolderIfPossible: false)
 
+        XCTAssertEqual(savedMidImport.get(), 26, "25 newly imported songs plus the 1 giveFile-recovered song must already be persisted mid-import")
         let stored = try await database.fetchAllTracks()
         XCTAssertEqual(stored.count, 30)
         XCTAssertEqual(stored.first(where: { $0.id == offlineTrack.id })?.isOffline, false)

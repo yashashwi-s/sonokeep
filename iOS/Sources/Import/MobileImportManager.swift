@@ -2677,7 +2677,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileWriteOutOfSpaceError {
             return true
         }
-        if nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(ENOSPC) {
+        if nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(POSIXErrorCode.ENOSPC.rawValue) {
             return true
         }
         if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
