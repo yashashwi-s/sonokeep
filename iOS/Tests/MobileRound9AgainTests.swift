@@ -75,4 +75,31 @@ final class MobileRound9AgainTests: XCTestCase {
         XCTAssertEqual(StudioWindowLayout.saved(window: Data("?".utf8), last: last)?.arrangement, .reading)
         XCTAssertNil(StudioWindowLayout.saved(window: nil, last: nil))
     }
+
+    /// Songs from a music server were counted as saved, and gone when the queue was opened again.
+    func testSavingAQueueSaysWhichSongsCannotBeKept() async throws {
+        let mine = song("Mine"), served = song("Served")
+        let database = try LibraryDatabase(inMemory: true)
+        try await database.upsertTracks([mine])
+        let store = MobileLibraryStore(
+            database: database, artworkCache: MobileArtworkCache(cacheDirectory: folder, database: database),
+            userDefaults: try makeDefaults()
+        )
+        // Before the library was read nobody can say that a song is missing in it.
+        XCTAssertNil(QueueKeeping(queue: [mine, served], library: store).note)
+        await store.reload()
+
+        let all = QueueKeeping(queue: [mine], library: store)
+        XCTAssertNil(all.note)
+        XCTAssertEqual(all.keptIDs, [mine.id])
+
+        let some = QueueKeeping(queue: [served, mine, mine], library: store)
+        XCTAssertEqual(some.keptIDs, [mine.id, mine.id])
+        XCTAssertNotNil(some.note)
+        XCTAssertFalse(some.isImpossible)
+
+        let none = QueueKeeping(queue: [served], library: store)
+        XCTAssertTrue(none.isImpossible)
+        XCTAssertEqual(none.note, QueueKeeping.onlyServerSongs)
+    }
 }
