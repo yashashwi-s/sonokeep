@@ -217,4 +217,26 @@ final class MetadataPathSafetyTests: XCTestCase {
         XCTAssertEqual(written.path, sidecarURL.path)
         XCTAssertTrue(FileManager.default.fileExists(atPath: sidecarURL.path))
     }
+
+    // MARK: - AudioIntegrityBatchReport CSV Escaping
+
+    func testAudioIntegrityBatchReportCSVEscaping() {
+        let result = AudioIntegrityResult(
+            trackID: UUID(),
+            filePath: "/Music/=Album/track.flac",
+            title: "=Track\rTitle",
+            formatLabel: "FLAC",
+            status: .warning,
+            decodedFrames: 0,
+            decodedDurationSeconds: 1.5,
+            expectedDurationSeconds: 2.0,
+            detail: "@note, \"check\"\rline2"
+        )
+        let report = AudioIntegrityBatchReport(results: [result])
+        let csv = report.exportCSV()
+
+        XCTAssertTrue(csv.contains("\"\t=Track\rTitle\""), csv)
+        XCTAssertTrue(csv.contains("\"\t@note, \"\"check\"\"\rline2\""), csv)
+        XCTAssertTrue(csv.contains(",1.50,2.00,"), csv)
+    }
 }
