@@ -1,4 +1,5 @@
 import Foundation
+import SonoKeepCore
 import XCTest
 @testable import SonoKeepSync
 
@@ -90,6 +91,49 @@ final class RandomWireTests: XCTestCase {
             )
             XCTAssertEqual(try Data(contentsOf: target), song, "seed \(seed)")
         }
+    }
+
+    /// Notes and listening history go to the other device in pages. Every page has to fit, nothing may be missing.
+    func testPagesOfNotesAndHistoryFit() throws {
+        for seed in Self.seeds(30) {
+            var dice = Dice(state: seed &* 7919)
+            let bundle = SKS3SidecarBundle(
+                originDeviceID: "phone",
+                playEvents: (0..<dice.below(200)).map { _ in
+                    PlayEventRecord(trackID: UUID(), playedAt: Date(timeIntervalSince1970: Double(dice.below(1 << 30)) / 7), durationSeconds: 3)
+                },
+                bookmarks: (0..<dice.below(60)).map {
+                    TrackBookmark(trackID: UUID(), trackPath: "/m/\($0)", positionSeconds: 1, name: String(repeating: "é\"", count: dice.below(400)))
+                },
+                savedQueues: (0..<dice.below(10)).map { number in
+                    SavedQueue(name: "Queue \(number)", trackIDs: (0..<dice.below(50)).map { _ in UUID() })
+                }
+            )
+            let limit = 300 + dice.below(20_000)
+            let pages = SidecarMergeEngine.paginate(bundle, maxEncodedBytes: limit)
+            XCTAssertEqual(pages.flatMap(\.playEvents), bundle.playEvents, "seed \(seed)")
+            XCTAssertEqual(pages.flatMap(\.bookmarks), bundle.bookmarks, "seed \(seed)")
+            XCTAssertEqual(pages.flatMap(\.savedQueues), bundle.savedQueues, "seed \(seed)")
+            XCTAssertEqual(pages.map(\.pageIndex), Array(pages.indices), "seed \(seed)")
+            for page in pages {
+                XCTAssertEqual(page.totalPages, pages.count, "seed \(seed)")
+                let size = try SyncFrame.json(msgType: .sidecarSync, body: page).payload.count
+                let items = page.playEvents.count + page.bookmarks.count + page.savedQueues.count
+                // Something larger than a page goes alone.
+                XCTAssertTrue(size <= limit || items == 1, "seed \(seed): \(size) bytes, \(limit) allowed")
+            }
+        }
+    }
+
+    /// A history of some years took seconds to cut, on both devices and at every sync.
+    func testALongListeningHistoryIsCutQuickly() {
+        let events = (0..<30_000).map {
+            PlayEventRecord(trackID: UUID(), playedAt: Date(timeIntervalSince1970: Double($0) * 300), durationSeconds: 200)
+        }
+        let start = Date()
+        let pages = SidecarMergeEngine.paginate(SKS3SidecarBundle(originDeviceID: "phone", playEvents: events), maxEncodedBytes: 200_000)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        XCTAssertEqual(pages.flatMap(\.playEvents).count, events.count)
     }
 
     // MARK: - Helpers
