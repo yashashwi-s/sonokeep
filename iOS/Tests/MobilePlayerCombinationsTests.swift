@@ -179,4 +179,36 @@ final class MobilePlayerCombinationsTests: XCTestCase {
         player.repeatMode = .all
         XCTAssertTrue(player.hasSongToSkipTo)
     }
+
+    // MARK: - A repeating passage
+
+    /// With a crossfade, the next song was heard over the end of the passage in every round, and a passage up to the end
+    /// of the song could go on to the next song instead of back to A.
+    func testNoSongFollowsWhileAPassageRepeats() async throws {
+        let one = try writeSong("One", album: "First album"), two = try writeSong("Two", album: "Second album")
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        player.crossfadeEnabled = true
+        await player.play(tracks: [one, two], startingAt: 0)
+        func prepared() -> String? { player.engine.decoderStream?.preloadedNextTrack?.title }
+        let isPrepared = await eventually { prepared() == "Two" }
+        XCTAssertTrue(isPrepared)
+
+        player.setABLoopStart(at: 50)
+        XCTAssertEqual(prepared(), "Two", "A alone is no passage yet")
+        player.setABLoopEnd(at: 59.9)
+        let isHeld = await eventually { prepared() == nil }
+        XCTAssertTrue(isHeld)
+        await player.handleStreamCompleted()
+        XCTAssertEqual(player.currentTrack?.id, one.id)
+        XCTAssertEqual(player.currentQueueIndex, 0)
+        XCTAssertTrue(player.isABLoopActive)
+        XCTAssertGreaterThanOrEqual(player.currentTime, 50)
+
+        player.clearABLoop()
+        let isPreparedAgain = await eventually { prepared() == "Two" }
+        XCTAssertTrue(isPreparedAgain)
+        await player.handleStreamCompleted()
+        XCTAssertEqual(player.currentTrack?.id, two.id)
+    }
 }

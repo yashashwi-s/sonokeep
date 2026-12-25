@@ -684,8 +684,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
-    @Published public var abLoopStartSeconds: Double? = nil
-    @Published public var abLoopEndSeconds: Double? = nil
+    @Published public var abLoopStartSeconds: Double? = nil {
+        didSet { holdNextSongWhileLooping() }
+    }
+    @Published public var abLoopEndSeconds: Double? = nil {
+        didSet { holdNextSongWhileLooping() }
+    }
+    private var loopHoldsNextSong = false
     public var isABLoopActive: Bool {
         guard let a = abLoopStartSeconds, let b = abLoopEndSeconds else { return false }
         return b > a + 0.25
@@ -4467,6 +4472,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return nil
     }
 
+    /// While a passage repeats, no song follows. A crossfade would play the next one over the end of the passage.
+    private func holdNextSongWhileLooping() {
+        guard loopHoldsNextSong != isABLoopActive else { return }
+        loopHoldsNextSong = isABLoopActive
+        refreshPreloadedNextTrack()
+    }
+
     private func refreshPreloadedNextTrack() {
         guard let currentTrack else { return }
         let next = nextTrackCandidate()
@@ -4475,7 +4487,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         } ?? false
         applyStopAtEnd(next: next)
         engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: currentTrack, next: next)
-        engine.preloadNextTrack(crossesSideBreak ? nil : next)
+        engine.preloadNextTrack(crossesSideBreak || isABLoopActive ? nil : next)
     }
 
     /// Whether the song fades out and the music stops with it, or the next one follows.
@@ -4513,6 +4525,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 return
             }
             self.isPlaying = (newStatus == .playing)
+            if self.isABLoopActive {
+                // A jump back from the end of a song opens it again, together with the song after it.
+                Task { @MainActor [weak self] in
+                    guard let self, self.isABLoopActive else { return }
+                    self.refreshPreloadedNextTrack()
+                }
+            }
             if newStatus == .playing {
                 self.isMiniPlayerDismissed = false
                 self.playSessionLastTickWallTime = Date()
@@ -4840,6 +4859,15 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         if (sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue) && nextTrackCandidate() == nil {
             completeSleepTimerStop()
+            return
+        }
+
+        // The passage ends with the song, which can be over before B was noticed, above all with the screen off.
+        if !brokeOff, isABLoopActive, let loopStart = abLoopStartSeconds {
+            currentTime = loopStart
+            engine.seek(to: loopStart)
+            engine.resume()
+            updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
             return
         }
 
