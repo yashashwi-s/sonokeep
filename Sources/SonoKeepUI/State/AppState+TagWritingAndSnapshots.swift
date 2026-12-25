@@ -887,12 +887,17 @@ extension AppState {
                 // then pop it on the next MainActor turn so isUndoing == true places Redo back onto the redo stack.
                 let reoffer = UndoMark()
                 let reofferState = RedoReofferState()
+                let reofferToken = UUID()
+                target.undoTransactionStackByManager[managerKey, default: []].append(reofferToken)
                 undoManager.registerUndo(withTarget: reoffer) { [reoffer, weak self] _ in
                     _ = reoffer
                     guard !reofferState.didReoffer,
                           let target = self,
                           target.activeLibraryGeneration == expectedLibraryGen else { return }
                     reofferState.didReoffer = true
+                    if let place = target.undoTransactionStackByManager[managerKey]?.lastIndex(of: reofferToken) {
+                        target.undoTransactionStackByManager[managerKey]?.remove(at: place)
+                    }
                     target.registerTagCommitRedo(
                         transaction: transaction,
                         redoTracks: redoTracks,
@@ -905,11 +910,18 @@ extension AppState {
                 undoManager.setActionName(operationName)
                 Task { @MainActor [weak self, weak reoffer] in
                     guard let target = self,
-                          reoffer != nil,
+                          let reoffer,
                           !reofferState.didReoffer,
                           target.activeLibraryGeneration == expectedLibraryGen else { return }
-                    if undoManager.canUndo && undoManager.undoActionName == operationName {
+                    if undoManager.canUndo,
+                       undoManager.undoActionName == operationName,
+                       target.undoTransactionStackByManager[managerKey]?.last == reofferToken {
                         undoManager.undo()
+                    } else {
+                        undoManager.removeAllActions(withTarget: reoffer)
+                        if let place = target.undoTransactionStackByManager[managerKey]?.lastIndex(of: reofferToken) {
+                            target.undoTransactionStackByManager[managerKey]?.remove(at: place)
+                        }
                     }
                 }
                 return
@@ -933,7 +945,8 @@ extension AppState {
                     guard target.activeLibraryGeneration == expectedLibraryGen else { return }
                     if undo != nil,
                        undoManager.canUndo,
-                       undoManager.undoActionName == operationName {
+                       undoManager.undoActionName == operationName,
+                       target.undoTransactionStackByManager[managerKey]?.last == transaction.id {
                         nextBinding.reofferRedoOnUndo = true
                         undoManager.undo()
                     } else {
