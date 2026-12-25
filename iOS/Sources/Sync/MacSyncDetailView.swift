@@ -191,6 +191,8 @@ public struct MacSyncDetailView: View {
                     .mobilePointerHover(.highlight)
 
                 case .error:
+                    // The sentence above says "Turn it on in Settings."
+                    if syncManager.isLocalNetworkOff { openSettingsButton }
                     Button("Try Again") {
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                         Task { await syncManager.syncNow(preferredPeerIDString: syncManager.lastTriedPeerID) }
@@ -254,19 +256,23 @@ public struct MacSyncDetailView: View {
             Text(MobileSyncClientError.localNetworkOff.localizedDescription)
                 .font(.footnote)
                 .foregroundStyle(palette.cautionColor)
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
-                }
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
-            .mobilePointerHover(.highlight)
+            openSettingsButton
         } else {
             Text("Make sure SonoKeep is open on your Mac, both devices are on the same Wi-Fi network, and Local Network access is enabled for SonoKeep.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private var openSettingsButton: some View {
+        Button("Open Settings") {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .mobilePointerHover(.highlight)
     }
 
     // MARK: - Paired Macs Section
