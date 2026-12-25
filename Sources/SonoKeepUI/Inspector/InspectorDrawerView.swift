@@ -1847,7 +1847,7 @@ private struct InspectorTagsEditorTab: View {
                 {
                     showLibraryOnlyCoachMark = true
                 }
-                func latest(_ songs: [Track]) -> [Track] {
+                let latest: ([Track]) -> [Track] = { songs in
                     songs.map { appState.tracksByID[$0.id] ?? appState.resolvedTrackCache[$0.id] ?? $0 }
                 }
                 // Writing takes a while. Other songs can be selected by now, and more can have been typed.
