@@ -73,4 +73,22 @@ final class MobileToolPagesTests: XCTestCase {
         ]
         XCTAssertEqual(MobileMusicWorkspace.playable(rows), [first.id, last.id])
     }
+
+    // MARK: - Servers
+
+    @MainActor
+    func testStopStillEndsARequestWhosePageWasClosed() async throws {
+        let suite = "MobileToolPagesTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let store = MobileOpenSubsonicStore(userDefaults: defaults, cacheDirectory: folder)
+        let ended = expectation(description: "The request ended")
+        store.startCatalogRequest {
+            try? await Task.sleep(for: .seconds(60))
+            if Task.isCancelled { ended.fulfill() }
+        }
+        store.stopCatalogRequest()
+        await fulfillment(of: [ended], timeout: 5)
+    }
 }
