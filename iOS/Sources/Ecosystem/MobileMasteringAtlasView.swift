@@ -524,26 +524,8 @@ public struct MobileMasteringAtlasView: View {
         scanPauseReason = nil
         scanResult = nil
 
-        let pending = store.tracks.filter { !measuredIDs.contains($0.id) && !$0.isOffline && !$0.isCorrupt && !$0.format.isDSD && ($0.dynamicRangeDR ?? 0) <= 0 }
-        guard !pending.isEmpty else {
-            scanPauseReason = String(localized: "No local decodable PCM tracks remain to measure (offline, corrupt, or DSD tracks are skipped).")
-            return
-        }
-
-        if ProcessInfo.processInfo.isLowPowerModeEnabled {
-            scanPauseReason = String(localized: "Paused in Low Power Mode. Turn off Low Power Mode to measure missing albums.")
-            return
-        }
-        let thermal = ProcessInfo.processInfo.thermalState
-        if thermal == .serious || thermal == .critical {
-            scanPauseReason = String(localized: "Paused to keep your device cool. Try again once temperatures drop.")
-            return
-        }
-
-        isScanning = true
-        scanCompleted = 0
-        scanTotal = pending.count
-
+        let allTracks = store.tracks
+        let alreadyMeasured = measuredIDs
         let db = store.database
         let cache = MasterFingerprintCache()
         let id = UUID()
@@ -558,6 +540,33 @@ public struct MobileMasteringAtlasView: View {
                     }
                 }
             }
+
+            let pending = await Task.detached(priority: .userInitiated) {
+                allTracks.filter {
+                    !alreadyMeasured.contains($0.id) && !$0.isOffline && !$0.isCorrupt && !$0.format.isDSD && ($0.dynamicRangeDR ?? 0) <= 0
+                }
+            }.value
+            guard !Task.isCancelled, self.scanID == id else { return }
+
+            guard !pending.isEmpty else {
+                scanPauseReason = String(localized: "No local decodable PCM tracks remain to measure (offline, corrupt, or DSD tracks are skipped).")
+                return
+            }
+
+            if ProcessInfo.processInfo.isLowPowerModeEnabled {
+                scanPauseReason = String(localized: "Paused in Low Power Mode. Turn off Low Power Mode to measure missing albums.")
+                return
+            }
+            let thermal = ProcessInfo.processInfo.thermalState
+            if thermal == .serious || thermal == .critical {
+                scanPauseReason = String(localized: "Paused to keep your device cool. Try again once temperatures drop.")
+                return
+            }
+
+            isScanning = true
+            scanCompleted = 0
+            scanTotal = pending.count
+
             let analyzer = MasterFingerprintAnalyzer()
             var completed = 0
             var leftInCloud = 0
