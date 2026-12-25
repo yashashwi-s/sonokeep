@@ -41,3 +41,4 @@
 - For January, clip 3: a stronger version turns Safe Tag Writing on, corrects, undoes, and shows that the files are as before.
 - 08:10: clip 6: 5 of 10, dropped: nothing a keyboard person does not expect. Clip 3: 7; new order from the same recording: files beside the corrected list first, then the undo.
 - 08:15: clip 3: 8 of 10, finished. Finished: 1, 3, 7, 8, all sent, kit too.
+- 08:30: fourth iPad recording: short taps are missed by the slow simulator. Longer taps now, and before the clip the robot repeats a tap until it sees the result (until). Fifth try queued.

@@ -14,6 +14,7 @@ import XCTest
 ///   keytest <part of what>                   it should be there now. If not, keys do not work here (see "nokeys")
 /// What a hand does:
 ///   tap <what> | tap~ <part of what>         looks for it first
+///   until <what> | <proof>                  touches it again until the proof is seen
 ///   touch @<name> | touch <x> <y>            at once. Places are parts of the screen, 0 to 1
 ///   slide <x1> <y1> <x2> <y2> <seconds>      a finger that starts and stops softly
 ///   flick <x1> <y1> <x2> <y2> <seconds>      a finger that leaves while it moves, the page runs on
@@ -134,7 +135,7 @@ final class Robot: XCTestCase {
         return result
     }
 
-    private func touch(_ p: CGPoint) -> String? { follow([p], [0], lift: 0.09) }
+    private func touch(_ p: CGPoint) -> String? { follow([p], [0], lift: 0.16) }
 
     /// soft: starts and stops like a hand. Otherwise the finger leaves the glass at full speed. curve: how far the
     /// path leaves the straight line, as part of its length. wait: how long the finger rests before it moves.
@@ -212,6 +213,15 @@ final class Robot: XCTestCase {
         case "tap", "tap~":
             guard let found = waitFor(rest, partly: verb == "tap~", seconds: 8) else { return "not on screen" }
             return touch(CGPoint(x: found.frame.midX, y: found.frame.midY))
+        case "until": // until WHAT | PROOF: touches it again until the proof is on the screen. Parts of names are enough. Only before the clip
+            let two = rest.components(separatedBy: " | ")
+            guard two.count == 2 else { return "until WHAT | PROOF" }
+            for _ in 0..<6 {
+                if (element(two[1], partly: false) ?? element(two[1], partly: true)) != nil { return nil }
+                if let found = element(two[0], partly: false) ?? element(two[0], partly: true) { _ = touch(CGPoint(x: found.frame.midX, y: found.frame.midY)) }
+                if (waitFor(two[1], partly: false, seconds: 4) ?? waitFor(two[1], partly: true, seconds: 1)) != nil { return nil }
+            }
+            return "never appeared"
         case "touch":
             if let known = place(rest) { return touch(known) }
             let n = numbers(rest)
