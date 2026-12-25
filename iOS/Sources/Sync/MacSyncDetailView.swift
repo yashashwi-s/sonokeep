@@ -9,6 +9,7 @@ public struct MacSyncDetailView: View {
     @ObservedObject private var syncManager: MobileSyncManager
 
     @State private var isShowingPairingSheet = false
+    @State private var viewerID = UUID()
     @State private var peerPendingUnpair: SyncPeerRecord?
     @State private var pendingRemovalIDs: Set<UUID> = []
     @StateObject private var removal = LibraryChange()
@@ -98,11 +99,11 @@ public struct MacSyncDetailView: View {
             Text("These songs left your Mac sync scope. SonoKeep will remove their local copies. Your Mac library will stay unchanged.")
         }
         .onAppear {
-            syncManager.beginDiscovery(for: "macSync")
+            syncManager.beginDiscovery(for: viewerID)
         }
         .onDisappear {
             // Automatic sync goes on looking for the paired Mac when this page is closed.
-            syncManager.endDiscovery(for: "macSync")
+            syncManager.endDiscovery(for: viewerID)
         }
         .task {
             await syncManager.refreshScopeCatalog()

@@ -392,7 +392,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// Stop means stop: automatic sync waits until the app was closed and opened again, or the choice of music changes.
     private var stoppedByUser = false
     /// Pages that show nearby Macs. The search goes on while one of them is open.
-    private var discoveryViewers: Set<String> = []
+    private var discoveryViewers: Set<UUID> = []
     private var sidecarSyncTailTask: Task<Void, Never>?
     private var activeSession: SyncClientSession?
     private var activeSyncPeerID: String?
@@ -504,14 +504,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
     }
 
-    /// A page that lists Macs has appeared.
-    func beginDiscovery(for viewer: String) {
+    /// A page that lists Macs has appeared. Each window has its own number, an iPad can show the page twice.
+    func beginDiscovery(for viewer: UUID) {
         discoveryViewers.insert(viewer)
         startDiscovery()
     }
 
     /// A page that lists Macs has gone. Another page, or automatic sync, may still need the search.
-    func endDiscovery(for viewer: String) {
+    func endDiscovery(for viewer: UUID) {
         discoveryViewers.remove(viewer)
         guard discoveryViewers.isEmpty, pairedPeers.isEmpty || !autoSyncEnabled else { return }
         stopDiscovery()

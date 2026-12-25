@@ -1,3 +1,5 @@
+import SonoKeepCore
+import SonoKeepSync
 import XCTest
 @testable import SonoKeep
 
@@ -75,5 +77,61 @@ final class MobileTwoWindowsTests: XCTestCase {
         XCTAssertTrue(MobileDeepLinkDestination.home.staysOnPage(.home))
         XCTAssertFalse(MobileDeepLinkDestination.library.staysOnPage(.library(.songs)))
         XCTAssertFalse(MobileDeepLinkDestination.nowPlaying.staysOnPage(.home), "The player only lies on top")
+    }
+
+    /// Mac Remote was open in two windows. Closing one stopped the song, the time and the list of Macs in the other.
+    func testTheRemoteGoesOnInOneWindowWhenTheOtherIsPutAway() {
+        let client = MobileRemoteControlClient()
+        defer { client.stopDiscovery() }
+        let left = UUID(), right = UUID()
+        client.beginViewing(viewerID: left)
+        client.beginViewing(viewerID: right)
+        client.beginViewing(viewerID: right)
+        XCTAssertTrue(client.isLookingForMacs)
+
+        client.endViewing(viewerID: right, windowIsPutAway: true)
+        XCTAssertTrue(client.isLookingForMacs, "The left window still shows the page")
+        XCTAssertFalse(client.isPollingSuspended)
+
+        client.endViewing(viewerID: left, windowIsPutAway: false)
+        XCTAssertFalse(client.isLookingForMacs)
+        XCTAssertFalse(client.isPollingSuspended, "A page that was only left keeps its connection")
+
+        client.beginViewing(viewerID: left)
+        client.endViewing(viewerID: left, windowIsPutAway: true)
+        XCTAssertFalse(client.isLookingForMacs)
+        XCTAssertTrue(client.isPollingSuspended)
+
+        client.beginViewing(viewerID: left)
+        XCTAssertTrue(client.isLookingForMacs)
+        XCTAssertFalse(client.isPollingSuspended, "It goes on when the window comes back")
+    }
+
+    /// The same page of Mac Sync in two windows: leaving it in one ended the search in the other.
+    func testTheSearchForMacsGoesOnWhileOneWindowShowsThePage() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let database = try LibraryDatabase.inMemory()
+        defer { database.closeSynchronously() }
+        let manager = MobileSyncManager(
+            database: database, pskStore: InMemorySyncPSKStore(),
+            backgroundTasks: MobileSyncBackgroundTasks(
+                checkpointStore: MobileSyncCheckpointStore(checkpointURL: folder.appendingPathComponent("checkpoint.json"))
+            ),
+            stateDirectoryURL: folder, localPeerID: "ipad-windows", notificationCenter: NotificationCenter(),
+            observeAppLifecycle: false
+        )
+        manager.autoSyncEnabled = false
+        defer { manager.stopDiscovery() }
+        let left = UUID(), right = UUID()
+        manager.beginDiscovery(for: left)
+        manager.beginDiscovery(for: right)
+        XCTAssertEqual(manager.phase, .searching)
+
+        manager.endDiscovery(for: right)
+        XCTAssertEqual(manager.phase, .searching, "The left window still looks for a Mac")
+        manager.endDiscovery(for: left)
+        XCTAssertEqual(manager.phase, .idle)
     }
 }

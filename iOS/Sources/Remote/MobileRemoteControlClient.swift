@@ -121,7 +121,10 @@ public final class MobileRemoteControlClient: ObservableObject {
     private var resolver: NWConnection?
     private var resolveTimeout: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
-    private var isPollingSuspended = false
+    private(set) var isPollingSuspended = false
+    /// The windows that show the Remote page now. An iPad can show it in two at a time.
+    private var viewers: Set<UUID> = []
+    var isLookingForMacs: Bool { browser != nil }
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var generation: UInt64 = 0
     private var commandRevision: UInt64 = 0
@@ -202,6 +205,22 @@ public final class MobileRemoteControlClient: ObservableObject {
     }
 
     // MARK: - Discovery only while the Remote screen is visible
+
+    /// The Remote page has appeared in a window, or its window came to the front.
+    func beginViewing(viewerID: UUID) {
+        viewers.insert(viewerID)
+        startDiscovery()
+        resumePollingFromBackground()
+    }
+
+    /// The page was left, or its window was put away. Another window may still show it.
+    /// A page that was only left keeps its connection to the Mac.
+    func endViewing(viewerID: UUID, windowIsPutAway: Bool) {
+        viewers.remove(viewerID)
+        guard viewers.isEmpty else { return }
+        stopDiscovery()
+        if windowIsPutAway { suspendPollingForBackground() }
+    }
 
     func startDiscovery() {
         guard browser == nil else { return }
