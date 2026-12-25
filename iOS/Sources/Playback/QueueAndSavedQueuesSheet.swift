@@ -413,7 +413,6 @@ public struct QueueAndSavedQueuesSheet: View {
         }
     }
 
-    /// Its Undo belongs to the change it names. After any other step it would take back something else.
     private func undoToastText(_ label: String) -> some View {
         Text(label)
             .font(.subheadline.weight(.medium))
@@ -434,6 +433,7 @@ public struct QueueAndSavedQueuesSheet: View {
         }
     }
 
+    /// Its Undo belongs to the change it names. After any other step it would take back something else.
     private func hideUndoToast() {
         undoToastTask?.cancel()
         undoToastTask = nil
