@@ -494,7 +494,7 @@ private struct CategoryBrowser: View {
             if !typeSize.isAccessibilitySize {
                 MobileArtworkImage(
                     artworkHash: group.artworkHash,
-                    trackFilePath: group.albums.first?.artworkFallbackFilePath ?? group.tracks.first?.artworkFallbackFilePath,
+                    trackFilePath: group.albums.first?.artworkFallbackFilePath ?? group.songs.first?.song.artworkFallbackFilePath,
                     size: artSize,
                     cornerRadius: 8,
                     cache: store.artworkCache
@@ -507,7 +507,7 @@ private struct CategoryBrowser: View {
                     .font(artSize == 56 ? .headline : .body)
                     .foregroundStyle(palette.primaryInk)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
-                Text("\(MobileLibraryFormatting.albumCountLabel(group.albums.count)) · \(MobileLibraryFormatting.songCountLabel(group.tracks.count))")
+                Text("\(MobileLibraryFormatting.albumCountLabel(group.albums.count)) · \(MobileLibraryFormatting.songCountLabel(group.songs.count))")
                     .font(.caption)
                     .foregroundStyle(palette.secondaryInk)
             }
@@ -627,12 +627,12 @@ public struct MobileCategoryDetailView: View {
 
     /// The songs as they are now. Only for playing: doing this for a whole genre each time the page is drawn,
     /// for example when another song starts, costs several frames. The rows look up their own song.
-    private func live(_ tracks: [Track]) -> [Track] {
-        tracks.map { store.track(by: $0.id) ?? $0 }
+    private func live(_ songs: [SharedSong]) -> [Track] {
+        songs.map { store.track(by: $0.id) ?? $0.song }
     }
 
     private func iPadCategoryDetailBody(_ current: MobileCategoryGroup) -> some View {
-        let tracks = current.tracks
+        let tracks = current.songs
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(spacing: 12) {
@@ -699,7 +699,7 @@ public struct MobileCategoryDetailView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(NumberedRows(tracks)) { row in
                             let index = row.index
-                            let track = row.item
+                            let track = row.item.song
                             MobileRichTrackRow(
                                 track: track,
                                 subtitle: track.artistDisplay,
@@ -741,7 +741,7 @@ public struct MobileCategoryDetailView: View {
     }
 
     private func compactCategoryDetailBody(_ current: MobileCategoryGroup) -> some View {
-        let tracks = current.tracks
+        let tracks = current.songs
         return MobileList {
             Section {
                 MobilePlayShuffleBar(
@@ -790,7 +790,7 @@ public struct MobileCategoryDetailView: View {
             Section("Songs") {
                 ForEach(NumberedRows(tracks)) { row in
                     let index = row.index
-                    let track = row.item
+                    let track = row.item.song
                     MobileRichTrackRow(
                         track: track,
                         subtitle: track.artistDisplay,

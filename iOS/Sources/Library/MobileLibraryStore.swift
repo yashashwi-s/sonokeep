@@ -13,8 +13,10 @@ public struct MobileArtistGroup: Identifiable, Hashable, Sendable {
     public let id: String
     public let name: String
     public let albums: [GroupedAlbum]
-    public let tracks: [Track]
+    let songs: [SharedSong]
     public let artworkHash: String?
+    /// Copies every song. To count them or to show rows, `songs` is enough.
+    public var tracks: [Track] { songs.map(\.song) }
 
     public init(
         id: String,
@@ -23,10 +25,14 @@ public struct MobileArtistGroup: Identifiable, Hashable, Sendable {
         tracks: [Track],
         artworkHash: String?
     ) {
+        self.init(id: id, name: name, albums: albums, songs: tracks.map { SharedSong($0) }, artworkHash: artworkHash)
+    }
+
+    init(id: String, name: String, albums: [GroupedAlbum], songs: [SharedSong], artworkHash: String?) {
         self.id = id
         self.name = name
         self.albums = albums
-        self.tracks = tracks
+        self.songs = songs
         self.artworkHash = artworkHash
     }
 }
@@ -35,8 +41,10 @@ public struct MobileCategoryGroup: Identifiable, Hashable, Sendable {
     public let id: String
     public let name: String
     public let albums: [GroupedAlbum]
-    public let tracks: [Track]
+    let songs: [SharedSong]
     public let artworkHash: String?
+    /// Copies every song. To count them or to show rows, `songs` is enough.
+    public var tracks: [Track] { songs.map(\.song) }
 
     public init(
         id: String,
@@ -45,10 +53,14 @@ public struct MobileCategoryGroup: Identifiable, Hashable, Sendable {
         tracks: [Track],
         artworkHash: String?
     ) {
+        self.init(id: id, name: name, albums: albums, songs: tracks.map { SharedSong($0) }, artworkHash: artworkHash)
+    }
+
+    init(id: String, name: String, albums: [GroupedAlbum], songs: [SharedSong], artworkHash: String?) {
         self.id = id
         self.name = name
         self.albums = albums
-        self.tracks = tracks
+        self.songs = songs
         self.artworkHash = artworkHash
     }
 }
@@ -59,8 +71,10 @@ public struct MobileFolderNode: Identifiable, Hashable, Sendable {
     public let path: String
     public let isLinkedSource: Bool
     public let subfolders: [MobileFolderNode]
-    public let tracks: [Track]
+    let songs: [SharedSong]
     public let totalTrackCount: Int
+    /// Copies every song. To count them or to show rows, `songs` is enough.
+    public var tracks: [Track] { songs.map(\.song) }
 
     public init(
         id: String,
@@ -71,20 +85,32 @@ public struct MobileFolderNode: Identifiable, Hashable, Sendable {
         tracks: [Track],
         totalTrackCount: Int
     ) {
+        self.init(
+            id: id, name: name, path: path, isLinkedSource: isLinkedSource, subfolders: subfolders,
+            songs: tracks.map { SharedSong($0) }, totalTrackCount: totalTrackCount
+        )
+    }
+
+    init(
+        id: String, name: String, path: String, isLinkedSource: Bool, subfolders: [MobileFolderNode],
+        songs: [SharedSong], totalTrackCount: Int
+    ) {
         self.id = id
         self.name = name
         self.path = path
         self.isLinkedSource = isLinkedSource
         self.subfolders = subfolders
-        self.tracks = tracks
+        self.songs = songs
         self.totalTrackCount = totalTrackCount
     }
 
     /// Flattens all tracks in this folder and all descendant folders in display order.
-    public var allTracksRecursive: [Track] {
-        var result = tracks
+    public var allTracksRecursive: [Track] { allSongsRecursive.map(\.song) }
+
+    var allSongsRecursive: [SharedSong] {
+        var result = songs
         for child in subfolders {
-            result.append(contentsOf: child.allTracksRecursive)
+            result.append(contentsOf: child.allSongsRecursive)
         }
         return result
     }
@@ -528,7 +554,7 @@ public final class MobileLibraryStore: ObservableObject {
 
     private var playbackStateCancellables: Set<AnyCancellable> = []
 
-    private var tracksByID: [UUID: Track] = [:]
+    private var tracksByID = SongTable()
     private var trackIndexByID: [UUID: Int] = [:]
     private var albumsByID: [String: GroupedAlbum] = [:]
     private var albumIDByTrackID: [UUID: String] = [:]
@@ -546,7 +572,11 @@ public final class MobileLibraryStore: ObservableObject {
     private var composerKeysByTrackID: [UUID: [String]] = [:]
     private var foldersByPath: [String: MobileFolderNode] = [:]
     private var sourceNamesByID: [UUID: String] = [:]
-    private var smartPlaylistTracksByID: [UUID: [Track]] = [:]
+    private var smartPlaylistTracksByID: [UUID: [SharedSong]] = [:] {
+        didSet { shownSmartPlaylist = nil }
+    }
+    /// The songs of the smart playlist asked for last. Its page asks again each time it is drawn.
+    private var shownSmartPlaylist: (id: UUID, songs: [Track])?
     struct CachedSongListResult {
         let query: SongListQuery
         let tracks: [Track]
@@ -805,7 +835,7 @@ public final class MobileLibraryStore: ObservableObject {
 
     private struct ReloadSnapshot: Sendable {
         let tracks: [Track]
-        let tracksByID: [UUID: Track]
+        let tracksByID: SongTable
         let trackIndexByID: [UUID: Int]
         let hasHiResTracks: Bool
         let groupedAlbums: [GroupedAlbum]
@@ -820,7 +850,7 @@ public final class MobileLibraryStore: ObservableObject {
         let sourceNamesByID: [UUID: String]
         let manualPlaylists: [ManualPlaylist]
         let smartPlaylists: [SmartPlaylist]
-        let smartPlaylistTracksByID: [UUID: [Track]]
+        let smartPlaylistTracksByID: [UUID: [SharedSong]]
         let savedQueues: [SavedQueue]
         let playHistoryStats: ListeningStatsSummary
         let thisTimeLastYearTracks: [Track]
@@ -915,13 +945,11 @@ public final class MobileLibraryStore: ObservableObject {
             }
             try Task.checkCancellation()
 
-            var byID: [UUID: Track] = [:]
-            byID.reserveCapacity(allTracks.count)
+            let byID = SongTable(allTracks)
             var indexByID: [UUID: Int] = [:]
             indexByID.reserveCapacity(allTracks.count)
             var hasHiRes = false
             for (idx, t) in allTracks.enumerated() {
-                byID[t.id] = t
                 indexByID[t.id] = idx
                 if !hasHiRes && Self.isEffectiveHiRes(t) {
                     hasHiRes = true
@@ -971,19 +999,20 @@ public final class MobileLibraryStore: ObservableObject {
                 tracks: allTracks,
                 albumsByID: albumMap,
                 albumIDs: albumIDs,
+                shared: byID,
                 groupByTrackArtist: byTrackArtist,
                 splitMultiValue: splitMultiValue
             )
             let artistIndex = Self.indexArtistGroups(artistGroups)
             try Task.checkCancellation()
 
-            let genreGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs) { $0.genres }
+            let genreGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs, shared: byID) { $0.genres }
             let genreIndex = Self.indexCategoryGroups(genreGroups)
-            let composerGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs) { $0.composers }
+            let composerGroups = Self.buildCategoryGroups(tracks: allTracks, albumsByID: albumMap, albumIDs: albumIDs, shared: byID) { $0.composers }
             let composerIndex = Self.indexCategoryGroups(composerGroups)
             try Task.checkCancellation()
 
-            let folderTree = Self.buildFolderTree(tracks: allTracks, sources: sources, musicRootPath: musicRootPath)
+            let folderTree = Self.buildFolderTree(tracks: allTracks, sources: sources, musicRootPath: musicRootPath, shared: byID)
             let folderMap = Self.indexFoldersByPath(folderTree)
             try Task.checkCancellation()
 
@@ -991,7 +1020,7 @@ public final class MobileLibraryStore: ObservableObject {
             for s in sources { sourceNames[s.id] = s.name }
 
             let evaluator = SmartPlaylistEvaluator()
-            var smartMatches: [UUID: [Track]] = [:]
+            var smartMatches: [UUID: [SharedSong]] = [:]
             smartMatches.reserveCapacity(smart.count)
             for playlist in smart {
                 try Task.checkCancellation()
@@ -1001,7 +1030,7 @@ public final class MobileLibraryStore: ObservableObject {
                     sourceNames: sourceNames,
                     manualPlaylists: manual,
                     smartPlaylists: smart
-                )
+                ).map { byID.shared($0) }
             }
             try Task.checkCancellation()
 
@@ -1246,9 +1275,9 @@ public final class MobileLibraryStore: ObservableObject {
         var count = 0
         var cover: Track?
         for id in playlist.trackIDs {
-            if let track = tracksByID[id] {
+            if let shared = tracksByID.shared(id) {
                 count += 1
-                if cover == nil { cover = track }
+                if cover == nil { cover = shared.song }
             }
         }
         return (count, cover)
@@ -1493,15 +1522,15 @@ public final class MobileLibraryStore: ObservableObject {
         keyed.reserveCapacity(artists.count)
         for artist in artists {
             var score = 0
-            for snapshot in artist.tracks {
-                let track = tracksByID[snapshot.id] ?? snapshot
-                score += track.playCount + (track.isLoved ? 5 : 0)
+            for snapshot in artist.songs {
+                let live = tracksByID.shared(snapshot.id) ?? snapshot
+                score += live.song.playCount + (live.song.isLoved ? 5 : 0)
             }
             keyed.append((score, artist))
         }
         keyed.sort { lhs, rhs in
             if lhs.score != rhs.score { return lhs.score > rhs.score }
-            if lhs.artist.tracks.count != rhs.artist.tracks.count { return lhs.artist.tracks.count > rhs.artist.tracks.count }
+            if lhs.artist.songs.count != rhs.artist.songs.count { return lhs.artist.songs.count > rhs.artist.songs.count }
             return lhs.artist.name.localizedStandardCompare(rhs.artist.name) == .orderedAscending
         }
         let result = keyed.prefix(clamped).map(\.artist)
@@ -1545,9 +1574,9 @@ public final class MobileLibraryStore: ObservableObject {
         var songs: [Track] = []
         var count = 0
         for id in playlist.trackIDs {
-            guard let index = tracksByID.index(forKey: id) else { continue }
+            guard let shared = tracksByID.shared(id) else { continue }
             count += 1
-            if songs.count < limit { songs.append(tracksByID.values[index]) }
+            if songs.count < limit { songs.append(shared.song) }
         }
         cachedHomePlaylistPreviews[playlist.id] = (songs, count)
         return (songs, count)
@@ -1795,7 +1824,10 @@ public final class MobileLibraryStore: ObservableObject {
     public func tracks(for smartPlaylist: SmartPlaylist) -> [Track] {
         if let cached = smartPlaylistTracksByID[smartPlaylist.id],
            smartPlaylists.first(where: { $0.id == smartPlaylist.id }) == smartPlaylist {
-            return cached
+            if let shown = shownSmartPlaylist, shown.id == smartPlaylist.id { return shown.songs }
+            let songs = cached.map(\.song)
+            shownSmartPlaylist = (smartPlaylist.id, songs)
+            return songs
         }
         return smartEvaluator.evaluate(
             smartPlaylist,
@@ -1804,6 +1836,15 @@ public final class MobileLibraryStore: ObservableObject {
             manualPlaylists: manualPlaylists,
             smartPlaylists: smartPlaylists
         )
+    }
+
+    /// How many songs `tracks(for:)` would return, without collecting them. Rows only show the number.
+    func songCount(in smartPlaylist: SmartPlaylist) -> Int {
+        if let cached = smartPlaylistTracksByID[smartPlaylist.id],
+           smartPlaylists.first(where: { $0.id == smartPlaylist.id }) == smartPlaylist {
+            return cached.count
+        }
+        return tracks(for: smartPlaylist).count
     }
 
     func smartPlaylistPreviewCount(_ playlist: SmartPlaylist) async -> Int {
@@ -2058,7 +2099,7 @@ public final class MobileLibraryStore: ObservableObject {
                             liveArtists.append(FuzzyNameMatch(
                                 normalizedKey: group.id,
                                 name: group.name,
-                                trackCount: group.tracks.count,
+                                trackCount: group.songs.count,
                                 score: rank
                             ))
                         }
@@ -2110,6 +2151,9 @@ public final class MobileLibraryStore: ObservableObject {
             func eligible(_ members: [Track]) -> Bool {
                 members.contains { accepts($0.id) }
             }
+            func eligible(_ members: [SharedSong]) -> Bool {
+                members.contains { accepts($0.id) }
+            }
             let hits = fuzzyIndex.search(
                 query: text, limitPerCategory: limit,
                 songFilter: accepts,
@@ -2119,11 +2163,11 @@ public final class MobileLibraryStore: ObservableObject {
 
             guard !tokens.isEmpty else { return empty }
             func names<Group>(_ groups: [Group], id: KeyPath<Group, String>, name: KeyPath<Group, String>,
-                              tracks: KeyPath<Group, [Track]>) -> [FuzzyNameMatch] {
+                              songs: KeyPath<Group, [SharedSong]>) -> [FuzzyNameMatch] {
                 var matches: [FuzzyNameMatch] = []
                 for group in groups {
                     guard !Task.isCancelled else { return [] }
-                    let members = group[keyPath: tracks]
+                    let members = group[keyPath: songs]
                     let title = group[keyPath: name]
                     guard eligible(members), let rank = scoreName(title) else { continue }
                     matches.append(FuzzyNameMatch(normalizedKey: group[keyPath: id], name: title,
@@ -2140,12 +2184,12 @@ public final class MobileLibraryStore: ObservableObject {
             }
             for playlist in smartPlaylists {
                 guard !Task.isCancelled else { return empty }
-                guard let rank = scoreName(playlist.name), eligible(smartPlaylistTracksByID[playlist.id] ?? []) else { continue }
+                guard let rank = scoreName(playlist.name), smartPlaylistTracksByID[playlist.id].map({ eligible($0) }) == true else { continue }
                 playlists.append(FuzzyPlaylistMatch(playlistID: playlist.id, name: playlist.name,
                                                     isSmart: true, score: rank))
             }
-            let artistHits = names(artists, id: \.id, name: \.name, tracks: \.tracks)
-            let composerHits = names(composers, id: \.id, name: \.name, tracks: \.tracks)
+            let artistHits = names(artists, id: \.id, name: \.name, songs: \.songs)
+            let composerHits = names(composers, id: \.id, name: \.name, songs: \.songs)
             guard !Task.isCancelled else { return empty }
             let lyricHits = (try? await db.searchLyricsMatches(query: text, limit: limit, trackFilter: accepts)) ?? []
             guard !Task.isCancelled else { return empty }
@@ -2313,12 +2357,12 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     /// The queue keeps the path each song had. After its folder or drive got another place, the player would not find it.
-    private func tellPlayerAboutMovedSongs(before: [UUID: Track], now songs: [Track]) {
-        guard !before.isEmpty else { return }
+    private func tellPlayerAboutMovedSongs(before: SongTable, now songs: [Track]) {
+        guard before.count > 0 else { return }
         Task { [weak self] in
             let moved = await Task.detached(priority: .userInitiated) {
                 songs.compactMap { song -> UUID? in
-                    guard let old = before[song.id], old.filePath != song.filePath else { return nil }
+                    guard let old = before.shared(song.id), old.song.filePath != song.filePath else { return nil }
                     return song.id
                 }
             }.value
@@ -2454,6 +2498,14 @@ public final class MobileLibraryStore: ObservableObject {
         return next
     }
 
+    private func replacing(_ changed: Set<UUID>, in songs: [SharedSong]) -> [SharedSong] {
+        var next = songs
+        for index in songs.indices where changed.contains(songs[index].id) {
+            if let live = tracksByID.shared(songs[index].id) { next[index] = live }
+        }
+        return next
+    }
+
     private func replacing(_ changed: Set<String>, in albums: [GroupedAlbum]) -> [GroupedAlbum] {
         var next = albums
         for index in albums.indices where changed.contains(albums[index].id) {
@@ -2476,7 +2528,7 @@ public final class MobileLibraryStore: ObservableObject {
         var loveChanged = false
         var statsChanged = false
 
-        guard trackIDs.contains(where: { tracksByID[$0] != nil }) else { return }
+        guard trackIDs.contains(where: { tracksByID.contains($0) }) else { return }
         objectWillChange.send()
         for id in trackIDs {
             guard var updated = tracksByID[id] else { continue }
@@ -2560,13 +2612,13 @@ public final class MobileLibraryStore: ObservableObject {
         for artistID in touchedArtistIDs {
             guard let idx = artistIndexByID[artistID], artists.indices.contains(idx) else { continue }
             let existing = artists[idx]
-            let patchedTracks = replacing(touchedTrackIDSet, in: existing.tracks)
+            let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
             let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
             let rebuilt = MobileArtistGroup(
                 id: existing.id,
                 name: existing.name,
                 albums: patchedAlbums,
-                tracks: patchedTracks,
+                songs: patchedSongs,
                 artworkHash: existing.artworkHash
             )
             artists[idx] = rebuilt
@@ -2577,13 +2629,13 @@ public final class MobileLibraryStore: ObservableObject {
         for genreID in touchedGenreIDs {
             guard let idx = genreIndexByID[genreID], genres.indices.contains(idx) else { continue }
             let existing = genres[idx]
-            let patchedTracks = replacing(touchedTrackIDSet, in: existing.tracks)
+            let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
             let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
             let rebuilt = MobileCategoryGroup(
                 id: existing.id,
                 name: existing.name,
                 albums: patchedAlbums,
-                tracks: patchedTracks,
+                songs: patchedSongs,
                 artworkHash: existing.artworkHash
             )
             genres[idx] = rebuilt
@@ -2594,13 +2646,13 @@ public final class MobileLibraryStore: ObservableObject {
         for composerID in touchedComposerIDs {
             guard let idx = composerIndexByID[composerID], composers.indices.contains(idx) else { continue }
             let existing = composers[idx]
-            let patchedTracks = replacing(touchedTrackIDSet, in: existing.tracks)
+            let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
             let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
             let rebuilt = MobileCategoryGroup(
                 id: existing.id,
                 name: existing.name,
                 albums: patchedAlbums,
-                tracks: patchedTracks,
+                songs: patchedSongs,
                 artworkHash: existing.artworkHash
             )
             composers[idx] = rebuilt
@@ -2629,7 +2681,7 @@ public final class MobileLibraryStore: ObservableObject {
             cachedMostPlayedTracks = Self.computeMostPlayedTracks(from: tracks, limit: 64)
             cachedLovedTracks = Self.computeLovedTracks(from: tracks, limit: 128)
             if refreshSmartPlaylists && !smartPlaylists.isEmpty {
-                var nextSmart: [UUID: [Track]] = [:]
+                var nextSmart: [UUID: [SharedSong]] = [:]
                 for playlist in smartPlaylists {
                     nextSmart[playlist.id] = smartEvaluator.evaluate(
                         playlist,
@@ -2637,7 +2689,7 @@ public final class MobileLibraryStore: ObservableObject {
                         sourceNames: sourceNamesByID,
                         manualPlaylists: manualPlaylists,
                         smartPlaylists: smartPlaylists
-                    )
+                    ).map { tracksByID.shared($0) }
                 }
                 smartPlaylistTracksByID = nextSmart
                 smartMembershipVersion &+= 1
@@ -2645,6 +2697,7 @@ public final class MobileLibraryStore: ObservableObject {
             }
         } else {
             let trackSnapshot = tracks
+            let shared = tracksByID
             if refreshSmartPlaylists { smartPlaylistsAwaitRefresh = true }
             let smartList = smartPlaylistsAwaitRefresh ? smartPlaylists : []
             let manualList = manualPlaylists
@@ -2657,10 +2710,10 @@ public final class MobileLibraryStore: ObservableObject {
                 let rp = Self.computeRecentlyPlayedTracks(from: trackSnapshot, limit: 128)
                 let mp = Self.computeMostPlayedTracks(from: trackSnapshot, limit: 64)
                 let lv = Self.computeLovedTracks(from: trackSnapshot, limit: 128)
-                var nextSmart: [UUID: [Track]]?
+                var nextSmart: [UUID: [SharedSong]]?
                 if !smartList.isEmpty {
                     let evaluator = SmartPlaylistEvaluator()
-                    var map: [UUID: [Track]] = [:]
+                    var map: [UUID: [SharedSong]] = [:]
                     for playlist in smartList {
                         if Task.isCancelled { return }
                         map[playlist.id] = evaluator.evaluate(
@@ -2669,7 +2722,7 @@ public final class MobileLibraryStore: ObservableObject {
                             sourceNames: names,
                             manualPlaylists: manualList,
                             smartPlaylists: smartList
-                        )
+                        ).map { shared.shared($0) }
                     }
                     nextSmart = map
                 }
@@ -2758,7 +2811,7 @@ public final class MobileLibraryStore: ObservableObject {
             let editedIDs = Set(existingTracks.map(\.id))
             var releaseTypes: [UUID: AlbumReleaseType] = [:]
             releaseTypes.reserveCapacity(editedIDs.count)
-            for album in AlbumGrouper.group(tracks: Array(library.values)) {
+            for album in AlbumGrouper.group(tracks: library.all) {
                 for track in album.tracks where editedIDs.contains(track.id) {
                     releaseTypes[track.id] = album.releaseType
                 }
@@ -2897,11 +2950,12 @@ public final class MobileLibraryStore: ObservableObject {
             return
         }
         let trackSnapshot = tracks
+        let shared = tracksByID
         let names = sourceNamesByID
         let manual = manualPlaylists
         let smart = smartPlaylists
         if trackSnapshot.count <= 500 {
-            var evaluated: [UUID: [Track]] = [:]
+            var evaluated: [UUID: [SharedSong]] = [:]
             evaluated.reserveCapacity(smart.count)
             for sp in smart {
                 evaluated[sp.id] = smartEvaluator.evaluate(
@@ -2910,7 +2964,7 @@ public final class MobileLibraryStore: ObservableObject {
                     sourceNames: names,
                     manualPlaylists: manual,
                     smartPlaylists: smart
-                )
+                ).map { shared.shared($0) }
             }
             smartPlaylistTracksByID = evaluated
             smartMembershipVersion &+= 1
@@ -2928,7 +2982,7 @@ public final class MobileLibraryStore: ObservableObject {
                         sourceNames: names,
                         manualPlaylists: manual,
                         smartPlaylists: smart
-                    )
+                    ).map { shared.shared($0) }
                     guard !Task.isCancelled else { return }
                     await MainActor.run { [weak self] in
                         guard let self, self.backgroundSmartRefreshGeneration == generation else { return }
@@ -2936,7 +2990,7 @@ public final class MobileLibraryStore: ObservableObject {
                         self.smartMembershipVersion &+= 1
                     }
                 }
-                var evaluated: [UUID: [Track]] = [:]
+                var evaluated: [UUID: [SharedSong]] = [:]
                 evaluated.reserveCapacity(smart.count)
                 for sp in smart {
                     if Task.isCancelled { return }
@@ -2946,7 +3000,7 @@ public final class MobileLibraryStore: ObservableObject {
                         sourceNames: names,
                         manualPlaylists: manual,
                         smartPlaylists: smart
-                    )
+                    ).map { shared.shared($0) }
                 }
                 guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
@@ -3044,7 +3098,7 @@ public final class MobileLibraryStore: ObservableObject {
     ) async throws {
         let expected = expectedTrackIDs ?? manualPlaylist(by: playlistID)?.trackIDs
         guard let expected else { throw MobilePlaylistError.missing }
-        let rows = visibleSlots ?? expected.indices.filter { tracksByID[expected[$0]] != nil }
+        let rows = visibleSlots ?? expected.indices.filter { tracksByID.contains(expected[$0]) }
         guard rows.allSatisfy(expected.indices.contains),
               offsets.allSatisfy(rows.indices.contains) else {
             throw MobilePlaylistError.changed
@@ -3072,7 +3126,7 @@ public final class MobileLibraryStore: ObservableObject {
     ) async throws {
         let expected = expectedTrackIDs ?? manualPlaylist(by: playlistID)?.trackIDs
         guard let expected else { throw MobilePlaylistError.missing }
-        let rows = visibleSlots ?? expected.indices.filter { tracksByID[expected[$0]] != nil }
+        let rows = visibleSlots ?? expected.indices.filter { tracksByID.contains(expected[$0]) }
         guard rows.allSatisfy(expected.indices.contains),
               source.allSatisfy(rows.indices.contains),
               (0...rows.count).contains(destination) else {
@@ -3361,6 +3415,7 @@ public final class MobileLibraryStore: ObservableObject {
         let tracksSnapshot = tracks
         let albumsMap = albumsByID
         let albumIDsMap = albumIDByTrackID
+        let shared = tracksByID
         let byTrack = groupArtistsByTrackArtist
         let splitMulti = splitMultiValueArtists
 
@@ -3371,6 +3426,7 @@ public final class MobileLibraryStore: ObservableObject {
                 tracks: tracksSnapshot,
                 albumsByID: albumsMap,
                 albumIDs: albumIDsMap,
+                shared: shared,
                 groupByTrackArtist: byTrack,
                 splitMultiValue: splitMulti
             )
@@ -3401,7 +3457,7 @@ public final class MobileLibraryStore: ObservableObject {
         entries.reserveCapacity(manualPlaylists.count + smartPlaylists.count)
         for playlist in manualPlaylists {
             var count = 0
-            for trackID in playlist.trackIDs where tracksByID[trackID] != nil {
+            for trackID in playlist.trackIDs where tracksByID.contains(trackID) {
                 count += 1
             }
             entries.append(MobileControlTargetEntry(
@@ -3469,6 +3525,7 @@ public final class MobileLibraryStore: ObservableObject {
         tracks: [Track] = [],
         albumsByID: [String: GroupedAlbum] = [:],
         albumIDs: [UUID: String] = [:],
+        shared: SongTable = SongTable(),
         groupByTrackArtist: Bool = false,
         splitMultiValue: Bool = false
     ) -> [MobileArtistGroup] {
@@ -3481,14 +3538,14 @@ public final class MobileLibraryStore: ObservableObject {
                     if y1 != y2 { return y1 < y2 }
                     return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
                 }
-                let tracks = artistAlbums.flatMap(\.tracks)
+                let songs = artistAlbums.flatMap { $0.tracks.map { shared.shared($0) } }
                 let art = artistAlbums.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
-                    ?? tracks.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
+                    ?? songs.first(where: { !($0.song.artworkHash?.isEmpty ?? true) })?.song.artworkHash
                 return MobileArtistGroup(
                     id: key,
                     name: artistAlbums.first?.albumArtist ?? "Unknown Artist",
                     albums: artistAlbums,
-                    tracks: tracks,
+                    songs: songs,
                     artworkHash: art
                 )
             }.sorted { lhs, rhs in
@@ -3496,7 +3553,7 @@ public final class MobileLibraryStore: ObservableObject {
             }
         }
 
-        var bucket: [String: (name: String, tracks: [Track], albumIDs: Set<String>)] = [:]
+        var bucket: [String: (name: String, songs: [SharedSong], albumIDs: Set<String>)] = [:]
         let sourceTracks = tracks.isEmpty ? albums.flatMap(\.tracks) : tracks
         for track in sourceTracks {
             let rawValues: [String]
@@ -3513,12 +3570,13 @@ public final class MobileLibraryStore: ObservableObject {
             }
             let effectiveTokens = tokens.isEmpty ? ["Unknown Artist"] : tokens
             let albumKey = albumIDs[track.id]
+            let song = shared.shared(track)
             var seenForTrack = Set<String>()
             for name in effectiveTokens {
                 let key = AlbumGrouper.normalizeGroupingToken(name)
                 guard seenForTrack.insert(key).inserted else { continue }
                 // Added in place. Taking the entry out first copied the whole artist for every song.
-                bucket[key, default: (name: name, tracks: [], albumIDs: [])].tracks.append(track)
+                bucket[key, default: (name: name, songs: [], albumIDs: [])].songs.append(song)
                 if let albumKey { bucket[key]?.albumIDs.insert(albumKey) }
             }
         }
@@ -3531,12 +3589,12 @@ public final class MobileLibraryStore: ObservableObject {
                 return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
             }
             let art = matchingAlbums.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
-                ?? value.tracks.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
+                ?? value.songs.first(where: { !($0.song.artworkHash?.isEmpty ?? true) })?.song.artworkHash
             return MobileArtistGroup(
                 id: key,
                 name: value.name,
                 albums: matchingAlbums,
-                tracks: value.tracks,
+                songs: value.songs,
                 artworkHash: art
             )
         }.sorted { lhs, rhs in
@@ -3548,18 +3606,20 @@ public final class MobileLibraryStore: ObservableObject {
         tracks: [Track],
         albumsByID: [String: GroupedAlbum],
         albumIDs: [UUID: String],
+        shared: SongTable = SongTable(),
         extractValues: (Track) -> [String]
     ) -> [MobileCategoryGroup] {
-        var bucket: [String: (name: String, tracks: [Track], albumIDs: Set<String>)] = [:]
+        var bucket: [String: (name: String, songs: [SharedSong], albumIDs: Set<String>)] = [:]
 
         for track in tracks {
             let albumKey = albumIDs[track.id]
+            let song = shared.shared(track)
             for raw in extractValues(track) {
                 let cleaned = AlbumGrouper.cleanDisplayString(raw)
                 guard !cleaned.isEmpty else { continue }
                 let key = AlbumGrouper.normalizeGroupingToken(cleaned)
                 // Added in place. Taking the entry out first copied the whole genre for every song.
-                bucket[key, default: (name: cleaned, tracks: [], albumIDs: [])].tracks.append(track)
+                bucket[key, default: (name: cleaned, songs: [], albumIDs: [])].songs.append(song)
                 if let albumKey { bucket[key]?.albumIDs.insert(albumKey) }
             }
         }
@@ -3569,12 +3629,12 @@ public final class MobileLibraryStore: ObservableObject {
                 $0.title.localizedStandardCompare($1.title) == .orderedAscending
             }
             let art = matchingAlbums.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
-                ?? value.tracks.first(where: { !($0.artworkHash?.isEmpty ?? true) })?.artworkHash
+                ?? value.songs.first(where: { !($0.song.artworkHash?.isEmpty ?? true) })?.song.artworkHash
             return MobileCategoryGroup(
                 id: key,
                 name: value.name,
                 albums: matchingAlbums,
-                tracks: value.tracks,
+                songs: value.songs,
                 artworkHash: art
             )
         }.sorted { lhs, rhs in
@@ -3587,7 +3647,7 @@ public final class MobileLibraryStore: ObservableObject {
         let path: String
         var isLinkedSource: Bool
         var children: [String: MutableFolderBuilder] = [:]
-        var tracks: [Track] = []
+        var songs: [SharedSong] = []
 
         init(name: String, path: String, isLinkedSource: Bool = false) {
             self.name = name
@@ -3599,14 +3659,14 @@ public final class MobileLibraryStore: ObservableObject {
             let sortedChildren = children.values
                 .map { $0.freeze() }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            let sortedTracks = tracks.sorted { lhs, rhs in
-                let d1 = lhs.discNumber ?? 1
-                let d2 = rhs.discNumber ?? 1
+            let sortedSongs = songs.sorted { lhs, rhs in
+                let d1 = lhs.song.discNumber ?? 1
+                let d2 = rhs.song.discNumber ?? 1
                 if d1 != d2 { return d1 < d2 }
-                let t1 = lhs.trackNumber ?? Int.max
-                let t2 = rhs.trackNumber ?? Int.max
+                let t1 = lhs.song.trackNumber ?? Int.max
+                let t2 = rhs.song.trackNumber ?? Int.max
                 if t1 != t2 { return t1 < t2 }
-                return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+                return lhs.song.displayTitle.localizedStandardCompare(rhs.song.displayTitle) == .orderedAscending
             }
             let childCount = sortedChildren.reduce(0) { $0 + $1.totalTrackCount }
             return MobileFolderNode(
@@ -3615,8 +3675,8 @@ public final class MobileLibraryStore: ObservableObject {
                 path: path,
                 isLinkedSource: isLinkedSource,
                 subfolders: sortedChildren,
-                tracks: sortedTracks,
-                totalTrackCount: sortedTracks.count + childCount
+                songs: sortedSongs,
+                totalTrackCount: sortedSongs.count + childCount
             )
         }
     }
@@ -3626,6 +3686,15 @@ public final class MobileLibraryStore: ObservableObject {
         tracks: [Track],
         sources: [LibrarySource],
         musicRootPath: String = MobileAppGroup.musicDirectoryURL.path
+    ) -> [MobileFolderNode] {
+        buildFolderTree(tracks: tracks, sources: sources, musicRootPath: musicRootPath, shared: SongTable())
+    }
+
+    private nonisolated static func buildFolderTree(
+        tracks: [Track],
+        sources: [LibrarySource],
+        musicRootPath: String,
+        shared: SongTable
     ) -> [MobileFolderNode] {
         let root = MutableFolderBuilder(name: "Root", path: "/")
         let normalizedMusicRoot = normalizeDirPath(musicRootPath)
@@ -3660,7 +3729,7 @@ public final class MobileLibraryStore: ObservableObject {
                     return created
                 }()
                 let relativeComponents = relativeFolderComponents(from: dirPath, strippingPrefix: sourceRoot)
-                insert(track: track, under: topNode, relativeComponents: relativeComponents)
+                insert(song: shared.shared(track), under: topNode, relativeComponents: relativeComponents)
                 continue
             }
 
@@ -3676,7 +3745,7 @@ public final class MobileLibraryStore: ObservableObject {
                     return created
                 }()
                 let relativeComponents = relativeFolderComponents(from: dirPath, strippingPrefix: normalizedMusicRoot)
-                insert(track: track, under: topNode, relativeComponents: relativeComponents)
+                insert(song: shared.shared(track), under: topNode, relativeComponents: relativeComponents)
                 continue
             }
 
@@ -3690,7 +3759,7 @@ public final class MobileLibraryStore: ObservableObject {
                     root.children["/Library"] = created
                     return created
                 }()
-                fallback.tracks.append(track)
+                fallback.songs.append(shared.shared(track))
             } else {
                 let topName = components[0]
                 let topPath = "/\(topName)"
@@ -3699,7 +3768,7 @@ public final class MobileLibraryStore: ObservableObject {
                     root.children[topPath] = created
                     return created
                 }()
-                insert(track: track, under: topNode, relativeComponents: Array(components.dropFirst()))
+                insert(song: shared.shared(track), under: topNode, relativeComponents: Array(components.dropFirst()))
             }
         }
 
@@ -3715,7 +3784,7 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     private nonisolated static func insert(
-        track: Track,
+        song: SharedSong,
         under node: MutableFolderBuilder,
         relativeComponents: [String]
     ) {
@@ -3730,7 +3799,7 @@ public final class MobileLibraryStore: ObservableObject {
                 current = created
             }
         }
-        current.tracks.append(track)
+        current.songs.append(song)
     }
 
     private nonisolated static func normalizeDirPath(_ raw: String) -> String {
@@ -3753,8 +3822,8 @@ public final class MobileLibraryStore: ObservableObject {
                 byFuzzy[fuzzyKey] = group
             }
             indexByID[group.id] = idx
-            for track in group.tracks {
-                keysByTrackID[track.id, default: []].append(group.id)
+            for song in group.songs {
+                keysByTrackID[song.id, default: []].append(group.id)
             }
         }
         return ArtistGroupIndex(
@@ -3778,8 +3847,8 @@ public final class MobileLibraryStore: ObservableObject {
                 byFuzzy[fuzzyKey] = group
             }
             indexByID[group.id] = idx
-            for track in group.tracks {
-                keysByTrackID[track.id, default: []].append(group.id)
+            for song in group.songs {
+                keysByTrackID[song.id, default: []].append(group.id)
             }
         }
         return CategoryGroupIndex(
@@ -3809,18 +3878,18 @@ public final class MobileLibraryStore: ObservableObject {
     private nonisolated static func patchFolderNodes(
         _ nodes: [MobileFolderNode],
         touchedIDs: Set<UUID>,
-        tracksByID: [UUID: Track]
+        tracksByID: SongTable
     ) -> (nodes: [MobileFolderNode], didChange: Bool) {
         var anyChanged = false
         var updatedNodes = nodes
         for i in updatedNodes.indices {
             let node = updatedNodes[i]
             var localChanged = false
-            var newTracks = node.tracks
-            for tIdx in node.tracks.indices {
-                let tid = node.tracks[tIdx].id
-                if touchedIDs.contains(tid), let live = tracksByID[tid] {
-                    newTracks[tIdx] = live
+            var newSongs = node.songs
+            for tIdx in node.songs.indices {
+                let tid = node.songs[tIdx].id
+                if touchedIDs.contains(tid), let live = tracksByID.shared(tid) {
+                    newSongs[tIdx] = live
                     localChanged = true
                 }
             }
@@ -3832,7 +3901,7 @@ public final class MobileLibraryStore: ObservableObject {
                     path: node.path,
                     isLinkedSource: node.isLinkedSource,
                     subfolders: childResult.nodes,
-                    tracks: newTracks,
+                    songs: newSongs,
                     totalTrackCount: node.totalTrackCount
                 )
                 anyChanged = true

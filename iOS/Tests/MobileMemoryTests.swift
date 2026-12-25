@@ -111,4 +111,81 @@ final class MobileMemoryTests: XCTestCase {
         XCTAssertGreaterThan(redraws, 0)
         XCTAssertEqual(player.queue.count, 2_002)
     }
+
+    // MARK: - The library
+
+    private func makeStore(_ songs: [Track]) async throws -> MobileLibraryStore {
+        let database = try LibraryDatabase.inMemory()
+        try await database.upsertTracks(songs)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let suite = "memory-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let store = MobileLibraryStore(
+            database: database,
+            artworkCache: MobileArtworkCache(cacheDirectory: folder, database: database),
+            userDefaults: defaults
+        )
+        await store.reload()
+        return store
+    }
+
+    /// A song is about 1.3 KB. Artists, genres and folders each kept their own copy of every one.
+    func testArtistsGenresFoldersAndSmartPlaylistsShareOneCopyOfASong() async throws {
+        let store = try await makeStore(Self.songs(3_000))
+        let everything = SmartPlaylist(
+            name: "Not Loved",
+            rootGroup: SmartRuleGroup(
+                matchMode: .all,
+                children: [.predicate(SmartRulePredicate(field: .isLoved, op: .isFalse))]
+            )
+        )
+        try await store.upsertSmartPlaylist(everything)
+        let isWorkedOut = await eventually { self.count(everything, in: store) == 3_000 }
+        XCTAssertTrue(isWorkedOut)
+
+        func check(_ moment: String) {
+            var copies: [UUID: SharedSong] = [:]
+            let artists = store.artists.flatMap(\.songs)
+            let genres = store.genres.flatMap(\.songs)
+            let folders = store.folders.flatMap(\.allSongsRecursive)
+            XCTAssertEqual(artists.count, 3_000, moment)
+            XCTAssertEqual(genres.count, 3_000, moment)
+            XCTAssertEqual(folders.count, 3_000, moment)
+            for item in artists { copies[item.id] = item }
+            XCTAssertTrue(genres.allSatisfy { copies[$0.id] === $0 }, "Genres, \(moment)")
+            XCTAssertTrue(folders.allSatisfy { copies[$0.id] === $0 }, "Folders, \(moment)")
+            XCTAssertTrue(artists.allSatisfy { store.track(by: $0.id) == $0.song }, "Artists, \(moment)")
+        }
+        check("after reading the library")
+        let id = store.tracks[1_234].id
+        await store.setLoved(true, for: [id])
+        check("after a heart")
+        XCTAssertEqual(store.artists.flatMap(\.songs).first { $0.id == id }?.song.isLoved, true)
+        store.groupArtistsByTrackArtist.toggle()
+        let version = store.artistsVersion
+        let isRegrouped = await eventually { store.artistsVersion != version }
+        XCTAssertTrue(isRegrouped)
+        check("after grouping the artists in another way")
+
+        // The smart playlist loses the song that is loved now, and its page and its row agree.
+        let isShorter = await eventually { self.count(everything, in: store) == 2_999 }
+        XCTAssertTrue(isShorter)
+        let current = try XCTUnwrap(store.smartPlaylist(by: everything.id))
+        XCTAssertEqual(store.tracks(for: current).count, 2_999)
+        XCTAssertFalse(store.tracks(for: current).contains { $0.id == id })
+    }
+
+    private func count(_ playlist: SmartPlaylist, in store: MobileLibraryStore) -> Int {
+        store.smartPlaylist(by: playlist.id).map { store.songCount(in: $0) } ?? 0
+    }
+
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<500 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
 }

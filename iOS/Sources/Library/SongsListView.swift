@@ -546,7 +546,7 @@ public struct SongsListView: View {
                             VStack(spacing: 4) {
                                 MobileArtworkImage(
                                     artworkHash: artist.artworkHash,
-                                    trackFilePath: artist.albums.first?.artworkFallbackFilePath ?? artist.tracks.first?.artworkFallbackFilePath,
+                                    trackFilePath: artist.albums.first?.artworkFallbackFilePath ?? artist.songs.first?.song.artworkFallbackFilePath,
                                     size: thumbPt,
                                     cornerRadius: thumbPt / 2,
                                     cache: store.artworkCache

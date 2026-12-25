@@ -169,7 +169,7 @@ public struct PlaylistsView: View {
                     if !store.smartPlaylists.isEmpty {
                         Section("Smart Playlists") {
                             ForEach(store.smartPlaylists) { playlist in
-                                let count = store.tracks(for: playlist).count
+                                let count = store.songCount(in: playlist)
                                 NavigationLink {
                                     SmartPlaylistDetailView(playlistID: playlist.id, store: store)
                                 } label: {

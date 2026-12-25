@@ -105,7 +105,7 @@ public struct FoldersBrowserView: View {
             let allFlat = flattenFolders(roots)
             guard !Task.isCancelled else { return [] }
             let nonEmpty = browseMode == .flat
-                ? allFlat.filter { !$0.tracks.isEmpty }
+                ? allFlat.filter { !$0.songs.isEmpty }
                 : allFlat
             if query.isEmpty {
                 base = nonEmpty
@@ -127,8 +127,8 @@ public struct FoldersBrowserView: View {
             return base.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         case .trackCount:
             return base.sorted { lhs, rhs in
-                let lc = browseMode == .flat ? lhs.tracks.count : lhs.totalTrackCount
-                let rc = browseMode == .flat ? rhs.tracks.count : rhs.totalTrackCount
+                let lc = browseMode == .flat ? lhs.songs.count : lhs.totalTrackCount
+                let rc = browseMode == .flat ? rhs.songs.count : rhs.totalTrackCount
                 if lc != rc { return lc > rc }
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
@@ -136,9 +136,9 @@ public struct FoldersBrowserView: View {
             var latestByPath: [String: Date] = Dictionary(minimumCapacity: base.count)
             for folder in base {
                 if Task.isCancelled { return [] }
-                let sample = browseMode == .flat ? folder.tracks : folder.allTracksRecursive
+                let sample = browseMode == .flat ? folder.songs : folder.allSongsRecursive
                 var latest = Date.distantPast
-                for track in sample where track.dateAdded > latest { latest = track.dateAdded }
+                for item in sample where item.song.dateAdded > latest { latest = item.song.dateAdded }
                 latestByPath[folder.path] = latest
             }
             return base.sorted { lhs, rhs in
@@ -255,7 +255,7 @@ public struct FoldersBrowserView: View {
                     .font(.body)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 if browseMode == .flat || !searchText.isEmpty {
-                    Text(store.folderSummary(folder, songCount: folder.tracks.count))
+                    Text(store.folderSummary(folder, songCount: folder.songs.count))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
@@ -342,11 +342,11 @@ public struct FolderNodeDetailView: View {
                         }
                     }
 
-                    if !current.tracks.isEmpty {
+                    if !current.songs.isEmpty {
                         Section("Files") {
-                            ForEach(NumberedRows(current.tracks)) { row in
+                            ForEach(NumberedRows(current.songs)) { row in
                                 let index = row.index
-                                let track = row.item
+                                let track = row.item.song
                                 MobileRichTrackRow(
                                     track: track,
                                     subtitle: "\(track.artistDisplay) · \(track.formatBadge)",
