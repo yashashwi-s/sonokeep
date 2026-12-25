@@ -303,7 +303,7 @@ public struct ABXComparatorView: View {
                     .foregroundStyle(palette.ink)
                 Spacer()
                 if loudnessMatchEnabled {
-                    let sourceTag = engine.config?.loudnessMatchOverrideDb != nil ? "measured" : "ReplayGain"
+                    let sourceTag = engine.config?.loudnessMatchOverrideDb != nil ? String(localized: "measured") : "ReplayGain"
                     Text("Loudness match (\(sourceTag)): \(engine.levelMatch.label)")
                         .font(SKTokens.monoCaption(textSize))
                         .monospacedDigit()
