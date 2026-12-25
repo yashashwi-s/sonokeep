@@ -218,7 +218,7 @@ export const MATCHUPS: Record<RivalId, Matchup> = {
     about: "A player for Mac, iPhone and iPad that opens albums inside ZIP and RAR archives.",
     focus: "From ZIP Download to Album Folder",
     description: "SonoKeep unpacks your ZIP albums and files the songs in folders you can use anywhere. See how the free Mac player compares with Melody Haven.",
-    lead: "SonoKeep turns the album you bought as a ZIP into a folder on your drive, with every song named the way you like. It shows you the new paths and files the album when you approve.",
+    lead: "SonoKeep is a free Mac player that turns the album you bought as a ZIP into a folder on your drive, with every song named the way you like. You see the new paths first, and it files the album when you approve.",
     gain: "Unpack your ZIP albums into folders",
     gains: [
       ["ZIP albums land in your own folders", "Drop a Bandcamp or Qobuz ZIP into the folder SonoKeep watches. You decide how folders and songs are named, for example by artist and year. Turn on Safe Tag Writing first, because filing moves files."],
@@ -294,7 +294,7 @@ export const MATCHUPS: Record<RivalId, Matchup> = {
     about: "A local music player for Mac, iPhone, iPad and Apple Watch, with a paid Pro version.",
     focus: "Edit Tags and Fill a Car USB Stick",
     description: "Edit tags, sort a large collection and fill a USB stick for the car. SonoKeep is a free Mac player with no account. Compare it with Trove.",
-    lead: "SonoKeep helps you look after the music on your Mac. Correct the tags, find an album quickly and copy a few of them to a USB stick.",
+    lead: "SonoKeep plays the music on your Mac and helps you look after it. Correct the tags, find an album quickly and copy a few of them to a USB stick. It’s free.",
     gain: "Edit and copy your music on the Mac",
     gains: [
       ["Correct twenty songs at once", "Select them and fix the album artist for all of them. If you want it written into the files, SonoKeep saves the old tags first."],
