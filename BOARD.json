@@ -1,16 +1,16 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "Sent the first two sound repairs (room correction stability and 352.8/384 kHz slowed playback end) with tests to the Macs and iPhone for checking; continuing with loudness, DSD and player repairs.",
-  "updated": "2026-12-25T12:55:00Z",
+  "now": "The first two sound repairs are being tested on a real Mac and in the iPhone simulator. Loudness, DSD and changing songs come next.",
+  "updated": "2026-12-25T13:10:00Z",
   "cards": [
     {
       "id": "NAU-1",
-      "title": "Room correction no longer grabs memory or stutters during a jump",
+      "title": "Room correction no longer risks a dropout while music plays",
       "type": "bug",
       "status": "testing",
-      "note": "Room correction used to grab temporary memory while sound played and could drop a block during a jump while clearing its filter. It now runs without memory allocations and clears its filter inside the sound path without blocking. Written with tests and read twice by the check; now with the Macs and iPhone.",
-      "updated": "2026-12-25T12:55:00Z",
+      "note": "Room correction did some work at the wrong moment, while sound was already playing, and could leave out a tiny piece of music when you jump within a song. That work is now done beforehand. Written with tests and read twice by the check; the test on a real Mac and in the iPhone simulator is running.",
+      "updated": "2026-12-25T13:10:00Z",
       "commits": [
         "f34e1707"
       ],
@@ -22,19 +22,19 @@
       "title": "Equalizer, room correction, DSD and loudness need less computing power",
       "type": "speed",
       "status": "doing",
-      "note": "Measured before any change: a one-hour loudness session takes 10.5 seconds of sorting, a 100,000-band equalizer file takes 8.1 seconds, DSD256 uses 12.4% of a core, and a one-minute 192 kHz waveform takes 1.03 seconds. Working on loudness and key-detection speed next; no speed-up is claimed until measured again.",
-      "updated": "2026-12-25T12:55:00Z",
+      "note": "So far only measured, nothing is faster yet. Four things take longer than they should: measuring the loudness of a one-hour session, reading a very large equalizer file, playing DSD, and drawing the waveform of a high-resolution song. Loudness and finding the musical key come first.",
+      "updated": "2026-12-25T13:10:00Z",
       "commits": [],
       "media": [],
       "comments": []
     },
     {
       "id": "NAU-3",
-      "title": "Slowed practice playback at 352.8 and 384 kHz no longer cuts off the end",
+      "title": "Slowed songs at 352.8 and 384 kHz keep their last moment",
       "type": "bug",
       "status": "testing",
-      "note": "Slowing a 352.8 or 384 kHz recording cut off the last 29 to 45 ms to silence because the end buffer stopped at 192 kHz size. Measured before and after: trailing silence dropped from 44.6 ms to 2.5 ms at 352.8 kHz and from 28.8 ms to 5.3 ms at 384 kHz. Written with a test and read twice by the check; now with the Macs and iPhone.",
-      "updated": "2026-12-25T12:55:00Z",
+      "note": "When a song at 352.8 or 384 kHz was played slowly for practice, its last 29 to 45 thousandths of a second were silent. Now 2.5 to 5 thousandths are left, as at other rates. Written with a test and read twice by the check; the test on a real Mac and in the iPhone simulator is running.",
+      "updated": "2026-12-25T13:10:00Z",
       "commits": [
         "7c1b0674"
       ],
@@ -46,8 +46,8 @@
       "title": "No clicks or stuck music when songs change, you skip fast or switch the speaker",
       "type": "bug",
       "status": "doing",
-      "note": "Working on Mac and iPhone playback fixes: keeping jumps from overwriting fades on the Mac, preventing a jump right after Pause from clashing on the iPhone, stopping the old song when skipping to a missing file on the iPhone, and keeping USB DAC sample rate and DoP intact across song joins.",
-      "updated": "2026-12-25T12:55:00Z",
+      "note": "In work, nothing is handed in yet. On the Mac: a jump within a song must not disturb a fade. On the iPhone: a jump right after Pause must be safe, and skipping to a song whose file is missing must stop the old one. On both: a USB sound device keeps its best quality from one song to the next.",
+      "updated": "2026-12-25T13:10:00Z",
       "commits": [],
       "media": [],
       "comments": []
