@@ -391,34 +391,7 @@ public struct MobileBookmarksHubView: View {
                 ForEach(groups) { group in
                     Section {
                         ForEach(group.items) { item in
-                            Button {
-                                guard let track = group.track, let playback else { return }
-                                Task {
-                                    await playback.play(tracks: [track], startingAt: 0, sourceLabel: String(localized: "Bookmarks"),
-                                                        elapsedSeconds: item.positionSeconds)
-                                }
-                            } label: {
-                                HStack {
-                                    Image(systemName: "play.fill").foregroundStyle(.tint)
-                                    Text(item.formattedTimestamp).monospacedDigit()
-                                    Text(item.name).foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(group.track == nil || playback == nil)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button("Delete", role: .destructive) {
-                                    Task {
-                                        do {
-                                            try await store.database.deleteBookmarkForGood(item)
-                                            await playback?.refreshBookmarksForCurrentTrack()
-                                            await load()
-                                        } catch { errorMessage = error.plainText }
-                                    }
-                                }
-                            }
+                            bookmarkRow(item, of: group.track)
                         }
                     } header: {
                         VStack(alignment: .leading) {
@@ -435,8 +408,62 @@ public struct MobileBookmarksHubView: View {
         .mobileGroupedListSurface()
         .navigationTitle("Bookmarks")
         .iPadNowPlayingToolbarItem()
+        .opensSongPages(store: store)
         .task(id: store.searchIndexVersion) { await load() }
         .refreshable { await load() }
+    }
+
+    private func bookmarkRow(_ item: TrackBookmark, of track: Track?) -> some View {
+        Button { play(item, of: track) } label: {
+            HStack {
+                Image(systemName: "play.fill").foregroundStyle(.tint)
+                Text(item.formattedTimestamp).monospacedDigit()
+                Text(item.name).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(track == nil || playback == nil)
+        .mobilePointerHover(.highlight)
+        // Outside of `disabled`: a bookmark whose song is gone can still be deleted.
+        .contextMenu {
+            if let track {
+                Button { play(item, of: track) } label: {
+                    Label("Play", systemImage: "play")
+                }
+                .disabled(playback == nil)
+                Divider()
+                SongPageButtons(track: track, store: store)
+                Divider()
+            }
+            Button(role: .destructive) { delete(item) } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) { delete(item) } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+
+    private func play(_ item: TrackBookmark, of track: Track?) {
+        guard let track, let playback else { return }
+        Task {
+            await playback.play(tracks: [track], startingAt: 0, sourceLabel: String(localized: "Bookmarks"),
+                                elapsedSeconds: item.positionSeconds)
+        }
+    }
+
+    private func delete(_ item: TrackBookmark) {
+        Task {
+            do {
+                try await store.database.deleteBookmarkForGood(item)
+                await playback?.refreshBookmarksForCurrentTrack()
+                await load()
+            } catch { errorMessage = error.plainText }
+        }
     }
 
     private func load() async {
