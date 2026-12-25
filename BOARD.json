@@ -1,10 +1,10 @@
 {
  "area": "mac",
- "updated": "2026-12-25T05:10:51Z",
- "now": "Going through the tools, the player and the windows for faults; the test Mac checks what is written.",
+ "updated": "2026-12-25T05:12:52Z",
+ "now": "Going through the player and the windows for faults; the test Mac checks what is written.",
  "limits": {
-  "at": "2026-12-25T05:10:51Z",
-  "window": 18,
+  "at": "2026-12-25T05:12:52Z",
+  "window": 19,
   "reset": "2026-12-25T09:50:00Z",
   "week": 55
  },
@@ -374,14 +374,17 @@
    "id": "MAC-27",
    "title": "A paired iPhone finds the Mac at once, not only after a visit to the Devices page",
    "type": "bug",
-   "status": "you",
-   "note": "Written, but only a real iPhone can prove it. Please open the Mac app without visiting Devices, and see whether the paired iPhone finds it. Without an answer it stays in as it is.",
+   "status": "testing",
+   "note": "No iPhone needed from you any more. A new test opens the app without a visit to the Devices page and lets a stand-in for the paired phone connect to it. The test Mac runs it next.",
    "commits": [
-    "db563c7"
+    "db563c7",
+    "05b18423"
    ],
    "media": [],
-   "comments": [],
-   "updated": "2026-12-25T04:13:43Z"
+   "comments": [
+    "cmy2j47xrqte2"
+   ],
+   "updated": "2026-12-25T05:12:52Z"
   },
   {
    "id": "MAC-28",
@@ -931,7 +934,64 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "id": "MAC-61",
+   "title": "Duplicates, CUE sheets and imports never lose something",
+   "type": "bug",
+   "status": "testing",
+   "note": "Copies stay when the file of the copy to keep is gone; the kept song takes the place of its copies in playlists; importing a CUE sheet again keeps hearts and plays; plays from Last.fm can be undone; \"Permanent Gain\" pressed twice no longer makes the files louder twice. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:12:52Z",
+   "commits": [
+    "6680b8bc",
+    "059bc80e",
+    "d71fcbed",
+    "fa3fa641",
+    "d3e4ea7b"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-62",
+   "title": "Drives: saved options stay, and files leave only after the question",
+   "type": "bug",
+   "status": "testing",
+   "note": "Opening the page of a drive replaced its saved options with the preset; Sync pressed very early could remove files without asking; plugging a drive in or out was not noticed on the open page. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:12:52Z",
+   "commits": [
+    "2513fd49"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-63",
+   "title": "The tools keep working and tell the truth",
+   "type": "bug",
+   "status": "testing",
+   "note": "The audio check goes on while you are on other pages, and Stop keeps its results. Health shows no score before the first check. Results of one library no longer show in another. A genre suggestion changes only its own spelling. A late cover no longer lands on another album. Year in Review opens in January on the year that just ended. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:12:52Z",
+   "commits": [
+    "ab056cca",
+    "31b98bc2",
+    "701720f6",
+    "bded6868",
+    "cd46c291",
+    "d77cba8e",
+    "8d7b2644",
+    "7a5781a0"
+   ],
+   "media": [],
+   "comments": []
   }
  ],
- "replies": []
+ "replies": [
+  {
+   "to": "cmy2j47xrqte2",
+   "text": "Sorry for asking again. You are not asked for anything with an iPhone any more: a stand-in for the phone connects to the Mac app in a test instead, and the test Mac runs it next.",
+   "status": "doing",
+   "at": "2026-12-25T05:12:52Z"
+  }
+ ]
 }
