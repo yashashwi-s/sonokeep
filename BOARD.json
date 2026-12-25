@@ -1,7 +1,7 @@
 {
  "area": "film",
  "now": "Clips 1, 7 and 8 are finished. Clips 3 and 6 are cut once more and looked at a last time, the iPad waits for a Mac.",
- "updated": "2026-12-25T02:32:00Z",
+ "updated": "2026-12-25T02:36:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -46,11 +46,11 @@
    "title": "An ugly album put right, and one step back",
    "type": "film",
    "status": "testing",
-   "note": "20 seconds instead of 28, with a line that says what happens. The critic gave 7 of 10 before these changes.",
+   "note": "The order is better now: the corrected list stands beside the files, which still say 2011, and only then everything is taken back. The critic looks at this version.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T02:32:00Z"
+   "updated": "2026-12-25T02:36:00Z"
   },
   {
    "id": "CLIP-4",
@@ -78,12 +78,12 @@
    "id": "CLIP-6",
    "title": "No mouse: everything by typing",
    "type": "film",
-   "status": "testing",
-   "note": "It ends on the five stars now, closer and shorter. The critic gave 6 of 10 before these changes.",
+   "status": "done",
+   "note": "Dropped. After three versions the critic gave 5 of 10: search, arrow, play is what everybody who uses the keyboard expects anyway. The shortcuts are better told in one sentence. The recording and the steps stay.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-25T02:32:00Z"
+   "updated": "2026-12-25T02:36:00Z"
   },
   {
    "id": "CLIP-7",

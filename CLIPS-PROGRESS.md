@@ -39,3 +39,4 @@
 - 07:10: third iPad recording: the app looks right and is touched right, but the side panel stayed open and the album to start with was missed while scrolling. Now it starts from the first album; queued after the four Mac clips (51700362438). A job of the iPad robot is green also when steps failed: look into steps.tsv.
 - 08:05: critics: clip 1: 8 (square 8.5), clip 8: 8, both finished. Clip 2: 5, dropped: every player keeps playing while its window changes. Clip 3: 7, clip 6: 6, both cut shorter as asked and looked at once more.
 - For January, clip 3: a stronger version turns Safe Tag Writing on, corrects, undoes, and shows that the files are as before.
+- 08:10: clip 6: 5 of 10, dropped: nothing a keyboard person does not expect. Clip 3: 7; new order from the same recording: files beside the corrected list first, then the undo.

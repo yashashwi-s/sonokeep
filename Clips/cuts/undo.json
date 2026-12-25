@@ -18,11 +18,7 @@
   ],
   [
    "save-0.2",
-   "saved+2.6"
-  ],
-  [
-   "undo-1.6",
-   "undone+5.3"
+   "undone+2.7"
   ]
  ],
  "sound": false,
@@ -37,9 +33,9 @@
    ]
   },
   {
-   "text": "Kept in the app only. File dates: still 2011.",
-   "from": 17.3,
-   "to": 20.2,
+   "text": "Corrected in the app. File dates: still 2011.",
+   "from": 12.6,
+   "to": 16.2,
    "at": [
     60,
     950
@@ -47,7 +43,7 @@
   }
  ],
  "pan": {
-  "at": "undone+1.2",
+  "at": "saved+2",
   "seconds": 1.8,
   "to": [
    0,
