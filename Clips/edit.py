@@ -2,6 +2,7 @@
 """Cuts a clip from its recording: edit.py CLIP FOLDER. The cut is in cuts/CLIP.json:
   crop    [x, y, width, height] in points of the recording: the part of the screen that is shown (16:9)
   square  the same for the square version, leave it out if there is none. A wider part gets plain paper above and below
+  strip   true: a wide crop that is not high enough gets all its paper below, as a place for the caption
   parts   [[from, to], ...] places in the recording: seconds, or "name of a mark+1.5"
   keys    [x, y]: the pressed shortcuts are written there for 1.8 seconds, when they were really pressed. Leave it out if they are not needed
   pan     {at, seconds, to: [x, y]}: the one calm movement of the picture, in the last part. The size stays
@@ -45,7 +46,7 @@ def make(name, crop, w, h, captions, rate):
     else: moved = x, y
     for i, (a, b) in enumerate(parts):
         if i == len(parts) - 1: x, y = moved
-        g.append(f"[0:v]fps=60:start_time=0,trim={a}:{b},setpts=PTS-STARTPTS,crop={cw}:{ch}:{x}:{y},scale={w}:{round(h * min(1, ch / cw * w / h) / 2) * 2}:flags=lanczos,pad={w}:{h}:0:(oh-ih)/2:0xf4f1ea,format=yuv420p,settb=1/60[v{i}]")
+        g.append(f"[0:v]fps=60:start_time=0,trim={a}:{b},setpts=PTS-STARTPTS,crop={cw}:{ch}:{x}:{y},scale={w}:{round(h * min(1, ch / cw * w / h) / 2) * 2}:flags=lanczos,pad={w}:{h}:0:{'0' if cut.get('strip') and w > h else '(oh-ih)/2'}:0xf4f1ea,format=yuv420p,settb=1/60[v{i}]")
         if audio: g.append(f"[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS[a{i}]")
     v, a, length = "v0", "a0", parts[0][1] - parts[0][0]
     for i in range(1, len(parts)):

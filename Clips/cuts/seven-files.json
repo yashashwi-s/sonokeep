@@ -1,11 +1,17 @@
 {
  "number": 12,
  "points": 900,
- "crop": [0, 72, 800, 450],
- "parts": [["play-0.6", "playing+27.2"]],
- "size": 40,
+ "crop": [0, 90, 600, 307],
+ "strip": true,
+ "square": [0, 52, 600, 500],
+ "parts": [["play+0.55", "playing+27.2"]],
+ "size": 44,
  "caption": [
-  {"text": "One piece of music, cut into seven files. Every file is a different format.", "from": 0, "to": 6, "at": [60, 980]},
-  {"text": "Listen for the joins.", "from": 6.5, "to": 11, "at": [60, 980]}
+  {"text": "One piece of music, cut into seven files. Each is a different format.", "from": 0, "to": 7, "at": [60, 1008]},
+  {"text": "Listen for the joins.", "from": 7.5, "to": 28.8, "at": [60, 1008]}
+ ],
+ "caption-square": [
+  {"text": "One piece of music, cut into seven files.", "from": 0, "to": 99, "at": [60, 22]},
+  {"text": "Each is a different format. Listen for the joins.", "from": 0, "to": 99, "at": [60, 1012]}
  ]
 }

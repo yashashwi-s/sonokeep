@@ -1,7 +1,7 @@
 {
  "area": "film",
  "now": "A new clip is being recorded: one piece of music in seven files of seven different formats, and the music runs on.",
- "updated": "2026-12-25T08:25:00Z",
+ "updated": "2026-12-25T09:02:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -159,19 +159,24 @@
    "id": "CLIP-12",
    "title": "One piece of music, seven files, seven formats",
    "type": "film",
-   "status": "doing",
-   "note": "From what you wrote about all formats: MP3, FLAC, AAC, Ogg, Apple Lossless, Opus and WavPack one after the other, and the music should run on without a gap. It is only finished if a measurement of the recording shows that. The recording can only be looked at when the board answers again.",
+   "status": "testing",
+   "note": "Recorded and measured: at all six joins not one sample is missing. The first version is here, a critic is looking at it.",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "clip-12-seven-files-preview.mp4",
+     "caption": "One piece of music in seven files of seven formats, and it plays on without a gap"
+    }
+   ],
    "comments": [],
-   "updated": "2026-12-25T07:29:01Z"
+   "updated": "2026-12-25T09:02:00Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T08:23:56Z",
-  "window": 74,
+  "at": "2026-12-25T08:57:30Z",
+  "window": 85,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 62
+  "week": 63
  }
 }

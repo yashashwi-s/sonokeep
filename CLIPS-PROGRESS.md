@@ -58,3 +58,4 @@
 - Clip 11 is left out: it needs a real iPhone and there is none.
 - 13:30: the first try ended before it began: ffmpeg on GitHub's Mac has no Ogg encoder. Now oggenc, opusenc and Apple's own AAC encoder make these files. Second try queued. The board still does not answer.
 - 13:55: second try (Actions run 51751621104) recorded without a failed step; the recording waits encrypted for the board. A third one measures the joins on the Mac itself and writes the result into its log, so that we know now whether the app has a gap.
+- 14:30: **the board answers again.** Clip 12 measured (Actions run 51754820226): at all six joins 0 samples missing or added, no dip, also in the finished clip. So the app really runs on without a gap from MP3 to FLAC, AAC, Ogg, Apple Lossless, Opus and WavPack at the same sample rate. Cut wide and square, first version sent, critic looks.
