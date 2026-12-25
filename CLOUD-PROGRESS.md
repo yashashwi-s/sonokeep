@@ -36,7 +36,8 @@ IOS-107 (664a0ddb to 8181423b), library pages, and IOS-108 (cf16554c to c9b8144f
 Rule: rows in lists of the library open their page with `SongPageLink` or `OpeningRow` (Library/OpeningRows.swift); the page needs `opensSongPages`, or the row is dead.
 For whoever merges claude/neon-mobile: PerRouteEQSheet keeps its `importEqualizerAPO`, but calls `saveImportedEQPreset` and shows `saved.name`; `unlinkFolder` is the one of this branch.
 Left: after "Stop After Current" at a normal end Play repeats the song, after a sleep timer it goes on (handleStreamCompleted); Repeat can be switched on during an Album Session; the sleeve in the player closes when its layout changes.
-A helper works in claude/iphone-ipad-wip-outside.
+IOS-109 (8670a192 to c54b6165), widgets, Siri, share sheet, Mac Sync pages; tests in MobileRound9OutsideTests; not in a check yet. MobileSyncManager only got `lastTriedPeerID`.
+Left: "… is not in range" stays after the Mac is back while automatic sync is off (handleDiscoveredMacsUpdate); after iOS ended the app with a paused station the widget shows the station, but Play starts the last song.
 Decision: the filter chips stay as they are. Library pages use one kind (rounded, with a check mark), tool pages the instrument kind; making them alike changes looks nobody can see here.
 
 ## State (25 December, 14:25, end of the eighth cloud run)

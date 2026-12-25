@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T10:07:23Z",
- "now": "Library and player are finished too. One helper still looks at widgets, sharing and Mac Sync; another one reads all of today's changes for mistakes.",
+ "updated": "2026-12-25T10:09:00Z",
+ "now": "All five parts of the app were walked through. Another reader looks for mistakes in today's changes before the Macs test everything.",
  "limits": {
-  "at": "2026-12-25T10:07:28Z",
-  "window": 17,
+  "at": "2026-12-25T10:09:05Z",
+  "window": 18,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 66
+  "week": 67
  },
  "cards": [
   {
@@ -1773,6 +1773,30 @@
    "title": "The player: nothing typed or timed is lost when the next song begins",
    "note": "Setting lyrics in time has a way back to its song. Renaming a loop and holding an equalizer slider survive a change of song. Shuffle says why it does nothing during an Album Session, and the session can be ended on the iPhone. An imported equalizer file no longer replaces a preset of the same name. Drive Mode and the Living-Room Display say why a song is silent. Written with tests, not checked on a Mac yet.",
    "updated": "2026-12-25T10:07:23Z"
+  },
+  {
+   "type": "bug",
+   "status": "testing",
+   "commits": [
+    "8670a192",
+    "a79ce948",
+    "647ff7dd",
+    "f88ed758",
+    "398bfce0",
+    "1273c9ea",
+    "7c033233",
+    "24a424b8",
+    "3966715e",
+    "e99bd366",
+    "3973f975",
+    "c54b6165"
+   ],
+   "media": [],
+   "comments": [],
+   "id": "IOS-109",
+   "title": "Widgets, Siri, sharing and Mac Sync tell the truth",
+   "note": "Siri says why a heart or bookmark was not saved, and what to do when there is nothing to resume. A Control Center button for a deleted playlist says so in the app. Widgets no longer show a song as playing long after the iPhone restarted. With two Macs, Try Again means the right one, and a Mac can be unpaired during a sync. Pairing says where the code comes from. Written with tests, not checked on a Mac yet; widgets and Siri need a real iPhone.",
+   "updated": "2026-12-25T10:09:00Z"
   }
  ],
  "replies": []
