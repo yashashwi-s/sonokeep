@@ -696,8 +696,12 @@ public final class MobileLibraryStore: ObservableObject {
     private var trackIDsPatchedDuringReload: Set<UUID> = []
     /// Songs whose resume position was explicitly patched (set or cleared) while a reload was reading the library.
     private var resumePositionPatchedDuringReload: Set<UUID> = []
-    /// Songs whose ReplayGain metadata was explicitly patched while a reload was reading the library.
-    private var replayGainPatchedDuringReload: Set<UUID> = []
+    /// Songs whose ReplayGain track gain was explicitly patched while a reload was reading the library.
+    private var replayGainDbPatchedDuringReload: Set<UUID> = []
+    /// Songs whose ReplayGain track peak was explicitly patched while a reload was reading the library.
+    private var replayGainPeakPatchedDuringReload: Set<UUID> = []
+    /// Test hook invoked on `@MainActor` after `reload()` finishes reading SQLite and before it commits the snapshot.
+    internal var onReloadBeforeCommitForTesting: (@MainActor () -> Void)?
     private var hasCheckedRelocatedContainerPaths = false
 
     public init(
@@ -973,7 +977,8 @@ public final class MobileLibraryStore: ObservableObject {
         reloadTask?.cancel()
         trackIDsPatchedDuringReload.removeAll()
         resumePositionPatchedDuringReload.removeAll()
-        replayGainPatchedDuringReload.removeAll()
+        replayGainDbPatchedDuringReload.removeAll()
+        replayGainPeakPatchedDuringReload.removeAll()
         rebuildArtistsTask?.cancel()
         rebuildArtistsGeneration &+= 1
         statsRefreshTask?.cancel()
@@ -1219,12 +1224,15 @@ public final class MobileLibraryStore: ObservableObject {
             self.backgroundSmartRefreshTask?.cancel()
             self.backgroundSmartRefreshGeneration &+= 1
             self.flightReceipt = intact ? receipt : nil
+            self.onReloadBeforeCommitForTesting?()
             let changedDuringReload = self.trackIDsPatchedDuringReload.compactMap { self.tracksByID[$0] }
             let resumePatchedDuringReload = self.resumePositionPatchedDuringReload
-            let replayGainPatchedDuringReload = self.replayGainPatchedDuringReload
+            let replayGainDbPatchedDuringReload = self.replayGainDbPatchedDuringReload
+            let replayGainPeakPatchedDuringReload = self.replayGainPeakPatchedDuringReload
             self.trackIDsPatchedDuringReload.removeAll()
             self.resumePositionPatchedDuringReload.removeAll()
-            self.replayGainPatchedDuringReload.removeAll()
+            self.replayGainDbPatchedDuringReload.removeAll()
+            self.replayGainPeakPatchedDuringReload.removeAll()
             let replaced = ReplacedLibrary([
                 self.allTracks, self.tracksByID, self.trackIndexByID, self.groupedAlbums, self.albumsByID, self.albumIDByTrackID,
                 self.artists, self.artistsByID, self.artistsByFuzzyName, self.artistKeysByTrackID,
@@ -1288,7 +1296,8 @@ public final class MobileLibraryStore: ObservableObject {
             self.reapplyListeningChanges(
                 changedDuringReload,
                 resumePatchedIDs: resumePatchedDuringReload,
-                replayGainPatchedIDs: replayGainPatchedDuringReload
+                replayGainDbPatchedIDs: replayGainDbPatchedDuringReload,
+                replayGainPeakPatchedIDs: replayGainPeakPatchedDuringReload
             )
             if readVersion != playlistVersion { self.refreshSmartPlaylistsAfterPlaylistMutation() }
             // Another way of grouping artists was chosen while the library was read.
@@ -2683,7 +2692,8 @@ public final class MobileLibraryStore: ObservableObject {
         let now = Date()
         if isLoading, tracksByID.contains(trackID) {
             if resume != nil { resumePositionPatchedDuringReload.insert(trackID) }
-            if rgDb != nil || rgPeak != nil { replayGainPatchedDuringReload.insert(trackID) }
+            if rgDb != nil { replayGainDbPatchedDuringReload.insert(trackID) }
+            if rgPeak != nil { replayGainPeakPatchedDuringReload.insert(trackID) }
         }
         applySurgicalTrackPatches(trackIDs: [trackID], refreshSmartPlaylists: isLoved != nil || rating != nil || playCount != nil) { track in
             if let isLoved {
@@ -2728,7 +2738,8 @@ public final class MobileLibraryStore: ObservableObject {
     private func reapplyListeningChanges(
         _ changed: [Track],
         resumePatchedIDs: Set<UUID>,
-        replayGainPatchedIDs: Set<UUID>
+        replayGainDbPatchedIDs: Set<UUID>,
+        replayGainPeakPatchedIDs: Set<UUID>
     ) {
         guard !changed.isEmpty else { return }
         let newest = Dictionary(changed.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
@@ -2749,8 +2760,10 @@ public final class MobileLibraryStore: ObservableObject {
             if resumePatchedIDs.contains(track.id) {
                 track.resumePositionSeconds = mine.resumePositionSeconds
             }
-            if replayGainPatchedIDs.contains(track.id) {
+            if replayGainDbPatchedIDs.contains(track.id) {
                 track.replayGainTrackDb = mine.replayGainTrackDb
+            }
+            if replayGainPeakPatchedIDs.contains(track.id) {
                 track.replayGainTrackPeak = mine.replayGainTrackPeak
             }
         }
@@ -2827,6 +2840,17 @@ public final class MobileLibraryStore: ObservableObject {
                 statsChanged = true
             }
             if oldResume != updated.resumePositionSeconds { resumeChanged = true }
+            if isLoading {
+                if oldResume != updated.resumePositionSeconds {
+                    resumePositionPatchedDuringReload.insert(id)
+                }
+                if oldGain != updated.replayGainTrackDb {
+                    replayGainDbPatchedDuringReload.insert(id)
+                }
+                if oldPeak != updated.replayGainTrackPeak {
+                    replayGainPeakPatchedDuringReload.insert(id)
+                }
+            }
             tracksByID[id] = updated
             if let idx = trackIndexByID[id], allTracks.indices.contains(idx), allTracks[idx].id == id {
                 allTracks[idx] = updated
