@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-25T05:11:33Z",
+ "updated": "2026-12-25T05:14:56Z",
  "now": "Untouched DSD output is measured bit by bit. The next check on Apple's machines starts at 12:22 and also brings pictures of the new meters.",
  "limits": {
-  "at": "2026-12-25T04:52:02Z",
-  "window": 1,
+  "at": "2026-12-25T05:12:00Z",
+  "window": 19,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 52
+  "week": 55
  },
  "cards": [
   {
@@ -486,10 +486,11 @@
    "title": "A loud thump when choosing other headphones",
    "type": "bug",
    "status": "testing",
-   "note": "Changing to another headphone correction while music played could give a loud, low thump. Another run found it while reading my work; my own test could not hear low tones. The repair is in, and a test now listens for it. The same run found that the first song on the iPhone began without the room correction. The test on Apple's machines is still to come.",
-   "updated": "2026-12-25T05:11:33Z",
+   "note": "Changing to another headphone correction while music played could give a loud, low thump. Another run found it while reading my work; my own test could not hear low tones. The repair is in, and a test now listens for it. I then listened to all other sound controls for low tones too: only switching Night Contour on gave a soft bump, which is gone. The same run found that the first song on the iPhone began without the room correction. The test on Apple's machines is still to come.",
+   "updated": "2026-12-25T05:14:56Z",
    "commits": [
-    "857af67a"
+    "857af67a",
+    "74694bd6"
    ],
    "media": [],
    "comments": []
