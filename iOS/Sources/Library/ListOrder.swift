@@ -1,4 +1,5 @@
 import Foundation
+import SonoKeepCore
 
 /// The order somebody chose for the page of all songs, so that it is still there the next time.
 /// The filter is not remembered: a list that hides songs days later looks like lost music.
