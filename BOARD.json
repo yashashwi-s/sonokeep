@@ -1,10 +1,10 @@
 {
  "area": "film",
- "updated": "2026-12-25T13:13:18Z",
- "now": "SHORT: the clip with the seven formats has clearer words now and is ready for you to judge. Seven clips and their texts are finished.",
+ "updated": "2026-12-25T13:32:59Z",
+ "now": "SHORT: the clip with the seven formats got its last small changes. Seven clips and their texts are finished and wait for your judgement.",
  "limits": {
-  "at": "2026-12-25T13:14:39Z",
-  "window": 95,
+  "at": "2026-12-25T13:32:48Z",
+  "window": 97,
   "reset": "2026-12-25T14:50:00Z",
   "week": 77
  },
@@ -260,7 +260,7 @@
    "type": "film",
    "status": "testing",
    "note": "Now also with the text for the seven formats, and that clip has its place in week 3. It lies in the private store as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says. It allows social media, but no remixing.",
-   "updated": "2026-12-25T13:13:18Z",
+   "updated": "2026-12-25T13:32:59Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -328,8 +328,8 @@
    "title": "SHORT-19: one piece in seven formats",
    "type": "film",
    "status": "testing",
-   "note": "Changed again, 26 seconds. The Mac app plays one tune through MP3, FLAC, AAC, Ogg, ALAC, Opus and WavPack, and the picture below shows which high tones each one keeps. A fourth strict viewer gave 7 (before: 7, 6, 6 and a half) and found that the first words were unclear and that some words changed half a second too late. Both are repaired; the new words were not judged again. The picture of the sound is drawn from the recording, it is not a page of the app.",
-   "updated": "2026-12-25T13:13:18Z",
+   "note": "Changed once more, 26 seconds. The Mac app plays one tune through MP3, FLAC, AAC, Ogg, ALAC, Opus and WavPack, and the picture below shows which high tones each one keeps. A fifth strict viewer gave 7 and found nothing wrong in it, but two lines were too short to read, and the question at the end could not be answered by listening on a phone. Now the lines stay longer and the end names the three files that kept everything. This last change was not judged again. The picture of the sound is drawn from the recording, it is not a page of the app.",
+   "updated": "2026-12-25T13:32:59Z",
    "commits": [],
    "media": [
     {
