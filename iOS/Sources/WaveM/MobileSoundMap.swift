@@ -516,7 +516,7 @@ struct MobileSoundMap: View {
                     try Task.checkCancellation()
                     guard try await MapMeasurementWriter.persistIfRevisionMatches(value.measurement, for: fresh, to: db) != nil else { continue }
                     try await db.upsertSonicFeatures(SonicFeaturesRecord(trackID: row.id, vector: value.result.vector.toBytes(),
-                                                                        bpm: value.result.estimatedBPM,
+                                                                        bpm: value.result.measuredBPM,
                                                                         energy: Double(value.result.vector.values[22]),
                                                                         brightness: Double(value.result.vector.values[12])))
                     progress += 1

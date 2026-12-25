@@ -20,8 +20,10 @@ public struct TempoEstimate: Sendable, Equatable, Hashable {
 public struct SonicAnalysisResult: Codable, Sendable, Hashable {
     /// Compact L2-normalized 24-dimensional unit feature vector (96 bytes as `24 * Float32`).
     public let vector: SonicFeatureVector
-    /// Estimated onset tempo in BPM (`60...180`).
+    /// Estimated onset tempo in BPM (`60...180`), or 120 as a neutral value when no tempo was found.
     public let estimatedBPM: Double
+    /// The estimated tempo, or `nil` when the music has none that could be found.
+    public let measuredBPM: Double?
     /// Mean spectral centroid in Hz.
     public let spectralCentroidHz: Double
     /// Estimated dynamic crest factor in dB.
@@ -32,12 +34,14 @@ public struct SonicAnalysisResult: Codable, Sendable, Hashable {
     public init(
         vector: SonicFeatureVector,
         estimatedBPM: Double,
+        measuredBPM: Double? = nil,
         spectralCentroidHz: Double,
         dynamicCrestDb: Double,
         framesAnalyzed: Int
     ) {
         self.vector = vector
         self.estimatedBPM = estimatedBPM
+        self.measuredBPM = measuredBPM
         self.spectralCentroidHz = spectralCentroidHz
         self.dynamicCrestDb = dynamicCrestDb
         self.framesAnalyzed = framesAnalyzed
@@ -205,6 +209,7 @@ public final class SonicAnalysisEngine: Sendable {
 
         var onsetFlux: [Float] = []
         onsetFlux.reserveCapacity(samples.count / hopSize)
+        var magnitudeSum = 0.0
         var hasPrevMag = false
 
         var offset = 0
@@ -241,11 +246,16 @@ public final class SonicAnalysisEngine: Sendable {
             prevMag = mag
             hasPrevMag = true
             onsetFlux.append(frameFlux)
+            magnitudeSum += meanMagnitude(mag)
 
             offset += hopSize
         }
 
-        return estimateTempo(onsetFlux: onsetFlux, hopRateHz: sampleRate / Double(hopSize))
+        return estimateTempo(
+            onsetFlux: onsetFlux,
+            hopRateHz: sampleRate / Double(hopSize),
+            meanMagnitude: magnitudeSum / Double(max(1, onsetFlux.count))
+        )
     }
 
     // MARK: - Multi-Point File Sampling
@@ -434,6 +444,7 @@ public final class SonicAnalysisEngine: Sendable {
         for segment in segments where segment.count >= fftSize {
             var segmentOnsetFlux: [Float] = []
             segmentOnsetFlux.reserveCapacity(segment.count / hopSize)
+            var magnitudeSum = 0.0
             var hasPrevMag = false
 
             var offset = 0
@@ -491,6 +502,7 @@ public final class SonicAnalysisEngine: Sendable {
                 prevMag = mag
                 hasPrevMag = true
                 segmentOnsetFlux.append(frameFlux)
+                magnitudeSum += meanMagnitude(mag)
 
                 // Skip near-silent frames from timbral averages (still keep them in onset envelope!)
                 guard frameRMS > 1e-4 else {
@@ -584,7 +596,11 @@ public final class SonicAnalysisEngine: Sendable {
                 offset += hopSize
             }
 
-            if let bpm = estimateTempoBPM(onsetFlux: segmentOnsetFlux, hopRateHz: sampleRate / Double(hopSize)) {
+            if let bpm = estimateTempo(
+                onsetFlux: segmentOnsetFlux,
+                hopRateHz: sampleRate / Double(hopSize),
+                meanMagnitude: magnitudeSum / Double(max(1, segmentOnsetFlux.count))
+            )?.bpm {
                 tempoEstimates.append(bpm)
             }
         }
@@ -644,6 +660,7 @@ public final class SonicAnalysisEngine: Sendable {
         return SonicAnalysisResult(
             vector: unitVector,
             estimatedBPM: (estimatedBPM * 10.0).rounded() / 10.0,
+            measuredBPM: tempoEstimates.isEmpty ? nil : (estimatedBPM * 10.0).rounded() / 10.0,
             spectralCentroidHz: meanCentroidHz.rounded(),
             dynamicCrestDb: (meanCrestDb * 10.0).rounded() / 10.0,
             framesAnalyzed: totalFrames
@@ -718,11 +735,16 @@ public final class SonicAnalysisEngine: Sendable {
         return matrix
     }
 
-    private static func estimateTempoBPM(onsetFlux: [Float], hopRateHz: Double) -> Double? {
-        estimateTempo(onsetFlux: onsetFlux, hopRateHz: hopRateHz)?.bpm
+    /// Mean over the same bins as the onset flux, so that both can be compared.
+    private static func meanMagnitude(_ mag: [Float]) -> Double {
+        var sum: Float = 0
+        vDSP_sve(mag, 1, &sum, vDSP_Length(mag.count))
+        return Double(sum - (mag.first ?? 0)) / Double(max(1, mag.count))
     }
 
-    static func estimateTempo(onsetFlux: [Float], hopRateHz: Double) -> TempoEstimate? {
+    /// - Parameter meanMagnitude: mean size of the spectrum the flux comes from. A held tone or steady noise changes by
+    ///   about 1 % of it, music by 10 % and more. The tiny change of a held tone is regular and would pass for a beat.
+    static func estimateTempo(onsetFlux: [Float], hopRateHz: Double, meanMagnitude: Double = 0) -> TempoEstimate? {
         let n = onsetFlux.count
         guard n >= 24, hopRateHz.isFinite, hopRateHz > 0 else { return nil }
 
@@ -744,7 +766,7 @@ public final class SonicAnalysisEngine: Sendable {
 
         var energy: Float = 0
         vDSP_svesq(centered, 1, &energy, vDSP_Length(n))
-        guard energy.isFinite, energy > 1e-12 else { return nil }
+        guard energy.isFinite, energy > 1e-12, sqrt(Double(energy) / Double(n)) > 0.015 * meanMagnitude else { return nil }
 
         let minLag = max(2, Int(floor(hopRateHz * 60.0 / 180.0))) // 180 BPM
         let maxLag = min(n / 2, Int(ceil(hopRateHz * 60.0 / 60.0))) // 60 BPM

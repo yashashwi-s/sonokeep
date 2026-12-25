@@ -150,7 +150,7 @@ enum LocalMapScan {
     }
 
     static func features(_ result: SonicAnalysisResult, id: UUID) -> SonicFeaturesRecord {
-        SonicFeaturesRecord(trackID: id, vector: result.vector.toBytes(), bpm: result.estimatedBPM,
+        SonicFeaturesRecord(trackID: id, vector: result.vector.toBytes(), bpm: result.measuredBPM,
                             energy: Double(result.vector.values[22]), brightness: Double(result.vector.values[12]),
                             analyzedAt: Date())
     }
