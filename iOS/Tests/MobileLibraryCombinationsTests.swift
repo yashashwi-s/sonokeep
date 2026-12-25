@@ -517,5 +517,9 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         manager.lastAutoSyncCompletedAtByPeer[second] = now.addingTimeInterval(-1_800)
         XCTAssertEqual(manager.nextMacForAutoSync(among: macs, now: now), first)
         XCTAssertEqual(manager.nextMacForAutoSync(among: macs.filter { $0.peerID == second }, now: now), second)
+
+        // The first one was tried and failed. It must not be chosen again and again while the other one waits.
+        manager.lastAutoSyncStartedAtByPeer[first] = now.addingTimeInterval(-60)
+        XCTAssertEqual(manager.nextMacForAutoSync(among: macs, now: now), second)
     }
 }
