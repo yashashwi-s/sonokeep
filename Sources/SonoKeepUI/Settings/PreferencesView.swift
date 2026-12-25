@@ -349,11 +349,13 @@ internal struct SettingsSectionCard<Content: View>: View {
 internal struct SettingsCardDivider: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Rectangle()
             .fill(palette.hairline)
-            .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+            // Half a point is no whole pixel on a plain display, and some of the lines were not drawn there.
+            .frame(height: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
             .padding(.leading, 14)
     }
 }
@@ -387,6 +389,23 @@ internal struct SettingsRow<Control: View>: View {
     }
 }
 
+/// The value beside a slider. "Off" is a longer word in Spanish and French, and larger text needs more room.
+internal struct SettingsReadout: View {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+    let text: String
+    let minWidth: CGFloat
+
+    var body: some View {
+        Text(text)
+            .font(SKTokens.monoCaption(textSize))
+            .monospacedDigit()
+            .foregroundStyle(palette.secondaryInk)
+            .fixedSize()
+            .frame(minWidth: minWidth, alignment: .trailing)
+    }
+}
+
 // MARK: - Pane 1: General
 
 private struct GeneralSettingsPane: View {
@@ -396,6 +415,7 @@ private struct GeneralSettingsPane: View {
     @State private var isReindexingSpotlight: Bool = false
     @State private var spotlightProgressText: String? = nil
     @State private var spotlightTask: Task<Void, Never>? = nil
+    @State private var spotlightClearing: Task<Void, Never>? = nil
 
     var body: some View {
         SettingsPaneScaffold(pane: .general) {
@@ -550,7 +570,7 @@ private struct GeneralSettingsPane: View {
 
                 SettingsRow(
                     label: String(localized: "Quick Peek Cursor HUD"),
-                    subtitle: String(localized: "Show a lightweight floating Now Playing card near your pointer (⌥⌘P) without stealing focus.")
+                    subtitle: String(localized: "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus.")
                 ) {
                     HStack(spacing: 10) {
                         Button("Preview") {
@@ -605,11 +625,19 @@ private struct GeneralSettingsPane: View {
                                 appState.preferences.spotlightIndexingEnabled = val
                                 appState.savePreferences()
                                 if !val {
+                                    // The songs being written right now would stay in Spotlight.
+                                    let lastRun = spotlightTask
                                     spotlightTask?.cancel()
                                     spotlightTask = nil
                                     isReindexingSpotlight = false
                                     spotlightProgressText = nil
-                                    Task { try? await appState.spotlightIndexer.deleteAllIndexedTracks() }
+                                    spotlightClearing = Task {
+                                        await lastRun?.value
+                                        try? await appState.spotlightIndexer.deleteAllIndexedTracks()
+                                    }
+                                } else {
+                                    // Switching it off emptied Spotlight, and scans add only new songs.
+                                    startSpotlightReindex()
                                 }
                             }
                         ))
@@ -674,48 +702,65 @@ private struct GeneralSettingsPane: View {
                 }
             }
         }
-        .onDisappear {
-            spotlightTask?.cancel()
-            spotlightTask = nil
-        }
     }
 
     private func startSpotlightReindex() {
+        let clearing = spotlightClearing
         spotlightTask?.cancel()
         isReindexingSpotlight = true
         spotlightProgressText = String(localized: "Preparing Spotlight index…")
         spotlightTask = Task { @MainActor in
             defer {
-                isReindexingSpotlight = false
-                spotlightProgressText = nil
-                spotlightTask = nil
+                // After Cancel another run may have begun already.
+                if !Task.isCancelled {
+                    isReindexingSpotlight = false
+                    spotlightProgressText = nil
+                    spotlightTask = nil
+                }
             }
             do {
-                let tracksToIndex: [Track]
-                if appState.allTracks.isEmpty && appState.isVirtualizedLibraryMode {
-                    tracksToIndex = try await appState.database.fetchAllTracks(limit: nil, offset: 0)
+                await clearing?.value
+                let (indexed, total) = try await SpotlightReindex.run(appState, into: appState.spotlightIndexer) { indexed, total in
+                    if !Task.isCancelled { spotlightProgressText = String(localized: "Indexing \(indexed) of \(total) tracks…") }
+                }
+                guard appState.preferences.spotlightIndexingEnabled else { return }
+                if indexed < total {
+                    appState.showToast(String(localized: "Spotlight Reindex Cancelled"), detail: String(localized: "Indexed \(indexed) of \(total) tracks."))
                 } else {
-                    tracksToIndex = appState.allTracks
+                    appState.showToast(String(localized: "Spotlight Updated"), detail: String(localized: "Indexed \(countText(total, "track"))"))
                 }
-                let total = tracksToIndex.count
-                let chunkSize = 1_000
-                var indexed = 0
-                while indexed < total {
-                    guard !Task.isCancelled else {
-                        appState.showToast(String(localized: "Spotlight Reindex Cancelled"), detail: String(localized: "Indexed \(indexed) of \(total) tracks."))
-                        return
-                    }
-                    let end = min(total, indexed + chunkSize)
-                    let chunk = Array(tracksToIndex[indexed..<end])
-                    try await appState.spotlightIndexer.indexTracks(chunk)
-                    indexed = end
-                    spotlightProgressText = String(localized: "Indexing \(indexed) of \(total) tracks…")
-                }
-                appState.showToast(String(localized: "Spotlight Updated"), detail: String(localized: "Indexed \(countText(total, "track"))"))
+            } catch is CancellationError {
+                // Cancel was clicked; that is no error.
             } catch {
                 appState.showToast(String(localized: "Spotlight Error"), detail: error.plainText, isError: true)
             }
         }
+    }
+}
+
+/// Puts all songs into Spotlight. It goes on when Settings is closed.
+@MainActor
+enum SpotlightReindex {
+    static func run(
+        _ state: AppState, into indexer: SpotlightIndexer, chunkSize: Int = 1_000, progress: (_ indexed: Int, _ total: Int) -> Void = { _, _ in }
+    ) async throws -> (indexed: Int, total: Int) {
+        let library = state.activeLibraryGeneration
+        let tracks = try await state.wholeLibraryTracks()
+        var indexed = 0
+        while indexed < tracks.count {
+            // Another library was opened: its songs come with its own scan.
+            guard !Task.isCancelled, state.activeLibraryGeneration == library else { break }
+            let end = min(tracks.count, indexed + chunkSize)
+            try await indexer.indexTracks(Array(tracks[indexed..<end]))
+            // Switched off meanwhile, perhaps after Settings was closed and opened again.
+            guard state.preferences.spotlightIndexingEnabled else {
+                try await indexer.deleteAllIndexedTracks()
+                break
+            }
+            indexed = end
+            progress(indexed, tracks.count)
+        }
+        return (indexed, tracks.count)
     }
 }
 
@@ -730,7 +775,7 @@ private struct AppearanceSettingsPane: View {
         highlightedSection == String(localized: "Theme")
             || highlightedSection == String(localized: "Accent Color")
             || highlightedSection == String(localized: "App Icon")
-            || highlightedSection == "Text & Spacing"
+            || highlightedSection == String(localized: "Text & Spacing")
     }
 
     var body: some View {
@@ -739,7 +784,7 @@ private struct AppearanceSettingsPane: View {
                 Color.clear.frame(width: 0, height: 0).id(String(localized: "Theme"))
                 Color.clear.frame(width: 0, height: 0).id(String(localized: "Accent Color"))
                 Color.clear.frame(width: 0, height: 0).id(String(localized: "App Icon"))
-                Color.clear.frame(width: 0, height: 0).id("Text & Spacing")
+                Color.clear.frame(width: 0, height: 0).id(String(localized: "Text & Spacing"))
                 StudioLook()
                     .skCard()
                     .overlay(
@@ -1811,11 +1856,7 @@ private struct AudioSettingsPane: View {
                         )
                         .frame(width: 190)
 
-                        Text(appState.preferences.crossfadeSeconds <= 0.05 ? String(localized: "Off") : shownNumber("%.1f s", appState.preferences.crossfadeSeconds))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 46, alignment: .trailing)
+                        SettingsReadout(text: appState.preferences.crossfadeSeconds <= 0.05 ? String(localized: "Off") : shownNumber("%.1f s", appState.preferences.crossfadeSeconds), minWidth: 46)
                     }
                 }
 
@@ -1878,11 +1919,7 @@ private struct AudioSettingsPane: View {
                         .accessibilityValue("\(String(format: "%.0f", appState.preferences.pauseFadeMilliseconds)) milliseconds")
                         .frame(width: 190)
 
-                        Text(String(format: "%.0f ms", appState.preferences.pauseFadeMilliseconds))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 46, alignment: .trailing)
+                        SettingsReadout(text: String(format: "%.0f ms", appState.preferences.pauseFadeMilliseconds), minWidth: 46)
                     }
                 }
 
@@ -1949,11 +1986,7 @@ private struct AudioSettingsPane: View {
                         .accessibilityValue("\(shownNumber("%+.1f", appState.preferences.replayGain.preampDb)) decibels")
                         .frame(width: 190)
 
-                        Text(shownNumber("%+.1f dB", appState.preferences.replayGain.preampDb))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 54, alignment: .trailing)
+                        SettingsReadout(text: shownNumber("%+.1f dB", appState.preferences.replayGain.preampDb), minWidth: 54)
                     }
                 }
                 .disabled(isReplayGainOff)
@@ -1983,11 +2016,7 @@ private struct AudioSettingsPane: View {
                         .accessibilityValue("\(shownNumber("%+.1f", appState.preferences.replayGain.nonReplayGainPreampDb)) decibels")
                         .frame(width: 190)
 
-                        Text(shownNumber("%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb))
-                            .font(SKTokens.monoCaption(textSize))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.secondaryInk)
-                            .frame(width: 54, alignment: .trailing)
+                        SettingsReadout(text: shownNumber("%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb), minWidth: 54)
                     }
                 }
                 .disabled(isReplayGainOff)
@@ -2012,7 +2041,7 @@ private struct AudioSettingsPane: View {
 
                 SettingsRow(label: String(localized: "Equalizer & DSP")) {
                     Button("Open EQ & DSP Console…") {
-                        appState.destination = .eqAndDSP
+                        appState.navigate(to: .eqAndDSP)
                         appState.openOrFrontBrowserWindow()
                     }
                     .controlSize(.small)
@@ -2737,7 +2766,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                         Text(appState.activeLibraryEntry?.name ?? String(localized: "Main Library"))
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                             .foregroundStyle(palette.ink)
-                        Spacer()
+                            .lineLimit(1)
                         Button("Manage Libraries…") {
                             appState.openOrFrontBrowserWindow()
                             appState.openLibraryManager()
@@ -2798,7 +2827,8 @@ private struct LibraryAndBackupsSettingsPane: View {
 
                 SettingsCardDivider()
 
-                HStack(spacing: 8) {
+                // French and Spanish need more than the width of the page for the three.
+                RowOrStack(spacing: 8) {
                     Button(isBackingUp ? "Creating Backup…" : "Create Backup Now") {
                         Task { await runManualBackup() }
                     }
@@ -2824,8 +2854,6 @@ private struct LibraryAndBackupsSettingsPane: View {
                         NSWorkspace.shared.open(folder)
                     }
                     .controlSize(.small)
-
-                    Spacer()
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
@@ -2835,7 +2863,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                     inlineStatusRow(status)
                 }
             }
-            .task { backups = await appState.libraryBackups() }
+            .task(id: appState.activeLibraryDirectory) { backups = await appState.libraryBackups() }
             .alert(
                 "Open the backup from \((backupToRestore?.date ?? Date()).formatted(date: .long, time: .shortened))?",
                 isPresented: Binding(get: { backupToRestore != nil }, set: { if !$0 { backupToRestore = nil } }),

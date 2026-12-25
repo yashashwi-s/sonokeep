@@ -12,6 +12,9 @@ public struct BiquadCoefficients: Sendable, Equatable {
     public let a1: Double
     public let a2: Double
 
+    /// Changes nothing in the sound, with the poles of this filter: the zeros sit on them.
+    var flattened: BiquadCoefficients { BiquadCoefficients(b0: 1, b1: a1, b2: a2, a1: a1, a2: a2) }
+
     public static let identity = BiquadCoefficients(b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0)
 
     public init(b0: Double, b1: Double, b2: Double, a1: Double, a2: Double) {

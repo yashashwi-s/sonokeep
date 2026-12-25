@@ -205,6 +205,8 @@ public enum MP4TagCodec {
         try validateChunkOffsets(in: data)
     }
 
+    private static let maxContainerNestingDepth = 32
+
     /// Validates that EVERY `stco` / `co64` chunk offset inside `moov` falls strictly within
     /// the container's `[mdatDataStart, newFileSize)` bounds and inside a valid `mdat` payload.
     internal static func validateChunkOffsets(in rawData: Data) throws {
@@ -218,12 +220,15 @@ public enum MP4TagCodec {
         let mdatDataStart: UInt64? = mdatAtoms.map { UInt64($0.payloadStart) }.min()
         let mdatRanges: [Range<UInt64>] = mdatAtoms.map { UInt64($0.payloadStart)..<UInt64($0.end) }
 
-        func validateContainerBox(_ span: AtomSpan) throws {
+        func validateContainerBox(_ span: AtomSpan, depth: Int = 0) throws {
+            guard depth < maxContainerNestingDepth else {
+                throw SonoKeepError.tagWriteFailure("MP4 container nesting exceeds safe depth limit (\(maxContainerNestingDepth))")
+            }
             let children = try parseChildAtomsStrict(in: data, range: span.payloadStart..<span.end)
             let containerTypes: Set<String> = ["trak", "mdia", "minf", "stbl"]
             for child in children {
                 if containerTypes.contains(child.type) {
-                    try validateContainerBox(child)
+                    try validateContainerBox(child, depth: depth + 1)
                 } else if child.type == "stco" || child.type == "co64" {
                     guard child.payloadSize >= 8 else {
                         throw SonoKeepError.tagWriteFailure("Truncated MP4 \(child.type) atom")
@@ -1114,7 +1119,10 @@ public enum MP4TagCodec {
     /// Recursively traverses a container box (`trak` -> `mdia` -> `minf` -> `stbl`) and shifts
     /// chunk offsets in `stco` / `co64` boxes whenever an offset >= `threshold`,
     /// preserving exact 16-byte extended-size (`size == 1`) headers so container sizes never drift.
-    private static func shiftChunkOffsetsInBox(_ boxData: Data, threshold: UInt64, delta: Int64) throws -> Data {
+    private static func shiftChunkOffsetsInBox(_ boxData: Data, threshold: UInt64, delta: Int64, depth: Int = 0) throws -> Data {
+        guard depth < maxContainerNestingDepth else {
+            throw SonoKeepError.tagWriteFailure("MP4 container nesting exceeds safe depth limit (\(maxContainerNestingDepth))")
+        }
         guard boxData.count >= 8 else { return boxData }
         let size32 = readUInt32BE(boxData, at: 0)
         let type = readFourCC(boxData, at: 4)
@@ -1133,7 +1141,7 @@ public enum MP4TagCodec {
             var newPayload = Data(capacity: boxData.count - headerSize)
             for child in children {
                 let childSlice = Data(boxData[child.offset..<child.end])
-                newPayload.append(try shiftChunkOffsetsInBox(childSlice, threshold: threshold, delta: delta))
+                newPayload.append(try shiftChunkOffsetsInBox(childSlice, threshold: threshold, delta: delta, depth: depth + 1))
             }
             let rebuilt = buildBox(type: type, payload: newPayload, useExtendedHeader: isExtended)
             guard rebuilt.count == boxData.count else {

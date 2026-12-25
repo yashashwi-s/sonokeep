@@ -435,6 +435,28 @@ public enum SyncMergeEngine {
         max(0, track.playCount - track.playCountSyncedBaseline)
     }
 
+    /// Plays, skips and ratings that were not sent yet, of songs that have been deleted on this device since. The songs are
+    /// gone, but what was recorded about them is still there. `songs` are those that exist.
+    public static func unsentChanges(
+        ofDeletedSongsIn events: [PlayStatChangeEvent], besides songs: Set<UUID>, originDeviceID: String
+    ) -> (plays: [SyncPlayCountDelta], ratings: [SyncRatingUpdate]) {
+        var plays: [SyncPlayCountDelta] = [], ratings: [SyncRatingUpdate] = []
+        for (id, changes) in Dictionary(grouping: events.filter { !songs.contains($0.trackID) }, by: \.trackID) {
+            let played = changes.reduce(0) { $0 + max(0, $1.playCountDelta) }
+            let skipped = changes.reduce(0) { $0 + max(0, $1.skipCountDelta) }
+            if played + skipped > 0 {
+                plays.append(SyncPlayCountDelta(
+                    trackID: id, playCountDelta: played, skipCountDelta: skipped, lastPlayed: changes.compactMap(\.lastPlayed).max()
+                ))
+            }
+            // A new rating is recorded with neither a play nor a skip.
+            if let rating = changes.filter({ $0.playCountDelta == 0 && $0.skipCountDelta == 0 }).max(by: { $0.recordedAt < $1.recordedAt }) {
+                ratings.append(SyncRatingUpdate(trackID: id, rating: rating.rating, updatedAt: rating.recordedAt, originDeviceID: originDeviceID))
+            }
+        }
+        return (plays, ratings)
+    }
+
     /// The play count and baseline of a song whose file has arrived on this device. `planned` is the row the transfer was
     /// planned with: the Mac's own when the song was not here, otherwise the outcome of `mergePulledTrack`, which already
     /// holds the plays the Mac has not heard of. `existing` is the row as it is now, with every play since.

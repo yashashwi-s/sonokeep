@@ -996,6 +996,7 @@ private struct MobileScrobblePreferences: View {
     @ObservedObject var playback: MobilePlaybackController
     @State private var draft: MobileScrobbleSettings
     @State private var message: String?
+    @State private var confirmsTurningOff = false
     @Environment(\.dismiss) private var dismiss
 
     private var hasChanges: Bool { draft != playback.scrobbleSettings }
@@ -1053,7 +1054,15 @@ private struct MobileScrobblePreferences: View {
                 Button("Save Scrobbling Settings") { save(draft) }
                     .disabled(draft == playback.scrobbleSettings)
                 if !playback.scrobbleSettings.activeServices.isEmpty {
-                    Button("Turn Off All Scrobbling", role: .destructive) { save(MobileScrobbleSettings()) }
+                    Button("Turn Off All Scrobbling", role: .destructive) { confirmsTurningOff = true }
+                        .confirmationDialog(
+                            "Turn off all scrobbling?", isPresented: $confirmsTurningOff, titleVisibility: .visible
+                        ) {
+                            Button("Turn Off All Scrobbling", role: .destructive) { save(MobileScrobbleSettings()) }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Your saved tokens and keys are deleted from this device. Pending listens are kept.")
+                        }
                 }
                 if let message { Text(message).font(.footnote) }
             } footer: {

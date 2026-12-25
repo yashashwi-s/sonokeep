@@ -699,8 +699,11 @@ public struct AutoTagWizardView: View {
         fetchedCoverArt = nil
         coverArtMessage = nil
         defer {
-            isLookingUp = false
-            lookupTask = nil
+            // Stopped by a newer search, this one says nothing about it.
+            if !Task.isCancelled {
+                isLookingUp = false
+                lookupTask = nil
+            }
         }
 
         let token = appState.preferences.discogsPersonalToken.isEmpty ? nil : appState.preferences.discogsPersonalToken
@@ -850,23 +853,29 @@ public struct AutoTagWizardView: View {
         isFetchingCoverArt = true
         coverArtMessage = nil
         defer { isFetchingCoverArt = false }
+        /// Another album can be chosen while the picture is on its way. It would get the cover of this one.
+        func isStillChosen() -> Bool { selectedCandidateID == candidate.id }
 
         do {
             if let mbid = candidate.musicBrainzReleaseID, !mbid.isEmpty {
                 let manifest = try await appState.coverArtClient.fetchManifest(releaseMBID: mbid)
                 if let front = manifest.frontCover ?? manifest.images.first {
                     let art = try await appState.coverArtClient.downloadImage(from: front, preferredSize: .thumbnail1200)
+                    guard isStillChosen() else { return }
                     self.fetchedCoverArt = art
                     return
                 }
             }
             if let rawURL = candidate.coverArtURL, let url = URL(string: rawURL) {
                 let art = try await appState.coverArtClient.downloadImage(url: url, kind: .frontCover)
+                guard isStillChosen() else { return }
                 self.fetchedCoverArt = art
                 return
             }
+            guard isStillChosen() else { return }
             coverArtMessage = String(localized: "No cover art found for this release.")
         } catch {
+            guard isStillChosen() else { return }
             coverArtMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not download cover art."))
         }
     }

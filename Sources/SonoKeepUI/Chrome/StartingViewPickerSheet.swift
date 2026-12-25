@@ -86,6 +86,7 @@ public struct StartingViewPreviewSnapshot: Equatable, Sendable {
     public static func build(
         from tracks: [Track],
         totalTrackCountOverride: Int? = nil,
+        totalAlbumCountOverride: Int? = nil,
         maxAlbums: Int = 6,
         maxSongs: Int = 6
     ) -> StartingViewPreviewSnapshot {
@@ -145,7 +146,7 @@ public struct StartingViewPreviewSnapshot: Equatable, Sendable {
         return StartingViewPreviewSnapshot(
             albums: albumPreviews,
             songs: songPreviews,
-            totalAlbumCount: builtAlbums.count,
+            totalAlbumCount: max(builtAlbums.count, totalAlbumCountOverride ?? 0),
             totalTrackCount: max(sourceTracks.count, totalTrackCountOverride ?? sourceTracks.count)
         )
     }
@@ -199,6 +200,8 @@ public struct StartingViewPickerSheet: View {
         let totalCount = appState.libraryStats.totalTracks > 0
             ? appState.libraryStats.totalTracks
             : tracks.count
+        // The songs of a large library are only a sample here, and so are their albums.
+        let albumCount = totalCount > tracks.count ? appState.libraryStats.totalAlbums : nil
         let hadInitial = (capturedSnapshot != nil)
         snapshotBuildTask?.cancel()
         snapshotBuildTask = nil
@@ -206,7 +209,8 @@ public struct StartingViewPickerSheet: View {
         if tracks.count <= 2_000 {
             capturedSnapshot = StartingViewPreviewSnapshot.build(
                 from: tracks,
-                totalTrackCountOverride: totalCount
+                totalTrackCountOverride: totalCount,
+                totalAlbumCountOverride: albumCount
             )
             if hadInitial {
                 hasRefreshedInitialSnapshot = true
@@ -219,7 +223,8 @@ public struct StartingViewPickerSheet: View {
             let built = await Task.detached(priority: .userInitiated) {
                 StartingViewPreviewSnapshot.build(
                     from: tracksCopy,
-                    totalTrackCountOverride: totalCount
+                    totalTrackCountOverride: totalCount,
+                    totalAlbumCountOverride: albumCount
                 )
             }.value
             guard !Task.isCancelled else { return }

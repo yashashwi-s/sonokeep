@@ -56,7 +56,12 @@ public enum ColumnBrowserFilterEngine {
     public static func filter(_ items: [String], query: String) -> [String] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return items }
-        return items.filter { matches(item: $0, query: trimmed) }
+        return items.filter { item in
+            if matches(item: item, query: trimmed) { return true }
+            // "(No Genre)" is shown in the language of the app.
+            let shown = ActiveFilterRules.shownValue(item)
+            return shown != item && matches(item: shown, query: trimmed)
+        }
     }
 }
 
@@ -1305,7 +1310,8 @@ private struct ColumnBrowserPane: View {
         .accessibilityAddTraits(isAllSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
-    private func highlightedLabel(for label: String, isSelected: Bool) -> Text {
+    private func highlightedLabel(for value: String, isSelected: Bool) -> Text {
+        let label = ActiveFilterRules.shownValue(value)
         if filterText.isEmpty {
             return Text(label)
         }

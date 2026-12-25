@@ -184,6 +184,7 @@ struct MobilePracticePanel: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.mobileThemePalette) private var palette
     @State private var bookmarkName = ""
+    @State private var loopEndWasRefused = false
     @State private var showingSaveLoopAlert = false
     @State private var saveLoopNameDraft = ""
     @State private var renamingLoop: TrackPracticeLoop?
@@ -239,6 +240,7 @@ struct MobilePracticePanel: View {
         }
         .onChange(of: controller.currentTrack?.id) { _, _ in
             bookmarkName = ""
+            loopEndWasRefused = false
             showingSaveLoopAlert = false
             renamingLoop = nil
         }
@@ -353,6 +355,7 @@ struct MobilePracticePanel: View {
                 canNudgeForward: controller.canNudgeLoopAForward,
                 onSetHere: {
                     controller.setABLoopStart()
+                    loopEndWasRefused = false
                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     if let updated = controller.abLoopStartSeconds {
                         UIAccessibility.post(notification: .announcement, argument: String(localized: "Loop \("A") \(TrackPracticeLoop.formatPreciseTime(updated))"))
@@ -372,7 +375,13 @@ struct MobilePracticePanel: View {
                 canNudgeBack: controller.canNudgeLoopBBackward,
                 canNudgeForward: controller.canNudgeLoopBForward,
                 onSetHere: {
-                    controller.setABLoopEnd()
+                    // After A was set and the song was moved back, this did nothing at all.
+                    guard controller.setABLoopEnd() else {
+                        loopEndWasRefused = true
+                        MobileHaptics.error(reduceMotion: reduceMotion)
+                        return
+                    }
+                    loopEndWasRefused = false
                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     if let updated = controller.abLoopEndSeconds {
                         UIAccessibility.post(notification: .announcement, argument: String(localized: "Loop \("B") \(TrackPracticeLoop.formatPreciseTime(updated))"))
@@ -387,7 +396,11 @@ struct MobilePracticePanel: View {
             )
 
             HStack(spacing: 12) {
-                if let a = controller.abLoopStartSeconds, let b = controller.abLoopEndSeconds, b > a {
+                if loopEndWasRefused {
+                    Text("B has to come after A.")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.cautionColor)
+                } else if let a = controller.abLoopStartSeconds, let b = controller.abLoopEndSeconds, b > a {
                     Text("\(shownNumber("%.2f", b - a)) seconds")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
@@ -415,6 +428,7 @@ struct MobilePracticePanel: View {
 
             Button("Clear Loop") {
                 controller.clearABLoop()
+                loopEndWasRefused = false
                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -530,6 +544,7 @@ struct MobilePracticePanel: View {
                     }()
                     Button {
                         controller.applyPracticeLoop(savedLoop)
+                        loopEndWasRefused = false
                         UIAccessibility.post(notification: .announcement, argument: String(localized: "Applied \(savedLoop.name), \(savedLoop.formattedRange)"))
                     } label: {
                         HStack(spacing: 10) {
@@ -551,7 +566,7 @@ struct MobilePracticePanel: View {
                     .accessibilityLabel("\(savedLoop.name), \(savedLoop.formattedRange)")
                     .accessibilityAddTraits(isActiveMatch ? .isSelected : [])
                     .accessibilityHint("Applies this loop and jumps to its start")
-                    .swipeActions(edge: .trailing) {
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) { // nothing brings a loop back
                         Button("Delete", role: .destructive) {
                             Task { await controller.deletePracticeLoop(id: savedLoop.id) }
                         }
@@ -564,6 +579,7 @@ struct MobilePracticePanel: View {
                     .contextMenu {
                         Button("Apply Loop", systemImage: "repeat") {
                             controller.applyPracticeLoop(savedLoop)
+                            loopEndWasRefused = false
                         }
                         Button("Rename…", systemImage: "pencil") {
                             renamingLoop = savedLoop
@@ -601,10 +617,11 @@ struct MobilePracticePanel: View {
                     LabeledContent(bookmark.name, value: bookmark.formattedTimestamp)
                         .frame(minHeight: 44)
                 }
-            }
-            .onDelete { offsets in
-                let removed = offsets.map { controller.currentTrackBookmarks[$0] }
-                Task { for bookmark in removed { await controller.deleteBookmark(bookmark) } }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) { // nor a bookmark
+                    Button("Delete", role: .destructive) {
+                        Task { await controller.deleteBookmark(bookmark) }
+                    }
+                }
             }
         }
     }
