@@ -1349,11 +1349,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         if case .pausedBackground = phase {
-            // The checkpoint is written with the first song. A sync paused before that has none.
-            if let peer = selectTargetPeerForSync(),
+            // The checkpoint is written with the first song. A sync paused before that has none, and with two paired
+            // Macs the other one would be asked.
+            if let peer = selectTargetPeerForSync(preferredPeerID: lastTriedPeerID),
                resolveSyncEndpoint(forPeerID: peer.peerID) != nil {
                 Task { [weak self] in
-                    await self?.syncNow()
+                    await self?.syncNow(preferredPeerIDString: peer.peerID)
                 }
             }
         }

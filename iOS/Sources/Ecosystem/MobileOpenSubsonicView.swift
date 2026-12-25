@@ -107,6 +107,7 @@ private struct ServerBrowser: View {
             searchedQuery = ""
             detailError = nil
             detail = nil
+            clearing = false // the question was about the other server
             loadedOrder = nil
             tab = .albums
             order = .newest
@@ -409,6 +410,8 @@ private struct ServerBrowser: View {
             } label: {
                 Label("Downloads", systemImage: "arrow.down.circle").frame(minHeight: 44)
             }
+            // The songs that are on their way open a page of their own, and it would come up over this one.
+            .disabled(loadingDetail)
 
             let pinnedText = fileSizeText(servers.pinnedCacheBytes)
             let rollingText = fileSizeText(servers.rollingCacheBytes)

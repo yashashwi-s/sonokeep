@@ -691,7 +691,13 @@ public struct MobileHomeView: View {
             late.cancel()
             guard !Task.isCancelled else { return }
             buildingMix = nil
-            guard !picks.isEmpty else { return }
+            guard !picks.isEmpty else {
+                // A mood leaves out songs that are kept out of mixes, and those can be all of them.
+                MobileIntentRouter.shared.say(
+                    String(localized: "No matching songs are available on this device."), title: title
+                )
+                return
+            }
             playMix(picks, title: title)
         }
     }

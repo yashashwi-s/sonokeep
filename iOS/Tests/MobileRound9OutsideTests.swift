@@ -251,6 +251,32 @@ final class MobileRound9OutsideTests: XCTestCase {
         }
     }
 
+    /// A sync that iOS paused before its first song went on with the other Mac when the app was opened again.
+    func testAPausedSyncGoesOnWithItsOwnMac() async throws {
+        for paused in ["mac-b", "mac-a"] {
+            let database = try LibraryDatabase.inMemory()
+            try await database.upsertSyncPeer(SyncPeerRecord(peerID: "mac-a", displayName: "Desk Mac"))
+            try await database.upsertSyncPeer(SyncPeerRecord(peerID: "mac-b", displayName: "Kitchen Mac"))
+            let manager = makeManager(database)
+            manager.autoSyncEnabled = false
+            await manager.syncNow(preferredPeerIDString: paused)
+            for peerID in ["mac-a", "mac-b"] {
+                manager.setDirectEndpoint(.hostPort(host: .ipv4(.loopback), port: 9), forPeerID: peerID)
+            }
+            manager.handleBackgroundTaskExpiration()
+            guard case .pausedBackground = manager.phase else { return XCTFail("\(manager.phase)") }
+
+            manager.handleAppDidBecomeActive()
+            for _ in 0..<500 {
+                guard case .pausedBackground = manager.phase else { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            if case .pausedBackground = manager.phase { XCTFail("The sync did not go on") }
+            XCTAssertEqual(manager.lastTriedPeerID, paused)
+            manager.cancelSync()
+        }
+    }
+
     /// Unpair is no longer grey during a sync. The end of that sync must not bring the Mac back.
     func testAMacUnpairedDuringItsSyncStaysAway() async throws {
         let data = Data((0..<100_000).map { UInt8($0 % 251) })
