@@ -312,12 +312,11 @@ public struct MobileAppearanceSettingsView: View {
                             if profile.macOverride != nil { devicePill("Mac") }
                             if profile.iPhoneOverride != nil { devicePill("iPhone") }
                             if profile.iPadOverride != nil { devicePill("iPad") }
-                            if hasOtherDevicePaid {
-                                Text("Studio Pass on other devices")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
+                        }
+                        if hasOtherDevicePaid {
+                            Text("Studio Pass on other devices")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -1014,7 +1013,7 @@ private struct MobileCustomFontsEditorView: View {
                 Text(spec.familyName ?? String(localized: "System Default"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.trailing)
             }
             .frame(minHeight: 44)
         }
@@ -1052,7 +1051,7 @@ private struct MobileFontFamilyPickerView: View {
                         Text(w.displayName).tag(w)
                     }
                 }
-                .pickerStyle(.segmented)
+                .mobileSegments()
             }
 
             Section(monospacedOnly ? "Monospaced Families" : "Installed Families") {

@@ -7,6 +7,8 @@ import SonoKeepCore
 /// condensed spans, click-to-expand condensed dots, full keyboard navigation, and a
 /// scroll-driven current-section marker.
 public struct AlphabetIndexRail: View {
+    static let width: CGFloat = 20
+
     public let anchors: [AlphabetIndexAnchor]
     public let activeLetter: String?
     public let onSelect: (AlphabetIndexAnchor) -> Void
@@ -264,7 +266,7 @@ public struct AlphabetIndexRail: View {
                     }
                 }
             }
-            .frame(width: 20)
+            .frame(width: Self.width)
             .focusable()
             .focused($isFocused)
             .onKeyPress(phases: .down) { press in

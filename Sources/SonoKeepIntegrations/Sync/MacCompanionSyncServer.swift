@@ -138,6 +138,8 @@ public struct MacResolvedSyncScope: Sendable {
     public let estimatedTransferBytes: Int64
     public let skippedUnsupportedCount: Int
     public let skippedUnsupportedSummary: String?
+    /// The space limit keeps chosen songs away.
+    public let limitLeftSongsOut: Bool
 
     public init(
         tracks: [Track],
@@ -145,7 +147,8 @@ public struct MacResolvedSyncScope: Sendable {
         smartPlaylists: [SmartPlaylist],
         estimatedTransferBytes: Int64,
         skippedUnsupportedCount: Int,
-        skippedUnsupportedSummary: String?
+        skippedUnsupportedSummary: String?,
+        limitLeftSongsOut: Bool = false
     ) {
         self.tracks = tracks
         self.manualPlaylists = manualPlaylists
@@ -153,6 +156,7 @@ public struct MacResolvedSyncScope: Sendable {
         self.estimatedTransferBytes = estimatedTransferBytes
         self.skippedUnsupportedCount = skippedUnsupportedCount
         self.skippedUnsupportedSummary = skippedUnsupportedSummary
+        self.limitLeftSongsOut = limitLeftSongsOut
     }
 }
 
@@ -556,7 +560,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             matchedTrackCount: resolved.tracks.count,
             estimatedTransferBytes: resolved.estimatedTransferBytes,
             skippedUnsupportedCount: resolved.skippedUnsupportedCount,
-            skippedUnsupportedSummary: resolved.skippedUnsupportedSummary
+            skippedUnsupportedSummary: resolved.skippedUnsupportedSummary,
+            selection: scope.selectionMark(for: resolved.tracks.lazy.map(\.id), limitLeftSongsOut: resolved.limitLeftSongsOut)
         )
     }
 
@@ -1545,6 +1550,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 tracks: allTracks,
                 virtualTagDefinitions: virtualTags,
                 sourceNames: sourceNames,
+                // Drawing other songs each time would send new ones at every sync until the phone is full.
+                randomSeed: sp.syncRandomSeed,
                 manualPlaylists: allManualPlaylists,
                 smartPlaylists: allSmartPlaylists
             )
@@ -1673,7 +1680,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             smartPlaylists: selectedSmartPlaylists,
             estimatedTransferBytes: totalEstimatedBytes,
             skippedUnsupportedCount: skippedCount,
-            skippedUnsupportedSummary: skippedSummary
+            skippedUnsupportedSummary: skippedSummary,
+            limitLeftSongsOut: finalTracks.count < matchedSupported.count
         )
     }
 

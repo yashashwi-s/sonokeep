@@ -719,7 +719,8 @@ public struct MainWindowView: View {
             }
             guard !appState.shouldShowEmptyLibrary else { return }
             if appState.theaterPresented { appState.theaterPresented = false }
-            if appState.showsMusicWorkspace { appState.musicWorkspace.returnToOrigin() }
+            // All its pages: going back by one would leave the library covered.
+            if appState.showsMusicWorkspace { appState.musicWorkspace.close() }
             let isFieldShown = shouldShowLibrarySearchBar
             if appState.isInNowPlaying {
                 appState.exitNowPlaying()
@@ -756,7 +757,7 @@ public struct MainWindowView: View {
             appState.theaterPresented = false
         }
         if appState.showsMusicWorkspace {
-            appState.musicWorkspace.returnToOrigin()
+            appState.musicWorkspace.close()
         }
         if appState.isInNowPlaying {
             appState.exitNowPlaying()
@@ -1975,6 +1976,7 @@ private struct NewPlaylistPromptSheet: View {
     let onCancel: () -> Void
     @State private var text: String = ""
     @State private var includeSelectedTracks: Bool = false
+    @State private var isConfirmed = false
     @FocusState private var isFieldFocused: Bool
 
     var body: some View {
@@ -2009,7 +2011,9 @@ private struct NewPlaylistPromptSheet: View {
 
     private func submit() {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        // A second Return can arrive while the sheet closes.
+        guard !trimmed.isEmpty, !isConfirmed else { return }
+        isConfirmed = true
         onConfirm(trimmed, includeSelectedTracks)
     }
 }
@@ -2020,6 +2024,7 @@ private struct NewItemPromptSheet: View {
     let confirmLabel: String
     let onConfirm: (String) -> Void
     let onCancel: () -> Void
+    @State private var isConfirmed = false
     @State private var text: String = ""
     @FocusState private var isFieldFocused: Bool
 
@@ -2048,7 +2053,8 @@ private struct NewItemPromptSheet: View {
 
     private func submit() {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, !isConfirmed else { return }
+        isConfirmed = true
         onConfirm(trimmed)
     }
 }

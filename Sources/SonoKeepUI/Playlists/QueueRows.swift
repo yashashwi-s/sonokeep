@@ -3,7 +3,8 @@ import SonoKeepCore
 
 /// One row of the queue page. A song can be in the queue several times, so a row has an identity of its own.
 struct QueueRow: Identifiable, Equatable, Sendable {
-    let id: UUID
+    /// A plain number: the list reads and compares all of them when it opens, and a full queue has 50,000.
+    let id: UInt64
     let trackID: UUID
     var index: Int
 
@@ -17,15 +18,18 @@ struct QueueRow: Identifiable, Equatable, Sendable {
         var bottom = 0
         while bottom < shorter - top, old[old.count - 1 - bottom].trackID == trackIDs[trackIDs.count - 1 - bottom] { bottom += 1 }
 
-        var free: [UUID: [UUID]] = [:]
+        var free: [UUID: [UInt64]] = [:]
         for row in old[top..<(old.count - bottom)].reversed() { free[row.trackID, default: []].append(row.id) }
         var rows: [QueueRow] = []
         rows.reserveCapacity(trackIDs.count)
         rows.append(contentsOf: old[..<top])
+        // New rows count on from a random start, so a number that was in the list before does not come back.
+        var nextID = UInt64.random(in: .min ... .max)
         for place in top..<(trackIDs.count - bottom) {
             let trackID = trackIDs[place]
             let known = free.isEmpty ? nil : free[trackID]?.popLast()
-            rows.append(QueueRow(id: known ?? UUID(), trackID: trackID, index: place))
+            rows.append(QueueRow(id: known ?? nextID, trackID: trackID, index: place))
+            if known == nil { nextID &+= 1 }
         }
         rows.append(contentsOf: old[(old.count - bottom)...])
         for place in rows.indices where rows[place].index != place { rows[place].index = place }

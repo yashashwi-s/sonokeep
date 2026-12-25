@@ -148,8 +148,13 @@ public struct CueAndConverterView: View {
             let paths = await Task.detached(priority: .userInitiated) { cueSheetPaths(of: library) }.value
             guard !Task.isCancelled else { return }
             libraryCueSheetPaths = paths
-            if cueRows.isEmpty, cueSheetPath == nil, let firstCue = paths.first {
-                loadCueFile(at: URL(fileURLWithPath: firstCue))
+            // Nobody asked for this sheet, so one that cannot be read (its drive may be away) says nothing.
+            if cueRows.isEmpty, cueSheetPath == nil {
+                let readable = await Task.detached(priority: .userInitiated) {
+                    paths.first { (try? CueSheetEngine.parse(url: URL(fileURLWithPath: $0))) != nil }
+                }.value
+                guard !Task.isCancelled, cueRows.isEmpty, cueSheetPath == nil, let readable else { return }
+                loadCueFile(at: URL(fileURLWithPath: readable))
             }
         }
         // Converting goes on while the user is on another page. Back here, the buttons still know it.
@@ -888,9 +893,18 @@ public struct CueAndConverterView: View {
         return sheet
     }
 
+    /// Says which time is wrong. Nothing is written or cut then.
+    private func everyCueTimeCanBeRead() -> Bool {
+        guard let number = firstCueTrackWithUnreadableTime(cueRows.map { ($0.number, $0.index01Text, $0.pregapText) }) else { return true }
+        statusBanner = nil
+        errorBanner = String(localized: "The time of track \(number) cannot be read. Write it like 03:25:00 (minutes, seconds, frames).")
+        return false
+    }
+
     private func saveCueSheet(saveAs: Bool) {
         errorBanner = nil
         statusBanner = nil
+        guard everyCueTimeCanBeRead() else { return }
         let effectiveSaveAs = saveAs || (cueSheetPath != nil && !canOverwriteExistingCue)
         let targetURL: URL?
         if !effectiveSaveAs, let existing = cueSheetPath {
@@ -943,7 +957,7 @@ public struct CueAndConverterView: View {
     }
 
     private func importCueAsVirtualTracks() async {
-        guard !isImporting, let path = cueSheetPath else { return }
+        guard !isImporting, let path = cueSheetPath, everyCueTimeCanBeRead() else { return }
         isImporting = true
         defer { isImporting = false }
         errorBanner = nil
@@ -954,22 +968,16 @@ public struct CueAndConverterView: View {
         let owningSourceID = matchingSourceID(for: [audioURL, sheetURL])
 
         do {
-            let virtualTracks = try CueSheetEngine.expandToVirtualTracks(
-                sheet,
-                audioURL: audioURL,
-                sourceID: owningSourceID
-            )
-            try await appState.database.upsertTracks(virtualTracks)
-            await appState.reloadTracksFromDatabase()
-            statusBanner = String(localized: "Imported \(countText(virtualTracks.count, "CUE track")).")
-            appState.showToast(String(localized: "CUE Imported"), detail: String(localized: "\(countText(virtualTracks.count, "virtual track")) added"))
+            let count = try await appState.importCueSheet(sheet, audioURL: audioURL, sourceID: owningSourceID)
+            statusBanner = String(localized: "Imported \(countText(count, "CUE track")).")
+            appState.showToast(String(localized: "CUE Imported"), detail: String(localized: "\(countText(count, "virtual track")) added"))
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not import CUE virtual tracks."))
         }
     }
 
     private func startSplitCueSheet() {
-        guard let path = cueSheetPath, !isSplittingCue else { return }
+        guard let path = cueSheetPath, !isSplittingCue, everyCueTimeCanBeRead() else { return }
         isSplittingCue = true
         let running = appState.musicRoot.runningWork
         let work = running.begin(String(localized: "Splitting \(countText(cueRows.count, "CUE track"))…"), total: cueRows.count, kind: .cueSplit)
@@ -991,7 +999,7 @@ public struct CueAndConverterView: View {
         let sheetURL = URL(fileURLWithPath: path)
         let sheet = buildCueSheet()
         let audioURL = sheetURL.deletingLastPathComponent().appendingPathComponent(sheet.audioFileName)
-        let outDir = URL(fileURLWithPath: splitOutputDir)
+        let outDir = folderURL(typed: splitOutputDir)
 
         var artworkData: Data? = nil
         if splitPreserveArtwork {
@@ -1049,7 +1057,7 @@ public struct CueAndConverterView: View {
         statusBanner = nil
         defer { isConverting = false }
 
-        let outDir = URL(fileURLWithPath: outputDirectoryPath)
+        let outDir = folderURL(typed: outputDirectoryPath)
         let preset = activeConverterPreset
         let pattern = filenameTemplate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "%track:02d% %title%"

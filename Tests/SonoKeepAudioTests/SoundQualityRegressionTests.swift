@@ -263,6 +263,28 @@ final class SoundQualityRegressionTests: XCTestCase {
         XCTAssertFalse(dopOutput.isRunning)
     }
 
+    /// Whoever hears only noise from a DAC that cannot play DSD pauses, turns DoP off and presses play. The output that was
+    /// open for DoP must not go on then.
+    @MainActor
+    func testTurningDoPOffWhilePausedClosesItsOutput() throws {
+        let (engine, output) = try playingEngine()
+        let dac = AudioDeviceInfo(
+            deviceID: 42, uid: "dac", name: "DAC", manufacturer: "Test", transportType: .usb, nominalSampleRate: 176_400,
+            supportedSampleRates: [176_400], outputChannels: 2, supportsHogMode: true, isDefault: false
+        )
+        engine.configureProtectedOutputForTesting(device: dac, bitPerfectEnabled: true, isExclusiveModeActive: true, isDoPActive: true)
+        engine.setStatusForTesting(.paused)
+        var settings = PerDeviceAudioSettings(
+            deviceUID: "dac", bitPerfectEnabled: true, exclusiveModeEnabled: true, dsdOverPCM: true, maxSampleRateHz: 192_000
+        )
+        engine.updateDeviceSettings(settings)
+        XCTAssertTrue(output.isRunning, "Another setting leaves the output open")
+        settings.dsdOverPCM = false
+        engine.updateDeviceSettings(settings)
+        XCTAssertFalse(output.isRunning)
+        XCTAssertEqual(engine.status, .paused)
+    }
+
     /// A second Stop, or quitting, closes the output for good.
     @MainActor
     func testQuittingClosesTheFadingOutput() throws {

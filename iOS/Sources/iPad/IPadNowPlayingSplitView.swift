@@ -44,7 +44,9 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     public var repeatMode: RepeatMode
     public var currentTime: Double
     public var duration: Double
-    public var queue: [Track]
+    public var queue: [Track] {
+        didSet { queueMark.value = nil }
+    }
     public var currentQueueIndex: Int
     public var savedQueues: [SavedQueue]
     public var activeSavedQueueID: UUID?
@@ -70,6 +72,21 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     /// How many songs the queue has when they are left out of `queue`.
     private(set) var leftOutSongs: Int?
     private var queueRevision = 0
+
+    /// Which queue of which player this is, so that a page can keep what it worked out about it. Nothing when unknown.
+    struct QueueMark: Sendable, Hashable {
+        let player: ObjectIdentifier
+        let revision: Int
+    }
+
+    /// Two states with the same songs stay equal, whatever their marks say.
+    private struct HiddenQueueMark: Sendable, Equatable {
+        var value: QueueMark?
+        static func == (lhs: Self, rhs: Self) -> Bool { true }
+    }
+
+    private var queueMark = HiddenQueueMark()
+    var markOfQueue: QueueMark? { queueMark.value }
 
     /// For the iPhone, whose pages ask the player for its queue. This state is kept to compare it with the next one, and
     /// a queue in it made the player copy all songs for each heart and each counted play, and compare them one by one.
@@ -152,6 +169,7 @@ public struct IPadNowPlayingState: Sendable, Equatable {
         isMiniPlayerDismissed = concrete?.isMiniPlayerDismissed ?? false
         canUndoQueue = concrete?.canUndoQueueMutation ?? false
         canRedoQueue = concrete?.canRedoQueueMutation ?? false
+        queueMark.value = concrete.map { QueueMark(player: ObjectIdentifier($0), revision: $0.queueRevision) }
     }
 
     public static func formatSleepTimerBadge(
@@ -1901,6 +1919,7 @@ public struct IPadDefaultUpNextPanel: View {
     @State private var showingSavePrompt = false
     @State private var showingClearConfirm = false
     @State private var newQueueName = ""
+    @State private var queueRows = QueueRows()
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1926,11 +1945,26 @@ public struct IPadDefaultUpNextPanel: View {
         }
 
         let id: ID
+        /// The place in the queue. The row takes its song from there: a song is more than a kilobyte, and a copy of
+        /// 50,000 of them was made each time the page was drawn.
         let index: Int
-        let track: Track
     }
 
-    static func rows(for queue: [Track]) -> [QueueRowEntry] {
+    /// The rows of the queue shown last. The page is drawn again at every play, pause and change of song, and the queue
+    /// is mostly the same then.
+    final class QueueRows {
+        private var known: (mark: IPadNowPlayingState.QueueMark, rows: [QueueRowEntry])?
+
+        func rows(for state: IPadNowPlayingState) -> [QueueRowEntry] {
+            guard let mark = state.markOfQueue else { return IPadDefaultUpNextPanel.rows(for: state.queue) }
+            if let known, known.mark == mark, known.rows.count == state.queue.count { return known.rows }
+            let rows = IPadDefaultUpNextPanel.rows(for: state.queue)
+            known = (mark, rows)
+            return rows
+        }
+    }
+
+    nonisolated static func rows(for queue: [Track]) -> [QueueRowEntry] {
         var counts: [UUID: Int] = [:]
         counts.reserveCapacity(queue.count)
         return queue.enumerated().map { index, track in
@@ -1938,14 +1972,13 @@ public struct IPadDefaultUpNextPanel: View {
             counts[track.id] = occurrence + 1
             return QueueRowEntry(
                 id: QueueRowEntry.ID(track: track.id, occurrence: occurrence),
-                index: index,
-                track: track
+                index: index
             )
         }
     }
 
     public var body: some View {
-        let entries = Self.rows(for: state.queue)
+        let entries = queueRows.rows(for: state)
         VStack(spacing: 0) {
             queueHeader(count: entries.count)
                 .padding(.horizontal, MobileDesignTokens.space16)
@@ -2017,7 +2050,7 @@ public struct IPadDefaultUpNextPanel: View {
                     .environment(\.editMode, $editMode)
                     .onAppear {
                         if entries.indices.contains(lastFocusedIndex),
-                           entries[lastFocusedIndex].track.id.uuidString == lastFocusedTrack {
+                           entries[lastFocusedIndex].id.track.uuidString == lastFocusedTrack {
                             proxy.scrollTo(entries[lastFocusedIndex].id, anchor: .center)
                             focusedQueueIndex = lastFocusedIndex
                         } else if entries.indices.contains(state.currentQueueIndex) {
@@ -2027,7 +2060,7 @@ public struct IPadDefaultUpNextPanel: View {
                     .onChange(of: focusedQueueIndex) { _, index in
                         guard let index, entries.indices.contains(index) else { return }
                         lastFocusedIndex = index
-                        lastFocusedTrack = entries[index].track.id.uuidString
+                        lastFocusedTrack = entries[index].id.track.uuidString
                     }
                     .onChange(of: state.currentQueueIndex) { _, index in
                         guard editMode != .active, entries.indices.contains(index) else { return }
@@ -2132,7 +2165,7 @@ public struct IPadDefaultUpNextPanel: View {
 
     private func queueRow(entry: QueueRowEntry) -> some View {
         let index = entry.index
-        let track = entry.track
+        let track = state.queue[index]
         let isCurrent = index == state.currentQueueIndex
         let artist = MobileDesignTokens.artistDisplayName(for: track)
         let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)

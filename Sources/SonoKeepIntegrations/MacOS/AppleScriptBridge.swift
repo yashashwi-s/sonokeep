@@ -371,13 +371,18 @@ public final class SonoKeepScriptPlaylist: NSObject {
     @objc public let uniqueID: String
     @objc public let name: String
     @objc public let isSmart: Bool
-    @objc public let trackCount: Int
+    /// Counted only when a script asks for it: a smart playlist has to look at every song.
+    @objc public var trackCount: Int {
+        let count = countTracks
+        return max(0, MainActor.assumeIsolated { count() })
+    }
+    private let countTracks: @MainActor () -> Int
 
-    public init(id: UUID, name: String, isSmart: Bool, trackCount: Int) {
+    public init(id: UUID, name: String, isSmart: Bool, trackCount: @escaping @MainActor () -> Int) {
         self.uniqueID = id.uuidString
         self.name = name
         self.isSmart = isSmart
-        self.trackCount = max(0, trackCount)
+        self.countTracks = trackCount
         super.init()
     }
 
