@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T10:21:30Z",
-  "now": "Repairs for unusual music files go to a real Mac; the iPhone's player is still being tested with random situations.",
+  "updated": "2026-12-25T10:34:59Z",
+  "now": "Repairs for unusual music files wait for a real Mac; the iPhone's player is still being tested with random situations.",
   "cards": [
     {
       "id": "SND-1",
@@ -732,13 +732,28 @@
       ],
       "media": [],
       "comments": []
+    },
+    {
+      "id": "SND-52",
+      "title": "Radio recordings and cut-off files in Ogg or Opus",
+      "type": "bug",
+      "status": "testing",
+      "note": "Files made of several songs one after another, as radio recordings are, stopped after the first one; now all of them play and count. A file that was cut off is a song marked as damaged and no longer an error. Parts with another sample rate are still left out. Ordinary Vorbis files sound exactly the same as before, compared sample by sample. The check on a real Mac is next.",
+      "updated": "2026-12-25T10:34:59Z",
+      "commits": [
+        "d6f42fde",
+        "dbf87269",
+        "8f06c5b5"
+      ],
+      "media": [],
+      "comments": []
     }
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T10:20:40Z",
-    "window": 24,
+    "at": "2026-12-25T10:34:48Z",
+    "window": 31,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 67
+    "week": 68
   }
 }
