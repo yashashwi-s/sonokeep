@@ -1971,6 +1971,315 @@ extension LibraryDatabase {
         return results
     }
 
+    private enum VirtualTagProjectionColumn {
+        case title, filePath, artistsJSON, album, albumArtistsJSON, genresJSON
+        case composersJSON, work, movement, conductorsJSON, performersJSON, orchestra
+        case year, originalYear, trackNumber, discNumber, bpm, musicalKey
+        case rating, playCount, skipCount
+        case durationSeconds, cueStartSeconds, cueEndSeconds
+        case format, codecName, bitrateKbps, sampleRate, bitDepth, channels, fileSize
+        case isLossless, isHiRes, isOffline, isCorrupt, isLoved, isCompilation
+        case hasFrontCover, artworkHash, hasLyrics
+        case replayGainTrackDb, replayGainAlbumDb, dynamicRangeDR, peakToLoudnessRatio
+        case recordLabel, grouping, comment, moodsJSON, stylesJSON, customFieldsJSON
+
+        var selectExpression: String {
+            switch self {
+            case .title: return "t.title COLLATE BINARY"
+            case .filePath: return "t.file_path COLLATE BINARY"
+            case .artistsJSON: return "t.artists_json COLLATE BINARY"
+            case .album: return "t.album COLLATE BINARY"
+            case .albumArtistsJSON: return "t.album_artists_json COLLATE BINARY"
+            case .genresJSON: return "t.genres_json COLLATE BINARY"
+            case .composersJSON: return "t.composers_json COLLATE BINARY"
+            case .work: return "t.work COLLATE BINARY"
+            case .movement: return "t.movement COLLATE BINARY"
+            case .conductorsJSON: return "t.conductors_json COLLATE BINARY"
+            case .performersJSON: return "t.performers_json COLLATE BINARY"
+            case .orchestra: return "t.orchestra COLLATE BINARY"
+            case .year: return "t.year"
+            case .originalYear: return "t.original_year"
+            case .trackNumber: return "t.track_number"
+            case .discNumber: return "t.disc_number"
+            case .bpm: return "t.bpm"
+            case .musicalKey: return "t.musical_key COLLATE BINARY"
+            case .rating: return "t.rating"
+            case .playCount: return "t.play_count"
+            case .skipCount: return "t.skip_count"
+            case .durationSeconds: return "t.duration_seconds"
+            case .cueStartSeconds: return "t.cue_start_seconds"
+            case .cueEndSeconds: return "t.cue_end_seconds"
+            case .format: return "t.format COLLATE BINARY"
+            case .codecName: return "t.codec_name COLLATE BINARY"
+            case .bitrateKbps: return "t.bitrate_kbps"
+            case .sampleRate: return "t.sample_rate"
+            case .bitDepth: return "t.bit_depth"
+            case .channels: return "t.channels"
+            case .fileSize: return "t.file_size"
+            case .isLossless: return "t.is_lossless"
+            case .isHiRes: return "t.is_hires"
+            case .isOffline: return "t.is_offline"
+            case .isCorrupt: return "t.is_corrupt"
+            case .isLoved: return "t.is_loved"
+            case .isCompilation: return "t.is_compilation"
+            case .hasFrontCover: return "t.has_front_cover"
+            case .artworkHash: return "t.artwork_hash COLLATE BINARY"
+            case .hasLyrics:
+                return "CASE WHEN (t.lyrics_plain IS NOT NULL AND TRIM(t.lyrics_plain) != '') OR (t.lyrics_synced_lrc IS NOT NULL AND TRIM(t.lyrics_synced_lrc) != '') THEN 1 ELSE 0 END"
+            case .replayGainTrackDb: return "t.replaygain_track_db"
+            case .replayGainAlbumDb: return "t.replaygain_album_db"
+            case .dynamicRangeDR: return "t.dynamic_range_dr"
+            case .peakToLoudnessRatio: return "t.peak_to_loudness_ratio"
+            case .recordLabel: return "t.record_label COLLATE BINARY"
+            case .grouping: return "t.grouping COLLATE BINARY"
+            case .comment: return "t.comment COLLATE BINARY"
+            case .moodsJSON: return "t.moods_json COLLATE BINARY"
+            case .stylesJSON: return "t.styles_json COLLATE BINARY"
+            case .customFieldsJSON: return "t.custom_fields_json COLLATE BINARY"
+            }
+        }
+
+        static func requiredColumns(for compiled: CompiledVirtualTag) -> [VirtualTagProjectionColumn] {
+            var cols: [VirtualTagProjectionColumn] = []
+            var seen: Set<VirtualTagProjectionColumn> = []
+            func add(_ col: VirtualTagProjectionColumn) {
+                if seen.insert(col).inserted {
+                    cols.append(col)
+                }
+            }
+            for id in compiled.referencedIdentifiers {
+                switch id {
+                case "title":
+                    add(.title)
+                case "display_title":
+                    add(.title); add(.filePath)
+                case "artist":
+                    add(.artistsJSON)
+                case "album":
+                    add(.album)
+                case "album_artist", "albumartist":
+                    add(.albumArtistsJSON)
+                case "genre":
+                    add(.genresJSON)
+                case "composer":
+                    add(.composersJSON)
+                case "work":
+                    add(.work)
+                case "movement":
+                    add(.movement)
+                case "conductor":
+                    add(.conductorsJSON)
+                case "performer":
+                    add(.performersJSON)
+                case "orchestra":
+                    add(.orchestra)
+                case "year":
+                    add(.year)
+                case "original_year":
+                    add(.originalYear)
+                case "track_number":
+                    add(.trackNumber)
+                case "disc_number":
+                    add(.discNumber)
+                case "bpm":
+                    add(.bpm)
+                case "musical_key":
+                    add(.musicalKey)
+                case "rating", "star_rating":
+                    add(.rating)
+                case "play_count":
+                    add(.playCount)
+                case "skip_count":
+                    add(.skipCount)
+                case "duration":
+                    add(.durationSeconds); add(.cueStartSeconds); add(.cueEndSeconds)
+                case "format":
+                    add(.format)
+                case "codec":
+                    add(.codecName)
+                case "bitrate":
+                    add(.bitrateKbps)
+                case "sample_rate":
+                    add(.sampleRate)
+                case "bit_depth":
+                    add(.bitDepth)
+                case "channels":
+                    add(.channels)
+                case "file_size":
+                    add(.fileSize)
+                case "is_lossless":
+                    add(.isLossless); add(.format)
+                case "is_hires":
+                    add(.isHiRes); add(.isLossless); add(.format); add(.sampleRate); add(.bitDepth)
+                case "is_dsd":
+                    add(.format)
+                case "is_offline":
+                    add(.isOffline)
+                case "is_corrupt":
+                    add(.isCorrupt)
+                case "is_loved":
+                    add(.isLoved)
+                case "is_compilation":
+                    add(.isCompilation)
+                case "has_artwork":
+                    add(.hasFrontCover); add(.artworkHash)
+                case "has_lyrics":
+                    add(.hasLyrics)
+                case "has_replaygain":
+                    add(.replayGainTrackDb); add(.replayGainAlbumDb)
+                case "dr", "dynamic_range":
+                    add(.dynamicRangeDR)
+                case "plr", "peak_to_loudness_ratio":
+                    add(.peakToLoudnessRatio)
+                case "file_path":
+                    add(.filePath)
+                case "record_label":
+                    add(.recordLabel)
+                case "grouping":
+                    add(.grouping)
+                case "comment":
+                    add(.comment)
+                case "mood":
+                    add(.moodsJSON)
+                case "style":
+                    add(.stylesJSON)
+                default:
+                    break
+                }
+            }
+            if compiled.referencesCustomFields {
+                add(.customFieldsJSON)
+            }
+            return cols
+        }
+    }
+
+    /// Fetches sorted distinct values for an extra Column Browser facet (`virtual:<key>` or
+    /// `custom:<field>` / `<field>`) directly from SQLite without retaining full `Track` records
+    /// in memory.
+    public func fetchDistinctExtraFacetValues(
+        fieldKey: String,
+        virtualTags: [VirtualTagDefinition],
+        sourceID: UUID? = nil
+    ) throws -> [String] {
+        let name = String(fieldKey.split(separator: ":", maxSplits: 1).last ?? "")
+
+        if fieldKey.hasPrefix("virtual:"), let def = virtualTags.first(where: { $0.key == name }) {
+            let whereClause = sourceID != nil ? " WHERE t.source_id = ?" : ""
+            guard let compiled = try? VirtualTagEngine.shared.compile(def) else {
+                let stmt = try prepare("SELECT 1 FROM tracks t\(whereClause) LIMIT 1;")
+                defer { sqlite3_finalize(stmt) }
+                if let sourceID { Self.bindText(stmt, 1, sourceID.uuidString) }
+                return sqlite3_step(stmt) == SQLITE_ROW ? [""] : []
+            }
+
+            let columns = VirtualTagProjectionColumn.requiredColumns(for: compiled)
+            if columns.isEmpty {
+                let stmt = try prepare("SELECT 1 FROM tracks t\(whereClause) LIMIT 1;")
+                defer { sqlite3_finalize(stmt) }
+                if let sourceID { Self.bindText(stmt, 1, sourceID.uuidString) }
+                if sqlite3_step(stmt) == SQLITE_ROW {
+                    return [compiled.evaluate(for: Track(filePath: ""))]
+                }
+                return []
+            }
+
+            let selectList = columns.map(\.selectExpression).joined(separator: ", ")
+            let stmt = try prepare("SELECT DISTINCT \(selectList) FROM tracks t\(whereClause);")
+            defer { sqlite3_finalize(stmt) }
+            if let sourceID {
+                Self.bindText(stmt, 1, sourceID.uuidString)
+            }
+
+            let templateTrack = Track(filePath: "")
+            var distinct = Set<String>()
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                var track = templateTrack
+                for (offset, col) in columns.enumerated() {
+                    let idx = Int32(offset)
+                    switch col {
+                    case .title: track.title = Self.columnString(stmt, idx)
+                    case .filePath: track.filePath = Self.columnString(stmt, idx)
+                    case .artistsJSON: track.artists = Self.columnStringArray(stmt, idx)
+                    case .album: track.album = Self.columnString(stmt, idx)
+                    case .albumArtistsJSON: track.albumArtists = Self.columnStringArray(stmt, idx)
+                    case .genresJSON: track.genres = Self.columnStringArray(stmt, idx)
+                    case .composersJSON: track.composers = Self.columnStringArray(stmt, idx)
+                    case .work: track.work = Self.columnOptionalString(stmt, idx)
+                    case .movement: track.movement = Self.columnOptionalString(stmt, idx)
+                    case .conductorsJSON: track.conductors = Self.columnStringArray(stmt, idx)
+                    case .performersJSON: track.performers = Self.columnStringArray(stmt, idx)
+                    case .orchestra: track.orchestra = Self.columnOptionalString(stmt, idx)
+                    case .year: track.year = Self.columnOptionalInt(stmt, idx)
+                    case .originalYear: track.originalYear = Self.columnOptionalInt(stmt, idx)
+                    case .trackNumber: track.trackNumber = Self.columnOptionalInt(stmt, idx)
+                    case .discNumber: track.discNumber = Self.columnOptionalInt(stmt, idx)
+                    case .bpm: track.bpm = Self.columnOptionalInt(stmt, idx)
+                    case .musicalKey: track.musicalKey = Self.columnOptionalString(stmt, idx)
+                    case .rating: track.rating = Self.columnInt(stmt, idx)
+                    case .playCount: track.playCount = Self.columnInt(stmt, idx)
+                    case .skipCount: track.skipCount = Self.columnInt(stmt, idx)
+                    case .durationSeconds: track.durationSeconds = Track.believableSeconds(Self.columnDouble(stmt, idx)) ?? 0
+                    case .cueStartSeconds: track.cueStartSeconds = Self.columnOptionalDouble(stmt, idx)
+                    case .cueEndSeconds: track.cueEndSeconds = Self.columnOptionalDouble(stmt, idx)
+                    case .format: track.format = AudioFormat(rawValue: Self.columnString(stmt, idx)) ?? .unknown
+                    case .codecName: track.codecName = Self.columnString(stmt, idx)
+                    case .bitrateKbps: track.bitrateKbps = Self.columnInt(stmt, idx)
+                    case .sampleRate: track.sampleRate = Self.columnInt(stmt, idx)
+                    case .bitDepth: track.bitDepth = Self.columnInt(stmt, idx)
+                    case .channels: track.channels = Self.columnInt(stmt, idx)
+                    case .fileSize: track.fileSize = Self.columnInt64(stmt, idx)
+                    case .isLossless: track.isLossless = Self.columnBool(stmt, idx)
+                    case .isHiRes: track.isHiRes = Self.columnBool(stmt, idx)
+                    case .isOffline: track.isOffline = Self.columnBool(stmt, idx)
+                    case .isCorrupt: track.isCorrupt = Self.columnBool(stmt, idx)
+                    case .isLoved: track.isLoved = Self.columnBool(stmt, idx)
+                    case .isCompilation: track.isCompilation = Self.columnBool(stmt, idx)
+                    case .hasFrontCover: track.hasFrontCover = Self.columnBool(stmt, idx)
+                    case .artworkHash: track.artworkHash = Self.columnOptionalString(stmt, idx)
+                    case .hasLyrics: track.hasLyricsFlag = Self.columnBool(stmt, idx) ? true : nil
+                    case .replayGainTrackDb: track.replayGainTrackDb = Self.columnOptionalDouble(stmt, idx)
+                    case .replayGainAlbumDb: track.replayGainAlbumDb = Self.columnOptionalDouble(stmt, idx)
+                    case .dynamicRangeDR: track.dynamicRangeDR = Self.columnOptionalInt(stmt, idx)
+                    case .peakToLoudnessRatio: track.peakToLoudnessRatio = Self.columnOptionalDouble(stmt, idx)
+                    case .recordLabel: track.recordLabel = Self.columnOptionalString(stmt, idx)
+                    case .grouping: track.grouping = Self.columnOptionalString(stmt, idx)
+                    case .comment: track.comment = Self.columnOptionalString(stmt, idx)
+                    case .moodsJSON: track.moods = Self.columnStringArray(stmt, idx)
+                    case .stylesJSON: track.styles = Self.columnStringArray(stmt, idx)
+                    case .customFieldsJSON: track.customFields = Self.decodeCustomFields(Self.columnString(stmt, idx))
+                    }
+                }
+                distinct.insert(compiled.evaluate(for: track))
+            }
+            return distinct.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }
+
+        // Custom field path: use the covering `idx_tcf_key_value` index on `track_custom_fields`.
+        let sql: String
+        if sourceID != nil {
+            sql = """
+            SELECT DISTINCT tcf.value COLLATE BINARY
+            FROM track_custom_fields tcf
+            JOIN tracks t ON t.id = tcf.track_id
+            WHERE tcf.key = ? AND t.source_id = ?;
+            """
+        } else {
+            sql = "SELECT DISTINCT value COLLATE BINARY FROM track_custom_fields WHERE key = ?;"
+        }
+        let stmt = try prepare(sql)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, name)
+        if let sourceID {
+            Self.bindText(stmt, 2, sourceID.uuidString)
+        }
+        var distinct = Set<String>()
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            distinct.insert(Self.columnString(stmt, 0))
+        }
+        return distinct.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     public func setRating(trackID: UUID, rating: Int, now: Date = Date()) throws {
         guard let track = try fetchTrack(id: trackID) else {
             throw SonoKeepError.databaseError("Track not found for setRating: \(trackID.uuidString)")

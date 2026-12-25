@@ -160,6 +160,28 @@ final class NeonLaunchListsSpeedTests: XCTestCase {
             thumbnailsKey,
             "ColumnBrowserView.CacheKey must include browserPresentation so toggling text <-> thumbnails recomputes immediately"
         )
+        XCTAssertTrue(
+            ColumnBrowserView.isPresentationOnlyChange(from: textKey, to: thumbnailsKey),
+            "Switching text -> thumbnails with identical data/selections must be detected as a presentation-only change"
+        )
+        XCTAssertTrue(
+            ColumnBrowserView.isPresentationOnlyChange(from: thumbnailsKey, to: textKey),
+            "Switching thumbnails -> text with identical data/selections must preserve warm cached covers"
+        )
+        let selectionChangedKey = ColumnBrowserView.CacheKey(
+            tracksToken: token,
+            keys: keys,
+            selections: [.genre: ["Jazz"]],
+            extraSelections: [:],
+            destination: .allTracks,
+            sourceCount: 1,
+            virtualTagCount: 0,
+            browserPresentation: .thumbnails
+        )
+        XCTAssertFalse(
+            ColumnBrowserView.isPresentationOnlyChange(from: textKey, to: selectionChangedKey),
+            "Selection mutations must NOT be treated as presentation-only changes"
+        )
     }
 
     /// Proves `computeCascadingPanes(..., includeArtwork: false)` skips all artwork map construction

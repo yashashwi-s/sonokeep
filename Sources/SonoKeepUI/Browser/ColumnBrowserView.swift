@@ -78,6 +78,8 @@ public struct ColumnBrowserView: View {
     @State private var cachedPaneItems: [[String]] = []
     @State private var cachedPaneArtwork: [[String: PaneArtworkRepresentative]] = []
     @State private var cachedPaneFields: [BrowserPaneField] = []
+    @State private var cachedArtworkIncluded: Bool = false
+    @State private var effectivePresentation: StudioBrowserPresentation = .text
     @State private var computeTask: Task<Void, Never>?
     @State private var actionTask: Task<Void, Never>?
 
@@ -124,6 +126,17 @@ public struct ColumnBrowserView: View {
         )
     }
 
+    static func isPresentationOnlyChange(from old: CacheKey, to new: CacheKey) -> Bool {
+        old.tracksToken == new.tracksToken
+            && old.keys == new.keys
+            && old.selections == new.selections
+            && old.extraSelections == new.extraSelections
+            && old.destination == new.destination
+            && old.sourceCount == new.sourceCount
+            && old.virtualTagCount == new.virtualTagCount
+            && old.browserPresentation != new.browserPresentation
+    }
+
     public var body: some View {
         let layout = left ? AnyLayout(VStackLayout(spacing: 1)) : AnyLayout(HStackLayout(spacing: 1))
         layout {
@@ -150,9 +163,22 @@ public struct ColumnBrowserView: View {
         .accessibilityLabel("Column Browser")
         .accessibilityIdentifier("columnBrowser")
         .onAppear {
+            effectivePresentation = appState.studioWorkspace.browserPresentation
             recomputeCachedPanes()
         }
-        .onChange(of: cacheKey) { _, _ in
+        .onChange(of: cacheKey) { oldKey, newKey in
+            if Self.isPresentationOnlyChange(from: oldKey, to: newKey) {
+                if newKey.browserPresentation == .text {
+                    // Keep warm covers cached so switching back to thumbnails is instant without recomputing.
+                    effectivePresentation = .text
+                    return
+                }
+                if cachedArtworkIncluded && cachedPaneFields == panes && cachedPaneArtwork.count == panes.count {
+                    effectivePresentation = .thumbnails
+                    return
+                }
+                // Keep `.text` visible while representative covers load so blank cover cards never flash.
+            }
             recomputeCachedPanes()
         }
         .onDisappear {
@@ -202,7 +228,7 @@ public struct ColumnBrowserView: View {
             canRemove: keys.count > 2,
             items: items,
             artworkByValue: artworkMap,
-            presentation: appState.studioWorkspace.browserPresentation,
+            presentation: effectivePresentation,
             thumbnailSize: appState.studioWorkspace.thumbnailSize,
             isLeftRail: left,
             selectedValues: appState.columnBrowserSelections[field] ?? [],
@@ -284,7 +310,12 @@ public struct ColumnBrowserView: View {
         let sourceNames = Dictionary(appState.sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let vTags = appState.virtualTags
         let tracksSnapshot = appState.allTracks
-        let includeArtwork = appState.studioWorkspace.browserPresentation == .thumbnails
+        let targetPresentation = appState.studioWorkspace.browserPresentation
+        let includeArtwork = targetPresentation == .thumbnails
+        if targetPresentation == .text {
+            effectivePresentation = .text
+            cachedArtworkIncluded = false
+        }
         let hasUpstreamSelections = selections.values.contains { !$0.isEmpty }
             || extraSelections.values.contains { !$0.isEmpty }
 
@@ -318,6 +349,8 @@ public struct ColumnBrowserView: View {
                         cachedPaneItems = computed
                         cachedPaneArtwork = mappedArtwork
                         cachedPaneFields = currentPanes
+                        cachedArtworkIncluded = includeArtwork
+                        effectivePresentation = targetPresentation
                     }
                 }
             } else {
@@ -325,7 +358,10 @@ public struct ColumnBrowserView: View {
                     await appState.ensureAllTracksHydratedIfNeeded()
                     guard !Task.isCancelled else { return }
                     let hydratedTracks = appState.allTracks
-                    guard !hydratedTracks.isEmpty else { return }
+                    guard !hydratedTracks.isEmpty else {
+                        effectivePresentation = targetPresentation
+                        return
+                    }
                     let computed = await Task.detached(priority: .userInitiated) {
                         Self.computeCascadingPanes(
                             tracks: hydratedTracks,
@@ -343,6 +379,8 @@ public struct ColumnBrowserView: View {
                     cachedPaneItems = computed.items
                     cachedPaneArtwork = computed.artwork
                     cachedPaneFields = currentPanes
+                    cachedArtworkIncluded = includeArtwork
+                    effectivePresentation = targetPresentation
                 }
             }
             return
@@ -364,6 +402,8 @@ public struct ColumnBrowserView: View {
             cachedPaneItems = computed.items
             cachedPaneArtwork = computed.artwork
             cachedPaneFields = currentPanes
+            cachedArtworkIncluded = includeArtwork
+            effectivePresentation = targetPresentation
             return
         }
 
@@ -384,6 +424,8 @@ public struct ColumnBrowserView: View {
                 cachedPaneItems = computed.items
                 cachedPaneArtwork = computed.artwork
                 cachedPaneFields = currentPanes
+                cachedArtworkIncluded = includeArtwork
+                effectivePresentation = targetPresentation
             }
         }
     }
@@ -1497,21 +1539,42 @@ private struct ExtraFacetPane: View {
         }
         .frame(minWidth: 62, maxWidth: .infinity, maxHeight: .infinity)
         .background(palette.surface)
-        .task(id: "\(key)|\(state.libraryDataRevision)|\(state.allTracks.count)|\(state.virtualizedActiveSourceID?.uuidString ?? "")|\(state.virtualTags.count)") {
-            if state.allTracks.isEmpty && state.isVirtualizedLibraryMode && state.libraryStats.totalTracks > 0 {
-                await state.ensureAllTracksHydratedIfNeeded()
-                guard !Task.isCancelled else { return }
-            }
-            let tracks = state.allTracks
+        .task(id: "\(key)|\(state.libraryDataRevision)|\(state.allTracks.count)|\(state.virtualizedActiveSourceID?.uuidString ?? "")|\(state.virtualTags.count)|\(state.virtualTags.first(where: { $0.key == field })?.expression ?? "")") {
             let source = state.virtualizedActiveSourceID
             let tags = state.virtualTags
             let facetKey = key
+            if state.allTracks.isEmpty && state.isVirtualizedLibraryMode && state.libraryStats.totalTracks > 0 {
+                // Query only the distinct facet values directly from SQLite without hydrating all tracks into RAM.
+                let db = state.database
+                let sorted = await Task.detached(priority: .userInitiated) {
+                    (try? await db.fetchDistinctExtraFacetValues(
+                        fieldKey: facetKey,
+                        virtualTags: tags,
+                        sourceID: source
+                    )) ?? []
+                }.value
+                guard !Task.isCancelled else { return }
+                items = sorted
+                return
+            }
+            let tracks = state.allTracks
             let sorted = await Task.detached(priority: .userInitiated) {
                 var distinct = Set<String>()
+                let name = String(facetKey.split(separator: ":", maxSplits: 1).last ?? "")
+                let matchedVirtualDef = facetKey.hasPrefix("virtual:")
+                    ? tags.first(where: { $0.key == name })
+                    : nil
+                let compiledVirtual = matchedVirtualDef.flatMap { try? VirtualTagEngine.shared.compile($0) }
                 for t in tracks {
                     if Task.isCancelled { return [String]() }
                     if let source, t.sourceID != source { continue }
-                    distinct.formUnion(AppState.extraValues(facetKey, t, tags))
+                    if let compiledVirtual {
+                        distinct.insert(compiledVirtual.evaluate(for: t))
+                    } else if let matchedVirtualDef {
+                        distinct.insert(VirtualTagEngine.shared.evaluate(definition: matchedVirtualDef, for: t))
+                    } else if let values = t.customFields[name] {
+                        distinct.formUnion(values)
+                    }
                 }
                 return distinct.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             }.value
