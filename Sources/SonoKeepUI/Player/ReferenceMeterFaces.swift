@@ -239,7 +239,7 @@ private struct VUDialInk {
 }
 
 /// The printed dial: drawn once. Only the needle over it moves with the music.
-private struct VUDial: View, Equatable {
+struct VUDial: View, Equatable {
     @Environment(\.displayScale) private var displayScale
     let face: StudioMeterFace
     let channel: String
@@ -392,7 +392,7 @@ private struct VUDial: View, Equatable {
     }
 }
 
-private struct VUNeedle: View {
+struct VUNeedle: View {
     @Environment(\.displayScale) private var displayScale
     let face: StudioMeterFace
     let level: Float
