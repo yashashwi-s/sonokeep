@@ -40,6 +40,7 @@ Then, 10:50: IOS-86 (8c0e3b70, 6ecbb5a2) and IOS-87 (ba37132e); tests in MobileL
 Left: Hand Off from the Mac could use the same (it answers within a second at home).
 Left: of several files opened at once only the last one plays; if that one is refused, none does.
 All commits of this morning were read again by another helper: two small faults found and repaired.
+R-98 of REVIEW.md (a test without `import SonoKeepAudio`, the tests would not have been built): right, repaired. A script then compared the types used in all changed files with their imports: nothing else is missing.
 
 ## State (25 December, 09:00, end of the sixth cloud run)
 

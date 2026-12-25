@@ -1,3 +1,4 @@
+import SonoKeepAudio
 import SonoKeepCore
 import XCTest
 @testable import SonoKeep
