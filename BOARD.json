@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T05:47:25Z",
- "now": "The test Mac checks the changes of this morning.",
+ "updated": "2026-12-25T06:09:16Z",
+ "now": "The first half of this morning is checked; the test Mac takes the second half next.",
  "limits": {
-  "at": "2026-12-25T05:47:01Z",
-  "window": 31,
+  "at": "2026-12-25T06:09:16Z",
+  "window": 37,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 56
+  "week": 57
  },
  "cards": [
   {
@@ -872,9 +872,9 @@
    "id": "MAC-57",
    "title": "The key dial, scripts and the health check look at the whole library above 10,000 songs",
    "type": "bug",
-   "status": "testing",
-   "note": "The dial showed no keys of the library, and AppleScript got 0 songs for every smart playlist. Both now ask the whole library. A script that asks for the number of songs in a large library makes the app wait while it counts, once for all smart playlists. A health check started with ⌘K, or after a backup was restored, looked at no songs and called the library healthy; now it reads all of them. The dial and the scripts are proved by the check of 25 December, 10:38; the health check is not checked yet.",
-   "updated": "2026-12-25T05:10:51Z",
+   "status": "done",
+   "note": "The dial showed no keys of the library, and AppleScript got 0 songs for every smart playlist. Both now ask the whole library. A script that asks for the number of songs in a large library makes the app wait while it counts, once for all smart playlists. A health check started with ⌘K, or after a backup was restored, looked at no songs and called the library healthy; now it reads all of them. The dial and the scripts are proved by the check of 25 December, 10:38; the health check by the one of 11:35.",
+   "updated": "2026-12-25T06:09:16Z",
    "commits": [
     "281b5363",
     "058a8628",
@@ -888,13 +888,14 @@
    "title": "The queue and the equalizer open faster",
    "type": "speed",
    "status": "testing",
-   "note": "They were the two slowest pages, 0.7 to 0.8 s on the slow test Mac. The queue built 100 columns of songs although about six are in sight, and rows of buttons were measured many times over. Now it builds only what is seen and measures each row once. Written, not measured yet: the test Mac shows before and after.",
-   "updated": "2026-12-25T04:57:04Z",
+   "note": "Measured by the check of 25 December, 11:35, on the slow test Mac with 50,000 songs: the equalizer took about 0.7 s and now 0.4; a full queue 0.7 to 0.8 s and now 0.5. The strip of songs in the queue takes 40 ms instead of 240. One thing went wrong with it: the strip became too tall. Repaired, not checked yet.",
+   "updated": "2026-12-25T06:09:16Z",
    "commits": [
     "ba092a1c",
     "5b333a0a",
     "46951feb",
-    "fc28e856"
+    "fc28e856",
+    "850f32e8"
    ],
    "media": [],
    "comments": []
@@ -904,8 +905,8 @@
    "title": "Nothing typed in the inspector gets lost or lands on another song",
    "type": "bug",
    "status": "testing",
-   "note": "Pressing Save and then clicking the next song showed the first song's tags under the second one's name; what was typed while files were written was lost; a tempo like 120.5 was dropped; saving a song that had been removed brought it back; in large libraries, an edit in the list took back a rating given meanwhile. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:06:19Z",
+   "note": "Pressing Save and then clicking the next song showed the first song's tags under the second one's name; what was typed while files were written was lost; a tempo like 120.5 was dropped; saving a song that had been removed brought it back; in large libraries, an edit in the list took back a rating given meanwhile. The check of 25 December, 11:35, proved the parts without typing; the tests that type did not reach the field and are repaired, they run next.",
+   "updated": "2026-12-25T06:09:16Z",
    "commits": [
     "03e22070",
     "af1c9b91",
@@ -922,9 +923,9 @@
    "id": "MAC-60",
    "title": "Albums, artists and folders find what you look for",
    "type": "bug",
-   "status": "testing",
-   "note": "Large libraries: the album search now finds accents, song titles, several words and years, and shows albums on a drive that is away. Go to Album and Go to Artist reach the right place even when a filter hid it. A search without a result says so, not \"No Artists\". Home no longer prepares for ever when all music is on a drive that is away. Written, not proved yet: the test Mac has to check it.",
-   "updated": "2026-12-25T05:06:19Z",
+   "status": "done",
+   "note": "Large libraries: the album search now finds accents, song titles, several words and years, and shows albums on a drive that is away. Go to Album and Go to Artist reach the right place even when a filter hid it. A search without a result says so, not \"No Artists\". Home no longer prepares for ever when all music is on a drive that is away. Proved by the check of 25 December, 11:35, except the words for a search without a result, which were only read.",
+   "updated": "2026-12-25T06:09:16Z",
    "commits": [
     "31cfd4d7",
     "7e764b23",
