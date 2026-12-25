@@ -57,7 +57,7 @@ Left: titles made only of signs or emoji are not found in Search.
 
 Then, 12:10: IOS-92 (85cea1fe to e601e1f8), menus and empty pages; test in MobileDailyHandlingTests; not in a check yet. GREEN on both, everything: d67081fa (475 iPhone tests, 2 skipped; all Mac tests), with IOS-88 and IOS-89.
 Order of menus: Play, Shuffle, Play Next, Add to Queue, Add to Playlist, then the rest, Delete last behind a line.
-Left as an idea, after the time for new things: a "…" menu on the pages of artists, genres, composers and folders (a6da7da4 on the local branch wip-handling was not taken; a third icon in the iPad's bar). Sleep timer: the minutes stand below "Stop Playback". Song rows in Years & Formats have no menu.
+Left as an idea, after the time for new things: a "…" menu on the pages of artists, genres, composers and folders (a6da7da4 on the local branch wip-handling was not taken; a third icon in the iPad's bar). Song rows in Years & Formats have no menu.
 
 Then, 12:20: IOS-93 (2c3340d5 to 84484d6b), words; not in a check yet. Words to use: Titel (de), lista and carátula (es), "saved queue" (not session), "swipe right/left", "on this device" (not local).
 Left: Spanish mixes pista and canción, French piste and morceau, in more than 100 texts each. Choosing by sound in Discover needs 10,000 songs (SonicRadioService); the text says so now. Lowering it is the owner's decision.
@@ -68,6 +68,9 @@ For claude/neon-library (NLB-3): the tag readers (15 sample files, 150,000 damag
 GREEN on both, everything: 76415551 (492 iPhone tests, 2 skipped; all Mac tests), with IOS-90 to IOS-94. Then, 12:30, in the check after it: IOS-95 (9fcc358a to e79e0009), first minutes and Settings, tests in MobileFirstMinutesTests; IOS-96 (16123638 to aad913bd), iPad, tests in MobilePadPolishTests.
 Left: an import that finishes while Servers or Radio is open from the empty page probably closes that page; dragging a song from the queue over the queue shows "Add to Queue" although it is refused; on a German keyboard "[" is Option-5, which also rates five stars; the overnight switch in Settings does not say when Background App Refresh is off (the Mac Sync page does).
 Needs a real iPad: Escape in the Living-Room Display must leave the player below it open.
+
+Then, 12:50: IOS-97 (804008fa to 2906ba0b), the player; tests in MobilePlayerPolishTests.
+To see on a real iPhone: the Lock Screen card with a running sleep timer, the queue on an iPhone SE, the format text in the opened Dynamic Island (probably cut). Left: the small widget's "Warteschlange fortsetzen" probably breaks inside the word.
 
 ## State (25 December, 09:00, end of the sixth cloud run)
 
