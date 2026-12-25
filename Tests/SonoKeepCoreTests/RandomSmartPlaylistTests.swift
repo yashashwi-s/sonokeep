@@ -23,4 +23,12 @@ final class RandomSmartPlaylistTests: XCTestCase {
         XCTAssertEqual(found("-/blue.*night/", in: track), [true, true])
         XCTAssertEqual(found("/anna.*night/", in: track), [true, true], "The artists are shown together")
     }
+
+    func testASearchForAFolderLooksAtItsNameOnly() {
+        var track = Track(filePath: "/disk/1.flac", title: "Blue")
+        track.sourceID = UUID(uuidString: "0CAFE000-0000-4000-8000-000000000000")
+        XCTAssertEqual(found("source:cafe", in: track, sourceName: "Main NAS"), [false, false])
+        XCTAssertEqual(found("source:main", in: track, sourceName: "Main NAS"), [true, true])
+        XCTAssertTrue(SearchQueryParser.parse("source:0cafe000-0000-4000-8000-000000000000").matches(track: track, sourceName: "Main NAS"))
+    }
 }

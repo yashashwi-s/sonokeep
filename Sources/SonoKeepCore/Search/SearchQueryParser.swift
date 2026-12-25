@@ -679,10 +679,9 @@ public struct SearchQuery: Sendable, Hashable {
                 if let sourceName, matcher.matches(sourceName) {
                     return true
                 }
-                if let sourceID = track.sourceID?.uuidString, matcher.matches(sourceID) {
-                    return true
-                }
-                return false
+                // Nobody sees the number of a folder, so two of its letters are no match. The whole number is.
+                guard case .contains(let text) = matcher, let sourceID = track.sourceID else { return false }
+                return UUID(uuidString: text) == sourceID
             case .label:
                 return matcher.matches(track.recordLabel ?? "")
             case .comment:
