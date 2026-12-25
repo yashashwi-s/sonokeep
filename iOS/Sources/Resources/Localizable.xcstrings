@@ -14128,7 +14128,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schneidet Stille am Anfang und Ende von Songs weg. Leise Musik und sanftes Ausblenden bleiben. Aufeinanderfolgende Songs eines Albums laufen weiter ohne Pause."
+            "value": "Schneidet Stille am Anfang und Ende von Titeln weg. Leise Musik und sanftes Ausklingen bleiben erhalten. Aufeinanderfolgende Titel eines Albums bleiben lückenlos."
           }
         },
         "en": {
@@ -14140,25 +14140,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recorta el silencio al principio y al final de las canciones. La música suave y los finales que se desvanecen se conservan. Las canciones consecutivas de un álbum siguen sin pausas."
+            "value": "Recorta el silencio al principio y al final de las canciones. Se conservan la música suave y los finales en fundido. Las canciones consecutivas de un álbum siguen sonando sin pausas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coupe le silence au début et à la fin des morceaux. La musique douce et les fondus de fin restent. Les morceaux consécutifs d’un album s’enchaînent toujours sans coupure."
+            "value": "Supprime les silences au début et à la fin des morceaux. Les passages calmes et les fondus de sortie sont conservés. Les pistes consécutives d’un album s’enchaînent toujours sans blanc."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "曲の最初と最後の無音を取り除きます。静かな音楽やゆるやかなフェードアウトは残ります。アルバムの続きの曲はギャップレスのままです。"
+            "value": "曲の最初と最後の無音を取り除きます。静かな音楽やゆるやかなフェードアウトはそのまま残します。アルバム内で連続する曲はギャップレスのままです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "곡의 처음과 끝에 있는 무음을 잘라냅니다. 조용한 음악과 부드러운 페이드아웃은 그대로 남습니다. 앨범의 연속된 곡은 끊김 없이 이어집니다."
+            "value": "노래의 처음과 끝에 있는 무음을 잘라냅니다. 조용한 음악과 부드러운 페이드아웃은 그대로 둡니다. 같은 앨범의 연속된 노래는 갭리스로 이어집니다."
           }
         },
         "zh-Hans": {
@@ -14193,7 +14193,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alignement sonore mesuré : %@"
+            "value": "Alignement du niveau mesuré : %@"
           }
         },
         "ja": {
@@ -14205,7 +14205,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "측정된 라우드니스 매칭: %@"
+            "value": "측정값으로 라우드니스 맞춤: %@"
           }
         },
         "zh-Hans": {
@@ -70031,7 +70031,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Schätzung, wie viel von der sicheren Hörmenge eines Tages du verbraucht hast. 100 % ist die Grenze, bei der WHO ein Siebtel einer Woche. Berechnet wird sie aus dem eingestellten Referenz-SPL, der Lautstärke und der Lautheit des Titels. Es wird nichts gemessen, sie ist also nur so gut wie dieser Pegel. Keine medizinische Beratung."
+            "value": "Eine Schätzung, wie viel von der sicheren Hörmenge eines Tages du verbraucht hast. 100 % ist die Tagesgrenze; bei der WHO ist das ein Siebtel der Wochengrenze. Berechnet wird die Schätzung aus dem eingestellten Referenz-SPL, der Lautstärke und der Lautheit des Titels. Es wird nichts gemessen, sie ist also nur so gut wie dieser Pegel. Keine medizinische Beratung."
           }
         },
         "en": {
@@ -70043,13 +70043,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimación de cuánta escucha segura de un día has consumido. El límite es el 100 %; para la OMS es una séptima parte de la semana. Se calcula a partir del SPL de referencia que fijes, el volumen y la sonoridad de la canción. No se mide nada, así que solo es tan fiable como ese nivel. No es consejo médico."
+            "value": "Estimación de cuánta escucha segura de un día has consumido. El 100 % es el límite diario; para la OMS, equivale a una séptima parte del límite semanal. Se calcula a partir del SPL de referencia que fijes, el volumen y la sonoridad de la canción. No se mide nada, así que solo es tan fiable como ese nivel. No es consejo médico."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimation de la part d’écoute sans risque d’une journée déjà utilisée. 100 % est la limite ; pour l’OMS, c’est un septième de la semaine. Elle est calculée à partir du SPL de référence défini, du volume et de la sonie du morceau. Rien n’est mesuré : sa fiabilité dépend donc de ce niveau. Ceci n’est pas un avis médical."
+            "value": "Estimation de la part d’écoute sans risque d’une journée déjà utilisée. 100 % correspond à la limite quotidienne ; pour l’OMS, c’est un septième de la limite hebdomadaire. L’estimation est calculée à partir du SPL de référence défini, du volume et de la sonie du morceau. Rien n’est mesuré : sa fiabilité dépend donc de ce niveau. Ceci n’est pas un avis médical."
           }
         },
         "ja": {
@@ -70067,7 +70067,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "估算你已用掉一天安全聆听量的多少。100% 为上限；按 WHO 标准为一周的七分之一。它根据你设定的参考声压级、音量和歌曲响度计算得出。并未进行实际测量，因此准确度取决于该声压级。不构成医疗建议。"
+            "value": "估算你已用掉一天安全聆听量的多少。100% 为每日上限；按 WHO 标准，即每周上限的七分之一。它根据你设定的参考声压级、音量和歌曲响度计算得出。并未进行实际测量，因此准确度取决于该声压级。不构成医疗建议。"
           }
         }
       }
@@ -153793,7 +153793,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hebt Bässe (80 Hz) und Höhen (10 kHz) an, wenn du leiser als dein Referenzpegel hörst, nach den Kurven gleicher Lautstärke der ISO 226:2023. Ab dem Referenzpegel bleibt der Klang unverändert. Bei lauten Songs kann der Limiter einen Teil der Bässe wieder zurücknehmen."
+            "value": "Hebt Bass (80 Hz) und Höhen (10 kHz) nach den Isophonen der ISO 226:2023 an, wenn du leiser als mit deinem Referenzpegel hörst. Ab diesem Pegel bleibt der Klang unverändert. Bei lauten Titeln kann der Limiter einen Teil des Basses wieder zurücknehmen."
           }
         },
         "en": {
@@ -153805,31 +153805,31 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recupera graves (80 Hz) y agudos (10 kHz) cuando escuchas por debajo de tu nivel de referencia, según las curvas isofónicas ISO 226:2023. A partir de la referencia no cambia nada. En canciones muy altas, el limitador puede quitar parte de los graves."
+            "value": "Realza los graves (80 Hz) y los agudos (10 kHz) cuando escuchas por debajo de tu nivel de referencia, según las curvas isofónicas ISO 226:2023. A partir de ese nivel no cambia nada. En canciones con mucho volumen, el limitador puede rebajar parte de los graves."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rétablit les graves (80 Hz) et les aigus (10 kHz) sous votre niveau de référence, d’après les courbes isosoniques ISO 226:2023. Aucun changement à partir de la référence. Avec les morceaux forts, le limiteur peut reprendre une partie des graves."
+            "value": "Renforce les graves (80 Hz) et les aigus (10 kHz) quand vous écoutez sous votre niveau de référence, d’après les courbes isosoniques ISO 226:2023. À ce niveau ou au-dessus, rien ne change. Sur les morceaux forts, le limiteur peut atténuer une partie des graves."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "基準音量より小さい音で聴くとき、ISO 226:2023の等ラウドネス曲線に基づいて低域（80 Hz）と高域（10 kHz）を補います。基準以上では何も変えません。音量の大きい曲では、リミッターが低域の一部を抑えることがあります。"
+            "value": "基準音圧より小さい音で聴くとき、ISO 226:2023の等ラウドネス曲線に基づいて低域（80 Hz）と高域（10 kHz）を補います。基準以上では何も変えません。音量の大きい曲では、リミッターが低域の一部を抑えることがあります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기준 음량보다 작게 들을 때 ISO 226:2023 등청감 곡선에 따라 저음(80 Hz)과 고음(10 kHz)을 보완합니다. 기준 이상에서는 아무것도 바꾸지 않습니다. 소리가 큰 곡에서는 리미터가 저음의 일부를 다시 줄일 수 있습니다."
+            "value": "기준 음압보다 작게 들을 때 ISO 226:2023 등청감 곡선에 따라 저음(80 Hz)과 고음(10 kHz)을 보강합니다. 기준 이상에서는 아무것도 바꾸지 않습니다. 소리가 큰 노래에서는 리미터가 저음의 일부를 다시 줄일 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "低于参考音量聆听时，按 ISO 226:2023 等响度曲线补偿低频（80 Hz）和高频（10 kHz）。达到或高于参考音量时完全不处理。对于响度较高的歌曲，限制器可能会收回一部分低频。"
+            "value": "低于参考声压级聆听时，按 ISO 226:2023 等响度曲线提升低频（80 Hz）和高频（10 kHz）。达到或高于参考声压级时不作任何改变。对于响度较高的歌曲，限幅器可能会压低一部分低频。"
           }
         }
       }

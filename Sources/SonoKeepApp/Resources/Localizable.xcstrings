@@ -28063,7 +28063,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "태그에서"
+            "value": "태그 값"
           }
         },
         "zh-Hans": {
@@ -28268,7 +28268,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs mit mehr als 160 BPM werden meist mit halbem Tempo gemessen."
+            "value": "Titel mit mehr als 160 BPM werden meist mit dem halben Tempo gemessen."
           }
         },
         "en": {
@@ -28280,7 +28280,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las canciones de más de 160 BPM suelen medirse a la mitad de su tempo."
+            "value": "Las pistas de más de 160 BPM suelen medirse a la mitad de su tempo."
           }
         },
         "fr": {
@@ -28298,13 +28298,13 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "160 BPM보다 빠른 곡은 대개 절반 템포로 측정됩니다."
+            "value": "160 BPM보다 빠른 트랙은 대개 실제 템포의 절반으로 측정됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "速度超过 160 BPM 的歌曲通常会被测成一半的速度。"
+            "value": "速度超过 160 BPM 的曲目，通常会被测成实际速度的一半。"
           }
         }
       }
