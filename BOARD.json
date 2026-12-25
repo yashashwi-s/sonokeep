@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T09:16:42Z",
-  "now": "Everything is saved. Waiting until 15:22 for the new time window and for the check on a real Mac.",
+  "updated": "2026-12-25T09:52:31Z",
+  "now": "The repairs of this round are proved on a real Mac. Now scrobbling, network access and unusual music files are tested.",
   "cards": [
     {
       "id": "SND-1",
@@ -595,9 +595,9 @@
       "id": "SND-42",
       "title": "Large syncs with a phone were slow",
       "type": "bug",
-      "status": "testing",
-      "note": "6,000 edited songs took 125 seconds to prepare, now half a second. A long listening history of 40,000 plays took 7 seconds at every sync, now 1.3. New covers of an imported library took 17 seconds for 200 covers, now under one. The first sync no longer sends songs again for every old change. Measured here, not on a real phone; the check on a real Mac comes next.",
-      "updated": "2026-12-25T08:27:51Z",
+      "status": "done",
+      "note": "6,000 edited songs took 125 seconds to prepare, now half a second. A long listening history of 40,000 plays took 7 seconds at every sync, now 1.3. New covers of an imported library took 17 seconds for 200 covers, now under one. The first sync no longer sends songs again for every old change. Measured here; the results are proved on a real Mac and a simulated iPhone, the speed not on a real phone.",
+      "updated": "2026-12-25T09:52:31Z",
       "commits": [
         "720a2687",
         "c4ee52d5",
@@ -611,9 +611,9 @@
       "id": "SND-43",
       "title": "The library could not be changed after a new system language or macOS version",
       "type": "bug",
-      "status": "testing",
-      "note": "Names such as Ärzte are sorted differently in some languages. After such a change every edit or scan of these songs failed as if the library were damaged. The first start under another system now puts the lists in order again; that takes a moment once. Proved with random tests here, not yet on a real Mac. The change of language itself could only be imitated.",
-      "updated": "2026-12-25T08:22:14Z",
+      "status": "done",
+      "note": "Names such as Ärzte are sorted differently in some languages. After such a change every edit or scan of these songs failed as if the library were damaged. The first start under another system now puts the lists in order again; that takes a moment once. Proved on a real Mac. The change of language itself could only be imitated.",
+      "updated": "2026-12-25T09:52:31Z",
       "commits": [
         "e7463439"
       ],
@@ -624,9 +624,9 @@
       "id": "SND-44",
       "title": "Saving or restoring a backup could cost data",
       "type": "bug",
-      "status": "testing",
-      "note": "Saving a damaged library replaced the good backup before it. Saving onto the open library's own file lost everything added afterwards. A restored backup with a small damage opened, but refused every change. A backup that was interrupted left a large hidden file behind. All four are repaired. Proved with random tests here, not yet on a real Mac.",
-      "updated": "2026-12-25T08:22:14Z",
+      "status": "done",
+      "note": "Saving a damaged library replaced the good backup before it. Saving onto the open library's own file lost everything added afterwards. A restored backup with a small damage opened, but refused every change. A backup that was interrupted left a large hidden file behind. All four are repaired. Proved on a real Mac.",
+      "updated": "2026-12-25T09:52:31Z",
       "commits": [
         "dfd25eef",
         "ac3c07ce",
@@ -639,9 +639,9 @@
       "id": "SND-45",
       "title": "Bookmarks and loops got lost when a music folder moved",
       "type": "bug",
-      "status": "testing",
-      "note": "They showed up on another song or vanished, and songs brought back with Undo came back to the old place. They go along with the folder now. Proved with random tests here, not yet on a real Mac.",
-      "updated": "2026-12-25T08:22:14Z",
+      "status": "done",
+      "note": "They showed up on another song or vanished, and songs brought back with Undo came back to the old place. They go along with the folder now. Proved on a real Mac.",
+      "updated": "2026-12-25T09:52:31Z",
       "commits": [
         "fee1d248"
       ],
@@ -652,9 +652,9 @@
       "id": "SND-46",
       "title": "Songs of an album in one file all got the same loudness",
       "type": "bug",
-      "status": "testing",
-      "note": "The loudness and dynamics scan measured the whole file for every song of such an album. Now each song is measured on its own, also on the iPhone. Albums that were scanned before need a new scan. Proved with tests here, not yet on a real Mac.",
-      "updated": "2026-12-25T08:24:35Z",
+      "status": "done",
+      "note": "The loudness and dynamics scan measured the whole file for every song of such an album. Now each song is measured on its own, also on the iPhone. Albums that were scanned before need a new scan. Proved on a real Mac.",
+      "updated": "2026-12-25T09:52:31Z",
       "commits": [
         "f27bb804"
       ],
@@ -665,9 +665,9 @@
       "id": "SND-47",
       "title": "Half a music file was converted or checked as if it were whole",
       "type": "bug",
-      "status": "testing",
-      "note": "Converting a file that was cut off now says so, and the check of music files notices half a DSD file. Splitting a 32 kHz album no longer loses or doubles a sample. Not covered yet: ALAC and MP3 files that were cut off. Proved with tests here, not yet on a real Mac.",
-      "updated": "2026-12-25T08:24:35Z",
+      "status": "done",
+      "note": "Converting a file that was cut off now says so, and the check of music files notices half a DSD file. Splitting a 32 kHz album no longer loses or doubles a sample. Not covered yet: ALAC and MP3 files that were cut off. Proved on a real Mac.",
+      "updated": "2026-12-25T09:52:31Z",
       "commits": [
         "ec4c3b8e",
         "bd7e853f"
@@ -679,9 +679,9 @@
       "id": "SND-48",
       "title": "Faults when a phone is paired, or paired again",
       "type": "bug",
-      "status": "testing",
-      "note": "Clicking New Code twice could keep phones from pairing until the app was quit. After removing a phone and pairing it again, plays could count twice, and a playlist that had come back could be deleted. An impossible file size sent by the other device ended the app. Proved with random tests here, not yet on a real Mac or a simulated iPhone. Left: plays can still count twice if the Mac app is quit between removing and pairing.",
-      "updated": "2026-12-25T08:27:51Z",
+      "status": "done",
+      "note": "Clicking New Code twice could keep phones from pairing until the app was quit. After removing a phone and pairing it again, plays could count twice, and a playlist that had come back could be deleted. An impossible file size sent by the other device ended the app. Proved on a real Mac and a simulated iPhone, not yet with a real iPhone. Left: plays can still count twice if the Mac app is quit between removing and pairing.",
+      "updated": "2026-12-25T09:52:31Z",
       "commits": [
         "62102c5a",
         "8fab32f6",
@@ -690,13 +690,24 @@
       ],
       "media": [],
       "comments": []
+    },
+    {
+      "id": "SND-49",
+      "title": "Search for faults in scrobbling, radio, network access and unusual music files",
+      "type": "test",
+      "status": "doing",
+      "note": "Lost answers, damaged messages, files without the usual information about their length.",
+      "updated": "2026-12-25T09:52:31Z",
+      "commits": [],
+      "media": [],
+      "comments": []
     }
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T09:16:31Z",
-    "window": 88,
-    "reset": "2026-12-25T09:50:00Z",
+    "at": "2026-12-25T09:52:02Z",
+    "window": 1,
+    "reset": "2026-12-25T14:50:00Z",
     "week": 64
   }
 }
