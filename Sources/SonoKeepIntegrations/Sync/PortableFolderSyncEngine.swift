@@ -1558,14 +1558,21 @@ public final class PortableFolderSyncEngine: Sendable {
                             companions.removeCompanion(of: destURL)
                         }
 
+                        // Capture source file size and modification date before opening the source file so an edit made
+                        // while copying or transcoding leaves newer stats on disk and triggers a re-sync next time.
+                        let srcAttrs = try? fm.attributesOfItem(atPath: sourceURL.path)
+                        let srcSize = (srcAttrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
+                        let srcMtime = (srcAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+
                         if item.action == .transcode {
                             // P1 #3: Never copy raw non-M4A source bytes into a .m4a target on transcode failure.
                             // Skip the failed file with a clear warning so it is neither corrupted nor marked complete in manifest.
+                            let transcodeTrack = Self.trackForTranscodeTags(from: track, sourceURL: sourceURL)
                             try Self.transcodeSandboxNative(
                                 from: sourceURL,
                                 to: tmpURL,
                                 rule: Self.effectiveRule(for: track, rule: profile.transcodeRule),
-                                track: track,
+                                track: transcodeTrack,
                                 artworkPolicy: profile.artworkPolicy
                             )
                         } else {
@@ -1577,9 +1584,6 @@ public final class PortableFolderSyncEngine: Sendable {
                         }
 
                         let writtenSize = ((try? fm.attributesOfItem(atPath: tmpURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
-                        let srcAttrs = try? fm.attributesOfItem(atPath: sourceURL.path)
-                        let srcSize = (srcAttrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
-                        let srcMtime = (srcAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
                         let syncedRecord = SyncedTrackRecord(
                             trackID: track.id,
                             relativePath: effectiveRelPath,
@@ -2087,6 +2091,93 @@ public final class PortableFolderSyncEngine: Sendable {
             guard verifyRemainingComponents(rhsComps, from: divergeIndex + 1) else { return false }
         }
         return true
+    }
+
+    /// Resolves tags to embed in a transcoded copy on the drive:
+    /// CUE tracks keep their library row as-is; whole files take each tag present in the current source file,
+    /// fall back to the library row where the file has none, and apply library-only `userEditedFields` on top.
+    internal static func trackForTranscodeTags(from track: Track, sourceURL: URL) -> Track {
+        guard track.cueSheetPath == nil, track.cueTrackNumber == nil else {
+            return track
+        }
+        guard let (onDisk, _) = try? MetadataIO.readTrack(at: sourceURL) else {
+            return track
+        }
+        return mergeTranscodeTags(library: track, file: onDisk)
+    }
+
+    internal static func mergeTranscodeTags(library track: Track, file onDisk: Track) -> Track {
+        var merged = track
+        if !onDisk.title.isEmpty { merged.title = onDisk.title }
+        if !onDisk.artists.isEmpty { merged.artists = onDisk.artists }
+        if !onDisk.album.isEmpty { merged.album = onDisk.album }
+        if !onDisk.albumArtists.isEmpty { merged.albumArtists = onDisk.albumArtists }
+        if !onDisk.genres.isEmpty { merged.genres = onDisk.genres }
+        if let v = onDisk.trackNumber { merged.trackNumber = v }
+        if let v = onDisk.trackTotal { merged.trackTotal = v }
+        if let v = onDisk.discNumber { merged.discNumber = v }
+        if let v = onDisk.discTotal { merged.discTotal = v }
+        if let v = onDisk.releaseDate, !v.isEmpty { merged.releaseDate = v }
+        if let v = onDisk.year {
+            merged.year = v
+            if (onDisk.releaseDate?.isEmpty ?? true),
+               let existingRD = merged.releaseDate, !existingRD.hasPrefix("\(v)") {
+                merged.releaseDate = nil
+            }
+        }
+        if let v = onDisk.originalYear { merged.originalYear = v }
+        if let v = onDisk.comment, !v.isEmpty { merged.comment = v }
+        if let v = onDisk.grouping, !v.isEmpty { merged.grouping = v }
+        if let v = onDisk.copyright, !v.isEmpty { merged.copyright = v }
+        if let v = onDisk.isrc, !v.isEmpty { merged.isrc = v }
+        if let v = onDisk.barcode, !v.isEmpty { merged.barcode = v }
+        if let v = onDisk.catalogNumber, !v.isEmpty { merged.catalogNumber = v }
+        if let v = onDisk.recordLabel, !v.isEmpty { merged.recordLabel = v }
+        if let v = onDisk.bpm, v > 0 { merged.bpm = v }
+        if let v = onDisk.musicalKey, !v.isEmpty { merged.musicalKey = v }
+        if onDisk.isCompilation { merged.isCompilation = true }
+        if onDisk.isGapless { merged.isGapless = true }
+        if let v = onDisk.sortTitle, !v.isEmpty { merged.sortTitle = v }
+        if let v = onDisk.sortArtist, !v.isEmpty { merged.sortArtist = v }
+        if let v = onDisk.sortAlbum, !v.isEmpty { merged.sortAlbum = v }
+        if let v = onDisk.sortAlbumArtist, !v.isEmpty { merged.sortAlbumArtist = v }
+        if let v = onDisk.sortComposer, !v.isEmpty { merged.sortComposer = v }
+        if !onDisk.composers.isEmpty { merged.composers = onDisk.composers }
+        if let v = onDisk.work, !v.isEmpty { merged.work = v }
+        if let v = onDisk.movement, !v.isEmpty { merged.movement = v }
+        if let v = onDisk.movementNumber { merged.movementNumber = v }
+        if let v = onDisk.movementTotal { merged.movementTotal = v }
+        if !onDisk.conductors.isEmpty { merged.conductors = onDisk.conductors }
+        if !onDisk.performers.isEmpty { merged.performers = onDisk.performers }
+        if let v = onDisk.orchestra, !v.isEmpty { merged.orchestra = v }
+        if !onDisk.moods.isEmpty { merged.moods = onDisk.moods }
+        if !onDisk.styles.isEmpty { merged.styles = onDisk.styles }
+        if !onDisk.customFields.isEmpty {
+            for (k, v) in onDisk.customFields where !v.isEmpty {
+                merged.customFields[k] = v
+            }
+        }
+        if let v = onDisk.musicBrainzTrackID, !v.isEmpty { merged.musicBrainzTrackID = v }
+        if let v = onDisk.musicBrainzRecordingID, !v.isEmpty { merged.musicBrainzRecordingID = v }
+        if let v = onDisk.musicBrainzReleaseID, !v.isEmpty { merged.musicBrainzReleaseID = v }
+        if let v = onDisk.musicBrainzArtistID, !v.isEmpty { merged.musicBrainzArtistID = v }
+        if let v = onDisk.discogsReleaseID, !v.isEmpty { merged.discogsReleaseID = v }
+        if let v = onDisk.lyricsPlain, !v.isEmpty { merged.lyricsPlain = v }
+        if let v = onDisk.lyricsSyncedLRC, !v.isEmpty { merged.lyricsSyncedLRC = v }
+        if onDisk.hasLyricsFlag == true { merged.hasLyricsFlag = true }
+        if let v = onDisk.replayGainTrackDb { merged.replayGainTrackDb = v }
+        if let v = onDisk.replayGainTrackPeak { merged.replayGainTrackPeak = v }
+        if let v = onDisk.replayGainAlbumDb { merged.replayGainAlbumDb = v }
+        if let v = onDisk.replayGainAlbumPeak { merged.replayGainAlbumPeak = v }
+
+        let fileLyricsPlain = merged.lyricsPlain
+        let fileLyricsSynced = merged.lyricsSyncedLRC
+        merged.copyUserEdits(from: track)
+        if track.hasLyricsFlag == true, track.lyricsPlain == nil, track.lyricsSyncedLRC == nil {
+            merged.lyricsPlain = fileLyricsPlain
+            merged.lyricsSyncedLRC = fileLyricsSynced
+        }
+        return merged
     }
 
     // MARK: - Sandbox-Native CoreAudio & In-Process Codec Transcoding (AAC / ALAC + MP4 Tags & Artwork)

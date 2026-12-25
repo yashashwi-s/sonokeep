@@ -1187,4 +1187,120 @@ final class PortableFolderSyncEngineTests: XCTestCase {
         XCTAssertTrue(PortableFolderSyncEngine.isSyntacticallySafeRelativePath("LinkedArtist/Album1/01.flac"))
         XCTAssertFalse(PortableFolderSyncEngine.isSyntacticallySafeRelativePath("../Outside/outside.flac"))
     }
+
+    func testTagEditDuringDriveSyncReachesTranscodedM4A() async throws {
+        let folder = try makeTempDir("edit_during_sync")
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let source = folder.appendingPathComponent("song.wav")
+        try writeSineWAV(to: source)
+        var track = Track(
+            filePath: source.path,
+            format: .wav,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            durationSeconds: 0.5,
+            isLossless: true,
+            title: "Song",
+            artists: ["Artist"],
+            album: "Album",
+            albumArtists: ["Artist"],
+            genres: ["Rock"],
+            trackNumber: 1
+        )
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: drive)
+        profile.transcodeRule = .transcodeLosslessToAAC(bitrateKbps: 256)
+        profile.artworkPolicy.writeFolderCoverJPG = false
+        let engine = PortableFolderSyncEngine()
+
+        // Plan captures the song before the tag edit lands on disk.
+        let running = engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: drive)
+
+        track.genres = ["Jazz"]
+        track.userEditedFields = [TrackMetadataField.genre.rawValue]
+        try MetadataIO.writeUserEdits(of: track, intoCopyAt: source)
+        track.userEditedFields = []
+        track.tagsUpdatedAt = Date()
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 60)], ofItemAtPath: source.path)
+
+        let first = try await engine.executeSync(plan: running, profile: profile, destinationURL: drive)
+        XCTAssertEqual(first.transcodedCount, 1, first.warnings.joined(separator: "\n"))
+
+        let next = engine.planSync(profile: profile, tracks: [track], playlists: [], destinationURL: drive)
+        _ = try await engine.executeSync(plan: next, profile: profile, destinationURL: drive)
+        let onDrive = drive.appendingPathComponent(try XCTUnwrap(next.trackRelativePathsByID[track.id]))
+        let onDriveTrack = try MetadataIO.readTrack(at: onDrive).track
+        XCTAssertEqual(onDriveTrack.genres, ["Jazz"])
+        XCTAssertEqual(onDriveTrack.title, "Song")
+        XCTAssertEqual(onDriveTrack.artists, ["Artist"])
+        XCTAssertEqual(onDriveTrack.album, "Album")
+    }
+
+    func testTrackForTranscodeTagsMergesFilePreservesLibraryFallbackUserEditsAndCue() throws {
+        let folder = try makeTempDir("transcode_tag_merge")
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let untaggedWAV = folder.appendingPathComponent("untagged.wav")
+        try writeSineWAV(to: untaggedWAV)
+        let libraryTrack = Track(
+            filePath: untaggedWAV.path,
+            format: .wav,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            durationSeconds: 0.5,
+            isLossless: true,
+            title: "Midnight Blue",
+            artists: ["Miles Vance Quartet"],
+            album: "Indigo Sessions",
+            albumArtists: ["Miles Vance Quartet"],
+            genres: ["Jazz"],
+            trackNumber: 3,
+            year: 2001
+        )
+        let untaggedResolved = PortableFolderSyncEngine.trackForTranscodeTags(from: libraryTrack, sourceURL: untaggedWAV)
+        XCTAssertEqual(untaggedResolved.title, "Midnight Blue")
+        XCTAssertEqual(untaggedResolved.artists, ["Miles Vance Quartet"])
+        XCTAssertEqual(untaggedResolved.album, "Indigo Sessions")
+        XCTAssertEqual(untaggedResolved.genres, ["Jazz"])
+        XCTAssertEqual(untaggedResolved.year, 2001)
+
+        var diskSeed = Track(
+            filePath: untaggedWAV.path,
+            format: .wav,
+            title: "Updated Disk Title",
+            artists: ["Updated Artist"],
+            genres: ["Disk Genre"],
+            year: 2024
+        )
+        diskSeed.userEditedFields = [
+            TrackMetadataField.title.rawValue,
+            TrackMetadataField.artist.rawValue,
+            TrackMetadataField.genre.rawValue,
+            TrackMetadataField.year.rawValue
+        ]
+        try MetadataIO.writeUserEdits(of: diskSeed, intoCopyAt: untaggedWAV)
+
+        var editedLibrary = libraryTrack
+        editedLibrary.genres = ["Library Override Genre"]
+        editedLibrary.userEditedFields = [TrackMetadataField.genre.rawValue]
+        let merged = PortableFolderSyncEngine.trackForTranscodeTags(from: editedLibrary, sourceURL: untaggedWAV)
+        XCTAssertEqual(merged.title, "Updated Disk Title")
+        XCTAssertEqual(merged.artists, ["Updated Artist"])
+        XCTAssertEqual(merged.album, "Indigo Sessions")
+        XCTAssertEqual(merged.year, 2024)
+        XCTAssertEqual(merged.genres, ["Library Override Genre"])
+
+        var cueTrack = libraryTrack
+        cueTrack.cueSheetPath = folder.appendingPathComponent("album.cue").path
+        cueTrack.cueTrackNumber = 2
+        cueTrack.cueStartSeconds = 0.0
+        cueTrack.cueEndSeconds = 0.2
+        let cueResolved = PortableFolderSyncEngine.trackForTranscodeTags(from: cueTrack, sourceURL: untaggedWAV)
+        XCTAssertEqual(cueResolved.title, "Midnight Blue")
+        XCTAssertEqual(cueResolved.artists, ["Miles Vance Quartet"])
+        XCTAssertEqual(cueResolved.genres, ["Jazz"])
+        XCTAssertEqual(cueResolved.year, 2001)
+    }
 }
