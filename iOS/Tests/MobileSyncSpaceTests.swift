@@ -2,7 +2,7 @@ import Foundation
 import Network
 import SonoKeepCore
 @testable import SonoKeep
-@testable import SonoKeepSync
+import SonoKeepSync
 import XCTest
 
 /// What `MobileSyncScheduler` does with the space on the phone: "Save space", the space limit and songs that share a file.
