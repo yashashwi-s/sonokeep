@@ -987,13 +987,15 @@ public extension AppState {
         Self.effectiveHarmonics(for: track, analysis: harmonicAnalysis(for: track.id)).bpm
     }
 
+    nonisolated static let minimumHarmonicConfidence = 0.35
+
     /// Picks key and tempo for `track`. A measurement below 35% confidence is close to a guess,
     /// so it never replaces a tag the user already has.
     internal nonisolated static func effectiveHarmonics(
         for track: Track,
         analysis: TrackHarmonicAnalysis?
     ) -> EffectiveHarmonics {
-        let minimumConfidence = 0.35
+        let minimumConfidence = minimumHarmonicConfidence
         let taggedKey = track.musicalKey.flatMap(HarmonicKey.parse)
         let taggedBPM = track.bpm.map(Double.init)
         var result = EffectiveHarmonics(
@@ -1026,6 +1028,10 @@ public extension AppState {
     /// Library key counts across all 24 keys (real measured + tagged counts for the Braun Camelot dial).
     /// Reads every song, so it runs away from the main thread.
     func libraryHarmonicKeyCounts() async -> [HarmonicKey: Int] {
+        if allTracks.isEmpty, libraryStats.totalTracks > 0 {
+            // A large library is not in memory.
+            return (try? await database.countSongsByKey(minimumConfidence: Self.minimumHarmonicConfidence)) ?? [:]
+        }
         let tracks = allTracks, analyses = harmonicAnalysesByTrackID
         return await Task.detached(priority: .utility) {
             var counts: [HarmonicKey: Int] = [:]
