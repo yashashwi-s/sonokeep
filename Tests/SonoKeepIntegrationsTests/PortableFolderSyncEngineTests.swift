@@ -750,4 +750,201 @@ final class PortableFolderSyncEngineTests: XCTestCase {
         _ = try await engine.executeSync(plan: plan, profile: profile, destinationURL: dstDir)
         XCTAssertTrue(FileManager.default.fileExists(atPath: outsideSecret.path), "Path traversal in manifest must never delete files outside destination")
     }
+
+    private func isVolumeCaseSensitive(at dir: URL) throws -> Bool {
+        let lower = dir.appendingPathComponent(".sk_case_probe_a")
+        let upper = dir.appendingPathComponent(".sk_case_probe_A")
+        try Data("x".utf8).write(to: lower)
+        defer { try? FileManager.default.removeItem(at: lower) }
+        return !FileManager.default.fileExists(atPath: upper.path)
+    }
+
+    private func regularRelativeFiles(under root: URL) throws -> [String] {
+        let fm = FileManager.default
+        var out: [String] = []
+        for rel in try fm.subpathsOfDirectory(atPath: root.path) {
+            if rel.hasPrefix(".") || rel.contains("/.") { continue }
+            var isDir: ObjCBool = false
+            let full = root.appendingPathComponent(rel)
+            if fm.fileExists(atPath: full.path, isDirectory: &isDir), !isDir.boolValue {
+                out.append(rel)
+            }
+        }
+        return out.sorted()
+    }
+
+    private static let minimalValidPNGBytes: [UInt8] = [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+        0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xDE, 0x00, 0x00, 0x00,
+        0x0C, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xDF, 0xE0, 0x00,
+        0x00, 0x04, 0x41, 0x01, 0xC0, 0x0C, 0xD1, 0xED, 0x91, 0x00, 0x00, 0x00,
+        0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82
+    ]
+
+    func testInodeEqualityHelpersDistinguishSameInodeFromDistinctFiles() throws {
+        let dir = try makeTempDir("inode_helpers")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let fileA = dir.appendingPathComponent("a.wav")
+        let fileB = dir.appendingPathComponent("b.wav")
+        let linkA = dir.appendingPathComponent("a_hardlink.wav")
+        let missing = dir.appendingPathComponent("missing.wav")
+
+        try Data("alpha".utf8).write(to: fileA)
+        try Data("beta".utf8).write(to: fileB)
+        try FileManager.default.linkItem(at: fileA, to: linkA)
+
+        XCTAssertTrue(PortableFolderSyncEngine.isSameFileOnDisk(fileA, fileA))
+        XCTAssertFalse(PortableFolderSyncEngine.isDifferentFileOnDisk(fileA, fileA))
+
+        XCTAssertTrue(PortableFolderSyncEngine.isSameFileOnDisk(fileA, linkA), "Hard-linked paths share one inode")
+        XCTAssertFalse(PortableFolderSyncEngine.isDifferentFileOnDisk(fileA, linkA), "Same-inode paths must never be treated as distinct files")
+
+        XCTAssertFalse(PortableFolderSyncEngine.isSameFileOnDisk(fileA, fileB))
+        XCTAssertTrue(PortableFolderSyncEngine.isDifferentFileOnDisk(fileA, fileB))
+
+        XCTAssertFalse(PortableFolderSyncEngine.isSameFileOnDisk(fileA, missing))
+        XCTAssertFalse(PortableFolderSyncEngine.isDifferentFileOnDisk(fileA, missing))
+    }
+
+    func testCaseOnlyTrackFolderCoverAndPlaylistRenameLeavesNoDuplicates() async throws {
+        let srcDir = try makeTempDir("case_rename_src")
+        let dstDir = try makeTempDir("case_rename_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+        let caseSensitive = try isVolumeCaseSensitive(at: dstDir)
+
+        let wav1 = srcDir.appendingPathComponent("t1.wav")
+        let wav2 = srcDir.appendingPathComponent("t2.wav")
+        try writeSineWAV(to: wav1)
+        try writeSineWAV(to: wav2)
+        try Data(Self.minimalValidPNGBytes).write(to: srcDir.appendingPathComponent("cover.jpg"))
+
+        let size1 = (try FileManager.default.attributesOfItem(atPath: wav1.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let size2 = (try FileManager.default.attributesOfItem(atPath: wav2.path)[.size] as? NSNumber)?.int64Value ?? 0
+
+        var t1 = Track(id: UUID(), filePath: wav1.path, fileSize: size1, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 0.5, isLossless: true, title: "dawn", artists: ["miles"], album: "sessions", albumArtists: ["miles"], trackNumber: 1)
+        var t2 = Track(id: UUID(), filePath: wav2.path, fileSize: size2, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 0.5, isLossless: true, title: "dusk", artists: ["miles"], album: "sessions", albumArtists: ["miles"], trackNumber: 2)
+
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: dstDir)
+        profile.transcodeRule = .keepOriginal
+        profile.pruneRemovedSonoKeepFiles = true
+        profile.artworkPolicy.writeFolderCoverJPG = true
+
+        let engine = PortableFolderSyncEngine()
+
+        let plan1 = engine.planSync(
+            profile: profile,
+            tracks: [t1, t2],
+            playlists: [PortablePlaylistExportSpec(name: "mix", trackIDs: [t1.id, t2.id])],
+            destinationURL: dstDir
+        )
+        let rep1 = try await engine.executeSync(plan: plan1, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(rep1.copiedCount, 2)
+        XCTAssertEqual(rep1.failedCount, 0)
+
+        t1.artists = ["Miles"]; t1.albumArtists = ["Miles"]; t1.album = "Sessions"; t1.title = "Dawn"
+        t2.artists = ["Miles"]; t2.albumArtists = ["Miles"]; t2.album = "Sessions"; t2.title = "Dusk"
+
+        let plan2 = engine.planSync(
+            profile: profile,
+            tracks: [t1, t2],
+            playlists: [PortablePlaylistExportSpec(name: "Mix", trackIDs: [t1.id, t2.id])],
+            destinationURL: dstDir
+        )
+        let rep2 = try await engine.executeSync(plan: plan2, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(rep2.copiedCount, 2)
+        XCTAssertEqual(rep2.failedCount, 0)
+
+        let filesAfterRename = try regularRelativeFiles(under: dstDir)
+        XCTAssertEqual(filesAfterRename.filter { $0.hasSuffix(".wav") }.count, 2, "Case-only rename must not leave duplicate audio files: \(filesAfterRename)")
+        XCTAssertEqual(filesAfterRename.filter { $0.hasSuffix(".m3u8") }.count, 1, "Case-only playlist rename must not leave duplicate playlists: \(filesAfterRename)")
+        XCTAssertEqual(filesAfterRename.filter { $0.hasSuffix("cover.jpg") }.count, 1, "Old folder cover.jpg must be pruned cleanly: \(filesAfterRename)")
+        if caseSensitive {
+            XCTAssertTrue(filesAfterRename.contains("Music/Miles/Sessions/01 Dawn.wav"))
+            XCTAssertTrue(filesAfterRename.contains("Music/Miles/Sessions/02 Dusk.wav"))
+            XCTAssertTrue(filesAfterRename.contains("Music/Miles/Sessions/cover.jpg"))
+            XCTAssertTrue(filesAfterRename.contains("Playlists/Mix.m3u8"))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: dstDir.appendingPathComponent("Music/miles").path))
+        }
+
+        let manifest2 = try XCTUnwrap(engine.readManifest(at: dstDir))
+        XCTAssertTrue(
+            manifest2.coverPaths.contains("Music/Miles/Sessions/cover.jpg")
+                || (!caseSensitive && manifest2.coverPaths.contains { $0.lowercased() == "music/miles/sessions/cover.jpg" }),
+            "New folder cover.jpg must remain tracked in manifest.coverPaths: \(manifest2.coverPaths)"
+        )
+
+        let plan3 = engine.planSync(profile: profile, tracks: [], playlists: [], destinationURL: dstDir)
+        let rep3 = try await engine.executeSync(plan: plan3, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(rep3.removedCount, 2)
+        XCTAssertEqual(try regularRelativeFiles(under: dstDir), [], "Removing all tracks must prune SonoKeep's cover.jpg too")
+    }
+
+    func testCaseOnlyReplacementByDifferentTrackAndCaseSensitiveSafety() async throws {
+        let srcDir = try makeTempDir("case_replace_src")
+        let dstDir = try makeTempDir("case_replace_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+        let caseSensitive = try isVolumeCaseSensitive(at: dstDir)
+
+        let wavA = srcDir.appendingPathComponent("a.wav")
+        let wavB = srcDir.appendingPathComponent("b.wav")
+        try writeSineWAV(to: wavA, durationSeconds: 0.3)
+        try writeSineWAV(to: wavB, durationSeconds: 0.5)
+        let sizeA = (try FileManager.default.attributesOfItem(atPath: wavA.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let sizeB = (try FileManager.default.attributesOfItem(atPath: wavB.path)[.size] as? NSNumber)?.int64Value ?? 0
+
+        let tA = Track(id: UUID(), filePath: wavA.path, fileSize: sizeA, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 0.3, isLossless: true, title: "song", artists: ["Art"], album: "Alb", albumArtists: ["Art"], trackNumber: 1)
+        let tB = Track(id: UUID(), filePath: wavB.path, fileSize: sizeB, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 0.5, isLossless: true, title: "Song", artists: ["Art"], album: "Alb", albumArtists: ["Art"], trackNumber: 1)
+
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: dstDir)
+        profile.transcodeRule = .keepOriginal
+        profile.pruneRemovedSonoKeepFiles = true
+        profile.artworkPolicy.writeFolderCoverJPG = false
+        let engine = PortableFolderSyncEngine()
+
+        let plan1 = engine.planSync(profile: profile, tracks: [tA], playlists: [], destinationURL: dstDir)
+        _ = try await engine.executeSync(plan: plan1, profile: profile, destinationURL: dstDir)
+
+        let plan2 = engine.planSync(profile: profile, tracks: [tB], playlists: [], destinationURL: dstDir)
+        _ = try await engine.executeSync(plan: plan2, profile: profile, destinationURL: dstDir)
+
+        let files = try regularRelativeFiles(under: dstDir)
+        XCTAssertEqual(files.count, 1, "Superseded track differing only in case must be removed: \(files)")
+
+        // On case-sensitive volumes, verify Unicode NFD->NFC cleanup and unmanaged different-case file preservation
+        guard caseSensitive else { return }
+
+        let dstCaseDir = try makeTempDir("case_unmanaged_dst")
+        defer { try? FileManager.default.removeItem(at: dstCaseDir) }
+        var pCase = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: dstCaseDir)
+        pCase.transcodeRule = .keepOriginal
+        pCase.artworkPolicy.writeFolderCoverJPG = false
+
+        var track = tA
+        let pl1 = engine.planSync(profile: pCase, tracks: [track], playlists: [PortablePlaylistExportSpec(name: "mix", trackIDs: [track.id])], destinationURL: dstCaseDir)
+        _ = try await engine.executeSync(plan: pl1, profile: pCase, destinationURL: dstCaseDir)
+
+        let userTrackURL = dstCaseDir.appendingPathComponent("Music/Art/Alb/01 Song.wav")
+        let userPlaylistURL = dstCaseDir.appendingPathComponent("Playlists/Mix.m3u8")
+        try Data("USER_PRECIOUS_TRACK".utf8).write(to: userTrackURL)
+        try Data("#USER_PRECIOUS_PLAYLIST\n".utf8).write(to: userPlaylistURL)
+
+        track.title = "Song"
+        let pl2 = engine.planSync(profile: pCase, tracks: [track], playlists: [PortablePlaylistExportSpec(name: "Mix", trackIDs: [track.id])], destinationURL: dstCaseDir)
+        _ = try await engine.executeSync(plan: pl2, profile: pCase, destinationURL: dstCaseDir)
+
+        XCTAssertEqual(try Data(contentsOf: userTrackURL), Data("USER_PRECIOUS_TRACK".utf8))
+        XCTAssertEqual(try Data(contentsOf: userPlaylistURL), Data("#USER_PRECIOUS_PLAYLIST\n".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dstCaseDir.appendingPathComponent("Music/Art/Alb/01 song.wav").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dstCaseDir.appendingPathComponent("Playlists/mix.m3u8").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dstCaseDir.appendingPathComponent("Music/Art/Alb/01 Song (2).wav").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dstCaseDir.appendingPathComponent("Playlists/Mix (2).m3u8").path))
+    }
 }
