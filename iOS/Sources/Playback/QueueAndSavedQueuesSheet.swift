@@ -31,6 +31,7 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var confirmingClear = false
     @State private var queueSearch = ""
     @State private var newQueueName = ""
+    @State private var queueOrder = QueueOrder()
     @State private var renamingQueue: SavedQueue?
     @State private var renameQueueName = ""
     @State private var deletingQueue: SavedQueue?
@@ -57,6 +58,7 @@ public struct QueueAndSavedQueuesSheet: View {
         NavigationStack {
             queueScreenWithQuestions
                 .task {
+                    _ = queueOrder.isNew(controller.queue)
                     recomputeQueueDisplayCache()
                     await controller.refreshSavedQueues()
                     await refreshHarmonicAnalyses()
@@ -66,7 +68,8 @@ public struct QueueAndSavedQueuesSheet: View {
                     do { try await Task.sleep(for: .seconds(3)) } catch { return }
                     savedPlaylistConfirmation = nil
                 }
-                .onChange(of: controller.queue.map(\.id)) { _, _ in
+                .onChange(of: controller.queueRevision) { _, _ in
+                    guard queueOrder.isNew(controller.queue) else { return }
                     recomputeQueueDisplayCache()
                     harmonicRefreshTask?.cancel()
                     harmonicRefreshTask = Task { await refreshHarmonicAnalyses() }
@@ -976,6 +979,20 @@ public struct QueueAndSavedQueuesSheet: View {
     }
 }
 
+/// Tells whether the queue has other songs, or the same ones in another order. A heart or a counted play is neither.
+/// The page asks only after a change of the queue: it is also drawn again at every letter of the search and at every
+/// play and pause, and collected the names of all songs each time.
+final class QueueOrder {
+    private var ids: [UUID]?
+
+    func isNew(_ queue: [Track]) -> Bool {
+        let now = queue.map(\.id)
+        guard now != ids else { return false }
+        ids = now
+        return true
+    }
+}
+
 /// What the queue page works out about all its songs. For a short queue at once, for a long one away from the main thread.
 enum QueueListWork {
     static let immediateLimit = 500
@@ -1049,7 +1066,8 @@ private struct SavedQueuePreview: View {
                         ContentUnavailableView("No Available Songs", systemImage: "music.note")
                     } else {
                         MobileList {
-                            ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
+                            ForEach(tracks.indices, id: \.self) { index in
+                                let track = tracks[index]
                                 HStack {
                                     Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
                                     VStack(alignment: .leading) {

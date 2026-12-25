@@ -469,7 +469,20 @@ public final class MobileLibraryStore: ObservableObject {
     /// Not `@Published`, because that copies all songs when one of them changes: at 50,000 songs more than 50 MB for
     /// each heart. Whoever writes to `allTracks` calls `objectWillChange.send()` first.
     public var tracks: [Track] { allTracks }
-    private var allTracks: [Track] = []
+    private var allTracks: [Track] = [] {
+        // Without the old value here, one song still changes in place.
+        didSet { lovedSongsInOrder = nil }
+    }
+    private var lovedSongsInOrder: [Track]?
+
+    /// Every loved song in the order of the library. The page of loved songs asks for it whenever it is drawn, so the
+    /// library is only gone through again after a song changed.
+    var allLovedTracks: [Track] {
+        if let lovedSongsInOrder { return lovedSongsInOrder }
+        let loved = allTracks.filter(\.isLoved)
+        lovedSongsInOrder = loved
+        return loved
+    }
     @Published public private(set) var groupedAlbums: [GroupedAlbum] = []
     @Published public private(set) var artists: [MobileArtistGroup] = []
     @Published public private(set) var genres: [MobileCategoryGroup] = []
@@ -542,6 +555,8 @@ public final class MobileLibraryStore: ObservableObject {
     public var onEnqueueNext: (([Track]) -> Void)?
     public var onEnqueueLast: (([Track]) -> Void)?
     public var onSwitchSavedQueue: ((UUID) async -> Void)?
+    /// Home has no place for a problem of the player, so the window shows it.
+    var onSavedQueueProblem: @MainActor (String) -> Void = { MobileIntentRouter.shared.queueResumeError = $0 }
     public var onDeleteSavedQueue: ((UUID) async -> Void)?
     public var onTrackUpdated: ((Track) -> Void)?
     /// For several songs at once, so the player looks through its queue once instead of once per song.
@@ -557,7 +572,17 @@ public final class MobileLibraryStore: ObservableObject {
 
     private var playbackStateCancellables: Set<AnyCancellable> = []
 
-    private var tracksByID = SongTable()
+    private var tracksByID = SongTable() {
+        // Without the old value here, one song still changes in place.
+        didSet {
+            songsVersion &+= 1
+            playlistSummaries.removeAll(keepingCapacity: true)
+        }
+    }
+    /// What the rows of the playlists show. They ask at every play and pause, and a playlist can hold the whole library.
+    private var playlistSummaries: [UUID: (trackIDs: [UUID], count: Int, cover: SharedSong?)] = [:]
+    /// Counts the changes of the songs, for pages that keep what they worked out about them.
+    private(set) var songsVersion = 0
     private var trackIndexByID: [UUID: Int] = [:]
     private var albumsByID: [String: GroupedAlbum] = [:]
     private var albumIDByTrackID: [UUID: String] = [:]
@@ -579,7 +604,7 @@ public final class MobileLibraryStore: ObservableObject {
         didSet { shownSmartPlaylist = nil }
     }
     /// The songs of the smart playlist asked for last. Its page asks again each time it is drawn.
-    private var shownSmartPlaylist: (id: UUID, songs: [Track])?
+    private var shownSmartPlaylist: (id: UUID, songs: [Track], seconds: Double)?
     struct CachedSongListResult {
         let query: SongListQuery
         let tracks: [Track]
@@ -779,9 +804,19 @@ public final class MobileLibraryStore: ObservableObject {
             guard let controller, !tracks.isEmpty else { return }
             controller.enqueueLast(tracks)
         }
-        onSwitchSavedQueue = { [weak controller] queueID in
+        onSwitchSavedQueue = { [weak self, weak controller] queueID in
             guard let controller else { return }
-            await controller.switchToSavedQueue(queueID)
+            guard let player = controller as? MobilePlaybackController else {
+                await controller.switchToSavedQueue(queueID)
+                return
+            }
+            // Home shows a play button and "Resume Queue". Paused, also right after the start of the app, the queue was
+            // only loaded and nothing was heard.
+            await player.resumeSavedQueue(queueID)
+            if let problem = player.queueError {
+                player.clearQueueError()
+                self?.onSavedQueueProblem(problem)
+            }
         }
         onDeleteSavedQueue = { [weak controller] queueID in
             guard let controller else { return }
@@ -1255,6 +1290,10 @@ public final class MobileLibraryStore: ObservableObject {
         tracksByID[id]
     }
 
+    func sharedSong(by id: UUID) -> SharedSong? {
+        tracksByID.shared(id)
+    }
+
     public func album(by id: String) -> GroupedAlbum? {
         albumsByID[id]
     }
@@ -1309,15 +1348,19 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     public func manualPlaylistSummary(for playlist: ManualPlaylist) -> (localCount: Int, coverTrack: Track?) {
+        if let known = playlistSummaries[playlist.id], known.trackIDs == playlist.trackIDs {
+            return (known.count, known.cover?.song)
+        }
         var count = 0
-        var cover: Track?
+        var cover: SharedSong?
         for id in playlist.trackIDs {
             if let shared = tracksByID.shared(id) {
                 count += 1
-                if cover == nil { cover = shared.song }
+                if cover == nil { cover = shared }
             }
         }
-        return (count, cover)
+        playlistSummaries[playlist.id] = (playlist.trackIDs, count, cover)
+        return (count, cover?.song)
     }
 
     public func manualPlaylist(by id: UUID) -> ManualPlaylist? {
@@ -1859,20 +1902,28 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     public func tracks(for smartPlaylist: SmartPlaylist) -> [Track] {
+        songsAndSeconds(in: smartPlaylist).songs
+    }
+
+    /// The songs, and how long all of them play. A smart playlist can hold most of the library.
+    func songsAndSeconds(in smartPlaylist: SmartPlaylist) -> (songs: [Track], seconds: Double) {
+        func seconds(_ songs: [Track]) -> Double { songs.reduce(0.0) { $0 + $1.effectiveDurationSeconds } }
         if let cached = smartPlaylistTracksByID[smartPlaylist.id],
            smartPlaylists.first(where: { $0.id == smartPlaylist.id }) == smartPlaylist {
-            if let shown = shownSmartPlaylist, shown.id == smartPlaylist.id { return shown.songs }
+            if let shown = shownSmartPlaylist, shown.id == smartPlaylist.id { return (shown.songs, shown.seconds) }
             let songs = cached.map(\.song)
-            shownSmartPlaylist = (smartPlaylist.id, songs)
-            return songs
+            let total = seconds(songs)
+            shownSmartPlaylist = (smartPlaylist.id, songs, total)
+            return (songs, total)
         }
-        return smartEvaluator.evaluate(
+        let songs = smartEvaluator.evaluate(
             smartPlaylist,
             tracks: tracks,
             sourceNames: sourceNamesByID,
             manualPlaylists: manualPlaylists,
             smartPlaylists: smartPlaylists
         )
+        return (songs, seconds(songs))
     }
 
     /// How many songs `tracks(for:)` would return, without collecting them. Rows only show the number.

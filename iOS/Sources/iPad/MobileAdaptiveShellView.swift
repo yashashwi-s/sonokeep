@@ -853,7 +853,14 @@ public struct MobileAdaptiveShellView<
         case .playerWindow: openWindow(id: MobileWindowID.nowPlaying)
         case .session(let id):
             if let playback {
-                Task { await playback.switchToSavedQueue(id, preservePauseState: true) }
+                Task {
+                    await playback.switchToSavedQueue(id, preservePauseState: true)
+                    // The palette is closed by now, and the page under it does not show problems of the player.
+                    if let problem = playback.queueError {
+                        playback.clearQueueError()
+                        MobileIntentRouter.shared.queueResumeError = problem
+                    }
+                }
             } else {
                 nowPlayingActions.onSwitchSavedQueue(id)
             }
@@ -1486,7 +1493,8 @@ public struct CompactMiniPlayerAccessoryView<ArtworkContent: View>: View {
 
     public var body: some View {
         PhoneMiniPlayerRow(
-            track: state.currentTrack, isPlaying: state.isPlaying, canSkipForward: state.canSkipForward,
+            track: state.currentTrack, problem: state.lastPlaybackError,
+            isPlaying: state.isPlaying, canSkipForward: state.canSkipForward,
             inline: placement == .inline, artwork: artwork(state.currentTrack), onExpand: onExpand,
             onPlayPause: actions.onTogglePlayPause, onNext: actions.onNextTrack, onPrevious: actions.onPreviousTrack,
             onSwipeDownDismiss: actions.onDismissMiniPlayer
@@ -1523,7 +1531,8 @@ public struct CompactLegacyMiniPlayerBar<ArtworkContent: View>: View {
     public var body: some View {
         VStack(spacing: 0) {
             PhoneMiniPlayerRow(
-                track: state.currentTrack, isPlaying: state.isPlaying, canSkipForward: state.canSkipForward,
+                track: state.currentTrack, problem: state.lastPlaybackError,
+                isPlaying: state.isPlaying, canSkipForward: state.canSkipForward,
                 inline: false, artwork: artwork(state.currentTrack), onExpand: onExpand,
                 onPlayPause: actions.onTogglePlayPause, onNext: actions.onNextTrack, onPrevious: actions.onPreviousTrack,
                 onSwipeDownDismiss: actions.onDismissMiniPlayer

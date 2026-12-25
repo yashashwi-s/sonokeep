@@ -4,13 +4,14 @@ import UniformTypeIdentifiers
 
 private struct M3U8PlaylistExportDocument: Transferable {
     let playlistName: String
-    let tracks: [Track]
+    let songs: [SharedSong]
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .m3uPlaylist) { doc in
             var lines: [String] = ["#EXTM3U", "#PLAYLIST:\(doc.playlistName)"]
-            lines.reserveCapacity(doc.tracks.count * 2 + 2)
-            for track in doc.tracks {
+            lines.reserveCapacity(doc.songs.count * 2 + 2)
+            for shared in doc.songs {
+                let track = shared.song
                 let duration = Int(clamped: track.effectiveDurationSeconds.rounded())
                 let artist = track.artistDisplay
                 let label = artist.isEmpty ? track.displayTitle : "\(artist) - \(track.displayTitle)"
@@ -434,15 +435,6 @@ public struct PlaylistsView: View {
 // MARK: - Manual Playlist Detail
 
 public struct ManualPlaylistDetailView: View {
-    private struct VisiblePlaylistEntry: Identifiable {
-        let slot: Int
-        /// The place among the songs on this device, in the order of the playlist itself.
-        let position: Int
-        let occurrence: Int
-        let track: Track
-        var id: String { "\(track.id.uuidString)#\(occurrence)" }
-    }
-
     public let playlistID: UUID
     public let showsNowPlayingToolbarItem: Bool
     @ObservedObject private var store: MobileLibraryStore
@@ -462,6 +454,7 @@ public struct ManualPlaylistDetailView: View {
     @State private var sortedIDs: [UUID]?
     @State private var isReordering = false
     @StateObject private var edits = PlaylistEditQueue()
+    @State private var pageRows = PlaylistPageRows()
     @State private var showingAddSongs = false
     @StateObject private var rename = LibraryChange()
     @State private var showingRenameSheet = false
@@ -485,21 +478,21 @@ public struct ManualPlaylistDetailView: View {
     }
 
     /// While the playlist is edited it always shows its own order, the only one that can be changed.
-    private func shown(_ entries: [VisiblePlaylistEntry]) -> [VisiblePlaylistEntry] {
-        guard songOrder != nil, !isReordering else { return entries }
+    private func shown(_ content: PlaylistRows) -> [PlaylistRow] {
+        guard songOrder != nil, !isReordering else { return content.rows }
         // Sorting takes a moment. Rows that change their places right after the page opened would look like a fault.
         guard let sortedIDs else { return [] }
-        return PlaylistSongOrder.arrange(entries, as: sortedIDs, id: \.track.id)
+        return pageRows.rows(as: sortedIDs)
     }
 
-    private func sort(_ tracks: [Track]) async {
+    private func sort(_ songs: [SharedSong]) async {
         guard let order = songOrder else {
             sortedIDs = nil
             return
         }
         let names = store.songNameOrder
         let worker = Task.detached(priority: .userInitiated) {
-            PlaylistSongOrder.sortedIDs(of: tracks, by: order, names: names)
+            PlaylistSongOrder.sortedIDs(of: songs.map(\.song), by: order, names: names)
         }
         let ids = await withTaskCancellationHandler {
             await worker.value
@@ -550,24 +543,16 @@ public struct ManualPlaylistDetailView: View {
         Group {
             if let playlist {
                 let activeTrackIDs = edits.trackIDs ?? playlist.trackIDs
-                let visibleEntries: [VisiblePlaylistEntry] = {
-                    var counts: [UUID: Int] = [:]
-                    var entries: [VisiblePlaylistEntry] = []
-                    entries.reserveCapacity(activeTrackIDs.count)
-                    for (slot, id) in activeTrackIDs.enumerated() {
-                        guard let track = store.track(by: id) else { continue }
-                        let occurrence = counts[id, default: 0]
-                        counts[id] = occurrence + 1
-                        entries.append(VisiblePlaylistEntry(slot: slot, position: entries.count, occurrence: occurrence, track: track))
-                    }
-                    return entries
-                }()
-                let playlistTracks = visibleEntries.map(\.track)
-                let visibleSlots = visibleEntries.map(\.slot)
-                let shownEntries = shown(visibleEntries)
-                let shownTracks = shownEntries.map(\.track)
+                let content = pageRows.content(of: activeTrackIDs, version: store.songsVersion) { id in
+                    store.sharedSong(by: id)
+                }
+                let playlistSongs = content.songs
+                let visibleSlots = content.slots
+                let shownEntries = shown(content)
+                // Whole songs only after a tap: each is more than a kilobyte.
+                let shownTracks: () -> [Track] = { shownEntries.map(\.track) }
                 let sortRequest = SortRequest(
-                    order: songOrder, trackIDs: playlistTracks.map(\.id), version: store.searchIndexVersion
+                    order: songOrder, trackIDs: content.songIDs, version: store.searchIndexVersion
                 )
 
                 MobileList {
@@ -578,29 +563,28 @@ public struct ManualPlaylistDetailView: View {
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
-                            let missing = activeTrackIDs.count - playlistTracks.count
+                            let missing = activeTrackIDs.count - playlistSongs.count
                             if missing > 0 {
                                 Text("\(MobileLibraryFormatting.songCountLabel(missing)) unavailable on this device")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }
-                            let totalSecs = playlistTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
-                            Text("\(MobileLibraryFormatting.playlistCountSummary(localCount: playlistTracks.count, totalCount: activeTrackIDs.count)) · \(MobileLibraryFormatting.totalDurationSummary(totalSecs))")
+                            Text("\(MobileLibraryFormatting.playlistCountSummary(localCount: playlistSongs.count, totalCount: activeTrackIDs.count)) · \(MobileLibraryFormatting.totalDurationSummary(content.seconds))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
 
                             MobilePlayShuffleBar(
                                 playTitle: "Play",
-                                isDisabled: playlistTracks.isEmpty,
+                                isDisabled: playlistSongs.isEmpty,
                                 regularMaxWidth: 380,
-                                onPlay: { store.play(tracks: shownTracks, startingAt: 0) },
-                                onShuffle: { store.play(tracks: playlistTracks.shuffled(), startingAt: 0) }
+                                onPlay: { store.play(tracks: shownTracks(), startingAt: 0) },
+                                onShuffle: { store.play(tracks: playlistSongs.map(\.song).shuffled(), startingAt: 0) }
                             )
                         }
                         .padding(.vertical, 4)
                     }
 
-                    if playlistTracks.isEmpty {
+                    if playlistSongs.isEmpty {
                         Section {
                             if !activeTrackIDs.isEmpty {
                                 ContentUnavailableView {
@@ -632,7 +616,9 @@ public struct ManualPlaylistDetailView: View {
                         }
                     } else {
                         Section("Songs") {
-                            ForEach(Array(shownEntries.enumerated()), id: \.element.id) { index, entry in
+                            ForEach(NumberedRows(shownEntries)) { row in
+                                let index = row.index
+                                let entry = row.item
                                 let track = entry.track
                                 if isReordering {
                                     HStack(spacing: 12) {
@@ -670,7 +656,7 @@ public struct ManualPlaylistDetailView: View {
                                         isPlayingThis: store.nowPlayingTrackID == track.id,
                                         isPlaybackPlaying: store.isPlaybackPlaying,
                                         store: store,
-                                        onPlay: { store.play(tracks: shownTracks, startingAt: index) },
+                                        onPlay: { store.play(tracks: shownTracks(), startingAt: index) },
                                         onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                                         onEditTags: { tracksToEditTags = $0 },
                                         onRequestRemoval: { removal = $0 },
@@ -693,7 +679,7 @@ public struct ManualPlaylistDetailView: View {
                 .listStyle(.insetGrouped)
                 .mobileGroupedListSurface()
                 .environment(\.editMode, .constant(isReordering ? .active : .inactive))
-                .task(id: sortRequest) { await sort(playlistTracks) }
+                .task(id: sortRequest) { await sort(playlistSongs) }
                 .navigationTitle(playlist.name)
                 .alert(
                     edits.failure?.title ?? "",
@@ -712,11 +698,11 @@ public struct ManualPlaylistDetailView: View {
                             isReordering.toggle()
                         }
                         .mobilePointerHover(.highlight)
-                        .disabled(playlistTracks.isEmpty && !isReordering)
+                        .disabled(playlistSongs.isEmpty && !isReordering)
 
                         Menu {
-                            if !shownTracks.isEmpty {
-                                MarkedSongsMenuContent(store: store, showsPlay: false, songs: { shownTracks })
+                            if !shownEntries.isEmpty {
+                                MarkedSongsMenuContent(store: store, showsPlay: false, songs: { shownTracks() })
                                 Divider()
                             }
                             Button {
@@ -732,9 +718,9 @@ public struct ManualPlaylistDetailView: View {
                                 Label("Rename Playlist", systemImage: "pencil")
                             }
                             orderPicker
-                            if !playlistTracks.isEmpty {
+                            if !playlistSongs.isEmpty {
                                 ShareLink(
-                                    item: M3U8PlaylistExportDocument(playlistName: playlist.name, tracks: playlistTracks),
+                                    item: M3U8PlaylistExportDocument(playlistName: playlist.name, songs: playlistSongs),
                                     preview: SharePreview("\(playlist.name).m3u8")
                                 ) {
                                     Label("Export M3U8…", systemImage: "square.and.arrow.up")
@@ -898,13 +884,13 @@ public struct SmartPlaylistDetailView: View {
     public var body: some View {
         Group {
             if let playlist {
-                let matchedTracks = store.tracks(for: playlist)
+                let matching = store.songsAndSeconds(in: playlist)
+                let matchedTracks = matching.songs
                 let pinned = isSmartPlaylistPinned(playlist.id)
                 MobileList {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            let totalSecs = matchedTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
-                            Text("\(MobileLibraryFormatting.songCountLabel(matchedTracks.count)) · \(MobileLibraryFormatting.totalDurationSummary(totalSecs))")
+                            Text("\(MobileLibraryFormatting.songCountLabel(matchedTracks.count)) · \(MobileLibraryFormatting.totalDurationSummary(matching.seconds))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
 

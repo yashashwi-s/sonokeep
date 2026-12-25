@@ -3192,16 +3192,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
 
-    public func setABLoopEnd(at seconds: Double? = nil) {
+    /// False when that place is not after A. B then stays as it was.
+    @discardableResult
+    public func setABLoopEnd(at seconds: Double? = nil) -> Bool {
         let point = max(0.0, seconds ?? currentTime)
         if abLoopStartSeconds == nil {
             abLoopStartSeconds = 0.0
         }
-        guard let start = abLoopStartSeconds, point > start + 0.25 else { return }
+        guard let start = abLoopStartSeconds, point > start + 0.25 else { return false }
         abLoopEndSeconds = point
         if currentTime >= point {
             seek(to: start)
         }
+        return true
     }
 
     public func clearABLoop() {

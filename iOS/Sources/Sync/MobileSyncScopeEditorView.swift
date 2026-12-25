@@ -332,22 +332,75 @@ public struct MobileSyncScopeEditorView: View {
 
 // MARK: - Multi-Select Subviews
 
+/// The albums that match what was typed. The page is drawn again at every tap on an album, and going through all of
+/// them each time made the check mark wait.
+final class ScopeAlbumMatches {
+    private var known: (albums: [GroupedAlbum], query: String, found: [GroupedAlbum])?
+
+    func albums(_ albums: [GroupedAlbum], matching typed: String) -> [GroupedAlbum] {
+        let query = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return albums }
+        if let known, known.query == query, known.albums == albums {
+            // The same array again compares at once the next time.
+            self.known?.albums = albums
+            return known.found
+        }
+        let found = albums.filter {
+            $0.title.localizedCaseInsensitiveContains(query)
+                || $0.albumArtist.localizedCaseInsensitiveContains(query)
+        }
+        known = (albums, query, found)
+        return found
+    }
+}
+
+/// The artists of the library and the chosen ones it does not know, in order. Sorting thousands of names takes longer
+/// than a frame, so it only happens when a name came or went, not at every tap and every letter.
+final class ScopeArtistNames {
+    private var library: (artists: [String], names: Set<String>)?
+    private var sorted: (others: Set<String>, names: [String])?
+    private var matches: (query: String, names: [String])?
+
+    func names(in artists: [String], chosen: Set<String>, matching typed: String) -> [String] {
+        let all = sortedNames(artists, chosen: chosen)
+        let query = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return all }
+        if let matches, matches.query == query { return matches.names }
+        let found = all.filter { $0.localizedCaseInsensitiveContains(query) }
+        matches = (query, found)
+        return found
+    }
+
+    private func sortedNames(_ artists: [String], chosen: Set<String>) -> [String] {
+        let known: Set<String>
+        if let library, library.artists == artists {
+            known = library.names
+            self.library?.artists = artists
+        } else {
+            known = Set(artists)
+            library = (artists, known)
+            sorted = nil
+        }
+        let others = chosen.subtracting(known)
+        if let sorted, sorted.others == others { return sorted.names }
+        // They arrive in order, and sorting names that are in order already is quick.
+        let base = known.count == artists.count ? artists : Array(known)
+        let names = (base + Array(others)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        sorted = (others, names)
+        matches = nil
+        return names
+    }
+}
+
 private struct ScopeAlbumPickerView: View {
     let albums: [GroupedAlbum]
     @Binding var selectedKeys: Set<String>
     @State private var query: String = ""
+    @State private var matches = ScopeAlbumMatches()
     @Environment(\.mobileThemePalette) private var palette
 
-    private var filteredAlbums: [GroupedAlbum] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return albums }
-        return albums.filter {
-            $0.title.localizedCaseInsensitiveContains(trimmed)
-            || $0.albumArtist.localizedCaseInsensitiveContains(trimmed)
-        }
-    }
-
     var body: some View {
+        let filteredAlbums = matches.albums(albums, matching: query)
         MobileList {
             if filteredAlbums.isEmpty, !albums.isEmpty {
                 ContentUnavailableView.search(text: query)
@@ -401,15 +454,8 @@ private struct ScopeArtistPickerView: View {
     @Binding var selectedArtists: Set<String>
     @State private var query: String = ""
     @State private var customArtistName: String = ""
+    @State private var names = ScopeArtistNames()
     @Environment(\.mobileThemePalette) private var palette
-
-    private var allDisplayArtists: [String] {
-        let union = Set(artists).union(selectedArtists)
-        let sorted = union.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return sorted }
-        return sorted.filter { $0.localizedCaseInsensitiveContains(trimmed) }
-    }
 
     private func addCustomArtist() {
         let cleaned = customArtistName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -419,6 +465,7 @@ private struct ScopeArtistPickerView: View {
     }
 
     var body: some View {
+        let allDisplayArtists = names.names(in: artists, chosen: selectedArtists, matching: query)
         MobileList {
             Section("Add Artist Name") {
                 HStack(spacing: 12) {

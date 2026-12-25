@@ -1227,7 +1227,12 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                                 .foregroundStyle(palette.primaryInk)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
 
-                            if let track = state.currentTrack, !line2IntentionallyEmpty {
+                            if state.currentTrack != nil, let problem = state.lastPlaybackError, !problem.isEmpty {
+                                Text(problem)
+                                    .font(palette.captionFont(.caption, baseSize: 12))
+                                    .foregroundStyle(palette.cautionColor)
+                                    .lineLimit(1)
+                            } else if let track = state.currentTrack, !line2IntentionallyEmpty {
                                 let rendered = resolved?.line2 ?? ""
                                 Text(rendered.isEmpty ? subtitle(for: track) : rendered)
                                     .font(palette.captionFont(.caption, baseSize: 12))
@@ -1457,6 +1462,7 @@ struct IPadListeningInspector: View {
     @State private var showingSignalPath = false
     @State private var booklets: [DigitalBookletAsset] = []
     @State private var openBooklet: [DigitalBookletAsset]?
+    @State private var queueRows = IPadDefaultUpNextPanel.QueueRows()
     @Environment(\.playerWindowID) private var windowID
 
     private var album: GroupedAlbum? {
@@ -1564,7 +1570,7 @@ struct IPadListeningInspector: View {
     }
 
     private var queue: some View {
-        let entries = IPadDefaultUpNextPanel.rows(for: state.queue)
+        let entries = queueRows.rows(for: state)
         return VStack(spacing: 0) {
             if !state.savedQueues.isEmpty {
                 Menu {
@@ -1582,6 +1588,19 @@ struct IPadListeningInspector: View {
                 }
                 .padding(.horizontal)
             }
+            if let problem = state.queueError, !problem.isEmpty {
+                HStack(spacing: 8) {
+                    Text(problem)
+                        .font(.footnote)
+                        .foregroundStyle(palette.cautionColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let dismiss = actions.onDismissError {
+                        Button("Dismiss", action: dismiss).buttonStyle(MobileTextButtonStyle())
+                    }
+                }
+                .padding(.horizontal)
+            }
             if entries.isEmpty {
                 ContentUnavailableView("Queue Empty", systemImage: "text.append",
                                        description: Text("Drop songs here or choose a saved queue."))
@@ -1590,7 +1609,7 @@ struct IPadListeningInspector: View {
                     List {
                         ForEach(entries) { entry in
                             let index = entry.index
-                            let track = entry.track
+                            let track = state.queue[index]
                             Button {
                                 guard state.queue.indices.contains(index) else { return }
                                 actions.onSelectQueueIndex(index)
