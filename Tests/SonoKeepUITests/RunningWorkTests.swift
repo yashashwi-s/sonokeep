@@ -226,7 +226,7 @@ final class RunningWorkTests: XCTestCase {
             policy: .canWriteTags,
             operationName: "Edit",
             transactionID: id,
-            onProgress: { index, _ in
+            onProgress: { index in
                 if index == 2 { work.requestStop() }
                 try work.startItem(index)
             }

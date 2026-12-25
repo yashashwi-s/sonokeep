@@ -329552,13 +329552,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wi-Fi同期は停止しました"
+            "value": "Wi-Fi同期が停止しました"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wi-Fi 동기화 중지됨"
+            "value": "Wi-Fi 동기화 중단됨"
           }
         },
         "zh-Hans": {
@@ -337234,7 +337234,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS hat den WLAN-Sync gestoppt, er bleibt vorerst aus. Er startet wieder, wenn du „Jetzt synchronisieren“ wählst oder ein Gerät koppelst."
+            "value": "macOS hat die WLAN-Synchronisierung gestoppt. Sie bleibt vorerst aus und startet wieder, wenn du „Jetzt synchronisieren“ wählst oder ein Gerät koppelst."
           }
         },
         "en": {
@@ -337246,13 +337246,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS ha detenido la sincronización Wi-Fi y por ahora sigue desactivada. Se inicia de nuevo cuando eliges «Sincronizar ahora» o enlazas un dispositivo."
+            "value": "macOS ha detenido la sincronización Wi-Fi y por ahora sigue desactivada. Se iniciará de nuevo cuando elijas «Sincronizar ahora» o enlaces un dispositivo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS a arrêté la synchro Wi-Fi, qui reste désactivée pour l’instant. Elle redémarre lorsque vous choisissez « Synchroniser maintenant » ou jumelez un appareil."
+            "value": "macOS a arrêté la synchronisation Wi-Fi, qui reste désactivée pour l’instant. Elle redémarrera lorsque vous choisirez « Synchroniser maintenant » ou jumellerez un appareil."
           }
         },
         "ja": {
@@ -337264,7 +337264,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS가 Wi-Fi 동기화를 중지하여 지금은 꺼져 있습니다. ‘지금 동기화’를 선택하거나 기기를 페어링하면 다시 시작됩니다."
+            "value": "macOS가 Wi-Fi 동기화를 중단하여 지금은 꺼져 있습니다. ‘지금 동기화’를 선택하거나 기기를 페어링하면 다시 시작됩니다."
           }
         },
         "zh-Hans": {
