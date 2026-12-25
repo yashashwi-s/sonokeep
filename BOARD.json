@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-25T11:10:00Z",
-  "now": "The eighth version, with everything up to three o'clock, is being checked on Mac and iPhone. One fault from joining was found and repaired before that.",
+  "updated": "2026-12-25T11:26:00Z",
+  "now": "The eighth version still waits for a Mac. Meanwhile seven faults were found that only exist where the work of two runs meets; five are repaired in the ninth version.",
   "limits": {
-    "at": "2026-12-25T11:07:41Z",
-    "window": 50,
+    "at": "2026-12-25T11:24:00Z",
+    "window": 62,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 71
+    "week": 73
   },
   "cards": [
     {
@@ -273,6 +273,17 @@
       "status": "testing",
       "note": "Both are repaired, read here and right: the built-in stations stay, and each field of a song is now decided by its own date, so a genre changed on the Mac no longer throws away a title changed on the phone. Tried with twelve different orders of edits on Mac and phone, all came out right. The check on a Mac is still to come.",
       "updated": "2026-12-24T20:38:29Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "ALL-25",
+      "title": "Phone tag edits lost, or a whole tag edit thrown away, where two repairs meet",
+      "type": "bug",
+      "status": "testing",
+      "note": "Each run's repair was right alone, but together they left gaps: when the Mac could not write one song, a title typed on the phone was lost. One recorded radio stream among the chosen songs stopped the tag edit of all of them. The first press of Play did nothing when Stop After Current Track was on. All repaired, the check on a Mac is still to come.",
+      "updated": "2026-12-25T11:26:00Z",
       "commits": [],
       "media": [],
       "comments": []
