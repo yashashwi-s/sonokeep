@@ -8302,9 +8302,12 @@
   "key": "Open Live Customisation Studio…",
   "language": "de",
   "form": "",
-  "old": "Live Customisation Studio öffnen …",
+  "old": "Anpassungsstudio öffnen …",
   "new": "Anpassungsstudio öffnen …",
   "why": "same name as everywhere else",
+  "also": {
+   "Live Customisation Studio öffnen …": "Anpassungsstudio öffnen …"
+  },
   "earlier": [
    "Live Customisation Studio öffnen …"
   ]
@@ -16491,6 +16494,60 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus.",
+  "language": "de",
+  "form": "",
+  "old": "Zeigt eine kleine schwebende Karte zum aktuellen Titel in der Nähe des Zeigers (⌃⌥P), ohne den Fokus zu übernehmen.",
+  "new": "Zeigt eine kleine Karte „Jetzt läuft“ in der Nähe des Zeigers (⌃⌥P). Die App, die du gerade nutzt, bleibt im Vordergrund.",
+  "why": "same words as for the other shortcut"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The library’s playlists, ratings, history and album notes go to the Trash with its folder.",
+  "language": "de",
+  "form": "",
+  "old": "Die Playlists, Bewertungen, der Verlauf und die Albumnotizen der Mediathek kommen mit ihrem Ordner in den Papierkorb.",
+  "new": "Playlists, Bewertungen, Verlauf und Albumnotizen der Mediathek werden mit ihrem Ordner in den Papierkorb gelegt.",
+  "why": "one article cannot stand for all four"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The library is only taken off this list. Its folder %@ stays, because it holds other files or SonoKeep did not create it.",
+  "language": "de",
+  "form": "",
+  "old": "Die Mediathek wird nur aus dieser Liste genommen. Ihr Ordner %@ bleibt, weil er andere Dateien enthält oder nicht von SonoKeep angelegt wurde.",
+  "new": "Die Mediathek wird nur aus dieser Liste entfernt. Der Ordner %@ bleibt erhalten, weil er andere Dateien enthält oder nicht von SonoKeep angelegt wurde.",
+  "why": "same verb as the button; Ihr reads as a formal you"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The library is only taken off this list. Its folder %@ was not found.",
+  "language": "de",
+  "form": "",
+  "old": "Die Mediathek wird nur aus dieser Liste genommen. Ihr Ordner %@ wurde nicht gefunden.",
+  "new": "Die Mediathek wird nur aus dieser Liste entfernt. Der Ordner %@ wurde nicht gefunden.",
+  "why": "same verb as the button; Ihr reads as a formal you"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "You already have a preset with this name. Its settings will be lost.",
+  "language": "de",
+  "form": "",
+  "old": "Du hast schon eine Voreinstellung mit diesem Namen. Ihre Einstellungen gehen verloren.",
+  "new": "Du hast schon ein Preset mit diesem Namen. Seine Einstellungen gehen verloren.",
+  "why": "one name for preset"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your saved tokens and keys are deleted from this device. Pending listens are kept.",
+  "language": "de",
+  "form": "",
+  "old": "Deine gespeicherten Token und Schlüssel werden von diesem Gerät gelöscht. Ausstehende Wiedergaben bleiben erhalten.",
+  "new": "Deine gesicherten Token und Schlüssel werden von diesem Gerät gelöscht. Ausstehende Scrobbles bleiben erhalten.",
+  "why": "one name for the pending scrobbles on this screen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "All %@",
   "language": "de",
   "form": "",
@@ -18566,6 +18623,15 @@
   "form": "",
   "old": "Vorhandene öffnen …",
   "new": "Vorhandene öffnen …",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove…",
+  "language": "de",
+  "form": "",
+  "old": "Entfernen …",
+  "new": "Entfernen …",
   "why": "typography only"
  },
  {
@@ -30681,15 +30747,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Open Live Customisation Studio…",
-  "language": "es",
-  "form": "",
-  "old": "Abrir Live Customisation Studio…",
-  "new": "Abrir Estudio de personalización…",
-  "why": "one name for Customisation Studio"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Saved per active layout (currently %@).",
   "language": "es",
   "form": "",
@@ -33867,18 +33924,6 @@
   "old": "Modificado",
   "new": "Modificadas",
   "why": "counts tracks"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Removed",
-  "language": "es",
-  "form": "",
-  "old": "Eliminado",
-  "new": "Quitadas",
-  "why": "counts tracks",
-  "earlier": [
-   "Eliminadas"
-  ]
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -47077,6 +47122,64 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus.",
+  "language": "es",
+  "form": "",
+  "old": "Muestra una pequeña tarjeta flotante de En reproducción junto al puntero (⌃⌥P) sin robar el foco.",
+  "new": "Muestra una pequeña tarjeta flotante con lo que suena junto al puntero (⌃⌥P), sin cambiar de ventana.",
+  "why": "same words as for the other shortcut"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The library is only taken off this list. Its folder %@ stays, because it holds other files or SonoKeep did not create it.",
+  "language": "es",
+  "form": "",
+  "old": "La biblioteca solo se quita de esta lista. Su carpeta %@ se queda, porque contiene otros archivos o no la creó SonoKeep.",
+  "new": "La biblioteca solo se quita de esta lista. Su carpeta %@ se conserva, porque contiene otros archivos o porque no la creó SonoKeep.",
+  "why": "se queda is too casual, the second reason hung loose"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Removed",
+  "language": "es",
+  "form": "",
+  "old": "Eliminado",
+  "new": "Quitada",
+  "why": "now said of the library only",
+  "earlier": [
+   "Quitadas",
+   "Eliminadas"
+  ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This file contains no copies.",
+  "language": "es",
+  "form": "",
+  "old": "Este archivo no contiene ningún ejemplar.",
+  "new": "Este archivo no contiene ninguna copia física.",
+  "why": "one name for a physical copy"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Replace \"%@\"?",
+  "language": "es",
+  "form": "",
+  "old": "¿Reemplazar \"%@\"?",
+  "new": "¿Reemplazar «%@»?",
+  "why": "Spanish quotation marks"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your saved tokens and keys are deleted from this device. Pending listens are kept.",
+  "language": "es",
+  "form": "",
+  "old": "Tus tokens y claves guardados se eliminan de este dispositivo. Las escuchas pendientes se conservan.",
+  "new": "Tus tokens y claves guardados se eliminan de este dispositivo. Los scrobbles pendientes se conservan.",
+  "why": "one name for the pending scrobbles on this screen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
   "form": "",
@@ -54598,15 +54701,6 @@
   "old": "Analysez votre bibliothèque en arrière-plan pour débloquer la Sonic Radio fondée sur le timbre.",
   "new": "Analysez votre bibliothèque en arrière-plan pour débloquer la radio sonore fondée sur le timbre.",
   "why": "Sonic is called sonore elsewhere"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Open Live Customisation Studio…",
-  "language": "fr",
-  "form": "",
-  "old": "Ouvrir Live Customisation Studio…",
-  "new": "Ouvrir le studio de personnalisation…",
-  "why": "Still English; name used elsewhere"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -62895,6 +62989,60 @@
   "why": "one name for audio frames, as beside the field"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus.",
+  "language": "fr",
+  "form": "",
+  "old": "Affiche une petite carte flottante « À l’écoute » près du pointeur (⌃⌥P) sans prendre le focus.",
+  "new": "Affiche une petite carte « À l’écoute » près du pointeur (⌃⌥P). L’app que vous utilisez reste au premier plan.",
+  "why": "same words as for the other shortcut"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The library is only taken off this list. Its folder %@ stays, because it holds other files or SonoKeep did not create it.",
+  "language": "fr",
+  "form": "",
+  "old": "La bibliothèque est seulement retirée de cette liste. Son dossier %@ reste, car il contient d’autres fichiers ou n’a pas été créé par SonoKeep.",
+  "new": "La bibliothèque est seulement retirée de cette liste. Son dossier %@ est conservé, car il contient d’autres fichiers ou n’a pas été créé par SonoKeep.",
+  "why": "reste alone sounds cut off"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove…",
+  "language": "fr",
+  "form": "",
+  "old": "Supprimer…",
+  "new": "Retirer…",
+  "why": "same verb as the button it leads to"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Removed",
+  "language": "fr",
+  "form": "",
+  "old": "Supprimés",
+  "new": "Retirée",
+  "why": "now said of the library only, same verb as the button"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your saved tokens and keys are deleted from this device. Pending listens are kept.",
+  "language": "fr",
+  "form": "",
+  "old": "Vos jetons et clés enregistrés sont supprimés de cet appareil. Les écoutes en attente sont conservées.",
+  "new": "Vos jetons et clés enregistrés sont supprimés de cet appareil. Les scrobbles en attente sont conservés.",
+  "why": "one name for the pending scrobbles on this screen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Your music files stay where they are.",
+  "language": "fr",
+  "form": "",
+  "old": "Vos fichiers musicaux restent où ils sont.",
+  "new": "Vos fichiers musicaux restent là où ils sont.",
+  "why": "more natural"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Untitled Playlist",
   "language": "fr",
@@ -70246,6 +70394,15 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Replace \"%@\"?",
+  "language": "fr",
+  "form": "",
+  "old": "Remplacer « %@ » ?",
+  "new": "Remplacer « %@ » ?",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Clear the queue and stop playback?",
   "language": "fr",
   "form": "",
@@ -70386,6 +70543,15 @@
   "form": "",
   "old": "Dernière synchronisation : %@",
   "new": "Dernière synchronisation : %@",
+  "why": "typography only"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Turn off all scrobbling?",
+  "language": "fr",
+  "form": "",
+  "old": "Désactiver tout le scrobbling ?",
+  "new": "Désactiver tout le scrobbling ?",
   "why": "typography only"
  },
  {
@@ -84955,15 +85121,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Open Live Customisation Studio…",
-  "language": "ja",
-  "form": "",
-  "old": "Live Customisation Studioを開く…",
-  "new": "カスタマイズスタジオを開く…",
-  "why": "was still English"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
   "language": "ja",
   "form": "",
@@ -91136,6 +91293,60 @@
   "old": "イコライザによって音楽が約%@ dB大きくなります。大きい音は良く聞こえがちです。",
   "new": "イコライザで音が約%@ dB大きくなっています。音が大きいほど、良く聞こえがちです。",
   "why": "sound gets louder, not the music bigger"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus.",
+  "language": "ja",
+  "form": "",
+  "old": "フォーカスを奪わずに、ポインタの近くに小さな「再生中」カードを表示します（⌃⌥P）。",
+  "new": "ポインタの近くに小さな「再生中」カードを表示します（⌃⌥P）。使用中のアプリは手前に表示されたままです。",
+  "why": "same words as for the other shortcut"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The library is only taken off this list. Its folder %@ stays, because it holds other files or SonoKeep did not create it.",
+  "language": "ja",
+  "form": "",
+  "old": "ライブラリはこのリストから外れるだけです。ほかのファイルが入っているか、SonoKeepが作成したものではないため、フォルダ%@は残ります。",
+  "new": "ライブラリはこのリストから外れるだけです。ほかのファイルが入っているか、SonoKeepが作成したものではないため、フォルダ「%@」は残ります。",
+  "why": "a path needs brackets"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The library is only taken off this list. Its folder %@ was not found.",
+  "language": "ja",
+  "form": "",
+  "old": "ライブラリはこのリストから外れるだけです。フォルダ%@は見つかりませんでした。",
+  "new": "ライブラリはこのリストから外れるだけです。フォルダ「%@」は見つかりませんでした。",
+  "why": "a path needs brackets"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Removed",
+  "language": "ja",
+  "form": "",
+  "old": "削除",
+  "new": "削除しました",
+  "why": "message after it is done, not a button"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This file contains no copies.",
+  "language": "ja",
+  "form": "",
+  "old": "このファイルには登録できる盤がありません。",
+  "new": "このファイルにはフィジカル盤の情報がありません。",
+  "why": "one name for a physical copy"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your saved tokens and keys are deleted from this device. Pending listens are kept.",
+  "language": "ja",
+  "form": "",
+  "old": "保存したトークンとキーはこのデバイスから削除されます。未送信の再生履歴は残ります。",
+  "new": "保存したトークンとキーはこのデバイスから削除されます。未送信のスクロブルは残ります。",
+  "why": "one name for the pending scrobbles on this screen"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -109400,15 +109611,6 @@
   "old": "라이브러리에서 미리보기 확인",
   "new": "라이브러리에서 미리보기",
   "why": "shorter"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Open Live Customisation Studio…",
-  "language": "ko",
-  "form": "",
-  "old": "Live Customisation Studio 열기…",
-  "new": "실시간 사용자화 스튜디오 열기…",
-  "why": "was still English"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -132125,6 +132327,75 @@
   "why": "the count always ends in 개, no double particle"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus.",
+  "language": "ko",
+  "form": "",
+  "old": "포커스를 가져오지 않고 포인터 근처에 가벼운 ‘지금 재생 중’ 카드를 띄웁니다(⌃⌥P).",
+  "new": "다른 앱을 쓰는 중에도 포인터 근처에 작은 ‘지금 재생 중’ 카드를 띄웁니다(⌃⌥P).",
+  "why": "same words as for the other shortcut"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The library is only taken off this list. Its folder %@ stays, because it holds other files or SonoKeep did not create it.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리가 이 목록에서만 제거됩니다. 다른 파일이 들어 있거나 SonoKeep이 만든 폴더가 아니므로 폴더 %@은(는) 그대로 유지됩니다.",
+  "new": "라이브러리가 이 목록에서만 제거됩니다. 다른 파일이 들어 있거나 SonoKeep이 만든 폴더가 아니므로 폴더(%@)는 그대로 유지됩니다.",
+  "why": "no double particle"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The library is only taken off this list. Its folder %@ was not found.",
+  "language": "ko",
+  "form": "",
+  "old": "라이브러리가 이 목록에서만 제거됩니다. 폴더 %@을(를) 찾을 수 없습니다.",
+  "new": "라이브러리가 이 목록에서만 제거됩니다. 폴더(%@)를 찾을 수 없습니다.",
+  "why": "no double particle"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This file contains no copies.",
+  "language": "ko",
+  "form": "",
+  "old": "이 파일에는 음반이 없습니다.",
+  "new": "이 파일에는 실물 음반 정보가 없습니다.",
+  "why": "one name for a physical copy"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Replace \"%@\"?",
+  "language": "ko",
+  "form": "",
+  "old": "\"%@\"을(를) 대치하시겠습니까?",
+  "new": "“%@” 프리셋을 대치하시겠습니까?",
+  "why": "no double particle, curly quotes"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your saved tokens and keys are deleted from this device. Pending listens are kept.",
+  "language": "ko",
+  "form": "",
+  "old": "저장된 토큰과 키가 이 기기에서 삭제됩니다. 대기 중인 감상 기록은 유지됩니다.",
+  "new": "저장된 토큰과 키가 이 기기에서 삭제됩니다. 대기 중인 스크로블은 유지됩니다.",
+  "why": "one name for the pending scrobbles on this screen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "ko",
+  "form": "",
+  "old": "커스터마이즈 스튜디오 열기…",
+  "new": "사용자화 스튜디오 열기…",
+  "why": "one name for the studio",
+  "also": {
+   "Live Customisation Studio 열기…": "사용자화 스튜디오 열기…"
+  },
+  "earlier": [
+   "실시간 사용자화 스튜디오 열기…"
+  ]
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Record Sleeve",
   "language": "ko",
@@ -142370,15 +142641,6 @@
   "old": "聚焦出错",
   "new": "“聚焦”索引出错",
   "why": "says what failed"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Open Live Customisation Studio…",
-  "language": "zh-Hans",
-  "form": "",
-  "old": "打开 Live Customisation Studio…",
-  "new": "打开自定义工作室…",
-  "why": "still English"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -160090,6 +160352,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Show a lightweight floating Now Playing card near your pointer (⌃⌥P) without stealing focus.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "在指针附近显示轻巧的“正在播放”浮动卡片（⌃⌥P），不抢占焦点。",
+  "new": "在指针附近显示小巧的“正在播放”卡片（⌃⌥P），正在使用的 App 保持在最前。",
+  "why": "same words as for the other shortcut"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "This file contains no copies.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "此文件中没有唱片。",
+  "new": "此文件中没有实体副本。",
+  "why": "one name for a physical copy"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Turn off all scrobbling?",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "要关闭所有 Scrobble 同步吗？",
+  "new": "要关闭所有 Scrobble 吗？",
+  "why": "same words as the button"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Your saved tokens and keys are deleted from this device. Pending listens are kept.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "已保存的令牌和密钥将从此设备删除，待同步的播放记录会保留。",
+  "new": "已存储的令牌和密钥会从此设备删除，待发送的 Scrobble 会保留。",
+  "why": "one name for the pending scrobbles on this screen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Performers",
   "language": "zh-Hans",
   "form": "",
@@ -160452,6 +160750,45 @@
   "form": "",
   "old": "适用于 Navidrome、Jellyfin、Gonic 及其他 Subsonic 服务器。轻点“保存”后，密码会存入钥匙串。",
   "new": "适用于 Navidrome、Jellyfin、Gonic 及其他 Subsonic 服务器。轻点“存储”后，密码会存入钥匙串。",
+  "why": "only the iPhone branch has this old text"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "es",
+  "form": "",
+  "old": "Abrir Live Customisation Studio…",
+  "new": "Abrir estudio de personalización…",
+  "why": "only the iPhone branch has this old text",
+  "earlier": [
+   "Abrir Estudio de personalización…"
+  ]
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "fr",
+  "form": "",
+  "old": "Ouvrir Live Customisation Studio…",
+  "new": "Ouvrir le studio de personnalisation…",
+  "why": "only the iPhone branch has this old text"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "ja",
+  "form": "",
+  "old": "Live Customisation Studioを開く…",
+  "new": "カスタマイズスタジオを開く…",
+  "why": "only the iPhone branch has this old text"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "打开 Live Customisation Studio…",
+  "new": "打开自定义工作室…",
   "why": "only the iPhone branch has this old text"
  },
  {

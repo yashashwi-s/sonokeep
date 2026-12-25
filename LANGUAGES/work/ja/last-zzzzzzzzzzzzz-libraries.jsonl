@@ -1,0 +1,6 @@
+{"id": "508a8d3d", "form": "", "new": "ポインタの近くに小さな「再生中」カードを表示します（⌃⌥P）。使用中のアプリは手前に表示されたままです。", "why": "same words as for the other shortcut"}
+{"id": "c5d403c6", "form": "", "new": "ライブラリはこのリストから外れるだけです。ほかのファイルが入っているか、SonoKeepが作成したものではないため、フォルダ「%@」は残ります。", "why": "a path needs brackets"}
+{"id": "d2783bf5", "form": "", "new": "ライブラリはこのリストから外れるだけです。フォルダ「%@」は見つかりませんでした。", "why": "a path needs brackets"}
+{"id": "96fbbab3", "form": "", "new": "削除しました", "why": "message after it is done, not a button"}
+{"id": "53c6f893", "form": "", "new": "このファイルにはフィジカル盤の情報がありません。", "why": "one name for a physical copy"}
+{"id": "e13b8795", "form": "", "new": "保存したトークンとキーはこのデバイスから削除されます。未送信のスクロブルは残ります。", "why": "one name for the pending scrobbles on this screen"}

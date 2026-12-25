@@ -1,0 +1,7 @@
+{"id": "508a8d3d", "form": "", "new": "Muestra una pequeña tarjeta flotante con lo que suena junto al puntero (⌃⌥P), sin cambiar de ventana.", "why": "same words as for the other shortcut"}
+{"id": "c5d403c6", "form": "", "new": "La biblioteca solo se quita de esta lista. Su carpeta %@ se conserva, porque contiene otros archivos o porque no la creó SonoKeep.", "why": "se queda is too casual, the second reason hung loose"}
+{"id": "96fbbab3", "form": "", "new": "Quitada", "why": "now said of the library only"}
+{"id": "53c6f893", "form": "", "new": "Este archivo no contiene ninguna copia física.", "why": "one name for a physical copy"}
+{"id": "cde7a872", "form": "", "new": "¿Reemplazar «%@»?", "why": "Spanish quotation marks"}
+{"id": "e13b8795", "form": "", "new": "Tus tokens y claves guardados se eliminan de este dispositivo. Los scrobbles pendientes se conservan.", "why": "one name for the pending scrobbles on this screen"}
+{"id": "69031e82", "form": "", "new": "Abrir estudio de personalización…", "why": "small letter as in the command"}

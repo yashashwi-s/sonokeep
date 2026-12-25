@@ -134,5 +134,53 @@
   "form": "",
   "old": "适用于 Navidrome、Jellyfin、Gonic 及其他 Subsonic 服务器。轻点“保存”后，密码会存入钥匙串。",
   "new": "适用于 Navidrome、Jellyfin、Gonic 及其他 Subsonic 服务器。轻点“存储”后，密码会存入钥匙串。"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "de",
+  "form": "",
+  "old": "Live Customisation Studio öffnen …",
+  "new": "Anpassungsstudio öffnen …"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "es",
+  "form": "",
+  "old": "Abrir Live Customisation Studio…",
+  "new": "Abrir estudio de personalización…"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "fr",
+  "form": "",
+  "old": "Ouvrir Live Customisation Studio…",
+  "new": "Ouvrir le studio de personnalisation…"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "ja",
+  "form": "",
+  "old": "Live Customisation Studioを開く…",
+  "new": "カスタマイズスタジオを開く…"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "ko",
+  "form": "",
+  "old": "Live Customisation Studio 열기…",
+  "new": "사용자화 스튜디오 열기…"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Open Live Customisation Studio…",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "打开 Live Customisation Studio…",
+  "new": "打开自定义工作室…"
  }
 ]

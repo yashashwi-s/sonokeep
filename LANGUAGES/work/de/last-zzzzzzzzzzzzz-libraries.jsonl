@@ -1,0 +1,6 @@
+{"id": "508a8d3d", "form": "", "new": "Zeigt eine kleine Karte „Jetzt läuft“ in der Nähe des Zeigers (⌃⌥P). Die App, die du gerade nutzt, bleibt im Vordergrund.", "why": "same words as for the other shortcut"}
+{"id": "7528fc2c", "form": "", "new": "Playlists, Bewertungen, Verlauf und Albumnotizen der Mediathek werden mit ihrem Ordner in den Papierkorb gelegt.", "why": "one article cannot stand for all four"}
+{"id": "c5d403c6", "form": "", "new": "Die Mediathek wird nur aus dieser Liste entfernt. Der Ordner %@ bleibt erhalten, weil er andere Dateien enthält oder nicht von SonoKeep angelegt wurde.", "why": "same verb as the button; Ihr reads as a formal you"}
+{"id": "d2783bf5", "form": "", "new": "Die Mediathek wird nur aus dieser Liste entfernt. Der Ordner %@ wurde nicht gefunden.", "why": "same verb as the button; Ihr reads as a formal you"}
+{"id": "f5ee8a02", "form": "", "new": "Du hast schon ein Preset mit diesem Namen. Seine Einstellungen gehen verloren.", "why": "one name for preset"}
+{"id": "e13b8795", "form": "", "new": "Deine gesicherten Token und Schlüssel werden von diesem Gerät gelöscht. Ausstehende Scrobbles bleiben erhalten.", "why": "one name for the pending scrobbles on this screen"}
