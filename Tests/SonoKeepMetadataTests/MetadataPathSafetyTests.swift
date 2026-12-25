@@ -47,7 +47,7 @@ final class MetadataPathSafetyTests: XCTestCase {
         let expandedValid = try CueSheetEngine.expandToVirtualTracks(validSheet, audioURL: albumDir)
         XCTAssertEqual(expandedValid.count, 1)
 
-        // 2. External absolute path or parent traversal NEVER opens Outside/secret.wav when not beside the sheet
+        // 2. External absolute path NEVER opens Outside/secret.wav when not beside the sheet
         let absCue = """
         TITLE "Album"
         FILE "\(outsideWav.path)" WAVE
@@ -60,6 +60,8 @@ final class MetadataPathSafetyTests: XCTestCase {
         XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(absSheet, audioURL: albumDir))
         XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(absSheet, audioURL: outsideWav))
 
+        // Relative parent paths (e.g. a sheet stored in a subfolder referencing audio in an adjacent/parent folder)
+        // resolve when the target file exists on disk.
         let parentCue = """
         TITLE "Album"
         FILE "../Outside/secret.wav" WAVE
@@ -68,9 +70,9 @@ final class MetadataPathSafetyTests: XCTestCase {
             INDEX 01 00:00:00
         """
         let parentSheet = try CueSheetEngine.parse(text: parentCue, sheetPath: cueURL.path)
-        XCTAssertTrue(CueSheetEngine.existingAudioFiles(in: parentSheet, sheetURL: cueURL).isEmpty)
-        XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(parentSheet, audioURL: albumDir))
-        XCTAssertThrowsError(try CueSheetEngine.expandToVirtualTracks(parentSheet, audioURL: outsideWav))
+        XCTAssertEqual(CueSheetEngine.existingAudioFiles(in: parentSheet, sheetURL: cueURL).map(\.lastPathComponent), ["secret.wav"])
+        XCTAssertEqual(try CueSheetEngine.expandToVirtualTracks(parentSheet, audioURL: albumDir).count, 1)
+        XCTAssertEqual(try CueSheetEngine.expandToVirtualTracks(parentSheet, audioURL: outsideWav).count, 1)
 
         // 3. Legacy absolute Windows paths and parent-relative paths STILL find a file sitting right beside the sheet
         let legacyWinCue = """
@@ -114,6 +116,30 @@ final class MetadataPathSafetyTests: XCTestCase {
         XCTAssertEqual(expandedLinkFromDir.count, 1)
         let expandedLinkDirect = try CueSheetEngine.expandToVirtualTracks(linkSheet, audioURL: symlinkWav)
         XCTAssertEqual(expandedLinkDirect.count, 1)
+    }
+
+    func testASheetInASubfolderFindsTheAlbumAboveIt() throws {
+        let album = try TestAudioFixtures.makeTempDirectory(prefix: "CueAbove")
+        defer { try? FileManager.default.removeItem(at: album) }
+        let sheets = album.appendingPathComponent("Cue", isDirectory: true)
+        try FileManager.default.createDirectory(at: sheets, withIntermediateDirectories: true)
+        try TestAudioFixtures.writeSineWAV(to: album.appendingPathComponent("Album.wav"), durationSeconds: 2.0)
+        let sheetURL = sheets.appendingPathComponent("album.cue")
+        let sheet = try CueSheetEngine.parse(text: """
+        TITLE "Album"
+        FILE "../Album.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "One"
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            TITLE "Two"
+            INDEX 01 00:01:00
+        """, sheetPath: sheetURL.path)
+
+        let files = CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: sheetURL)
+        XCTAssertEqual(files.map(\.lastPathComponent), ["Album.wav"])
+        let audio = try XCTUnwrap(files.first)
+        XCTAssertEqual(try CueSheetEngine.expandToVirtualTracks(sheet, audioURL: audio).map(\.title), ["One", "Two"])
     }
 
     // MARK: - Archive Destination Containment & Expansion Bounds
@@ -220,7 +246,9 @@ final class MetadataPathSafetyTests: XCTestCase {
     func testZipExpansionLimitAllowsSilentWAVAndRejectsExtremeLargeExpansion() throws {
         let floorBytes: UInt64 = 128 * 1024 * 1024
         XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: 512), floorBytes)
-        XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: 200_000), 200_000_000)
+        XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: 200_000), 220_000_000)
+        // 4:33 of silence at 24-bit/96 kHz: 157,248,044 bytes -> 152,852 bytes compressed (1029:1)
+        XCTAssertGreaterThanOrEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: 152_852), 157_248_044)
         // Overflow-safe for huge sizes
         XCTAssertEqual(PureSwiftZipExtractor.maxSafeUncompressedBytes(forCompressedSize: UInt64.max), UInt64.max)
 

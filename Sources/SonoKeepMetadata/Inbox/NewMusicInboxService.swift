@@ -577,8 +577,8 @@ public enum PureSwiftZipExtractor {
     }
 
     internal static func maxSafeUncompressedBytes(forCompressedSize compressedSize: UInt64) -> UInt64 {
-        let floorBytes: UInt64 = 128 * 1024 * 1024 // 128 MiB floor allows legitimate silent uncompressed WAV/BMP tracks (~1000:1)
-        let (product, overflow) = compressedSize.multipliedReportingOverflow(by: 1000)
+        let floorBytes: UInt64 = 128 * 1024 * 1024 // 128 MiB floor + 1100:1 ceiling allows legitimate silent uncompressed WAV/BMP tracks (DEFLATE max ~1032:1)
+        let (product, overflow) = compressedSize.multipliedReportingOverflow(by: 1100)
         let scaled = overflow ? UInt64.max : product
         return max(floorBytes, scaled)
     }
@@ -652,7 +652,7 @@ public enum PureSwiftZipExtractor {
             throw SonoKeepError.corruptFile(String(localized: "ZIP entry attempts directory traversal (Zip-Slip): '\(relativePath)'"))
         }
         guard let resolvedRootPath = resolvedPathViaDeepestExistingAncestor(for: destRoot) else {
-            throw SonoKeepError.corruptFile(String(localized: "ZIP destination directory could not be resolved"))
+            throw SonoKeepError.corruptFile(String(localized: "ZIP entry escapes destination directory: '\(relativePath)'"))
         }
         let resolvedRoot = URL(fileURLWithPath: resolvedRootPath)
         let resolvedRootPrefix = resolvedRootPath.hasSuffix("/") ? resolvedRootPath : (resolvedRootPath + "/")

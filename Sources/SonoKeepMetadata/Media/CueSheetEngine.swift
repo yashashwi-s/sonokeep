@@ -61,7 +61,7 @@ public enum CueSheetEngine {
         return files
     }
 
-    /// The audio files listed by the sheet at `sheetURL` that exist inside the album folder, in sheet order.
+    /// The audio files listed by the sheet at `sheetURL` that exist on disk, in sheet order.
     public static func existingAudioFiles(in sheet: CueSheet, sheetURL: URL) -> [URL] {
         let sheetDir = sheetURL.deletingLastPathComponent()
         return referencedAudioFiles(in: sheet).compactMap { name in
@@ -98,7 +98,8 @@ public enum CueSheetEngine {
             || ImporterPathRemapper.isWindowsDrivePath(normalized)
         if !isAbsoluteOrDrive {
             let direct = baseDir.appendingPathComponent(normalized).standardizedFileURL
-            if isLexicallyContained(direct, inside: baseDir), fm.fileExists(atPath: direct.path) {
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: direct.path, isDirectory: &isDir), !isDir.boolValue {
                 return direct
             }
         }
@@ -108,7 +109,10 @@ public enum CueSheetEngine {
         let bareName = URL(fileURLWithPath: normalized).lastPathComponent
         guard !bareName.isEmpty, bareName != ".", bareName != ".." else { return nil }
         let fallback = baseDir.appendingPathComponent(bareName).standardizedFileURL
-        guard isLexicallyContained(fallback, inside: baseDir), fm.fileExists(atPath: fallback.path) else {
+        var isDir: ObjCBool = false
+        guard isLexicallyContained(fallback, inside: baseDir),
+              fm.fileExists(atPath: fallback.path, isDirectory: &isDir),
+              !isDir.boolValue else {
             return nil
         }
         return fallback
@@ -404,16 +408,16 @@ public enum CueSheetEngine {
                         return audioURL
                     }
                     if !declaredName.isEmpty,
-                       let besideSheet = resolveContainedAudioFile(named: declaredName, inside: sheetDir) {
-                        return besideSheet
+                       let resolved = resolveContainedAudioFile(named: declaredName, inside: sheetDir) {
+                        return resolved
                     }
-                    throw SonoKeepError.corruptFile(String(localized: "CUE sheet audio file '\(audioURL.lastPathComponent)' must stay inside the album folder"))
+                    throw SonoKeepError.fileNotFound(declaredName.isEmpty ? audioURL.path : declaredName)
                 }
                 return audioURL
             }
             guard !declaredName.isEmpty else {
                 if let sheetDir, !isLexicallyContained(audioURL, inside: sheetDir) {
-                    throw SonoKeepError.corruptFile(String(localized: "CUE sheet audio file must stay inside the album folder"))
+                    throw SonoKeepError.fileNotFound(audioURL.path)
                 }
                 return audioURL
             }
