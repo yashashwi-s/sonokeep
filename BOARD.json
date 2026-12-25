@@ -1,52 +1,52 @@
 {
   "area": "sound",
   "by": "neon",
-  "now": "Setting up the Linux test lab and scanning the library database, tag formats, file scanner and sync engine for speed and safety gaps.",
-  "updated": "2026-12-25T05:00:00Z",
+  "now": "Verifying our first three data-safety fixes while testing speed on 500,000 songs, fuzzing every tag format and checking phone and drive sync.",
+  "updated": "2026-12-25T05:32:00Z",
   "cards": [
     {
       "id": "NLB-1",
       "title": "Faster library scans, search, smart playlists, statistics, duplicates and imports",
       "type": "speed",
       "status": "doing",
-      "note": "Measuring query plans, indexes, repeated work and large transactions on 50,000 and 500,000 songs before changing any code.",
+      "note": "Testing query plans and timings on 50,000 and 500,000 songs in our Linux Swift 6 lab to find the largest safe speedups.",
       "commits": [],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T05:00:00Z"
+      "updated": "2026-12-25T05:32:00Z"
     },
     {
       "id": "NLB-2",
       "title": "Protect library data during scans, edits, disconnects and unusual file names",
       "type": "bug",
-      "status": "doing",
-      "note": "Auditing races between scan, edit, undo and sync, disappearing drives, external changes, special characters, long paths, Unicode forms and broken files.",
+      "status": "testing",
+      "note": "First three repairs written and passing in our Linux Swift 6 lab (accented and renamed folders, preserving listening position and analysis during scans, keeping Inbox Undo when a drive is away); now under independent adversarial review before merging.",
       "commits": [],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T05:00:00Z"
+      "updated": "2026-12-25T05:32:00Z"
     },
     {
       "id": "NLB-3",
       "title": "Check tag reading and writing of every format with damaged files",
       "type": "test",
       "status": "doing",
-      "note": "Preparing format specification checks and damaged-file fuzzing across ID3, FLAC, MP4, Ogg/Opus, APEv2, RIFF/WAV, AIFF and DSD so no file crashes, hangs or gets damaged.",
+      "note": "Running format checks and damaged-file fuzzing across ID3, FLAC, MP4, Ogg/Opus, APEv2, WAV, AIFF and DSD; first ID3v2.4 tag-size fix underway.",
       "commits": [],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T05:00:00Z"
+      "updated": "2026-12-25T05:32:00Z"
     },
     {
       "id": "NLB-4",
       "title": "Verify phone and drive sync against lost, doubled or resurrected items",
       "type": "bug",
-      "status": "todo",
-      "note": "Auditing phone sync and portable drive sync merge rules for songs, plays, ratings and playlists once the first wave is underway.",
+      "status": "doing",
+      "note": "Running randomized phone and portable drive sync tests in the Linux Swift 6 lab to check for lost, doubled or resurrected songs, plays, ratings and playlists.",
       "commits": [],
       "media": [],
       "comments": [],
-      "updated": "2026-12-25T05:00:00Z"
+      "updated": "2026-12-25T05:32:00Z"
     }
   ],
   "replies": []
