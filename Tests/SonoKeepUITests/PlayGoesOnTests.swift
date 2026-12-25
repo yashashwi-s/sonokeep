@@ -131,6 +131,18 @@ final class PlayGoesOnTests: XCTestCase {
         state.playbackStatus = .stopped
     }
 
+    /// Headphones and Shortcuts send Play instead of the button's Play/Pause. The songs of a large library are not in memory.
+    func testPlayFromOutsideStartsASongInALargeLibrary() async throws {
+        state.virtualizationThreshold = 1
+        try await addSilentRows(5)
+        state.navigate(to: .allTracks)
+        await eventually { self.state.virtualizedRowCount == 5 }
+        XCTAssertTrue(state.queueManager.queue.isEmpty)
+        await state.handlePlay()
+        await eventually { !self.state.queueManager.queue.isEmpty }
+        XCTAssertEqual(state.queueManager.queue.count, 5)
+    }
+
     // MARK: With real sound
 
     func testARestoredSessionWaitsAtItsPlace() async throws {
