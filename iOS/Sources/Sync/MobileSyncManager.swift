@@ -951,6 +951,16 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].tracksToRetry =
                 execution.failedTracks + execution.tracksOverSpaceLimit
+            // Everything the Mac has for this device is here or in that list, so no other half-loaded file will be
+            // finished. With a second Mac one could belong to a sync with it that was cut.
+            if persistedState.peerMetadata.keys.allSatisfy({ $0 == peerID }) {
+                ResumableFileWriter.removeAbandonedParts(
+                    in: scheduler.stagingDirectoryURL,
+                    keeping: Set((persistedState.peerMetadata[peerID]?.tracksToRetry ?? []).flatMap {
+                        [$0.contentSHA256, $0.fileHash].compactMap { $0 }
+                    })
+                )
+            }
             let failures = [
                 Self.formatFailedSummary(tracks: execution.failedTracks),
                 Self.formatOverLimitSummary(tracks: execution.tracksOverSpaceLimit)
