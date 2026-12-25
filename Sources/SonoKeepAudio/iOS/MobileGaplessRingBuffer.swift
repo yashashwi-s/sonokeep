@@ -169,6 +169,8 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
     private let readIndex = CompatAtomicUInt64(0)
     private let flushRequested = CompatAtomicBool(false)
     private let flushTargetWriteFrame = CompatAtomicUInt64(0)
+    /// Where the music that is heard now ends. Another flush before the next read moves the target, but not this.
+    private let heardMusicEnd = CompatAtomicUInt64(0)
 
     /// What a flush cuts off is not thrown away at once: a wave that ends in the middle clicks. Its next few milliseconds
     /// fade out while what follows, a new song or another place in this one, fades in. Used by the consumer only.
@@ -286,6 +288,7 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
     @discardableResult
     public func requestFlush() -> UInt64 {
         let target = writeIndex.load(ordering: .acquiring)
+        if !flushRequested.load(ordering: .acquiring) { heardMusicEnd.store(target, ordering: .releasing) }
         flushTargetWriteFrame.store(target, ordering: .releasing)
         flushRequested.store(true, ordering: .releasing)
         return target
@@ -343,15 +346,7 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
     ) -> Int {
         guard frameCount > 0 else { return 0 }
         var r = readIndex.load(ordering: .relaxed)
-        if flushRequested.exchange(false, ordering: .acquiringAndReleasing) {
-            let target = flushTargetWriteFrame.load(ordering: .acquiring)
-            if Int64(bitPattern: target &- r) > 0 {
-                // Before `readIndex` moves, because the producer may write over these frames right after.
-                keepTail(from: r, count: min(fadeFrames, Self.clampedUsedFrames(write: target, read: r, capacity: capacityFrames)))
-                r = target
-                readIndex.store(r, ordering: .releasing)
-            }
-        }
+        applyFlush(from: &r)
         let w = writeIndex.load(ordering: .acquiring)
         let avail = Self.clampedUsedFrames(write: w, read: r, capacity: capacityFrames)
         let count = min(frameCount, avail)
@@ -382,7 +377,30 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
         return mixTail(left: left, right: right, frameCount: frameCount, filled: count)
     }
 
-    /// Faded copy of the frames a flush is about to skip. If an earlier tail is still sounding, its rest goes on in this one.
+    /// Only the end of what a flush cut off. What was written after it stays in the buffer.
+    func readTail(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frameCount: Int) -> Int {
+        guard frameCount > 0 else { return 0 }
+        var r = readIndex.load(ordering: .relaxed)
+        applyFlush(from: &r)
+        return mixTail(left: left, right: right, frameCount: frameCount, filled: 0)
+    }
+
+    private func applyFlush(from r: inout UInt64) {
+        if flushRequested.exchange(false, ordering: .acquiringAndReleasing) {
+            let target = flushTargetWriteFrame.load(ordering: .acquiring)
+            if Int64(bitPattern: target &- r) > 0 {
+                // Before `readIndex` moves, because the producer may write over these frames right after.
+                keepTail(from: r, count: min(fadeFrames, Self.clampedUsedFrames(write: heardMusicEnd.load(ordering: .acquiring), read: r, capacity: capacityFrames)))
+                r = target
+                readIndex.store(r, ordering: .releasing)
+            } else {
+                // The buffer had run dry. After the silence the music fades in too.
+                fadeInPosition = 0
+            }
+        }
+    }
+
+    /// Faded copy of the frames a flush is about to skip, over a shorter time when only a few are left. If an earlier tail is still sounding, its rest goes on in this one.
     private func keepTail(from r: UInt64, count: Int) {
         guard fadeFrames > 0 else { return }
         let fadedIn = fadeInPosition
@@ -392,7 +410,7 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
             var rr = rest < fadeFrames ? tailRight[rest] : 0
             if i < count {
                 let position = Int((r &+ UInt64(i)) & mask)
-                let gain = fadeOut[i] * (fadedIn + i < fadeFrames ? 1 - fadeOut[fadedIn + i] : 1)
+                let gain = fadeOut[i * fadeFrames / count] * (fadedIn + i < fadeFrames ? 1 - fadeOut[fadedIn + i] : 1)
                 l += leftStorage[position] * gain
                 rr += rightStorage[position] * gain
             }

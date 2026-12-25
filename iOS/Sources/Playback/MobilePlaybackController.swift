@@ -4234,7 +4234,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard generation == playbackGeneration else { return }
         writeResumePosition(trackID: newTrack.id, seconds: nil)
 
-        if repeatMode != .one || sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue {
+        // Repeat One can be switched on when the next song is decoded already. That one then plays, and is the one repeated.
+        let isRepeatedSong = queue.indices.contains(currentQueueIndex) && queue[currentQueueIndex].id == newTrack.id
+        if repeatMode != .one || !isRepeatedSong || sleepTimerMode == .endOfAlbum || sleepTimerMode == .endOfQueue {
             if currentQueueIndex + 1 < queue.count && queue[currentQueueIndex + 1].id == newTrack.id {
                 currentQueueIndex += 1
             } else if repeatMode == .all && queue.first?.id == newTrack.id {
