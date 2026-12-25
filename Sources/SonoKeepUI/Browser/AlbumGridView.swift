@@ -668,6 +668,8 @@ public struct AlbumGridView: View {
             doubleClickKeeper.release()
             actionTask?.cancel()
             actionTask = nil
+            // An album that is not there must not take the filter away at the next visit.
+            appState.pendingAlbumSelection = nil
         }
         .onAppear {
             draftCoverZoom = appState.studioWorkspace.albumCoverZoomPoints
@@ -960,9 +962,13 @@ public struct AlbumGridView: View {
         }
     }
 
+    /// The "Go to Album" the filter was taken away for.
+    @State private var unfilteredFor: PendingAlbumSelection?
+
     private func applyPendingAlbumSelectionIfNeeded() {
         guard let pending = appState.pendingAlbumSelection else { return }
         let searchPool = viewModel.displayedAlbums
+        let isFiltered = qualityFilter != .all || !selectedAlbumTypes.isEmpty
         let match: AlbumSummaryCardModel? = searchPool.first(where: {
             $0.album.caseInsensitiveCompare(pending.album) == .orderedSame &&
             (pending.albumArtist.isEmpty || $0.albumArtist.caseInsensitiveCompare(pending.albumArtist) == .orderedSame)
@@ -970,7 +976,11 @@ public struct AlbumGridView: View {
         ?? viewModel.albums.first(where: {
             $0.album.caseInsensitiveCompare(pending.album) == .orderedSame &&
             (pending.albumArtist.isEmpty || $0.albumArtist.caseInsensitiveCompare(pending.albumArtist) == .orderedSame)
-        })
+        }) ?? (isFiltered ? nil : searchPool.first(where: {
+            // Insights names an album without its "(Disc 1)".
+            AlbumGrouper.stripDiscSuffix(from: $0.album).baseTitle.caseInsensitiveCompare(pending.album) == .orderedSame &&
+            (pending.albumArtist.isEmpty || $0.albumArtist.caseInsensitiveCompare(pending.albumArtist) == .orderedSame)
+        }))
         if let match {
             if !searchPool.contains(where: { $0.id == match.id }),
                let groupKey = viewModel.displayedAlbumEntries.first(where: { $0.editions.contains(where: { $0.id == match.id }) })?.groupKey {
@@ -986,7 +996,15 @@ public struct AlbumGridView: View {
                 requestScroll(to: match.id, anchor: .center)
             }
             appState.pendingAlbumSelection = nil
-        } else if viewModel.loadedQuery == currentQueryState, qualityFilter != .all || !selectedAlbumTypes.isEmpty {
+            unfilteredFor = nil
+        } else if viewModel.loadedQuery == currentQueryState, isFiltered {
+            // Without the filter it was not there either, and now somebody has chosen a filter: that choice stays.
+            guard unfilteredFor != pending else {
+                unfilteredFor = nil
+                appState.pendingAlbumSelection = nil
+                return
+            }
+            unfilteredFor = pending
             // "Go to Album" while the page shows only Hi-Res, for example: the album would never come up.
             qualityFilterRaw = AlbumGridQualityFilter.all.rawValue
             selectedAlbumTypes.removeAll()
