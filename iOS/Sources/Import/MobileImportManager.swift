@@ -482,6 +482,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var newlyImportedTracks: [Track] = []
         var managedCopies = Set<UUID>()
         var seenHashes = Set<String>()
+        var changedKnownSongs = false
 
         for (index, rawURL) in urls.enumerated() {
             guard await mayGoOn() else {
@@ -521,6 +522,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         report.stillInCloudCount += folderResult.report.stillInCloudCount
                         report.wasStopped = report.wasStopped || folderResult.report.wasStopped
                         newlyImportedTracks.append(contentsOf: folderResult.tracks)
+                        if !folderResult.refreshedTrackIDs.isEmpty { changedKnownSongs = true }
                         let found = await findAgain(folderResult.duplicatePaths, in: record, database: database)
                         report.duplicatesSkipped -= found.count
                         newlyImportedTracks.append(contentsOf: found)
@@ -615,7 +617,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
 
-        await finishBatch(newlyImportedTracks, report: report, database: database, managedCopies: managedCopies)
+        await finishBatch(
+            newlyImportedTracks, report: report, database: database,
+            managedCopies: managedCopies, removedTracks: changedKnownSongs
+        )
     }
 
     /// Re-scans every linked folder when the app comes back, to discover newly added files without copying.
@@ -1690,9 +1695,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     )
                 }
             }
+            var priorEntries = existingManifest[standardizedPath] ?? []
+            if inPlace, priorEntries.isEmpty, case .imported(let fromFile) = outcome {
+                priorEntries = await earlierVersions(of: fromFile, path: standardizedPath, database: database)
+            }
             if inPlace, let refreshedID = await refreshKnownTrack(
                 for: outcome, at: fileURL, path: standardizedPath, sourceID: sourceID, linkedRootURL: linkedRootURL,
-                priorEntries: existingManifest[standardizedPath] ?? [], knownIDs: knownIDs,
+                priorEntries: priorEntries, knownIDs: knownIDs,
                 presentPaths: presentPaths, database: database
             ) {
                 refreshedTrackIDs.insert(refreshedID)
@@ -1740,6 +1749,20 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             unreadableNames: unreadableNames,
             unreadableSizes: unreadableSizes
         )
+    }
+
+    /// The song this file was before its tags were changed. The scan does not know it when the folder was chosen again,
+    /// or when it belongs to another linked folder around this one. A song of another length is another song.
+    private func earlierVersions(
+        of fromFile: Track, path: String, database: LibraryDatabase
+    ) async -> [TrackScanFingerprint] {
+        let songs = (try? await database.fetchTracks(filePath: path)) ?? []
+        return songs.filter { abs($0.durationSeconds - fromFile.durationSeconds) < 2 }.map { song in
+            TrackScanFingerprint(
+                id: song.id, filePath: song.filePath, fileSize: song.fileSize, dateModified: song.dateModified,
+                cueTrackNumber: song.cueTrackNumber, sourceID: song.sourceID
+            )
+        }
     }
 
     /// The song of the library with the same music as a file that did not change since it was read.
@@ -1833,6 +1856,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                       var updated = fromFile
                       updated.preserveUnrelatedLibraryOverrides(from: existing, clearedOnDiskFields: [])
                       updated.contentSHA256 = fromFile.contentSHA256
+                      if let owner = existing.sourceID, owner != sourceID {
+                          updated.sourceID = owner
+                          updated.relativePath = existing.relativePath
+                      }
                       existing = updated
                       return true
                   }) else { return nil }

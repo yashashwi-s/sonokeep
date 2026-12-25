@@ -101,4 +101,46 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         songs = try await database.fetchAllTracks()
         XCTAssertEqual(songs.count, 1)
     }
+
+    private func change(_ name: String, pitch: Double, in directory: URL) throws {
+        try writeTone(name, pitch: pitch, in: directory)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(60)],
+            ofItemAtPath: directory.appendingPathComponent(name).path
+        )
+    }
+
+    @MainActor
+    func testAFileChangedInAFolderInsideAFolderStaysOneSong() async throws {
+        let importer = makeImporter()
+        let (song, inner) = try await linkFolderInsideFolder(importer)
+        // "Artist" is looked at before "Drive", which owns the song.
+        try change("Song.wav", pitch: 900, in: inner)
+        await importer.rescanLinkedFolders()
+
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.map(\.id), [song.id])
+        XCTAssertEqual(songs.first?.rating, 80)
+        XCTAssertEqual(songs.first?.sourceID, song.sourceID)
+        XCTAssertNotEqual(songs.first?.contentSHA256, song.contentSHA256)
+    }
+
+    @MainActor
+    func testChoosingAFolderAgainAfterAFileChangedKeepsOneSong() async throws {
+        let importer = makeImporter()
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        try writeTone("Song.wav", pitch: 300, in: drive)
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let first = try await database.fetchAllTracks()
+        let song = try XCTUnwrap(first.first)
+        try await database.setRating(trackID: song.id, rating: 80)
+
+        try change("Song.wav", pitch: 900, in: drive)
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.map(\.id), [song.id])
+        XCTAssertEqual(songs.first?.rating, 80)
+        XCTAssertNotEqual(songs.first?.contentSHA256, song.contentSHA256)
+    }
 }
