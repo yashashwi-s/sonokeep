@@ -169,6 +169,9 @@ public struct ColumnBrowserView: View {
         .onChange(of: cacheKey) { oldKey, newKey in
             if Self.isPresentationOnlyChange(from: oldKey, to: newKey) {
                 if newKey.browserPresentation == .text {
+                    // Cancel any in-flight thumbnail load so it cannot flip presentation back to `.thumbnails`.
+                    computeTask?.cancel()
+                    computeTask = nil
                     // Keep warm covers cached so switching back to thumbnails is instant without recomputing.
                     effectivePresentation = .text
                     return
@@ -344,8 +347,8 @@ public struct ColumnBrowserView: View {
                     } else {
                         mappedArtwork = Array(repeating: [:], count: currentPanes.count)
                     }
-                    guard !Task.isCancelled else { return }
                     await MainActor.run {
+                        guard !Task.isCancelled else { return }
                         cachedPaneItems = computed
                         cachedPaneArtwork = mappedArtwork
                         cachedPaneFields = currentPanes
