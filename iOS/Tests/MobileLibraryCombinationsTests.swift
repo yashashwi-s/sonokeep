@@ -1,0 +1,104 @@
+import SonoKeepCore
+import SonoKeepSync
+import XCTest
+@testable import SonoKeep
+
+/// Two things at once: folders inside folders, changes during a sync, songs that leave while they are in the queue.
+final class MobileLibraryCombinationsTests: XCTestCase {
+    private var folder: URL!
+    private var database: LibraryDatabase!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepCombinations-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        database = try LibraryDatabase(inMemory: true)
+    }
+
+    override func tearDownWithError() throws {
+        database?.closeSynchronously()
+        try? FileManager.default.removeItem(at: folder)
+        try super.tearDownWithError()
+    }
+
+    private var musicDirectory: URL { folder.appendingPathComponent("Music", isDirectory: true) }
+
+    @MainActor
+    private func makeImporter() -> MobileImportManager {
+        MobileImportManager(
+            database: database,
+            musicDirectoryURL: musicDirectory,
+            artworkCacheDirectoryURL: folder.appendingPathComponent("Artwork", isDirectory: true),
+            shareInboxDirectoryURL: folder.appendingPathComponent("ShareInbox", isDirectory: true),
+            linkedFoldersStore: LinkedFoldersStore(storageURL: folder.appendingPathComponent("linked-folders.json"))
+        )
+    }
+
+    /// A short tone. Every `pitch` is another song, all of the same length.
+    private func writeTone(_ name: String, pitch: Double, in directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let rate = 44_100
+        var samples = Data()
+        for frame in 0..<(rate / 4) {
+            let value = sin(2.0 * Double.pi * pitch * Double(frame) / Double(rate)) * 12_000.0
+            withUnsafeBytes(of: Int16(value).littleEndian) { samples.append(contentsOf: $0) }
+        }
+        var file = Data()
+        func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + samples.count)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+        number(UInt32(rate)); number(UInt32(rate * 2)); number(UInt16(2)); number(UInt16(16))
+        text("data"); number(UInt32(samples.count))
+        file.append(samples)
+        try file.write(to: directory.appendingPathComponent(name))
+    }
+
+    /// Links "Drive" with one rated song in "Drive/Artist", and then "Drive/Artist" too.
+    @MainActor
+    private func linkFolderInsideFolder(_ importer: MobileImportManager) async throws -> (song: Track, inner: URL) {
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        let inner = drive.appendingPathComponent("Artist", isDirectory: true)
+        try writeTone("Song.wav", pitch: 300, in: inner)
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        await importer.importFileURLs([inner], linkFolderIfPossible: true)
+        XCTAssertEqual(importer.linkedFolders.count, 2)
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.count, 1)
+        let song = try XCTUnwrap(songs.first)
+        try await database.setRating(trackID: song.id, rating: 80)
+        return (song, inner)
+    }
+
+    // MARK: - Folders inside folders
+
+    @MainActor
+    func testARemovedSongDoesNotComeBackThroughTheFolderInsideItsFolder() async throws {
+        let importer = makeImporter()
+        let (song, _) = try await linkFolderInsideFolder(importer)
+        let folders = importer.linkedFolders
+        defer { for folder in folders { RemovedLinkedSongs.forget(folder: folder.id) } }
+        _ = try await database.deleteMobileTracks(ids: [song.id], managedDirectory: musicDirectory)
+        RemovedLinkedSongs.add([song])
+
+        await importer.rescanLinkedFolders()
+        var songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs, [])
+
+        // Not after the folder it belonged to was unlinked either.
+        let owner = try XCTUnwrap(song.sourceID)
+        await importer.unlinkFolder(id: owner)
+        await importer.rescanLinkedFolders()
+        songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs, [])
+
+        // Choosing a folder again asks for all of its songs.
+        let left = try XCTUnwrap(importer.linkedFolders.first)
+        await importer.importFileURLs([URL(fileURLWithPath: left.rootPath)], linkFolderIfPossible: true)
+        songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.count, 1)
+    }
+}

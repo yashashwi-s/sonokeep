@@ -560,13 +560,35 @@ enum RemovedLinkedSongs {
         defaults.set(all, forKey: key)
     }
 
-    static func paths(inFolder id: UUID) -> Set<String> {
-        Set(stored(in: .standard)[id.uuidString] ?? [])
+    /// The removed files of every folder. One linked folder can lie inside another, and a song removed from one of them
+    /// must not come back through the other.
+    static func allPaths(defaults: UserDefaults = .standard) -> Set<String> {
+        Set(stored(in: defaults).values.joined())
     }
 
-    static func forget(folder id: UUID, defaults: UserDefaults = .standard) {
+    /// - Parameter root: when given, removed files inside it are forgotten for the other folders too.
+    static func forget(folder id: UUID, under root: String? = nil, defaults: UserDefaults = .standard) {
+        let before = stored(in: defaults)
+        var all = before
+        all[id.uuidString] = nil
+        if let root {
+            for (folder, paths) in all {
+                let left = paths.filter { !$0.hasPrefix(root + "/") }
+                all[folder] = left.isEmpty ? nil : left
+            }
+        }
+        guard all != before else { return }
+        defaults.set(all, forKey: key)
+    }
+
+    /// The folder is unlinked. Its removed files stay removed for a linked folder around it or inside it.
+    static func handOver(from id: UUID, to folders: [LinkedFolderRecord], defaults: UserDefaults = .standard) {
         var all = stored(in: defaults)
-        guard all.removeValue(forKey: id.uuidString) != nil else { return }
+        guard let paths = all.removeValue(forKey: id.uuidString) else { return }
+        for path in paths {
+            guard let folder = folders.first(where: { path.hasPrefix($0.rootPath + "/") }) else { continue }
+            all[folder.id.uuidString, default: []].append(path)
+        }
         defaults.set(all, forKey: key)
     }
 

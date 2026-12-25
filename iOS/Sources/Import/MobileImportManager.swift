@@ -501,7 +501,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         _ = await follow(record, from: known?.rootPath, in: database)
                         try? await database.upsertSource(record.asLibrarySource())
                         // Choosing the folder again asks for all of its songs, also for those removed from the library.
-                        RemovedLinkedSongs.forget(folder: record.id)
+                        RemovedLinkedSongs.forget(folder: record.id, under: record.rootPath)
                         let folderResult = await scanDirectory(
                             at: resolvedURL,
                             database: database,
@@ -894,9 +894,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         // After a running scan. It could not save what it found any more, not even the songs of other folders.
         await runSerializedImport {
             linkedFoldersStore.remove(id: id)
-            RemovedLinkedSongs.forget(folder: id)
             linkedCopies.save([:], folder: id)
             linkedFolders = linkedFoldersStore.allRecords()
+            RemovedLinkedSongs.handOver(from: id, to: linkedFolders)
             guard let database else { return }
             try? await database.deleteSource(id: id, deleteTracks: removeTracks)
             if removeTracks {
@@ -1596,7 +1596,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         seenHashes: inout Set<String>
     ) async -> DirectoryScanResult {
         // Reading the folder, and comparing it with what the library knows, takes seconds for many thousand songs.
-        let removedPaths = sourceID.map(RemovedLinkedSongs.paths(inFolder:)) ?? []
+        let removedPaths = sourceID == nil ? [] : RemovedLinkedSongs.allPaths()
         let copyNotes = linkedCopies
         let knownCopies: [String: LinkedCopies.Copy] = await Task.detached(priority: .userInitiated) {
             sourceID.map(copyNotes.copies(inFolder:)) ?? [:]
@@ -1699,8 +1699,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 continue
             }
             // Removed from the library while its changed file was read: it would come back as a new song.
-            if let sourceID, existingManifest[standardizedPath] != nil, !removedPaths.contains(standardizedPath),
-               RemovedLinkedSongs.paths(inFolder: sourceID).contains(standardizedPath) {
+            if sourceID != nil, existingManifest[standardizedPath] != nil, !removedPaths.contains(standardizedPath),
+               RemovedLinkedSongs.allPaths().contains(standardizedPath) {
                 continue
             }
             switch outcome {
