@@ -225886,6 +225886,52 @@
           }
         }
       }
+    },
+    "Set a gesture to “Previous / Next Song” to use this.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stelle dafür eine Geste auf „Vorheriger / nächster Titel“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a gesture to “Previous / Next Song” to use this."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para usarlo, asigna «Canción anterior / siguiente» a un gesto."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour l’utiliser, réglez un geste sur « Morceau précédent / suivant »."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用するには、いずれかのジェスチャを「前の曲／次の曲」に設定してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용하려면 제스처 하나를 ‘이전 / 다음 노래’로 설정하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要使用此功能，请将某个手势设为“上一首 / 下一首”。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

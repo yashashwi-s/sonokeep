@@ -349,6 +349,9 @@ public struct MobilePlaybackSettingsView: View {
                     Text(action.displayName).tag(action)
                 }
             }
+            if let playback {
+                PlaybackAlbumSwipeToggleRow(controller: playback, isUsed: gesturePreferences.canChangeSongs)
+            }
             Picker("Double-Tap Artwork", selection: $gesturePreferences.doubleTapAction) {
                 ForEach(MobileArtworkGestureAction.allCases) { action in
                     Text(action.displayName).tag(action)
@@ -362,9 +365,6 @@ public struct MobilePlaybackSettingsView: View {
             // The iPad player always has the queue one tap away and knows no such swipe.
             if UIDevice.current.userInterfaceIdiom != .pad {
                 Toggle("Swipe Up to Peek Queue", isOn: $gesturePreferences.swipeUpForQueuePeek)
-            }
-            if let playback {
-                PlaybackAlbumSwipeToggleRow(controller: playback)
             }
         } header: {
             Text("Now Playing Gestures")
@@ -817,9 +817,26 @@ private struct PlaybackHardwareAndLockScreenSection: View {
 
 private struct PlaybackAlbumSwipeToggleRow: View {
     @ObservedObject var controller: MobilePlaybackController
+    let isUsed: Bool
+    @Environment(\.mobileThemePalette) private var palette
 
     var body: some View {
-        Toggle("Swipe Artwork Changes Album", isOn: $controller.artworkSwipeNavigatesAlbums)
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle("Swipe Artwork Changes Album", isOn: $controller.artworkSwipeNavigatesAlbums)
+                .disabled(!isUsed)
+            if !isUsed {
+                Text("Set a gesture to “Previous / Next Song” to use this.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk)
+            }
+        }
+    }
+}
+
+extension MobileGesturePreferences {
+    /// Only a gesture that goes to the next song can go to the next album instead.
+    var canChangeSongs: Bool {
+        [swipeHorizontalAction, doubleTapAction, longPressAction].contains(.nextPreviousTrack)
     }
 }
 

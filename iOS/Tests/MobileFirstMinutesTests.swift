@@ -15,4 +15,13 @@ final class MobileFirstMinutesTests: XCTestCase {
         XCTAssertNotNil(fixed)
         XCTAssertNotEqual(fixed, sweet)
     }
+
+    func testChangingAlbumsNeedsAGestureThatChangesSongs() {
+        XCTAssertTrue(MobileGesturePreferences.default.canChangeSongs)
+        var gestures = MobileGesturePreferences.default
+        gestures.swipeHorizontalAction = .none
+        XCTAssertFalse(gestures.canChangeSongs)
+        gestures.doubleTapAction = .nextPreviousTrack
+        XCTAssertTrue(gestures.canChangeSongs)
+    }
 }
