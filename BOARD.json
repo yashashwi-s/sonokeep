@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-25T00:12:14Z",
- "now": "SHORT: the lyrics, the letters and the stars are being recorded once more; the messy files, the two files and the equalizer got their last changes.",
+ "updated": "2026-12-25T00:21:48Z",
+ "now": "SHORT: three clips are finished in full quality, with texts and covers. Three more wait for a Mac.",
  "limits": {
-  "at": "2026-12-25T00:01:56Z",
-  "window": 22,
+  "at": "2026-12-25T00:21:48Z",
+  "window": 45,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 43
+  "week": 46
  },
  "cards": [
   {
@@ -45,8 +45,8 @@
    "title": "SHORT-2: a finger on the equalizer",
    "type": "film",
    "status": "testing",
-   "note": "7 of 10 twice, \"the only one where the sound is the point\". The curve is larger now.",
-   "updated": "2026-12-25T00:12:14Z",
+   "note": "Finished, 16.5 seconds. Marks of strict viewers: 7, 7, 7 (\"the only clip where sound is the point\"). The sound was calculated with the filters of the app, along the real way of the finger. It did not reach the 8 I was aiming for; I do not know a further change that would help, so it is yours to judge.",
+   "updated": "2026-12-25T00:21:48Z",
    "commits": [],
    "media": [
     {
@@ -65,8 +65,8 @@
    "title": "SHORT-3: messy files become an album",
    "type": "film",
    "status": "testing",
-   "note": "7 of 10 twice, \"best joke of all\". Now 12 seconds.",
-   "updated": "2026-12-25T00:12:14Z",
+   "note": "Finished, 12 seconds. Marks of strict viewers: 7, 7, 6 (\"last one i promise is the best joke\"). It did not reach the 8 I was aiming for; I do not know a further change that would help, so it is yours to judge.",
+   "updated": "2026-12-25T00:21:48Z",
    "commits": [],
    "media": [
     {
@@ -125,8 +125,8 @@
    "title": "SHORT-6: two files, one of them lies",
    "type": "film",
    "status": "testing",
-   "note": "6 of 10, \"strongest idea\". Now the missing part of the sound fills half the picture.",
-   "updated": "2026-12-25T00:12:14Z",
+   "note": "Finished, 8 seconds. Marks of strict viewers: 6, 6, 6 (\"best hook for collectors\", but almost a still picture). After the last mark the words were made exactly true and it became shorter. Your choice whether it is good enough.",
+   "updated": "2026-12-25T00:21:48Z",
    "commits": [],
    "media": [
     {
@@ -248,6 +248,17 @@
      "caption": "Film 5"
     }
    ],
+   "comments": []
+  },
+  {
+   "id": "SHORT-14",
+   "title": "SHORT-14: texts and covers for the tall clips",
+   "type": "film",
+   "status": "testing",
+   "note": "For each finished clip: what is seen, titles, a caption, true facts with proof, what must not be said. In the private store as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says.",
+   "updated": "2026-12-25T00:21:48Z",
+   "commits": [],
+   "media": [],
    "comments": []
   }
  ],
