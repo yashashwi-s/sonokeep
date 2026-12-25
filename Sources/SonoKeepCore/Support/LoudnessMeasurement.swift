@@ -72,38 +72,110 @@ public struct TruePeakFollower: Sendable {
         }
     }()
 
+    /// Exact L1 norm upper bound (`max_p sum(|h_p|)`) across the three polyphase filters, with tiny safety margin.
+    /// By Hölder's inequality, `|(h * x)[n]| <= ||h||_1 * ||x||_inf`, so quiet blocks below `peak / maxPhaseL1Norm`
+    /// cannot exceed the held true peak.
+    private static let maxPhaseL1Norm: Double = {
+        let maxNorm = phases.map { filter in
+            filter.reduce(0.0) { $0 + abs($1) }
+        }.max() ?? 4.0
+        return maxNorm * (1.0 + 1e-12)
+    }()
+
+    /// Zero-allocation trailing zero block for flushing the FIR filter's group delay at EOF.
+    private static let flushZeros = [Double](repeating: 0.0, count: TruePeakFollower.tapsPerPhase / 2)
+
     /// The last `tapsPerPhase - 1` samples, so peaks between two blocks are seen too.
     private var history = [Double](repeating: 0, count: TruePeakFollower.tapsPerPhase - 1)
+    /// Maximum magnitude currently held in `history`, avoiding redundant full-input scans.
+    private var historyPeak = 0.0
+    /// Reusable value-typed scratch buffers (zero steady-state heap allocations; CoW/Sendable safe).
+    private var inputScratch: [Double] = []
+    private var outputScratch: [Double] = []
     /// Highest sample or interpolated value so far, linear.
     public private(set) var peak = 0.0
 
     public init() {}
 
     public mutating func consume(_ block: [Double]) {
-        guard !block.isEmpty else { return }
-        let input = history + block
-        let points = vDSP_Length(block.count)
+        block.withUnsafeBufferPointer { ptr in
+            consume(ptr)
+        }
+    }
+
+    public mutating func consume(_ block: UnsafeBufferPointer<Double>) {
+        let count = block.count
+        guard count > 0, let blockBase = block.baseAddress else { return }
+
+        let historyLen = Self.tapsPerPhase - 1
+        let points = vDSP_Length(count)
         var blockPeak = 0.0
-        vDSP_maxmgvD(block, 1, &blockPeak, points)
-        var inputPeak = 0.0
-        vDSP_maxmgvD(input, 1, &inputPeak, vDSP_Length(input.count))
-        // Interpolation cannot exceed the samples by more than this, so quiet blocks need no filtering.
-        if inputPeak * 4 > peak {
-            var output = [Double](repeating: 0, count: block.count)
-            for filter in Self.phases {
-                var phasePeak = 0.0
-                vDSP_convD(input, 1, filter, 1, &output, 1, points, vDSP_Length(filter.count))
-                vDSP_maxmgvD(output, 1, &phasePeak, points)
-                blockPeak = max(blockPeak, phasePeak)
+        vDSP_maxmgvD(blockBase, 1, &blockPeak, points)
+
+        let inputPeak = max(historyPeak, blockPeak)
+        // Interpolation cannot exceed `||h||_1 * inputPeak`, so quiet blocks need no filtering.
+        if inputPeak * Self.maxPhaseL1Norm > peak {
+            let inputLen = historyLen + count
+            if inputScratch.count < inputLen {
+                inputScratch = [Double](repeating: 0.0, count: inputLen)
+            }
+            if outputScratch.count < count {
+                outputScratch = [Double](repeating: 0.0, count: count)
+            }
+            inputScratch.withUnsafeMutableBufferPointer { inPtr in
+                history.withUnsafeBufferPointer { hPtr in
+                    inPtr.baseAddress!.update(from: hPtr.baseAddress!, count: historyLen)
+                }
+                (inPtr.baseAddress! + historyLen).update(from: blockBase, count: count)
+            }
+
+            inputScratch.withUnsafeBufferPointer { inPtr in
+                outputScratch.withUnsafeMutableBufferPointer { outPtr in
+                    let inBase = inPtr.baseAddress!
+                    let outBase = outPtr.baseAddress!
+                    for filter in Self.phases {
+                        var phasePeak = 0.0
+                        filter.withUnsafeBufferPointer { fPtr in
+                            vDSP_convD(inBase, 1, fPtr.baseAddress!, 1, outBase, 1, points, vDSP_Length(filter.count))
+                        }
+                        vDSP_maxmgvD(outBase, 1, &phasePeak, points)
+                        blockPeak = max(blockPeak, phasePeak)
+                    }
+                }
             }
         }
         peak = max(peak, blockPeak)
-        history = Array(input.suffix(Self.tapsPerPhase - 1))
+
+        // Update rolling 31-sample history in-place (zero heap allocations).
+        history.withUnsafeMutableBufferPointer { hPtr in
+            let hBase = hPtr.baseAddress!
+            if count >= historyLen {
+                hBase.update(from: blockBase + (count - historyLen), count: historyLen)
+            } else {
+                let keep = historyLen - count
+                for i in 0..<keep {
+                    hBase[i] = hBase[i + count]
+                }
+                (hBase + keep).update(from: blockBase, count: count)
+            }
+            var nextHistoryPeak = 0.0
+            vDSP_maxmgvD(hBase, 1, &nextHistoryPeak, vDSP_Length(historyLen))
+            historyPeak = nextHistoryPeak
+        }
+    }
+
+    /// Flushes `tapsPerPhase / 2` trailing zeros at end-of-stream so inter-sample peaks in the
+    /// final samples of a track are never missed due to the polyphase filter's group delay.
+    public mutating func finish() {
+        Self.flushZeros.withUnsafeBufferPointer { ptr in
+            consume(ptr)
+        }
     }
 
     /// Forgets the audio but keeps the held peak, for example after a seek.
     public mutating func clearDelayLine() {
         for i in history.indices { history[i] = 0 }
+        historyPeak = 0.0
     }
 
     public mutating func resetPeak() {
