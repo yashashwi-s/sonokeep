@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T00:52:21Z",
- "now": "Repairs of the lists and of the phone sync wait for their check on a real Mac and a simulated iPhone.",
+ "updated": "2026-12-25T01:16:56Z",
+ "now": "One check on the Mac stood still in a player test. Looking for the reason, while scanning, moving files and the phone sync are tested.",
  "cards": [
   {
    "id": "SND-1",
@@ -377,13 +377,26 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "id": "SND-27",
+   "title": "A test of the player stood still once on the test Mac",
+   "type": "bug",
+   "status": "doing",
+   "note": "One check hung for over an hour, most likely in the test that plays for a long time, and was cut off. It happened once; checks before and after it, also of the other parts, went through. It is not known yet whether the player or only the test is at fault, and reading the code did not show it. From now on such a hang stops by itself and shows where it happened.",
+   "updated": "2026-12-25T01:16:56Z",
+   "commits": [
+    "c4e1271b"
+   ],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T23:57:08Z",
-  "window": 14,
+  "at": "2026-12-25T01:16:44Z",
+  "window": 53,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 42
+  "week": 47
  }
 }
