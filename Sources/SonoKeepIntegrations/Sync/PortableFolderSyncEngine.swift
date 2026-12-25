@@ -668,9 +668,9 @@ public final class PortableFolderSyncEngine: Sendable {
             guard !trimmed.isEmpty else { return false }
             let utf8 = trimmed.utf8
             let first = utf8[utf8.startIndex]
-            if first == UInt8(ascii: "/") || first == UInt8(ascii: "~") { return false }
+            if first == UInt8(ascii: "/") { return false }
             for b in utf8 {
-                if b == UInt8(ascii: "\\") || b == 0 { return false }
+                if b == 0 { return false }
             }
 
             var lastSlash: String.Index? = nil
@@ -742,6 +742,43 @@ public final class PortableFolderSyncEngine: Sendable {
         }
     }
 
+    /// Pure syntactic relative-path check without touching the filesystem.
+    /// Rejects empty paths, leading `/`, NUL bytes, and `.` / `..` segments,
+    /// while permitting harmless filenames starting with `~` or containing `\`.
+    internal static func isSyntacticallySafeRelativePath(_ relPath: String) -> Bool {
+        var start = relPath.startIndex
+        var end = relPath.endIndex
+        while start < end && relPath[start].isWhitespace {
+            start = relPath.index(after: start)
+        }
+        while end > start {
+            let prev = relPath.index(before: end)
+            if relPath[prev].isWhitespace { end = prev } else { break }
+        }
+        guard start < end else { return false }
+        let utf8 = relPath[start..<end].utf8
+        if utf8[utf8.startIndex] == UInt8(ascii: "/") { return false }
+
+        var sawSlash = false
+        var segLen = 0
+        var segAllDots = true
+        for b in utf8 {
+            if b == 0 { return false }
+            if b == UInt8(ascii: "/") {
+                if segAllDots && (segLen == 1 || segLen == 2) { return false }
+                sawSlash = true
+                segLen = 0
+                segAllDots = true
+            } else {
+                segLen += 1
+                if b != UInt8(ascii: ".") { segAllDots = false }
+            }
+        }
+        if segAllDots && (segLen == 1 || segLen == 2) { return false }
+        if segLen == 0 && !sawSlash { return false }
+        return true
+    }
+
     /// Validates that a relative path stays inside `destinationURL`, including across symbolic links.
     public static func isSafeRelativePath(_ relPath: String, inside destinationURL: URL) -> Bool {
         var checker = PathContainmentCache(destinationURL: destinationURL)
@@ -771,21 +808,21 @@ public final class PortableFolderSyncEngine: Sendable {
     public func readManifest(at destinationURL: URL) -> PortableSyncManifest? {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        var pathCache = Self.PathContainmentCache(destinationURL: destinationURL)
 
         var manifest: PortableSyncManifest?
         for name in [PortableSyncManifest.filename, PortableSyncManifest.copyFilename] where manifest == nil {
             guard let data = try? Data(contentsOf: destinationURL.appendingPathComponent(name)),
                   var decoded = try? decoder.decode(PortableSyncManifest.self, from: data) else { continue }
-            // Keep only relative paths inside destinationURL, resolving each directory prefix once.
+            // Keep syntactically valid relative paths (including entries whose folder later became a link);
+            // symlink containment is enforced before every write or delete.
             decoded.entries = decoded.entries.filter { _, rec in
-                pathCache.isSafeRelativePath(rec.relativePath, checkLeafSymlink: false)
+                Self.isSyntacticallySafeRelativePath(rec.relativePath)
             }
             decoded.playlistPaths = decoded.playlistPaths.filter {
-                pathCache.isSafeRelativePath($0, checkLeafSymlink: false)
+                Self.isSyntacticallySafeRelativePath($0)
             }
             decoded.coverPaths = decoded.coverPaths.filter {
-                pathCache.isSafeRelativePath($0, checkLeafSymlink: false)
+                Self.isSyntacticallySafeRelativePath($0)
             }
             manifest = decoded
         }
@@ -810,10 +847,10 @@ public final class PortableFolderSyncEngine: Sendable {
                 }
                 switch event.kind {
                 case .upsert:
-                    if let rec = event.record, pathCache.isSafeRelativePath(rec.relativePath, checkLeafSymlink: false) {
+                    if let rec = event.record, Self.isSyntacticallySafeRelativePath(rec.relativePath) {
                         manifest?.entries[rec.trackID.uuidString] = rec
                     }
-                    if let cover = event.coverPath, pathCache.isSafeRelativePath(cover, checkLeafSymlink: false) {
+                    if let cover = event.coverPath, Self.isSyntacticallySafeRelativePath(cover) {
                         coverSet.insert(cover)
                     }
                 case .remove:
@@ -1065,6 +1102,7 @@ public final class PortableFolderSyncEngine: Sendable {
     ) -> PortableSyncPlan {
         let fm = FileManager.default
         var existingManifest = readManifest(at: destinationURL)
+        var planPathCache = Self.PathContainmentCache(destinationURL: destinationURL)
         let normalized: (String) -> String = { $0.precomposedStringWithCanonicalMapping.lowercased() }
         // Songs added to the library again have new IDs. Their files on the device are recognized by path.
         let wantedKeys = Set(tracks.map(\.id.uuidString))
@@ -1149,8 +1187,11 @@ public final class PortableFolderSyncEngine: Sendable {
                     estimatedBytes: 0
                 ))
             } else {
+                let destinationInsideDrive = planPathCache.isSafeRelativePath(effectivePlanPath, checkLeafSymlink: true)
                 let estBytes: Int64
-                if willTranscode {
+                if !destinationInsideDrive {
+                    estBytes = 0
+                } else if willTranscode {
                     switch Self.effectiveRule(for: track, rule: profile.transcodeRule) {
                     case .transcodeLosslessToAAC(let kbps):
                         estBytes = Int64(max(64_000, track.effectiveDurationSeconds * Double(kbps) * 125.0))
@@ -1167,7 +1208,9 @@ public final class PortableFolderSyncEngine: Sendable {
                     estBytes = max(0, srcSize)
                 }
                 bytesToWrite += estBytes
-                if let previous = existingManifest?.entries[key],
+                if destinationInsideDrive,
+                   let previous = existingManifest?.entries[key],
+                   planPathCache.isSafeRelativePath(previous.relativePath, checkLeafSymlink: true),
                    fm.fileExists(atPath: destinationURL.appendingPathComponent(previous.relativePath).path) {
                     bytesToFree += max(0, previous.syncedByteSize)
                 }
@@ -1192,8 +1235,9 @@ public final class PortableFolderSyncEngine: Sendable {
                 if takenLowerPaths.contains(normOrphan) {
                     continue
                 }
+                let orphanInsideDrive = planPathCache.isSafeRelativePath(record.relativePath, checkLeafSymlink: true)
                 let orphanURL = destinationURL.appendingPathComponent(record.relativePath)
-                let existsOnDisk = fm.fileExists(atPath: orphanURL.path)
+                let existsOnDisk = orphanInsideDrive && fm.fileExists(atPath: orphanURL.path)
                 if existsOnDisk {
                     bytesToFree += max(0, record.syncedByteSize)
                 }
@@ -1347,7 +1391,9 @@ public final class PortableFolderSyncEngine: Sendable {
                 switch item.action {
                 case .skipUnchanged:
                     skipped += 1
-                    companions.removeCompanion(of: destinationURL.appendingPathComponent(item.relativePath))
+                    if syncPathCache.isSafeRelativePath(item.relativePath, checkLeafSymlink: true) {
+                        companions.removeCompanion(of: destinationURL.appendingPathComponent(item.relativePath))
+                    }
                     if let id = item.trackID {
                         updatedTrackPaths[id] = item.relativePath
                     }
@@ -1390,7 +1436,11 @@ public final class PortableFolderSyncEngine: Sendable {
                 case .copyOriginal, .transcode:
                     guard let track = item.track else { continue }
                     guard syncPathCache.isSafeRelativePath(item.relativePath, checkLeafSymlink: true) else {
-                        warnings.append(String(localized: "Skipped \(track.displayTitle) because its destination path is outside the drive."))
+                        if Self.isSyntacticallySafeRelativePath(item.relativePath) {
+                            warnings.append(String(localized: "Skipped \(track.displayTitle) because its destination is in a linked folder."))
+                        } else {
+                            warnings.append(String(localized: "Skipped \(track.displayTitle) because its destination path is outside the drive."))
+                        }
                         failedCount += 1
                         continue
                     }
@@ -1443,7 +1493,11 @@ public final class PortableFolderSyncEngine: Sendable {
                         }
                     }
                     guard syncPathCache.isSafeRelativePath(effectiveRelPath, checkLeafSymlink: true) else {
-                        warnings.append(String(localized: "Skipped \(track.displayTitle) because its destination path is outside the drive."))
+                        if Self.isSyntacticallySafeRelativePath(effectiveRelPath) {
+                            warnings.append(String(localized: "Skipped \(track.displayTitle) because its destination is in a linked folder."))
+                        } else {
+                            warnings.append(String(localized: "Skipped \(track.displayTitle) because its destination path is outside the drive."))
+                        }
                         failedCount += 1
                         continue
                     }
@@ -1537,7 +1591,7 @@ public final class PortableFolderSyncEngine: Sendable {
 
                         // P2-2: Now that the new file is safely on disk, remove the superseded old managed path (if any).
                         if let oldRel = pendingOldManagedRelPath,
-                           Self.isSafeRelativePath(oldRel, inside: destinationURL) {
+                           syncPathCache.isSafeRelativePath(oldRel, checkLeafSymlink: true) {
                             let oldNorm = oldRel.precomposedStringWithCanonicalMapping.lowercased()
                             if oldNorm != effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased() {
                                 let oldURL = destinationURL.appendingPathComponent(oldRel)
@@ -1637,6 +1691,16 @@ public final class PortableFolderSyncEngine: Sendable {
                         failedCount += 1
                         warnings.append(String(localized: "Failed to sync \(track.displayTitle): \(error.localizedDescription)"))
                     }
+                }
+            }
+
+            // Keep previously synced tracks in playlists when this run could not rewrite them
+            // (for example, when their folder became a link) and their file still exists on disk.
+            for item in plan.items where item.action != .removeOrphan {
+                guard let id = item.trackID, updatedTrackPaths[id] == nil else { continue }
+                if let entry = manifestEntries[id.uuidString],
+                   fm.fileExists(atPath: destinationURL.appendingPathComponent(entry.relativePath).path) {
+                    updatedTrackPaths[id] = entry.relativePath
                 }
             }
 
