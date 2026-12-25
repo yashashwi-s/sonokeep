@@ -63,6 +63,36 @@ final class QuickAnswerTests: XCTestCase {
         }
     }
 
+    /// Identifiers and lists are read straight from the database's memory, with the answers of Foundation.
+    func testIdentifiersAndListsAreReadLikeFoundationReadsThem() throws {
+        var dice = Dice(state: 7)
+        for _ in 0..<3_000 {
+            let id = UUID(uuid: withUnsafeBytes(of: (dice.next(), dice.next())) { $0.load(as: uuid_t.self) })
+            var written = Bool.random(using: &dice) ? id.uuidString : id.uuidString.lowercased()
+            if Bool.random(using: &dice) {
+                let place = written.index(written.startIndex, offsetBy: Int.random(in: 0..<36, using: &dice))
+                switch Int.random(in: 0..<4, using: &dice) {
+                case 0: written.remove(at: place)
+                case 1: written.insert(contentsOf: ["-", "0", " "].randomElement(using: &dice)!, at: place)
+                case 2: written = String(written[..<place])
+                default: written.replaceSubrange(place...place, with: ["g", "-", "é", "7"].randomElement(using: &dice)!)
+                }
+            }
+            let quick = written.withCString { $0.withMemoryRebound(to: UInt8.self, capacity: written.utf8.count + 1, LibraryDatabase.plainUUID) }
+            XCTAssertEqual(quick ?? UUID(uuidString: written), UUID(uuidString: written), written)
+            if written == id.uuidString { XCTAssertEqual(quick, id) }
+
+            let texts = (0..<Int.random(in: 0...3, using: &dice)).map { _ in text(&dice, 0...4) }
+            XCTAssertEqual(LibraryDatabase.decodeStringArray(LibraryDatabase.encodeStringArray(texts)).map { Array($0.utf8) }, texts.map { Array($0.utf8) })
+            let foundation = String(decoding: try JSONSerialization.data(withJSONObject: texts), as: UTF8.self)
+            XCTAssertEqual(LibraryDatabase.decodeStringArray(foundation).map { Array($0.utf8) }, texts.map { Array($0.utf8) }, foundation)
+            let damaged = String(foundation.unicodeScalars.filter { _ in Int.random(in: 0..<9, using: &dice) > 0 }.map(Character.init))
+            if let list = try? JSONSerialization.jsonObject(with: Data(damaged.utf8)) as? [String] {
+                XCTAssertEqual(LibraryDatabase.decodeStringArray(damaged).map { Array($0.utf8) }, list.map { Array($0.utf8) }, damaged)
+            }
+        }
+    }
+
     func testSmartPlaylistsKeepTheirOrder() {
         var dice = Dice(state: 3)
         let library = songs(400, &dice)

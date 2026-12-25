@@ -47,7 +47,7 @@ extension LibraryDatabase {
 
     internal static func readTrackRowSummary(from stmt: OpaquePointer) -> (rowID: Int64, summary: TrackRowSummary) {
         let rowID = columnInt64(stmt, 0)
-        let id = UUID(uuidString: columnString(stmt, 1)) ?? UUID()
+        let id = columnUUID(stmt, 1) ?? UUID()
         let title = columnString(stmt, 2)
         let artist = columnString(stmt, 3)
         let album = columnString(stmt, 4)

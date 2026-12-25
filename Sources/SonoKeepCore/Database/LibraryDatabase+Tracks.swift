@@ -639,7 +639,7 @@ extension LibraryDatabase {
 
         // 1. Scan DISTINCT album titles (tiny compared to full track rows) and match with Swift's full Unicode
         //    NFC + case-folding + disc-suffix canonicalizer so non-ASCII case differences never split albums.
-        let distinctStmt = try prepare("SELECT DISTINCT album FROM tracks WHERE album != '';")
+        let distinctStmt = try prepare("SELECT DISTINCT album COLLATE BINARY FROM tracks WHERE album != '';")
         defer { sqlite3_finalize(distinctStmt) }
         var matchingRawAlbums: [String] = []
         while sqlite3_step(distinctStmt) == SQLITE_ROW {
@@ -939,6 +939,8 @@ extension LibraryDatabase {
         defer { sqlite3_finalize(stmt) }
 
         var results: [Track] = []
+        // A song takes over a kilobyte, so moving the list each time it grows costs more than counting first.
+        results.reserveCapacity(min(max(0, limit ?? .max), try fetchTrackCount()))
         while sqlite3_step(stmt) == SQLITE_ROW {
             results.append(Self.readTrack(from: stmt, hasOmittedBlobs: true))
         }
@@ -1823,6 +1825,7 @@ extension LibraryDatabase {
     ) throws -> [[String]] {
         func sorted(_ values: some Sequence<String>) -> [String] { values.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
         let whereClause = sourceID != nil ? " WHERE source_id = ?" : ""
+        /// Names are told apart by their bytes here. Comparing them by the rules of the language is only needed for the order.
         func queryStrings(_ sql: String, isJSONArray: Bool = false) throws -> [String] {
             let stmt = try prepare(sql)
             defer { sqlite3_finalize(stmt) }
@@ -1861,15 +1864,15 @@ extension LibraryDatabase {
                 results.append(sorted(shown.values))
             case .albumArtist:
                 // The name shown in the list, which is the song's own artist when the album has none.
-                results.append(try queryStrings("SELECT DISTINCT album_artist_display FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT album_artist_display COLLATE BINARY FROM tracks\(whereClause);"))
             case .artist:
                 results.append(try queryStrings("SELECT DISTINCT artists_json FROM tracks\(whereClause);", isJSONArray: true))
             case .album:
-                results.append(try queryStrings("SELECT DISTINCT album FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT album COLLATE BINARY FROM tracks\(whereClause);"))
             case .composer:
                 results.append(try queryStrings("SELECT DISTINCT composers_json FROM tracks\(whereClause);", isJSONArray: true))
             case .work:
-                results.append(try queryStrings("SELECT DISTINCT work FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT work COLLATE BINARY FROM tracks\(whereClause);"))
             case .conductor:
                 results.append(try queryStrings("SELECT DISTINCT conductors_json FROM tracks\(whereClause);", isJSONArray: true))
             case .year:
@@ -1891,7 +1894,7 @@ extension LibraryDatabase {
                 """)
                 results.append(rawHiRes)
             case .recordLabel:
-                results.append(try queryStrings("SELECT DISTINCT record_label FROM tracks\(whereClause);"))
+                results.append(try queryStrings("SELECT DISTINCT record_label COLLATE BINARY FROM tracks\(whereClause);"))
             case .source:
                 let rawSources = try queryStrings("SELECT DISTINCT source_id FROM tracks\(whereClause);")
                 let mapped = rawSources.compactMap { UUID(uuidString: $0).flatMap { sourceNames[$0] } }
@@ -3505,10 +3508,10 @@ extension LibraryDatabase {
     }
 
     internal static func readTrack(from stmt: OpaquePointer, hasOmittedBlobs: Bool = false) -> Track {
-        let id = UUID(uuidString: columnString(stmt, 0)) ?? UUID()
-        let sourceID = columnOptionalString(stmt, 1).flatMap(UUID.init(uuidString:))
+        let id = columnUUID(stmt, 0) ?? UUID()
+        let sourceID = columnUUID(stmt, 1)
         let format = AudioFormat(rawValue: columnString(stmt, 13)) ?? .unknown
-        let tagTypes = decodeStringArray(columnString(stmt, 14)).compactMap(TagContainerType.init(rawValue:))
+        let tagTypes = columnStringArray(stmt, 14).compactMap(TagContainerType.init(rawValue:))
 
         let waveformPeaks: [Float] = hasOmittedBlobs ? [] : decodeWaveform(columnData(stmt, 31))
         let lyricsPlain: String? = hasOmittedBlobs ? nil : columnOptionalString(stmt, 38)
@@ -3559,10 +3562,10 @@ extension LibraryDatabase {
             lyricsPlain: lyricsPlain,
             lyricsSyncedLRC: lyricsSyncedLRC,
             title: columnString(stmt, 40),
-            artists: decodeStringArray(columnString(stmt, 41)),
+            artists: columnStringArray(stmt, 41),
             album: columnString(stmt, 42),
-            albumArtists: decodeStringArray(columnString(stmt, 43)),
-            genres: decodeStringArray(columnString(stmt, 44)),
+            albumArtists: columnStringArray(stmt, 43),
+            genres: columnStringArray(stmt, 44),
             trackNumber: columnOptionalInt(stmt, 45),
             trackTotal: columnOptionalInt(stmt, 46),
             discNumber: columnOptionalInt(stmt, 47),
@@ -3586,16 +3589,16 @@ extension LibraryDatabase {
             sortAlbum: columnOptionalString(stmt, 65),
             sortAlbumArtist: columnOptionalString(stmt, 66),
             sortComposer: columnOptionalString(stmt, 67),
-            composers: decodeStringArray(columnString(stmt, 68)),
+            composers: columnStringArray(stmt, 68),
             work: columnOptionalString(stmt, 69),
             movement: columnOptionalString(stmt, 70),
             movementNumber: columnOptionalInt(stmt, 71),
             movementTotal: columnOptionalInt(stmt, 72),
-            conductors: decodeStringArray(columnString(stmt, 73)),
-            performers: decodeStringArray(columnString(stmt, 74)),
+            conductors: columnStringArray(stmt, 73),
+            performers: columnStringArray(stmt, 74),
             orchestra: columnOptionalString(stmt, 75),
-            moods: decodeStringArray(columnString(stmt, 76)),
-            styles: decodeStringArray(columnString(stmt, 77)),
+            moods: columnStringArray(stmt, 76),
+            styles: columnStringArray(stmt, 77),
             customFields: decodeCustomFields(columnString(stmt, 78)),
             musicBrainzTrackID: columnOptionalString(stmt, 79),
             musicBrainzRecordingID: columnOptionalString(stmt, 80),
