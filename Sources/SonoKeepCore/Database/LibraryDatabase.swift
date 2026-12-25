@@ -449,6 +449,38 @@ public actor LibraryDatabase {
         return sqlite3_step(prepared) == SQLITE_ROW
     }
 
+    internal struct SchemaCatalog {
+        var tables: Set<String> = []
+        var indexes: Set<String> = []
+        var triggers: Set<String> = []
+
+        func hasTable(_ name: String) -> Bool { tables.contains(name) }
+        func hasIndex(_ name: String) -> Bool { indexes.contains(name) }
+        func hasTrigger(_ name: String) -> Bool { triggers.contains(name) }
+    }
+
+    internal static func loadSchemaCatalog(_ handle: OpaquePointer) -> SchemaCatalog {
+        var catalog = SchemaCatalog()
+        var stmt: OpaquePointer?
+        let sql = "SELECT type, name FROM sqlite_master WHERE type IN ('table', 'index', 'trigger');"
+        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK,
+              let prepared = stmt else {
+            return catalog
+        }
+        defer { sqlite3_finalize(prepared) }
+        while sqlite3_step(prepared) == SQLITE_ROW {
+            let type = columnString(prepared, 0)
+            let name = columnString(prepared, 1)
+            switch type {
+            case "table": catalog.tables.insert(name)
+            case "index": catalog.indexes.insert(name)
+            case "trigger": catalog.triggers.insert(name)
+            default: break
+            }
+        }
+        return catalog
+    }
+
     static let practiceLoopsSchema = """
         CREATE TABLE IF NOT EXISTS track_practice_loops (
             id TEXT PRIMARY KEY,
@@ -472,46 +504,47 @@ public actor LibraryDatabase {
             throw SonoKeepError.databaseError("This library was made by a newer version of SonoKeep. Update SonoKeep to open it. Nothing in it was changed.")
         }
         // Fast-path cold open for databases already migrated to currentSchemaVersion:
-        // avoids redundant write-lock transactions, DDL parsing, and re-seeding on startup.
+        // loads all tables/indexes/triggers from sqlite_master in ONE query to avoid ~31 per-object probes on startup.
         if isAlreadyAtCurrentSchemaVersion(handle) {
-            if !tableExists(handle, name: "artwork_archive_signatures") {
+            let catalog = loadSchemaCatalog(handle)
+            if !catalog.hasTable("artwork_archive_signatures") {
                 try executeRaw(handle, sql: artworkArchiveSchema)
             }
-            if !tableExists(handle, name: "track_practice_loops") {
+            if !catalog.hasTable("track_practice_loops") {
                 try executeRaw(handle, sql: practiceLoopsSchema)
             }
             // Wave L side tables: each table is checked individually so upgraded v7 users get them.
-            if !tableExists(handle, name: "track_harmonic_analysis")
-                || !tableExists(handle, name: "album_sessions")
-                || !tableExists(handle, name: "physical_editions")
-                || !tableExists(handle, name: "physical_edition_links") {
+            if !catalog.hasTable("track_harmonic_analysis")
+                || !catalog.hasTable("album_sessions")
+                || !catalog.hasTable("physical_editions")
+                || !catalog.hasTable("physical_edition_links") {
                 try executeRaw(handle, sql: waveLSchema)
             }
             // Wave M side tables & indexes: checked individually so existing v7 databases and partial repairs upgrade idempotently.
-            let hadCreditOccurrence = tableExists(handle, name: "credit_occurrence")
-            if !tableExists(handle, name: "map_measurements")
+            let hadCreditOccurrence = catalog.hasTable("credit_occurrence")
+            if !catalog.hasTable("map_measurements")
                 || !hadCreditOccurrence
-                || !tableExists(handle, name: "credit_dirty")
-                || !indexExists(handle, name: "idx_map_measurements_version")
-                || !indexExists(handle, name: "idx_credit_occurrence_unique")
-                || !indexExists(handle, name: "idx_credit_occurrence_track")
-                || !indexExists(handle, name: "idx_credit_occurrence_release")
-                || !triggerExists(handle, name: "trg_tracks_credit_dirty_insert_v2")
-                || !triggerExists(handle, name: "trg_tracks_credit_dirty_update_v2")
-                || !triggerExists(handle, name: "trg_tracks_credit_dirty_delete_v2") {
+                || !catalog.hasTable("credit_dirty")
+                || !catalog.hasIndex("idx_map_measurements_version")
+                || !catalog.hasIndex("idx_credit_occurrence_unique")
+                || !catalog.hasIndex("idx_credit_occurrence_track")
+                || !catalog.hasIndex("idx_credit_occurrence_release")
+                || !catalog.hasTrigger("trg_tracks_credit_dirty_insert_v2")
+                || !catalog.hasTrigger("trg_tracks_credit_dirty_update_v2")
+                || !catalog.hasTrigger("trg_tracks_credit_dirty_delete_v2") {
                 try executeRaw(handle, sql: waveMSchema)
                 if !hadCreditOccurrence {
                     try executeRaw(handle, sql: "DELETE FROM app_preferences WHERE key = 'wave_m_credit_index_cursor';")
                 }
             }
-            if !tableExists(handle, name: "listening_flight_receipts")
-                || !indexExists(handle, name: "idx_listening_flight_receipts_source") {
+            if !catalog.hasTable("listening_flight_receipts")
+                || !catalog.hasIndex("idx_listening_flight_receipts_source") {
                 try executeRaw(handle, sql: listeningFlightSchema)
             }
-            // Wave N side tables & indexes: idempotently ensured on reopened v7 databases.
-            try ensureWaveNSchemaLocked(handle)
-            if !indexExists(handle, name: "idx_tracks_missing_rg_v2")
-                || !indexExists(handle, name: "idx_tracks_pending_play_delta") {
+            // Wave N side tables & indexes: idempotently ensured on reopened v7 databases using the shared catalog.
+            try ensureWaveNSchemaLocked(handle, catalog: catalog)
+            if !catalog.hasIndex("idx_tracks_missing_rg_v2")
+                || !catalog.hasIndex("idx_tracks_pending_play_delta") {
                 try executeRaw(handle, sql: """
                 DROP INDEX IF EXISTS idx_tracks_missing_replaygain;
                 CREATE INDEX IF NOT EXISTS idx_tracks_missing_rg_v2 ON tracks(is_offline, is_corrupt, date_added DESC)

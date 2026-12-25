@@ -1838,12 +1838,42 @@ extension LibraryDatabase {
 
     public func fetchSidebarFacts(inboxSourceIDs: [UUID]) throws -> SidebarFacts {
         var facts = SidebarFacts()
-        let classical = try prepare("""
-        SELECT EXISTS(SELECT 1 FROM tracks
-        WHERE COALESCE(composer_display, '') != '' OR COALESCE(work, '') != '' OR genre_display LIKE '%classical%');
-        """)
-        defer { sqlite3_finalize(classical) }
-        if sqlite3_step(classical) == SQLITE_ROW { facts.hasClassicalTracks = Self.columnBool(classical, 0) }
+
+        func probeExists(_ sql: String) throws -> Bool {
+            let stmt = try prepare(sql)
+            defer { sqlite3_finalize(stmt) }
+            return sqlite3_step(stmt) == SQLITE_ROW && Self.columnBool(stmt, 0)
+        }
+
+        // Fast indexed short-circuit probes avoid scanning all tracks on cold launch in 50k-500k libraries.
+        if try probeExists("SELECT EXISTS(SELECT 1 FROM tracks WHERE work COLLATE MAC_LOCALIZED > '' LIMIT 1);") {
+            facts.hasClassicalTracks = true
+        } else if try probeExists("SELECT EXISTS(SELECT 1 FROM track_multi_values WHERE field = 'composer' LIMIT 1);") {
+            facts.hasClassicalTracks = true
+        } else {
+            let statsInitStmt = try prepare("SELECT initialized FROM library_stats_totals WHERE singleton = 1;")
+            let statsInitialized: Bool = {
+                defer { sqlite3_finalize(statsInitStmt) }
+                return sqlite3_step(statsInitStmt) == SQLITE_ROW && Self.columnInt(statsInitStmt, 0) == 1
+            }()
+            if statsInitialized {
+                // Scans only the distinct genre rows in WITHOUT ROWID PK (kind, key), keeping 100% substring parity
+                // for "Classical", "Neoclassical", "Postclassical", etc.
+                facts.hasClassicalTracks = try probeExists("""
+                SELECT EXISTS(
+                    SELECT 1 FROM library_stats_distinct
+                    WHERE kind = 'genre' AND ref_count > 0 AND key LIKE '%classical%'
+                    LIMIT 1
+                );
+                """)
+            } else {
+                facts.hasClassicalTracks = try probeExists("""
+                SELECT EXISTS(SELECT 1 FROM tracks
+                WHERE COALESCE(composer_display, '') != '' OR COALESCE(work, '') != '' OR genre_display LIKE '%classical%');
+                """)
+            }
+        }
+
         guard !inboxSourceIDs.isEmpty else { return facts }
         let inbox = try prepare("""
         SELECT COUNT(DISTINCT lower(album_artist_display) || '|' || lower(CASE WHEN album = '' THEN title ELSE album END))

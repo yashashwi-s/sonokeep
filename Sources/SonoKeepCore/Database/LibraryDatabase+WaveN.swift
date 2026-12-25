@@ -78,9 +78,10 @@ extension LibraryDatabase {
         """
 
     /// Idempotently creates any missing Wave N side tables, columns, and indexes on an open SQLite handle.
-    internal static func ensureWaveNSchemaLocked(_ handle: OpaquePointer) throws {
-        let missingTable = waveNTableNames.contains { !tableExists(handle, name: $0) }
-        let missingIndex = waveNIndexNames.contains { !indexExists(handle, name: $0) }
+    internal static func ensureWaveNSchemaLocked(_ handle: OpaquePointer, catalog: SchemaCatalog? = nil) throws {
+        let resolvedCatalog = catalog ?? loadSchemaCatalog(handle)
+        let missingTable = waveNTableNames.contains { !resolvedCatalog.hasTable($0) }
+        let missingIndex = waveNIndexNames.contains { !resolvedCatalog.hasIndex($0) }
         if missingTable || missingIndex {
             try executeRaw(handle, sql: waveNSchema)
         }
