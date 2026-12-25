@@ -66,4 +66,20 @@ final class MobileRound9PlayerTests: XCTestCase {
         XCTAssertEqual(player.currentTrack?.id, one.id)
         XCTAssertEqual(player.queue.map(\.id), [two.id, one.id, three.id])
     }
+
+    /// Swiping the cover said "Next Album" on the last album too, and nothing happened.
+    func testTheNextAlbumIsOnlyOfferedWhenOneFollows() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let one = try writeSong("One", album: "First"), two = try writeSong("Two", album: "First")
+        let three = try writeSong("Three", album: "Second")
+        XCTAssertNil(player.nextAlbumIndex)
+        await player.play(tracks: [one, two, three], startingAt: 0)
+        XCTAssertEqual(player.nextAlbumIndex, 2)
+        await player.nextAlbum()
+        XCTAssertEqual(player.currentTrack?.id, three.id)
+        XCTAssertNil(player.nextAlbumIndex)
+        player.repeatMode = .all
+        XCTAssertEqual(player.nextAlbumIndex, 0)
+    }
 }

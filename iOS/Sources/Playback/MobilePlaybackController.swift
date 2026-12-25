@@ -1509,20 +1509,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// Jumps to the first track of the next distinct album in the active queue (Poweramp-style album skip).
     public func nextAlbum() async {
-        guard !queue.isEmpty, queue.indices.contains(currentQueueIndex) else { return }
+        guard let index = nextAlbumIndex else { return }
+        await playQueueIndex(index)
+    }
+
+    /// Where the next album in the queue begins, or nil when none follows.
+    var nextAlbumIndex: Int? {
+        guard queue.indices.contains(currentQueueIndex) else { return nil }
         let currentKey = AlbumGrouper.canonicalAlbumKey(for: queue[currentQueueIndex])
-        if let nextIndex = ((currentQueueIndex + 1)..<queue.count).first(where: {
-            AlbumGrouper.canonicalAlbumKey(for: queue[$0]) != currentKey
-        }) {
-            await playQueueIndex(nextIndex)
-            return
-        }
-        if repeatMode == .all,
-           let wrappedIndex = (0..<currentQueueIndex).first(where: {
-               AlbumGrouper.canonicalAlbumKey(for: queue[$0]) != currentKey
-           }) {
-            await playQueueIndex(wrappedIndex)
-        }
+        let isOther: (Int) -> Bool = { AlbumGrouper.canonicalAlbumKey(for: self.queue[$0]) != currentKey }
+        if let following = ((currentQueueIndex + 1)..<queue.count).first(where: isOther) { return following }
+        return repeatMode == .all ? (0..<currentQueueIndex).first(where: isOther) : nil
     }
 
     /// Jumps to the start of the current album (if partway through) or the first track of the preceding album in the queue.

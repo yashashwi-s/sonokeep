@@ -1034,7 +1034,10 @@ private struct NowPlayingStage: View {
         case .none: break
         case .nextPreviousTrack:
             // The Next button is off after the last song. Swiping the cover would stop the music there.
-            guard previous || controller.artworkSwipeNavigatesAlbums || controller.hasSongToSkipTo else { return }
+            // "Next Album" must not stand there either when no other album follows.
+            let hasNext = controller.artworkSwipeNavigatesAlbums
+                ? controller.nextAlbumIndex != nil : controller.hasSongToSkipTo
+            guard previous || hasNext else { return }
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             if controller.artworkSwipeNavigatesAlbums {
                 feedback = ArtworkFeedback(
