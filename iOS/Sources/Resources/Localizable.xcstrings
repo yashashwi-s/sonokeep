@@ -218297,6 +218297,53 @@
         }
       }
     },
+    "waveM.bench.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold Bench"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signalanalyse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banco de análisis"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banc d’analyse"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信号分析"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "신호 분석"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信号分析台"
+          }
+        }
+      }
+    },
     "waveM.bench.single": {
       "extractionState": "manual",
       "localizations": {
@@ -218340,6 +218387,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "单次"
+          }
+        }
+      }
+    },
+    "waveM.bench.start": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the sound of the playing song as a live curve. Hold freezes a moment, so that you can measure it. Play a song to begin."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt den Klang des laufenden Titels als Kurve. „Einfrieren“ hält einen Moment fest, damit du ihn messen kannst. Spiele zum Start einen Titel ab."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra el sonido de la canción en curso como una curva en directo. Congelar detiene un instante para que puedas medirlo. Reproduce una canción para empezar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Montre le son du morceau en cours sous forme de courbe. Figer arrête un instant pour que vous puissiez le mesurer. Lancez un morceau pour commencer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生中の曲の音を波形で表示します。「ホールド」で一瞬を止めて測定できます。始めるには曲を再生してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생 중인 노래의 소리를 실시간 곡선으로 보여 줍니다. ‘고정’을 누르면 한 순간을 멈춰 측정할 수 있습니다. 시작하려면 노래를 재생하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以实时曲线显示正在播放的歌曲的声音。“冻结”可停住某一瞬间，方便你测量。播放一首歌曲即可开始。"
           }
         }
       }
