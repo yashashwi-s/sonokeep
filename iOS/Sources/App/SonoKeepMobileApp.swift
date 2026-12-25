@@ -200,7 +200,10 @@ final class MobileAppContainer: ObservableObject {
 
             library.attachPlaybackController(playback)
             library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
-            library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
+            library.onTracksDeleted = { [weak playback, weak sync, weak library, weak importer] deletedIDs in
+                if let library, library.tracks.allSatisfy({ deletedIDs.contains($0.id) }) {
+                    importer?.forgetLastResult()
+                }
                 playback?.removeTracks(withIDs: deletedIDs)
                 sync?.noteTracksRemovedOnDevice(deletedIDs)
             }
@@ -298,7 +301,10 @@ final class MobileAppContainer: ObservableObject {
             radioStore.attach(playback: playback)
             library.attachPlaybackController(playback)
             library.beforeTracksDeleted = { [weak sync] ids in await sync?.settlePlaylists(beforeRemoving: ids) }
-            library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
+            library.onTracksDeleted = { [weak playback, weak sync, weak library, weak importer] deletedIDs in
+                if let library, library.tracks.allSatisfy({ deletedIDs.contains($0.id) }) {
+                    importer?.forgetLastResult()
+                }
                 playback?.removeTracks(withIDs: deletedIDs)
                 sync?.noteTracksRemovedOnDevice(deletedIDs)
             }

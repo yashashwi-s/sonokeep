@@ -282,6 +282,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         sampleTask?.cancel()
     }
 
+    /// The user deleted every song. "Added 7 songs." on the page of the empty library would be about songs that are gone.
+    func forgetLastResult() {
+        lastImportSummary = nil
+        lastRefusalMessage = nil
+    }
+
     private func showProgress(_ text: String, _ step: Int, of total: Int) {
         guard !stopRequested else { return }
         importProgressText = text
@@ -911,6 +917,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             guard let database else { return }
             try? await database.deleteSource(id: id, deleteTracks: removeTracks)
             if removeTracks {
+                if (try? await database.fetchTrackCount()) == 0 { forgetLastResult() }
                 NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
             }
         }

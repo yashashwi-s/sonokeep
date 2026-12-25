@@ -88,4 +88,16 @@ final class MobileRound9StartTests: XCTestCase {
         XCTAssertEqual(wide.showing(.album("a")), NavigationPath([IPadPageRoute.album("a")]))
         XCTAssertEqual(wide.showing(.artist("b")), NavigationPath([IPadPageRoute.artist("b")]))
     }
+
+    @MainActor
+    func testResultOfAnImportGoesWithTheLastSong() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let (_, importer) = makeRoom(db)
+        await importer.importSampleMusic()
+        XCTAssertNotNil(importer.lastImportSummary)
+        importer.forgetLastResult()
+        XCTAssertNil(importer.lastImportSummary)
+        XCTAssertNil(importer.lastRefusalMessage)
+        XCTAssertNotNil(importer.latestReceipt) // "Latest Import" on Add Music has its date and stays
+    }
 }
