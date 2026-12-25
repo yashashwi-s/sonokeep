@@ -2133,7 +2133,6 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let armedLoopEnd = self.armedPracticeLoop?.endSeconds
         let practiceBox = self.livePracticeBox
         let gainSettings = self.liveRGBox
-        let convolution = convolutionEngine
         let decodePractice = self.decodePracticeBox
         let tiSettings = self.transitionIntelligenceSettings
         let convolution = self.convolutionEngine
