@@ -370,6 +370,33 @@ public enum ReplayGainScanner {
         return ["-af", filter] + codec
     }
 
+    internal static func permanentGainCommandArguments(
+        inputPath: String,
+        outputPath: String,
+        gainDb: Double,
+        format: AudioFormat,
+        bitDepth: Int,
+        bitrateKbps: Int,
+        isFloatingPoint: Bool = false
+    ) -> [String] {
+        var ffmpegArgs = [
+            "-y",
+            "-v", "error",
+            "-protocol_whitelist", "file",
+            "-i", inputPath,
+            "-vn"
+        ]
+        ffmpegArgs += permanentGainArguments(
+            gainDb: gainDb,
+            format: format,
+            bitDepth: bitDepth,
+            bitrateKbps: bitrateKbps,
+            isFloatingPoint: isFloatingPoint
+        )
+        ffmpegArgs.append(outputPath)
+        return ffmpegArgs
+    }
+
     /// Permanently bakes a gain adjustment (in dB) into the audio stream via `ffmpeg` volume filter,
     /// optionally creating a `.pre-gain.bak` backup first and preserving tags + artwork.
     /// A raise stops where the song's true peak reaches full scale; a song that is already there is left as it is.
@@ -420,12 +447,15 @@ public enum ReplayGainScanner {
             .appendingPathComponent(".gain-\(UUID().uuidString).\(outputURL.pathExtension)")
         defer { try? fm.removeItem(at: tempOut) }
 
-        var ffmpegArgs = ["-y", "-v", "error", "-i", url.path, "-vn"]
-        ffmpegArgs += permanentGainArguments(
-            gainDb: safeGainDb, format: origTrack.format, bitDepth: origTrack.bitDepth, bitrateKbps: origTrack.bitrateKbps,
+        let ffmpegArgs = permanentGainCommandArguments(
+            inputPath: url.path,
+            outputPath: tempOut.path,
+            gainDb: safeGainDb,
+            format: origTrack.format,
+            bitDepth: origTrack.bitDepth,
+            bitrateKbps: origTrack.bitrateKbps,
             isFloatingPoint: FormatConverter.isFloatingPoint(url)
         )
-        ffmpegArgs.append(tempOut.path)
 
         let res = try ExternalToolLocator.runProcess(
             executable: ffmpeg,
@@ -599,6 +629,23 @@ public enum ReplayGainScanner {
         }
     }
 
+    internal static func ffmpegDecodeArguments(
+        inputPath: String,
+        channels: Int,
+        sampleRate: Double
+    ) -> [String] {
+        [
+            "-v", "error",
+            "-protocol_whitelist", "file,pipe",
+            "-i", inputPath,
+            "-vn",
+            "-ac", "\(channels)",
+            "-ar", "\(Int(clamped: sampleRate.rounded()))",
+            "-f", "f32le",
+            "pipe:1"
+        ]
+    }
+
     private static func streamWithFFmpeg(url: URL, consume: PCMConsumer) throws {
         #if MAC_APP_STORE
         throw SonoKeepError.unsupportedFormat("Cannot decode \(url.lastPathComponent) for ReplayGain without native CoreAudio support.")
@@ -613,15 +660,11 @@ public enum ReplayGainScanner {
 
         let res = try ExternalToolLocator.runProcess(
             executable: ffmpeg,
-            arguments: [
-                "-v", "error",
-                "-i", url.path,
-                "-vn",
-                "-ac", "\(chCount)",
-                "-ar", "\(Int(sr))",
-                "-f", "f32le",
-                "pipe:1"
-            ]
+            arguments: ffmpegDecodeArguments(
+                inputPath: url.path,
+                channels: chCount,
+                sampleRate: sr
+            )
         )
         guard res.exitCode == 0 else {
             let err = String(decoding: res.stderr, as: UTF8.self)
