@@ -1,15 +1,15 @@
 {
   "area": "all",
-  "now": "The second check of the Neon team is finished. All five parts are at work, but no repair has been handed in yet.",
-  "updated": "2026-12-25T06:42:33Z",
+  "now": "The third check of the Neon team is finished. All five parts have been silent for more than two hours, so please wake them up (ticket NCK-1).",
+  "updated": "2026-12-25T07:42:16Z",
   "cards": [
     {
       "id": "NCK-1",
       "title": "Is the Neon team at work, and what has it finished?",
       "type": "test",
-      "status": "doing",
-      "note": "Finished repairs until now: 0. In the last hour none of the five parts of Neon handed in anything new. Their last signs of life are from 10:36 to 11:02 Indian time, which is still normal. If a part stays silent for more than two hours, this ticket will ask you to wake it up. The website stays as it is, because there is no proven number yet.",
-      "updated": "2026-12-25T06:42:33Z",
+      "status": "you",
+      "note": "Neon stopped on all five parts: speed, library, audio, safety and mobile. Open antigravity.google.com on the phone, open the conversation about each part and send: go on. If time is short, begin with library: it says that three repairs are written, but they are not handed in and could be lost. The last signs of life were from 10:36 to 11:02 Indian time. Finished repairs until now: 0. Without an answer nothing breaks and the other teams go on, but Neon's part of the work does not happen. The website stays as it is, because there is no proven number yet.",
+      "updated": "2026-12-25T07:42:16Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -19,12 +19,18 @@
       "title": "Faults in the work of Neon",
       "type": "test",
       "status": "doing",
-      "note": "Nothing you would feel in the app: no change to the app has arrived, so there was none to test. The two small faults in Neon's notes are still open. All five boards of Neon now use plain words. Neon was also told about repairs that the other teams have already made, so that nothing is done twice, for example a lighter queue on the iPad.",
-      "updated": "2026-12-25T06:42:33Z",
+      "note": "Nothing you would feel in the app: no change to the app has arrived from Neon, so there was none to test. Two small faults in Neon's notes are still open. The list of repairs that the other teams have already made is up to date again, so that Neon does nothing twice when it goes on.",
+      "updated": "2026-12-25T07:42:16Z",
       "commits": [],
       "media": [],
       "comments": []
     }
   ],
-  "replies": []
+  "replies": [],
+  "limits": {
+    "at": "2026-12-25T07:42:21Z",
+    "window": 63,
+    "reset": "2026-12-25T09:50:00Z",
+    "week": 61
+  }
 }
