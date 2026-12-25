@@ -23,6 +23,7 @@ public struct MobilePhysicalShelfView: View {
     @State private var isLoading: Bool = true
     @State private var isImportingFile: Bool = false
     @State private var statusMessage: String?
+    @State private var presence = PagePresence()
     @State private var loadError: String?
 
     @State private var editingEdition: PhysicalEdition? = nil
@@ -229,7 +230,15 @@ public struct MobilePhysicalShelfView: View {
             allowedContentTypes: [.commaSeparatedText, .plainText, .json],
             allowsMultipleSelection: false
         ) { result in
-            Task { await handleImportedFile(result) }
+            let presence = presence
+            Task {
+                guard let message = await handleImportedFile(result) else { return }
+                statusMessage = message
+                // A long list takes a while, and another page may be open by now.
+                if presence.isLeft {
+                    MobileIntentRouter.shared.say(message, title: String(localized: "Physical Shelf"))
+                }
+            }
         }
         .confirmationDialog(
             editionToDelete.map { "Remove “\($0.title)” from Physical Shelf?" } ?? "Remove Physical Copy?",
@@ -249,6 +258,7 @@ public struct MobilePhysicalShelfView: View {
         } message: {
             Text("Your digital audio files in SonoKeep are untouched.")
         }
+        .keepsTrack(in: presence)
         .task {
             await reloadShelf()
         }
@@ -467,12 +477,13 @@ public struct MobilePhysicalShelfView: View {
                 || normalized.contains("media_grade"))
     }
 
-    private func handleImportedFile(_ result: Result<[URL], Error>) async {
+    /// Answers with what is to be said about the import.
+    private func handleImportedFile(_ result: Result<[URL], Error>) async -> String? {
         switch result {
         case .failure(let error):
-            statusMessage = error.plainText
+            return error.plainText
         case .success(let urls):
-            guard let url = urls.first else { return }
+            guard let url = urls.first else { return nil }
             isImportingFile = true
             defer { isImportingFile = false }
 
@@ -502,24 +513,21 @@ public struct MobilePhysicalShelfView: View {
                 switch parsed {
                 case .jsonArchive(let archive):
                     guard !archive.editions.isEmpty else {
-                        statusMessage = Self.noCopiesMessage
-                        return
+                        return Self.noCopiesMessage
                     }
                     try await persistArchive(archive)
-                    statusMessage = String(localized: "Imported \(countText(archive.editions.count, "copy", plural: "copies")) from JSON backup.")
                     MobileHaptics.selectionConfirmed()
+                    return String(localized: "Imported \(countText(archive.editions.count, "copy", plural: "copies")) from JSON backup.")
                 case .sonoKeepCSV(let archive):
                     guard !archive.editions.isEmpty else {
-                        statusMessage = Self.noCopiesMessage
-                        return
+                        return Self.noCopiesMessage
                     }
                     try await persistArchive(archive)
-                    statusMessage = String(localized: "Imported \(countText(archive.editions.count, "copy", plural: "copies")) from SonoKeep CSV.")
                     MobileHaptics.selectionConfirmed()
+                    return String(localized: "Imported \(countText(archive.editions.count, "copy", plural: "copies")) from SonoKeep CSV.")
                 case .discogsCSV(let imported):
                     guard !imported.editions.isEmpty else {
-                        statusMessage = Self.noCopiesMessage
-                        return
+                        return Self.noCopiesMessage
                     }
                     let merged = ShelfImportMerge(
                         imported: imported,
@@ -540,11 +548,11 @@ public struct MobilePhysicalShelfView: View {
                         let copies = countText(merged.knownCount, "copy", plural: "copies")
                         sentences.append(String(localized: "Already on your shelf: \(copies). What you entered stays as it is."))
                     }
-                    if !sentences.isEmpty { statusMessage = sentences.joined(separator: " ") }
                     MobileHaptics.selectionConfirmed()
+                    return sentences.isEmpty ? nil : sentences.joined(separator: " ")
                 }
             } catch {
-                statusMessage = UserFacingErrorFormatter.format(
+                return UserFacingErrorFormatter.format(
                     error, fallback: String(localized: "The file couldn’t be imported.")
                 )
             }

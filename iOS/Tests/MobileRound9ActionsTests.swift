@@ -11,6 +11,11 @@ final class MobileRound9ActionsTests: XCTestCase {
         var errorDescription: String? { "The disk is full." }
     }
 
+    @MainActor
+    private final class Gate {
+        var goOn: CheckedContinuation<Void, Never>?
+    }
+
     // MARK: - A page that was left
 
     /// Back was tapped while a playlist was being deleted. The phone buzzed, and nothing said why.
@@ -18,14 +23,14 @@ final class MobileRound9ActionsTests: XCTestCase {
         let router = MobileIntentRouter()
         let change = LibraryChange(router: router)
         change.pageAppeared()
-        var goOn: CheckedContinuation<Void, Never>?
+        let gate = Gate()
         change.perform("Couldn't delete this playlist") {
-            await withCheckedContinuation { goOn = $0 }
+            await withCheckedContinuation { gate.goOn = $0 }
             throw Refused()
         }
-        while goOn == nil { await Task.yield() }
+        while gate.goOn == nil { await Task.yield() }
         change.pageDisappeared()
-        goOn?.resume()
+        gate.goOn?.resume()
         while change.isWorking { await Task.yield() }
 
         XCTAssertNil(change.failure, "The page can't show it any more")
