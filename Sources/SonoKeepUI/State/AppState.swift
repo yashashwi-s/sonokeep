@@ -359,6 +359,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
     @Published public var pendingAlbumSelection: PendingAlbumSelection? = nil
     @Published public var pendingArtistName: String? = nil
+    /// The song's own artist, for when the artist its album is filed under has no page.
+    var pendingArtistOtherwise = ""
     @Published public var pendingFolderPath: String? = nil
     @Published public var activeAutoDJSeed: AutoDJSeed? = nil
     var previousNonPlaylistSortSpec: TrackSortSpec? = nil
@@ -3885,11 +3887,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    public func goToArtist(named artistName: String) {
+    public func goToArtist(named artistName: String, otherwise: String = "") {
         let trimmed = artistName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let didClear = clearAllTrackFiltersIfActive()
         let prevDest = destination
+        pendingArtistOtherwise = otherwise
         pendingArtistName = trimmed
         navigate(to: .artists)
         if didClear && prevDest == .artists {

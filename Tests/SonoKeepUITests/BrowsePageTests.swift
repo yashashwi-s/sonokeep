@@ -107,4 +107,32 @@ final class BrowsePageTests: XCTestCase {
             }
         }
     }
+
+    /// Songs of two artists, guests, compilations and songs without an artist all went to the first artist of the list.
+    func testGoToArtistFindsTheArtist() {
+        let entries = ["(Unknown Artist)", "Abba", "David Bowie", "Queen", "Santana feat. Rob Thomas"]
+        for (asked, otherwise, expected) in [
+            ("queen", "", "Queen"), ("Queen; David Bowie", "Queen", "Queen"), ("Unknown Artist", "", "(Unknown Artist)"),
+            ("Santana", "Santana feat. Rob Thomas", "Santana feat. Rob Thomas"), ("Various Artists", "Abba", "Abba"),
+            ("Nobody", "", nil)
+        ] as [(String, String, String?)] {
+            let names = ArtistsView.artistNames(for: asked, otherwise: otherwise)
+            XCTAssertEqual(ArtistsView.entryName(for: names, among: entries), expected, asked)
+        }
+    }
+
+    func testASongOfTwoArtistsGoesToTheFirstOfThem() async throws {
+        let songs = [["Abba"], ["Queen", "David Bowie"], ["Zappa"]].enumerated().map { number, artists in
+            Track(filePath: "/Music/\(number).flac", format: .flac, isLossless: true, title: "Song \(number)", artists: artists, album: "Album \(number)")
+        }
+        let robot = try await MacRobot(tracks: songs) { $0.destination = .allTracks }
+        defer { robot.close() }
+        robot.state.goToArtist(named: SongPlacesMenu.artist(of: songs[1]), otherwise: songs[1].primaryArtist)
+        // Abba, David Bowie, Queen, Zappa
+        let isThere = await eventually {
+            await robot.settle(0.05)
+            return self.list(robot)?.numberOfRows == 4 && self.list(robot)?.selectedRow == 2
+        }
+        XCTAssertTrue(isThere, "row \(list(robot)?.selectedRow ?? -2)")
+    }
 }

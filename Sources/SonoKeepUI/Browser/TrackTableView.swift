@@ -5346,9 +5346,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     })
 
                 case .goToArtist:
-                    let artistTarget = context.artistTarget
+                    let artistTarget = context.artistTarget, songArtist = context.primaryArtist
                     menu.addItem(makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
-                        self?.appState.goToArtist(named: artistTarget)
+                        self?.appState.goToArtist(named: artistTarget, otherwise: songArtist)
                     })
 
                 case .showInFolderView:
