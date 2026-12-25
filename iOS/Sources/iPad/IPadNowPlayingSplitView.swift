@@ -598,20 +598,32 @@ public struct IPadNowPlayingSplitView<
 
     // MARK: - Stacked Compact/Accessibility Layout (Zero Nested ScrollViews)
 
+    private func stackedTabs(symbols: Bool) -> some View {
+        Picker("Now Playing View", selection: $stackedSection) {
+            ForEach(StackedNowPlayingSection.allCases) { section in
+                if symbols {
+                    Image(systemName: section.systemImage).accessibilityLabel(section.title).tag(section)
+                } else {
+                    Text(section.title).tag(section)
+                }
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+
     private func stackedColumnLayout(metrics: MobileLayoutMetrics) -> some View {
         VStack(spacing: 0) {
-            Picker("Now Playing View", selection: $stackedSection) {
-                ForEach(StackedNowPlayingSection.allCases) { section in
-                    if dynamicTypeSize.isAccessibilitySize || metrics.containerWidth < 500 {
-                        Image(systemName: section.systemImage)
-                            .accessibilityLabel(section.title)
-                            .tag(section)
-                    } else {
-                        Text(section.title).tag(section)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize || metrics.containerWidth < 500 {
+                    stackedTabs(symbols: true)
+                } else {
+                    // All segments are equally wide, so one long name in Spanish or French would be cut.
+                    ViewThatFits(in: .horizontal) {
+                        stackedTabs(symbols: false)
+                        stackedTabs(symbols: true)
                     }
                 }
             }
-            .pickerStyle(.segmented)
             .padding(.horizontal, metrics.horizontalMargin)
             .padding(.vertical, MobileDesignTokens.space12)
             .accessibilityLabel("Now Playing view switcher")
@@ -1760,18 +1772,31 @@ public struct IPadNowPlayingSplitView<
 
     // MARK: - Trailing Column (Up Next / Saved Queues / Synced Lyrics)
 
+    private func panelTabs(symbols: Bool) -> some View {
+        Picker("Now Playing Panel", selection: $selectedPanel) {
+            ForEach(IPadNowPlayingPanel.allCases) { panel in
+                if symbols {
+                    Image(systemName: panel.systemImage).accessibilityLabel(panel.title).tag(panel)
+                } else {
+                    Text(panel.tabTitle).tag(panel)
+                }
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+
     private func trailingPanelColumn(metrics: MobileLayoutMetrics) -> some View {
         VStack(spacing: 0) {
-            Picker("Now Playing Panel", selection: $selectedPanel) {
-                ForEach(IPadNowPlayingPanel.allCases) { panel in
-                    if dynamicTypeSize.isAccessibilitySize || metrics.containerWidth < 720 {
-                        Image(systemName: panel.systemImage).accessibilityLabel(panel.title).tag(panel)
-                    } else {
-                        Text(panel.tabTitle).tag(panel)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize || metrics.containerWidth < 720 {
+                    panelTabs(symbols: true)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        panelTabs(symbols: false)
+                        panelTabs(symbols: true)
                     }
                 }
             }
-            .pickerStyle(.segmented)
             .padding(.horizontal, 24)
             .padding(.vertical, MobileDesignTokens.space12)
             .accessibilityLabel("Now Playing side panel")
