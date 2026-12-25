@@ -54,7 +54,8 @@ final class TagEditDuringDriveSyncTests: XCTestCase {
         buffer.frameLength = buffer.frameCapacity
         let samples = try XCTUnwrap(buffer.int16ChannelData)[0]
         for frame in 0..<22_050 {
-            let value = Int16(sin(2 * Double.pi * 440 * Double(frame) / 44_100) * 9_000)
+            let phase: Double = 2 * Double.pi * 440 * Double(frame) / 44_100
+            let value = Int16(sin(phase) * 9_000)
             samples[frame * 2] = value
             samples[frame * 2 + 1] = value
         }

@@ -22,10 +22,18 @@ final class FullDriveKeepsNoUntaggedSongTests: XCTestCase {
     func testASongWithoutRoomForItsTagsIsNotRecordedAsDone() async throws {
         let source = folder.appendingPathComponent("noise.wav")
         try writeNoise(to: source, seconds: 40)
-        let track = Track(
+        var track = Track(
             filePath: source.path, format: .wav, sampleRate: 44_100, bitDepth: 16, durationSeconds: 40, isLossless: true,
             title: "Noise", artists: ["Artist"], album: "Album", albumArtists: ["Artist"], genres: ["Jazz"], trackNumber: 1
         )
+        // As in a real library the tags stand in the file too. The repair of number 87 takes them from there.
+        track.userEditedFields = [
+            TrackMetadataField.title.rawValue, TrackMetadataField.artist.rawValue, TrackMetadataField.album.rawValue,
+            TrackMetadataField.albumArtist.rawValue, TrackMetadataField.genre.rawValue, TrackMetadataField.trackNumber.rawValue
+        ]
+        try MetadataIO.writeUserEdits(of: track, intoCopyAt: source)
+        track.userEditedFields = []
+        XCTAssertEqual(try MetadataIO.readTrack(at: source).track.genres, ["Jazz"])
 
         // How large the finished song is, on a disk with enough room.
         let roomy = folder.appendingPathComponent("roomy", isDirectory: true)
