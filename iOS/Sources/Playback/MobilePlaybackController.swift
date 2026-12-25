@@ -1347,6 +1347,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     public func playQueueIndex(_ index: Int) async {
+        await playQueueIndex(index, from: 0.0)
+    }
+
+    private func playQueueIndex(_ index: Int, from seconds: Double) async {
         guard queue.indices.contains(index) else { return }
         beginMusicRequest()
         isMiniPlayerDismissed = false
@@ -1356,7 +1360,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         saveResumePosition()
         currentQueueIndex = index
         lastPlaybackError = nil
-        await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+        await startPlayingCurrentQueueIndex(startAtSeconds: seconds, startPaused: false)
+    }
+
+    /// Goes back to a song that a page is still about, although the music has moved on. The queue stays as it is.
+    /// A song that has left it meanwhile comes in behind the one that plays.
+    func returnToSong(_ track: Track, at seconds: Double) async {
+        var place = Self.occurrence(of: track.id, in: queue.map(\.id), nearest: currentQueueIndex)
+        if place == nil {
+            enqueueNext([track])
+            place = Self.occurrence(of: track.id, in: queue.map(\.id), nearest: currentQueueIndex)
+        }
+        guard let place else { return }
+        await playQueueIndex(place, from: max(0.0, seconds))
     }
 
     public func togglePlayPause() {

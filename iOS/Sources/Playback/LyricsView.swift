@@ -466,6 +466,7 @@ struct MobileTapToSyncLyricsSheet: View {
     @State private var confirmOverwrite = false
     @State private var confirmDiscard = false
     @State private var saving = false
+    @State private var returning = false
     @State private var isDestinationWritable = true
 
     private var sameTrack: Bool { controller.currentTrack?.id == source.id }
@@ -499,6 +500,10 @@ struct MobileTapToSyncLyricsSheet: View {
                         playback
                     } else {
                         Text("Playback changed. Return to this song to continue timing.")
+                        Button("Back to This Song", systemImage: "arrow.uturn.backward", action: returnToSong)
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .disabled(returning || saving)
                     }
                     if complete {
                         Label("All lines timed", systemImage: "checkmark.circle")
@@ -578,6 +583,20 @@ struct MobileTapToSyncLyricsSheet: View {
             }.accessibilityLabel(controller.isPlaying ? "Pause" : "Play")
             Spacer()
             StampClock(clock: controller.clock)
+        }
+    }
+
+    /// Nothing else on this page leads back, and closing it would throw the timed lines away.
+    private func returnToSong() {
+        guard !returning else { return }
+        returning = true
+        errorMessage = nil
+        // A little before the last timed line, so that the next one is not missed.
+        let seconds = stamps.last.map { Double($0) / 100 - 3 } ?? 0
+        Task {
+            defer { returning = false }
+            await controller.returnToSong(source.track, at: seconds)
+            if !controller.isPlaying, let problem = controller.lastPlaybackError { errorMessage = problem }
         }
     }
 

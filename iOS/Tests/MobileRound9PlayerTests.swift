@@ -1,0 +1,69 @@
+import XCTest
+@testable import SonoKeepAudio
+import SonoKeepCore
+@testable import SonoKeep
+
+/// Pages of the player that stay open while the music goes on.
+@MainActor
+final class MobileRound9PlayerTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepRound9Player-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+        try await super.tearDown()
+    }
+
+    private func makePlayer() throws -> MobilePlaybackController {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "audio.sonokeep.tests.round9player.\(UUID().uuidString)"))
+        return MobilePlaybackController(
+            database: try LibraryDatabase(inMemory: true),
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: folder, userDefaults: defaults, enableSystemIntegration: false
+        )
+    }
+
+    /// A minute of silence.
+    private func writeSong(_ title: String, album: String = "Album") throws -> Track {
+        let size = 60 * 16_000
+        var file = Data()
+        func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + size)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+        number(UInt32(8_000)); number(UInt32(16_000)); number(UInt16(2)); number(UInt16(16))
+        text("data"); number(UInt32(size))
+        file.append(Data(count: size))
+        let track = Track(filePath: folder.appendingPathComponent("\(title).wav").path, format: .wav, sampleRate: 8_000,
+                          bitDepth: 16, channels: 1, durationSeconds: 60, title: title, artists: ["Artist"], album: album)
+        try file.write(to: URL(fileURLWithPath: track.filePath))
+        return track
+    }
+
+    /// While lyrics were being timed the next song began, and nothing on the page led back.
+    func testAPageCanGoBackToItsSongAfterTheMusicMovedOn() async throws {
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        let one = try writeSong("One"), two = try writeSong("Two"), three = try writeSong("Three")
+        await player.play(tracks: [one, two, three], startingAt: 1)
+        await player.returnToSong(one, at: 30)
+        XCTAssertEqual(player.currentTrack?.id, one.id)
+        XCTAssertEqual(player.currentQueueIndex, 0)
+        XCTAssertGreaterThanOrEqual(player.currentTime, 29)
+        XCTAssertEqual(player.queue.map(\.id), [one.id, two.id, three.id])
+
+        // It has left the queue: it comes in behind the song that plays, and the others stay.
+        await player.play(tracks: [two, three], startingAt: 0)
+        await player.returnToSong(one, at: -3)
+        XCTAssertEqual(player.currentTrack?.id, one.id)
+        XCTAssertEqual(player.queue.map(\.id), [two.id, one.id, three.id])
+    }
+}
