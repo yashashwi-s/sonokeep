@@ -13,8 +13,9 @@ struct MobileSongPickerSheet: View {
 
     let title: LocalizedStringKey
     let tracks: [Track]
+    var tracksVersion: Int = 0
     var suggestions: [Suggestion] = []
-    var excludedTrackID: UUID?
+    var excludedTrackID: UUID? = nil
     var excludedTrackIDs: Set<UUID> = []
     var includeTrack: (@Sendable (Track) -> Bool)? = nil
     let onSelect: (Track) -> Void
@@ -28,8 +29,9 @@ struct MobileSongPickerSheet: View {
         var tracks: [Track]
     }
 
-    private struct SearchTaskID: Equatable {
+    struct SearchTaskID: Equatable {
         let query: String
+        let tracksVersion: Int
         let trackCount: Int
         let suggestionIDs: [UUID]
         let excludedTrackID: UUID?
@@ -71,8 +73,27 @@ struct MobileSongPickerSheet: View {
     }
 
     private var searchTaskID: SearchTaskID {
+        Self.searchTaskID(
+            query: query,
+            tracksVersion: tracksVersion,
+            tracks: tracks,
+            suggestions: suggestions,
+            excludedTrackID: excludedTrackID,
+            excludedTrackIDs: excludedTrackIDs
+        )
+    }
+
+    nonisolated static func searchTaskID(
+        query: String,
+        tracksVersion: Int,
+        tracks: [Track],
+        suggestions: [Suggestion] = [],
+        excludedTrackID: UUID? = nil,
+        excludedTrackIDs: Set<UUID> = []
+    ) -> SearchTaskID {
         SearchTaskID(
             query: query,
+            tracksVersion: tracksVersion,
             trackCount: tracks.count,
             suggestionIDs: suggestions.map(\.id),
             excludedTrackID: excludedTrackID,

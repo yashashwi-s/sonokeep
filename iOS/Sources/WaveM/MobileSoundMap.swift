@@ -169,6 +169,7 @@ struct MobileSoundMap: View {
         MobileSongPickerSheet(
             title: LocalizedStringKey(wm("map.add")),
             tracks: store.tracks,
+            tracksVersion: store.searchIndexVersion,
             excludedTrackIDs: Set(ids),
             includeTrack: { Self.isChooserEligibleTrack($0) },
             onSelect: { row in

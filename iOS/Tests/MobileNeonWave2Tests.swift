@@ -193,6 +193,23 @@ final class MobileNeonWave2Tests: XCTestCase {
         XCTAssertFalse(filtered.tracks.contains(where: { $0.id == excludedID }))
     }
 
+    func testSongPickerSearchTaskIDChangesWhenTracksVersionChangesWithSameCount() {
+        let tracks = (0..<10).map { Self.makeTrack(index: $0) }
+        let idV1 = MobileSongPickerSheet.searchTaskID(
+            query: "song",
+            tracksVersion: 1,
+            tracks: tracks
+        )
+        let idV2 = MobileSongPickerSheet.searchTaskID(
+            query: "song",
+            tracksVersion: 2,
+            tracks: tracks
+        )
+        XCTAssertNotEqual(idV1, idV2)
+        XCTAssertEqual(idV1.trackCount, idV2.trackCount)
+        XCTAssertEqual(idV1, MobileSongPickerSheet.searchTaskID(query: "song", tracksVersion: 1, tracks: tracks))
+    }
+
     func testSongPickerCancellationStopsEarlyAndReturnsNil() {
         let tracks = (0..<2_000).map { Self.makeTrack(index: $0) }
 

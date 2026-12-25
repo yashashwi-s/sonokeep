@@ -77,6 +77,7 @@ public struct MobileAnnotatedFolioView: View {
             MobileSongPickerSheet(
                 title: "Choose a Song",
                 tracks: store.tracks,
+                tracksVersion: store.searchIndexVersion,
                 onSelect: { track in
                     selectedTrack = track
                     showingTrackPicker = false

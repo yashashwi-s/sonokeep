@@ -1286,6 +1286,7 @@ public struct MobileEditionCompareView: View {
         MobileSongPickerSheet(
             title: "Choose Edition B",
             tracks: store.tracks,
+            tracksVersion: store.searchIndexVersion,
             suggestions: candidates.map { .init(track: $0.track, note: $0.confidence.displayName) },
             excludedTrackID: trackA.id,
             onSelect: { selected in
