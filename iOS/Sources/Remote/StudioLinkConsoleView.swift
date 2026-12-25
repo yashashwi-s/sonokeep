@@ -238,6 +238,7 @@ public final class StudioLinkSessionController: ObservableObject {
         let gen = connectionGeneration
         handoffStatus = String(localized: "Requesting queue from Mac…")
         lastError = nil
+        let request = playback.beginMusicRequest()
         do {
             let requestPayload = StudioLinkHandoffPayload(
                 originDeviceName: syncManager.localDisplayName,
@@ -267,6 +268,12 @@ public final class StudioLinkSessionController: ObservableObject {
                 }
             ) else {
                 handoffStatus = String(localized: "No matching synced tracks found on this device for Mac's active queue.")
+                return
+            }
+
+            // The Mac answered late, and other music was started here meanwhile. The Mac then goes on playing.
+            guard playback.isNewest(request) else {
+                handoffStatus = nil
                 return
             }
 
