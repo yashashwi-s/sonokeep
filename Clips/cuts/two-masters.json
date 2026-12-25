@@ -140,6 +140,15 @@
     60,
     870
    ]
+  },
+  {
+   "text": "(The waveforms are drawn before matching.)",
+   "from": 13.25,
+   "to": 99,
+   "at": [
+    60,
+    970
+   ]
   }
  ]
 }
