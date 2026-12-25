@@ -46,14 +46,14 @@
  "say": [
   {
    "from": 0,
-   "to": 1.8,
+   "to": 1.65,
    "lines": [
     "One tune in 7 files,",
     "each its own format."
    ]
   },
   {
-   "from": 1.8,
+   "from": 1.65,
    "to": 3.65,
    "lines": [
     "MP3, 275k: holes",
@@ -102,18 +102,18 @@
   },
   {
    "from": 21.65,
-   "to": 23.6,
+   "to": 23.85,
    "lines": [
     "WavPack: lossless,",
     "taller than Opus."
    ]
   },
   {
-   "from": 23.6,
+   "from": 23.85,
    "to": 99,
    "lines": [
     "Three kept the top.",
-    "Can you hear it?"
+    "FLAC, ALAC, WavPack."
    ]
   }
  ],
