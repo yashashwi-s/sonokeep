@@ -1,6 +1,6 @@
 {
  "area": "sound",
- "updated": "2026-12-25T05:57:55Z",
+ "updated": "2026-12-25T06:00:23Z",
  "now": "Repairs for syncing chosen music to the phone are being checked on a real Mac and a simulated iPhone.",
  "cards": [
   {
@@ -497,11 +497,12 @@
    "type": "bug",
    "status": "testing",
    "note": "When a song left your chosen music, the next one in line was never sent to the phone, because that song itself had not changed. This concerned Most Played, Recently Added, smart playlists and the space limit. Now the phone notices and fetches it. In the test lab 600 random rounds are without a fault; the check on a real Mac and a simulated iPhone is still running. Also repaired: a smart playlist that picks songs at random sent other songs again and again; now it keeps its choice.",
-   "updated": "2026-12-25T05:57:55Z",
+   "updated": "2026-12-25T06:00:23Z",
    "commits": [
     "26afbb59",
     "96ae8b63",
-    "0e9abba0"
+    "0e9abba0",
+    "767cf432"
    ],
    "media": [],
    "comments": []
@@ -522,8 +523,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T05:57:41Z",
-  "window": 35,
+  "at": "2026-12-25T05:59:56Z",
+  "window": 36,
   "reset": "2026-12-25T09:50:00Z",
   "week": 57
  }
