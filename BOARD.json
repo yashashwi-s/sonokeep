@@ -1,6 +1,6 @@
 {
  "area": "film",
- "updated": "2026-12-25T06:55:57Z",
+ "updated": "2026-12-25T07:21:10Z",
  "now": "STORE: all seven videos in English are here, for the iPhone and for the iPad. Next: Spanish, French, Korean, Chinese and a first try with the Mac app.",
  "cards": [
   {
@@ -220,9 +220,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-25T06:55:57Z",
-  "window": 52,
+  "at": "2026-12-25T07:21:10Z",
+  "window": 57,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 59
+  "week": 60
  }
 }
