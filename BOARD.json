@@ -1,7 +1,7 @@
 {
  "area": "ios",
- "updated": "2026-12-25T12:22:30Z",
- "now": "Two small repairs are being checked on the Macs. Work goes on at 18:40.",
+ "updated": "2026-12-25T12:35:00Z",
+ "now": "Everything is built and all tests pass. Work goes on at 18:40.",
  "limits": {
   "at": "2026-12-25T12:22:14Z",
   "window": 88,
@@ -1861,9 +1861,9 @@
    "id": "IOS-113",
    "title": "“Not in range” goes away when the Mac is back",
    "type": "bug",
-   "status": "testing",
-   "note": "The Mac Sync page kept saying that the Mac is not in range after it was back, when automatic sync was off. The sentence now goes away as soon as the Mac is seen. Not proved yet: the check is running.",
-   "updated": "2026-12-25T12:14:00Z",
+   "status": "done",
+   "note": "The Mac Sync page kept saying that the Mac is not in range after it was back, when automatic sync was off. The sentence now goes away as soon as the Mac is seen. Proved: a new test, and all 547 iPhone tests pass.",
+   "updated": "2026-12-25T12:35:00Z",
    "commits": [
     "92c71de1"
    ],
@@ -1875,8 +1875,8 @@
    "title": "A server download that fails is no longer lost without a word",
    "type": "bug",
    "status": "testing",
-   "note": "When you downloaded one song from your server, left the page and the download failed, nothing was said. Now a message with the name of the song appears wherever you are. Not proved yet: the check is running, and there is no test of its own.",
-   "updated": "2026-12-25T12:16:00Z",
+   "note": "When you downloaded one song from your server, left the page and the download failed, nothing was said. Now a message with the name of the song appears wherever you are. It is built and all 547 iPhone tests pass, but none of them looks at this message. To see it: start a download, leave the page and switch the server off.",
+   "updated": "2026-12-25T12:35:00Z",
    "commits": [
     "27b4a9d1"
    ],

@@ -21,8 +21,8 @@ Already repaired here, so that nobody does it twice: the rows of the iPad queue 
 
 ## State (25 December, 17:45, tenth cloud run)
 
-IOS-113 (the commit before dec358ec): "… is not in range" goes away when that Mac is seen again, also with automatic sync off (`handleDiscoveredMacsUpdate`); test testNotInRangeGoesAwayWhenThatMacIsBack (MobileConnectTests). Not proved yet: in the check of the commit "docs: two small repairs go to the Macs".
-IOS-114: a single server download that fails after its page was left says so, with the song's name as title (MobileOpenSubsonicView). No test of its own, by reading; in the same check.
+IOS-113 (the commit before dec358ec): "… is not in range" goes away when that Mac is seen again, also with automatic sync off (`handleDiscoveredMacsUpdate`); test testNotInRangeGoesAwayWhenThatMacIsBack (MobileConnectTests). GREEN on both, everything: 47eba945 (547 iPhone tests; all Mac tests), with IOS-113 and IOS-114.
+IOS-114: a single server download that fails after its page was left says so, with the song's name as title (MobileOpenSubsonicView). No test of its own, only built and read; the message itself was not seen.
 
 ## State (25 December, 17:45, end of the ninth cloud run)
 
