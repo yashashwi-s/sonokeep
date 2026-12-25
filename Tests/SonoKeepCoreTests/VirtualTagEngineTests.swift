@@ -243,4 +243,31 @@ final class VirtualTagEngineTests: XCTestCase {
         XCTAssertEqual(try engine.evaluate(expression: #"split(title, " ", -999999999999999999999999999999)"#, for: track), "")
         XCTAssertEqual(try engine.evaluate(expression: #"regex(title, "(Hello)", 999999999999999999999999999999)"#, for: track), "")
     }
+
+    func testDeepNestedLookupTableWorksOnCurrentAndDetachedTask() async {
+        func makeLookupTag(levels: Int) -> VirtualTagDefinition {
+            let expr = (1...levels).map { "if(genre == \"Genre \($0)\", \"Shelf \($0)\", " }.joined()
+                + "\"Other\"" + String(repeating: ")", count: levels)
+            return VirtualTagDefinition(key: "shelf_\(levels)", displayName: "Shelf", expression: expr)
+        }
+
+        for levels in [70, 128] {
+            let tag = makeLookupTag(levels: levels)
+            if case .failure(let error) = engine.validate(expression: tag.expression) {
+                XCTFail("Expected \(levels)-level lookup formula to validate: \(error)")
+            }
+            let values = ["Genre 1", "Genre \(levels)", "Polka"].map {
+                engine.evaluate(definition: tag, for: Track(filePath: "/Music/a.flac", title: "A", genres: [$0]))
+            }
+            XCTAssertEqual(values, ["Shelf 1", "Shelf \(levels)", "Other"])
+
+            let detachedValues = await Task.detached {
+                let bgEngine = VirtualTagEngine()
+                return ["Genre 1", "Genre \(levels)", "Polka"].map {
+                    bgEngine.evaluate(definition: tag, for: Track(filePath: "/Music/a.flac", title: "A", genres: [$0]))
+                }
+            }.value
+            XCTAssertEqual(detachedValues, ["Shelf 1", "Shelf \(levels)", "Other"])
+        }
+    }
 }
