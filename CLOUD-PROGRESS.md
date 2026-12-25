@@ -118,6 +118,9 @@
 | 3ab9bc2f | after a failed start "Save Backup As…" is refused | read only, no test; must at least build on the Mac |
 | ec4c3b8e, bd7e853f | a cut FLAC, WavPack, AIFF (APE by the same rule, untested) was converted as whole by ffmpeg; half a DSF or DFF was called healthy; splitting at 32 kHz lost or doubled a sample | RandomSplitTests, own test, lab: failed before; full disk at 13 levels leaves nothing; check to come |
 | f27bb804 | songs of a CUE album all got the loudness, peak and DR of the whole file, Mac and iPhone | lab: same as the split files, 25 rounds; check to come. Merging: conflict with claude/iphone-ipad and neon-audio in `MobileLoudnessBackgroundScanner.swift` about 258, keep the two CUE times |
+| 62102c5a, 8fab32f6 | an impossible file length from the partner ended the app; "New Code" twice left an old pairing listener open until quit | RandomWireTests, RandomPairingTests (3,000 rounds, network is a stand-in); check to come |
+| f7315e46, bfd2558b | phone removed on the Mac and paired again: plays counted twice after a lost answer; a playlist that had come back was deleted on both | lab with the real phone code: failed before; check to come |
+| 44f87ebd, 3635c4a1 | phone sync, lab, before -> after: 200 unsaved covers 17 s -> under 1 s; 40,000 plays 7 -> 1.3 s, 160,000 plays 42 -> 5 s | pages the same as before; check to come |
 | (test) | the iPhone's A-B loop has its own test now | iPhone check to come |
 
 **Mac and iPhone checks of 40cb1a9b: both green, so 305e8dba, 26afbb59, 96ae8b63 and the loop test of the iPhone are proven there.**
@@ -155,6 +158,8 @@ Loading all songs 750 to 1170; a search that mixes text OR other rules still bui
 In `AppState.performScan` (lines of this branch): 6996 the number is sent every 25 files, so it ends below the total; 6728 pass `onFound` for "n found so far"; 6882 CUE sheets are not counted; 7021 skipped files with CUE rows are missing from the final total (`skippedUnchangedCount += existingFPs.count`); 6732 a scan cannot be stopped (when it is: write `pendingBatch` and `pendingMoves` first and never go on to "mark missing songs offline"); 6695 two sources share one text. `AudioIntegrityVerifierView.swift:184`: the number can go back, use `max`. `DuplicateQualityMatrixView.swift:1123` can pass `onProgress`.
 
 ## Open: found by reading, not proven
+- Pairing, by reading: when the last answer is lost the Mac has the new key and the phone none, so pair again (`SyncServiceEndpoints.swift` about 516); Cancel while a new code opens shows a dead code (about 402); `MobileSyncManager.swift` about 1645 saves the whole waiting queue after each piece. If the Mac app is quit between removing a phone and pairing it again, plays of a lost answer still count twice.
+- Lab only: two of the `MobileSyncClientTests` (pairing keys, auto-sync) fail on Linux, before and after this round.
 - Proven in the lab: a VBR MP3 without a Xing or VBRI header gets its length from its first frame (`ID3TagCodec.swift:2250`; 20 s read as 3.4 s), so a CUE split drops the later songs. Rare files; the cure has to read them whole while scanning.
 - A cut ALAC or MP3 is still converted as whole. `AudioIntegrityVerifier.verifyWithAVAudioFile` probably calls a cut WAV healthy. The help text at `Wave4DSPLabView.swift:543` is not exact for linear-phase filters any more.
 - Backups: album notes are not part of a backup, a restore takes today's (`AppState+LibraryBackups.swift:162`). Relinking there is three steps (from line 240), a kill in between can leave a song twice. (Repaired without a test of its own: after a failed start "Save Backup As…" is refused, it would have saved the empty stand-in over a good backup.)

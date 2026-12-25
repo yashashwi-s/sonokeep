@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T08:24:35Z",
-  "now": "Repairs of backups, file tools and room correction are on their way to a real Mac; phone pairing is still being tested.",
+  "updated": "2026-12-25T08:27:51Z",
+  "now": "All repairs of this round wait for the check on a real Mac and a simulated iPhone.",
   "cards": [
     {
       "id": "SND-1",
@@ -545,9 +545,9 @@
       "id": "SND-38",
       "title": "Search for faults in backups, room correction, file tools and phone pairing",
       "type": "test",
-      "status": "doing",
-      "note": "Thousands of random situations are tried in the parts that had few tests so far. Faults that turn up are repaired one by one.",
-      "updated": "2026-12-25T07:50:00Z",
+      "status": "done",
+      "note": "Finished: about twenty faults were found and repaired. Each group has its own ticket, which says how far it is proved.",
+      "updated": "2026-12-25T08:27:51Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -593,14 +593,16 @@
     },
     {
       "id": "SND-42",
-      "title": "The phone stood still when it had thousands of changes to send",
+      "title": "Large syncs with a phone were slow",
       "type": "bug",
       "status": "testing",
-      "note": "6,000 edited songs took 125 seconds to prepare, now half a second. The first sync also no longer sends songs again for every old change. Proved with random tests here; the check on a real Mac is running.",
-      "updated": "2026-12-25T08:11:00Z",
+      "note": "6,000 edited songs took 125 seconds to prepare, now half a second. A long listening history of 40,000 plays took 7 seconds at every sync, now 1.3. New covers of an imported library took 17 seconds for 200 covers, now under one. The first sync no longer sends songs again for every old change. Measured here, not on a real phone; the check on a real Mac comes next.",
+      "updated": "2026-12-25T08:27:51Z",
       "commits": [
         "720a2687",
-        "c4ee52d5"
+        "c4ee52d5",
+        "44f87ebd",
+        "3635c4a1"
       ],
       "media": [],
       "comments": []
@@ -672,12 +674,28 @@
       ],
       "media": [],
       "comments": []
+    },
+    {
+      "id": "SND-48",
+      "title": "Faults when a phone is paired, or paired again",
+      "type": "bug",
+      "status": "testing",
+      "note": "Clicking New Code twice could keep phones from pairing until the app was quit. After removing a phone and pairing it again, plays could count twice, and a playlist that had come back could be deleted. An impossible file size sent by the other device ended the app. Proved with random tests here, not yet on a real Mac or a simulated iPhone. Left: plays can still count twice if the Mac app is quit between removing and pairing.",
+      "updated": "2026-12-25T08:27:51Z",
+      "commits": [
+        "62102c5a",
+        "8fab32f6",
+        "f7315e46",
+        "bfd2558b"
+      ],
+      "media": [],
+      "comments": []
     }
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T08:24:16Z",
-    "window": 74,
+    "at": "2026-12-25T08:27:32Z",
+    "window": 75,
     "reset": "2026-12-25T09:50:00Z",
     "week": 62
   }
