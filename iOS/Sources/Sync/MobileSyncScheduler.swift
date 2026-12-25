@@ -606,7 +606,8 @@ public final class MobileSyncScheduler: Sendable {
             }
 
             // Case B: Download audio file into `.skpart`, verify SHA-256, and commit atomically.
-            let preferAAC = scope.saveSpaceTranscodeAAC256 && item.track.format.isLossless
+            let preferAAC = scope.saveSpaceTranscodeAAC256
+                && MobileSyncManager.losslessTranscodeFormats.contains(item.track.format)
             let destURL = destinationURL(
                 for: item.track,
                 contentSHA256: item.contentSHA256,
@@ -806,7 +807,7 @@ public final class MobileSyncScheduler: Sendable {
 
     public func destinationURL(for track: Track, contentSHA256: String, preferAAC256: Bool) -> URL {
         let sanitized = Self.sanitizeHashToken(contentSHA256)
-        if preferAAC256 && track.format.isLossless {
+        if preferAAC256 && MobileSyncManager.losslessTranscodeFormats.contains(track.format) {
             return musicDirectoryURL.appendingPathComponent("\(sanitized)-aac256.m4a")
         }
         let ext = track.format.defaultFileExtension

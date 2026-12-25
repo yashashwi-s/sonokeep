@@ -3110,7 +3110,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         )
     }
 
-    nonisolated private static let losslessTranscodeFormats: Set<AudioFormat> = [
+    /// What the Mac converts for "Save space" (`MacSyncTranscodeCache`). DSD is lossless too, but comes as it is.
+    nonisolated static let losslessTranscodeFormats: Set<AudioFormat> = [
         .flac, .alac, .wav, .aiff, .wavpack, .ape
     ]
 
