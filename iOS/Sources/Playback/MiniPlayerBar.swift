@@ -1,12 +1,20 @@
 import SwiftUI
 import SonoKeepCore
 
-private struct MiniPlayerMetadata {
+struct MiniPlayerMetadata {
     let title: String
     let subtitle: String?
     let label: String
+    /// Set when the first or the second line says why nothing is heard.
+    let warnsInTitle: Bool
+    let warnsInSubtitle: Bool
 
-    init(track: Track?, template: StudioTransportMetadataTemplate) {
+    /// `problem` takes the place of the artist, or of the title when there is room for one line only. Without it, a tap
+    /// on a song whose file is gone looked as if nothing had happened: the reason stood in the full player alone.
+    init(track: Track?, template: StudioTransportMetadataTemplate, problem: String? = nil, oneLine: Bool = false) {
+        let problem = problem.flatMap { $0.isEmpty ? nil : $0 }
+        warnsInTitle = problem != nil && track != nil && oneLine
+        warnsInSubtitle = problem != nil && track != nil && !oneLine
         guard let track else {
             title = String(localized: "Not Playing")
             subtitle = nil
@@ -16,9 +24,11 @@ private struct MiniPlayerMetadata {
         let trackTitle = MobileDesignTokens.trackDisplayTitle(for: track)
         let artist = MobileDesignTokens.artistDisplayName(for: track)
         let text = template.resolve(for: track)
-        title = text.line1.isEmpty ? trackTitle : text.line1
-        subtitle = template.preset == .custom && template.line2Tokens.isEmpty
+        let name = text.line1.isEmpty ? trackTitle : text.line1
+        title = oneLine ? (problem ?? name) : name
+        let artistLine = template.preset == .custom && template.line2Tokens.isEmpty
             ? nil : (text.line2.isEmpty ? artist : text.line2)
+        subtitle = problem ?? artistLine
         label = String(localized: "Now Playing, \(trackTitle) by \(artist)")
     }
 }
@@ -26,6 +36,7 @@ private struct MiniPlayerMetadata {
 /// Shared by the standalone player, the docked bar and the system tab accessory.
 struct PhoneMiniPlayerRow<Artwork: View>: View {
     let track: Track?
+    var problem: String? = nil
     let isPlaying: Bool
     let canSkipForward: Bool
     let inline: Bool
@@ -44,8 +55,10 @@ struct PhoneMiniPlayerRow<Artwork: View>: View {
     @GestureState private var swipeAxis: Axis? = nil
 
     var body: some View {
-        let metadata = MiniPlayerMetadata(track: track, template: studio.value.metadataTemplate)
         let compact = inline || type.isAccessibilitySize
+        let metadata = MiniPlayerMetadata(
+            track: track, template: studio.value.metadataTemplate, problem: problem, oneLine: compact
+        )
         let target = MobileDesignTokens.minTapTarget
         let edge: CGFloat = inline ? 28 : 40
         HStack(spacing: compact ? 6 : 10) {
@@ -60,13 +73,13 @@ struct PhoneMiniPlayerRow<Artwork: View>: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(metadata.title)
                             .font(palette.headingFont(.subheadline, baseSize: 15))
-                            .foregroundStyle(palette.primaryInk)
+                            .foregroundStyle(metadata.warnsInTitle ? palette.cautionColor : palette.primaryInk)
                             .lineLimit(1)
                             .layoutPriority(1)
                         if !compact, let subtitle = metadata.subtitle {
                             Text(subtitle)
                                 .font(palette.captionFont(.caption, baseSize: 12))
-                                .foregroundStyle(palette.secondaryInk)
+                                .foregroundStyle(metadata.warnsInSubtitle ? palette.cautionColor : palette.secondaryInk)
                                 .lineLimit(1)
                         }
                     }

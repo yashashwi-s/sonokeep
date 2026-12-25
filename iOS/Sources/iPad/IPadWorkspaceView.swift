@@ -1227,7 +1227,12 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                                 .foregroundStyle(palette.primaryInk)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
 
-                            if let track = state.currentTrack, !line2IntentionallyEmpty {
+                            if state.currentTrack != nil, let problem = state.lastPlaybackError, !problem.isEmpty {
+                                Text(problem)
+                                    .font(palette.captionFont(.caption, baseSize: 12))
+                                    .foregroundStyle(palette.cautionColor)
+                                    .lineLimit(1)
+                            } else if let track = state.currentTrack, !line2IntentionallyEmpty {
                                 let rendered = resolved?.line2 ?? ""
                                 Text(rendered.isEmpty ? subtitle(for: track) : rendered)
                                     .font(palette.captionFont(.caption, baseSize: 12))
