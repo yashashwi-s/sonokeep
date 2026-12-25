@@ -322,7 +322,7 @@ Response (on `0x11` for `scopeGet`, on `0x12` for `scopeUpdate`):
   "matchedTrackCount": 1420,
   "estimatedTransferBytes": 45123456789,
   "skippedUnsupportedCount": 3,
-  "skippedUnsupportedSummary": "Skipped 3 DSD files not supported on iPhone and iPad."
+  "skippedUnsupportedSummary": "Skipped 3 WMA files not supported on iPhone and iPad."
 }
 ```
 
@@ -681,7 +681,8 @@ All peers implement identical deterministic merge rules:
 | --- | --- | --- |
 | Supported (lossless) | FLAC, ALAC, WAV, AIFF, WavPack, Monkey's Audio (APE) | `.flac`, `.alac`, `.m4a`, `.wav`, `.wave`, `.aif`, `.aiff`, `.aifc`, `.wv`, `.ape` |
 | Supported (lossy) | AAC, MP3, Ogg Vorbis, Opus | `.aac`, `.m4a`, `.mp4`, `.mp3`, `.ogg`, `.oga`, `.opus` |
-| Refused on iOS/iPadOS | DSD (DSF, DFF), WMA | `.dsf`, `.dff`, `.wma` |
+| Supported (converted to PCM) | DSD (DSF, DFF) | `.dsf`, `.dff` |
+| Refused on iOS/iPadOS | WMA | `.wma` |
 
 Hosts report skipped unsupported tracks honestly in `SyncScopeResponseMessage.skippedUnsupportedCount` and `skippedUnsupportedSummary`.
 

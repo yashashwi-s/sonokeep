@@ -1819,10 +1819,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         decodeWakeCondition.unlock()
     }
 
-    // MARK: - Format Support & Refusal (10 Supported Mobile Formats; Explicit DSD & WMA Refusal)
+    // MARK: - Format Support & Refusal (DSD is converted to PCM; Explicit WMA Refusal)
 
     /// Evaluates whether a `Track` is supported on iPhone and iPad using `SupportedMobileFormats`.
-    /// Explicitly refuses DSD (`.dsf`, `.dff`) and WMA (`.wma`) with a clear one-line reason.
+    /// Explicitly refuses WMA (`.wma`) with a clear one-line reason.
     public nonisolated static func validateFormat(for track: Track) -> MobileFormatSupportDecision {
         let url = URL(fileURLWithPath: track.filePath)
         return validateFormat(at: url, trackFormat: track.format)

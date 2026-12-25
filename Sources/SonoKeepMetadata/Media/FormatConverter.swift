@@ -7,12 +7,15 @@ public struct ConversionResult: Codable, Sendable, Hashable {
     public var outputPath: String
     public var presetID: String
     public var outputTrack: Track
+    /// How far the song was turned down so that whole numbers hold its peaks. Nil for nearly every song.
+    public var turnedDownDb: Double?
 
-    public init(sourcePath: String, outputPath: String, presetID: String, outputTrack: Track) {
+    public init(sourcePath: String, outputPath: String, presetID: String, outputTrack: Track, turnedDownDb: Double? = nil) {
         self.sourcePath = sourcePath
         self.outputPath = outputPath
         self.presetID = presetID
         self.outputTrack = outputTrack
+        self.turnedDownDb = turnedDownDb
     }
 }
 
@@ -184,7 +187,8 @@ public enum FormatConverter {
             sourcePath: sourceURL.path,
             outputPath: outputURL.path,
             presetID: preset.id,
-            outputTrack: readBack
+            outputTrack: readBack,
+            turnedDownDb: level < 1 ? -20 * log10(Double(level)) : nil
         )
     }
 

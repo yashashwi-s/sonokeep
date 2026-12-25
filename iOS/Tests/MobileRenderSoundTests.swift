@@ -148,7 +148,10 @@ final class MobileRenderSoundTests: XCTestCase {
         let next = tone(30_000, phase: 1)
         player.jump(to: next, gain: -2)
         let heard = player.play(8_192, block: 512).left
-        for i in 480..<8_192 { XCTAssertEqual(heard[i], next[i] * Float(pow(10, -2.0 / 20)), accuracy: 1e-6) }
+        let own = Float(pow(10, -2.0 / 20))
+        var difference: Float = 0
+        for i in 480..<8_192 { difference = max(difference, abs(heard[i] - next[i] * own)) }
+        XCTAssertLessThan(difference, 1e-6)
         XCTAssertTrue(player.context.eventQueue.isEmpty)
     }
 

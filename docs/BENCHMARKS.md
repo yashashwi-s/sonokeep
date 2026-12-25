@@ -29,7 +29,7 @@ CI fails automatically if any budget slips by more than 10%.
 | WavPack | SonoKeep Native WavPack | 5.35 ms | < 150.0 ms | PASS |
 | Monkey's Audio (APE) | SonoKeep Native APE | 0.48 ms | < 150.0 ms | PASS |
 
-Note: All 10 supported mobile formats (FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE) are additionally verified in `RealAudioFixturesTests` to encode, tag, and decode non-silent PCM, while DSD (`.dsf`/`.dff`) and WMA (`.wma`) are explicitly refused with a plain one-line reason.
+Note: All 10 supported mobile formats (FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE) are additionally verified in `RealAudioFixturesTests` to encode, tag, and decode non-silent PCM, while WMA (`.wma`) is explicitly refused with a plain one-line reason.
 
 ## Transport Throughput Benchmark: Parallel TCP vs QUIC (64 MiB Incompressible Loopback)
 
