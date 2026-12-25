@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-25T09:59:08Z",
- "now": "The second reading of today's changes is done: five small mistakes found and repaired. The test Mac has to check them.",
+ "updated": "2026-12-25T10:25:20Z",
+ "now": "The last check had one red test, and that was the test's own fault. Six cards are proved. A scroll bar that was half outside the window is repaired and waits for the test Mac.",
  "limits": {
-  "at": "2026-12-25T09:59:08Z",
-  "window": 9,
+  "at": "2026-12-25T10:25:20Z",
+  "window": 26,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 66
+  "week": 68
  },
  "cards": [
   {
@@ -1026,9 +1026,9 @@
    "id": "MAC-66",
    "title": "Return pressed twice makes one playlist, and buttons that do nothing are grey",
    "type": "bug",
-   "status": "testing",
-   "note": "Also: a limit typed in a smart playlist is saved; station lists can be chosen in the import window; with the radio on, Next and Seek no longer move the paused song unheard; Quick Peek shows the station; Delete in the queue window takes the right song. Mostly proved by the check of 25 December, 12:20; the test for smart playlists pressed Return the wrong way and runs again.",
-   "updated": "2026-12-25T06:51:38Z",
+   "status": "done",
+   "note": "Also: a limit typed in a smart playlist is saved; station lists can be chosen in the import window; with the radio on, Next and Seek no longer move the paused song unheard; Quick Peek shows the station; Delete in the queue window takes the right song. Mostly proved by the check of 25 December, 12:20; the test for smart playlists pressed Return the wrong way and runs again. Checked again on 25 December, 15:47: nothing red.",
+   "updated": "2026-12-25T10:25:20Z",
    "commits": [
     "a288e1cb",
     "31743e5b",
@@ -1082,9 +1082,9 @@
    "id": "MAC-69",
    "title": "Booklets, folio and the music workspace",
    "type": "bug",
-   "status": "testing",
-   "note": "The arrow keys turn the pages of a booklet; a note stays with the song it was begun on; more than 50 songs on the Sound Map no longer end the app; leaving Rehearsal brings back the normal speed; ⌘F always reaches the library. Proved by the check of 25 December, 12:20, except the covers of the Sound Map, whose test was wrong and runs again. The new pictures showed that \"Fit\" cut the page and left scroll bars; repaired, not checked yet.",
-   "updated": "2026-12-25T07:27:04Z",
+   "status": "done",
+   "note": "The arrow keys turn the pages of a booklet; a note stays with the song it was begun on; more than 50 songs on the Sound Map no longer end the app; leaving Rehearsal brings back the normal speed; ⌘F always reaches the library. Proved by the check of 25 December, 12:20, except the covers of the Sound Map, whose test was wrong and runs again. The new pictures showed that \"Fit\" cut the page and left scroll bars; repaired, not checked yet. Checked again on 25 December, 15:47: nothing red.",
+   "updated": "2026-12-25T10:25:20Z",
    "commits": [
     "d9d8ba43",
     "7b802242",
@@ -1167,9 +1167,9 @@
    "id": "MAC-72",
    "title": "Settings and sheets have room for long words, and are photographed",
    "type": "polish",
-   "status": "testing",
-   "note": "In German, French and Spanish some buttons and values had no room; the search in Settings did not find the setups and skins; new library names can be typed at once; Esc answers the question about a taken shortcut. Checked on 25 December, 12:55: nothing red. The room in other languages was calculated, the pictures are in English. The 25 new pictures showed one more: the menus in the audio settings did not end at one line. Repaired, and the new picture shows it. The black words in a dark window did not come back in the new picture.",
-   "updated": "2026-12-25T08:35:11Z",
+   "status": "done",
+   "note": "In German, French and Spanish some buttons and values had no room; the search in Settings did not find the setups and skins; new library names can be typed at once; Esc answers the question about a taken shortcut. Checked on 25 December, 12:55: nothing red. The room in other languages was calculated, the pictures are in English. The 25 new pictures showed one more: the menus in the audio settings did not end at one line. Repaired, and the new picture shows it. The black words in a dark window did not come back in the new picture. Checked again on 25 December, 15:47: nothing red.",
+   "updated": "2026-12-25T10:25:20Z",
    "commits": [
     "3ad051e5",
     "f0d5160f",
@@ -1193,9 +1193,9 @@
    "id": "MAC-73",
    "title": "Tools and equalizer pages: menus end at one line, rows break where there is no room",
    "type": "polish",
-   "status": "testing",
-   "note": "In the converter, CUE sheets, workbench, routing, blind test and drive pages, menus stood in the middle of their space. In German, two rows had no room for their words, and one hint named a button that has another name. The new pictures of routing, workbench and drives show it; converter, CUE sheet and blind test are still to be looked at.",
-   "updated": "2026-12-25T08:35:11Z",
+   "status": "done",
+   "note": "Proved by pictures on 25 December, 15:47: converter, CUE sheet, blind test, routing, workbench and drives.",
+   "updated": "2026-12-25T10:25:20Z",
    "commits": [
     "6b380428",
     "c33b1439",
@@ -1212,9 +1212,9 @@
    "id": "MAC-74",
    "title": "A side panel opened right after closing one stays open",
    "type": "bug",
-   "status": "testing",
-   "note": "Closing the panel on the right and opening one again at once could leave the window without a panel. Found by a test on 25 December, 13:17. Repaired with a new test, not checked yet.",
-   "updated": "2026-12-25T07:50:12Z",
+   "status": "done",
+   "note": "Closing the panel on the right and opening one again at once could leave the window without a panel. Repaired, and proved by a new test on 25 December, 15:47.",
+   "updated": "2026-12-25T10:25:20Z",
    "commits": [
     "d0cb63ba"
    ],
@@ -1225,9 +1225,9 @@
    "id": "MAC-75",
    "title": "Library Health counts songs, not findings",
    "type": "bug",
-   "status": "testing",
-   "note": "The list said \"1\" for 120 missing files, while the relinker below it said \"120\". Both count songs now. Found in a new picture, not checked by the test Mac yet.",
-   "updated": "2026-12-25T08:35:11Z",
+   "status": "done",
+   "note": "The list said \"1\" for 120 missing files, while the relinker below it said \"120\". Both count songs now. Proved by a test and a picture on 25 December, 15:47.",
+   "updated": "2026-12-25T10:25:20Z",
    "commits": [
     "09833fbd"
    ],
@@ -1247,6 +1247,19 @@
     "011a915b",
     "46468e45",
     "7c4a3c8f"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-77",
+   "title": "Albums: the scroll bar is inside the window",
+   "type": "bug",
+   "status": "testing",
+   "note": "With scroll bars that are always shown, as with a mouse, the bar of the Albums page stood half outside the window and the covers a little too far left. Older than this week, found in a picture. Repaired, not checked by the test Mac yet.",
+   "updated": "2026-12-25T10:25:20Z",
+   "commits": [
+    "a7a83817"
    ],
    "media": [],
    "comments": []
