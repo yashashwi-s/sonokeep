@@ -1,17 +1,22 @@
 {
   "area": "ios",
   "by": "neon",
-  "now": "All four work branches are pushed and merging the newest combined app; the first full batch of iPhone and iPad repairs is getting its final check before going to the Macs.",
-  "updated": "2026-12-25T08:44:00Z",
+  "now": "Our first full batch of iPhone and iPad speed, battery, import and sync repairs is merged with the newest app and sent to the Macs for real Mac and iPhone checks.",
+  "updated": "2026-12-25T09:36:00Z",
   "cards": [
     {
       "id": "NIO-1",
       "title": "Opening the app, hearts, ratings, search and saving tags are faster with 50,000 songs",
       "type": "speed",
-      "status": "doing",
-      "note": "Written on our work branch (not yet merged or checked on a Mac): skips unnecessary file checks at launch, updates only the changed folder when you tap a heart or pause, checks artist names before their songs in filtered search, and avoids re-grouping all 50,000 songs when editing one song. Being merged with the newest app and measured with 50,000 and 500,000 songs now.",
-      "updated": "2026-12-25T08:44:00Z",
-      "commits": [],
+      "status": "testing",
+      "note": "Merged and sent to the Macs (measured locally on Linux with 50,000 and 500,000 songs; Mac and iPhone check running now). Launch skips unnecessary checks of linked folders and builds the folder list 11.5 times faster (673 ms down to 58 ms at 50,000 songs; 6.2 s down to 0.56 s at 500,000). Top Home lists are 15 to 106 times faster, tapping a heart updates folders 24.6 times faster (22.4 ms down to 0.91 ms), filtered search checks artist names before their songs, and saving a tag edit on one song is 197 times faster when renaming an album (4.3 s down to 22 ms) or instant for a title edit.",
+      "updated": "2026-12-25T09:36:00Z",
+      "commits": [
+        "d259a7a2",
+        "26378063",
+        "f7f83a60",
+        "89618f6d"
+      ],
       "media": [],
       "comments": []
     },
@@ -19,10 +24,19 @@
       "id": "NIO-2",
       "title": "Less battery use in the background, and no sudden sound from the speaker",
       "type": "bug",
-      "status": "doing",
-      "note": "Written on our work branch and measured locally on Linux (not yet checked on a Mac): stops rewriting a 50,000-song saved queue every ten seconds (about 670 MB an hour down to zero), stops radio from restarting out loud after headphones are unplugged or after a call, pauses background song analysis and Mac search while the screen is off, uses low-power mode when started from a widget, and cuts paused wakeups from about 8,640 an hour to zero.",
-      "updated": "2026-12-25T08:44:00Z",
-      "commits": [],
+      "status": "testing",
+      "note": "Merged and sent to the Macs (measured locally on Linux; Mac and iPhone check running now). With 50,000 songs, saving the playback place no longer rewrites the whole saved queue every ten seconds (about 670 MB an hour down to zero). Radio no longer restarts out loud after unplugging headphones or after a phone call. Background waveform work, large screen-only cover copies, and Mac discovery pause while the screen is off (keeping colours, lyrics, Lock Screen and widgets ready). Starting playback from a widget uses low-power mode, paused wakeups drop from about 8,640 an hour to zero, and overnight loudness analysis stops cleanly when iOS asks.",
+      "updated": "2026-12-25T09:36:00Z",
+      "commits": [
+        "6d0d2aae",
+        "f834fee9",
+        "8690e8e8",
+        "ec645a15",
+        "309a6479",
+        "4493fcbf",
+        "e77743e9",
+        "98b3d5c0"
+      ],
       "media": [],
       "comments": []
     },
@@ -30,10 +44,16 @@
       "id": "NIO-3",
       "title": "Uploads over Wi-Fi, downloads from a server and a full device lose no songs",
       "type": "bug",
-      "status": "doing",
-      "note": "Written on our work branch and measured locally on Linux (not yet checked on a Mac): keeps a finished Wi-Fi upload safe if you tap Stop right away, ends hung connections cleanly, refuses empty or cut-off server downloads, fixes full-storage checks when zero bytes remain, saves large imports reliably along the way, and speeds up folder artwork lookups 15 times for 50,000 songs (7.2 s down to 0.47 s).",
-      "updated": "2026-12-25T08:44:00Z",
-      "commits": [],
+      "status": "testing",
+      "note": "Merged and sent to the Macs (measured locally on Linux; Mac and iPhone check running now). Stopping Wi-Fi transfer no longer deletes a finished upload before it is saved, stalled connections time out cleanly, and names with special letters or semicolons stay intact. Empty or cut-off songs from a music server are rejected without stopping the rest of an album, clearing saved server songs stops active downloads, and a full device with zero free bytes triggers the safety check and counts every skipped song. Large folder imports save reliably along the way and look up folder cover art 15.4 times faster for 50,000 songs (7.2 s down to 0.47 s).",
+      "updated": "2026-12-25T09:36:00Z",
+      "commits": [
+        "24854ac6",
+        "bbf0f6ff",
+        "c113b910",
+        "9fb65621",
+        "5bb521f2"
+      ],
       "media": [],
       "comments": []
     },
@@ -41,10 +61,17 @@
       "id": "NIO-4",
       "title": "Syncing with the Mac loses no tags or playlist changes and counts each play once",
       "type": "bug",
-      "status": "todo",
-      "note": "Written on our work branch (not yet merged or checked on a Mac): keeps separate tag edits made on both devices, stops a crashed sync from counting plays twice, keeps large physical-shelf syncs intact across pages, protects playlist edits made during a sync, and stops re-pairing from replaying old deletions. Being tested against the newest app now.",
-      "updated": "2026-12-25T08:44:00Z",
-      "commits": [],
+      "status": "testing",
+      "note": "Merged and sent to the Macs (all 9 new database tests passed locally on Linux; Mac and iPhone check running now). Separate tag edits made on the Mac and the iPhone both survive a sync, a crashed sync can no longer count plays twice, large physical-shelf syncs keep records and links intact across pages, playlist edits made during a sync are protected, and songs the Mac could not read yet are tried again on the next sync.",
+      "updated": "2026-12-25T09:36:00Z",
+      "commits": [
+        "6b750981",
+        "12ee84a4",
+        "280731ac",
+        "963bb4c0",
+        "b4e11ce3",
+        "9aa17cd9"
+      ],
       "media": [],
       "comments": []
     },
@@ -53,8 +80,8 @@
       "title": "The iPad stays quick with 50,000 songs in the queue",
       "type": "speed",
       "status": "todo",
-      "note": "The iPad player still appears to hold and compare the whole queue while music plays even after IOS-82. Will be measured and repaired after the first batch is green on the Macs.",
-      "updated": "2026-12-25T08:44:00Z",
+      "note": "The iPad player still appears to hold and compare the whole queue while music plays even after IOS-82. Measuring and preparing this next while the Macs check our first batch.",
+      "updated": "2026-12-25T09:36:00Z",
       "commits": [],
       "media": [],
       "comments": []
