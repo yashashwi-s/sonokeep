@@ -778,13 +778,21 @@ public struct MobileSettingsView: View {
     private var playbackSummary: String {
         var items: [String] = []
         if loudnessLevellingEnabled { items.append(String(localized: "Loudness On")) }
-        if crossfadeEnabled { items.append(String(localized: "Crossfade \(Self.crossfadeSeconds(crossfadeDurationSeconds)) s")) }
+        if let transition = Self.transitionSummary(
+            sweetFades: sweetFadesEnabled, crossfade: crossfadeEnabled, seconds: crossfadeDurationSeconds
+        ) { items.append(transition) }
         let resolvedDeviceName = playback?.telemetry.outputRouteName ?? state.activeRouteName
         let activeEQ = state.perRouteEQ.settings(for: state.activeRouteKind, deviceName: resolvedDeviceName)
         if activeEQ.isEnabled || activeEQ.headphoneProfileID != nil || activeEQ.crossfeedPreset != .off {
             items.append(String(localized: "EQ On"))
         }
         return items.isEmpty ? String(localized: "Standard") : items.joined(separator: " · ")
+    }
+
+    /// What is heard between two songs: the player leaves out the fixed crossfade while Sweet Fades is on.
+    static func transitionSummary(sweetFades: Bool, crossfade: Bool, seconds: Double) -> String? {
+        if sweetFades { return String(localized: "Sweet Fades") }
+        return crossfade ? String(localized: "Crossfade \(crossfadeSeconds(seconds)) s") : nil
     }
 
     /// The slider moves in half seconds, so 3.5 must not read as 4.

@@ -326,6 +326,12 @@ public struct MobilePlaybackSettingsView: View {
                     .accessibilityValue("\(shownNumber("%.1f", draftCrossfadeDuration)) seconds")
                 }
                 .padding(.vertical, MobileDesignTokens.space4)
+
+                if sweetFadesEnabled {
+                    Text("Sweet Fades is on and takes the place of Fixed Crossfade.")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryInk)
+                }
             }
         } header: {
             Text("Transitions")
