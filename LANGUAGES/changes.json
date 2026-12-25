@@ -16446,9 +16446,10 @@
   "language": "de",
   "form": "",
   "old": "Eine Schätzung, wie viel von der sicheren Hörmenge eines Tages du verbraucht hast. 100 % ist die Grenze, bei der WHO ein Siebtel einer Woche. Berechnet wird sie aus dem eingestellten Referenz-SPL, der Lautstärke und der Lautheit des Titels. Es wird nichts gemessen, sie ist also nur so gut wie dieser Pegel. Keine medizinische Beratung.",
-  "new": "Eine Schätzung, wie viel von der sicheren Hörmenge eines Tages du verbraucht hast. 100 % ist die Grenze, bei der WHO ein Siebtel der Wochengrenze. Berechnet wird sie aus dem eingestellten Referenz-SPL, der Lautstärke und der Lautheit des Titels. Es wird nichts gemessen, sie ist also nur so gut wie dieser Pegel. Keine medizinische Beratung.",
+  "new": "Eine Schätzung, wie viel von der sicheren Hörmenge eines Tages du verbraucht hast. 100 % ist die Tagesgrenze; bei der WHO ist das ein Siebtel der Wochengrenze. Berechnet wird die Schätzung aus dem eingestellten Referenz-SPL, der Lautstärke und der Lautheit des Titels. Es wird nichts gemessen, sie ist also nur so gut wie dieser Pegel. Keine medizinische Beratung.",
   "why": "a seventh of the weekly limit, not of a week",
   "earlier": [
+   "Eine Schätzung, wie viel von der sicheren Hörmenge eines Tages du verbraucht hast. 100 % ist die Grenze, bei der WHO ein Siebtel der Wochengrenze. Berechnet wird sie aus dem eingestellten Referenz-SPL, der Lautstärke und der Lautheit des Titels. Es wird nichts gemessen, sie ist also nur so gut wie dieser Pegel. Keine medizinische Beratung.",
    "Eine Schätzung, wie viel von der sicheren Hörmenge eines Tages du verbraucht hast. 100 % ist die Grenze, bei der WHO ein Siebtel einer Woche. Berechnet wird sie aus dem eingestellten Referenz-SPL, der Lautstärke und der Lautheit des Titels. Es wird nichts gemessen, sie ist also nur so gut wie dieser Pegel. Keine medizinische Beratung."
   ]
  },
@@ -46968,9 +46969,10 @@
   "language": "es",
   "form": "",
   "old": "Estimación de cuánta escucha segura de un día has consumido. El límite es el 100 %; para la OMS es una séptima parte de la semana. Se calcula a partir del SPL de referencia que fijes, el volumen y la sonoridad de la canción. No se mide nada, así que solo es tan fiable como ese nivel. No es consejo médico.",
-  "new": "Estimación de cuánta escucha segura de un día has consumido. El límite es el 100 %; para la OMS es una séptima parte del límite semanal. Se calcula a partir del SPL de referencia que fijes, el volumen y la sonoridad de la canción. No se mide nada, así que solo es tan fiable como ese nivel. No es consejo médico.",
+  "new": "Estimación de cuánta escucha segura de un día has consumido. El 100 % es el límite diario; para la OMS, equivale a una séptima parte del límite semanal. Se calcula a partir del SPL de referencia que fijes, el volumen y la sonoridad de la canción. No se mide nada, así que solo es tan fiable como ese nivel. No es consejo médico.",
   "why": "a seventh of the weekly limit, not of a week",
   "earlier": [
+   "Estimación de cuánta escucha segura de un día has consumido. El límite es el 100 %; para la OMS es una séptima parte del límite semanal. Se calcula a partir del SPL de referencia que fijes, el volumen y la sonoridad de la canción. No se mide nada, así que solo es tan fiable como ese nivel. No es consejo médico.",
    "Estimación de cuánta escucha segura de un día has consumido. El límite es el 100 %; para la OMS es una séptima parte de la semana. Se calcula a partir del SPL de referencia que fijes, el volumen y la sonoridad de la canción. No se mide nada, así que solo es tan fiable como ese nivel. No es consejo médico."
   ]
  },
@@ -62732,9 +62734,10 @@
   "language": "fr",
   "form": "",
   "old": "Estimation de la part d’écoute sans risque d’une journée déjà utilisée. 100 % est la limite ; pour l’OMS, c’est un septième de la semaine. Elle est calculée à partir du SPL de référence défini, du volume et de la sonie du morceau. Rien n’est mesuré : sa fiabilité dépend donc de ce niveau. Ceci n’est pas un avis médical.",
-  "new": "Estimation de la part d’écoute sans risque d’une journée déjà utilisée. 100 % est la limite ; pour l’OMS, c’est un septième de la limite hebdomadaire. Elle est calculée à partir du SPL de référence défini, du volume et de la sonie du morceau. Rien n’est mesuré : sa fiabilité dépend donc de ce niveau. Ceci n’est pas un avis médical.",
+  "new": "Estimation de la part d’écoute sans risque d’une journée déjà utilisée. 100 % correspond à la limite quotidienne ; pour l’OMS, c’est un septième de la limite hebdomadaire. L’estimation est calculée à partir du SPL de référence défini, du volume et de la sonie du morceau. Rien n’est mesuré : sa fiabilité dépend donc de ce niveau. Ceci n’est pas un avis médical.",
   "why": "a seventh of the weekly limit, not of a week",
   "earlier": [
+   "Estimation de la part d’écoute sans risque d’une journée déjà utilisée. 100 % est la limite ; pour l’OMS, c’est un septième de la limite hebdomadaire. Elle est calculée à partir du SPL de référence défini, du volume et de la sonie du morceau. Rien n’est mesuré : sa fiabilité dépend donc de ce niveau. Ceci n’est pas un avis médical.",
    "Estimation de la part d’écoute sans risque d’une journée déjà utilisée. 100 % est la limite ; pour l’OMS, c’est un septième de la semaine. Elle est calculée à partir du SPL de référence défini, du volume et de la sonie du morceau. Rien n’est mesuré : sa fiabilité dépend donc de ce niveau. Ceci n’est pas un avis médical."
   ]
  },
@@ -159755,8 +159758,11 @@
   "language": "zh-Hans",
   "form": "",
   "old": "估算你已用掉一天安全聆听量的多少。100% 为上限；按 WHO 标准为一周的七分之一。它根据你设定的参考声压级、音量和歌曲响度计算得出。并未进行实际测量，因此准确度取决于该声压级。不构成医疗建议。",
-  "new": "估算你已用掉一天安全聆听量的多少。100% 为上限；按 WHO 标准为每周上限的七分之一。它根据你设定的参考声压级、音量和歌曲响度计算得出。并未进行实际测量，因此准确度取决于该声压级。不构成医疗建议。",
-  "why": "a seventh of the weekly limit, not of a week"
+  "new": "估算你已用掉一天安全聆听量的多少。100% 为每日上限；按 WHO 标准，即每周上限的七分之一。它根据你设定的参考声压级、音量和歌曲响度计算得出。并未进行实际测量，因此准确度取决于该声压级。不构成医疗建议。",
+  "why": "a seventh of the weekly limit, not of a week",
+  "earlier": [
+   "估算你已用掉一天安全聆听量的多少。100% 为上限；按 WHO 标准为每周上限的七分之一。它根据你设定的参考声压级、音量和歌曲响度计算得出。并未进行实际测量，因此准确度取决于该声压级。不构成医疗建议。"
+  ]
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
