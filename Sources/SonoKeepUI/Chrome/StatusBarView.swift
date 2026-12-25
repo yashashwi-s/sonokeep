@@ -282,12 +282,17 @@ public struct StatusBarView: View {
     }
 
     private func clearActiveFilters() {
-        appState.searchQuery = ""
+        let wasSuppressed = appState.suppressDisplayedTracksRecompute
+        appState.suppressDisplayedTracksRecompute = true
+        if !appState.searchQuery.isEmpty { appState.searchQuery = "" }
         appState.clearColumnBrowserSelections()
         if !appState.metadataPivotFilters.isEmpty {
             appState.clearAllMetadataPivotFilters()
         }
-        appState.clearFocusFilter()
+        if appState.focusFilter.isActive {
+            appState.clearFocusFilter()
+        }
+        appState.suppressDisplayedTracksRecompute = wasSuppressed
         appState.recomputeDisplayedTracks()
     }
 

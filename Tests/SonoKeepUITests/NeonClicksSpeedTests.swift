@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
@@ -96,5 +97,76 @@ final class NeonClicksSpeedTests: XCTestCase {
         }
         XCTAssertGreaterThan(model.selectionDerivedRecomputeCountForTesting, baselineRecomputes)
         XCTAssertEqual(model.contents.loveTrackTitle, String(localized: "Unlove Track"))
+    }
+
+    func testQueueMutationRevisionAndBoundedQueueCachePruning() {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        let songs = (0..<2_600).map { Track(filePath: "/music/q\($0).flac", format: .flac, title: "Q\($0)") }
+        let ids = songs.map(\.id)
+        for song in songs {
+            state.tracksByID[song.id] = song
+        }
+        let rev0 = state.queueMutationRevision
+        state.queueTrackIDs = ids
+        XCTAssertEqual(state.queueMutationRevision, rev0 &+ 1)
+
+        // Seed queueTracksByID above the 2,000 cap, including currentTrack
+        state.currentTrack = songs[2_599]
+        state.queueTracksByID = Dictionary(uniqueKeysWithValues: songs.map { ($0.id, $0) })
+        let tidiesBefore = state.queueTidyCount
+        _ = state.startQueueHydrationBatch(around: 1_200)
+        XCTAssertLessThanOrEqual(state.queueTracksByID.count, 2_000)
+        XCTAssertNotNil(state.queueTracksByID[songs[2_599].id], "currentTrack must survive queue cache pruning")
+        XCTAssertEqual(state.queueTidyCount, tidiesBefore, "Pruning over 2,000 must not increment queueTidyCount")
+    }
+
+    func testUndoManagerRatingAndLovedRegistrationHasNoRetainCycleAndCapsLevelsOfUndo() {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        let trackID = UUID()
+        weak var weakRatingUndo: UndoManager?
+        weak var weakLovedUndo: UndoManager?
+        var deadKey: ObjectIdentifier!
+
+        autoreleasepool {
+            let ratingUndo = UndoManager()
+            XCTAssertEqual(ratingUndo.levelsOfUndo, 0)
+            state.registerRatingUndo(previous: [(trackID, 0)], next: [(trackID, 80)], on: ratingUndo)
+            XCTAssertEqual(ratingUndo.levelsOfUndo, 30)
+            weakRatingUndo = ratingUndo
+            deadKey = ObjectIdentifier(ratingUndo)
+            state.undoTransactionStackByManager[deadKey] = [UUID()]
+
+            let lovedUndo = UndoManager()
+            state.registerLovedUndo(previous: [(trackID, false)], next: [(trackID, true)], on: lovedUndo)
+            XCTAssertEqual(lovedUndo.levelsOfUndo, 30)
+            weakLovedUndo = lovedUndo
+        }
+
+        XCTAssertNil(weakRatingUndo, "registerRatingUndo must not retain UndoManager in a cycle")
+        XCTAssertNil(weakLovedUndo, "registerLovedUndo must not retain UndoManager in a cycle")
+
+        // Registering a new UndoManager prunes dead ObjectIdentifier keys
+        let freshUndo = UndoManager()
+        state.trackRegisteredUndoManager(freshUndo)
+        XCTAssertNil(state.undoTransactionStackByManager[deadKey])
+    }
+
+    func testSyncActiveTabBatchesIntoSinglePublishAndSkipsNoOp() {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        var publishes = 0
+        let sub = state.$tabs.dropFirst().sink { _ in publishes += 1 }
+        defer { sub.cancel() }
+
+        state.isSwitchingTabs = true
+        state.searchQuery = "bach"
+        state.destination = .artists
+        state.isSwitchingTabs = false
+
+        publishes = 0
+        state.syncActiveTab()
+        XCTAssertEqual(publishes, 1, "syncActiveTab must publish at most once for multi-field updates")
+
+        state.syncActiveTab()
+        XCTAssertEqual(publishes, 1, "syncActiveTab must not publish when tab is unchanged")
     }
 }
