@@ -119,6 +119,27 @@ final class SoundChangesInARowTests: XCTestCase {
         XCTAssertNotEqual(sound.last, tone(blocks: 100, before: { _ in }, process: { _, _, _ in }).last)
     }
 
+    func testAnotherRoomCorrectionFileOrNoneWhileItIsSwitchedOffDoesNotTick() throws {
+        for isRemoved in [false, true] {
+            let room = ConvolutionEngine(sampleRate: Self.rate)
+            try room.loadRawImpulse(left: [0.3], sampleRate: Self.rate)
+            var settings = room.currentSettings
+            settings.isEnabled = true
+            room.updateSettings(settings)
+            room.reset()
+            let sound = tone(blocks: 100, before: { block in
+                if block == 50 {
+                    settings.isEnabled = false
+                    room.updateSettings(settings)
+                }
+                guard block == 53 else { return }
+                if isRemoved { room.clearImpulse() } else { _ = try? room.loadRawImpulse(left: [0.9], sampleRate: Self.rate) }
+            }, process: room.processStereo)
+            XCTAssertLessThan(sharpestCorner(sound, from: 2_000), 0.003, "removed: \(isRemoved)")
+            XCTAssertFalse(room.isAudioThreadEngaged)
+        }
+    }
+
     func testRoomCorrectionKeepsTheLastOfTwoQuickSampleRateChanges() throws {
         let room = ConvolutionEngine(sampleRate: 44_100)
         var impulse = [Float](repeating: 0, count: 24_000)

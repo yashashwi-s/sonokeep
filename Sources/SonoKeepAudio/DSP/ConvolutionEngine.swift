@@ -465,7 +465,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
         os_unfair_lock_lock(&lock)
         // A filter in use stays for its fade-out; without a file it cannot be switched on again.
         let previous = (kernel, nextKernel)
-        if !activeFlag.load(ordering: .acquiring) { kernel = nil }
+        if !isAudioThreadEngaged { kernel = nil }
         nextKernel = nil
         newestBuild &+= 1
         sourceLeftIR = []
@@ -680,7 +680,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
         // Keep the old kernel alive past the unlock, so its buffers are never freed while the audio thread waits.
         let previous = (kernel, nextKernel, finishedKernel)
         finishedKernel = nil
-        if kernel != nil, kernelSampleRate == targetSampleRate, activeFlag.load(ordering: .acquiring) {
+        if kernel != nil, kernelSampleRate == targetSampleRate, isAudioThreadEngaged {
             nextKernel = compiled
         } else {
             kernel = compiled
