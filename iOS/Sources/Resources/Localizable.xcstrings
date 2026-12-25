@@ -191327,7 +191327,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este archivo no contiene ningún ejemplar."
+            "value": "Este archivo no contiene ninguna copia física."
           }
         },
         "fr": {
@@ -191339,19 +191339,19 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このファイルには登録できる盤がありません。"
+            "value": "このファイルにはフィジカル盤の情報がありません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 파일에는 음반이 없습니다."
+            "value": "이 파일에는 실물 음반 정보가 없습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此文件中没有唱片。"
+            "value": "此文件中没有实体副本。"
           }
         }
       }
@@ -226261,13 +226261,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Reemplazar \"%@\"?"
+            "value": "¿Reemplazar «%@»?"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remplacer « %@ » ?"
+            "value": "Remplacer « %@ » ?"
           }
         },
         "ja": {
@@ -226279,7 +226279,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "\"%@\"을(를) 대치하시겠습니까?"
+            "value": "“%@” 프리셋을 대치하시겠습니까?"
           }
         },
         "zh-Hans": {
@@ -226295,7 +226295,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Du hast schon eine Voreinstellung mit diesem Namen. Ihre Einstellungen gehen verloren."
+            "value": "Du hast schon ein Preset mit diesem Namen. Seine Einstellungen gehen verloren."
           }
         },
         "en": {
@@ -226359,7 +226359,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Désactiver tout le scrobbling ?"
+            "value": "Désactiver tout le scrobbling ?"
           }
         },
         "ja": {
@@ -226377,7 +226377,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要关闭所有 Scrobble 同步吗？"
+            "value": "要关闭所有 Scrobble 吗？"
           }
         }
       }
@@ -226387,7 +226387,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine gespeicherten Token und Schlüssel werden von diesem Gerät gelöscht. Ausstehende Wiedergaben bleiben erhalten."
+            "value": "Deine gesicherten Token und Schlüssel werden von diesem Gerät gelöscht. Ausstehende Scrobbles bleiben erhalten."
           }
         },
         "en": {
@@ -226399,31 +226399,31 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus tokens y claves guardados se eliminan de este dispositivo. Las escuchas pendientes se conservan."
+            "value": "Tus tokens y claves guardados se eliminan de este dispositivo. Los scrobbles pendientes se conservan."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos jetons et clés enregistrés sont supprimés de cet appareil. Les écoutes en attente sont conservées."
+            "value": "Vos jetons et clés enregistrés sont supprimés de cet appareil. Les scrobbles en attente sont conservés."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "保存したトークンとキーはこのデバイスから削除されます。未送信の再生履歴は残ります。"
+            "value": "保存したトークンとキーはこのデバイスから削除されます。未送信のスクロブルは残ります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "저장된 토큰과 키가 이 기기에서 삭제됩니다. 대기 중인 감상 기록은 유지됩니다."
+            "value": "저장된 토큰과 키가 이 기기에서 삭제됩니다. 대기 중인 스크로블은 유지됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已保存的令牌和密钥将从此设备删除，待同步的播放记录会保留。"
+            "value": "已存储的令牌和密钥会从此设备删除，待发送的 Scrobble 会保留。"
           }
         }
       }
