@@ -80,6 +80,8 @@ Left: filter chips are drawn in three ways; bookmark groups sort É and Ä last;
 Check of 71c85eee, 13:30: the Mac is green; on the iPhone 1 of 500 tests was red, testAPlayerOpenedForItsQueueStartsThere. The repair before it cleared the flag in `.task`, which runs before the inner GeometryReader has been laid out. Repaired in 3c848627: a small object keeps the reason, so the order of the two `onChange(initial: true)` no longer matters. The check of it runs.
 Rule: `.task` and `onAppear` of a page run before the content of a GeometryReader inside it is asked for the first time.
 
+R-101 of REVIEW.md (title of the page for a new copy): the words of claude/all are taken over here, so that the branches agree.
+
 ## State (25 December, 09:00, end of the sixth cloud run)
 
 GREEN on both, everything: a760485f (448 iPhone tests, 2 skipped; all Mac tests), with IOS-72 to IOS-75. Tests: MobilePlayerCombinationsTests, and the disk-full test in MobileSyncClientTests. IOS-74 has none.

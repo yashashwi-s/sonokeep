@@ -113127,7 +113127,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue Bestandskarte"
+            "value": "Neues Exemplar"
           }
         },
         "en": {
@@ -113139,13 +113139,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nueva ficha"
+            "value": "Nueva copia"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nouvelle fiche"
+            "value": "Nouvel exemplaire"
           }
         },
         "ja": {
