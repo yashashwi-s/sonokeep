@@ -714,7 +714,13 @@ public struct ShortcutsSettingsView: View {
         appState.shortcutStatusError = nil
         appState.setShortcutRecordingActive(true)
 
+        let settings = NSApp.keyWindow
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // Somebody went on in another window: what is typed there is no shortcut.
+            if let settings, event.window !== settings {
+                stopRecording()
+                return event
+            }
             let code = UInt32(event.keyCode)
             let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
 
