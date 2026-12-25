@@ -2595,6 +2595,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var hasRepeatedTracks: Bool { trackRowIndexByID.count < tracks.count }
         /// A click on a column arrived before the list in its order: the table then starts at the top, not where the old first song went.
         private var awaitsNewOrder = false
+        private var orderClickedAt = Date.distantPast
+        /// Set once the old order came again: it may simply be the new one too, and then nothing more is to come.
+        private var newOrderIsDue = Date.distantFuture
+        var now: () -> Date = { Date() }
         private var isVirtualizedMode: Bool = false
         private var virtualizedRowCount: Int = 0
         private var lastVirtualizedRevision: Int = -1
@@ -3223,8 +3227,14 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 ? newTracksRevision == lastTracksRevision
                 : (isSortedElsewhere && customTracksRevision == lastCustomTracksRevision)
             let isOnlyClick = sortChanged && isOldList && !isInitialLoad && newTracks.count == lastTracksCount
-            let bringsNewOrder = tracksChanged && awaitsNewOrder && !isOnlyClick
-            if isOnlyClick { awaitsNewOrder = true } else if tracksChanged { awaitsNewOrder = false }
+            let bringsNewOrder = tracksChanged && awaitsNewOrder && !isOnlyClick && now() < newOrderIsDue
+            if isOnlyClick {
+                awaitsNewOrder = true
+                orderClickedAt = now()
+                newOrderIsDue = .distantFuture
+            } else if tracksChanged {
+                awaitsNewOrder = false
+            }
 
             let previousSingleAlbumContext = self.isSingleAlbumContext
             let nextSingleAlbumContext = tracksChanged
@@ -3255,6 +3265,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 self.rows = rebuiltRows
 
                 self.knownRowIndexes = nil
+
+                // The old order was only announced once more: the new one is still to come.
+                if bringsNewOrder, now().timeIntervalSince(orderClickedAt) < 10, previousRows.hasSameOrder(as: rebuiltRows) {
+                    awaitsNewOrder = true
+                    newOrderIsDue = orderClickedAt.addingTimeInterval(10)
+                }
 
                 if editingNow {
                     pendingReloadAfterEdit = true

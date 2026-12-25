@@ -242,7 +242,8 @@ final class InspectorEditTests: XCTestCase {
             isEditing = await eventually(within: 2) { await robot.settle(0.05); return robot.isTyping }
         }
         XCTAssertTrue(isEditing, "\(robot.focus), rows \(table.numberOfRows), selected \(table.selectedRow), "
-            + "in the window \(table.window != nil), another table \(table !== first)")
+            + "in the window \(table.window != nil), another table \(table !== first), "
+            + "edited \(table.editedRow), editing \(table.isEditingInline?() ?? false)")
         await state.setTrackLoved(trackID: songs[1].id, isLoved: true)
         var elsewhere = songs[1]
         elsewhere.isLoved = true

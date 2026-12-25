@@ -1,9 +1,9 @@
 {
   "area": "all",
-  "updated": "2026-12-25T13:37:30Z",
-  "now": "The ninth version is being checked on Mac, iPhone and iPad. This round is finished; the next one reads the result.",
+  "updated": "2026-12-25T13:40:24Z",
+  "now": "The ninth version is being checked on Mac, iPhone and iPad. The newest small repairs of both apps are already joined for the tenth.",
   "limits": {
-    "at": "2026-12-25T13:37:30Z",
+    "at": "2026-12-25T13:38:22Z",
     "window": 98,
     "reset": "2026-12-25T14:50:00Z",
     "week": 77
@@ -284,6 +284,17 @@
       "status": "testing",
       "note": "Each run's repair was right alone, but together they left gaps: when the Mac could not write one song, a title typed on the phone was lost. One recorded radio stream among the chosen songs stopped the tag edit of all of them. The first press of Play did nothing when Stop After Current Track was on. All repaired, the check on a Mac is still to come.",
       "updated": "2026-12-25T11:26:00Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "ALL-26",
+      "title": "The list of songs can jump to the top long after a click on a column",
+      "type": "bug",
+      "status": "testing",
+      "note": "When a click on a column changed nothing, because no song has a rating for example, the list kept waiting for a new order. The next added or removed song then threw it back to the top. Now it stops waiting after ten seconds. Not proven yet: the test for it has not run on a Mac.",
+      "updated": "2026-12-25T13:40:24Z",
       "commits": [],
       "media": [],
       "comments": []
