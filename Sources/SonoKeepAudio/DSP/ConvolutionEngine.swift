@@ -129,7 +129,10 @@ public final class ConvolutionEngine: @unchecked Sendable {
             }
 
             func clear() {
-                for p in [leftReal, leftImag, rightReal, rightImag] { p.update(repeating: 0, count: count) }
+                leftReal.update(repeating: 0, count: count)
+                leftImag.update(repeating: 0, count: count)
+                rightReal.update(repeating: 0, count: count)
+                rightImag.update(repeating: 0, count: count)
             }
 
             func deallocate() {
@@ -216,9 +219,12 @@ public final class ConvolutionEngine: @unchecked Sendable {
             blockIndex = 0
             primedBlocks = 0
             engagement = engaged ? 1 : 0
-            for p in [inputLeft, inputRight, outputLeft, outputRight, tailLeft, tailRight] {
-                p.update(repeating: 0, count: B)
-            }
+            inputLeft.update(repeating: 0, count: B)
+            inputRight.update(repeating: 0, count: B)
+            outputLeft.update(repeating: 0, count: B)
+            outputRight.update(repeating: 0, count: B)
+            tailLeft.update(repeating: 0, count: B)
+            tailRight.update(repeating: 0, count: B)
             waitingIndex = 0
             waitingLeft.update(repeating: 0, count: max(1, lead))
             waitingRight.update(repeating: 0, count: max(1, lead))
@@ -373,6 +379,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
     private var kernelSampleRate: Double = 0
     private var currentSampleRate: Double = 44_100
     private var settings: ConvolutionSettings = ConvolutionSettings()
+    private var cachedWet: Float = 1.0
+    private var cachedOutputGainLinear: Float = 1.0
     private var loadedInfo: LoadedImpulseInfo? = nil
     private var isProtectedBypassed: Bool = false
     /// Counts the filters asked for. Converting takes a while, and only the latest one asked for may be put to use.
@@ -382,9 +390,21 @@ public final class ConvolutionEngine: @unchecked Sendable {
     private let activeFlag = CompatAtomicBool(false)
     /// Set while the audio thread still has a fade-out to finish after convolution was switched off.
     private let fadingOutFlag = CompatAtomicBool(false)
+    /// Deferred reset requested off-RT while the audio thread is engaged; consumed wait-free on the next `processStereo`.
+    private let pendingResetFlag = CompatAtomicBool(false)
+
+    private static func clampedWet(for settings: ConvolutionSettings) -> Float {
+        Float(min(1.0, max(0.0, settings.wetDryMix)))
+    }
+
+    private static func linearGain(for settings: ConvolutionSettings) -> Float {
+        powf(10.0, Float(settings.gainDb) / 20.0)
+    }
 
     public init(sampleRate: Double = 44_100) {
         self.currentSampleRate = max(8_000, sampleRate)
+        self.cachedWet = Self.clampedWet(for: settings)
+        self.cachedOutputGainLinear = Self.linearGain(for: settings)
     }
 
     public var isAudioThreadActive: Bool {
@@ -427,6 +447,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
             if bypassed {
                 // Protected output must be untouched from the very next buffer.
                 fadingOutFlag.store(false, ordering: .releasing)
+                pendingResetFlag.store(false, ordering: .releasing)
                 kernel?.resetState(engaged: false)
             }
         }
@@ -437,6 +458,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
         os_unfair_lock_lock(&lock)
         let autoNormChanged = newSettings.autoNormalizeGain != settings.autoNormalizeGain
         settings = newSettings
+        cachedWet = Self.clampedWet(for: newSettings)
+        cachedOutputGainLinear = Self.linearGain(for: newSettings)
         if autoNormChanged { newestBuild &+= 1 }
         let build = newestBuild
         let srcL = sourceLeftIR
@@ -465,7 +488,10 @@ public final class ConvolutionEngine: @unchecked Sendable {
         os_unfair_lock_lock(&lock)
         // A filter in use stays for its fade-out; without a file it cannot be switched on again.
         let previous = (kernel, nextKernel)
-        if !isAudioThreadEngaged { kernel = nil }
+        if !isAudioThreadEngaged {
+            kernel = nil
+            pendingResetFlag.store(false, ordering: .releasing)
+        }
         nextKernel = nil
         newestBuild &+= 1
         sourceLeftIR = []
@@ -511,9 +537,19 @@ public final class ConvolutionEngine: @unchecked Sendable {
     }
 
     public func reset() {
+        if isAudioThreadEngaged {
+            // Defer zeroing up to 2 MB of filter history to the audio thread so seeks never contend with `processStereo`.
+            pendingResetFlag.store(true, ordering: .releasing)
+            return
+        }
         os_unfair_lock_lock(&lock)
-        // Switched off, it stays ready to fade in: at full strength it would begin with the silence of an empty filter.
-        kernel?.resetState(engaged: activeFlag.load(ordering: .acquiring))
+        if isAudioThreadEngaged {
+            pendingResetFlag.store(true, ordering: .releasing)
+        } else {
+            pendingResetFlag.store(false, ordering: .releasing)
+            // Switched off, it stays ready to fade in: at full strength it would begin with the silence of an empty filter.
+            kernel?.resetState(engaged: activeFlag.load(ordering: .acquiring))
+        }
         os_unfair_lock_unlock(&lock)
     }
 
@@ -719,12 +755,16 @@ public final class ConvolutionEngine: @unchecked Sendable {
             return
         }
 
+        if pendingResetFlag.exchange(false, ordering: .acquiringAndReleasing) {
+            kernel.resetState(engaged: activeFlag.load(ordering: .acquiring))
+        }
+
         let isStillProcessing = kernel.process(
             left: left,
             right: right,
             frameCount: frameCount,
-            wet: Float(min(1.0, max(0.0, settings.wetDryMix))),
-            outputGain: powf(10.0, Float(settings.gainDb) / 20.0),
+            wet: cachedWet,
+            outputGain: cachedOutputGainLinear,
             isEngaged: settings.isEffectivelyActive && nextKernel == nil
         )
         if !isStillProcessing, let next = nextKernel, finishedKernel == nil {
