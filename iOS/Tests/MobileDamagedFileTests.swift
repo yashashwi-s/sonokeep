@@ -72,4 +72,29 @@ final class MobileDamagedFileTests: XCTestCase {
         XCTAssertEqual(profile.bands.count, 2)
         XCTAssertTrue(profile.bands.allSatisfy { $0.q.isFinite && $0.gainDb.isFinite })
     }
+
+    // MARK: - Music servers
+
+    /// Five stars are stored as 100, and the largest number there is times 20 stopped the app.
+    @MainActor
+    func testAServerAnswerWithImpossibleNumbersIsRead() throws {
+        let largest = Int.max
+        let answer = """
+        {"id": "1", "title": "T", "album": "Al", "artist": "A", "duration": \(largest), "userRating": \(largest),
+         "playCount": \(largest), "samplingRate": \(largest), "size": \(largest), "suffix": "flac"}
+        """
+        let song = try JSONDecoder().decode(OpenSubsonicSong.self, from: Data(answer.utf8))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "MobileDamagedFileTests-\(UUID().uuidString)"))
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DamagedAnswer-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = MobileOpenSubsonicStore(userDefaults: defaults, cacheDirectory: folder)
+        let track = store.makeTrack(from: song, localURL: URL(fileURLWithPath: "/none/1.flac"))
+        XCTAssertEqual(track.rating, 100)
+        XCTAssertEqual(track.durationSeconds, 0)
+        XCTAssertEqual(track.sampleRate, 0)
+        XCTAssertEqual(song.toTrack(localOrStreamPath: "/none/1.flac").rating, 100)
+        // The head of an album page adds the lengths up.
+        XCTAssertTrue(MobileOpenSubsonicStore.totalSeconds(of: [song, song]).isFinite)
+    }
 }

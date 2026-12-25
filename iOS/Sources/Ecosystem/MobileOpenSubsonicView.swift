@@ -633,8 +633,8 @@ private struct ServerSongList: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(list.title).font(.headline)
                 if !list.artist.isEmpty { Text(list.artist).font(.subheadline).foregroundStyle(.secondary) }
-                let seconds = list.songs.reduce(0) { $0 + $1.duration }
-                Text("\(MobileLibraryFormatting.songCountLabel(list.songs.count)) · \(MobileLibraryFormatting.totalDurationSummary(Double(seconds)))")
+                let seconds = MobileOpenSubsonicStore.totalSeconds(of: list.songs)
+                Text("\(MobileLibraryFormatting.songCountLabel(list.songs.count)) · \(MobileLibraryFormatting.totalDurationSummary(seconds))")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

@@ -184,7 +184,7 @@ public struct OpenSubsonicSong: Identifiable, Codable, Sendable, Hashable {
         let resolvedBitrate: Int = bitRate ?? 0
         let resolvedArtists: [String] = artist.isEmpty ? [] : [artist]
         let resolvedGenres: [String] = (genre?.isEmpty == false) ? [genre!] : []
-        let resolvedRating: Int = (userRating ?? 0) * 20
+        let resolvedRating: Int = min(5, max(0, userRating ?? 0)) * 20
         let resolvedPlays: Int = playCount ?? 0
 
         return Track(
