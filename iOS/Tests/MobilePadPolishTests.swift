@@ -80,4 +80,16 @@ final class MobilePadPolishTests: XCTestCase {
         XCTAssertTrue(onQueue)
         XCTAssertFalse(workspace.opensPlayerOnQueue, "The next time the player opens on the cover again")
     }
+
+    /// Pulled wide with the iPad on its side, the inspector left a page of 316 points when the iPad was turned upright.
+    func testAWideInspectorGivesWayToThePage() {
+        let upright = MobileLayoutMetrics(containerWidth: 1024, containerHeight: 1366)
+        let shown = min(460, upright.widestInspector(besideSidebar: upright.idealSidebarWidth))
+        XCTAssertGreaterThanOrEqual(upright.containerWidth - upright.idealSidebarWidth - shown, 420)
+        XCTAssertGreaterThanOrEqual(shown, upright.idealInspectorWidth, "The usual width is not touched")
+
+        let sideways = MobileLayoutMetrics(containerWidth: 1366, containerHeight: 1024)
+        XCTAssertGreaterThanOrEqual(sideways.widestInspector(besideSidebar: sideways.idealSidebarWidth), 460)
+        XCTAssertEqual(upright.widestInspector(besideSidebar: 700), 280, "Never narrower than its buttons need")
+    }
 }

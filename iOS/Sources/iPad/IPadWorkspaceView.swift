@@ -191,6 +191,13 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
     }
 }
 
+extension MobileLayoutMetrics {
+    /// The widest the pinned inspector may be, so that the page between the two columns stays usable.
+    func widestInspector(besideSidebar sidebar: CGFloat) -> CGFloat {
+        max(MobileInspectorPreferences.clampedWidth(0), containerWidth - sidebar - 420)
+    }
+}
+
 /// A page inside the library that the window can open by itself.
 enum IPadPageRoute: Hashable {
     case album(String)
@@ -859,7 +866,9 @@ public struct IPadWorkspaceView<
         let pinned = metrics.supportsPersistentInspector && workspace.inspectorVisible
         let drawer = !metrics.supportsDualPane && workspace.drawerVisible
         let floating = !metrics.supportsPersistentInspector && workspace.floatingInspector
-        let width = workspace.inspectorWidth ?? metrics.idealInspectorWidth
+        let widest = metrics.widestInspector(besideSidebar: workspace.sidebarVisible ? sidebarWidth(metrics) : 0)
+        // The chosen width is kept for the next wide window. Only what is shown gives way.
+        let width = min(widest, workspace.inspectorWidth ?? metrics.idealInspectorWidth)
         return ZStack {
             HStack(spacing: 0) {
                 if metrics.supportsDualPane && workspace.sidebarVisible {
@@ -885,8 +894,8 @@ public struct IPadWorkspaceView<
                 }
                 if pinned {
                     inspector
-                        .frame(width: resizedWidth(width, by: dividerTranslation))
-                        .overlay(alignment: .leading) { resizeHandle(width) }
+                        .frame(width: resizedWidth(width, by: dividerTranslation, widest: widest))
+                        .overlay(alignment: .leading) { resizeHandle(width, widest: widest) }
                 }
             }
             .accessibilityHidden(drawer || floating)
@@ -982,8 +991,8 @@ public struct IPadWorkspaceView<
         let resets: Int
     }
 
-    private func resizedWidth(_ width: CGFloat, by delta: CGFloat) -> CGFloat {
-        MobileInspectorPreferences.clampedWidth(width + (direction == .rightToLeft ? delta : -delta))
+    private func resizedWidth(_ width: CGFloat, by delta: CGFloat, widest: CGFloat) -> CGFloat {
+        min(widest, MobileInspectorPreferences.clampedWidth(width + (direction == .rightToLeft ? delta : -delta)))
     }
 
     private var destinationTitle: String {
@@ -994,7 +1003,7 @@ public struct IPadWorkspaceView<
         }
     }
 
-    private func resizeHandle(_ width: CGFloat) -> some View {
+    private func resizeHandle(_ width: CGFloat, widest: CGFloat) -> some View {
         // Keep the grab zone strictly inside the inspector's leading margin (zero protrusion into the
         // detail column) so it never steals touches from trailing `MobileAlphabetIndexRail` controls.
         ZStack(alignment: .leading) {
@@ -1022,7 +1031,7 @@ public struct IPadWorkspaceView<
                 }
                 .onEnded { drag in
                     guard abs(drag.translation.width) >= abs(drag.translation.height) * 0.75 else { return }
-                    workspace.inspectorWidth = resizedWidth(width, by: drag.translation.width)
+                    workspace.inspectorWidth = resizedWidth(width, by: drag.translation.width, widest: widest)
                 }
         )
         .accessibilityElement()
