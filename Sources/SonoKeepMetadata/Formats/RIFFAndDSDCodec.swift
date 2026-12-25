@@ -137,6 +137,28 @@ public enum RIFFAndDSDCodec {
         return (track, artworks)
     }
 
+    /// How long a WAV was before its end was cut off, or nil when all of its sound is there.
+    static func secondsOfCutWAV(_ data: Data) -> Double? {
+        guard isWAV(data) else { return nil }
+        var bytesPerSecond = 0, largeSize: UInt64?, offset = 12
+        while offset + 8 <= data.count {
+            var size = UInt64(readUInt32LE(data, at: offset + 4))
+            let payload = offset + 8, available = UInt64(data.count - payload)
+            switch String(decoding: data[offset..<(offset + 4)], as: UTF8.self) {
+            case "ds64" where size >= 16 && size <= available: largeSize = readUInt64LE(data, at: payload + 8)
+            case "fmt " where size >= 16 && size <= available: bytesPerSecond = Int(readUInt32LE(data, at: payload + 8))
+            case "data":
+                // Programs that write into a pipe do not know the length and put the largest number they can.
+                if size == 0xFFFF_FFFF { size = largeSize ?? 0 } else if size >= 0x7FFF_0000 { return nil }
+                return size > available && bytesPerSecond > 0 ? Double(size) / Double(bytesPerSecond) : nil
+            default: break
+            }
+            guard size <= available else { return nil }
+            offset = payload + Int(size) + Int(size & 1)
+        }
+        return nil
+    }
+
     /// `RF64` and `BW64` are WAV files that can be larger than 4 GB.
     static func isWAV(_ data: Data) -> Bool {
         guard data.count >= 12 else { return false }
