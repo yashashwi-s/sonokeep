@@ -510,7 +510,7 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
         fileprivate var sortFields: Set<String> {
             switch self {
             case .ratingAndLoved: return ["rating", "loved", "isLoved", "is_loved"]
-            case .playCounts: return ["playCount", "play_count", "lastPlayed", "last_played"]
+            case .playCounts: return ["playCount", "play_count", "lastPlayed", "last_played", "skipCount", "skip_count"]
             }
         }
     }
@@ -530,7 +530,9 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
                 return unaffected
             }
             for (key, page) in state.pages {
-                if saved, changedFields.sortFields.contains(key.queryKey.sort.field) || !isUnaffected(key.queryKey.query) {
+                let field = key.queryKey.sort.field
+                if saved, changedFields.sortFields.contains(field) || !isUnaffected(key.queryKey.query)
+                    || Self.looksAtMarks(field, state.virtualTags) {
                     state.pages.removeValue(forKey: key)
                     continue
                 }
@@ -554,6 +556,14 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
             // A page being read right now may still hold the old values.
             state.generation &+= 1
         }
+    }
+
+    /// Whether a list sorted by a custom tag can change its order with a rating, a heart or a play.
+    private static func looksAtMarks(_ sortField: String, _ virtualTags: [VirtualTagDefinition]?) -> Bool {
+        guard sortField.hasPrefix("virtual:") else { return false }
+        let key = sortField.dropFirst("virtual:".count)
+        guard let expression = virtualTags?.first(where: { $0.key == key })?.expression.lowercased() else { return true }
+        return ["rating", "is_loved", "play_count", "skip_count"].contains(where: expression.contains)
     }
 
     /// Drops the lists made with other custom tags than the ones asked for now. Editing a tag changes what they show and in which order.

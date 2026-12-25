@@ -26,4 +26,36 @@ final class RandomListChangesTests: XCTestCase {
         }
         await db.close()
     }
+
+    func testARatingMovesSongsInAListSortedByACustomTagOfRatings() async throws {
+        let db = try LibraryDatabase.inMemory()
+        var tracks = threeSongs()
+        try await db.upsertTracks(tracks)
+        let store = VirtualizedTrackStore(database: db, pageSize: 2, maxCachedPages: 8)
+        let tags = VirtualTagDefinition.builtIns + [VirtualTagDefinition(key: "mine", displayName: "Mine", expression: "star_rating")]
+        let byStars = TrackSortSpec(field: "virtual:mine"), byDecade = TrackSortSpec(field: "virtual:decade")
+        for sort in [byStars, byDecade] { _ = try await store.fetchPage(offset: 0, limit: 3, sort: sort, virtualTags: tags) }
+        try await db.setTracksRating(trackIDs: [tracks[0].id], rating: 100)
+        tracks[0].rating = 100
+        store.updateListeningMarks(of: [tracks[0]], saved: true)
+        XCTAssertEqual(store.cachedRow(at: 2, sort: byDecade)?.rating, 100, "a list the stars do not move stays on screen")
+        let rows = try await store.fetchPage(offset: 0, limit: 3, sort: byStars, virtualTags: tags)
+        XCTAssertEqual(rows.map(\.artist), ["Beta", "Gamma", "Alpha"])
+        await db.close()
+    }
+
+    func testASkipMovesSongsInAListSortedBySkips() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let tracks = threeSongs()
+        try await db.upsertTracks(tracks)
+        let store = VirtualizedTrackStore(database: db, pageSize: 2, maxCachedPages: 8)
+        let sort = TrackSortSpec(field: "skipCount", ascending: false)
+        _ = try await store.fetchPage(offset: 0, limit: 3, sort: sort)
+        try await db.recordPlay(trackID: tracks[2].id, completed: false)
+        let skipped = try await db.fetchTracks(ids: [tracks[2].id])
+        store.updateListeningMarks(of: skipped, saved: true, changedFields: .playCounts)
+        let rows = try await store.fetchPage(offset: 0, limit: 3, sort: sort)
+        XCTAssertEqual(rows.map(\.artist), ["Gamma", "Alpha", "Beta"])
+        await db.close()
+    }
 }
