@@ -401,35 +401,36 @@ public struct LibraryHealthView: View {
                     .foregroundStyle(issue.severity.color(for: palette))
                     .frame(width: 52, alignment: .leading)
 
-                // Issue summary
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(issue.title)
-                        .font(.caption.weight(.semibold))
-                    Text(countText(issue.trackIDs.count, "track"))
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Text(issue.detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text("Fix: \(issue.suggestedFixDescription)")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
-
-                Spacer(minLength: 8)
-
-                // Direct action buttons. The words beside them can wrap, a button would be cut off.
-                HStack(spacing: 6) {
-                    issueActionButtons(for: issue, isBusy: isBusy)
-
-                    Button("Select") {
-                        appState.selectedTrackIDs = Set(issue.trackIDs)
-                        appState.destination = .allTracks
+                RowOrStack(spacing: 12, lineSpacing: 8) {
+                    // Issue summary
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(issue.title)
+                            .font(.caption.weight(.semibold))
+                        Text(countText(issue.trackIDs.count, "track"))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Text(issue.detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("Fix: \(issue.suggestedFixDescription)")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+
+                    // Direct action buttons. A button would be cut off, so without room beside the words they stand below them.
+                    HStack(spacing: 6) {
+                        issueActionButtons(for: issue, isBusy: isBusy)
+
+                        Button("Select") {
+                            appState.selectedTrackIDs = Set(issue.trackIDs)
+                            appState.destination = .allTracks
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
                 }
-                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if isExpanded {
