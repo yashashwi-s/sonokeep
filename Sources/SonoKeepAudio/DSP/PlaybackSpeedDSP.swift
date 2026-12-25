@@ -173,6 +173,104 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         return outLeft.count
     }
 
+    /// Finishes time-scaled playback at the configured rate without feeding artificial trailing zeros into WSOLA's
+    /// cross-correlation search (which would otherwise shrink candidate energy and drag the final frames into silence).
+    /// Produces at least `minimumOutputFrames` when real audio is buffered, then resets internal state.
+    func finishPracticeStretch(
+        minimumOutputFrames: Int,
+        outLeft: inout [Float],
+        outRight: inout [Float]
+    ) -> Int {
+        outLeft.removeAll(keepingCapacity: true)
+        outRight.removeAll(keepingCapacity: true)
+        guard minimumOutputFrames > 0, !inLeft.isEmpty else {
+            reset()
+            return 0
+        }
+        guard !isIdentity, preservePitch else {
+            return flush(outLeft: &outLeft, outRight: &outRight)
+        }
+
+        let validEnd = inLeft.count
+        let hop = synthesisHop
+        let win = windowSize
+        let tol = searchTolerance
+        let analysisHop = Double(hop) * rate
+
+        if validEnd < hop {
+            if hasPreviousFrame {
+                crossfadeTail(into: 0, length: validEnd, outLeft: &outLeft, outRight: &outRight)
+            } else {
+                outLeft.append(contentsOf: inLeft)
+                outRight.append(contentsOf: inRight)
+            }
+            reset()
+            return outLeft.count
+        }
+
+        // Keep every candidate head [start ..< start + hop] and at least `minCrossfade` samples of its natural tail
+        // inside real audio so neither the correlation search nor the final overlap-add sees artificial zero padding.
+        let minCrossfade = min(hop / 4, validEnd - hop)
+        let maxValidStart = validEnd - hop - minCrossfade
+        var prevValid = hasPreviousFrame ? hop : 0
+
+        outLeft.reserveCapacity(minimumOutputFrames + hop)
+        outRight.reserveCapacity(minimumOutputFrames + hop)
+
+        while outLeft.count < minimumOutputFrames {
+            let nominalStart = Int(readCursor.rounded())
+            let minStart: Int
+            let maxStart: Int
+            if nominalStart + tol <= validEnd - win {
+                minStart = max(0, nominalStart - tol)
+                maxStart = nominalStart + tol
+            } else {
+                maxStart = min(nominalStart + tol, maxValidStart)
+                minStart = max(0, min(nominalStart - tol, maxStart - tol))
+            }
+
+            let chosenStart: Int
+            if !hasPreviousFrame {
+                chosenStart = min(max(0, nominalStart), maxValidStart)
+                for i in 0..<hop {
+                    outLeft.append(inLeft[chosenStart + i])
+                    outRight.append(inRight[chosenStart + i])
+                }
+            } else {
+                if prevValid > 0 {
+                    chosenStart = bestCorrelationOffset(
+                        minStart: minStart,
+                        maxStart: maxStart,
+                        matchLength: prevValid
+                    )
+                } else {
+                    chosenStart = maxStart
+                }
+                if prevValid == hop {
+                    crossfadeTail(into: chosenStart, outLeft: &outLeft, outRight: &outRight)
+                } else {
+                    crossfadeTail(into: chosenStart, length: prevValid, outLeft: &outLeft, outRight: &outRight)
+                    for i in prevValid..<hop {
+                        outLeft.append(inLeft[chosenStart + i])
+                        outRight.append(inRight[chosenStart + i])
+                    }
+                }
+            }
+
+            let availTail = min(hop, max(0, validEnd - (chosenStart + hop)))
+            for i in 0..<availTail {
+                prevTailLeft[i] = inLeft[chosenStart + hop + i]
+                prevTailRight[i] = inRight[chosenStart + hop + i]
+            }
+            prevValid = availTail
+            hasPreviousFrame = true
+            readCursor += analysisHop
+        }
+
+        reset()
+        return outLeft.count
+    }
+
     // MARK: - Varispeed (preservePitch == false)
 
     /// Straight line between two samples.
@@ -390,15 +488,29 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         }
     }
 
+    /// Overlap-adds `length` valid tail samples (`0..<synthesisHop`) using a matching raised-cosine ramp so
+    /// partial tails near EOF finish smoothly without a step discontinuity.
+    private func crossfadeTail(into start: Int, length: Int, outLeft: inout [Float], outRight: inout [Float]) {
+        guard length > 0 else { return }
+        let invLen = Float.pi / Float(length)
+        for i in 0..<length {
+            let fadeIn = 0.5 * (1.0 - cosf(invLen * Float(i)))
+            let fadeOut = 1.0 - fadeIn
+            outLeft.append(prevTailLeft[i] * fadeOut + inLeft[start + i] * fadeIn)
+            outRight.append(prevTailRight[i] * fadeOut + inRight[start + i] * fadeIn)
+        }
+    }
+
     /// The start in `minStart...maxStart` where the input looks most like the natural continuation of the last frame.
-    private func bestCorrelationOffset(minStart: Int, maxStart: Int) -> Int {
+    private func bestCorrelationOffset(minStart: Int, maxStart: Int, matchLength: Int? = nil) -> Int {
         guard maxStart > minStart else { return minStart }
-        let hop = synthesisHop
+        let length = min(synthesisHop, matchLength ?? synthesisHop)
+        guard length > 0 else { return (minStart + maxStart) / 2 }
         // One offset for both channels. Choosing the stronger reference also
         // works for pure side signals which cancel completely in a mono sum.
         var l: Float = 0, r: Float = 0
-        vDSP_svesq(prevTailLeft, 1, &l, vDSP_Length(hop))
-        vDSP_svesq(prevTailRight, 1, &r, vDSP_Length(hop))
+        vDSP_svesq(prevTailLeft, 1, &l, vDSP_Length(length))
+        vDSP_svesq(prevTailRight, 1, &r, vDSP_Length(length))
         guard max(l, r) > 1e-12 else { return (minStart + maxStart) / 2 }
         let reference = l >= r ? prevTailLeft : prevTailRight
         let input = l >= r ? inLeft : inRight
@@ -407,9 +519,9 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
             input.withUnsafeBufferPointer { signal in
                 // Above 48 kHz, search an averaged-down copy first and settle the exact sample afterwards.
                 let factor = geometryScale
-                guard factor > 1 else {
+                guard factor > 1, length >= factor * 8, maxStart - minStart >= factor else {
                     return minStart + Self.bestMatch(
-                        reference: ref.baseAddress!, length: hop,
+                        reference: ref.baseAddress!, length: length,
                         signal: signal.baseAddress! + minStart, offsets: maxStart - minStart + 1
                     )
                 }
@@ -419,17 +531,17 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
                     vDSP_desamp(source, factor, filter, &output, vDSP_Length(count), vDSP_Length(factor))
                     return output
                 }
-                let shortHop = hop / factor
+                let shortLength = length / factor
                 let shortOffsets = (maxStart - minStart) / factor + 1
                 let coarse = minStart + factor * Self.bestMatch(
-                    reference: averaged(ref.baseAddress!, count: shortHop), length: shortHop,
-                    signal: averaged(signal.baseAddress! + minStart, count: shortHop + shortOffsets - 1),
+                    reference: averaged(ref.baseAddress!, count: shortLength), length: shortLength,
+                    signal: averaged(signal.baseAddress! + minStart, count: shortLength + shortOffsets - 1),
                     offsets: shortOffsets
                 )
                 let from = max(minStart, coarse - factor)
                 let to = min(maxStart, coarse + factor)
                 return from + Self.bestMatch(
-                    reference: ref.baseAddress!, length: hop,
+                    reference: ref.baseAddress!, length: length,
                     signal: signal.baseAddress! + from, offsets: to - from + 1
                 )
             }

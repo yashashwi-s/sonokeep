@@ -72,6 +72,83 @@ final class NeonAudioStandardsTests: XCTestCase {
         }
     }
 
+    func testPracticeRatePipelineWSOLAEOFStaysInsideRealAudioForChordsAndStreaming() throws {
+        // Verifies Fault #91 across 44.1, 48, 352.8, and 384 kHz for both an artificial C-major triad
+        // (whose non-zero end sample previously caused normalized cross-correlation to chase artificial
+        // zero padding and leave a silent hole or step click) and chunked streaming delivery.
+        let drive = PracticeDrive(
+            mode: .lock,
+            rate: 0.75,
+            sourceReference: .assumeA440,
+            targetReferenceHz: nil,
+            fineTrimCents: 0.0
+        )
+
+        for sampleRate in [44_100.0, 48_000.0, 352_800.0, 384_000.0] {
+            let frameCount = Int(sampleRate.rounded()) // 1.0 second
+            var inputL = [Float](repeating: 0, count: frameCount)
+            var inputR = [Float](repeating: 0, count: frameCount)
+            let freqs = [261.63, 329.63, 392.0]
+            var maxInputStep: Float = 0
+            for i in 0..<frameCount {
+                let t = Double(i) / sampleRate
+                var sample = 0.0
+                for f in freqs { sample += 0.3 * sin(2.0 * Double.pi * f * t) }
+                let s = Float(sample)
+                inputL[i] = s
+                inputR[i] = s
+                if i > 0 { maxInputStep = max(maxInputStep, abs(s - inputL[i - 1])) }
+            }
+
+            let pipeline = try PracticeRatePipeline(drive: drive, sampleRate: sampleRate)
+            var outL: [Float] = []
+            var outR: [Float] = []
+            let chunk = 4_096
+            var offset = 0
+            while offset < frameCount {
+                let stop = min(frameCount, offset + chunk)
+                let res = pipeline.process(
+                    left: Array(inputL[offset..<stop]),
+                    right: Array(inputR[offset..<stop]),
+                    final: stop == frameCount
+                )
+                outL.append(contentsOf: res.left)
+                outR.append(contentsOf: res.right)
+                offset = stop
+            }
+
+            let expectedFrames = Int((Double(frameCount) / 0.75).rounded())
+            XCTAssertEqual(outL.count, expectedFrames, "Unexpected streamed output count at \(sampleRate) Hz")
+            XCTAssertEqual(outR.count, expectedFrames, "Unexpected streamed right count at \(sampleRate) Hz")
+
+            let tail20msFrames = Int((0.020 * sampleRate).rounded())
+            let tail20msRMSLeft = rms(outL.suffix(tail20msFrames))
+            let tail20msRMSRight = rms(outR.suffix(tail20msFrames))
+            // Chord ideal RMS is sqrt(3 * 0.3^2 / 2) ≈ 0.367; previously collapsed to ~0.012 at 44.1/352.8 kHz.
+            XCTAssertGreaterThan(
+                tail20msRMSLeft, 0.2,
+                "Chord final 20 ms left RMS at \(sampleRate) Hz collapsed to \(tail20msRMSLeft)"
+            )
+            XCTAssertGreaterThan(
+                tail20msRMSRight, 0.2,
+                "Chord final 20 ms right RMS at \(sampleRate) Hz collapsed to \(tail20msRMSRight)"
+            )
+
+            // Verify no hard step click in the final 100 ms.
+            let tail100ms = outL.suffix(Int((0.100 * sampleRate).rounded()))
+            var maxTailStep: Float = 0
+            var prev = tail100ms.first ?? 0
+            for s in tail100ms.dropFirst() {
+                maxTailStep = max(maxTailStep, abs(s - prev))
+                prev = s
+            }
+            XCTAssertLessThan(
+                maxTailStep, maxInputStep * 2.5,
+                "Click detected in final 100 ms at \(sampleRate) Hz: max step \(maxTailStep) vs input \(maxInputStep)"
+            )
+        }
+    }
+
     // MARK: - 2. HarmonicKeyAnalyzer Single-Pass FFT Cache Verification
 
     private func synthesizeChordProgression(
