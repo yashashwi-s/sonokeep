@@ -586,7 +586,7 @@ public struct ImportExportView: View {
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                         .frame(width: 56, alignment: .trailing)
-                                    Text("\(match.mergedPlayCount)")
+                                    Text("\(match.plays(from: match.currentPlayCount, strategy: lfmMergeStrategy))")
                                         .font(.caption.weight(.semibold).monospacedDigit())
                                         .frame(width: 56, alignment: .trailing)
                                 }
@@ -1080,7 +1080,9 @@ public struct ImportExportView: View {
 
     /// Merges a library that was already read. The folder change is applied here and only here: applied twice,
     /// "/Volumes/Music" to "/Volumes/Music SSD" would end up as "/Volumes/Music SSD SSD".
-    private func importLibrary(_ library: ITunesImportResult, remapFrom: String, remapTo: String) async throws {
+    private func importLibrary(
+        _ library: ITunesImportResult, remapFrom: String, remapTo: String
+    ) async throws -> IncrementalImportApplyResult {
         var library = library
         if !remapFrom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let rules = [PathRemappingRule(from: remapFrom, to: remapTo)]
@@ -1088,7 +1090,15 @@ public struct ImportExportView: View {
                 library.tracks[index].filePath = ImporterPathRemapper.remap(library.tracks[index].filePath, rules: rules).path
             }
         }
-        try await appState.importLibrary(library)
+        return try await appState.importLibrary(library)
+    }
+
+    /// What changed in this library, not how much the file holds: imported a second time, nothing does.
+    private func importSummary(_ result: IncrementalImportApplyResult) -> String {
+        let diff = result.diff
+        let playlistCount = diff.newPlaylists.count + diff.updatedPlaylists.count
+            + diff.newSmartPlaylists.count + diff.updatedSmartPlaylists.count
+        return String(localized: "Added \(countText(result.addedTracks.count, "track")), updated \(countText(result.updatedTracks.count, "track")) and \(countText(playlistCount, "playlist")).")
     }
 
     private func pickAndParseITunesXML() {
@@ -1124,9 +1134,7 @@ public struct ImportExportView: View {
         defer { appState.musicRoot.runningWork.end(work) }
 
         do {
-            try await importLibrary(parsed, remapFrom: itunesRemapFrom, remapTo: itunesRemapTo)
-
-            let summary = String(localized: "Imported \(countText(parsed.tracks.count, "track")), \(countText(parsed.manualPlaylists.count, "playlist")), \(countText(parsed.folders.count, "folder")), \(countText(parsed.smartPlaylists.count, "smart playlist")).")
+            let summary = importSummary(try await importLibrary(parsed, remapFrom: itunesRemapFrom, remapTo: itunesRemapTo))
             statusBanner = summary
             appState.showToast(String(localized: "Apple Music Import Complete"), detail: summary)
             itunesPreview = nil
@@ -1173,9 +1181,7 @@ public struct ImportExportView: View {
 
         do {
             let library = ITunesImportResult(tracks: parsed.tracks, manualPlaylists: parsed.manualPlaylists, warnings: parsed.warnings)
-            try await importLibrary(library, remapFrom: swinsianRemapFrom, remapTo: swinsianRemapTo)
-
-            let summary = String(localized: "Imported \(countText(parsed.tracks.count, "track")) and \(countText(parsed.manualPlaylists.count, "playlist")) from Swinsian 3.")
+            let summary = importSummary(try await importLibrary(library, remapFrom: swinsianRemapFrom, remapTo: swinsianRemapTo))
             statusBanner = summary
             appState.showToast(String(localized: "Swinsian Import Complete"), detail: summary)
             swinsianPreview = nil
@@ -1213,22 +1219,17 @@ public struct ImportExportView: View {
     }
 
     private func applyLastFMMatches() async {
-        guard !lfmMatches.isEmpty else { return }
+        guard !lfmMatches.isEmpty, !isMergingLastFM else { return }
         isMergingLastFM = true
         errorBanner = nil
         defer { isMergingLastFM = false }
         let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
         defer { appState.musicRoot.runningWork.end(work) }
 
-        let matchedIDs = Set(lfmMatches.map(\.trackID))
-
         do {
-            let matched = try await appState.database.fetchTracks(ids: Array(matchedIDs))
-            let changed = appState.lastFMClient.applyMatches(lfmMatches, to: matched)
-            try await appState.database.upsertTracks(changed)
-            await appState.reloadTracksFromDatabase()
-            statusBanner = String(localized: "Merged Last.fm stats into \(countText(changed.count, "track")).")
-            appState.showToast(String(localized: "Last.fm Stats Merged"), detail: String(localized: "\(countText(changed.count, "track")) updated"))
+            let count = try await appState.mergeLastFMPlays(lfmMatches, strategy: lfmMergeStrategy)
+            statusBanner = String(localized: "Merged Last.fm stats into \(countText(count, "track")).")
+            appState.showToast(String(localized: "Last.fm Stats Merged"), detail: String(localized: "\(countText(count, "track")) updated"))
             lfmMatches = []
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not save merged play counts."))
@@ -1302,6 +1303,8 @@ public struct ImportExportView: View {
            let sp = appState.smartPlaylists.first(where: { $0.id == id }) {
             return (sp.name, await appState.smartPlaylistTracks(sp))
         }
+        // A chosen playlist that was deleted meanwhile is not the current view.
+        guard selection == "currentView" else { return ("", []) }
         return (String(localized: "SonoKeep View"), appState.displayedTracks)
     }
 

@@ -1248,6 +1248,7 @@ extension AppState {
             self.activeLibraryDirectory = targetDir
             self.database = newDB
             self.activeDatabaseBox.database = newDB
+            OpenSubsonicBridgeCoordinator.shared.use(newDB, insteadOf: previousDB)
             self.virtualizedTrackStore = VirtualizedTrackStore(database: newDB)
             self.albumNotesStore = newNotesStore
             self.safeTagWriter = SafeTagWriter(snapshotDirectory: newSnapshotsDir, backupRawFiles: false)
@@ -1300,6 +1301,14 @@ extension AppState {
             self.allBookmarks = destBookmarks
             self.currentTrackBookmarks = []
             self.currentTrackPracticeLoops = []
+            // What the tools found is about the songs of the library before.
+            self.latestHealthReport = nil
+            self.missingTracksCache = []
+            self.needsHealthScanAgain = false
+            self.latestDuplicateGroups = []
+            self.latestYearInReviewReport = nil
+            DuplicateUndoSessionStore.shared.hasScanned = false
+            AudioIntegrityRun.shared.stop()
 
             let updatedEntry = LibraryCatalogEntry(
                 id: entry.id,

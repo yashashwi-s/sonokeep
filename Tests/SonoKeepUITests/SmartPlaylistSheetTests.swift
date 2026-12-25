@@ -1,0 +1,93 @@
+import AppKit
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepCore
+@testable import SonoKeepUI
+
+/// The sheets for playlists save once, and save what their fields show.
+@MainActor
+final class SmartPlaylistSheetTests: XCTestCase {
+    private func fields(in window: NSWindow) -> [NSTextField] {
+        var found: [NSTextField] = [], queue: [NSView] = [window.contentView].compactMap { $0 }
+        while let view = queue.popLast() {
+            if let field = view as? NSTextField, field.isEditable { found.append(field) }
+            queue += view.subviews
+        }
+        return found
+    }
+
+    /// Two presses before the first one is stored.
+    func testReturnPressedTwiceMakesOnePlaylist() async throws {
+        let robot = try await MacRobot(tracks: MacRobot.songs(20)) { $0.destination = .allTracks }
+        defer { robot.close() }
+        await robot.show()
+        let before = robot.state.smartPlaylists.count
+        robot.state.activeSheet = .smartPlaylistEditor(nil)
+        await robot.settle(0.9)
+        let sheet = try XCTUnwrap(robot.window.attachedSheet)
+        try pressReturnTwice(in: sheet)
+        let closed = await eventually(within: 5) { robot.window.attachedSheet == nil }
+        XCTAssertTrue(closed)
+        await robot.settle(0.5)
+        XCTAssertEqual(robot.state.smartPlaylists.count, before + 1)
+    }
+
+    func testReturnPressedTwiceMakesOnePlainPlaylist() async throws {
+        let robot = try await MacRobot(tracks: MacRobot.songs(20)) { $0.destination = .allTracks }
+        defer { robot.close() }
+        await robot.show()
+        robot.state.activeSheet = .newManualPlaylist
+        await robot.settle(0.9)
+        let sheet = try XCTUnwrap(robot.window.attachedSheet)
+        await robot.type("night", in: sheet)
+        try pressReturnTwice(in: sheet)
+        let closed = await eventually(within: 5) { robot.window.attachedSheet == nil }
+        XCTAssertTrue(closed)
+        await robot.settle(0.5)
+        XCTAssertEqual(robot.state.manualPlaylists.map(\.name), ["night"])
+    }
+
+    private func pressReturnTwice(in sheet: NSWindow) throws {
+        for _ in 1...2 {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                let event = try XCTUnwrap(NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: sheet.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                    isARepeat: false, keyCode: 36
+                ))
+                sheet.sendEvent(event)
+            }
+        }
+    }
+
+    /// The number is typed and Save is clicked, without Return in the field.
+    func testATypedLimitIsSavedWithoutReturn() async throws {
+        let list = SmartPlaylist(
+            name: "Short", rootGroup: SmartRuleGroup(matchMode: .all, children: []), limit: SmartPlaylistLimit(amount: 50, unit: .tracks)
+        )
+        let robot = try await MacRobot(tracks: MacRobot.songs(20)) { state in
+            state.destination = .allTracks
+            await state.upsertSmartPlaylist(list)
+        }
+        defer { robot.close() }
+        await robot.show()
+        robot.state.activeSheet = .smartPlaylistEditor(list)
+        await robot.settle(0.9)
+        let sheet = try XCTUnwrap(robot.window.attachedSheet)
+        let field = try XCTUnwrap(fields(in: sheet).first { $0.stringValue == "50" })
+        XCTAssertTrue(sheet.makeFirstResponder(field))
+        let editor = try XCTUnwrap(sheet.firstResponder as? NSTextView)
+        editor.selectAll(nil)
+        await robot.type("7", in: sheet)
+        // The key equivalent of the button, which leaves the field alone as a click does.
+        let hit = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: sheet.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+            isARepeat: false, keyCode: 36
+        )
+        try XCTSkipUnless(sheet.performKeyEquivalent(with: try XCTUnwrap(hit)), "The button cannot be pressed this way here")
+        let closed = await eventually(within: 5) { robot.window.attachedSheet == nil }
+        XCTAssertTrue(closed)
+        XCTAssertEqual(robot.state.smartPlaylists.first { $0.id == list.id }?.limit?.amount, 7)
+    }
+}

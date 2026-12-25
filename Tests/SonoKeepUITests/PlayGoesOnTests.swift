@@ -1,0 +1,240 @@
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepAudio
+@testable import SonoKeepCore
+@testable import SonoKeepIntegrations
+@testable import SonoKeepUI
+
+/// Where the music goes on after Stop, Undo, a restored session, a cleared queue and the radio.
+@MainActor
+final class PlayGoesOnTests: XCTestCase {
+    private var state: AppState!
+    private var folder: URL!
+    private var songs: [Track] = []
+
+    override func setUp() async throws {
+        try await super.setUp()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepPlayGoesOn-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let made = folder!
+        addTeardownBlock { try? FileManager.default.removeItem(at: made) }
+        state = AppState(appDataDirectory: made, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        state.volume = 0
+    }
+
+    override func tearDown() async throws {
+        state?.internetRadioPlayer.stop()
+        state?.playbackEngine.stop()
+        state = nil
+        try await super.tearDown()
+    }
+
+    /// Files that do not exist: the queue can be followed, nothing is heard.
+    private func addSilentRows(_ count: Int, offline: Set<Int> = []) async throws {
+        songs = MacRobot.songs(count)
+        for index in offline { songs[index].isOffline = true }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+    }
+
+    /// Real silent files.
+    private func addRealSongs(seconds: [Double]) async throws {
+        try XCTSkipIf(CoreAudioDeviceManager().defaultOutputDevice() == nil, "Needs an audio output")
+        songs = []
+        for (index, length) in seconds.enumerated() {
+            let url = folder.appendingPathComponent("\(index + 1).wav")
+            try TestFixtures.writeSilentWAV(to: url, durationSeconds: length)
+            songs.append(Track(
+                filePath: url.path, format: .wav, sampleRate: 44_100, bitDepth: 16, channels: 2,
+                durationSeconds: length, isLossless: true, title: "Song \(index + 1)", artists: ["Artist"],
+                album: "Album \(index + 1)", albumArtists: ["Artist"], trackNumber: 1
+            ))
+        }
+        try await state.database.upsertTracks(songs)
+    }
+
+    private func pause(_ seconds: Double) async {
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
+    /// The third song was clicked; the first is on a drive that is away.
+    func testTheClickedSongStartsAlthoughOneBeforeItIsOffline() async throws {
+        try await addSilentRows(4, offline: [0])
+        await state.playTracks(songs, startAt: 2)
+        XCTAssertEqual(state.queueManager.queue, [songs[1].id, songs[2].id, songs[3].id])
+        XCTAssertEqual(state.queueManager.currentIndex, 1)
+    }
+
+    func testASessionComesBackAtItsSongAlthoughOneBeforeItIsGone() async throws {
+        try await addSilentRows(4, offline: [0])
+        let session = SavedQueue(name: "Evening", trackIDs: songs.map(\.id), currentIndex: 2, currentPositionSeconds: 0)
+        try await state.database.upsertSavedQueue(session)
+        let isBack = await state.restoreListeningSession(id: session.id, autoPlay: false)
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(state.currentTrack?.id, songs[2].id)
+        XCTAssertEqual(state.queueManager.currentTrackID, songs[2].id)
+    }
+
+    /// Repeat was switched on after the queue had been replaced. The button still shows it, so it has to work.
+    func testUndoOfAReplacedQueueLeavesRepeatAsItIs() async throws {
+        try await addSilentRows(6)
+        state.queueManager.replaceQueue([songs[4].id, songs[5].id], startAt: 0)
+        state.syncQueueSnapshot()
+        await state.playTracks(Array(songs[0..<3]))
+        state.repeatMode = .all
+        let isBack = await state.undoLastQueueReplacement()
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(state.queueManager.queue, [songs[4].id, songs[5].id])
+        XCTAssertEqual(state.repeatMode, .all)
+        XCTAssertEqual(state.queueManager.repeatMode, .all)
+    }
+
+    /// Stop After This Song has stopped the music. Switched on again before pressing Play, it means the next song.
+    func testPlayGoesOnWhenStopAfterThisSongIsSwitchedOnAgain() async throws {
+        try await addSilentRows(3)
+        state.queueManager.replaceQueue([songs[0].id, songs[1].id], startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        state.stopAfterCurrent = true
+        await state.handleTrackDidFinish(songs[0])
+        XCTAssertFalse(state.stopAfterCurrent)
+        XCTAssertEqual(state.queueManager.currentIndex, 0)
+        state.stopAfterCurrent = true
+        XCTAssertTrue(state.continueStoppedQueue())
+        await eventually(within: 3) { self.state.queueManager.currentIndex == 1 }
+        XCTAssertEqual(state.queueManager.currentIndex, 1)
+    }
+
+    func testRestartAfterStopKeepsTheQueue() async throws {
+        try await addSilentRows(3)
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[1]
+        await state.restartCurrentTrack()
+        XCTAssertEqual(state.queueManager.queue, songs.map(\.id))
+        XCTAssertEqual(state.queueManager.currentIndex, 1)
+    }
+
+    /// The playing song was taken out of the queue, then Auto-DJ is switched on: the first song waiting is still the next one.
+    func testAutoDJDoesNotSkipTheFirstWaitingSong() async throws {
+        try await addSilentRows(12)
+        state.queueManager.replaceQueue([songs[0].id, songs[1].id, songs[2].id], startAt: 0)
+        state.currentTrack = songs[0]
+        state.playbackStatus = .playing
+        state.removeQueueItem(at: 0)
+        XCTAssertEqual(state.queueManager.trackIDWhenSongEnds, songs[1].id)
+        await state.startContinuousAutoDJ(seed: .neverPlayed)
+        XCTAssertGreaterThan(state.queueManager.queue.count, 2)
+        XCTAssertEqual(state.queueManager.trackIDWhenSongEnds, songs[1].id)
+        state.playbackStatus = .stopped
+    }
+
+    /// Headphones and Shortcuts send Play instead of the button's Play/Pause. The songs of a large library are not in memory.
+    func testPlayFromOutsideStartsASongInALargeLibrary() async throws {
+        state.virtualizationThreshold = 1
+        try await addSilentRows(5)
+        state.navigate(to: .allTracks)
+        await eventually { self.state.virtualizedRowCount == 5 }
+        XCTAssertTrue(state.queueManager.queue.isEmpty)
+        await state.handlePlay()
+        await eventually { !self.state.queueManager.queue.isEmpty }
+        XCTAssertEqual(state.queueManager.queue.count, 5)
+    }
+
+    /// Each jump after Stop put one more copy of the song into the queue.
+    func testABookmarkOfTheStoppedSongAddsNoCopy() async throws {
+        try await addSilentRows(3)
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+        state.syncQueueSnapshot()
+        state.currentTrack = songs[0]
+        await state.jumpToBookmark(TrackBookmark(trackID: songs[0].id, trackPath: songs[0].filePath, positionSeconds: 5, name: "Solo"))
+        XCTAssertEqual(state.queueManager.queue, songs.map(\.id))
+        XCTAssertEqual(state.queueManager.currentIndex, 0)
+    }
+
+    /// The volume shortcut works everywhere, also while the sound is off. The menu switches it on again, the shortcut did not.
+    func testTheVolumeShortcutEndsMute() {
+        state.volume = 0.5
+        state.isMuted = true
+        state.performCommand(.volumeUp, triggeredGlobally: true)
+        XCTAssertFalse(state.isMuted)
+        XCTAssertEqual(state.volume, 0.55, accuracy: 0.001)
+        state.volume = 0
+    }
+
+    // MARK: With real sound
+
+    func testARestoredSessionWaitsAtItsPlace() async throws {
+        try await addRealSongs(seconds: [20, 20])
+        let session = SavedQueue(name: "Evening", trackIDs: songs.map(\.id), currentIndex: 1, currentPositionSeconds: 12)
+        try await state.database.upsertSavedQueue(session)
+        await state.restoreListeningSession(id: session.id, autoPlay: false)
+        await pause(0.3)
+        XCTAssertEqual(state.currentTimeSeconds, 12, accuracy: 0.1, "The window shows the place")
+        state.togglePlayPause()
+        await eventually { self.state.playbackEngine.status == .playing }
+        XCTAssertEqual(state.playbackEngine.currentTrack?.id, songs[1].id)
+        XCTAssertEqual(state.playbackEngine.liveCurrentTimeSeconds, 12, accuracy: 2, "Play goes on there")
+    }
+
+    func testAPausedQueueComesBackAtItsPlace() async throws {
+        try await addRealSongs(seconds: [20, 20, 20])
+        await state.playTracks([songs[0], songs[1]])
+        await eventually { self.state.playbackEngine.status == .playing }
+        state.seek(to: 11)
+        await eventually { self.state.playbackEngine.liveCurrentTimeSeconds >= 11 }
+        state.togglePlayPause()
+        await eventually { self.state.playbackStatus == .paused && self.state.currentTimeSeconds >= 11 }
+        await state.playTracks([songs[2]])
+        await state.undoLastQueueReplacement()
+        await pause(0.3)
+        XCTAssertEqual(state.currentTrack?.id, songs[0].id)
+        XCTAssertEqual(state.currentTimeSeconds, 11, accuracy: 2)
+        state.togglePlayPause()
+        await eventually { self.state.playbackEngine.status == .playing }
+        XCTAssertEqual(state.playbackEngine.currentTrack?.id, songs[0].id)
+        XCTAssertEqual(state.playbackEngine.liveCurrentTimeSeconds, 11, accuracy: 3)
+    }
+
+    /// The next song is buffered seconds ahead. It must not be heard after the queue was cleared.
+    func testNothingFollowsAClearedQueue() async throws {
+        try await addRealSongs(seconds: [3, 20])
+        await state.playTracks(songs)
+        await eventually { self.state.playbackEngine.liveCurrentTimeSeconds > 1 }
+        state.clearQueue()
+        var played: Set<UUID> = []
+        await eventually {
+            if let id = self.state.playbackEngine.currentTrack?.id { played.insert(id) }
+            return self.state.playbackEngine.status == .stopped
+        }
+        XCTAssertEqual(state.playbackEngine.status, .stopped)
+        XCTAssertFalse(played.contains(songs[1].id))
+    }
+
+    /// The buffered song and the playing one are removed in the last second: the one after them follows.
+    func testARemovedBufferedSongDoesNotPlayOn() async throws {
+        try await addRealSongs(seconds: [3, 20, 20])
+        await state.playTracks(songs)
+        await eventually { self.state.playbackEngine.liveCurrentTimeSeconds > 2 }
+        state.removeQueueItem(at: 0)
+        state.removeQueueItem(at: 0)
+        await eventually { self.state.currentTrack?.id == self.songs[2].id }
+        await pause(0.5)
+        XCTAssertEqual(state.currentTrack?.id, songs[2].id)
+        XCTAssertEqual(state.playbackEngine.currentTrack?.id, songs[2].id, "The queue and the music must agree")
+    }
+
+    /// A station clicked while a song is still opening is the last thing that was asked for.
+    func testAStationClickedWhileASongOpensStaysOn() async throws {
+        try await addRealSongs(seconds: [20])
+        let playing = Task { await state.playTracks(songs) }
+        while state.playbackEngine.status == .stopped { await Task.yield() }
+        state.playInternetRadioStation(InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream"))
+        await playing.value
+        await pause(0.3)
+        XCTAssertEqual(state.playbackEngine.status, .paused)
+        XCTAssertNotNil(state.internetRadioPlayer.activeStation)
+    }
+}

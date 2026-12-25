@@ -440,13 +440,20 @@ extension AppState {
             lastObservedPlaybackTime = 0
             updateExternalNowPlaying()
             showToast(String(localized: "Restarted Track"), detail: track.displayTitle)
+        } else if queueManager.currentTrackID == track.id {
+            // Stopped in this song: only the song starts again, the queue stays.
+            await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
         } else {
             if activeAlbumSessionTracker != nil {
                 endAlbumSessionOnInterrupt()
             }
             invalidateContinuousAutoDJ(clearSelectedSource: true)
             autoDJPreviewTask?.cancel()
+            let previousQueue = queueManager.snapshot()
+            let previousTime = currentTimeSeconds
+            let wasPlaying = playbackStatus == .playing
             queueManager.replaceQueue([track.id], startAt: 0, tracksByID: tracksByID)
+            recordQueueReplacementUndoIfNeeded(previous: previousQueue, previousTime: previousTime, wasPlaying: wasPlaying)
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
         }
@@ -486,6 +493,9 @@ extension AppState {
             if !selectionChangedSinceStop, continueStoppedQueue() { return }
             if let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) ?? allTracks.first(where: { !$0.isOffline }) {
                 await playTrack(first)
+            } else {
+                // The list of a large library is not in memory; the button in the window knows where to look.
+                togglePlayPause()
             }
         }
     }

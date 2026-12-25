@@ -185,7 +185,8 @@ struct SessionLinesView: View {
         .onChange(of: journey.labels) { search() }
         .onAppear {
             if journey.result == nil {
-                journey.start = journey.origin?.displayName ?? page.track?.primaryArtist ?? ""
+                // What was typed before the page was left stays.
+                if journey.start.isEmpty { journey.start = journey.origin?.displayName ?? page.track?.primaryArtist ?? "" }
                 search()
             }
         }
