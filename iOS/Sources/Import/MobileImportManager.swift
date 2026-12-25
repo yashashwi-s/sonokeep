@@ -145,6 +145,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private var savedArtworkHashes = Set<String>()
     internal private(set) var artworkSaveCountForTesting = 0
     internal var availableBytesProviderForTesting: (@Sendable (URL) -> Int64?)?
+    internal var importOutcomeOverrideForTesting: (@MainActor (URL) -> SingleFileImportOutcome?)?
     private static let songsPerSave = 25
     /// The notes of copied songs that are not in the library yet.
     private var openNotes: [UUID: URL] = [:]
@@ -389,7 +390,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var tracks: [Track] = []
         var seenHashes = Set<String>()
         var namesInUse: Set<String>?
-        for (index, leftover) in leftovers.enumerated() {
+        leftoverLoop: for (index, leftover) in leftovers.enumerated() {
             guard await mayGoOn() else { break }
             let path = leftover.file.path
             do {
@@ -436,7 +437,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                             MobileImportFailedItem(filename: rest.file.lastPathComponent, reason: reason, stagedFilePath: nil)
                         )
                     }
-                    break
+                    break leftoverLoop
                 }
             }
         }
@@ -1692,7 +1693,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     // MARK: - Core Pipeline Helpers
 
-    private enum SingleFileImportOutcome: Sendable {
+    internal enum SingleFileImportOutcome: Sendable {
         case imported(Track)
         case duplicate(existing: Track)
         case refused(reason: String)
@@ -2076,6 +2077,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         seenHashes: inout Set<String>,
         sidecarCache: SidecarArtworkDirectoryCache? = nil
     ) async -> SingleFileImportOutcome {
+        if let override = importOutcomeOverrideForTesting?(sourceURL) {
+            return override
+        }
         // 1. Extension-level DSD / WMA refusal check
         let preferredExt = URL(fileURLWithPath: preferredFilename).pathExtension.lowercased()
         let sourceExt = sourceURL.pathExtension.lowercased()

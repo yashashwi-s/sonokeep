@@ -594,6 +594,36 @@ final class MobileNeonImportTests: XCTestCase {
         XCTAssertEqual(stored.first(where: { $0.id == offlineTrack.id })?.isOffline, false)
     }
 
+    @MainActor
+    func testLeftoverImportOutOfSpaceStopsOuterLoopWithoutDoubleCounting() async throws {
+        let manager = makeManager()
+        let notesDir = tempRootURL.appendingPathComponent("UnsavedCopies", isDirectory: true)
+        let copies = UnsavedCopies(directory: notesDir)
+        let musicDir = tempRootURL.appendingPathComponent("Music", isDirectory: true)
+        try FileManager.default.createDirectory(at: musicDir, withIntermediateDirectories: true)
+
+        for i in 1...6 {
+            let name = String(format: "%02d Leftover.wav", i)
+            let dest = musicDir.appendingPathComponent(name)
+            try writeMinimalWAV(to: dest, frequencyHz: 250 + Double(i) * 15)
+            let note = copies.begin(UUID())
+            copies.name(note, name)
+        }
+
+        var calls = 0
+        manager.importOutcomeOverrideForTesting = { _ in
+            calls += 1
+            return .outOfSpace(reason: "Device full", isVolumeExhausted: true)
+        }
+        await manager.addCopiesLeftBehind()
+
+        let report = try XCTUnwrap(manager.lastImportReport)
+        // Before Fault #15 fix, `break` only exited `switch`, causing 6+5+4+3+2+1 = 21 failed items and 6 calls.
+        XCTAssertEqual(calls, 1, "Volume exhaustion on the first leftover must exit the outer loop immediately")
+        XCTAssertEqual(report.failedItems.count, 6, "Must record each of the 6 leftovers exactly once without continuing the outer loop")
+        XCTAssertEqual(report.failedCount, 6)
+    }
+
     // MARK: - Helpers
 
     @MainActor
