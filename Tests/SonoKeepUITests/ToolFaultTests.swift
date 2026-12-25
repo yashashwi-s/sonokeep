@@ -264,6 +264,22 @@ final class ToolFaultTests: XCTestCase {
         XCTAssertEqual(run.report(for: state)?.results.count, 3)
     }
 
+    /// The second "New Virtual Tag" had the key of the first, was not saved, and the message said it was.
+    func testASecondVirtualTagGetsAKeyOfItsOwn() async throws {
+        let state = AppState(inMemory: true)
+        await state.ensureBootstrapped()
+        var keys: [String] = []
+        for _ in 0..<3 {
+            let id = UUID()
+            let key = freeVirtualTagKey("custom_tag", for: id, among: state.virtualTags)
+            await state.upsertVirtualTag(VirtualTagDefinition(id: id, key: key, displayName: "Mine", expression: "title", isBuiltIn: false))
+            XCTAssertTrue(state.virtualTags.contains { $0.id == id })
+            XCTAssertEqual(freeVirtualTagKey(key, for: id, among: state.virtualTags), key, "Saved again, it keeps its key")
+            keys.append(key)
+        }
+        XCTAssertEqual(keys, ["custom_tag", "custom_tag_2", "custom_tag_3"])
+    }
+
     private func makeFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepTools-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
