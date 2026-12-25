@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-25T09:57:46Z",
- "now": "SHORT: the board works again. The record shelf is being recorded once more, with a finger that browses like a person.",
+ "updated": "2026-12-25T10:49:32Z",
+ "now": "SHORT: all ideas are finished or dropped. Six tall clips, the covers and the texts are ready for your review.",
  "limits": {
-  "at": "2026-12-25T09:57:34Z",
-  "window": 9,
+  "at": "2026-12-25T10:48:52Z",
+  "window": 44,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 65
+  "week": 70
  },
  "cards": [
   {
@@ -259,8 +259,8 @@
    "title": "SHORT-14: texts and covers for the tall clips",
    "type": "film",
    "status": "testing",
-   "note": "New texts for the blind test, the messy files and the two files, and a new order for four weeks. It is on its way as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says. It allows social media, but no remixing.",
-   "updated": "2026-12-25T07:45:18Z",
+   "note": "New texts for the blind test, the messy files and the two files, and a new order for four weeks. It lies in the private store as clips-kit-tall.zip. Please look at one thing: the licence file of the songs is Mixkit's own free licence, not Creative Commons as your older plan says. It allows social media, but no remixing.",
+   "updated": "2026-12-25T10:49:32Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -311,11 +311,16 @@
    "id": "SHORT-18",
    "title": "SHORT-18: a finger along the shelf",
    "type": "film",
-   "status": "doing",
-   "note": "The recording with Play and the large cover arrived and was cut. A strict viewer gave it 5: Play lay too low, the finger moved like a machine, and the shelf was gone at the end. A new recording is on its way: the finger hesitates and goes back for one record, plays it, and returns to the first, so the clip goes round. If that does not reach 6, it is dropped. For the iPhone app: twice a slow drag upwards did not move this page in the simulator, please check that the shelves can always be scrolled.",
-   "updated": "2026-12-25T09:57:46Z",
+   "status": "done",
+   "note": "Dropped: the last two versions both got 5 of 10. It is tidy and goes round without a seam, but the small pleasure is over after two seconds, and three short shelves do not look like a big collection. The newest version, 10 seconds, stays here in case you like it. For the iPhone app: twice a slow drag upwards did not move this page in the simulator, please check that the shelves can always be scrolled.",
+   "updated": "2026-12-25T10:49:32Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "short-18-the-shelf-preview.mp4",
+     "caption": "Newest version"
+    }
+   ],
    "comments": []
   }
  ],
