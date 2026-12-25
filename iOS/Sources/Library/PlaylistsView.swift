@@ -914,11 +914,18 @@ public struct SmartPlaylistDetailView: View {
 
                     if matchedTracks.isEmpty {
                         Section {
-                            ContentUnavailableView(
-                                "No Matching Songs",
-                                systemImage: "gearshape.2",
-                                description: Text("Adjust the smart playlist rules to match songs in your library.")
-                            )
+                            ContentUnavailableView {
+                                MobileEmptyTitle("No Matching Songs", systemImage: "gearshape.2")
+                            } description: {
+                                Text("Adjust the smart playlist rules to match songs in your library.")
+                            } actions: {
+                                Button("Edit Rules") {
+                                    showingEditor = true
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .mobileProminentButtonTint()
+                                .mobilePointerHover(.highlight)
+                            }
                         }
                     } else {
                         Section("Matching Songs") {

@@ -820,6 +820,15 @@ public struct QueueAndSavedQueuesSheet: View {
                         MobileEmptyTitle("No Saved Queues", systemImage: "list.bullet.rectangle")
                     } description: {
                         Text("Save your current queue from the toolbar to switch between multiple listening sessions without losing your place.")
+                    } actions: {
+                        if !controller.queue.isEmpty {
+                            Button("Save Queue") {
+                                newQueueName = defaultNewQueueName()
+                                isShowingSaveAlert = true
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .mobileProminentButtonTint()
+                        }
                     }
                 }
             } else {
