@@ -850,7 +850,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let userDefaults: UserDefaults
     /// Settings of their own for the place in the song. iOS writes a file of settings as a whole, and the one with the
     /// queue of 50,000 songs has more than 2 MB. The place is noted every ten seconds.
-    private let placeDefaults: UserDefaults
+    internal let placeDefaults: UserDefaults
+    /// Dedicated file storing `MobileImplicitSessionSnapshot` outside App Group `UserDefaults`
+    /// so large queues (50k+ tracks) never bloat `cfprefsd` plists or trigger whole-plist rewrites.
+    internal let sessionStorageURL: URL?
     private let nowPlayingController: NowPlayingController
     /// The radio, which shares the Lock Screen, headphone buttons and sleep timer with songs.
     weak var liveRadio: MobileRadioStore?
@@ -937,12 +940,26 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         musicDirectoryURL: URL = MobileAppGroup.musicDirectoryURL,
         userDefaults: UserDefaults = .standard,
         legacyDefaults: UserDefaults? = .standard,
-        enableSystemIntegration: Bool = true
+        enableSystemIntegration: Bool = true,
+        placeDefaults: UserDefaults? = nil,
+        sessionStorageURL: URL? = nil
     ) {
         self.musicDirectoryURL = musicDirectoryURL
         self.userDefaults = userDefaults
-        self.placeDefaults = userDefaults === UserDefaults.standard
-            ? (UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? userDefaults) : userDefaults
+        if let placeDefaults {
+            self.placeDefaults = placeDefaults
+        } else if userDefaults === UserDefaults.standard || enableSystemIntegration {
+            self.placeDefaults = UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? userDefaults
+        } else {
+            self.placeDefaults = userDefaults
+        }
+        if let sessionStorageURL {
+            self.sessionStorageURL = sessionStorageURL
+        } else if enableSystemIntegration {
+            self.sessionStorageURL = MobileAppGroup.containerURL.appendingPathComponent("implicit-session.json", isDirectory: false)
+        } else {
+            self.sessionStorageURL = nil
+        }
         self.enableSystemIntegration = enableSystemIntegration
 
         if let injectedDB = database {
@@ -1128,9 +1145,23 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         )
         let defaults = userDefaults
         let key = DefaultsKey.implicitSession
+        let fileURL = sessionStorageURL
         let workItem = DispatchWorkItem {
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            defaults.set(data, forKey: key)
+            if let fileURL {
+                let dir = fileURL.deletingLastPathComponent()
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                do {
+                    try data.write(to: fileURL, options: .atomic)
+                    if defaults.object(forKey: key) != nil {
+                        defaults.removeObject(forKey: key)
+                    }
+                } catch {
+                    defaults.set(data, forKey: key)
+                }
+            } else {
+                defaults.set(data, forKey: key)
+            }
         }
         implicitSessionPersistWorkItem = workItem
         if immediate {
@@ -1153,14 +1184,47 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         defaults.set(["track": trackID.uuidString, "seconds": seconds, "date": date], forKey: DefaultsKey.notedPosition)
     }
 
+    private static func notedPosition(
+        for trackID: UUID,
+        after cutoff: Date,
+        in defaults: UserDefaults
+    ) -> (seconds: Double, date: Date)? {
+        guard let noted = defaults.dictionary(forKey: DefaultsKey.notedPosition),
+              noted["track"] as? String == trackID.uuidString,
+              let date = noted["date"] as? Date, date > cutoff,
+              let seconds = noted["seconds"] as? Double, seconds.isFinite else { return nil }
+        return (seconds, date)
+    }
+
     /// The position to go back to: the noted one if it's newer than the saved session and belongs to the same song.
     static func elapsedToRestore(_ snapshot: MobileImplicitSessionSnapshot, in defaults: UserDefaults) -> Double {
-        guard snapshot.queueTrackIDs.indices.contains(snapshot.currentQueueIndex),
-              let noted = defaults.dictionary(forKey: DefaultsKey.notedPosition),
-              noted["track"] as? String == snapshot.queueTrackIDs[snapshot.currentQueueIndex].uuidString,
-              let date = noted["date"] as? Date, date > snapshot.updatedAt,
-              let seconds = noted["seconds"] as? Double, seconds.isFinite else { return snapshot.elapsedSeconds }
-        return seconds
+        elapsedToRestore(snapshot, in: defaults, fallbackDefaults: nil)
+    }
+
+    static func elapsedToRestore(
+        _ snapshot: MobileImplicitSessionSnapshot,
+        in placeDefaults: UserDefaults,
+        fallbackDefaults: UserDefaults?
+    ) -> Double {
+        guard snapshot.queueTrackIDs.indices.contains(snapshot.currentQueueIndex) else {
+            return snapshot.elapsedSeconds
+        }
+        let trackID = snapshot.queueTrackIDs[snapshot.currentQueueIndex]
+        let primary = notedPosition(for: trackID, after: snapshot.updatedAt, in: placeDefaults)
+        let fallback: (seconds: Double, date: Date)? = {
+            guard let fallbackDefaults, fallbackDefaults !== placeDefaults else { return nil }
+            return notedPosition(for: trackID, after: snapshot.updatedAt, in: fallbackDefaults)
+        }()
+        switch (primary, fallback) {
+        case (let p?, let f?):
+            return p.date >= f.date ? p.seconds : f.seconds
+        case (let p?, nil):
+            return p.seconds
+        case (nil, let f?):
+            return f.seconds
+        case (nil, nil):
+            return snapshot.elapsedSeconds
+        }
     }
 
     public func checkpointSession() {
@@ -1205,7 +1269,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// The last queue is so long that the library should be read first. A song takes about 40 bytes here.
     var hasLongSessionToRestore: Bool {
-        queue.isEmpty && (userDefaults.data(forKey: DefaultsKey.implicitSession)?.count ?? 0) > 100_000
+        guard queue.isEmpty else { return false }
+        if let fileURL = sessionStorageURL,
+           let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+           let size = attrs[.size] as? NSNumber {
+            return size.int64Value > 100_000
+        }
+        return (userDefaults.data(forKey: DefaultsKey.implicitSession)?.count ?? 0) > 100_000
     }
 
     /// Callers that arrive while the session is being restored wait for the same restore.
@@ -1231,11 +1301,22 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private func restoreLastSession() async {
         await waitForSavedSession()
-        let stored = userDefaults.data(forKey: DefaultsKey.implicitSession)
+        let fileURL = sessionStorageURL
+        let hasSessionFile = fileURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        let legacyStored: Data? = hasSessionFile ? nil : userDefaults.data(forKey: DefaultsKey.implicitSession)
         // A long queue takes several frames to read.
-        let session = await Task.detached(priority: .userInitiated) { () -> MobileImplicitSessionSnapshot? in
-            stored.flatMap { try? JSONDecoder().decode(MobileImplicitSessionSnapshot.self, from: $0) }
+        var session = await Task.detached(priority: .userInitiated) { () -> MobileImplicitSessionSnapshot? in
+            if let fileURL, let fileData = try? Data(contentsOf: fileURL),
+               let decoded = try? JSONDecoder().decode(MobileImplicitSessionSnapshot.self, from: fileData) {
+                return decoded
+            }
+            return legacyStored.flatMap { try? JSONDecoder().decode(MobileImplicitSessionSnapshot.self, from: $0) }
         }.value
+        if session == nil, hasSessionFile, let fallbackData = userDefaults.data(forKey: DefaultsKey.implicitSession) {
+            session = await Task.detached(priority: .userInitiated) {
+                try? JSONDecoder().decode(MobileImplicitSessionSnapshot.self, from: fallbackData)
+            }.value
+        }
         guard queue.isEmpty, let database, let snapshot = session, !snapshot.queueTrackIDs.isEmpty else { return }
         let generation = savedQueueSwitchGeneration
         do {
@@ -1252,7 +1333,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let index = min(max(0, snapshot.currentQueueIndex), snapshot.queueTrackIDs.count - 1)
             let restored = min(indices.prefix { $0 < index }.count, tracks.count - 1)
             let limit = max(0, tracks[restored].effectiveDurationSeconds)
-            let elapsed = indices[restored] == index ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.placeDefaults))) : 0
+            let elapsed = indices[restored] == index
+                ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.placeDefaults, fallbackDefaults: self.userDefaults)))
+                : 0
             self.queue = tracks
             self.currentQueueIndex = restored
             self.currentTime = elapsed
@@ -2138,8 +2221,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         implicitSessionPersistWorkItem = nil
         let defaults = userDefaults
         let key = DefaultsKey.implicitSession
+        let fileURL = sessionStorageURL
         MobilePlaybackPersistenceQueue.queue.async {
             defaults.removeObject(forKey: key)
+            if let fileURL {
+                try? FileManager.default.removeItem(at: fileURL)
+            }
         }
         queueSourceLabel = nil
         savedQueueSwitchGeneration += 1

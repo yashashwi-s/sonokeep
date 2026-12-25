@@ -161,10 +161,18 @@ final class MobileAppContainer: ObservableObject {
         self.radioStore = MobileRadioStore(userDefaults: defaults)
         self.supporterManager = SupporterStoreManager(userDefaults: defaults)
 
+        let placeDefaults = isRunningUnitTests
+            ? defaults
+            : (UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? defaults)
+        let sessionStorageURL: URL? = isRunningUnitTests
+            ? nil
+            : MobileAppGroup.containerURL.appendingPathComponent("implicit-session.json", isDirectory: false)
         let playback = MobilePlaybackController(
             database: db,
             userDefaults: defaults,
-            enableSystemIntegration: !isRunningUnitTests && db != nil
+            enableSystemIntegration: !isRunningUnitTests && db != nil,
+            placeDefaults: placeDefaults,
+            sessionStorageURL: sessionStorageURL
         )
         playback.engine.securityScopedAccessResolver = scopedAccessResolver
         self.playbackController = playback
@@ -271,10 +279,18 @@ final class MobileAppContainer: ObservableObject {
                 artworkCache: .shared,
                 userDefaults: sharedDefaults
             )
+            let placeDefaults = isRunningUnitTests
+                ? sharedDefaults
+                : (UserDefaults(suiteName: "audio.sonokeep.mobile.place") ?? sharedDefaults)
+            let sessionStorageURL: URL? = isRunningUnitTests
+                ? nil
+                : MobileAppGroup.containerURL.appendingPathComponent("implicit-session.json", isDirectory: false)
             let playback = MobilePlaybackController(
                 database: durableDB,
                 userDefaults: sharedDefaults,
-                enableSystemIntegration: !isRunningUnitTests
+                enableSystemIntegration: !isRunningUnitTests,
+                placeDefaults: placeDefaults,
+                sessionStorageURL: sessionStorageURL
             )
             playback.engine.securityScopedAccessResolver = scopedAccessResolver
             let importer = MobileImportManager(
