@@ -2040,6 +2040,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var referencedTrackIDs = Set<UUID>()
         for ev in statChanges {
             statChangeIDs.append(ev.id)
+            referencedTrackIDs.insert(ev.trackID)
             if ev.skipCountDelta > 0 {
                 skipDeltaByTrackID[ev.trackID, default: 0] += ev.skipCountDelta
                 referencedTrackIDs.insert(ev.trackID)
@@ -2084,6 +2085,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 pushedBaselineByTrackID[track.id] = track.playCount
             }
         }
+
+        let ofDeletedSongs = SyncMergeEngine.unsentChanges(
+            ofDeletedSongsIn: statChanges, besides: Set(tracksByID.keys), originDeviceID: localPeerID
+        )
+        playDeltas += ofDeletedSongs.plays
 
         // 2. Ratings, loved, tag/lyrics/artwork edits, and playlist creates/edits/deletes since lastOutSeq
         var ratingTrackIDs = Set<UUID>()
@@ -2155,7 +2161,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 updatedAt: updatedAt,
                 originDeviceID: localPeerID
             )
-        }
+        } + ofDeletedSongs.ratings
 
         let lovedUpdates: [SyncLovedUpdate] = lovedTrackIDs.compactMap { id in
             guard let t = tracksByID[id], let updatedAt = t.lovedUpdatedAt else { return nil }

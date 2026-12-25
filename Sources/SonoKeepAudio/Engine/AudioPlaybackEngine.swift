@@ -845,6 +845,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
     private var nextStartFrame: Int64 = 0
 
     private var outputSampleRate: Double
+    private var loopSeam = LoopSeam()
     private var isCurrentlyCrossfading: Bool = false
     private var crossfadeFramesTotal: Int64 = 0
     private var crossfadeFramesElapsed: Int64 = 0
@@ -1039,6 +1040,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         defer { lock.unlock() }
         try primaryDecoder.seek(toSeconds: seconds)
         primaryResampler.reset()
+        loopSeam.reset()
         // Reset preloaded next decoder/resampler back to its intended start frame so partial crossfades never resume mid-track later
         if let nDec = nextDecoder {
             try? nDec.seek(toFrame: nextStartFrame)
@@ -1142,6 +1144,9 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         var transitions: [GaplessTransitionEvent] = []
         var hitFinalEOF = false
         var consecutiveZeroLoopReads = 0
+        defer {
+            if totalProduced > 0 { loopSeam.played(left: left[totalProduced - 1], right: right[totalProduced - 1]) }
+        }
 
         while totalProduced < maxFrames {
             let remainingInRequest = maxFrames - totalProduced
@@ -1153,6 +1158,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                 if primaryDecoder.currentFrame >= lEnd {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
+                    loopSeam.wrapped(sampleRate: outputSampleRate)
                     transitions.append(
                         GaplessTransitionEvent(
                             frameOffsetInBlock: totalProduced,
@@ -1182,6 +1188,10 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                     right: dstR,
                     maxOutputFrames: maxFramesBeforeB
                 )
+                loopSeam.process(
+                    left: dstL, right: dstR, count: framesRead,
+                    keepsSamples: primaryDecoder.format.isDoP || atomicCrossfadeProtectedBypass.load(ordering: .acquiring)
+                )
                 totalProduced += framesRead
 
                 if framesRead == 0 {
@@ -1197,6 +1207,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                 if primaryDecoder.currentFrame >= lEnd || framesRead < maxFramesBeforeB {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
+                    loopSeam.wrapped(sampleRate: outputSampleRate)
                     transitions.append(
                         GaplessTransitionEvent(
                             frameOffsetInBlock: totalProduced,
