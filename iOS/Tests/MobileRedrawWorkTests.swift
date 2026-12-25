@@ -175,4 +175,68 @@ final class MobileRedrawWorkTests: XCTestCase {
         player.clearQueue()
         check("Cleared", isNew: true)
     }
+
+    // MARK: - Playlists
+
+    private func makeStore(_ songs: [Track]) async throws -> MobileLibraryStore {
+        let database = try LibraryDatabase.inMemory()
+        try await database.upsertTracks(songs)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("redraw-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let suite = "redraw-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let store = MobileLibraryStore(
+            database: database,
+            artworkCache: MobileArtworkCache(cacheDirectory: folder, database: database),
+            userDefaults: defaults
+        )
+        await store.reload()
+        return store
+    }
+
+    func testThePageOfAPlaylistFollowsEveryChange() async throws {
+        let songs = Self.songs(400)
+        let store = try await makeStore(songs)
+        let page = PlaylistPageRows()
+        // Some songs are in it twice, and one is not on this device.
+        let ids = songs.prefix(200).map(\.id) + [UUID()] + songs.prefix(40).map(\.id)
+        let id = try await store.createManualPlaylist(name: "Long", trackIDs: ids).id
+
+        func check(_ place: String, trackIDs edited: [UUID]? = nil) throws {
+            let trackIDs = try edited ?? XCTUnwrap(store.manualPlaylist(by: id)).trackIDs
+            let slots = trackIDs.indices.filter { store.track(by: trackIDs[$0]) != nil }
+            let plain = slots.compactMap { store.track(by: trackIDs[$0]) }
+            let sorted = PlaylistSongOrder.sortedIDs(of: plain, by: .title, names: store.songNameOrder)
+            let arranged = PlaylistSongOrder.arrange(plain, as: sorted, id: \.id)
+            for _ in 0..<2 {
+                let content = page.content(of: trackIDs, version: store.songsVersion) { store.sharedSong(by: $0) }
+                XCTAssertEqual(content.rows.map(\.track), plain, place)
+                XCTAssertEqual(content.songs.map(\.song), plain, place)
+                XCTAssertEqual(content.songIDs, plain.map(\.id), place)
+                XCTAssertEqual(content.slots, slots, place)
+                XCTAssertEqual(content.rows.map(\.slot), slots, place)
+                XCTAssertEqual(content.rows.map(\.position), Array(plain.indices), place)
+                XCTAssertEqual(Set(content.rows.map(\.id)).count, plain.count, place)
+                XCTAssertEqual(content.seconds, plain.reduce(0) { $0 + $1.effectiveDurationSeconds }, accuracy: 0.001, place)
+                XCTAssertEqual(page.rows(as: sorted).map(\.track), arranged, place)
+                XCTAssertEqual(page.rows(as: []).map(\.track), plain, place)
+            }
+        }
+        try check("At the start")
+        store.applySurgicalTrackPatches(trackIDs: [ids[3]]) { $0.rating = 100 }
+        try check("After a rating")
+        await store.setLoved(true, for: [ids[4]])
+        try check("After a heart")
+        try check("While a move is being saved", trackIDs: Array(ids.reversed()))
+        try await store.moveTracks(from: [0], to: 20, inManualPlaylist: id)
+        try check("After a move")
+        try await store.removeTracks(at: [5], fromManualPlaylist: id)
+        try check("After a song was taken out")
+        try await store.addTracks([ids[0], songs[300].id], toManualPlaylist: id)
+        try check("After songs were added")
+        try await store.deleteTracks(ids: [ids[7]])
+        XCTAssertNil(store.track(by: ids[7]))
+        try check("After a song left the library")
+    }
 }

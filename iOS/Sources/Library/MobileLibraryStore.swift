@@ -572,7 +572,12 @@ public final class MobileLibraryStore: ObservableObject {
 
     private var playbackStateCancellables: Set<AnyCancellable> = []
 
-    private var tracksByID = SongTable()
+    private var tracksByID = SongTable() {
+        // Without the old value here, one song still changes in place.
+        didSet { songsVersion &+= 1 }
+    }
+    /// Counts the changes of the songs, for pages that keep what they worked out about them.
+    private(set) var songsVersion = 0
     private var trackIndexByID: [UUID: Int] = [:]
     private var albumsByID: [String: GroupedAlbum] = [:]
     private var albumIDByTrackID: [UUID: String] = [:]
@@ -1278,6 +1283,10 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func track(by id: UUID) -> Track? {
         tracksByID[id]
+    }
+
+    func sharedSong(by id: UUID) -> SharedSong? {
+        tracksByID.shared(id)
     }
 
     public func album(by id: String) -> GroupedAlbum? {
