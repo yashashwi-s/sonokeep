@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-25T02:16:02Z",
- "now": "Songs in folders reach the phone: proved on a simulated iPhone. The check of faster scans and safer tag edits waits for a free Mac.",
+ "updated": "2026-12-25T02:38:46Z",
+ "now": "Faster scans and safer tag edits are being checked on a real Mac and a simulated iPhone. Plain AAC files come next.",
  "cards": [
   {
    "id": "SND-1",
@@ -441,11 +441,25 @@
    "title": "A tag edit no longer overwrites what another app has just saved",
    "type": "bug",
    "status": "testing",
-   "note": "When another app replaced, deleted or renamed a song in the moment SonoKeep prepared its edit, the old song was written over it. Now the file is left alone and a message says so. Also: a song moved to another drive could be lost when its original disappeared at the last moment. Proved in the test lab, the check on a real Mac is still to come.",
-   "updated": "2026-12-25T01:54:19Z",
+   "note": "When another app replaced, deleted or renamed a song in the moment SonoKeep prepared its edit, the old song was written over it. Now the file is left alone and a message says so. Also: a song moved to another drive could be lost when its original disappeared at the last moment. A song that another app cuts short while SonoKeep edits it could also end the app; that is prevented now. Large songs on drives without quick copies need some time and space for a private copy. Proved in the test lab, the check on a real Mac is still to come.",
+   "updated": "2026-12-25T02:38:46Z",
    "commits": [
     "6d2ba66c",
-    "224c5aca"
+    "224c5aca",
+    "3fcb06e8"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-32",
+   "title": "Plain AAC files were left out of the library",
+   "type": "bug",
+   "status": "testing",
+   "note": "Files ending in .aac that are not wrapped in an MP4, for example recorded radio, were refused as \"Invalid MP4\". Now they are read with length, quality and tags. Their tags cannot be changed in SonoKeep yet; an edit is refused and the file stays as it is. Proved in the test lab, also with files made by another program; the check on a real Mac is still to come.",
+   "updated": "2026-12-25T02:38:46Z",
+   "commits": [
+    "29add28c"
    ],
    "media": [],
    "comments": []
@@ -453,9 +467,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-25T02:15:54Z",
-  "window": 75,
+  "at": "2026-12-25T02:38:30Z",
+  "window": 82,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 50
+  "week": 51
  }
 }
