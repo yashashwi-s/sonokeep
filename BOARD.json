@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-25T01:50:38Z",
- "now": "The first half of this round is being tested on a Mac. The second half, about 25 repairs in the player, in adding music and in syncing, is ready and follows right after it.",
+ "updated": "2026-12-25T01:58:14Z",
+ "now": "One line kept the app from building in the first check. It is corrected, and all repairs of this round are being built and tested together on a Mac now.",
  "limits": {
-  "at": "2026-12-25T01:50:38Z",
-  "window": 69,
+  "at": "2026-12-25T01:59:00Z",
+  "window": 70,
   "reset": "2026-12-25T04:50:00Z",
   "week": 49
  },
@@ -1019,7 +1019,8 @@
     "e9f64f2d",
     "b0653de3",
     "11d13e66",
-    "e82a756e"
+    "e82a756e",
+    "a0ad9c69"
    ],
    "id": "IOS-62",
    "title": "Two windows on the iPad, and links from widgets",

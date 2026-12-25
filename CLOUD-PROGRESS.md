@@ -16,7 +16,7 @@ For this branch: The iPhone and iPad app.
 
 ## State (25 December, 07:10, fifth cloud run)
 
-First half (IOS-56 to IOS-65): in the check of ded40e0. Second half (IOS-66 to IOS-71, everything after it): goes to a check as soon as that one has ended. Tests: MobileShelfImportTests, MobileToolPagesTests, MobileTwoWindowsTests, MobileHomeSearchSettingsTests, MobilePlayerCombinationsTests, MobileLibraryCombinationsTests, and one each in MobileScanSafetyTests and MobileCloudImportTests.
+Tickets IOS-56 to IOS-71, all waiting for one check (the newest commit without [skip ci]). ded40e0 did not build because of one line, corrected since. Tests: MobileShelfImportTests, MobileToolPagesTests, MobileTwoWindowsTests, MobileHomeSearchSettingsTests, MobilePlayerCombinationsTests, MobileLibraryCombinationsTests, and one each in MobileScanSafetyTests and MobileCloudImportTests.
 If the second check does not build, look first at `saveSyncedSong` (MobileSyncScheduler.swift) and `tellPlayerAboutMovedSongs` (MobileLibraryStore.swift).
 **Rules from this round:** changes that arrive from the Mac are merged and saved in one step on the database (`savePulledSongs`, `saveSyncedSong`, `saveMergedPlaylist`). Removed files of linked folders count for every folder (`RemovedLinkedSongs.allPaths`), because one can lie inside another.
 Read completely in this round: Home, Search, Settings, Design, Store, iPad, App, Intents, Shared, Widgets, ShareExtension, Ecosystem, WaveM, WaveN, TagEditor, Remote, Playback, Artwork, Import, Sync, Library.
