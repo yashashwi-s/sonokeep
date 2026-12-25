@@ -14,23 +14,27 @@
   {
    "page": "tall-shelf",
    "clip": "shelf",
-   "from": "lifted@+0",
-   "len": 8.6,
-   "view": 0.13
+   "from": "lifted@+0.1",
+   "len": 11.083333333333334,
+   "view": 0.53,
+   "fit": [
+    0.9999,
+    0
+   ]
   }
  ],
- "loop": 0.4,
+ "loop": 0.3,
  "music": {
-  "song": 1087,
-  "from": 48.0,
+  "song": 1079,
+  "from": 29.576462,
   "round": true
  },
  "stills": [
   0,
-  1.5,
+  1.2,
   3,
   5,
   7,
-  8.4
+  9
  ]
 }
