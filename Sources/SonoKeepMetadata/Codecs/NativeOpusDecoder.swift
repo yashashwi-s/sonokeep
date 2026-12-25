@@ -77,6 +77,10 @@ public final class NativeOpusDecoder: @unchecked Sendable {
     private let pages: [PageEntry]
     private let firstAudioPageIndex: Int
     private let lastValidGranule: Int64
+    /// What the clock of the file says at its first sample. Not 0 in the recording of a radio stream.
+    private let startGranule: Int64
+    /// Where the next song of a chained file begins, or the end of the file.
+    private let endOffset: Int
 
     private var converter: AudioConverterRef?
     private let feedBox = ConverterFeedBox()
@@ -98,7 +102,33 @@ public final class NativeOpusDecoder: @unchecked Sendable {
     private var reachedEOF: Bool = false
     private var closed: Bool = false
 
-    public init(url: URL) throws {
+    /// One song of a chained file, as radio recordings and joined files are: its place in the file and in the sound.
+    struct Part: Sendable {
+        let offset: Int
+        let firstFrame: Int64
+    }
+
+    /// The songs of this file from this first one on, and the length of them all. Songs with another number of channels
+    /// are left out of the length and of the sound, and so is everything behind one that cannot be read.
+    func findParts() -> (parts: [Part], totalFrames: Int64) {
+        var parts = [Part(offset: 0, firstFrame: 0)], total = info.totalFrames, offset = endOffset
+        while offset < fileData.count, let next = try? NativeOpusDecoder(data: fileData, from: offset, fileName: "") {
+            if next.info.channels == info.channels, next.info.totalFrames > 0 {
+                parts.append(Part(offset: offset, firstFrame: total))
+                total += next.info.totalFrames
+            }
+            offset = next.endOffset
+            next.close()
+        }
+        return (parts, total)
+    }
+
+    /// Another song of the same file.
+    func decoder(for part: Part) throws -> NativeOpusDecoder {
+        try NativeOpusDecoder(data: fileData, from: part.offset, fileName: "")
+    }
+
+    public convenience init(url: URL) throws {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
@@ -108,17 +138,22 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         } catch {
             throw SonoKeepError.corruptFile("Unable to read Ogg Opus file \(url.lastPathComponent): \(error.localizedDescription)")
         }
-        guard data.count >= 46 else {
-            throw SonoKeepError.corruptFile("Truncated Ogg Opus file: \(url.lastPathComponent)")
+        try self.init(data: data, from: 0, fileName: url.lastPathComponent)
+    }
+
+    private init(data: Data, from songOffset: Int, fileName: String) throws {
+        guard data.count - songOffset >= 46 else {
+            throw SonoKeepError.corruptFile("Truncated Ogg Opus file: \(fileName)")
         }
 
         // 1. Scan all Ogg pages belonging to the first OpusHead logical bitstream.
         var parsedPages: [PageEntry] = []
         var opusSerial: UInt32?
-        var pos = 0
+        var pos = songOffset
+        var isPastFirstPages = false, isAtNextSong = false
 
         // Locate initial "OggS" sync (allow optional leading junk up to 4 KB, e.g. ID3)
-        let maxSyncScan = min(data.count - 27, 4096)
+        let maxSyncScan = min(data.count - 27, songOffset + 4096)
         while pos <= maxSyncScan {
             if data[pos] == 0x4F && data[pos + 1] == 0x67 && data[pos + 2] == 0x67 && data[pos + 3] == 0x53 {
                 break
@@ -157,6 +192,13 @@ public final class NativeOpusDecoder: @unchecked Sendable {
             }
             guard segTableEnd + bodyLen <= data.count else { break }
 
+            if (headerType & 0x02) == 0 {
+                isPastFirstPages = true
+            } else if isPastFirstPages, opusSerial != nil {
+                isAtNextSong = true
+                break // The next song of a chained file begins here.
+            }
+
             if opusSerial == nil {
                 if (headerType & 0x02) != 0,
                    bodyLen >= 19,
@@ -183,7 +225,7 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         }
 
         guard let targetSerial = opusSerial, !parsedPages.isEmpty else {
-            throw SonoKeepError.corruptFile("Missing valid OpusHead Ogg stream in \(url.lastPathComponent)")
+            throw SonoKeepError.corruptFile("Missing valid OpusHead Ogg stream in \(fileName)")
         }
 
         // 2. Reassemble header packets (Packet 0 = OpusHead, Packet 1 = OpusTags).
@@ -217,13 +259,13 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         audioStartPageIdx = pageIdx
 
         guard headerPackets.count >= 2 else {
-            throw SonoKeepError.corruptFile("Incomplete Ogg Opus headers in \(url.lastPathComponent)")
+            throw SonoKeepError.corruptFile("Incomplete Ogg Opus headers in \(fileName)")
         }
 
         let headPacket = headerPackets[0]
         guard headPacket.count >= 19,
               Self.matchesASCII(headPacket, at: 0, "OpusHead") else {
-            throw SonoKeepError.corruptFile("Invalid OpusHead packet in \(url.lastPathComponent)")
+            throw SonoKeepError.corruptFile("Invalid OpusHead packet in \(fileName)")
         }
 
         let headVersion = headPacket[8]
@@ -248,7 +290,7 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         let tagsPacket = headerPackets[1]
         guard tagsPacket.count >= 8,
               Self.matchesASCII(tagsPacket, at: 0, "OpusTags") else {
-            throw SonoKeepError.corruptFile("Missing OpusTags header in \(url.lastPathComponent)")
+            throw SonoKeepError.corruptFile("Missing OpusTags header in \(fileName)")
         }
 
         // Output gain linear scale factor: 10^(gain / (20 * 256))
@@ -264,7 +306,17 @@ public final class NativeOpusDecoder: @unchecked Sendable {
                 break
             }
         }
-        let totalFrames: Int64 = lastGranule > Int64(preSkip) ? (lastGranule - Int64(preSkip)) : 0
+        var beginning = Beginning()
+        for p in parsedPages[audioStartPageIdx...] {
+            let lacing = data[(p.offset + 27)..<p.bodyOffset]
+            beginning.add(lacing: lacing, body: data[p.bodyOffset..<(p.bodyOffset + p.bodyLength)])
+            if p.granulePosition >= 0 {
+                beginning.end(granule: UInt64(p.granulePosition), isLastPage: (p.headerType & 0x04) != 0)
+                break
+            }
+        }
+        let start = Int64(beginning.granule)
+        let totalFrames: Int64 = lastGranule > start + Int64(preSkip) ? (lastGranule - start - Int64(preSkip)) : 0
 
         // 4. Create macOS AudioConverter (kAudioFormatOpus -> 48 kHz Float32 interleaved PCM).
         let conv = try Self.makeOpusConverter(channels: channels)
@@ -274,6 +326,8 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         self.pages = parsedPages
         self.firstAudioPageIndex = audioStartPageIdx
         self.lastValidGranule = lastGranule
+        self.startGranule = start
+        self.endOffset = isAtNextSong ? pos : data.count
         self.converter = conv
         self.currentPageIndex = audioStartPageIdx
         self.samplesToSkip = Int64(preSkip)
@@ -402,12 +456,12 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         }
 
         // Target absolute granule position including preSkip
-        let targetGranule = clampedTarget + Int64(info.preSkip)
+        let targetGranule = clampedTarget + Int64(info.preSkip) + self.startGranule
         let prerollTarget = max(0, targetGranule - Self.seekPrerollSamples)
 
         // Find the last audio page whose granulePosition <= prerollTarget and does not start with a continued packet
         var chosenPageIdx = firstAudioPageIndex
-        var startGranule: Int64 = 0
+        var startGranule = self.startGranule
 
         for idx in firstAudioPageIndex..<pages.count {
             let p = pages[idx]
@@ -662,6 +716,30 @@ public final class NativeOpusDecoder: @unchecked Sendable {
             throw SonoKeepError.audioEngineError("Unable to initialize macOS CoreAudio Opus decoder (OSStatus \(status)).")
         }
         return converter
+    }
+
+    /// Finds out where the clock of a file starts: its first page with a time says how many samples are behind it, and
+    /// the packets up to there say how many of them are in the file.
+    struct Beginning {
+        private(set) var granule: UInt64 = 0
+        private var samples: UInt64 = 0
+        private var openPacket: UInt64?
+
+        mutating func add(lacing: some Sequence<UInt8>, body: Data) {
+            var position = body.startIndex
+            for length in lacing {
+                let end = min(position + Int(length), body.endIndex)
+                let packet = openPacket ?? UInt64(NativeOpusDecoder.opusPacketFrameCount(body[position..<end]))
+                position = end
+                openPacket = length < 255 ? nil : packet
+                if length < 255 { samples += packet }
+            }
+        }
+
+        /// The last page can say less than it holds, to cut the end of the song.
+        mutating func end(granule last: UInt64, isLastPage: Bool) {
+            if !isLastPage, last > samples { granule = min(last - samples, 1 << 62) }
+        }
     }
 
     /// Parses RFC 6716 §3.1/§3.2 TOC byte to determine exact 48 kHz sample count for an Opus packet.
