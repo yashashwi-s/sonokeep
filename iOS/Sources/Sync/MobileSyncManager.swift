@@ -1298,7 +1298,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let macUnchangedSinceLastSync = (meta.lastSyncedScope == remoteResp.scope)
             let localIsNewer = (meta.scopeUpdatedAt ?? .distantPast) >= (peer.lastSyncAt ?? .distantPast)
             if macUnchangedSinceLastSync || localIsNewer {
-                let updatedResp = try await session.updateScope(peer.scope)
+                // `peer` was read when the sync began, and the user may have chosen since then.
+                let chosen = try await database.fetchSyncPeer(peerID: peer.peerID)?.scope ?? peer.scope
+                let updatedResp = try await session.updateScope(chosen)
                 applyScopeResponse(updatedResp, forPeerID: peer.peerID, markSynced: true, askedAfterEdit: meta.scopeUpdatedAt)
                 peer.scope = updatedResp.scope
                 return updatedResp.scope

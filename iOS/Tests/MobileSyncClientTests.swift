@@ -171,7 +171,8 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
     }
 
     func handleHello(_ hello: SyncHelloMessage, fromPeerID: String) async throws -> SyncHelloMessage {
-        SyncHelloMessage(
+        await waitAtGate("hello")
+        return SyncHelloMessage(
             peerID: serverPeerID,
             displayName: serverDisplayName,
             deviceModel: serverDeviceModel,
@@ -932,20 +933,22 @@ final class MobileSyncClientTests: XCTestCase {
         let deleted = try await db.fetchTrack(id: song.id)
         XCTAssertNil(deleted, "The user removed this song from the phone")
 
-        // And while the Mac works out what the old choice means, which takes seconds in a big library.
-        await handler.armGate(sha256: "scope")
-        let third = Task { try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint) }
-        let waits = await eventually { await handler.isSomeoneWaiting(at: "scope") }
-        XCTAssertTrue(waits)
-        await manager.updateScope(
-            SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: 7_000_000), forPeerID: handler.serverPeerID
-        )
-        await handler.releaseAllGates()
-        _ = try await third.value
-        XCTAssertEqual(manager.scope(forPeerID: handler.serverPeerID).spaceLimitBytes, 7_000_000)
-        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
-        let last = await handler.currentScope
-        XCTAssertEqual(last.spaceLimitBytes, 7_000_000)
+        // And while the Mac says hello, or works out what the old choice means, which takes seconds in a big library.
+        for (gate, limit) in [("hello", Int64(7_000_000)), ("scope", 8_000_000)] {
+            await handler.armGate(sha256: gate)
+            let third = Task { try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint) }
+            let waits = await eventually { await handler.isSomeoneWaiting(at: gate) }
+            XCTAssertTrue(waits)
+            await manager.updateScope(
+                SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: limit), forPeerID: handler.serverPeerID
+            )
+            await handler.releaseAllGates()
+            _ = try await third.value
+            XCTAssertEqual(manager.scope(forPeerID: handler.serverPeerID).spaceLimitBytes, limit)
+            _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+            let last = await handler.currentScope
+            XCTAssertEqual(last.spaceLimitBytes, limit)
+        }
     }
 
     func testANewCoverFromTheMacsLibraryArrives() async throws {
