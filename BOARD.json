@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-25T02:22:30Z",
+ "updated": "2026-12-25T02:59:00Z",
  "now": "SHORT: four new ideas are being recorded: records by colour, a finger along the shelf, the back of a record, and a blind listening test.",
  "limits": {
-  "at": "2026-12-25T02:11:40Z",
-  "window": 74,
+  "at": "2026-12-25T02:58:56Z",
+  "window": 84,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 49
+  "week": 51
  },
  "cards": [
   {
@@ -293,7 +293,7 @@
    "type": "film",
    "status": "done",
    "note": "Dropped after the first version: 4 of 10. The turning is nice, but the back is only a list of songs.",
-   "updated": "2026-12-25T02:22:30Z",
+   "updated": "2026-12-25T02:59:00Z",
    "commits": [],
    "media": [],
    "comments": []
