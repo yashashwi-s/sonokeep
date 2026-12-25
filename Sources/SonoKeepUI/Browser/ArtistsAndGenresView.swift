@@ -104,7 +104,7 @@ public struct ArtistsView: View {
     }
 
     public var body: some View {
-        HSplitView {
+        ListAndSongs(page: pageWidth) {
             // Left Master Pane
             VStack(spacing: 0) {
                 VStack(spacing: 6) {
@@ -242,7 +242,7 @@ public struct ArtistsView: View {
                 }
             }
             .modifier(ListPaneWidth(page: pageWidth, ideal: 248, most: 330))
-
+        } songs: {
             // Right Detail Pane
             if let entry = activeEntry {
                 VStack(spacing: 0) {
@@ -998,7 +998,7 @@ public struct GenresView: View {
     }
 
     public var body: some View {
-        HSplitView {
+        ListAndSongs(page: pageWidth) {
             // Left Master Pane
             VStack(spacing: 0) {
                 HStack(spacing: 5) {
@@ -1097,7 +1097,7 @@ public struct GenresView: View {
                 }
             }
             .modifier(ListPaneWidth(page: pageWidth, ideal: 244, most: 320))
-
+        } songs: {
             // Right Detail Pane
             if let entry = activeEntry {
                 VStack(spacing: 0) {

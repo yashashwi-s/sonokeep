@@ -76650,6 +76650,53 @@
         }
       }
     },
+    "Close All": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle schließen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close All"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar todas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout fermer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて閉じる"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모두 닫기"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部关闭"
+          }
+        }
+      }
+    },
     "Close Annotated Folio": {
       "extractionState": "manual",
       "localizations": {
@@ -77351,6 +77398,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭专辑详情"
+          }
+        }
+      }
+    },
+    "Close all windows and discard unsaved edits?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Fenster schließen und ungesicherte Änderungen verwerfen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close all windows and discard unsaved edits?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar todas las ventanas y descartar los cambios sin guardar?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer toutes les fenêtres et abandonner les modifications non enregistrées ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのウインドウを閉じて、保存していない変更を破棄しますか?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 윈도우를 닫고 저장하지 않은 변경 사항을 버리겠습니까?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭所有窗口并放弃未存储的更改？"
           }
         }
       }
@@ -187326,6 +187420,53 @@
         }
       }
     },
+    "Music Folder Removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Musikordner entfernt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music Folder Removed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carpeta de música eliminada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier de musique retiré"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュージックフォルダを削除しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악 폴더 제거됨"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除音乐文件夹"
+          }
+        }
+      }
+    },
     "Music folder": {
       "extractionState": "manual",
       "localizations": {
@@ -281335,6 +281476,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "找到的歌曲会立即显示在这里。"
+          }
+        }
+      }
+    },
+    "Songs from “%@” stay in the library. New files in the folder are no longer added.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel aus „%@“ bleiben in der Mediathek. Neue Dateien im Ordner werden nicht mehr hinzugefügt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs from “%@” stay in the library. New files in the folder are no longer added."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones de «%@» siguen en la biblioteca. Los archivos nuevos de la carpeta ya no se añaden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux de « %@ » restent dans la bibliothèque. Les nouveaux fichiers du dossier ne sont plus ajoutés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”の曲はライブラリに残ります。フォルダの新しいファイルは追加されなくなります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”의 곡은 라이브러리에 남아 있습니다. 폴더의 새 파일은 더 이상 추가되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”中的歌曲仍保留在资料库中。文件夹中的新文件将不再添加。"
           }
         }
       }

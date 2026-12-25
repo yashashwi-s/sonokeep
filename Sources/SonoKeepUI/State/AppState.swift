@@ -635,6 +635,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         discardPendingDeferredEditPrompts()
     }
 
+    /// The same for Close All, asked of every window.
+    public var losesEditsWhenAllWindowsClose: Bool {
+        ([musicRoot] + musicRoot.secondaryWindowStates.allObjects).contains { $0.losesEditsWhenClosed }
+    }
+
+    public func discardEditsOfAllWindows() {
+        for state in [musicRoot] + musicRoot.secondaryWindowStates.allObjects { state.discardEditsOfClosingWindow() }
+    }
+
     /// True if the primary window OR any open secondary browser window has unsaved Inspector, Tag Workbench, lyrics
     /// or deferred first-edit policy prompt drafts.
     public var hasAnyWindowUnsavedEdits: Bool {
@@ -4731,6 +4740,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         await startPlaybackOfCurrentQueueTrack()
     }
 
+    /// A menu item that does nothing without a word looks broken.
+    private func saySongsAreOffline(_ tracks: [Track]) {
+        guard let track = tracks.first else { return }
+        showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
+    }
+
     public func playTracks(_ tracks: [Track], startAt index: Int = 0) async {
         await playTracksInternal(tracks, startAt: index, preserveAutoDJSeed: false)
     }
@@ -4751,7 +4766,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         let online = tracks.filter { !$0.isOffline }
-        guard !online.isEmpty else { return }
+        guard !online.isEmpty else { return saySongsAreOffline(tracks) }
         if activeAlbumSessionTracker != nil {
             _ = await endAlbumSession()
         }
@@ -5172,7 +5187,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         let online = tracks.filter { !$0.isOffline }
-        guard !online.isEmpty else { return }
+        guard !online.isEmpty else { return saySongsAreOffline(tracks) }
         let previous = queueManager.snapshot()
         cacheResolvedTracks(online)
         queueManager.playNext(online.map(\.id))
@@ -5188,7 +5203,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         let online = tracks.filter { !$0.isOffline }
-        guard !online.isEmpty else { return }
+        guard !online.isEmpty else { return saySongsAreOffline(tracks) }
         let previous = queueManager.snapshot()
         cacheResolvedTracks(online)
         queueManager.append(online.map(\.id))
@@ -5291,8 +5306,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         let playlist = queueManager.saveQueueAsPlaylist(name: name)
-        try? await database.upsertManualPlaylist(playlist)
+        do {
+            try await database.upsertManualPlaylist(playlist)
+        } catch {
+            showToast(String(localized: "Playlist Update Failed"), detail: error.plainText, isError: true)
+            return
+        }
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        registerUndo(ofNew: .playlist(playlist.id), String(localized: "New Playlist"))
         showToast(String(localized: "Saved Queue"), detail: String(localized: "Created playlist \"\(name)\""))
     }
 
@@ -7019,12 +7040,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     public func saveFocusAsSmartPlaylist(name: String) async {
         let sp = smartPlaylistForActiveFilters(name: name)
-        try? await database.upsertSmartPlaylist(sp)
-        let refreshed = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
-        if let primary = primaryState {
-            primary.smartPlaylists = refreshed
-        }
-        self.smartPlaylists = refreshed
+        guard await upsertSmartPlaylist(sp) else { return }
         destination = .smartPlaylist(sp.id)
         showToast(String(localized: "Smart Playlist Created"), detail: name)
     }
@@ -7369,7 +7385,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         folderWatcher.stopWatching(sourceID: source.id)
-        activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
         var removedTrackIDs: [UUID] = []
         if deleteTracks, isVirtualizedLibraryMode {
             // A large library does not keep its songs in memory, so ask the database which ones go.
@@ -7378,7 +7393,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else if deleteTracks {
             removedTrackIDs = allTracks.filter { $0.sourceID == source.id }.map(\.id)
         }
-        try? await database.deleteSource(id: source.id, deleteTracks: deleteTracks)
+        do {
+            try await database.deleteSource(id: source.id, deleteTracks: deleteTracks)
+        } catch {
+            startFolderWatchers()
+            showToast(String(localized: "Remove Failed"), detail: error.plainText, isError: true)
+            return
+        }
+        activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
         if deleteTracks && !removedTrackIDs.isEmpty {
             try? await spotlightIndexer.deleteTracks(ids: removedTrackIDs)
         }
@@ -7393,6 +7415,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await reloadTracksFromDatabase()
         }
         reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
+        let detail = deleteTracks
+            ? String(localized: "Removed \(countText(removedTrackIDs.count, "track")) from Library (files kept on disk)")
+            : String(localized: "Songs from “\(source.name)” stay in the library. New files in the folder are no longer added.")
+        showToast(String(localized: "Music Folder Removed"), detail: detail, durationSeconds: 6.0)
     }
 
     public func scanSource(_ source: LibrarySource) async {

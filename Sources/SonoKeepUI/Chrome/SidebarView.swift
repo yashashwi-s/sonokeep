@@ -957,24 +957,21 @@ public struct SidebarView: View {
         copy.name = String(localized: "\(sp.name) Copy")
         copy.dateCreated = Date()
         copy.dateModified = Date()
-        await appState.upsertSmartPlaylist(copy)
+        guard await appState.upsertSmartPlaylist(copy) else { return }
         appState.showToast(String(localized: "Smart Playlist Duplicated"), detail: copy.name)
     }
 
     private func commitPlaylistRename(_ playlist: ManualPlaylist, to newName: String) async {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        await appState.renameManualPlaylist(id: playlist.id, to: trimmed)
+        guard await appState.renameManualPlaylist(id: playlist.id, to: trimmed) else { return }
         appState.showToast(String(localized: "Playlist Renamed"), detail: trimmed)
     }
 
     private func commitSmartPlaylistRename(_ sp: SmartPlaylist, to newName: String) async {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        var updated = sp
-        updated.name = trimmed
-        updated.dateModified = Date()
-        await appState.upsertSmartPlaylist(updated)
+        guard await appState.renameSmartPlaylist(id: sp.id, to: trimmed) else { return }
         appState.showToast(String(localized: "Smart Playlist Renamed"), detail: trimmed)
     }
 

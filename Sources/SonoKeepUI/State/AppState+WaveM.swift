@@ -5,6 +5,9 @@ import SonoKeepAudio
 extension AppState {
     var musicRoot: AppState { primaryState ?? self }
 
+    /// The open library by its folder. Its id changes with every start until the list of libraries is saved.
+    var openLibraryKey: String { musicRoot.activeLibraryDirectory.standardizedFileURL.path }
+
     func openMusic(_ surface: MusicSurface, track: Track? = nil, credit: CreditID? = nil, gatefold: Bool = false) {
         guard !musicRoot.isSwitchingLibrary else { return }
         let active = surface == .bench ? currentTrack : (selectedTracks.first ?? currentTrack)

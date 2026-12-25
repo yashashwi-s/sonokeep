@@ -13,28 +13,6 @@ final class KeyWindowKind: ObservableObject {
     @Published var isBrowser = false
 }
 
-/// Stands between the red button and the window. SwiftUI owns the window's delegate, so that one is left alone.
-@MainActor
-final class CloseButtonQuestion: NSObject {
-    private weak var target: AnyObject?
-    private let action: Selector?
-    private let mayClose: @MainActor () -> Bool
-
-    init(button: NSButton, mayClose: @escaping @MainActor () -> Bool) {
-        target = button.target
-        action = button.action
-        self.mayClose = mayClose
-        super.init()
-        button.target = self
-        button.action = #selector(pressed(_:))
-    }
-
-    @objc private func pressed(_ sender: NSButton) {
-        guard mayClose(), let action else { return }
-        NSApp.sendAction(action, to: target ?? sender.window, from: sender)
-    }
-}
-
 @MainActor
 final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     var appState: AppState?
@@ -118,10 +96,12 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             lookUpKeyWindow()
         }
         if closeButtons.object(forKey: window) == nil, let button = window.standardWindowButton(.closeButton) {
-            closeButtons.setObject(CloseButtonQuestion(button: button) { [weak self, weak window] in
+            closeButtons.setObject(CloseButtonQuestion(button: button, mayClose: { [weak self, weak window] in
                 guard let self, let window else { return true }
                 return self.mayClose(window)
-            }, forKey: window)
+            }, closeAll: { [weak self] in
+                self?.closeAllWindows()
+            }), forKey: window)
         }
         window.titlebarSeparatorStyle = .none
     }
@@ -138,6 +118,23 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         // Answered: whatever closes the window now must not ask a second time.
         state.discardEditsOfClosingWindow()
         return true
+    }
+
+    /// Option-click on the red button. One question for all windows, so that Cancel leaves every one as it is.
+    private func closeAllWindows() {
+        if let appState, appState.losesEditsWhenAllWindowsClose {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "Close all windows and discard unsaved edits?")
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            alert.addButton(withTitle: String(localized: "Close All")).hasDestructiveAction = true
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+            appState.discardEditsOfAllWindows()
+        }
+        for window in NSApp.windows where !(window is NSPanel) && window.styleMask.contains(.closable)
+            && (window.isVisible || window.isMiniaturized) {
+            window.performClose(nil)
+        }
     }
 
     @objc private func handleBrowserWindowWillClose(_ notification: Notification) {

@@ -51,6 +51,7 @@ enum AlbumDragPayload {
 /// The songs and files in something that was dropped: rows of the song table, an album cover, or files from the Finder.
 struct DroppedSongs {
     static let songTypes: [UTType] = [.sonoKeepTrackID, .utf8PlainText]
+    static let songAndFileTypes: [UTType] = songTypes + [.fileURL]
 
     private(set) var songs: [UUID] = []
     private(set) var files: [URL] = []
@@ -82,13 +83,14 @@ struct DroppedSongs {
 }
 
 extension AppState {
-    /// Songs dropped on the queue go to its end.
+    /// Songs dropped on the queue go to its end. Files and folders are added to the library first.
     func queueDropped(_ providers: [NSItemProvider]) -> Bool {
         guard !providers.isEmpty else { return false }
         Task {
             let dropped = await DroppedSongs(providers, in: self)
             let tracks = await resolveFullTracks(ids: dropped.songs)
             if !tracks.isEmpty { appendToQueue(tracks) }
+            if !dropped.files.isEmpty { await importDroppedURLsToQueue(dropped.files) }
         }
         return true
     }

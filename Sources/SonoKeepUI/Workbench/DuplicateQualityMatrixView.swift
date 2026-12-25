@@ -46,8 +46,10 @@ public struct TrashedDuplicateUndoBatch: Identifiable, Sendable {
     public let mergedKeptTracks: [Track]
     public let previousPlaylists: [ManualPlaylist]
     public let previousGroups: [DuplicateGroup]
+    /// The library the songs were taken out of.
+    let library: String
 
-    public init(
+    init(
         id: UUID = UUID(),
         trashedAt: Date = Date(),
         restoredFilePairs: [(originalURL: URL, trashedURL: URL)],
@@ -55,7 +57,8 @@ public struct TrashedDuplicateUndoBatch: Identifiable, Sendable {
         previousKeptTracks: [Track],
         mergedKeptTracks: [Track] = [],
         previousPlaylists: [ManualPlaylist] = [],
-        previousGroups: [DuplicateGroup]
+        previousGroups: [DuplicateGroup],
+        library: String
     ) {
         self.id = id
         self.trashedAt = trashedAt
@@ -65,6 +68,7 @@ public struct TrashedDuplicateUndoBatch: Identifiable, Sendable {
         self.mergedKeptTracks = mergedKeptTracks
         self.previousPlaylists = previousPlaylists
         self.previousGroups = previousGroups
+        self.library = library
     }
 }
 
@@ -278,9 +282,49 @@ public final class DuplicateUndoSessionStore: ObservableObject {
     @Published public var hasScanned: Bool = false
     public init() {}
 
+    /// Stands for one batch in Edit > Undo.
+    private final class BatchMark: NSObject, Sendable {
+        let batch: UUID
+        init(_ batch: UUID) { self.batch = batch }
+    }
+    private let batchMarks = NSHashTable<BatchMark>.weakObjects()
+
+    /// Batches of another library wait until it is open again. Their songs must not end up in this one.
+    func canUndo(in appState: AppState) -> Bool {
+        undoStack.contains { $0.library == appState.openLibraryKey }
+    }
+
+    func add(_ batch: TrashedDuplicateUndoBatch, appState: AppState, undoManager: UndoManager?) {
+        undoStack.append(batch)
+        guard let undoManager else { return }
+        // Opening another library empties these.
+        appState.musicRoot.trackRegisteredUndoManager(undoManager)
+        let mark = BatchMark(batch.id)
+        batchMarks.add(mark)
+        // The undo manager does not keep its target alive; the closure does.
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak appState] _ in
+            guard let self, let appState else { return }
+            Task { @MainActor in
+                _ = await self.undoLastTrashBatch(appState: appState, id: mark.batch)
+            }
+        }
+        undoManager.setActionName(String(localized: "Move Duplicates to Trash"))
+    }
+
+    /// The last batch of the open library, or only the one with this id if it is one of that library.
     @discardableResult
-    public func undoLastTrashBatch(appState: AppState) async -> (status: String?, error: String?) {
-        guard let batch = undoStack.popLast() else { return (nil, nil) }
+    public func undoLastTrashBatch(appState: AppState, id: UUID? = nil) async -> (status: String?, error: String?) {
+        let library = appState.openLibraryKey
+        guard let place = undoStack.lastIndex(where: { $0.library == library && (id == nil || $0.id == id) }) else { return (nil, nil) }
+        guard appState.beginWriteOperation() else {
+            return (nil, String(localized: "Cannot organize files while a library switch is in progress."))
+        }
+        defer { appState.endWriteOperation() }
+        let batch = undoStack.remove(at: place)
+        // Otherwise Command-Z would offer this batch again.
+        for mark in batchMarks.allObjects where mark.batch == batch.id {
+            for manager in appState.musicRoot.registeredUndoManagers.allObjects { manager.removeAllActions(withTarget: mark) }
+        }
         let fm = FileManager.default
         var restoredFiles = 0
         var lastError: String?
@@ -405,8 +449,8 @@ public struct DuplicateQualityMatrixView: View {
 
     private let libraryOnlyTrashHelp = String(localized: "Turn on Safe Tag Writing in Settings ▸ General to move files to Trash")
 
-    private var undoStack: [TrashedDuplicateUndoBatch] {
-        sessionStore.undoStack
+    private var canUndoTrash: Bool {
+        sessionStore.canUndo(in: appState)
     }
 
     private let rowLabelWidth: CGFloat = 112
@@ -528,7 +572,7 @@ public struct DuplicateQualityMatrixView: View {
             return .ignored
         }
         .onKeyPress(characters: CharacterSet(charactersIn: "zZ")) { press in
-            if press.modifiers.contains(.command), !undoStack.isEmpty {
+            if press.modifiers.contains(.command), canUndoTrash {
                 Task { await undoLastTrashBatch() }
                 return .handled
             }
@@ -663,7 +707,7 @@ public struct DuplicateQualityMatrixView: View {
 
             Spacer()
 
-            if !undoStack.isEmpty {
+            if canUndoTrash {
                 Button("Undo Trash (⌘Z)") {
                     Task { await undoLastTrashBatch() }
                 }
@@ -1328,16 +1372,10 @@ public struct DuplicateQualityMatrixView: View {
             previousKeptTracks: previousKeptTracks,
             mergedKeptTracks: updatedKeptTracks,
             previousPlaylists: previousPlaylists,
-            previousGroups: previousGroups
+            previousGroups: previousGroups,
+            library: appState.openLibraryKey
         )
-        sessionStore.undoStack.append(batch)
-        let capturedAppState = appState
-        undoManager?.registerUndo(withTarget: sessionStore) { target in
-            Task { @MainActor in
-                _ = await target.undoLastTrashBatch(appState: capturedAppState)
-            }
-        }
-        undoManager?.setActionName(String(localized: "Move Duplicates to Trash"))
+        sessionStore.add(batch, appState: appState, undoManager: undoManager)
 
         if wasStopped, failedCount == 0 {
             // The groups that were not reached stay in the list.

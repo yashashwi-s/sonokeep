@@ -54,11 +54,14 @@ final class NarrowWindowTests: XCTestCase {
         await robot.show()
         for page in [SidebarDestination.artists, .genres, .folders] {
             robot.state.destination = page
+            /// List and songs, without what lies below the sidebar.
             func panes() -> [CGFloat] {
                 // The split view of the page is the one nearest to the songs.
                 var view = robot.table?.superview
                 while let here = view, !(here is NSSplitView) { view = here.superview }
-                return (view as? NSSplitView)?.arrangedSubviews.map(\.frame.width) ?? []
+                guard let split = view as? NSSplitView, var widths = Optional(split.arrangedSubviews.map(\.frame.width)), !widths.isEmpty else { return [] }
+                widths[0] -= split.safeAreaInsets.left
+                return widths
             }
             let fits = await eventually {
                 let widths = panes()

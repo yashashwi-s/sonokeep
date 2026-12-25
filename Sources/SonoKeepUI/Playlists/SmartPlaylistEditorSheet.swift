@@ -406,7 +406,7 @@ public struct SmartPlaylistEditorSheet: View {
                     let saved = draftPlaylist
                     let count = previewTotalCount
                     Task {
-                        await appState.upsertSmartPlaylist(saved)
+                        guard await appState.upsertSmartPlaylist(saved) else { return }
                         appState.destination = .smartPlaylist(saved.id)
                         appState.showToast(String(localized: "Smart Playlist Saved"), detail: "\(saved.name) (\(countText(count, "track")))")
                         dismiss()

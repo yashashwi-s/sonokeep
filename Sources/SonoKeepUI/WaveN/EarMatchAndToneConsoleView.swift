@@ -94,7 +94,8 @@ public struct EarMatchAndToneConsoleView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-            if width > 0 { containerWidth = width }
+            // Only when the layout changes with it (below 680 and below 560): every new value builds the whole console again.
+            if width > 0, (width < 680) != (containerWidth < 680) || (width < 560) != (containerWidth < 560) { containerWidth = width }
         }
         .onChange(of: activeSection) { oldSection, newSection in
             flushToneDraftIfNeeded()

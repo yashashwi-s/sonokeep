@@ -78,15 +78,21 @@ final class QueueUndoWithTwoWindowsTests: XCTestCase {
         XCTAssertFalse(undoManagers[0].canUndo, "This step would do nothing")
         XCTAssertFalse(undoManagers[1].canUndo)
 
-        // More edits than are kept.
-        for _ in 0..<22 { inWindow(0, state) { state.appendToQueue([songs[4]]) } }
+        // More edits than are kept, each in an event of its own, as by hand.
+        let byHand = UndoManager()
+        state.undoManager = byHand
+        for _ in 0..<22 {
+            state.appendToQueue([songs[4]])
+            try await Task.sleep(for: .milliseconds(20))
+        }
         for _ in 0..<20 {
-            XCTAssertTrue(undoManagers[0].canUndo)
-            undoManagers[0].undo()
+            XCTAssertTrue(byHand.canUndo)
+            byHand.undo()
+            try await Task.sleep(for: .milliseconds(20))
         }
         await eventually(within: 3) { self.order(state).count == 6 }
         XCTAssertEqual(order(state).count, 6)
-        XCTAssertFalse(undoManagers[0].canUndo)
+        XCTAssertFalse(byHand.canUndo)
     }
 
     func testADoubleClickInALargeLibraryCanBeTakenBack() async throws {

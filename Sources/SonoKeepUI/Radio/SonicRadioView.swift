@@ -137,34 +137,39 @@ public struct SonicRadioView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            radioWorkspaceSwitcherBar
+            radioWorkspaceSwitcherBar.heightOfItsOwn()
             Divider().overlay(palette.hairline)
 
             switch appState.radioWorkspaceMode {
+            // The bar above answers the click, the chosen part follows in the next frame.
             case .mixer:
-                WeightedPlaylistMixerView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .discover:
-                Wave6DiscoveryLabView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .liveRadio:
-                InternetRadioTunerView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .seed:
-                headerBar
-                Divider().overlay(palette.hairline)
-
-                VStack(alignment: .leading, spacing: SKTokens.space16) {
-                    stationTilesRow
-                    discoveryAndActionsBar
+                LaterSection(turn: 1, fills: true) {
+                    WeightedPlaylistMixerView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .padding(.horizontal, SKTokens.space24)
-                .padding(.top, SKTokens.space16)
-                .padding(.bottom, SKTokens.space12)
+            case .discover:
+                LaterSection(turn: 1, fills: true) {
+                    Wave6DiscoveryLabView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            case .liveRadio:
+                LaterSection(turn: 1, fills: true) {
+                    InternetRadioTunerView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            case .seed:
+                LaterSection(turn: 1, fills: true) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        headerBar.heightOfItsOwn()
+                        Divider().overlay(palette.hairline)
 
-                Divider().overlay(palette.hairline)
+                        stationControls.heightOfItsOwn()
 
-                queueSection
+                        Divider().overlay(palette.hairline)
+
+                        queueSection
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -192,7 +197,8 @@ public struct SonicRadioView: View {
         }
     }
 
-    private var radioWorkspaceSwitcherBar: some View {
+    // The parts are not private, so that ZZZPagePartsTests can measure them one by one.
+    var radioWorkspaceSwitcherBar: some View {
         HStack(spacing: SKTokens.space12) {
             Picker("Radio Mode", selection: $appState.radioWorkspaceMode) {
                 ForEach(RadioWorkspaceMode.allCases) { mode in
@@ -212,9 +218,19 @@ public struct SonicRadioView: View {
         .background(palette.surface)
     }
 
+    private var stationControls: some View {
+        VStack(alignment: .leading, spacing: SKTokens.space16) {
+            stationTilesRow
+            discoveryAndActionsBar
+        }
+        .padding(.horizontal, SKTokens.space24)
+        .padding(.top, SKTokens.space16)
+        .padding(.bottom, SKTokens.space12)
+    }
+
     // MARK: - Header (Seed Drop Slot + Transparent Mode Badge)
 
-    private var headerBar: some View {
+    var headerBar: some View {
         HStack(alignment: .center, spacing: SKTokens.space16) {
             seedDropSlot
 
@@ -227,7 +243,7 @@ public struct SonicRadioView: View {
         .background(palette.surface)
     }
 
-    private var seedDropSlot: some View {
+    var seedDropSlot: some View {
         HStack(spacing: SKTokens.space12) {
             if let seed = seedTrack {
                 CachedArtworkView(
@@ -398,7 +414,7 @@ public struct SonicRadioView: View {
         .frame(width: 320)
     }
 
-    private var modeBadgeButton: some View {
+    var modeBadgeButton: some View {
         let info = modePresentation
         return Button {
             showModePopover.toggle()
@@ -490,7 +506,7 @@ public struct SonicRadioView: View {
 
     // MARK: - Station Tiles (4 tiles in a row, 160pt wide, hairline card, two-word subtitle)
 
-    private var stationTilesRow: some View {
+    var stationTilesRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: SKTokens.space12) {
                 ForEach(RadioPreset.allCases, id: \.self) { preset in
@@ -560,7 +576,7 @@ public struct SonicRadioView: View {
 
     // MARK: - Discovery Segmented Control & Queue Actions
 
-    private var discoveryAndActionsBar: some View {
+    var discoveryAndActionsBar: some View {
         HStack(spacing: SKTokens.space16) {
             HStack(spacing: SKTokens.space8) {
                 Text("Discovery")
@@ -621,7 +637,7 @@ public struct SonicRadioView: View {
     // MARK: - Generated Queue List & Empty State
 
     @ViewBuilder
-    private var queueSection: some View {
+    var queueSection: some View {
         if presetRequiresSeed && seedTrack == nil {
             VStack(spacing: SKTokens.space12) {
                 Spacer()

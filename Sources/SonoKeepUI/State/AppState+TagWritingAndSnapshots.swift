@@ -1175,9 +1175,10 @@ extension AppState {
     /// `userEditedFields` overrides and `hasLegacyMetadataGuard` while preserving DB-only stats.
     @discardableResult
     public func resyncTracksFromDisk(_ trackIDs: [UUID]) async -> Bool {
-        if let primary = primaryState {
-            return await primary.resyncTracksFromDisk(trackIDs)
-        }
+        await (primaryState ?? self).resyncTracksFromDisk(trackIDs, registersUndo: true)
+    }
+
+    private func resyncTracksFromDisk(_ trackIDs: [UUID], registersUndo: Bool) async -> Bool {
         guard !trackIDs.isEmpty, beginWriteOperation() else { return false }
         defer { endWriteOperation() }
         let startLibraryGen = self.activeLibraryGeneration
@@ -1301,9 +1302,50 @@ extension AppState {
                 artworkCache.invalidate(hashes: affectedHashes)
             }
             artworkCacheRevision &+= 1
-            return true
         } catch {
             return false
+        }
+        if registersUndo { registerReloadUndo(from: existingTracks, to: refreshed) }
+        return true
+    }
+
+    /// A reload throws away what was typed only for the library, so it has a way back. Redo reads the files again.
+    private func registerReloadUndo(from old: [Track], to new: [Track]) {
+        let newByID = Dictionary(new.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let changes = old.compactMap { before -> (before: Track, after: Track)? in
+            guard let after = newByID[before.id],
+                  !before.userEditedFields.isEmpty || !Track.diffEditableFields(from: before, to: after).isEmpty else { return nil }
+            return (before: before, after: after)
+        }
+        guard !changes.isEmpty else { return }
+        let ids = changes.map { $0.before.id }
+        registerLibraryUndo(String(localized: "Reload Tags from File")) { state in
+            await state.takeBackReload(changes)
+        } redo: { state in
+            _ = await state.resyncTracksFromDisk(ids, registersUndo: false)
+        }
+    }
+
+    private func takeBackReload(_ changes: [(before: Track, after: Track)]) async {
+        guard beginWriteOperation() else { return }
+        defer { endWriteOperation() }
+        do {
+            let rows = try await database.fetchTracks(ids: changes.map { $0.before.id }, includeBlobs: true)
+            let now = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let restored = changes.compactMap { change -> Track? in
+                guard let current = now[change.before.id] else { return nil }
+                var row = Self.revertingTagEdit(from: change.before, to: change.after, in: current)
+                // Protected again from the next scan, also where the file says the same.
+                row.userEditedFields.formUnion(change.before.userEditedFields)
+                return row
+            }
+            guard !restored.isEmpty else { return }
+            try await database.upsertTracks(restored)
+            applyUpsertedTracks(restored, refreshedStats: try? await database.fetchLibraryStats())
+            artworkCache.invalidate(hashes: Set((restored + rows).compactMap(\.artworkHash).filter { !$0.isEmpty }))
+            artworkCacheRevision &+= 1
+        } catch {
+            showToast(String(localized: "Undo Failed"), detail: error.plainText, isError: true)
         }
     }
 
