@@ -81,6 +81,9 @@ public struct FlowStripView: View {
         let profs = profiles(of: tracks)
         let transitions = self.transitions(between: profs)
         let hasAnalysis = tracks.contains { appState.harmonicAnalysis(for: $0.id) != nil }
+        let canFindMore = !isSnapshotMode && overrideTracks == nil && zip(tracks, profs).contains { track, profile in
+            (profile.key == nil || profile.bpm == nil) && !track.isOffline && !track.isCorrupt && appState.harmonicAnalysis(for: track.id) == nil
+        }
 
         VStack(alignment: .leading, spacing: 8) {
             // Controls row
@@ -173,18 +176,33 @@ public struct FlowStripView: View {
                 // Active / summary transition reason readout
                 if let selectedPlace, let selectedIdx = songs.firstIndex(where: { $0.place == selectedPlace }), transitions.indices.contains(selectedIdx) {
                     let tr = transitions[selectedIdx]
-                    Text("\(tr.grade.glyph) \(tr.reason)")
+                    Text(Self.isKnown(tr) ? "\(tr.grade.glyph) \(tr.reason)" : tr.reason)
                         .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(color(for: tr.grade))
                 } else if !transitions.isEmpty {
-                    let smooth = transitions.filter { $0.grade == .smooth }.count
-                    let workable = transitions.filter { $0.grade == .workable }.count
-                    let clash = transitions.filter { $0.grade == .clash }.count
-                    Text("\(smooth) ✓ smooth · \(workable) ~ workable · \(clash) ✕ clash · click any mark for reason")
-                        .font(.system(size: 10, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(surface.secondaryInk)
+                    let known = transitions.filter(Self.isKnown)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        if known.isEmpty {
+                            Text("Key and tempo of these songs are not known yet.")
+                        } else {
+                            let smooth = known.filter { $0.grade == .smooth }.count
+                            let workable = known.filter { $0.grade == .workable }.count
+                            let clash = known.filter { $0.grade == .clash }.count
+                            Text("\(smooth) ✓ smooth · \(workable) ~ workable · \(clash) ✕ clash · click any mark for reason")
+                        }
+                        if appState.isAnalyzingHarmonicLibrary {
+                            Text("Finding keys and tempos…")
+                        } else if canFindMore {
+                            Button("Find Keys and Tempos") { appState.analyzeMissingHarmonicTracks(ids: appState.queueTrackIDs) }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(surface.accent)
+                                .help("Listens to the songs in the queue. Your files stay untouched.")
+                        }
+                    }
+                    .font(.system(size: 10, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(surface.secondaryInk)
                 }
             }
         }
@@ -197,6 +215,11 @@ public struct FlowStripView: View {
             await appState.loadHarmonicAnalyses(for: ids)
             await appState.hydrateSonicEnergiesIfNeeded(for: ids)
         }
+    }
+
+    /// False when neither key nor tempo of the two songs can be compared: then nobody knows how well they go together.
+    nonisolated static func isKnown(_ transition: HarmonicTransition) -> Bool {
+        transition.keyCompatibility != nil || transition.tempoDeviation != nil
     }
 
     private func flowColumnsContent(
@@ -275,9 +298,9 @@ public struct FlowStripView: View {
         return Button {
             selectedPlace = (isSelected ? nil : place)
         } label: {
-            Text(transition.grade.glyph)
+            Text(Self.isKnown(transition) ? transition.grade.glyph : "·")
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .foregroundStyle(color(for: transition.grade))
+                .foregroundStyle(Self.isKnown(transition) ? color(for: transition.grade) : surface.secondaryInk)
                 .frame(width: width, height: 32)
                 .background(isSelected ? surface.panelFill : Color.clear)
                 .contentShape(Rectangle())

@@ -20,6 +20,12 @@ final class NarrowWindowTests: XCTestCase {
         }
     }
 
+    /// The right panel has come in completely: the songs end where it begins. Pages without a song list always pass.
+    static func panelIsIn(_ robot: MacRobot) -> Bool {
+        guard let list = robot.table?.enclosingScrollView, let content = robot.window.contentView else { return true }
+        return list.convert(list.bounds, to: nil).maxX <= content.convert(content.bounds, to: nil).maxX - 280
+    }
+
     /// Before, the window needed 1,238 points as soon as the right panel was open. In a smaller one the panel lay outside.
     func testTheRightPanelIsInsideASmallWindow() async throws {
         let robot = try await MacRobot(size: NSSize(width: 900, height: 600), tracks: MacRobot.songs(120)) { state in
@@ -42,6 +48,8 @@ final class NarrowWindowTests: XCTestCase {
             await robot.settle(0.4)
             if inside { inside = await eventually(within: 3) { Self.panesOutside(robot).isEmpty } }
             XCTAssertTrue(inside, "\(page): \(Self.panesOutside(robot))")
+            let isIn = await eventually(within: 5) { Self.panelIsIn(robot) }
+            XCTAssertTrue(isIn, "\(page): the songs reach over the place of the right panel")
         }
         XCTAssertLessThanOrEqual(robot.window.contentView?.frame.width ?? 0, 901)
         // The table keeps a useful part of the window.

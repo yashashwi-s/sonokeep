@@ -13,6 +13,8 @@ public struct HalfStarRatingControl: View {
     public let isSkippedInAutomation: Bool
     public var starSize: CGFloat
     public var isMixed: Bool
+    /// Off in the mini players: there the stars were the first thing to get the keyboard, so an arrow key changed the rating.
+    var takesKeyboardByItself = true
     public let onRate: (Int) -> Void
 
     @State private var hoverRating: Int? = nil
@@ -23,8 +25,10 @@ public struct HalfStarRatingControl: View {
         isSkippedInAutomation: Bool = false,
         starSize: CGFloat = 12,
         isMixed: Bool = false,
+        takesKeyboardByItself: Bool = true,
         onRate: @escaping (Int) -> Void
     ) {
+        self.takesKeyboardByItself = takesKeyboardByItself
         self.rating = rating
         self.isSkippedInAutomation = isSkippedInAutomation
         self.starSize = starSize
@@ -78,7 +82,7 @@ public struct HalfStarRatingControl: View {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .strokeBorder(isFocused ? palette.accent : Color.clear, lineWidth: 1.2)
             )
-            .focusable(true)
+            .focusable(true, interactions: takesKeyboardByItself ? .automatic : .activate)
             .focused($isFocused)
             .focusEffectDisabledIfAvailable()
             .onKeyPressIfAvailable(.leftArrow) {

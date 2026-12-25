@@ -7368,9 +7368,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return nextB
     }
 
-    public func renamePracticeLoop(id: UUID, name rawName: String) async {
+    public func renamePracticeLoop(id: UUID, name rawName: String, registerUndo: Bool = true) async {
         if let primary = primaryState {
-            await primary.renamePracticeLoop(id: id, name: rawName)
+            await primary.renamePracticeLoop(id: id, name: rawName, registerUndo: registerUndo)
             return
         }
         let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -7381,10 +7381,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else {
             existing = (try? await database.fetchAllPracticeLoops())?.first(where: { $0.id == id })
         }
-        guard var updated = existing else { return }
+        guard var updated = existing, updated.name != trimmed else { return }
+        let oldName = updated.name
         updated.name = trimmed
         updated.updatedAt = Date()
-        try? await database.upsertPracticeLoop(updated)
+        guard (try? await database.upsertPracticeLoop(updated)) != nil else { return }
+        if registerUndo {
+            registerLibraryUndo(String(localized: "Rename")) { state in
+                await state.renamePracticeLoop(id: id, name: oldName, registerUndo: false)
+            } redo: { state in
+                await state.renamePracticeLoop(id: id, name: trimmed, registerUndo: false)
+            }
+        }
         if let track = currentTrack {
             let refreshed = (try? await database.fetchPracticeLoops(
                 forTrackID: track.id,

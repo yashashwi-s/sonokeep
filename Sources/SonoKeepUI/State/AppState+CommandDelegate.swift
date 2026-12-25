@@ -417,6 +417,12 @@ extension AppState {
         }
     }
 
+    /// Where the song of a row in a large library was left, also since its page was read.
+    func placeInRecording(of row: TrackRowSummary) -> Double? {
+        if let place = placesInRecordings[row.id] { return place }
+        return row.resumePositionSeconds
+    }
+
     public func restartCurrentTrack() async {
         guard let track = currentTrack else { return }
         await restartTrack(track)

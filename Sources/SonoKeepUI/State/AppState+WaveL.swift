@@ -167,7 +167,7 @@ public extension AppState {
         }
         if blockedByBlindTest() { return }
         stopEditionCompareAudition()
-        let resolvedB = trackB ?? findEditionCandidates(for: trackA).first?.track
+        let resolvedB = trackB
         editionCompareState = WaveLEditionCompareState(
             trackA: trackA,
             trackB: resolvedB,
@@ -185,6 +185,13 @@ public extension AppState {
 
         if let resolvedB {
             startEditionCompareAnalysis(trackA: trackA, trackB: resolvedB)
+            return
+        }
+        Task { [weak self] in
+            guard let found = await self?.editionCandidates(for: trackA).first?.track,
+                  let self, self.isEditionComparePresented,
+                  self.editionCompareState.trackA?.id == trackA.id, self.editionCompareState.trackB == nil else { return }
+            self.openEditionCompare(trackA: trackA, trackB: found)
         }
     }
 
@@ -222,23 +229,29 @@ public extension AppState {
         editionCompareState.isAnalyzing = false
     }
 
-    /// Finds local library candidates representing other editions of `track`, ranked strictly by `EditionMatcher`.
-    func findEditionCandidates(for track: Track) -> [EditionCandidate] {
+    /// Finds other editions of `track` in the library, the surest first.
+    func editionCandidates(for track: Track) async -> [EditionCandidate] {
         if let primary = primaryState {
-            return primary.findEditionCandidates(for: track)
+            return await primary.editionCandidates(for: track)
         }
-        let scorer: EditionMatcher.FingerprintSimilarity = { reference, candidate in
-            guard let fpA = reference.audioFingerprint, !fpA.isEmpty,
-                  let fpB = candidate.audioFingerprint, !fpB.isEmpty else {
-                return nil
+        var library = allTracks
+        if library.isEmpty {
+            // A large library is not in memory. Other editions carry the title too; only words, so that nothing in it counts as a search command.
+            let words = EditionTitleNormalizer.strippedTitle(track.title).lowercased()
+                .split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+            guard !words.isEmpty else { return [] }
+            library = (try? await database.searchTracks(query: words, limit: 500)) ?? []
+        }
+        let pool = library
+        return await Task.detached(priority: .userInitiated) {
+            EditionMatcher.findCandidates(for: track, in: pool) { reference, candidate in
+                guard let fpA = reference.audioFingerprint, !fpA.isEmpty,
+                      let fpB = candidate.audioFingerprint, !fpB.isEmpty else {
+                    return nil
+                }
+                return AudioFingerprinter.similarity(between: fpA, and: fpB)
             }
-            return AudioFingerprinter.similarity(between: fpA, and: fpB)
-        }
-        return EditionMatcher.findCandidates(
-            for: track,
-            in: allTracks,
-            fingerprintSimilarity: scorer
-        )
+        }.value
     }
 
     /// Streams both editions through `MasterFingerprintAnalyzer` + `MasterFingerprintCache`, aligns their
@@ -836,19 +849,16 @@ public extension AppState {
         }
     }
 
-    /// Background cancellable scan analyzing tracks missing fresh harmonic key/BPM records.
-    func analyzeMissingHarmonicTracks() {
+    /// Finds key and tempo of the songs that have none yet: of these songs, or of the whole library.
+    func analyzeMissingHarmonicTracks(ids: [UUID]? = nil) {
         if let primary = primaryState {
-            primary.analyzeMissingHarmonicTracks()
+            primary.analyzeMissingHarmonicTracks(ids: ids)
             return
         }
         harmonicAnalysisTask?.cancel()
         let expectedGeneration = waveLLibraryGeneration
         let targetDB = database
         let expectedDBID = ObjectIdentifier(targetDB)
-
-        let candidates = allTracks.filter { !$0.isOffline && !$0.isCorrupt }
-        guard !candidates.isEmpty else { return }
 
         isAnalyzingHarmonicLibrary = true
         let work = runningWork.begin(String(localized: "Finding keys and tempos…")) { [weak self] in
@@ -863,6 +873,14 @@ public extension AppState {
                     self.harmonicAnalysisProgress = nil
                 }
             }
+            let songs: [Track]
+            if let ids {
+                var seen: Set<UUID> = []
+                songs = await self.resolveFullTracks(ids: ids.filter { seen.insert($0).inserted })
+            } else {
+                songs = (try? await self.wholeLibraryTracks()) ?? []
+            }
+            let candidates = songs.filter { !$0.isOffline && !$0.isCorrupt }
             guard !Task.isCancelled,
                   self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                 return

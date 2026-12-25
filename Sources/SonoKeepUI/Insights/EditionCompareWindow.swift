@@ -136,7 +136,8 @@ public struct EditionCompareView: View {
                 candidates = []
                 return
             }
-            candidates = appState.findEditionCandidates(for: trackA)
+            let found = await appState.editionCandidates(for: trackA)
+            if !Task.isCancelled { candidates = found }
         }
         .task(id: appState.allTracks.isEmpty) { await appState.ensureAllTracksHydratedIfNeeded() }
         .focusable()

@@ -312,13 +312,13 @@ public enum HarmonicFlowPlanner {
             case .exact:
                 qualifier = String(localized: "same key")
             case .relative:
-                qualifier = "relative"
+                qualifier = String(localized: "relative")
             case .adjacentFifth:
                 qualifier = (a.signedWheelSteps(to: b) ?? 1) > 0 ? String(localized: "+1 fifth") : String(localized: "−1 fifth")
             case .energyLift:
                 qualifier = String(localized: "+2 energy lift")
             case .clash:
-                qualifier = "clash"
+                qualifier = String(localized: "clash")
             }
             parts.append("\(a.camelotCode) → \(b.camelotCode) (\(qualifier))")
         } else {

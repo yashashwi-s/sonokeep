@@ -85,7 +85,7 @@ final class WaveLWorkspaceTests: XCTestCase {
         await state.reloadTracksFromDatabase()
 
         // Verify candidate matcher finds Edition B from Edition A
-        let candidates = state.findEditionCandidates(for: trackA)
+        let candidates = await state.editionCandidates(for: trackA)
         XCTAssertTrue(candidates.contains(where: { $0.track.id == trackB.id }),
                       "EditionMatcher must discover the remaster candidate locally")
 
