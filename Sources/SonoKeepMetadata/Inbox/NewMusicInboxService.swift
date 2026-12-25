@@ -1550,7 +1550,10 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 continue
             }
             if !dstExists && !srcExists {
-                // Both ends gone (user moved/deleted externally); do not wedge the remaining moves.
+                // Destination file is missing (for example, an external drive is disconnected):
+                // report the error so the undo record stays intact for retry, while still
+                // attempting to restore any other reachable files in the transaction.
+                errors.append(SonoKeepError.fileNotFound(move.destinationPath))
                 continue
             }
             do {
