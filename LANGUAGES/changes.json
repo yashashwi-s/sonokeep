@@ -62841,6 +62841,24 @@
   "why": "name of the loop, plain sentence"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The equalizer makes the music about %@ dB louder. Louder often seems better.",
+  "language": "fr",
+  "form": "",
+  "old": "L’égaliseur augmente le volume de la musique d’environ %@ dB. Plus fort paraît souvent meilleur.",
+  "new": "L’égaliseur augmente le volume de la musique d’environ %@ dB. Un son plus fort paraît souvent meilleur.",
+  "why": "the second sentence had no subject"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The equalizer makes the music about %@ dB louder. Louder often seems better.",
+  "language": "fr",
+  "form": "",
+  "old": "L’égaliseur augmente le volume de la musique d’environ %@ dB. Plus fort paraît souvent meilleur.",
+  "new": "L’égaliseur augmente le volume de la musique d’environ %@ dB. Un son plus fort paraît souvent meilleur.",
+  "why": "the second sentence had no subject"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Untitled Playlist",
   "language": "fr",
@@ -91046,6 +91064,24 @@
   "old": "区間リピートがオフになるのを待っています。",
   "new": "A–Bループが解除されるのを待っています。",
   "why": "name of the loop and its button"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The equalizer makes the music about %@ dB louder. Louder often seems better.",
+  "language": "ja",
+  "form": "",
+  "old": "イコライザによって音楽が約%@ dB大きくなります。大きい音は良く聞こえがちです。",
+  "new": "イコライザで音が約%@ dB大きくなっています。音が大きいほど、良く聞こえがちです。",
+  "why": "sound gets louder, not the music bigger"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The equalizer makes the music about %@ dB louder. Louder often seems better.",
+  "language": "ja",
+  "form": "",
+  "old": "イコライザによって音楽が約%@ dB大きくなります。大きい音は良く聞こえがちです。",
+  "new": "イコライザで音が約%@ dB大きくなっています。音が大きいほど、良く聞こえがちです。",
+  "why": "sound gets louder, not the music bigger"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -131997,6 +132033,24 @@
   "old": "구간 반복이 꺼질 때까지 기다리는 중입니다.",
   "new": "A–B 반복 구간을 지울 때까지 기다리는 중입니다.",
   "why": "name of the loop"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "The equalizer makes the music about %@ dB louder. Louder often seems better.",
+  "language": "ko",
+  "form": "",
+  "old": "이퀄라이저 때문에 음악이 약 %@ dB 더 커집니다. 소리가 크면 더 좋게 들리는 경우가 많습니다.",
+  "new": "이퀄라이저 때문에 소리가 약 %@ dB 더 커집니다. 소리가 크면 더 좋게 들리는 경우가 많습니다.",
+  "why": "sound gets louder, not the music bigger"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "The equalizer makes the music about %@ dB louder. Louder often seems better.",
+  "language": "ko",
+  "form": "",
+  "old": "이퀄라이저 때문에 음악이 약 %@ dB 더 커집니다. 소리가 크면 더 좋게 들리는 경우가 많습니다.",
+  "new": "이퀄라이저 때문에 소리가 약 %@ dB 더 커집니다. 소리가 크면 더 좋게 들리는 경우가 많습니다.",
+  "why": "sound gets louder, not the music bigger"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
