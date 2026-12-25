@@ -1,6 +1,6 @@
 {
  "area": "film",
- "updated": "2026-12-25T13:23:03Z",
+ "updated": "2026-12-25T13:35:17Z",
  "now": "STORE: finished for today. Seven videos for the iPhone in seven languages, for the iPad in English and German, and the Mac app's film in English, German and Japanese. Everything can be made again with one command.",
  "cards": [
   {
@@ -371,8 +371,8 @@
    "title": "STORE-8: App Store video, the Mac app",
    "type": "film",
    "status": "testing",
-   "note": "First version, 25 seconds, landscape. Albums land in a folder and appear, a scroll, search, a song plays, three layouts, light and dark. Recorded with the real app and a library of its own, never yours. Being recorded once more, so that the covers fill the whole window.",
-   "updated": "2026-12-25T13:23:03Z",
+   "note": "Second version, 25 seconds, landscape. Albums land in a folder and appear, a scroll over the whole window, search, a song plays, three layouts, light and dark. Recorded with the real app and a library of its own, never yours. Checked: Apple's format and loudness. German and Japanese still show the first version, with a list above the covers.",
+   "updated": "2026-12-25T13:35:17Z",
    "commits": [],
    "media": [
     {
@@ -399,6 +399,12 @@
    "text": "STORE: one video for the main App Store page and one for each of the six other pages. Each shows one thing only, with real recordings of the app. The recording tool comes first, then the main page.",
    "status": "doing",
    "at": "2026-12-24T11:14:19Z"
+  },
+  {
+   "to": "cmy1fzbtn2vll",
+   "text": "STORE: finished. One video for the main App Store page and one for each of the six other pages, for iPhone and iPad, and one for the Mac app. You find them in the tab Videos, group App Store.",
+   "status": "done",
+   "at": "2026-12-25T13:35:17Z"
   }
  ],
  "limits": {
