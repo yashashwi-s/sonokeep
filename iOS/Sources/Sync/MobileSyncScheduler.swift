@@ -557,6 +557,16 @@ public final class MobileSyncScheduler: Sendable {
             ))
         }
 
+        /// Clean up a superseded AAC-256 copy once its song has moved to another file and no other row uses it.
+        func removeSupersededAAC(of previous: Track?, replacedBy path: String) async {
+            guard let priorPath = previous?.filePath, priorPath != path, priorPath.hasSuffix("-aac256.m4a"),
+                  (try? await database.fetchTrack(filePath: priorPath)) == nil else { return }
+            let oldSize = (try? FileManager.default.attributesOfItem(atPath: priorPath)[.size] as? NSNumber)?.int64Value ?? 0
+            if (try? FileManager.default.removeItem(atPath: priorPath)) != nil, hasSpaceLimit {
+                trackedUsedBytes = max(0, trackedUsedBytes - oldSize)
+            }
+        }
+
         var failedTracks: [Track] = []
         var tracksOverSpaceLimit: [Track] = []
         var failuresInARow = 0
@@ -584,6 +594,8 @@ public final class MobileSyncScheduler: Sendable {
                     isTranscodedAAC256: existingPath.hasSuffix("-aac256.m4a")
                 )
                 try await database.upsertTrack(committedTrack, originDeviceID: peerID)
+                // Songs with the same audio share the copy, so it goes with the last one.
+                await removeSupersededAAC(of: existingLocalTrack, replacedBy: existingPath)
                 committedIDs.append(committedTrack.id)
                 deduplicatedAudioCount += 1
 
@@ -708,16 +720,7 @@ public final class MobileSyncScheduler: Sendable {
                 // Commit immediately to SQLite and post library change notification so playback works right away.
                 try await database.upsertTrack(committedTrack, originDeviceID: peerID)
 
-                // Clean up superseded AAC-256 copy if this track just upgraded back to lossless and no other row uses it.
-                if let priorPath = existingLocalTrack?.filePath,
-                   priorPath != committedURL.path,
-                   priorPath.hasSuffix("-aac256.m4a"),
-                   (try? await database.fetchTrack(filePath: priorPath)) == nil {
-                    let oldSize = (try? FileManager.default.attributesOfItem(atPath: priorPath)[.size] as? NSNumber)?.int64Value ?? 0
-                    if (try? FileManager.default.removeItem(atPath: priorPath)) != nil, hasSpaceLimit {
-                        trackedUsedBytes = max(0, trackedUsedBytes - oldSize)
-                    }
-                }
+                await removeSupersededAAC(of: existingLocalTrack, replacedBy: committedURL.path)
 
                 committedIDs.append(committedTrack.id)
                 downloadedAudioCount += 1

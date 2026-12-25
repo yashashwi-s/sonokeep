@@ -45,6 +45,23 @@ final class MobileSyncSpaceTests: XCTestCase {
         XCTAssertEqual(again, [], "the original is here already")
     }
 
+    /// Two songs with the same audio share one small copy. It must go when both have the original.
+    func testNoSmallCopyStaysBehindWhenSongsShareIt() async throws {
+        let mac = Mac(), phone = try await makePhone(mac)
+        let one = await mac.add("One", format: .flac, bytes: 60_000)
+        var two = one
+        two.id = UUID()
+        two.title = "Two"
+        _ = try await phone.sync([one, two], SyncScopeConfiguration(syncEntireLibrary: true, saveSpaceTranscodeAAC256: true))
+        XCTAssertEqual(try files(), ["\(one.contentSHA256!)-aac256.m4a"])
+        _ = try await phone.sync([one, two], SyncScopeConfiguration(syncEntireLibrary: true))
+        XCTAssertEqual(try files(), ["\(one.contentSHA256!).flac"])
+        for id in [one.id, two.id] {
+            let path = try await phone.database.fetchTrack(id: id)?.filePath
+            XCTAssertTrue(FileManager.default.fileExists(atPath: path ?? ""))
+        }
+    }
+
     private func files() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: music.path).sorted() }
 
     private func makePhone(_ mac: Mac) async throws -> Phone {
