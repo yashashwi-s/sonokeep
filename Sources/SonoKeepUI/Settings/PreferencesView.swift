@@ -758,7 +758,7 @@ private struct AppearanceSettingsPane: View {
         highlightedSection == String(localized: "Theme")
             || highlightedSection == String(localized: "Accent Color")
             || highlightedSection == String(localized: "App Icon")
-            || highlightedSection == "Text & Spacing"
+            || highlightedSection == String(localized: "Text & Spacing")
     }
 
     var body: some View {
@@ -767,7 +767,7 @@ private struct AppearanceSettingsPane: View {
                 Color.clear.frame(width: 0, height: 0).id(String(localized: "Theme"))
                 Color.clear.frame(width: 0, height: 0).id(String(localized: "Accent Color"))
                 Color.clear.frame(width: 0, height: 0).id(String(localized: "App Icon"))
-                Color.clear.frame(width: 0, height: 0).id("Text & Spacing")
+                Color.clear.frame(width: 0, height: 0).id(String(localized: "Text & Spacing"))
                 StudioLook()
                     .skCard()
                     .overlay(

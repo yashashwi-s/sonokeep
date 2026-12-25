@@ -185,7 +185,8 @@ extension SettingsPane {
             return [("Library Database", "path finder location size SQLite in memory"),
                     ("Automatic Backups", "interval folder backup now"),
                     ("Maintenance", "integrity optimize WAL compact vacuum checkpoint"),
-                    ("Library Export", "JSON CSV album notes markdown md")]
+                    ("Library Export", "JSON CSV album notes markdown md"),
+                    ("Portable Setup & Shareable Skins", "sksetup sktheme workstation setup themes layouts shortcuts virtual tags export import move")]
         case .aboutAndCharter:
             return [("Your Music Stays Yours", "charter your music privacy analytics telemetry subscription account local network offline files version"),
                     ("Open Source", "license GitHub star repository Apache")]
