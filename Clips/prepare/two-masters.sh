@@ -3,7 +3,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd); music=$1; work=$(mktemp -d)
 if [ -n "${CLIPS_SONG:-}" ]; then ffmpeg -v error -y -ss 60 -t 60 -i "$CLIPS_SONG" -ac 2 -ar 44100 -sample_fmt s16 "$work/song.wav"
-else python3 "$here/song.py" "$work/song.wav" 60; fi
+else python3 "$here/song.py" "$work/song.wav" 60 free; fi      # a song with a steady beat cannot be lined up by the app, it warns then
 python3 - "$work" <<'P'
 import sys, wave
 import numpy as np

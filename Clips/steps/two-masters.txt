@@ -79,4 +79,8 @@ mark end
 cut
 tree the end
 shot the end
+key cmd+w
+sleep 1
+try~ Done
+sleep 1
 quit

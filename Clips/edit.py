@@ -8,6 +8,7 @@
           a new name begins after "each" seconds. It is drawn as it is played
   even    true: one gain for the whole sound instead of a loudness that is adjusted all the time
   strip   true: a wide crop that is not high enough gets all its paper below, as a place for the caption
+  crops   {"5": [x, y, width, height]}: another part of the screen for the part with this number (the first is 0), wide clip only
   parts   [[from, to], ...] places in the recording: seconds, or "name of a mark+1.5"
   keys    [x, y]: the pressed shortcuts are written there for 1.8 seconds, when they were really pressed. Leave it out if they are not needed
   pan     {at, seconds, to: [x, y]}: the one calm movement of the picture, in the last part. The size stays
@@ -53,6 +54,7 @@ def make(name, crop, w, h, captions, rate):
     else: moved = x, y
     for i, (a, b) in enumerate(parts):
         if i == len(parts) - 1: x, y = moved
+        if w > h and str(i) in cut.get('crops', {}): x, y, cw, ch = [round(v * scale / 2) * 2 for v in cut['crops'][str(i)]]
         g.append(f"[0:v]fps=60:start_time=0,tpad=stop_mode=clone:stop_duration=20,trim={a}:{b},setpts=PTS-STARTPTS,crop={cw}:{ch}:{x}:{y},scale={seenwide}:{round(min(h, ch / cw * seenwide) / 2) * 2}:flags=lanczos,pad={w}:{h}:0:{'0' if cut.get('strip') and w > h else cut.get('top', '(oh-ih)/2') if w == h else '(oh-ih)/2'}:0xf4f1ea,format=yuv420p,settb=1/60[v{i}]")
         if audio: g.append(f"[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS[a{i}]")
     v, a, length = "v0", "a0", parts[0][1] - parts[0][0]
