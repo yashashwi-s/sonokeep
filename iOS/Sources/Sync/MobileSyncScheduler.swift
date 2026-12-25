@@ -489,6 +489,7 @@ public final class MobileSyncScheduler: Sendable {
         session: SyncClientSession,
         peerID: String,
         scope: SyncScopeConfiguration,
+        isRemovedOnDevice: (@Sendable (UUID) async -> Bool)? = nil,
         onProgress: (@Sendable (MobileSyncTransferProgress) async -> Void)? = nil,
         onTrackCommitted: (@Sendable (Track, Int, Int) async -> Void)? = nil,
         onCheckpoint: (@Sendable (MobileSyncCheckpoint) async -> Void)? = nil
@@ -565,6 +566,9 @@ public final class MobileSyncScheduler: Sendable {
                 await saveCheckpoint(completed: index, stopping: true)
                 throw CancellationError()
             }
+
+            // Deleted by the user since the transfer was planned, which can be hours ago.
+            if await isRemovedOnDevice?(item.track.id) == true { continue }
 
             let completedBefore = index
             let existingLocalTrack = try? await database.fetchTrack(id: item.track.id)
@@ -681,6 +685,13 @@ public final class MobileSyncScheduler: Sendable {
                 if hasSpaceLimit {
                     let committedSize = (try? FileManager.default.attributesOfItem(atPath: committedURL.path)[.size] as? NSNumber)?.int64Value ?? 0
                     trackedUsedBytes = max(0, trackedUsedBytes + committedSize - priorDestSize - initialPartOffset)
+                }
+
+                if await isRemovedOnDevice?(item.track.id) == true {
+                    if (try? await database.fetchTrack(filePath: committedURL.path)) == nil {
+                        try? FileManager.default.removeItem(at: committedURL)
+                    }
+                    continue
                 }
 
                 // The download can take minutes, so use the row as it is now.

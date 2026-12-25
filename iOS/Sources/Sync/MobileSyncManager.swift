@@ -587,11 +587,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         let previousAAC = targetPeer.scope.saveSpaceTranscodeAAC256
+        let choosesOtherMusic = !Self.selectsSameMusic(targetPeer.scope, newScope)
         targetPeer.scope = newScope
         try? await database.upsertSyncPeer(targetPeer)
         var meta = persistedState.peerMetadata[targetPeer.peerID] ?? MobilePeerSyncMetadata()
         meta.scopeUpdatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: meta.scopeUpdatedAt)
         meta.hasUnpushedScopeChange = true
+        // Another choice asks for deleted music back. What is deleted from now on stays away, however often the next
+        // syncs are cut.
+        if choosesOtherMusic { meta.removedOnDeviceTrackIDs = [] }
         if previousAAC && !newScope.saveSpaceTranscodeAAC256 {
             meta.needsLosslessUpgrade = true
         }
@@ -849,6 +853,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 session: session,
                 peerID: peerID,
                 scope: negotiatedScope,
+                isRemovedOnDevice: { [weak self] trackID in
+                    guard let manager = self else { return false }
+                    return await MainActor.run {
+                        manager.persistedState.peerMetadata[peerID]?.removedOnDeviceTrackIDs.contains(trackID) == true
+                    }
+                },
                 onProgress: { [weak self] progress in
                     guard let manager = self else { return }
                     await MainActor.run {
@@ -1302,6 +1312,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             if meta.lastSyncedScope.map({ Self.selectsSameMusic($0, resp.scope) }) != true {
                 meta.needsFullScopePull = true
+                // The same for other music chosen on the Mac.
+                let chosenHere = meta.hasUnpushedScopeChange ? pairedPeers.first { $0.peerID == peerID }?.scope : nil
+                if meta.lastSyncedScope != nil, chosenHere.map({ Self.selectsSameMusic($0, resp.scope) }) != true {
+                    meta.removedOnDeviceTrackIDs = []
+                }
             }
             meta.hasUnpushedScopeChange = false
             meta.lastSyncedScope = resp.scope
@@ -2118,10 +2133,6 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         // 1. Reconcile full track records returned by Mac.
-        // A changed sync selection, or downloading everything again, asks for deleted music back.
-        if includeFullScope || forceFullCatalogSync {
-            persistedState.peerMetadata[peer.peerID]?.removedOnDeviceTrackIDs = []
-        }
         let removedHere = persistedState.peerMetadata[peer.peerID]?.removedOnDeviceTrackIDs ?? []
         for remoteTrack in remoteTracksByID.values {
             if removedHere.contains(remoteTrack.id), localTracksByID[remoteTrack.id] == nil { continue }
