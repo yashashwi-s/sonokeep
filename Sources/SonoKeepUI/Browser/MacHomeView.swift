@@ -84,6 +84,7 @@ public struct MacHomeView: View {
     @State private var onThisDayAlbums: [AlbumCardModel] = []
     @State private var hiResAlbums: [AlbumCardModel] = []
     @State private var recomputeTask: Task<Void, Never>?
+    @State private var heroRecomputeTask: Task<Void, Never>?
     @State private var playTask: Task<Void, Never>?
 
     public init() {}
@@ -163,10 +164,12 @@ public struct MacHomeView: View {
         .onChange(of: appState.preferences.resumeThresholdMinutes) { _, _ in recomputeShelves() }
         .onChange(of: appState.libraryDataRevision) { _, _ in recomputeShelves() }
         .onChange(of: appState.allTracks.count) { _, _ in recomputeShelves() }
-        .onChange(of: appState.currentTrack?.id) { _, _ in recomputeShelves() }
+        .onChange(of: appState.currentTrack?.id) { _, _ in recomputeHeroAlbumTracks() }
         .onDisappear {
             recomputeTask?.cancel()
             recomputeTask = nil
+            heroRecomputeTask?.cancel()
+            heroRecomputeTask = nil
             playTask?.cancel()
             playTask = nil
         }
@@ -897,8 +900,58 @@ public struct MacHomeView: View {
 
     // MARK: - Off-Main-Thread Shelf Aggregation
 
+    nonisolated private static func sortAlbumTracks(_ tracks: [Track]) -> [Track] {
+        tracks.sorted {
+            ($0.discNumber ?? 1, $0.trackNumber ?? Int.max, $0.displayTitle)
+                < ($1.discNumber ?? 1, $1.trackNumber ?? Int.max, $1.displayTitle)
+        }
+    }
+
+    nonisolated private static func computeHeroAlbumTracks(for heroTrack: Track?, in tracks: [Track]) -> [Track] {
+        guard let heroTrack else { return [] }
+        let heroAlbumKey = AlbumGrouper.normalizeGroupingToken(heroTrack.album)
+        if heroAlbumKey.isEmpty {
+            return [heroTrack]
+        }
+        let heroArtistKey = AlbumGrouper.normalizeGroupingToken(AlbumGrouper.resolvedAlbumArtist(for: heroTrack))
+        let matched = tracks.filter { candidate in
+            !candidate.isOffline
+                && AlbumGrouper.normalizeGroupingToken(candidate.album) == heroAlbumKey
+                && AlbumGrouper.normalizeGroupingToken(AlbumGrouper.resolvedAlbumArtist(for: candidate)) == heroArtistKey
+        }
+        return matched.isEmpty ? [heroTrack] : sortAlbumTracks(matched)
+    }
+
+    /// Recomputes only the Continue Listening hero album tracks when `currentTrack?.id` changes,
+    /// avoiding rebuilding all 7 Home shelves on every track transition.
+    private func recomputeHeroAlbumTracks() {
+        heroRecomputeTask?.cancel()
+        let heroTrack = appState.currentTrack ?? resumableTrack
+        guard let heroTrack else {
+            heroAlbumTracks = []
+            heroAlbumTrackSourceID = nil
+            return
+        }
+        let library = appState.allTracks
+        guard library.indices.contains(where: { !library[$0].isOffline }) else {
+            heroAlbumTracks = [heroTrack]
+            heroAlbumTrackSourceID = heroTrack.id
+            return
+        }
+        heroRecomputeTask = Task.detached(priority: .userInitiated) {
+            let computed = Self.computeHeroAlbumTracks(for: heroTrack, in: library)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard !Task.isCancelled else { return }
+                heroAlbumTracks = computed
+                heroAlbumTrackSourceID = heroTrack.id
+            }
+        }
+    }
+
     private func recomputeShelves() {
         recomputeTask?.cancel()
+        heroRecomputeTask?.cancel()
         let threshold = appState.preferences.resumeThresholdMinutes
         let currentTrackSnapshot = appState.currentTrack
         let library = appState.allTracks
@@ -938,15 +991,8 @@ public struct MacHomeView: View {
                 grouped[key, default: []].append(track)
             }
 
-            func sortAlbumTracks(_ tracks: [Track]) -> [Track] {
-                tracks.sorted {
-                    ($0.discNumber ?? 1, $0.trackNumber ?? Int.max, $0.displayTitle)
-                        < ($1.discNumber ?? 1, $1.trackNumber ?? Int.max, $1.displayTitle)
-                }
-            }
-
             func makeCard(key: String, tracks: [Track], subtitle: String) -> AlbumCardModel {
-                let sorted = sortAlbumTracks(tracks)
+                let sorted = Self.sortAlbumTracks(tracks)
                 let rep = sorted[0]
                 let art = rep.albumArtistDisplay.isEmpty ? String(localized: "Unknown Artist") : rep.albumArtistDisplay
                 let title = rep.album.isEmpty ? rep.displayTitle : rep.album
@@ -974,22 +1020,7 @@ public struct MacHomeView: View {
 
             // Precompute Continue Listening hero album tracks off-main matching BOTH normalized album AND resolvedAlbumArtist
             let heroTrack = currentTrackSnapshot ?? resume
-            let computedHeroTracks: [Track]
-            if let heroTrack {
-                let heroAlbumKey = AlbumGrouper.normalizeGroupingToken(heroTrack.album)
-                if heroAlbumKey.isEmpty {
-                    computedHeroTracks = [heroTrack]
-                } else {
-                    let heroArtistKey = AlbumGrouper.normalizeGroupingToken(AlbumGrouper.resolvedAlbumArtist(for: heroTrack))
-                    let matched = snapshot.filter { candidate in
-                        AlbumGrouper.normalizeGroupingToken(candidate.album) == heroAlbumKey
-                            && AlbumGrouper.normalizeGroupingToken(AlbumGrouper.resolvedAlbumArtist(for: candidate)) == heroArtistKey
-                    }
-                    computedHeroTracks = matched.isEmpty ? [heroTrack] : sortAlbumTracks(matched)
-                }
-            } else {
-                computedHeroTracks = []
-            }
+            let computedHeroTracks = Self.computeHeroAlbumTracks(for: heroTrack, in: snapshot)
 
             // 1. Jump Back In (recently played)
             let recentPlayed = grouped.compactMap { key, tracks -> (Date, AlbumCardModel)? in
@@ -1066,8 +1097,14 @@ public struct MacHomeView: View {
             await MainActor.run {
                 guard !Task.isCancelled else { return }
                 resumableTrack = resume
-                heroAlbumTracks = computedHeroTracks
-                heroAlbumTrackSourceID = heroTrack?.id
+                let liveHero = appState.currentTrack ?? resume
+                if liveHero?.id == heroTrack?.id {
+                    heroRecomputeTask?.cancel()
+                    heroAlbumTracks = computedHeroTracks
+                    heroAlbumTrackSourceID = heroTrack?.id
+                } else {
+                    recomputeHeroAlbumTracks()
+                }
                 jumpBackInAlbums = Array(recentPlayed)
                 unfinishedAlbums = Array(unfinished)
                 forgottenGemAlbums = Array(forgotten)
