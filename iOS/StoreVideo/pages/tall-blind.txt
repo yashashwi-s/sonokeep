@@ -22,7 +22,8 @@ tap Blind ABX Test
 sleep 2
 shot setup
 tree setup
-tap~ Choose Song B
+# the words: between them and the arrow the line does not answer
+tap Choose Song B
 sleep 2
 tap~ small copy
 sleep 1.5
@@ -32,8 +33,8 @@ tap Start Blind Session
 sleep 1.5
 clip blind0 slow
 sleep 0.2
-mark blind0
 tap~ Play A
+mark blind0
 beat 48 Play B
 beat 48 Play X
 beat 48 X is B
@@ -50,8 +51,8 @@ tap Start Blind Session
 sleep 1.5
 clip blind1 slow
 sleep 0.2
-mark blind1
 tap~ Play A
+mark blind1
 beat 48 Play B
 beat 48 Play X
 beat 48 X is B
@@ -68,8 +69,8 @@ tap Start Blind Session
 sleep 1.5
 clip blind2 slow
 sleep 0.2
-mark blind2
 tap~ Play A
+mark blind2
 beat 48 Play B
 beat 48 Play X
 beat 48 X is B
@@ -86,8 +87,8 @@ tap Start Blind Session
 sleep 1.5
 clip blind3 slow
 sleep 0.2
-mark blind3
 tap~ Play A
+mark blind3
 beat 48 Play B
 beat 48 Play X
 beat 48 X is B

@@ -17,19 +17,20 @@ sweep 0.4 0.4 Raven,|Vine|The Red Kerchief|Rain Below|Préludes|Sunny Autumn|Vio
 sleep 1
 shot after one
 tree after one
+# the third shelf goes down to just above the card with the cover
+slide 0.5 0.62 0.5 0.474 0.8
+sleep 1.5
+shot low shelf
+tree low shelf
+sweep 0.3 0.3 Goldberg|Red Fuji|Wilderness|Gymnop|Composition,|Nocturnes|Fireworks
+sleep 1
+sweep 0.3 0.3 Fireworks|Nocturnes|Composition,|Gymnop|Wilderness|Red Fuji|Goldberg
+sleep 1
 clip shelf slow
 sleep 0.3
-mark shelf
-sweep 0.45 0.35 Raven,|Vine|The Red Kerchief|Rain Below|Préludes|Sunny Autumn|Violette|Woven|Symphony No. 7|Pastures|Night Ferry|Pink Cloud
+# there and back in twelve steps of two beats (130 a minute)
+sweep 0.573 0.35 Goldberg|Red Fuji|Wilderness|Gymnop|Composition,|Nocturnes|Fireworks|Nocturnes|Composition,|Gymnop|Wilderness|Red Fuji|Goldberg
 mark lifted
 sleep 1.5
 end
 shot shelf end
-clip second slow
-sleep 0.3
-mark second
-sweep 0.45 0.35 Night Ferry|Pink Cloud|Moon Over|Point of Light|Goldberg|Red Fuji|Wilderness|Gymnop|Composition,|Nocturnes|Fireworks|Red Collar
-mark lifted2
-sleep 1.5
-end
-shot second end
