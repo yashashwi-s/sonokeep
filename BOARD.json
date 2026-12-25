@@ -1,15 +1,15 @@
 {
   "area": "all",
-  "now": "All new code of Neon is read: 31 faults are repaired, 39 are open and written down for Neon.",
-  "updated": "2026-12-25T11:08:51Z",
+  "now": "All code of Neon until 16:28 Indian time is read: 31 faults are repaired, 39 are open and written down for Neon.",
+  "updated": "2026-12-25T11:33:33Z",
   "cards": [
     {
       "id": "NCK-1",
       "title": "Is the Neon team at work, and what has it finished?",
       "type": "test",
       "status": "testing",
-      "note": "All five parts of Neon are at work, you do not have to do anything. The first check of the iPhone and iPad batch is finished: on the Mac nothing of Neon is red, on the iPhone six tests are. By our reading most of it is wrong in the tests, not in the app; the repair for each is written down for Neon. The repairs for the library, tags and syncing passed the check on the iPhone, the Mac is still running. New today, measured only on Neon's own computer: 50,000 songs are grouped into albums in 0.7 instead of 2.2 seconds, and the numbers about the collection are ready in 0.02 instead of 2.9 seconds. Nothing goes on the website before a check on a real Mac and iPhone is green.",
-      "updated": "2026-12-25T11:08:51Z",
+      "note": "All five parts of Neon are at work, you do not have to do anything; when Neon is quiet for some hours, its own limit is empty and it goes on by itself. Two parts have been through a check on a real Mac and iPhone. Library, tags and syncing: all green on the iPhone, and on the Mac only two tests are red that have nothing to do with Neon. iPhone and iPad: the Mac shows the same two, the iPhone six red tests; by our reading most of that is wrong in the tests, not in the app, and the repair for each is written down. Nothing is joined with the app yet and nothing is on the website, because each part still has open faults.",
+      "updated": "2026-12-25T11:33:33Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -19,8 +19,8 @@
       "title": "Faults in the work of Neon",
       "type": "test",
       "status": "doing",
-      "note": "Nothing of this is in the app yet, so you feel none of it. Repaired: 31. Open: 39. The ones you would notice: a second window in a large library could go on showing removed songs; Undo on the Mac would end after 30 steps; a new album note could in a rare case replace the older ones; some MP3 files with unusual size marks still lose details when they are edited; a song the Mac could not read for a while would be missing on the iPhone without a message. For the open faults that lose something there is a test that shows the fault, so Neon only has to repair.",
-      "updated": "2026-12-25T11:08:51Z",
+      "note": "Nothing of this is in the app yet, so you feel none of it. Repaired: 31. Open: 39, many of them small. The ones you would notice: a second window in a large library could go on showing removed songs; Undo on the Mac would end after 30 steps; a new album note could in a rare case replace the older ones; some MP3 files with unusual size marks still lose details when they are edited; changed songs could be on a USB drive twice; one odd item could stop a whole setup backup; a song the Mac could not read for a while would be missing on the iPhone without a message. For the open faults that lose something there is a test that should show the fault. These tests have not run yet.",
+      "updated": "2026-12-25T11:33:33Z",
       "commits": [],
       "media": [],
       "comments": []
@@ -28,9 +28,9 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T11:08:55Z",
-    "window": 51,
+    "at": "2026-12-25T11:33:37Z",
+    "window": 64,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 71
+    "week": 73
   }
 }

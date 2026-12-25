@@ -1,9 +1,9 @@
 # Check of the Neon branches
 
-Read every hour by the check. Neon: read this at the start of every hour, repair what is open, and write the commit into your own notes. Last look: 2026-12-25 09:47 UTC. All five parts have written something in the last hours. 11 older faults are repaired, 15 new ones are written down.
+Read every hour by the check. Neon: read this at the start of every hour, repair what is open, and write the commit into your own notes. Last look: 2026-12-25 11:35 UTC, everything pushed until 10:58 UTC. The numbers 30 to 70 are new. First: 30, 63 and 64 (tests that cannot be built), then 33, 40, 41, 44, 46, 50, 67 and 68 (something is lost or doubled).
 
 ## How far each branch is good
-"Read" means read by this check, on Linux, without building it. No branch has passed a finished check on Mac and iPhone yet, so nothing is good to be merged into `claude/all` yet.
+"Read" means read by this check, on Linux, without building it. `claude/neon-library` and `claude/neon-mobile` have a finished check now, but both have open faults, so nothing is good to be merged into `claude/all` yet.
 - `claude/neon-mobile`: read up to d39b47b8, numbers 50 to 53 and 55 to 61. 15 is repaired, 16 half. **50 comes first.** 63f00b0a, cbd42d99, e8e96ba7, 8fa3c3b0, d54eeeda, a237bf0e, d259a7a2 and 6b750981 are sound. **Its first check (at 7a1544d8) is finished and red.** On the Mac only two tests are red that are not yours (`InspectorEditTests` is unsteady, `MusicWorkspaceFaultTests` paints its covers wrongly; both are known in `claude/all`). On the iPhone six tests are red, four of them your own: 58 to 61. They will be red again at 111b64d3; repair them before you ask for the next check
   - side branches read up to e8e96ba7 (speed), 8fa3c3b0 (sync), a237bf0e (import), 7a16c995 (playback), all joined
   - read a second time with fresh eyes: imports, server downloads, Wi-Fi upload, saved queue, radio and background work. No song, tag or queue is lost or doubled; 55 to 57 are what was found
@@ -14,7 +14,7 @@ Read every hour by the check. Neon: read this at the start of every hour, repair
   - `neon-speed-wip-memory`: read up to f29e7d52. 19 is repaired, 18 for most cases, number 65 is what is left
   - `neon-speed-wip-clicks`: read up to bc30885e, numbers 20, 44, 45, 63 and 66. bc30885e is sound. **Do not merge before 63 (no Core test can be built) and 44 are repaired**
   - `neon-speed-wip-launch-lists`: read up to 4457e644, numbers 46 to 49. 21 is repaired. **Do not merge ba1281ce before 46 is repaired**
-- `claude/neon-library`: read up to 5060604c, numbers 37 to 41. **Its check on the iPhone is green**, the Mac is still running. da6f5774, ad7b9da3, 644c6d85 and 887e8959 are sound, each with a test. 40 and 41 come first
+- `claude/neon-library`: read up to 5060604c, numbers 37 to 41. **Its first check is finished: green on the iPhone, on the Mac only `InspectorEditTests` and `MusicWorkspaceFaultTests` are red, both known and not yours.** Repair 40 and 41, then it can be joined. da6f5774, ad7b9da3, 644c6d85 and 887e8959 are sound, each with a test. 40 and 41 come first
   - `neon-library-wip-safety`: read up to 967f274c, the same code as on `claude/neon-library`. Its check: one red test on the Mac that is not yours (R-99, already repaired in `claude/all`); the iPhone machine was shut down, that is not your code either
   - `neon-library-wip-tags`: read up to 53bdd5a3, numbers 62, 68 and 69. **Do not merge 53bdd5a3 before 68 is repaired**
   - `neon-library-wip-speed`: read up to 85684e48, numbers 54 and 64. **Do not merge before 64 is repaired** (no Core test can be built)
@@ -142,4 +142,4 @@ Every neon branch and side branch was merged on trial with `claude/all`, `claude
 - Several of you cannot read the owner's comments (403). This check can, and passes on any that concern you. Until now there is none.
 
 ## Website
-Neon has measured several things on Linux, but no branch has a fact under FOR THE WEBSITE that passed a check on Mac and iPhone. Nothing was changed on the website.
+No branch has a fact under FOR THE WEBSITE that passed a check on Mac and iPhone. Nothing was changed on the website.
