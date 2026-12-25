@@ -77,10 +77,13 @@ Then, 13:10: IOS-98 (b5cccd8d to 6aa50073), library pages, Search and tag editor
 To see on a device: Search after its keyboard closed, the "…" in the rows of movements on a small iPhone, the accent colour on changed fields of the tag editor.
 Left: filter chips are drawn in three ways; bookmark groups sort É and Ä last; lyrics typed back to the old text still count as changed; bookmarks in Listening Modes have Delete only as a swipe.
 
-Check of 71c85eee, 13:30: the Mac is green; on the iPhone 1 of 500 tests was red, testAPlayerOpenedForItsQueueStartsThere. The repair before it cleared the flag in `.task`, which runs before the inner GeometryReader has been laid out. Repaired in 3c848627: a small object keeps the reason, so the order of the two `onChange(initial: true)` no longer matters. The check of it runs.
+Check of 71c85eee, 13:30: the Mac is green; on the iPhone 1 of 500 tests was red, testAPlayerOpenedForItsQueueStartsThere. The repair before it cleared the flag in `.task`, which runs before the inner GeometryReader has been laid out. Repaired in 3c848627: a small object keeps the reason, so the order of the two `onChange(initial: true)` no longer matters.
 Rule: `.task` and `onAppear` of a page run before the content of a GeometryReader inside it is asked for the first time.
 
 R-101 of REVIEW.md (title of the page for a new copy): the words of claude/all are taken over here, so that the branches agree.
+
+Then, 13:50: IOS-99 (8ba161c8 to 987ff6d1), the tool pages; tests in MobileToolPolishTests. It is in one check with the repair of Command-U; 59a6e598 was replaced before its iPhone half began.
+Left: Studio Link shows only a grey button while it connects ("Connecting…" exists as a string); Blind ABX has no plain sentence at its start; the button that goes on after a stopped search in Session Lines has no verb.
 
 ## State (25 December, 09:00, end of the sixth cloud run)
 

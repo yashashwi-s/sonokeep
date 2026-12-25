@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T07:59:14Z",
- "now": "One of 500 iPhone tests was red: the iPad player no longer opened on its queue with Command-U. It is repaired and checked again.",
+ "updated": "2026-12-25T08:17:47Z",
+ "now": "The player, the library pages, the tool pages and the repaired Command-U are in one check on the Macs.",
  "limits": {
-  "at": "2026-12-25T07:58:46Z",
-  "window": 68,
+  "at": "2026-12-25T08:17:16Z",
+  "window": 72,
   "reset": "2026-12-25T09:50:00Z",
-  "week": 61
+  "week": 62
  },
  "cards": [
   {
@@ -1595,6 +1595,26 @@
    "status": "testing",
    "note": "Albums look the same in every list, and Composers looks like the other lists. Songs in Years & Formats, movements and bookmarks have the usual menu. Sorting shows its direction. In Search the keyboard makes room once a song plays. The tag editor marks what was changed, and typing the old value again is no change. Waits for a check; there are no tests of their own for these.",
    "updated": "2026-12-25T07:34:53Z"
+  },
+  {
+   "media": [],
+   "comments": [],
+   "commits": [
+    "8ba161c8",
+    "3edf9505",
+    "66be1906",
+    "801a0610",
+    "26f63f43",
+    "c705b580",
+    "5fb89713",
+    "987ff6d1"
+   ],
+   "id": "IOS-99",
+   "title": "The special tools say what they are for",
+   "type": "polish",
+   "status": "testing",
+   "note": "Sound Map, Session Lines, Hold Bench, Mastering Atlas, Night Contour, Ear-Match, Pressing Forensics and the Annotated Folio now start with a plain sentence. Without music they lead to Add Music. Sound Map says what was added or saved, and the Atlas says how many songs it measured. Waits for a check; the longer sentences were not seen on a small iPhone.",
+   "updated": "2026-12-25T08:17:47Z"
   }
  ],
  "replies": []
