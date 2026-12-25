@@ -25,6 +25,8 @@ December 25, eighth round: the words of /compare and the sixteen single pages re
 
 December 25, ninth round: the words of /compare and the sixteen single pages read again, no change; no new comments. typecheck, build and verify.mjs pass; 19 pages (phone light and dark, tablet dark, Mac light) have no sideways scrolling, no script errors and at least two App Store buttons of 44 points or more. The makers' sites and the App Store still cannot be opened from the cloud.
 
+December 25, tenth round: the words of /compare and the sixteen single pages read again, no change; no new comments. The prices of Swinsian and Doppler looked up again by search; they fit. typecheck, build and verify.mjs pass; 19 pages (phone light and dark, tablet dark, Mac light) have no sideways scrolling, no script errors and at least two App Store buttons of 44 points or more. The makers' sites and the App Store still cannot be opened from the cloud.
+
 ## Decisions
 - The comparison starts with what SonoKeep does for people who own their files; the questions are asked from their side, in one list.
 - A dash means that nothing was found on the maker's pages. It is explained below each table.
