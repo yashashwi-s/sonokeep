@@ -2590,12 +2590,20 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             remoteDeletedManualIDs.remove(remotePlaylist.id)
             let remoteSnapshot = remotePlaylistSnapshotsByID[remotePlaylist.id]
                 ?? makeSnapshot(from: remotePlaylist, originDeviceID: peer.peerID)
-            if let localPlaylist = try await database.fetchManualPlaylist(id: remotePlaylist.id) {
-                let localSnapshot = try await buildUpdatedPlaylistSnapshot(for: localPlaylist)
-                let mergedSnapshot = SyncMergeEngine.mergePlaylist(local: localSnapshot, remote: remoteSnapshot)
-                persistedState.playlistSnapshots[remotePlaylist.id] = mergedSnapshot
-                let mergedManual = mergedSnapshot.toManualPlaylist(dateCreated: localPlaylist.dateCreated)
-                try await database.upsertManualPlaylist(mergedManual, originDeviceID: peer.peerID)
+            var here = try await database.fetchManualPlaylist(id: remotePlaylist.id)
+            if here != nil {
+                // Songs added, moved or taken out on this device while this was worked out must stay as they are now.
+                while let localPlaylist = here {
+                    try Task.checkCancellation()
+                    let localSnapshot = try await buildUpdatedPlaylistSnapshot(for: localPlaylist)
+                    let mergedSnapshot = SyncMergeEngine.mergePlaylist(local: localSnapshot, remote: remoteSnapshot)
+                    let mergedManual = mergedSnapshot.toManualPlaylist(dateCreated: localPlaylist.dateCreated)
+                    if try await database.saveMergedPlaylist(mergedManual, over: localPlaylist, from: peer.peerID) {
+                        persistedState.playlistSnapshots[remotePlaylist.id] = mergedSnapshot
+                        break
+                    }
+                    here = try await database.fetchManualPlaylist(id: remotePlaylist.id)
+                }
             } else {
                 persistedState.playlistSnapshots[remotePlaylist.id] = remoteSnapshot
                 try await database.upsertManualPlaylist(remotePlaylist, originDeviceID: peer.peerID)
@@ -3682,6 +3690,16 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             partial.append(Character(UnicodeScalar(UInt8(value))))
         }
         return identifier.isEmpty ? "iPhone" : identifier
+    }
+}
+
+extension LibraryDatabase {
+    /// Saves a playlist with the changes of the Mac. Returns false, and saves nothing, when it is no longer the one they
+    /// were added to: the user changed or deleted it on this device meanwhile.
+    func saveMergedPlaylist(_ merged: ManualPlaylist, over seen: ManualPlaylist, from peerID: String) throws -> Bool {
+        guard let current = try fetchManualPlaylist(id: seen.id), current == seen else { return false }
+        try upsertManualPlaylist(merged, originDeviceID: peerID)
+        return true
     }
 }
 

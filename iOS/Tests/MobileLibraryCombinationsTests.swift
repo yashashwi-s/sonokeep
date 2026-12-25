@@ -355,4 +355,32 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         let saved = try await database.fetchManualPlaylist(id: playlist.id)
         XCTAssertEqual(saved?.name, "Evening")
     }
+
+    func testASongAddedToAPlaylistWhileTheMacsChangesArriveStays() async throws {
+        let first = UUID(), mine = UUID(), fromMac = UUID()
+        try await database.upsertManualPlaylist(ManualPlaylist(name: "Evening", trackIDs: [first]))
+        let read = try await database.fetchManualPlaylists()
+        let seen = try XCTUnwrap(read.first)
+        var merged = seen
+        merged.trackIDs = [first, fromMac]
+
+        // The user adds a song between reading the playlist and saving it.
+        var edited = seen
+        edited.trackIDs = [first, mine]
+        try await database.upsertManualPlaylist(edited)
+        var isSaved = try await database.saveMergedPlaylist(merged, over: seen, from: "mac")
+        XCTAssertFalse(isSaved)
+        var now = try await database.fetchManualPlaylist(id: seen.id)
+        XCTAssertEqual(now?.trackIDs, [first, mine])
+
+        isSaved = try await database.saveMergedPlaylist(merged, over: try XCTUnwrap(now), from: "mac")
+        XCTAssertTrue(isSaved)
+        now = try await database.fetchManualPlaylist(id: seen.id)
+        XCTAssertEqual(now?.trackIDs, [first, fromMac])
+
+        // A playlist deleted meanwhile does not come back.
+        try await database.deleteManualPlaylist(id: seen.id)
+        isSaved = try await database.saveMergedPlaylist(merged, over: merged, from: "mac")
+        XCTAssertFalse(isSaved)
+    }
 }
