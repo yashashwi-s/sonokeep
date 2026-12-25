@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T13:15:00Z",
- "now": "The last small repair of today is being checked.",
+ "updated": "2026-12-25T13:34:00Z",
+ "now": "The tenth round is finished: all 548 iPhone tests and all Mac tests pass.",
  "limits": {
-  "at": "2026-12-25T13:10:02Z",
-  "window": 92,
+  "at": "2026-12-25T13:33:49Z",
+  "window": 97,
   "reset": "2026-12-25T14:50:00Z",
-  "week": 76
+  "week": 77
  },
  "cards": [
   {
@@ -1874,9 +1874,9 @@
    "id": "IOS-114",
    "title": "A server download that fails is no longer lost without a word",
    "type": "bug",
-   "status": "testing",
-   "note": "When you downloaded one song from your server, left the page and the download failed, nothing was said. Now a message with the name of the song appears wherever you are. It is built and all 547 iPhone tests pass, but none of them looks at this message. To see it: start a download, leave the page and switch the server off.",
-   "updated": "2026-12-25T13:15:00Z",
+   "status": "done",
+   "note": "When you downloaded one song from your server, left the page and the download failed, nothing was said. Now a message with the name of the song appears wherever you are. Proved: all 548 iPhone tests pass, and a new one tests that such a message is said after the page was left. A real failing download was not tried.",
+   "updated": "2026-12-25T13:34:00Z",
    "commits": [
     "27b4a9d1",
     "583ff30a"
@@ -1888,9 +1888,9 @@
    "id": "IOS-115",
    "title": "A playlist that could not be saved says so, also after you left the page",
    "type": "bug",
-   "status": "testing",
-   "note": "In Sonic Discover and in Years & Formats a playlist that could not be saved said nothing when you had already left the page. The same for removing a copy from the Physical Shelf. Now a message appears wherever you are. Not proved yet: the check with a new test is running.",
-   "updated": "2026-12-25T13:15:00Z",
+   "status": "done",
+   "note": "In Sonic Discover and in Years & Formats a playlist that could not be saved said nothing when you had already left the page. The same for removing a copy from the Physical Shelf. Now a message appears wherever you are. Proved: all 548 iPhone tests pass, and a new one tests that such a message is said after the page was left. A real failure on each page was not tried.",
+   "updated": "2026-12-25T13:34:00Z",
    "commits": [
     "583ff30a"
    ],

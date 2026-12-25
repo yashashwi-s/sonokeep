@@ -23,7 +23,7 @@ Already repaired here, so that nobody does it twice: the rows of the iPad queue 
 
 IOS-113 (the commit before dec358ec): "… is not in range" goes away when that Mac is seen again, also with automatic sync off (`handleDiscoveredMacsUpdate`); test testNotInRangeGoesAwayWhenThatMacIsBack (MobileConnectTests). GREEN on both, everything: 47eba945 (547 iPhone tests; all Mac tests), with IOS-113 and IOS-114.
 IOS-114: a single server download that fails after its page was left says so, with the song's name as title (MobileOpenSubsonicView). No test of its own, only built and read; the message itself was not seen.
-IOS-115: the same for saving a playlist in Sonic Discover and in Years & Formats, and for removing a physical copy on the shelf; one helper for all of them, `PagePresence.say(_:title:onPage:)`, which IOS-114 uses too. Test testAProblemIsSaidByTheWindowWhenItsPageWasLeft (MobileRound9ActionsTests). Not proved yet: in the check of the commit "docs: the last small repair goes to the Macs".
+IOS-115: the same for saving a playlist in Sonic Discover and in Years & Formats, and for removing a physical copy on the shelf; one helper for all of them, `PagePresence.say(_:title:onPage:)`, which IOS-114 uses too. Test testAProblemIsSaidByTheWindowWhenItsPageWasLeft (MobileRound9ActionsTests). GREEN on both, everything: 1a82bf9a (548 iPhone tests; all Mac tests). The test covers the helper; that each page calls it is by reading. Nothing waits for a check, and this round left no wip branch.
 
 ## State (25 December, 17:45, end of the ninth cloud run)
 
