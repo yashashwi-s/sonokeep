@@ -178,7 +178,7 @@ public struct MenuBarMiniPlayerView: View {
                     .help("Stop After Current Track")
                     .accessibilityLabel("Stop after current track")
                     .accessibilityValue(appState.stopAfterCurrent ? "On" : "Off")
-                    PlayerStarRatingControl(rating: track.rating, isSkippedInAutomation: track.isSkippedInAutomation, starSize: 10.5) { newRating in
+                    PlayerStarRatingControl(rating: track.rating, isSkippedInAutomation: track.isSkippedInAutomation, starSize: 10.5, takesKeyboardByItself: false) { newRating in
                         Task { await appState.setTrackRating(trackID: track.id, rating: newRating) }
                     }
 
@@ -620,7 +620,7 @@ struct FloatingPlayerView: View {
                     Text(displaySubtitle).foregroundStyle(p.secondaryInk)
                     if let track = visibleTrack {
                         HStack {
-                            PlayerStarRatingControl(rating: track.rating, isSkippedInAutomation: track.isSkippedInAutomation, starSize: 11) { value in
+                            PlayerStarRatingControl(rating: track.rating, isSkippedInAutomation: track.isSkippedInAutomation, starSize: 11, takesKeyboardByItself: false) { value in
                                 Task { await state.setTrackRating(trackID: track.id, rating: value) }
                             }
                             Spacer()

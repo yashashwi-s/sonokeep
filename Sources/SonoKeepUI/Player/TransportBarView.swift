@@ -2015,6 +2015,7 @@ internal struct PlayerStarRatingControl: View {
     let rating: Int // 0...100 where 10 = half star, 20 = 1 star
     var isSkippedInAutomation: Bool = false
     var starSize: CGFloat = 10
+    var takesKeyboardByItself = true
     let onRate: (Int) -> Void
 
     var body: some View {
@@ -2022,6 +2023,7 @@ internal struct PlayerStarRatingControl: View {
             rating: rating,
             isSkippedInAutomation: isSkippedInAutomation,
             starSize: starSize,
+            takesKeyboardByItself: takesKeyboardByItself,
             onRate: onRate
         )
     }
