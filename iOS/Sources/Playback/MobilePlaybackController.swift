@@ -2266,6 +2266,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// A widget or CarPlay resume is an explicit play request, even if the app was paused.
     public func resumeSavedQueue(_ id: UUID) async {
+        beginMusicRequest()
         queueError = nil
         if activeSavedQueueID == id, currentTrack != nil {
             await refreshSavedQueues()

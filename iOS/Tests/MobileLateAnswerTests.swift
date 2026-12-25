@@ -174,6 +174,10 @@ final class MobileLateAnswerTests: XCTestCase {
         XCTAssertFalse(player.isNewest(request), "A song of the queue was tapped")
 
         request = player.beginMusicRequest()
+        await player.resumeSavedQueue(UUID())
+        XCTAssertFalse(player.isNewest(request), "A saved queue was resumed")
+
+        request = player.beginMusicRequest()
         let newer = player.beginMusicRequest()
         XCTAssertFalse(player.isNewest(request), "A second file was opened")
         XCTAssertTrue(player.isNewest(newer))
