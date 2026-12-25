@@ -190,6 +190,8 @@ public struct LibraryHealthView: View {
                                     hasCritical ? palette.criticalTextColor : (kindIssues.isEmpty ? palette.tertiaryInk : palette.ink)
                                 )
                         }
+                        .chosenListRow(selection == .category(kind))
+                        .listRowSeparator(.hidden)
                         .tag(HealthSelection.category(kind))
                     }
                 }
@@ -204,6 +206,8 @@ public struct LibraryHealthView: View {
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(missingTracksForRelink.isEmpty ? palette.tertiaryInk : palette.ink)
                     }
+                    .chosenListRow(selection == .relinker)
+                    .listRowSeparator(.hidden)
                     .tag(HealthSelection.relinker)
                 }
 
@@ -217,6 +221,8 @@ public struct LibraryHealthView: View {
                             .font(.caption2.monospaced())
                             .foregroundStyle(palette.secondaryInk)
                     }
+                    .chosenListRow(selection == .ripVerification)
+                    .listRowSeparator(.hidden)
                     .tag(HealthSelection.ripVerification)
 
                     HStack(spacing: 6) {
@@ -225,10 +231,12 @@ public struct LibraryHealthView: View {
                             .lineLimit(1)
                         Spacer()
                     }
+                    .chosenListRow(selection == .integrityVerifier)
+                    .listRowSeparator(.hidden)
                     .tag(HealthSelection.integrityVerifier)
                 }
             }
-            .listStyle(.sidebar)
+            .listStyle(.inset)
             .scrollContentBackground(.hidden)
         }
         .background(palette.surface)

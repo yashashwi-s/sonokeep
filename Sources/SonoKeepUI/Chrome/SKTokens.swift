@@ -872,6 +872,25 @@ struct ListAndSongs<ListPane: View, SongsPane: View>: View {
     }
 }
 
+/// The chosen row of a list in the soft accent, also while the keyboard is elsewhere. The system's own mark is grey then.
+private struct ChosenListRow: ViewModifier {
+    @Environment(\.skPalette) private var palette
+    let isChosen: Bool
+
+    func body(content: Content) -> some View {
+        let systemLook = palette.resolved == nil && palette.preset == .studio && palette.accentColor == .system
+        content.listRowBackground(
+            isChosen && !systemLook
+                ? RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous).fill(palette.selectionBackground)
+                : nil
+        )
+    }
+}
+
+extension View {
+    func chosenListRow(_ isChosen: Bool) -> some View { modifier(ChosenListRow(isChosen: isChosen)) }
+}
+
 /// Two parts in one row, the second at its end. Without room for both, the second goes below the first. Unlike `ViewThatFits`
 /// with a row and a stack, every control is built only once, so the page opens faster.
 struct RowOrStack: Layout {
