@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-25T01:31:15Z",
- "now": "The fifth version, with everything written up to a quarter to seven, is on its way to the Macs. On the Mac branch alone two tests about small layout details are red; everything else is green.",
+ "updated": "2026-12-25T01:32:18Z",
+ "now": "The fifth version is being built and tested on Macs. Meanwhile everything newer is read, without a new fault: songs and playlists in folders of the Mac now reach the phone, and Wi-Fi Sync starts again by itself when macOS stops it.",
  "limits": {
-  "at": "2026-12-25T01:31:15Z",
-  "window": 60,
+  "at": "2026-12-25T01:32:18Z",
+  "window": 61,
   "reset": "2026-12-25T04:50:00Z",
   "week": 48
  },
