@@ -12,8 +12,9 @@ struct OpeningRow<Label: View>: View {
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        Button(action: open) {
-            if showsArrow {
+        if showsArrow {
+            // The list's own button style: the whole row takes the touch and turns grey, like a link.
+            Button(action: open) {
                 HStack(spacing: 8) {
                     label()
                     Spacer(minLength: 0)
@@ -22,12 +23,13 @@ struct OpeningRow<Label: View>: View {
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                 }
+                .foregroundStyle(Color.primary)
                 .contentShape(Rectangle())
-            } else {
-                label()
             }
+        } else {
+            Button(action: open) { label() }
+                .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
     }
 }
 
