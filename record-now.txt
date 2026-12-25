@@ -1,5 +1,6 @@
-# 25 December, 14:05
+# 25 December, 14:15
 keep
 mac en main
+iphone fr main
 iphone ko main equalizer own-your-music lyrics classical hires-dac mac-sync
 iphone zh-Hans main equalizer own-your-music lyrics classical hires-dac mac-sync

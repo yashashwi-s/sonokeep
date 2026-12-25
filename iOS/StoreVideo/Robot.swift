@@ -205,13 +205,16 @@ final class Robot: XCTestCase {
             let from = CGPoint(x: found.frame.midX, y: found.frame.midY)
             return move(from, CGPoint(x: from.x + app.frame.width * dx, y: from.y + app.frame.height * dy), seconds, press: 0.25)
         case "find":
+            var last = -1.0
             for _ in 0..<14 {
                 if element(rest, partly: true) != nil {
                     Thread.sleep(forTimeInterval: 0.8) // until the page rests. Under the bars a tap would hit the bar.
                     if let found = element(rest, partly: true)?.frame.midY {
                         let place = (found - app.frame.minY) / app.frame.height
-                        if place > 0.2, place < 0.84 { return nil }
-                        _ = move(point(0.5, 0.5), point(0.5, place > 0.5 ? 0.3 : 0.7), 0.5)
+                        // At the end of a page it cannot move any further, then it is good where it is.
+                        if place > 0.2 && place < 0.84 || abs(place - last) < 0.01 { return nil }
+                        last = place
+                        _ = move(point(0.5, 0.5), point(0.5, place > 0.5 ? 0.25 : 0.75), 0.5)
                         continue
                     }
                 }
