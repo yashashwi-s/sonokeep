@@ -82,6 +82,9 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Tempo | within 2 % from 60 to 160 BPM with drums, above always half; without drums 17 of 36 right. A held tone read 114 BPM | lab; own test | held tone fixed, the half tempo is said on the Mac; Mac and iPhone (02967f27) |
 | Blind test (ABX) | choice random (50.03 % of 200,000), never visible before the end; but the iPhone raised the quieter song into the limiter and started A and B at different moments | lab, read; own test for the start | fixed; Mac and iPhone (02967f27). The Mac's device list shows the rate, which gives X away if A and B differ in it; the page warns |
 | Waveform | band colours equal numpy within 1e-7, 8 to 384 kHz; the RMS core was scaled to its own maximum | lab; own test | fixed: same scale as the peaks; Mac and iPhone (02967f27) |
+| DSD over PCM: bits, order, markers, silence | DSF in both bit orders and DFF, DSD64 to DSD256, one and two channels, 24 and 32 bits: every bit in order; markers never break through start, pause, jump, mute, underrun, join and end; silence is 0x69. A last half word (under 16 bits) is dropped | lab: made files through decoder, buffer and output, compared with the bytes written; DoPOutputTruthTests; three faults put in on purpose were found | right |
+| DSD over PCM: rate | 1/16 of the DSD rate (176.4, 352.8, 705.6 kHz); otherwise DSD becomes PCM and the texts say so, but not why | lab, read | right |
+| Exclusive mode switched while paused; format of the device | resume went on in the old mode; the format was read before the device had changed; a format that silences other apps could be chosen | read; Mac tests for two of three | fixed; check open, no real DAC tried |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; lab and Mac (ec9c0e1) |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
@@ -120,6 +123,13 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 - Night Contour switched off at 1 % volume leaves -80 dBFS (not -90) above 6 kHz with blocks of 32 frames.
 - A volume jump from very low to full on the Mac can overload for some milliseconds, because the bass boost needs 30 ms to go (reasoned, not measured).
 - An equalizer file with 100,000 filters takes 3.7 s to read; 5,000 take 0.2 s.
+
+## Risks of exclusive mode that stay (read, no device here)
+- With DSD over PCM a DSD song plays at the device's full level whatever the slider says; DoP cannot be scaled. The slider is locked and the texts say so.
+- Pause and stop break DoP off without the 30 ms of DSD silence the sleep timer sends; some DACs may click.
+- Devices with more than two channels use only the first stream and channels 1 and 2.
+- After a crash macOS frees the device, but changed bits and rate stay.
+- DSD to PCM on the Mac always divides by 16, so a DAC limited to 96 kHz gets a second conversion.
 
 ## Decisions
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).

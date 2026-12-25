@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-25T03:22:39Z",
- "now": "The comparison button is honest about louder equalizers now. The next round starts with the new window at 10:22.",
+ "updated": "2026-12-25T05:07:05Z",
+ "now": "Untouched DSD output is measured bit by bit. The next check on Apple's machines starts at 12:22 and also brings pictures of the new meters.",
  "limits": {
-  "at": "2026-12-25T03:22:00Z",
-  "window": 87,
-  "reset": "2026-12-25T04:50:00Z",
-  "week": 51
+  "at": "2026-12-25T04:52:02Z",
+  "window": 1,
+  "reset": "2026-12-25T09:50:00Z",
+  "week": 52
  },
  "cards": [
   {
@@ -462,6 +462,21 @@
    "updated": "2026-12-25T03:20:24Z",
    "commits": [
     "dc9d041e"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-35",
+   "title": "DSD sent untouched to a hi-fi device",
+   "type": "test",
+   "status": "testing",
+   "note": "Every single bit of made-up DSD files arrives in the right order, left stays left, and pauses, jumps and the change to the next song never break the stream. Repaired on the way: after switching this mode off during a pause, playback went on in the old mode, which many devices turn into noise; the app now also waits until a device has really changed its format, and never picks a format that silences other apps. No real hi-fi device was available, so one try with yours would be welcome. The test on Apple's machines is still to come. Please note: in this mode the volume slider cannot work, a DSD song always plays at the full level of the device; the app says so.",
+   "updated": "2026-12-25T05:07:05Z",
+   "commits": [
+    "5ca70132",
+    "b93c7f3b",
+    "2fbe6768"
    ],
    "media": [],
    "comments": []
