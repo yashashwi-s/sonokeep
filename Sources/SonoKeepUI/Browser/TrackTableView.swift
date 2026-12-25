@@ -3194,6 +3194,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         lastSyncedVirtualizedSelectionIDs = []
                         lastSyncedSelectionRevision = nil
                     }
+                } else if marksChanged && editingNow {
+                    pendingReloadAfterEdit = true
                 } else if (oldCurrentTrackID != newCurrentTrackID || statusChanged || marksChanged) && !editingNow && tableView.numberOfColumns > 0 {
                     if marksChanged {
                         virtualizedVisibleMarksReloadCountForTesting += 1
@@ -5019,6 +5021,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 if shouldReloadAll, let tableView {
                     invalidateSelectionSyncTracking()
                     tableView.reloadData()
+                    if !isVirtualizedMode {
+                        syncSelection(appState.selectedTrackIDs, on: tableView)
+                    }
                 } else if let tableView, tableView.numberOfColumns > 0,
                           let row = (trackID.flatMap { trackRowIndexByID[$0] }) ?? editedRow,
                           row >= 0, row < tableView.numberOfRows {
@@ -5034,9 +5039,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
 
             guard let trackID, let colID, var updated = appState.tracksByID[trackID] ?? snapshotTrack else {
-                if shouldReloadAll {
+                if shouldReloadAll, let tableView {
                     invalidateSelectionSyncTracking()
-                    tableView?.reloadData()
+                    tableView.reloadData()
+                    if !isVirtualizedMode {
+                        syncSelection(appState.selectedTrackIDs, on: tableView)
+                    }
                 }
                 if let tableView { tableView.window?.makeFirstResponder(tableView) }
                 return
@@ -5068,7 +5076,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 } else {
                     NSSound.beep()
                     if shouldReloadAll, let tableView {
+                        invalidateSelectionSyncTracking()
                         tableView.reloadData()
+                        if !isVirtualizedMode {
+                            syncSelection(appState.selectedTrackIDs, on: tableView)
+                        }
                     } else if let tableView, tableView.numberOfColumns > 0,
                               let row = trackRowIndexByID[trackID] ?? editedRow,
                               row >= 0, row < tableView.numberOfRows {
@@ -5094,8 +5106,23 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 updated.conductors = splitMultiValue(newText)
                 opLabel = String(localized: "Edit Conductor")
             default:
+                if shouldReloadAll, let tableView {
+                    invalidateSelectionSyncTracking()
+                    tableView.reloadData()
+                    if !isVirtualizedMode {
+                        syncSelection(appState.selectedTrackIDs, on: tableView)
+                    }
+                }
                 if let tableView { tableView.window?.makeFirstResponder(tableView) }
                 return
+            }
+
+            if shouldReloadAll, let tableView {
+                invalidateSelectionSyncTracking()
+                tableView.reloadData()
+                if !isVirtualizedMode {
+                    syncSelection(appState.selectedTrackIDs, on: tableView)
+                }
             }
 
             if let tableView {
@@ -5107,6 +5134,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 // song that was removed since does not come back.
                 guard let now = await appState.rowToEdit(before) else {
                     appState.showSongIsGone(before)
+                    invalidateSelectionSyncTracking()
                     tableView?.reloadData()
                     return
                 }
@@ -5115,6 +5143,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     operationName: opLabel
                 ) { [weak self] ok in
                     if !ok {
+                        self?.invalidateSelectionSyncTracking()
                         self?.tableView?.reloadData()
                     }
                 }

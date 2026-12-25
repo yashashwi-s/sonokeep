@@ -1099,6 +1099,7 @@ public struct MacHomeView: View {
                 resumableTrack = resume
                 let liveHero = appState.currentTrack ?? resume
                 if liveHero?.id == heroTrack?.id {
+                    heroRecomputeTask?.cancel()
                     heroAlbumTracks = computedHeroTracks
                     heroAlbumTrackSourceID = heroTrack?.id
                 } else {
