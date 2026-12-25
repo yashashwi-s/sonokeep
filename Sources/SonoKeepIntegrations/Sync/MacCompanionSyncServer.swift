@@ -502,8 +502,10 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     /// Removes a paired device from both Keychain (`SyncPSKStore`) and SQLite, reloading the TLS-PSK listener.
     public func unpairPeer(peerID: String) async throws {
         try pskStore.deletePSK(forPeerID: peerID)
+        // A phone that is paired again may still have a batch it got no answer for. Its plays must not count twice.
+        let applied = try await database.fetchSyncPeer(peerID: peerID)?.appliedBatchIDs ?? []
         try await database.deleteSyncPeer(peerID: peerID)
-        fallbackAppliedBatchIDs.removeValue(forKey: peerID)
+        fallbackAppliedBatchIDs[peerID, default: []].formUnion(applied)
         telemetry.connectedPeerIDs.remove(peerID)
         if telemetry.activePeerID == peerID {
             telemetry.activePeerID = nil
@@ -559,6 +561,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 peerID: result.peerID,
                 displayName: result.displayName,
                 deviceModel: result.deviceModel,
+                appliedBatchIDs: Array(fallbackAppliedBatchIDs[result.peerID] ?? []),
                 scope: defaultScopeForNewPeers,
                 pairedAt: result.pairedAt
             )
@@ -708,9 +711,9 @@ public actor MacCompanionSyncServer: SyncServerHandler {
 
         let head: SyncChangeLogResponseMessage
         if cursor.isEmpty {
-            let rawEntries = try await database.fetchChangeLog(afterSeq: req.afterSeq, limit: req.limit + 1)
-            let hasMore = rawEntries.count > req.limit
-            let entries = Array(rawEntries.prefix(req.limit))
+            let (entries, hasMore) = try await changesBesidesSnapshot(
+                of: Set(resolved.tracks.lazy.map(\.id)), afterSeq: req.afterSeq, upTo: latestSeq, limit: req.limit
+            )
             await rememberServed(hasMore ? (entries.last?.seq ?? latestSeq) : latestSeq, toPeerID: peerID)
             telemetry.totalTracks = resolved.tracks.count
             telemetry.completedTracks = 0
@@ -789,6 +792,29 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             playlistSnapshots: pageSnapshots,
             nextSnapshotCursor: nextCursor
         )
+    }
+
+    /// The change log that goes with a full snapshot, without the songs the snapshot brings anyway. Each of them has
+    /// several entries in a library that is in use, and the phone would fetch all songs again for every one of them.
+    /// The last entry always stays, a phone recognises this library by it. Later changes than `latestSeq` are left to the
+    /// next sync, because the pages may have passed the place of the song by then.
+    private func changesBesidesSnapshot(
+        of trackIDs: Set<UUID>, afterSeq: Int64, upTo latestSeq: Int64, limit: Int
+    ) async throws -> (entries: [ChangeLogEntry], hasMore: Bool) {
+        var kept: [ChangeLogEntry] = []
+        var cursor = afterSeq
+        while cursor < latestSeq {
+            let part = try await database.fetchChangeLog(afterSeq: cursor, limit: SyncChangeLogRequestMessage.maxLimit)
+            guard let last = part.last else { break }
+            for entry in part where entry.seq <= latestSeq {
+                if entry.entityType == .track, entry.seq < latestSeq,
+                   let id = UUID(uuidString: entry.entityID), trackIDs.contains(id) { continue }
+                if kept.count == limit { return (kept, true) }
+                kept.append(entry)
+            }
+            cursor = last.seq
+        }
+        return (kept, false)
     }
 
     /// Notes how far a phone has been told about changes. An unpaired phone is not brought back.
@@ -936,6 +962,12 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             }
         }
 
+        var leftOutByLimit = Set<UUID>()
+        if (scope.spaceLimitBytes ?? 0) > 0, !scopedChangedTracks.isEmpty {
+            let chosen = Set(try await resolveScopedLibrary(scope: scope).tracks.map(\.id))
+            leftOutByLimit = Set(scopedChangedTracks.map(\.id)).subtracting(chosen)
+        }
+
         let preparedTracks = try await backfillContentHashesAndAlbumArtwork(for: scopedChangedTracks)
 
         var manualPlaylists: [ManualPlaylist] = []
@@ -965,7 +997,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             manualPlaylists: served.playlists,
             smartPlaylists: Self.withoutFolders(smartPlaylists),
             studioCustomisation: studioPayload,
-            playlistSnapshots: served.snapshots
+            playlistSnapshots: served.snapshots,
+            leftOutByLimit: leftOutByLimit
         )
     }
 
@@ -1330,8 +1363,8 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         }
 
         // Fallback: locate a track referencing this artwork hash, extract embedded front cover, and cache in SQLite.
-        let allTracks = try await database.fetchAllTracks()
-        if let match = allTracks.first(where: { $0.artworkHash == req.artworkSHA256 }) {
+        // Every album of an imported library may come here, so the whole library must not be read each time.
+        for match in try await database.fetchTracks(artworkHash: req.artworkSHA256, limit: 4) {
             let sourceURL = URL(fileURLWithPath: match.filePath)
             if let extracted = (try? MetadataIO.extractArtworks(from: sourceURL))?.first {
                 let info = ArtworkManager.inspectImage(extracted.data)

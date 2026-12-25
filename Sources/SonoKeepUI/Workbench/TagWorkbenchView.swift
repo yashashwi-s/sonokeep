@@ -1940,7 +1940,9 @@ public struct TagWorkbenchView: View {
                 rgProgress = Double(idx) / Double(max(1, online.count))
                 let url = URL(fileURLWithPath: track.filePath)
                 do {
-                    let dr = try await DynamicRangeScanner.scanTrack(at: url)
+                    let dr = try await DynamicRangeScanner.scanTrack(
+                        at: url, startSeconds: track.cueStartSeconds, endSeconds: track.cueEndSeconds
+                    )
                     if Task.isCancelled { break }
                     let rawGain = ReplayGainScanner.gain(forLUFS: dr.integratedLUFS)
                     let trackGainDb = (rawGain * 100.0).rounded() / 100.0
@@ -1985,7 +1987,9 @@ public struct TagWorkbenchView: View {
                     rgStatusText = String(localized: "Scanning \"\(albumName)\" · \(track.displayTitle)…")
                     let url = URL(fileURLWithPath: track.filePath)
                     do {
-                        let dr = try await DynamicRangeScanner.scanTrack(at: url)
+                        let dr = try await DynamicRangeScanner.scanTrack(
+                            at: url, startSeconds: track.cueStartSeconds, endSeconds: track.cueEndSeconds
+                        )
                         if Task.isCancelled { break }
                         let rawGain = ReplayGainScanner.gain(forLUFS: dr.integratedLUFS)
                         let trackGainDb = (rawGain * 100.0).rounded() / 100.0
