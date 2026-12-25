@@ -116,7 +116,7 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 
 ## Known limits
 - iPhone Night Contour sits before the limiter, because iOS sets the volume after the app. With loud songs at low volume the limiter takes back part of the bass (calculated: 7 dB at 50 Hz at 10 % volume). The page says so now. The Mac has it after the limiter.
-- "About the same loudness" when comparing: the plain side is never raised, so an equalizer that makes the music louder still wins.
+- "About the same loudness" when comparing: the plain side is never raised, because it could clip. When the equalizer makes the music 0.5 dB or more louder, both apps now say by how much while comparing (own test, within 1 dB; pages not compiled yet).
 - Night Contour switched off at 1 % volume leaves -80 dBFS (not -90) above 6 kHz with blocks of 32 frames.
 - A volume jump from very low to full on the Mac can overload for some milliseconds, because the bass boost needs 30 ms to go (reasoned, not measured).
 - An equalizer file with 100,000 filters takes 3.7 s to read; 5,000 take 0.2 s.

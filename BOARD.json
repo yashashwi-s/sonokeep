@@ -1,10 +1,10 @@
 {
  "area": "sound",
- "updated": "2026-12-25T03:20:24Z",
- "now": "All sound repairs so far are proven on Mac and iPhone. Next: a fairer comparison button, and a last look for what a hi-fi listener misses.",
+ "updated": "2026-12-25T03:22:39Z",
+ "now": "The comparison button is honest about louder equalizers now. The next round starts with the new window at 10:22.",
  "limits": {
-  "at": "2026-12-25T03:18:36Z",
-  "window": 86,
+  "at": "2026-12-25T03:22:00Z",
+  "window": 87,
   "reset": "2026-12-25T04:50:00Z",
   "week": 51
  },
@@ -146,10 +146,13 @@
    "id": "HIFI-7",
    "title": "What listeners from other hi-fi players miss in the first hour",
    "type": "feature",
-   "status": "doing",
-   "note": "The list with reasons is written. First one built: comparing with and without equalizer at the same loudness, see its own ticket. Most of what people look for was already there, such as settings for each output device.",
-   "updated": "2026-12-24T14:07:21Z",
-   "commits": [],
+   "status": "testing",
+   "note": "The list with reasons is written. Two things were added: comparing with and without equalizer at the same loudness, and a sentence that says so when an equalizer makes the music louder, because louder often seems better. Everything else people look for was already there or would be more risk than use before the launch. The sentence is still to be tested on Apple's machines.",
+   "updated": "2026-12-25T03:22:39Z",
+   "commits": [
+    "0cfa9df",
+    "64f9df8d"
+   ],
    "media": [],
    "comments": []
   },
