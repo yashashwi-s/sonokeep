@@ -160,6 +160,119 @@ final class PortableDriveCaseRenameTests: XCTestCase {
         XCTAssertFalse(PortableFolderSyncEngine.isDifferentFileOnDisk(fileA, missing))
     }
 
+    /// Fault #88: Network/FUSE mounts such as sshfs/macFUSE can synthesize different inode numbers for case variants
+    /// of one underlying file. Deleting is only safe when the directory listing confirms both distinct names exist.
+    func testIsDifferentFileOnDiskRequiresBothDirectoryEntriesForSyntheticInodes() {
+        let lowerFile = URL(fileURLWithPath: "/mnt/drive/Music/Artist/Album/01 song.wav")
+        let upperFile = URL(fileURLWithPath: "/mnt/drive/Music/Artist/Album/01 Song.wav")
+        let syntheticIDs: (URL) -> (dev_t, ino_t)? = { url in
+            switch url.path {
+            case lowerFile.path: return (dev_t(42), ino_t(1001))
+            case upperFile.path: return (dev_t(42), ino_t(1002))
+            default: return nil
+            }
+        }
+
+        // Single spelling in directory listing (sshfs/macFUSE over case-insensitive remote): must return false!
+        XCTAssertFalse(
+            PortableFolderSyncEngine.isDifferentFileOnDisk(
+                lowerFile,
+                upperFile,
+                fileIdentity: syntheticIDs,
+                listDirectory: { path in
+                    path == "/mnt/drive/Music/Artist/Album" ? ["01 song.wav"] : nil
+                }
+            ),
+            "Synthetic distinct inodes with only one directory entry must never be treated as two files"
+        )
+
+        // Unreadable directory listing: when in doubt, return false (delete nothing).
+        XCTAssertFalse(
+            PortableFolderSyncEngine.isDifferentFileOnDisk(
+                lowerFile,
+                upperFile,
+                fileIdentity: syntheticIDs,
+                listDirectory: { _ in nil }
+            ),
+            "Unreadable directory must conservatively return false"
+        )
+
+        // Both exact spellings present in directory listing: genuinely two files on disk.
+        XCTAssertTrue(
+            PortableFolderSyncEngine.isDifferentFileOnDisk(
+                lowerFile,
+                upperFile,
+                fileIdentity: syntheticIDs,
+                listDirectory: { path in
+                    path == "/mnt/drive/Music/Artist/Album" ? ["01 song.wav", "01 Song.wav"] : nil
+                }
+            ),
+            "Distinct inodes with both spellings listed in the parent directory are two distinct files"
+        )
+
+        // Folder-only case variant on sshfs/macFUSE: diverging ancestor folder only lists one spelling -> false!
+        let lowerDirFile = URL(fileURLWithPath: "/mnt/drive/Music/Artist/album/01 song.wav")
+        let upperDirFile = URL(fileURLWithPath: "/mnt/drive/Music/Artist/Album/01 song.wav")
+        let dirSyntheticIDs: (URL) -> (dev_t, ino_t)? = { url in
+            switch url.path {
+            case lowerDirFile.path: return (dev_t(42), ino_t(2001))
+            case upperDirFile.path: return (dev_t(42), ino_t(2002))
+            default: return nil
+            }
+        }
+        XCTAssertFalse(
+            PortableFolderSyncEngine.isDifferentFileOnDisk(
+                lowerDirFile,
+                upperDirFile,
+                fileIdentity: dirSyntheticIDs,
+                listDirectory: { path in
+                    switch path {
+                    case "/mnt/drive/Music/Artist": return ["album"]
+                    case "/mnt/drive/Music/Artist/album", "/mnt/drive/Music/Artist/Album": return ["01 song.wav"]
+                    default: return nil
+                    }
+                }
+            ),
+            "Diverging ancestor folder with only one spelling in listing must not treat case-variant folders as distinct"
+        )
+
+        // Both diverging folders truly exist in ancestor listing AND both contain the file -> true!
+        XCTAssertTrue(
+            PortableFolderSyncEngine.isDifferentFileOnDisk(
+                lowerDirFile,
+                upperDirFile,
+                fileIdentity: dirSyntheticIDs,
+                listDirectory: { path in
+                    switch path {
+                    case "/mnt/drive/Music/Artist": return ["album", "Album"]
+                    case "/mnt/drive/Music/Artist/album", "/mnt/drive/Music/Artist/Album": return ["01 song.wav"]
+                    default: return nil
+                    }
+                }
+            )
+        )
+
+        // NFC vs NFD single entry on FUSE mount: must return false!
+        let nfcFile = URL(fileURLWithPath: "/mnt/drive/Music/Artist/Album/01 \u{00E9}t\u{00E9}.wav")
+        let nfdFile = URL(fileURLWithPath: "/mnt/drive/Music/Artist/Album/01 e\u{0301}te\u{0301}.wav")
+        let normIDs: (URL) -> (dev_t, ino_t)? = { url in
+            if url.path.utf8.elementsEqual(nfcFile.path.utf8) { return (dev_t(42), ino_t(3001)) }
+            if url.path.utf8.elementsEqual(nfdFile.path.utf8) { return (dev_t(42), ino_t(3002)) }
+            return nil
+        }
+        XCTAssertFalse(
+            PortableFolderSyncEngine.isDifferentFileOnDisk(
+                nfcFile,
+                nfdFile,
+                fileIdentity: normIDs,
+                listDirectory: { path in
+                    path == "/mnt/drive/Music/Artist/Album" ? ["01 e\u{0301}te\u{0301}.wav"] : nil
+                }
+            ),
+            "Single NFD entry must not satisfy both NFC and NFD lookups"
+        )
+    }
+
     func testCaseOnlyTrackFolderCoverAndPlaylistRenameLeavesNoDuplicates() async throws {
         let srcDir = try makeTempDir("rename_src")
         defer { try? FileManager.default.removeItem(at: srcDir) }

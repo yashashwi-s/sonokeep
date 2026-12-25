@@ -1964,15 +1964,105 @@ public final class PortableFolderSyncEngine: Sendable {
         return lhsStat.st_dev == rhsStat.st_dev && lhsStat.st_ino == rhsStat.st_ino
     }
 
-    /// Returns `true` only when both URLs resolve to existing, distinct file entries on disk (different device or inode).
+    /// Returns `true` only when both URLs resolve to existing, distinct file entries on disk:
+    /// different `(st_dev, st_ino)` AND the directory listing confirms both diverging names exist.
     /// On case-insensitive volumes (FAT32, exFAT, default APFS), paths differing only in case share one inode and return `false`.
+    /// On network/FUSE mounts (such as sshfs/macFUSE) that synthesize distinct inodes for case variants of one file,
+    /// the directory listing contains only one spelling, so this returns `false` rather than deleting the file.
     static func isDifferentFileOnDisk(_ lhs: URL, _ rhs: URL) -> Bool {
-        var lhsStat = stat()
-        var rhsStat = stat()
-        guard lstat(lhs.path, &lhsStat) == 0, lstat(rhs.path, &rhsStat) == 0 else {
+        isDifferentFileOnDisk(
+            lhs,
+            rhs,
+            fileIdentity: { url in
+                var st = stat()
+                guard lstat(url.path, &st) == 0 else { return nil }
+                return (st.st_dev, st.st_ino)
+            },
+            listDirectory: { path in
+                try? FileManager.default.contentsOfDirectory(atPath: path)
+            }
+        )
+    }
+
+    static func isDifferentFileOnDisk(
+        _ lhs: URL,
+        _ rhs: URL,
+        fileIdentity: (URL) -> (dev_t, ino_t)?,
+        listDirectory: (String) -> [String]?
+    ) -> Bool {
+        guard let lhsID = fileIdentity(lhs), let rhsID = fileIdentity(rhs) else {
             return false
         }
-        return lhsStat.st_dev != rhsStat.st_dev || lhsStat.st_ino != rhsStat.st_ino
+        guard lhsID.0 != rhsID.0 || lhsID.1 != rhsID.1 else {
+            return false
+        }
+
+        var lhsComps = lhs.standardizedFileURL.pathComponents
+        var rhsComps = rhs.standardizedFileURL.pathComponents
+        while lhsComps.count > 1 && lhsComps.last == "/" { lhsComps.removeLast() }
+        while rhsComps.count > 1 && rhsComps.last == "/" { rhsComps.removeLast() }
+
+        let minCount = min(lhsComps.count, rhsComps.count)
+        var divergeIndex = 0
+        while divergeIndex < minCount && hasExactSamePathBytes(lhsComps[divergeIndex], rhsComps[divergeIndex]) {
+            divergeIndex += 1
+        }
+        guard divergeIndex > 0, divergeIndex < minCount else {
+            return false
+        }
+
+        func pathFromComponents(_ comps: ArraySlice<String>) -> String {
+            guard let first = comps.first else { return "" }
+            if first == "/" {
+                return comps.count == 1 ? "/" : "/" + comps.dropFirst().joined(separator: "/")
+            }
+            return comps.joined(separator: "/")
+        }
+
+        let sharedParentPath = pathFromComponents(lhsComps[0..<divergeIndex])
+        guard let sharedEntries = listDirectory(sharedParentPath) else {
+            return false
+        }
+
+        let lhsBranch = lhsComps[divergeIndex]
+        let rhsBranch = rhsComps[divergeIndex]
+        let lhsBranchNFC = lhsBranch.precomposedStringWithCanonicalMapping
+        let rhsBranchNFC = rhsBranch.precomposedStringWithCanonicalMapping
+        let bothDivergingEntriesExist: Bool
+        if hasExactSamePathBytes(lhsBranchNFC, rhsBranchNFC) {
+            bothDivergingEntriesExist =
+                sharedEntries.contains { hasExactSamePathBytes($0, lhsBranch) }
+                && sharedEntries.contains { hasExactSamePathBytes($0, rhsBranch) }
+        } else {
+            bothDivergingEntriesExist =
+                sharedEntries.contains { hasExactSamePathBytes($0.precomposedStringWithCanonicalMapping, lhsBranchNFC) }
+                && sharedEntries.contains { hasExactSamePathBytes($0.precomposedStringWithCanonicalMapping, rhsBranchNFC) }
+        }
+        guard bothDivergingEntriesExist else {
+            return false
+        }
+
+        func verifyRemainingComponents(_ comps: [String], from startIndex: Int) -> Bool {
+            for idx in startIndex..<comps.count {
+                let dirPath = pathFromComponents(comps[0..<idx])
+                guard let entries = listDirectory(dirPath) else {
+                    return false
+                }
+                let targetNFC = comps[idx].precomposedStringWithCanonicalMapping
+                guard entries.contains(where: { hasExactSamePathBytes($0.precomposedStringWithCanonicalMapping, targetNFC) }) else {
+                    return false
+                }
+            }
+            return true
+        }
+
+        if divergeIndex + 1 < lhsComps.count {
+            guard verifyRemainingComponents(lhsComps, from: divergeIndex + 1) else { return false }
+        }
+        if divergeIndex + 1 < rhsComps.count {
+            guard verifyRemainingComponents(rhsComps, from: divergeIndex + 1) else { return false }
+        }
+        return true
     }
 
     // MARK: - Sandbox-Native CoreAudio & In-Process Codec Transcoding (AAC / ALAC + MP4 Tags & Artwork)
