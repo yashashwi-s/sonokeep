@@ -16406,6 +16406,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Songs faster than 160 BPM are usually measured at half their tempo.",
+  "language": "de",
+  "form": "",
+  "old": "Songs mit mehr als 160 BPM werden meist mit halbem Tempo gemessen.",
+  "new": "Titel mit mehr als 160 BPM werden meist mit dem halben Tempo gemessen.",
+  "why": "word list: Titel"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless.",
+  "language": "de",
+  "form": "",
+  "old": "Schneidet Stille am Anfang und Ende von Songs weg. Leise Musik und sanftes Ausblenden bleiben. Aufeinanderfolgende Songs eines Albums laufen weiter ohne Pause.",
+  "new": "Schneidet Stille am Anfang und Ende von Titeln weg. Leise Musik und sanftes Ausklingen bleiben erhalten. Aufeinanderfolgende Titel eines Albums bleiben lückenlos.",
+  "why": "word list: Titel, lückenlos"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass.",
+  "language": "de",
+  "form": "",
+  "old": "Hebt Bässe (80 Hz) und Höhen (10 kHz) an, wenn du leiser als dein Referenzpegel hörst, nach den Kurven gleicher Lautstärke der ISO 226:2023. Ab dem Referenzpegel bleibt der Klang unverändert. Bei lauten Songs kann der Limiter einen Teil der Bässe wieder zurücknehmen.",
+  "new": "Hebt Bass (80 Hz) und Höhen (10 kHz) nach den Isophonen der ISO 226:2023 an, wenn du leiser als mit deinem Referenzpegel hörst. Ab diesem Pegel bleibt der Klang unverändert. Bei lauten Titeln kann der Limiter einen Teil des Basses wieder zurücknehmen.",
+  "why": "Isophonen as elsewhere, Titel, Bass"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "macOS stopped Wi-Fi Sync, and it stays off for now. It starts again when you choose Sync Now or pair a device.",
+  "language": "de",
+  "form": "",
+  "old": "macOS hat den WLAN-Sync gestoppt, er bleibt vorerst aus. Er startet wieder, wenn du „Jetzt synchronisieren“ wählst oder ein Gerät koppelst.",
+  "new": "macOS hat die WLAN-Synchronisierung gestoppt. Sie bleibt vorerst aus und startet wieder, wenn du „Jetzt synchronisieren“ wählst oder ein Gerät koppelst.",
+  "why": "comma splice, long form where there is room"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "All %@",
   "language": "de",
   "form": "",
@@ -46889,6 +46925,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Songs faster than 160 BPM are usually measured at half their tempo.",
+  "language": "es",
+  "form": "",
+  "old": "Las canciones de más de 160 BPM suelen medirse a la mitad de su tempo.",
+  "new": "Las pistas de más de 160 BPM suelen medirse a la mitad de su tempo.",
+  "why": "word list for the Mac: pista"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless.",
+  "language": "es",
+  "form": "",
+  "old": "Recorta el silencio al principio y al final de las canciones. La música suave y los finales que se desvanecen se conservan. Las canciones consecutivas de un álbum siguen sin pausas.",
+  "new": "Recorta el silencio al principio y al final de las canciones. Se conservan la música suave y los finales en fundido. Las canciones consecutivas de un álbum siguen sonando sin pausas.",
+  "why": "two verbs in a row were hard to read"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass.",
+  "language": "es",
+  "form": "",
+  "old": "Recupera graves (80 Hz) y agudos (10 kHz) cuando escuchas por debajo de tu nivel de referencia, según las curvas isofónicas ISO 226:2023. A partir de la referencia no cambia nada. En canciones muy altas, el limitador puede quitar parte de los graves.",
+  "new": "Realza los graves (80 Hz) y los agudos (10 kHz) cuando escuchas por debajo de tu nivel de referencia, según las curvas isofónicas ISO 226:2023. A partir de ese nivel no cambia nada. En canciones con mucho volumen, el limitador puede rebajar parte de los graves.",
+  "why": "muy altas is ambiguous, realce as on the slider"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "macOS stopped Wi-Fi Sync, and it stays off for now. It starts again when you choose Sync Now or pair a device.",
+  "language": "es",
+  "form": "",
+  "old": "macOS ha detenido la sincronización Wi-Fi y por ahora sigue desactivada. Se inicia de nuevo cuando eliges «Sincronizar ahora» o enlazas un dispositivo.",
+  "new": "macOS ha detenido la sincronización Wi-Fi y por ahora sigue desactivada. Se iniciará de nuevo cuando elijas «Sincronizar ahora» o enlaces un dispositivo.",
+  "why": "future is right here"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
   "form": "",
@@ -50945,6 +51017,15 @@
   "earlier": [
    "Alignement sonore mesuré : %@"
   ]
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Measured loudness match: %@",
+  "language": "fr",
+  "form": "",
+  "old": "Alignement sonore mesuré : %@",
+  "new": "Alignement du niveau mesuré : %@",
+  "why": "Alignement sonore is unclear"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -62611,6 +62692,33 @@
   "old": "La correction du casque n’est pas incluse.",
   "new": "La correction casque n’est pas incluse.",
   "why": "same name as on the button"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless.",
+  "language": "fr",
+  "form": "",
+  "old": "Coupe le silence au début et à la fin des morceaux. La musique douce et les fondus de fin restent. Les morceaux consécutifs d’un album s’enchaînent toujours sans coupure.",
+  "new": "Supprime les silences au début et à la fin des morceaux. Les passages calmes et les fondus de sortie sont conservés. Les pistes consécutives d’un album s’enchaînent toujours sans blanc.",
+  "why": "word list: fondu de sortie, sans blanc"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass.",
+  "language": "fr",
+  "form": "",
+  "old": "Rétablit les graves (80 Hz) et les aigus (10 kHz) sous votre niveau de référence, d’après les courbes isosoniques ISO 226:2023. Aucun changement à partir de la référence. Avec les morceaux forts, le limiteur peut reprendre une partie des graves.",
+  "new": "Renforce les graves (80 Hz) et les aigus (10 kHz) quand vous écoutez sous votre niveau de référence, d’après les courbes isosoniques ISO 226:2023. À ce niveau ou au-dessus, rien ne change. Sur les morceaux forts, le limiteur peut atténuer une partie des graves.",
+  "why": "telegram style, renfort as on the slider"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "macOS stopped Wi-Fi Sync, and it stays off for now. It starts again when you choose Sync Now or pair a device.",
+  "language": "fr",
+  "form": "",
+  "old": "macOS a arrêté la synchro Wi-Fi, qui reste désactivée pour l’instant. Elle redémarre lorsque vous choisissez « Synchroniser maintenant » ou jumelez un appareil.",
+  "new": "macOS a arrêté la synchronisation Wi-Fi, qui reste désactivée pour l’instant. Elle redémarrera lorsque vous choisirez « Synchroniser maintenant » ou jumellerez un appareil.",
+  "why": "future is right here, long form in a sentence"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -90775,6 +90883,33 @@
   "why": "usual word for clipping, 切れる is literal"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless.",
+  "language": "ja",
+  "form": "",
+  "old": "曲の最初と最後の無音を取り除きます。静かな音楽やゆるやかなフェードアウトは残ります。アルバムの続きの曲はギャップレスのままです。",
+  "new": "曲の最初と最後の無音を取り除きます。静かな音楽やゆるやかなフェードアウトはそのまま残します。アルバム内で連続する曲はギャップレスのままです。",
+  "why": "続きの曲 is unclear"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass.",
+  "language": "ja",
+  "form": "",
+  "old": "基準音量より小さい音で聴くとき、ISO 226:2023の等ラウドネス曲線に基づいて低域（80 Hz）と高域（10 kHz）を補います。基準以上では何も変えません。音量の大きい曲では、リミッターが低域の一部を抑えることがあります。",
+  "new": "基準音圧より小さい音で聴くとき、ISO 226:2023の等ラウドネス曲線に基づいて低域（80 Hz）と高域（10 kHz）を補います。基準以上では何も変えません。音量の大きい曲では、リミッターが低域の一部を抑えることがあります。",
+  "why": "same name as the slider"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Wi-Fi Sync Stopped",
+  "language": "ja",
+  "form": "",
+  "old": "Wi-Fi同期は停止しました",
+  "new": "Wi-Fi同期が停止しました",
+  "why": "は sounds like a contrast"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Play as Album Session",
   "language": "ja",
@@ -106312,6 +106447,15 @@
   "why": "natural"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Measured loudness match: %@",
+  "language": "ko",
+  "form": "",
+  "old": "측정된 라우드니스 매칭: %@",
+  "new": "측정값으로 라우드니스 맞춤: %@",
+  "why": "natural"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Loudness match (%@): %@",
   "language": "ko",
@@ -119191,6 +119335,15 @@
   "why": "complete phrase"
  },
  {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "from tag",
+  "language": "ko",
+  "form": "",
+  "old": "태그에서",
+  "new": "태그 값",
+  "why": "complete phrase"
+ },
+ {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "Paused while in background.",
   "language": "ko",
@@ -131634,6 +131787,51 @@
   "old": "피크가 잘리지 않도록 %@ dB 낮췄습니다",
   "new": "클리핑을 막기 위해 %@ dB 낮췄습니다",
   "why": "usual word for clipping, 잘리다 is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Songs faster than 160 BPM are usually measured at half their tempo.",
+  "language": "ko",
+  "form": "",
+  "old": "160 BPM보다 빠른 곡은 대개 절반 템포로 측정됩니다.",
+  "new": "160 BPM보다 빠른 트랙은 대개 실제 템포의 절반으로 측정됩니다.",
+  "why": "절반 템포로 is stiff, 트랙 on the Mac"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Cuts silence at the start and end of songs. Quiet music and soft fade-outs stay. Consecutive songs of an album stay gapless.",
+  "language": "ko",
+  "form": "",
+  "old": "곡의 처음과 끝에 있는 무음을 잘라냅니다. 조용한 음악과 부드러운 페이드아웃은 그대로 남습니다. 앨범의 연속된 곡은 끊김 없이 이어집니다.",
+  "new": "노래의 처음과 끝에 있는 무음을 잘라냅니다. 조용한 음악과 부드러운 페이드아웃은 그대로 둡니다. 같은 앨범의 연속된 노래는 갭리스로 이어집니다.",
+  "why": "word list: 노래, 갭리스"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass.",
+  "language": "ko",
+  "form": "",
+  "old": "기준 음량보다 작게 들을 때 ISO 226:2023 등청감 곡선에 따라 저음(80 Hz)과 고음(10 kHz)을 보완합니다. 기준 이상에서는 아무것도 바꾸지 않습니다. 소리가 큰 곡에서는 리미터가 저음의 일부를 다시 줄일 수 있습니다.",
+  "new": "기준 음압보다 작게 들을 때 ISO 226:2023 등청감 곡선에 따라 저음(80 Hz)과 고음(10 kHz)을 보강합니다. 기준 이상에서는 아무것도 바꾸지 않습니다. 소리가 큰 노래에서는 리미터가 저음의 일부를 다시 줄일 수 있습니다.",
+  "why": "same name as the slider"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Wi-Fi Sync Stopped",
+  "language": "ko",
+  "form": "",
+  "old": "Wi-Fi 동기화 중지됨",
+  "new": "Wi-Fi 동기화 중단됨",
+  "why": "word list: 중단"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "macOS stopped Wi-Fi Sync, and it stays off for now. It starts again when you choose Sync Now or pair a device.",
+  "language": "ko",
+  "form": "",
+  "old": "macOS가 Wi-Fi 동기화를 중지하여 지금은 꺼져 있습니다. ‘지금 동기화’를 선택하거나 기기를 페어링하면 다시 시작됩니다.",
+  "new": "macOS가 Wi-Fi 동기화를 중단하여 지금은 꺼져 있습니다. ‘지금 동기화’를 선택하거나 기기를 페어링하면 다시 시작됩니다.",
+  "why": "word list: 중단"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -159523,6 +159721,24 @@
   "old": "已调低 %@ dB，以免峰值被削掉",
   "new": "已调低 %@ dB，以避免削波",
   "why": "the usual term, 削掉 is literal"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Songs faster than 160 BPM are usually measured at half their tempo.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "速度超过 160 BPM 的歌曲通常会被测成一半的速度。",
+  "new": "速度超过 160 BPM 的曲目，通常会被测成实际速度的一半。",
+  "why": "clearer, word list: 曲目"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Raises bass (80 Hz) and treble (10 kHz) when you listen more quietly than your reference level, following the equal-loudness curves of ISO 226:2023. At or above that level nothing is changed. With loud songs the limiter can take back part of the bass.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "低于参考音量聆听时，按 ISO 226:2023 等响度曲线补偿低频（80 Hz）和高频（10 kHz）。达到或高于参考音量时完全不处理。对于响度较高的歌曲，限制器可能会收回一部分低频。",
+  "new": "低于参考声压级聆听时，按 ISO 226:2023 等响度曲线提升低频（80 Hz）和高频（10 kHz）。达到或高于参考声压级时不作任何改变。对于响度较高的歌曲，限幅器可能会压低一部分低频。",
+  "why": "word list: 限幅器, same name as the slider"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

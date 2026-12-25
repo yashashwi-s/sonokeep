@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-25T00:23:10Z",
- "now": "Two new texts came in and are read in all six languages. The corrections fit the newest work and lie ready.",
+ "updated": "2026-12-25T01:24:16Z",
+ "now": "Six new texts came in and are read in all six languages. The corrections fit the newest work and lie ready.",
  "limits": {
-  "at": "2026-12-25T00:22:23Z",
-  "window": 40,
+  "at": "2026-12-25T01:24:16Z",
+  "window": 56,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 45
+  "week": 47
  },
  "cards": [
   {
@@ -14,8 +14,8 @@
    "title": "German reads as if written in German",
    "type": "polish",
    "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 1,527 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: „Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round); „Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“; „Verbinden…“ → „Verbindung wird hergestellt …“; „Rip-Log“ → „Rip-Protokoll“; „Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“. Newest examples: „Needle-Drop-Hörprobe (15 s)“ → „Anspielen (15 s)“, as in the player; „Playlist gelöscht“ → „Gelöschte Playlist“; „Auf dieses Gerät übergeben“ → „An dieses Gerät übergeben“.",
-   "updated": "2026-12-25T00:10:31Z",
+   "note": "All of the about 10,040 texts are read three times, 1,531 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: „Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round); „Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“; „Verbinden…“ → „Verbindung wird hergestellt …“; „Rip-Log“ → „Rip-Protokoll“; „Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“. Newest examples: „Needle-Drop-Hörprobe (15 s)“ → „Anspielen (15 s)“, as in the player; „Playlist gelöscht“ → „Gelöschte Playlist“; „Auf dieses Gerät übergeben“ → „An dieses Gerät übergeben“.",
+   "updated": "2026-12-25T01:24:16Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -25,8 +25,8 @@
    "title": "Spanish reads as if written in Spanish",
    "type": "polish",
    "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 2,510 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “Radio a partir de semillas” → “Radio a partir de tus pistas” (seeds are for gardeners); “Error de ganancia permanente en …” → “No se ha podido aplicar la ganancia permanente a …”; “CRONOLOGÍA DE SONORIDAD” → “SONORIDAD EN EL TIEMPO”; “Alcance de sincronización” → “Qué se sincroniza”; “Cargando búfer” → “Cargando”. Newest examples: “Reproducir y aleatorio” → “Reproducción aleatoria”; “DIAL ARMÓNICO” → “Rueda armónica”, as in the menu; “3 actualizadas indexadas” → “3 pistas añadidas o actualizadas”.",
-   "updated": "2026-12-25T00:10:31Z",
+   "note": "All of the about 10,040 texts are read three times, 2,515 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “Radio a partir de semillas” → “Radio a partir de tus pistas” (seeds are for gardeners); “Error de ganancia permanente en …” → “No se ha podido aplicar la ganancia permanente a …”; “CRONOLOGÍA DE SONORIDAD” → “SONORIDAD EN EL TIEMPO”; “Alcance de sincronización” → “Qué se sincroniza”; “Cargando búfer” → “Cargando”. Newest examples: “Reproducir y aleatorio” → “Reproducción aleatoria”; “DIAL ARMÓNICO” → “Rueda armónica”, as in the menu; “3 actualizadas indexadas” → “3 pistas añadidas o actualizadas”.",
+   "updated": "2026-12-25T01:24:16Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -36,8 +36,8 @@
    "title": "French reads as if written in French",
    "type": "polish",
    "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 1,373 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: « Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book); « Graine actuelle » → « Morceau de départ actuel »; « Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault); « Rip » → « Extraction »; « Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture ». Newest examples: « Balayer la pochette gauche » → « Balayer la pochette à gauche » (it read as the left cover); « Rétablir » (redo) → « Annuler »; « application gratuite sur Mac » → « gratuit sur Mac ».",
-   "updated": "2026-12-25T00:10:31Z",
+   "note": "All of the about 10,040 texts are read three times, 1,378 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: « Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book); « Graine actuelle » → « Morceau de départ actuel »; « Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault); « Rip » → « Extraction »; « Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture ». Newest examples: « Balayer la pochette gauche » → « Balayer la pochette à gauche » (it read as the left cover); « Rétablir » (redo) → « Annuler »; « application gratuite sur Mac » → « gratuit sur Mac ».",
+   "updated": "2026-12-25T01:24:16Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -47,8 +47,8 @@
    "title": "Japanese reads as if written in Japanese",
    "type": "polish",
    "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 1,882 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: 「プローブを停止」→「テスト音を停止」; 「試行差分を実行するには…」→「読み込む前に差分を確認するには…」; 「シェルフ仕上げ」→「棚の仕上げ」; 「トラベルボールト」→「持ち出しライブラリ」; 「再生を再開」→「続きを聴く」. Newest examples: 「この曲の直前」→「この曲より前」(it is all earlier songs, not one); 「%@のこの日に再生」→「%@年のこの日に再生」; the letters beside a list had three names, now always 「インデックスバー」.",
-   "updated": "2026-12-25T00:10:31Z",
+   "note": "All of the about 10,040 texts are read three times, 1,886 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: 「プローブを停止」→「テスト音を停止」; 「試行差分を実行するには…」→「読み込む前に差分を確認するには…」; 「シェルフ仕上げ」→「棚の仕上げ」; 「トラベルボールト」→「持ち出しライブラリ」; 「再生を再開」→「続きを聴く」. Newest examples: 「この曲の直前」→「この曲より前」(it is all earlier songs, not one); 「%@のこの日に再生」→「%@年のこの日に再生」; the letters beside a list had three names, now always 「インデックスバー」.",
+   "updated": "2026-12-25T01:24:16Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -58,8 +58,8 @@
    "title": "Korean reads as if written in Korean",
    "type": "polish",
    "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 3,704 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “재생목록으로 대기열 저장” → “대기열을 플레이리스트로 저장” (it said the reverse); “잊혀진 명곡” → “잊고 있던 명곡”; “잘못된 형식의 멀티파트 업로드입니다.” → “업로드한 데이터를 읽을 수 없습니다. 다시 시도하세요.”; “로컬 소책자가 없습니다.” → “로컬 북클릿이 없습니다.”; “키 분석” → “조성 분석”. Newest examples: “현재 다음 재생 목록이 비워집니다” (the current next list) → “다음 재생 목록이 비워집니다”; “일부 일치” → “일부만 비교”; 활성화 → 켜기 on all switches.",
-   "updated": "2026-12-25T00:10:31Z",
+   "note": "All of the about 10,040 texts are read three times, 3,710 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “재생목록으로 대기열 저장” → “대기열을 플레이리스트로 저장” (it said the reverse); “잊혀진 명곡” → “잊고 있던 명곡”; “잘못된 형식의 멀티파트 업로드입니다.” → “업로드한 데이터를 읽을 수 없습니다. 다시 시도하세요.”; “로컬 소책자가 없습니다.” → “로컬 북클릿이 없습니다.”; “키 분석” → “조성 분석”. Newest examples: “현재 다음 재생 목록이 비워집니다” (the current next list) → “다음 재생 목록이 비워집니다”; “일부 일치” → “일부만 비교”; 활성화 → 켜기 on all switches.",
+   "updated": "2026-12-25T01:24:16Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -69,8 +69,8 @@
    "title": "Chinese reads as if written in Chinese",
    "type": "polish",
    "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 2,603 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “高频循环” → “近期常听”; “继续探索” → “接着听”; “数据库读取错误” → “无法读取资料库”; “待播清单队列” → “待播清单” (it said the same thing twice); “智能平滑过渡” → “智能淡入淡出”. Newest examples: “专注合辑” → “筛选结果” (the name for a saved filter had nothing to do with concentration); “傍晚放松” → “晚间放松” (it runs until 22:00); “听力剂量” → “听力暴露量”.",
-   "updated": "2026-12-25T00:10:31Z",
+   "note": "All of the about 10,040 texts are read three times, 2,606 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “高频循环” → “近期常听”; “继续探索” → “接着听”; “数据库读取错误” → “无法读取资料库”; “待播清单队列” → “待播清单” (it said the same thing twice); “智能平滑过渡” → “智能淡入淡出”. Newest examples: “专注合辑” → “筛选结果” (the name for a saved filter had nothing to do with concentration); “傍晚放松” → “晚间放松” (it runs until 22:00); “听力剂量” → “听力暴露量”.",
+   "updated": "2026-12-25T01:24:16Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -113,8 +113,8 @@
    "title": "The newest texts, and corrections that got stuck",
    "type": "polish",
    "status": "testing",
-   "note": "95 texts were new since the last round. All are read in the six languages, 83 corrected, for example Chinese “声音骤然中断” → “声音骤然截止” (the sound does not break off, its range ends there), French « abandonner » → « ignorer » as on the button, Korean 버리다 → 폐기. A second reader went through them and improved 11. Also found: the work that puts everything together took an earlier state of the corrections, so about 1,200 better texts could no longer get in there. The tool now recognises its own earlier texts and replaces them. Tried on copies of all five branches: no problem found. The combined work itself was not changed from here and has to run the tool once more. Since then two more texts, about converted files and headphones: 6 translations improved, checked by a second reader, for example French « pour qu’aucune crête ne soit coupée » → « pour éviter l’écrêtage ».",
-   "updated": "2026-12-25T00:23:10Z",
+   "note": "95 texts were new since the last round. All are read in the six languages, 83 corrected, for example Chinese “声音骤然中断” → “声音骤然截止” (the sound does not break off, its range ends there), French « abandonner » → « ignorer » as on the button, Korean 버리다 → 폐기. A second reader went through them and improved 11. Also found: the work that puts everything together took an earlier state of the corrections, so about 1,200 better texts could no longer get in there. The tool now recognises its own earlier texts and replaces them. Tried on copies of all five branches: no problem found. The combined work itself was not changed from here and has to run the tool once more. Since then two more texts, about converted files and headphones: 6 translations improved, checked by a second reader, for example French « pour qu’aucune crête ne soit coupée » → « pour éviter l’écrêtage ». On the morning of 25 December six more new texts (tempo above 160 BPM, cutting silence, quiet listening, Wi-Fi sync stopped by the Mac): 21 translations improved, and a second reader agreed with all of them. For example Spanish “En canciones muy altas” → “En canciones con mucho volumen” (it could mean high songs), and Chinese and Korean now use the same names as the controls on that screen.",
+   "updated": "2026-12-25T01:24:16Z",
    "commits": [],
    "media": [],
    "comments": []

@@ -1,0 +1,4 @@
+{"id": "f4b20e06", "form": "", "new": "Titel mit mehr als 160 BPM werden meist mit dem halben Tempo gemessen.", "why": "word list: Titel"}
+{"id": "a9f5b104", "form": "", "new": "Schneidet Stille am Anfang und Ende von Titeln weg. Leise Musik und sanftes Ausklingen bleiben erhalten. Aufeinanderfolgende Titel eines Albums bleiben lückenlos.", "why": "word list: Titel, lückenlos"}
+{"id": "c42f5bb2", "form": "", "new": "Hebt Bass (80 Hz) und Höhen (10 kHz) nach den Isophonen der ISO 226:2023 an, wenn du leiser als mit deinem Referenzpegel hörst. Ab diesem Pegel bleibt der Klang unverändert. Bei lauten Titeln kann der Limiter einen Teil des Basses wieder zurücknehmen.", "why": "Isophonen as elsewhere, Titel, Bass"}
+{"id": "bbe77cdc", "form": "", "new": "macOS hat die WLAN-Synchronisierung gestoppt. Sie bleibt vorerst aus und startet wieder, wenn du „Jetzt synchronisieren“ wählst oder ein Gerät koppelst.", "why": "comma splice, long form where there is room"}

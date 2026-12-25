@@ -1,0 +1,2 @@
+{"id": "f4b20e06", "form": "", "new": "速度超过 160 BPM 的曲目，通常会被测成实际速度的一半。", "why": "clearer, word list: 曲目"}
+{"id": "c42f5bb2", "form": "", "new": "低于参考声压级聆听时，按 ISO 226:2023 等响度曲线提升低频（80 Hz）和高频（10 kHz）。达到或高于参考声压级时不作任何改变。对于响度较高的歌曲，限幅器可能会压低一部分低频。", "why": "word list: 限幅器, same name as the slider"}
