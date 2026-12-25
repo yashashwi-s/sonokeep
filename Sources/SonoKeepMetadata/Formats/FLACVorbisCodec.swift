@@ -824,6 +824,17 @@ public enum FLACVorbisCodec {
         artworks: [EmbeddedArtwork],
         defaultPaddingBytes: Int = 4096
     ) throws -> Bool {
+        try writeFLACInPlaceIfPossible(at: url, track: track, artworks: artworks, defaultPaddingBytes: defaultPaddingBytes, ifStill: nil)
+    }
+
+    /// Leaves the file alone and throws when it is not the one of `stamp` any more.
+    static func writeFLACInPlaceIfPossible(
+        at url: URL,
+        track: Track,
+        artworks: [EmbeddedArtwork],
+        defaultPaddingBytes: Int = 4096,
+        ifStill stamp: SafeTagWriter.FileStamp?
+    ) throws -> Bool {
         let originalData = try Data(contentsOf: url, options: .mappedIfSafe)
         let parsed = try parseFLACStructure(originalData)
         let vendor = parsed.existingVendor ?? VorbisCommentCodec.defaultVendor
@@ -874,6 +885,7 @@ public enum FLACVorbisCodec {
                 try? handle.close()
                 throw error
             }
+            try stamp?.check(url)
             _ = try fm.replaceItemAt(url, withItemAt: tmpURL, backupItemName: nil, options: [])
             return true
         }
@@ -887,6 +899,7 @@ public enum FLACVorbisCodec {
         )
         try rebuilt.write(to: tmpURL, options: .atomic)
         DriveFlush.keepOrder(tmpURL)
+        try stamp?.check(url)
         _ = try fm.replaceItemAt(url, withItemAt: tmpURL, backupItemName: nil, options: [])
         return false
     }

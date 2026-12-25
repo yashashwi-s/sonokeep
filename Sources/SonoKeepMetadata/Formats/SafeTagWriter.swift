@@ -305,6 +305,9 @@ public final class SafeTagWriter: Sendable {
             throw SonoKeepError.fileNotFound(url.path)
         }
 
+        // Another app can save or replace the file while the new one is prepared. That must not be undone.
+        let stamp = FileStamp(of: url)
+
         // Read pre-edit state and existing artworks
         let (previousTrack, existingArtworks) = try MetadataIO.readTrack(at: url, sourceID: track.sourceID)
         var preservedPrevious = previousTrack
@@ -373,13 +376,14 @@ public final class SafeTagWriter: Sendable {
 
         if let updatedData {
             // Atomic write via temporary file in the same directory + replaceItemAt
-            try Self.atomicReplace(at: url, with: updatedData)
+            try Self.atomicReplace(at: url, with: updatedData, ifStill: stamp)
         } else {
             // Fast zero-copy-audio in-place FLAC header update when padding fits (avoids rewriting multi-100MB audio payloads)
             _ = try FLACVorbisCodec.writeFLACInPlaceIfPossible(
                 at: url,
                 track: track,
-                artworks: finalArtworks
+                artworks: finalArtworks,
+                ifStill: stamp
             )
         }
 
@@ -469,6 +473,8 @@ public final class SafeTagWriter: Sendable {
                 )
             }
         } catch {
+            // The backup of a file that another app has changed since belongs to the old file. Nothing was written there.
+            if error is FileChangedMeanwhile { transaction.snapshots.removeLast() }
             // Best-effort rollback of already written snapshots in this batch
             if let restoreResult = try? restoreTransactionCollectingErrors(transaction, policy: policy),
                restoreResult.errors.isEmpty {
@@ -707,6 +713,7 @@ public final class SafeTagWriter: Sendable {
                 } else if snapshot.rawTagBackupPath == nil && !transaction.fileMoves.isEmpty {
                     // The file was only moved, so its tags are already right.
                 } else {
+                    let stamp = FileStamp(of: targetURL)
                     let (currentTrack, existingArtworks) = try MetadataIO.readTrack(at: targetURL)
                     var previousTrack = snapshot.previousTrack
                     Self.keepOmittedLyrics(in: &previousTrack, from: currentTrack)
@@ -717,7 +724,7 @@ public final class SafeTagWriter: Sendable {
                         track: previousTrack,
                         artworks: existingArtworks
                     )
-                    try Self.atomicReplace(at: targetURL, with: revertedData)
+                    try Self.atomicReplace(at: targetURL, with: revertedData, ifStill: stamp)
                 }
 
                 if var reread = try? MetadataIO.readTrack(at: targetURL, sourceID: snapshot.previousTrack.sourceID).track {
@@ -888,6 +895,7 @@ public final class SafeTagWriter: Sendable {
     }
 
     private static func restoreTagRegionBackup(_ payload: TagRegionBackupPayload, into targetURL: URL) throws {
+        let stamp = FileStamp(of: targetURL)
         let currentData = try Data(contentsOf: targetURL, options: .mappedIfSafe)
         switch payload.kind {
         case .flacHeader:
@@ -908,6 +916,7 @@ public final class SafeTagWriter: Sendable {
                     try? handle.close()
                     throw error
                 }
+                try stamp?.check(targetURL)
                 _ = try fm.replaceItemAt(targetURL, withItemAt: tmpURL, backupItemName: nil, options: [])
             } else {
                 var restored = Data(capacity: payload.leadingBytes.count + max(0, currentData.count - currentAudioStart))
@@ -915,10 +924,10 @@ public final class SafeTagWriter: Sendable {
                 if currentAudioStart < currentData.count {
                     restored.append(currentData[currentAudioStart..<currentData.count])
                 }
-                try atomicReplace(at: targetURL, with: restored)
+                try atomicReplace(at: targetURL, with: restored, ifStill: stamp)
             }
         default:
-            try atomicReplace(at: targetURL, with: restoredFile(payload, from: currentData))
+            try atomicReplace(at: targetURL, with: restoredFile(payload, from: currentData), ifStill: stamp)
         }
     }
 
@@ -1302,16 +1311,61 @@ public final class SafeTagWriter: Sendable {
 
     /// Writes raw data atomically to an existing file path via a sibling temp file + `replaceItemAt`.
     public static func atomicReplace(at targetURL: URL, with data: Data) throws {
+        try atomicReplace(at: targetURL, with: data, ifStill: nil)
+    }
+
+    /// Size and time of a file, to notice that another app has written to it.
+    struct FileStamp: Equatable {
+        let size: Int64
+        let seconds: Int
+        let nanoseconds: Int
+
+        /// Nil when there is no file.
+        init?(of url: URL) {
+            var info = stat()
+            guard stat(url.path, &info) == 0 else { return nil }
+            size = Int64(info.st_size)
+            #if canImport(Darwin)
+            seconds = info.st_mtimespec.tv_sec
+            nanoseconds = info.st_mtimespec.tv_nsec
+            #else
+            seconds = info.st_mtim.tv_sec
+            nanoseconds = info.st_mtim.tv_nsec
+            #endif
+        }
+
+        func check(_ url: URL) throws {
+            guard FileStamp(of: url) != self else { return }
+            throw FileChangedMeanwhile(name: url.lastPathComponent, isGone: !FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    /// The file was replaced, written to or taken away while its new tags were prepared. It is left as it is now.
+    struct FileChangedMeanwhile: LocalizedError {
+        let name: String
+        var isGone = false
+
+        var errorDescription: String? {
+            let reason = isGone ? CocoaError(.fileNoSuchFile) : CocoaError(.fileWriteUnknown)
+            return String(localized: "Atomic write failed for \(name): \(reason.localizedDescription)")
+        }
+    }
+
+    static func atomicReplace(at targetURL: URL, with data: Data, ifStill stamp: FileStamp?) throws {
         let fm = FileManager.default
         let tempURL = temporarySiblingURL(for: targetURL)
         do {
             try data.write(to: tempURL, options: [.atomic])
             DriveFlush.keepOrder(tempURL)
+            try stamp?.check(targetURL)
             if fm.fileExists(atPath: targetURL.path) {
                 _ = try fm.replaceItemAt(targetURL, withItemAt: tempURL, backupItemName: nil, options: [])
             } else {
                 try fm.moveItem(at: tempURL, to: targetURL)
             }
+        } catch let changed as FileChangedMeanwhile {
+            try? fm.removeItem(at: tempURL)
+            throw changed
         } catch {
             try? fm.removeItem(at: tempURL)
             throw SonoKeepError.tagWriteFailure(String(localized: "Atomic write failed for \(targetURL.lastPathComponent): \(error.localizedDescription)"))

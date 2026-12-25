@@ -392,6 +392,7 @@ public enum RawTagInspectorCodec {
         }
 
         // Capture pre-write untouched audio payload SHA-256 so verification proves zero audio corruption
+        let stamp = SafeTagWriter.FileStamp(of: url)
         let originalData = try Data(contentsOf: url)
         let preAudioHash = try audioPayloadSHA256(data: originalData, containerKind: preReport.containerKind)
 
@@ -434,7 +435,7 @@ public enum RawTagInspectorCodec {
         }
 
         // 3. Atomic write + strict ordered raw read-back & audio SHA-256 verification
-        try SafeTagWriter.atomicReplace(at: url, with: updatedData)
+        try SafeTagWriter.atomicReplace(at: url, with: updatedData, ifStill: stamp)
 
         do {
             if simulatePostWriteVerificationFailureForTesting {
