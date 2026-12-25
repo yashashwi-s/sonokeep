@@ -7,7 +7,10 @@ import XCTest
 /// Repeatable random numbers.
 struct SeededRandom: RandomNumberGenerator {
     var state: UInt64
-    init(_ seed: UInt64) { state = seed &* 0x9E37_79B9_7F4A_7C15 &+ 0x1234_5678 }
+    init(_ seed: UInt64) {
+        state = seed &* 0x9E37_79B9_7F4A_7C15 &+ 0x1234_5678
+        state = next() // Neighbouring seeds would otherwise give the same numbers, only shifted by one.
+    }
     mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
         var z = state

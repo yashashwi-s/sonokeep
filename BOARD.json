@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T10:49:25Z",
-  "now": "Nearly all repairs of today are proved on a real Mac. The iPhone's player is still being tested with random situations.",
+  "updated": "2026-12-25T11:25:04Z",
+  "now": "Seven repairs of the iPhone's player go to the check with a simulated iPhone.",
   "cards": [
     {
       "id": "SND-1",
@@ -747,13 +747,33 @@
       ],
       "media": [],
       "comments": []
+    },
+    {
+      "id": "SND-53",
+      "title": "Faults in the player of iPhone and iPad",
+      "type": "bug",
+      "status": "testing",
+      "note": "Buttons were pressed in random order more than a thousand times and every sample was compared with the songs. Found and repaired: changing the speed jumped to another place in the song; two quick presses clicked; a jump or skip left a tenth of a second of silence; changing the queue during a crossfade broke the fade; Repeat One pressed near the end repeated the wrong song. Tried only here so far, the check with a simulated iPhone is next, and nobody has listened to it on a real iPhone. Open: when a song takes very long to open, the one before can still end with a click.",
+      "updated": "2026-12-25T11:25:04Z",
+      "commits": [
+        "a8ae65fa",
+        "5c970fbb",
+        "966d2b1c",
+        "1eca9936",
+        "a64f9633",
+        "8fda0458",
+        "1d4ace95",
+        "8ff174ba"
+      ],
+      "media": [],
+      "comments": []
     }
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T10:49:09Z",
-    "window": 44,
+    "at": "2026-12-25T11:24:37Z",
+    "window": 62,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 70
+    "week": 73
   }
 }
