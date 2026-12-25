@@ -1,10 +1,10 @@
 {
   "area": "all",
-  "updated": "2026-12-25T07:45:00Z",
-  "now": "The seventh version is with the Macs. The eighth is joined already, with about sixty more repairs of the last hour; two branches had solved the same sync problem in different ways, now there is one.",
+  "updated": "2026-12-25T08:10:00Z",
+  "now": "The seventh version is nearly through: on the iPhone one test of 500 is red, a title that was too long in German and French. It is shorter now. The Mac is still being checked.",
   "limits": {
-    "at": "2026-12-25T07:38:17Z",
-    "window": 63,
+    "at": "2026-12-25T08:07:27Z",
+    "window": 69,
     "reset": "2026-12-25T09:50:00Z",
     "week": 61
   },
@@ -25,7 +25,7 @@
       "title": "Reading every change of the other runs for faults",
       "type": "test",
       "status": "doing",
-      "note": "100 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
+      "note": "101 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
       "updated": "2026-12-25T02:05:05Z",
       "commits": [],
       "media": [],
