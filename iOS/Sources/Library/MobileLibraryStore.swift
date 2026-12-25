@@ -1813,22 +1813,93 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     /// The first songs by plays, then by date, newest first, then by title. Songs without a key are left out.
-    /// Sorts small keys, because a song is more than a kilobyte and would be moved about sixteen times.
+    /// Keeps a bounded heap of at most `limit` small keys so a 50,000-song library needs O(N log K) instead of O(N log N).
     private nonisolated static func firstSongs(
         of tracks: [Track], limit: Int, key: (Track) -> (plays: Int, date: Date)?
     ) -> [Track] {
-        var keys: [(plays: Int, date: Date, index: Int)] = []
-        for (index, track) in tracks.enumerated() {
-            if let found = key(track) { keys.append((plays: found.plays, date: found.date, index: index)) }
+        let cap = max(1, limit)
+        struct SongKey {
+            let plays: Int
+            let date: Date
+            let index: Int
         }
-        keys.sort { lhs, rhs in
+        @inline(__always)
+        func precedes(_ lhs: SongKey, _ rhs: SongKey) -> Bool {
             if lhs.plays != rhs.plays { return lhs.plays > rhs.plays }
             if lhs.date != rhs.date { return lhs.date > rhs.date }
             let titles = tracks[lhs.index].displayTitle.localizedStandardCompare(tracks[rhs.index].displayTitle)
             if titles != .orderedSame { return titles == .orderedAscending }
             return lhs.index < rhs.index
         }
-        return keys.prefix(max(1, limit)).map { tracks[$0.index] }
+
+        if cap >= tracks.count {
+            var keys: [SongKey] = []
+            keys.reserveCapacity(tracks.count)
+            for (index, track) in tracks.enumerated() {
+                if let found = key(track) {
+                    keys.append(SongKey(plays: found.plays, date: found.date, index: index))
+                }
+            }
+            keys.sort(by: precedes)
+            return keys.map { tracks[$0.index] }
+        }
+
+        // Max-heap by "worse" order so `heap[0]` is always the worst of the top `cap` songs seen so far.
+        var heap: [SongKey] = []
+        heap.reserveCapacity(cap)
+
+        @inline(__always)
+        func siftUp(_ start: Int) {
+            var child = start
+            while child > 0 {
+                let parent = (child - 1) >> 1
+                // Parent must be worse than child (i.e. precedes(child, parent)).
+                if precedes(heap[parent], heap[child]) {
+                    heap.swapAt(parent, child)
+                    child = parent
+                } else {
+                    break
+                }
+            }
+        }
+
+        @inline(__always)
+        func siftDown(_ start: Int) {
+            var parent = start
+            let count = heap.count
+            while true {
+                let left = (parent << 1) + 1
+                if left >= count { break }
+                var worst = parent
+                if precedes(heap[worst], heap[left]) { worst = left }
+                let right = left + 1
+                if right < count && precedes(heap[worst], heap[right]) { worst = right }
+                if worst == parent { break }
+                heap.swapAt(parent, worst)
+                parent = worst
+            }
+        }
+
+        for (index, track) in tracks.enumerated() {
+            guard let found = key(track) else { continue }
+            let candidate = SongKey(plays: found.plays, date: found.date, index: index)
+            if heap.count < cap {
+                heap.append(candidate)
+                siftUp(heap.count - 1)
+            } else {
+                let root = heap[0]
+                // Fast reject on plays & date without touching `displayTitle` / ICU collation.
+                if candidate.plays < root.plays { continue }
+                if candidate.plays == root.plays && candidate.date < root.date { continue }
+                if precedes(candidate, root) {
+                    heap[0] = candidate
+                    siftDown(0)
+                }
+            }
+        }
+
+        heap.sort(by: precedes)
+        return heap.map { tracks[$0.index] }
     }
 
     nonisolated static func computeRecentlyAddedTracks(from tracks: [Track], limit: Int) -> [Track] {
@@ -3843,8 +3914,7 @@ public final class MobileLibraryStore: ObservableObject {
         }
 
         for track in tracks {
-            let fileURL = URL(fileURLWithPath: track.filePath)
-            let dirPath = normalizeDirPath(fileURL.deletingLastPathComponent().path)
+            let dirPath = parentDirectoryPath(of: track.filePath)
 
             if let sourceID = track.sourceID, let source = sourceByID[sourceID] {
                 let sourceRoot = normalizeDirPath(source.rootPath)
@@ -3943,6 +4013,49 @@ public final class MobileLibraryStore: ObservableObject {
             path.removeLast()
         }
         return path
+    }
+
+    /// Pure UTF-8 equivalent of `normalizeDirPath(URL(fileURLWithPath: filePath).deletingLastPathComponent().path)`
+    /// avoiding 50,000 `NSURL` allocations when building the folder tree. Falls back to `URL` for relative paths,
+    /// empty strings, double slashes, or dot segments so Foundation semantics are preserved exactly.
+    nonisolated static func parentDirectoryPath(of filePath: String) -> String {
+        let utf8 = filePath.utf8
+        guard let first = utf8.first, first == 0x2F else { // '/'
+            return normalizeDirPath(URL(fileURLWithPath: filePath).deletingLastPathComponent().path)
+        }
+        let afterRoot = utf8.index(after: utf8.startIndex)
+        var end = utf8.endIndex
+        while end > afterRoot {
+            let prev = utf8.index(before: end)
+            if utf8[prev] == 0x2F {
+                end = prev
+            } else {
+                break
+            }
+        }
+        var cursor = utf8.startIndex
+        var lastSlash = utf8.startIndex
+        var prevWasSlash = false
+        while cursor < end {
+            let b = utf8[cursor]
+            if b == 0x2F {
+                if prevWasSlash {
+                    return normalizeDirPath(URL(fileURLWithPath: filePath).deletingLastPathComponent().path)
+                }
+                lastSlash = cursor
+                prevWasSlash = true
+            } else {
+                if prevWasSlash && b == 0x2E { // "/." or "/.."
+                    return normalizeDirPath(URL(fileURLWithPath: filePath).deletingLastPathComponent().path)
+                }
+                prevWasSlash = false
+            }
+            cursor = utf8.index(after: cursor)
+        }
+        if lastSlash == utf8.startIndex {
+            return "/"
+        }
+        return String(filePath[..<lastSlash])
     }
 
     private nonisolated static func indexArtistGroups(_ groups: [MobileArtistGroup]) -> ArtistGroupIndex {
