@@ -1288,13 +1288,14 @@ private final class SonoKeepTableRowView: NSTableRowView {
 
 // MARK: - Reusable Virtualized Cell Views
 
-private final class TrackTextCellView: NSTableCellView {
+internal final class TrackTextCellView: NSTableCellView {
     let iconView = NSImageView()
     let labelField = NSTextField()
 
-    private var leadingWithIconConstraint: NSLayoutConstraint!
-    private var leadingWithoutIconConstraint: NSLayoutConstraint!
-    private var isReservingIconSlot: Bool = false
+    private var leadingConstraint: NSLayoutConstraint!
+    private var trailingWithIconConstraint: NSLayoutConstraint!
+    private var trailingWithoutIconConstraint: NSLayoutConstraint!
+    private var hasIconSlot: Bool = false
     private var isFirstColumnInset: Bool = false
 
     private var normalTextColor: NSColor = .labelColor
@@ -1351,18 +1352,19 @@ private final class TrackTextCellView: NSTableCellView {
         self.textField = labelField
         self.imageView = iconView
 
-        leadingWithIconConstraint = labelField.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 4)
-        leadingWithoutIconConstraint = labelField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4)
+        leadingConstraint = labelField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4)
+        trailingWithIconConstraint = labelField.trailingAnchor.constraint(equalTo: iconView.leadingAnchor, constant: -4)
+        trailingWithoutIconConstraint = labelField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4)
 
         NSLayoutConstraint.activate([
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            // At the end of the column, so every title begins below its header.
+            iconView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            // Reserve the same 16 pt even when the title has no glyph.
             iconView.widthAnchor.constraint(equalToConstant: 16),
             iconView.heightAnchor.constraint(equalToConstant: 12),
 
-            leadingWithoutIconConstraint,
-            labelField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            leadingConstraint,
+            trailingWithoutIconConstraint,
             labelField.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
     }
@@ -1380,12 +1382,11 @@ private final class TrackTextCellView: NSTableCellView {
     func insetFirstColumn(_ first: Bool) {
         guard first != isFirstColumnInset else { return }
         isFirstColumnInset = first
-        leadingWithoutIconConstraint.constant = first ? 10 : 4
+        leadingConstraint.constant = first ? 10 : 4
     }
 
-    func setIcon(_ image: NSImage?, tint: NSColor?, reserveSlot: Bool = false) {
+    func setIcon(_ image: NSImage?, tint: NSColor?) {
         self.normalIconTint = tint
-        let needsSlot = (image != nil) || reserveSlot
         if iconView.image !== image {
             iconView.image = image
         }
@@ -1393,15 +1394,11 @@ private final class TrackTextCellView: NSTableCellView {
         if iconView.isHidden != shouldHide {
             iconView.isHidden = shouldHide
         }
-        if needsSlot != isReservingIconSlot {
-            isReservingIconSlot = needsSlot
-            if needsSlot {
-                leadingWithoutIconConstraint.isActive = false
-                leadingWithIconConstraint.isActive = true
-            } else {
-                leadingWithIconConstraint.isActive = false
-                leadingWithoutIconConstraint.isActive = true
-            }
+        let needsSlot = image != nil
+        if needsSlot != hasIconSlot {
+            hasIconSlot = needsSlot
+            (needsSlot ? trailingWithoutIconConstraint : trailingWithIconConstraint)?.isActive = false
+            (needsSlot ? trailingWithIconConstraint : trailingWithoutIconConstraint)?.isActive = true
         }
         applyBackgroundStyle()
     }
@@ -4092,21 +4089,21 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     isOffline: track.isOffline
                 )
 
-                // Minimal contextual symbols; title column reserves a fixed leading slot so all titles align cleanly.
+                // Minimal contextual symbols; they stand at the end of the title column.
                 let isTitleCol = (colID == "title")
                 if isTitleCol && isPlayingRow && !track.isOffline {
                     let icon = playbackStatus == .playing ? playingIconImage : pausedIconImage
-                    cell.setIcon(icon, tint: accentNSColor, reserveSlot: true)
+                    cell.setIcon(icon, tint: accentNSColor)
                     if cell.toolTip != nil { cell.toolTip = nil }
                 } else if isTitleCol && track.isOffline {
-                    cell.setIcon(offlineIconImage, tint: secondaryInkNSColor, reserveSlot: true)
+                    cell.setIcon(offlineIconImage, tint: secondaryInkNSColor)
                     let tip = String(localized: "Offline drive · file preserved in library (\(track.filePath))")
                     if cell.toolTip != tip { cell.toolTip = tip }
                 } else if isTitleCol && track.isLoved {
-                    cell.setIcon(lovedIconImage, tint: accentNSColor, reserveSlot: true)
+                    cell.setIcon(lovedIconImage, tint: accentNSColor)
                     if cell.toolTip != nil { cell.toolTip = nil }
                 } else {
-                    cell.setIcon(nil, tint: nil, reserveSlot: isTitleCol)
+                    cell.setIcon(nil, tint: nil)
                     let tip: String? = isTitleCol ? track.filePath : nil
                     if cell.toolTip != tip { cell.toolTip = tip }
                 }
@@ -4130,7 +4127,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 if !cell.labelField.stringValue.isEmpty {
                     cell.labelField.stringValue = ""
                 }
-                cell.setIcon(nil, tint: nil, reserveSlot: colID == "title")
+                cell.setIcon(nil, tint: nil)
                 return cell
             }
 
@@ -4235,13 +4232,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if cell.toolTip != nil { cell.toolTip = nil }
             if isTitleCol && isPlayingRow && !summary.isOffline {
                 let icon = playbackStatus == .playing ? playingIconImage : pausedIconImage
-                cell.setIcon(icon, tint: accentNSColor, reserveSlot: true)
+                cell.setIcon(icon, tint: accentNSColor)
             } else if isTitleCol && summary.isOffline {
-                cell.setIcon(offlineIconImage, tint: secondaryInkNSColor, reserveSlot: true)
+                cell.setIcon(offlineIconImage, tint: secondaryInkNSColor)
             } else if isTitleCol && summary.loved {
-                cell.setIcon(lovedIconImage, tint: accentNSColor, reserveSlot: true)
+                cell.setIcon(lovedIconImage, tint: accentNSColor)
             } else {
-                cell.setIcon(nil, tint: nil, reserveSlot: isTitleCol)
+                cell.setIcon(nil, tint: nil)
             }
             return cell
         }
