@@ -1,12 +1,12 @@
 {
   "area": "all",
-  "updated": "2026-12-25T11:58:39Z",
-  "now": "The eighth version is green on iPhone and iPad. On the Mac one single test is red, and its cause is repaired already. The ninth version with that repair goes to the Macs at seven minutes past seven.",
+  "updated": "2026-12-25T12:24:00Z",
+  "now": "Waiting until twenty to seven. Then the ninth version gets its last look and goes to the Macs at seven minutes past seven.",
   "limits": {
-    "at": "2026-12-25T11:58:39Z",
-    "window": 81,
+    "at": "2026-12-25T12:22:27Z",
+    "window": 88,
     "reset": "2026-12-25T14:50:00Z",
-    "week": 75
+    "week": 76
   },
   "cards": [
     {
