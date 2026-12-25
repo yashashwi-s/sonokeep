@@ -419,6 +419,10 @@ public enum MetadataIO {
         case .ogg, .opus:
             return try OggOpusCodec.writeOggOrOpus(originalData: originalData, track: track, artworks: artworks)
         case .aac, .alac:
+            // Without an MP4 around the sound there is no place for tags. The edit is kept in the library.
+            if try RawAACReader.read(data: originalData, url: URL(fileURLWithPath: track.filePath), sourceID: nil) != nil {
+                throw SonoKeepError.unsupportedFormat(String(localized: "Tag writing is not supported for \(format.displayName)"))
+            }
             return try MP4TagCodec.writeMP4(originalData: originalData, track: track, artworks: artworks)
         case .wavpack, .ape:
             return APEv2Codec.writeAPEv2(originalData: originalData, track: track, artworks: artworks)

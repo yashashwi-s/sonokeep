@@ -453,7 +453,9 @@ public enum OggOpusCodec {
         track: Track,
         artworks: [EmbeddedArtwork]
     ) throws -> Data {
-        let pages = try parsePages(from: originalData)
+        let (pages, damage) = try parsePages(from: originalData, copyingPayload: true)
+        // Such a file is left as it is, and the edit is kept in the library. Any other error would stop the edit of all songs.
+        if let damage { throw SonoKeepError.unsupportedFormat(damage) }
         guard let bosPage = pages.first(where: { $0.isBOS }) else {
             throw SonoKeepError.corruptFile("Ogg file missing BOS page")
         }
@@ -463,7 +465,7 @@ public enum OggOpusCodec {
         let isSingleStream = pages.allSatisfy { $0.serialNumber == serial }
             && pages.filter(\.isBOS).count == 1
         guard isSingleStream else {
-            throw SonoKeepError.tagWriteFailure("Chained or multiplexed Ogg streams cannot be safely rewritten.")
+            throw SonoKeepError.unsupportedFormat("Chained or multiplexed Ogg streams cannot be safely rewritten.")
         }
 
         // Validate every existing page CRC32 before rewriting so corrupt pages are never silently re-signed.

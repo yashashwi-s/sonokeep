@@ -63,7 +63,9 @@ final class UnusualOggTests: XCTestCase {
                 var edited = track
                 edited.title = "New"
                 let writer = SafeTagWriter(snapshotDirectory: folder.appendingPathComponent("undo"))
-                XCTAssertThrowsError(try writer.writeDiff(base: track, updated: edited, policy: .canWriteTags, operationName: "Edit"), label)
+                XCTAssertThrowsError(try writer.writeDiff(base: track, updated: edited, policy: .canWriteTags, operationName: "Edit"), label) { error in
+                    guard case SonoKeepError.unsupportedFormat = error else { return XCTFail("\(label) \(error)") }
+                }
                 XCTAssertEqual(try Data(contentsOf: url), Data(data), label)
             }
             XCTAssertGreaterThan(last, length / 2, kind)
