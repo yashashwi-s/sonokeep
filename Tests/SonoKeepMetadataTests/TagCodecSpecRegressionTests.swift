@@ -54,10 +54,8 @@ final class TagCodecSpecRegressionTests: XCTestCase {
         let commFrame = joined(ascii("COMM"), u32BE(128), [0, 0], commPayload)
 
         // Also include a valid synchsafe >= 128-byte frame (200 bytes) to confirm standard v2.4 stays intact.
-        let longTextPayload = joined([0x03], [UInt8](repeating: 0x42, count: 199))
         let longTxxxPayload = joined([0x03], ascii("LONG"), [0x00], [UInt8](repeating: 0x42, count: 194))
         XCTAssertEqual(longTxxxPayload.count, 200)
-        _ = longTextPayload
         let longTxxxFrame = joined(ascii("TXXX"), syncsafe32(200), [0, 0], longTxxxPayload)
 
         let tit2Payload = joined([0x03], ascii("Preserved Title"))
