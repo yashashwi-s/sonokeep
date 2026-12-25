@@ -896,7 +896,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let privateNowPlayingTrack = Track(filePath: "", title: "SonoKeep")
     private var lastWidgetReloadDate: Date = .distantPast
     private var widgetReloadTask: Task<Void, Never>?
-    private var lastNowPlayingProgressPush: Date = .distantPast
+    private var lastNowPlayingProgressCheck: Date = .distantPast
+    /// What the Lock Screen was told last, and when.
+    private var toldNowPlayingPlace: (seconds: Double, at: Date) = (0, .distantPast)
     private var lastLoopCardRenewal: Date = .distantPast
     private var lastNotedPositionAt = Date.distantPast
     private var lifecycleObservers: [NSObjectProtocol] = []
@@ -4531,13 +4533,18 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
             self.notePosition(elapsed)
             if self.enableSystemIntegration,
-               Date().timeIntervalSince(self.lastNowPlayingProgressPush) >= 1.0 {
-                self.lastNowPlayingProgressPush = Date()
-                self.nowPlayingController.updatePlaybackProgress(
-                    elapsedSeconds: elapsed,
-                    status: self.playbackStatus,
-                    playbackRate: self.playbackRate
-                )
+               Date().timeIntervalSince(self.lastNowPlayingProgressCheck) >= 1.0 {
+                let now = Date()
+                self.lastNowPlayingProgressCheck = now
+                let told = self.toldNowPlayingPlace
+                if Self.needsNewPlace(elapsed, told: told.seconds, after: now.timeIntervalSince(told.at), rate: self.playbackRate) {
+                    self.toldNowPlayingPlace = (elapsed, now)
+                    self.nowPlayingController.updatePlaybackProgress(
+                        elapsedSeconds: elapsed,
+                        status: self.playbackStatus,
+                        playbackRate: self.playbackRate
+                    )
+                }
                 // A repeating passage goes on past the time at which the song would have ended. Without this, the card on
                 // the Lock Screen would take the music for stopped.
                 if self.engine.isEngineLoopArmed, Date().timeIntervalSince(self.lastLoopCardRenewal) >= 30 {
@@ -4643,6 +4650,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             guard let self else { return }
             self.activeEarMatchPreviewToken = nil
         }
+    }
+
+    /// The Lock Screen counts on by itself, and Apple says it need not be told the place often. Every second meant 3,600
+    /// calls to the system for an hour of music with the screen off. It is told again when it would be a second off,
+    /// such as in a repeating passage, and twice a minute in any case.
+    nonisolated static func needsNewPlace(_ seconds: Double, told: Double, after passed: Double, rate: Double) -> Bool {
+        guard passed < 30, passed >= 0 else { return true }
+        return abs(told + passed * rate - seconds) > 1.0
     }
 
     private func handleGaplessAdvance(

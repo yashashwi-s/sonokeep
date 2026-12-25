@@ -3,6 +3,7 @@ import Combine
 @testable import SonoKeepAudio
 import SonoKeepCore
 import SonoKeepSync
+import UIKit
 import XCTest
 @testable import SonoKeep
 
@@ -145,6 +146,18 @@ final class MobileMemoryTests: XCTestCase {
         XCTAssertEqual(second.queue.map(\.id), list.map(\.id))
         XCTAssertEqual(second.currentQueueIndex, 1_200)
         XCTAssertFalse(second.isPlaying)
+    }
+
+    /// The place in the song went to the system every second, for hours, with the screen off.
+    func testTheLockScreenIsToldThePlaceOnlyWhenItsOwnCountIsOff() {
+        typealias Player = MobilePlaybackController
+        XCTAssertTrue(Player.needsNewPlace(0.5, told: 0, after: .greatestFiniteMagnitude, rate: 1), "Never told before")
+        XCTAssertFalse(Player.needsNewPlace(12, told: 10, after: 2, rate: 1))
+        XCTAssertFalse(Player.needsNewPlace(13, told: 10, after: 2, rate: 1.5))
+        XCTAssertTrue(Player.needsNewPlace(12, told: 10, after: 8, rate: 1), "The music waited")
+        XCTAssertTrue(Player.needsNewPlace(5, told: 10, after: 2, rate: 1), "A passage began again")
+        XCTAssertTrue(Player.needsNewPlace(40, told: 10, after: 30, rate: 1), "Twice a minute in any case")
+        XCTAssertTrue(Player.needsNewPlace(10, told: 10, after: -5, rate: 1), "The clock was set back")
     }
 
     // MARK: - The library
