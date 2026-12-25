@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import SonoKeepCore
 import SonoKeepIntegrations
 
@@ -195,6 +196,7 @@ public struct MobileSettingsView: View {
     @Environment(\.iPadSelectSidebarDestination) private var iPadSelectSidebarDestination
     @AppStorage(MobileHapticsPolicy.defaultsKey) private var hapticsPolicyRaw: String = MobileHapticsPolicy.system.rawValue
     @State private var settingsSearchText: String = ""
+    @State private var refreshStatus = UIApplication.shared.backgroundRefreshStatus
 
     public init(
         cosmetics: Binding<CosmeticPreferences>,
@@ -581,6 +583,18 @@ public struct MobileSettingsView: View {
                         }
                     )
                 )
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.backgroundRefreshStatusDidChangeNotification)) { _ in
+                    refreshStatus = UIApplication.shared.backgroundRefreshStatus
+                }
+
+                if syncScope.allowOvernightChargingTopUp, refreshStatus != .available {
+                    Label(
+                        "Background App Refresh is off, so SonoKeep can’t sync overnight. Turn it on for SonoKeep in the Settings app.",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(palette.cautionColor)
+                }
 
                 if let syncManager {
                     NavigationLink {

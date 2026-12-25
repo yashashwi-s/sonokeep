@@ -1,3 +1,4 @@
+import SQLite3
 import XCTest
 @testable import SonoKeepAudio
 import SonoKeepCore
@@ -124,5 +125,46 @@ final class MobileSilentFailureTests: XCTestCase {
         XCTAssertFalse(player.setABLoopEnd(at: 10))
         XCTAssertEqual(player.abLoopStartSeconds, 30)
         XCTAssertEqual(player.abLoopEndSeconds, 40)
+    }
+
+    /// Siri and the player said "Bookmark added" although the library had not kept it.
+    func testABookmarkOrLoopThatCannotBeSavedSaysSo() async throws {
+        let url = folder.appendingPathComponent("marks.sqlite")
+        let database = try LibraryDatabase(url: url)
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &handle), SQLITE_OK)
+        let connection = try XCTUnwrap(handle)
+        defer { sqlite3_close(connection) }
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        await player.play(tracks: [try writeSong("Marks")], startingAt: 0)
+        player.pausePlayback()
+        player.setABLoopStart(at: 10)
+        XCTAssertTrue(player.setABLoopEnd(at: 20))
+        let firstSaved = await player.addBookmark(at: 5)
+        let first = try XCTUnwrap(firstSaved)
+        XCTAssertNil(player.markProblem)
+
+        let refuse = """
+        CREATE TRIGGER no_mark BEFORE INSERT ON track_bookmarks BEGIN SELECT RAISE(ABORT,'full'); END;
+        CREATE TRIGGER no_loop BEFORE INSERT ON track_practice_loops BEGIN SELECT RAISE(ABORT,'full'); END;
+        CREATE TRIGGER no_delete BEFORE DELETE ON track_bookmarks BEGIN SELECT RAISE(ABORT,'full'); END;
+        """
+        XCTAssertEqual(sqlite3_exec(connection, refuse, nil, nil, nil), SQLITE_OK)
+        let bookmark = await player.addBookmark(at: 7)
+        XCTAssertNil(bookmark)
+        XCTAssertNotNil(player.markProblem)
+        let loop = await player.saveCurrentPracticeLoop()
+        XCTAssertNil(loop)
+        await player.deleteBookmark(first)
+        XCTAssertEqual(player.currentTrackBookmarks.map(\.id), [first.id])
+
+        XCTAssertEqual(
+            sqlite3_exec(connection, "DROP TRIGGER no_mark; DROP TRIGGER no_loop; DROP TRIGGER no_delete;", nil, nil, nil),
+            SQLITE_OK
+        )
+        let second = await player.addBookmark(at: 7)
+        XCTAssertNotNil(second)
+        XCTAssertNil(player.markProblem, "The old reason goes when it works again")
     }
 }

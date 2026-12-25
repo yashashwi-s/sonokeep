@@ -372,6 +372,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var originalPositions: [Int]?
     @Published public private(set) var savedQueues: [SavedQueue] = []
     @Published public private(set) var queueError: String?
+    /// Why the last change of a bookmark or a saved loop was not kept.
+    @Published private(set) var markProblem: String?
     private var inMemorySavedTracks: [UUID: [Track]] = [:]
     @Published public private(set) var activeSavedQueueID: UUID?
     @Published public private(set) var telemetry: MobilePlaybackTelemetry = MobilePlaybackTelemetry()
@@ -3409,7 +3411,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             updatedAt: now
         )
         if let database {
-            try? await database.upsertPracticeLoop(loop)
+            guard await keepsMark({ try await database.upsertPracticeLoop(loop) }) else { return nil }
             await refreshPracticeLoopsForCurrentTrack()
         } else {
             currentTrackPracticeLoops.append(loop)
@@ -3433,7 +3435,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         updated.name = trimmed
         updated.updatedAt = Date()
         if let database {
-            try? await database.upsertPracticeLoop(updated)
+            let renamed = updated
+            guard await keepsMark({ try await database.upsertPracticeLoop(renamed) }) else { return false }
             await refreshPracticeLoopsForCurrentTrack()
         } else {
             currentTrackPracticeLoops[index] = updated
@@ -3441,10 +3444,23 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return true
     }
 
+    /// Runs one change of the bookmarks or loops, and says so when the library could not keep it.
+    private func keepsMark(_ change: () async throws -> Void) async -> Bool {
+        do {
+            try await change()
+            if markProblem != nil { markProblem = nil }
+            return true
+        } catch {
+            logger.error("A bookmark or loop was not saved: \(error.localizedDescription, privacy: .public)")
+            markProblem = String(localized: "Couldn’t save to the library.")
+            return false
+        }
+    }
+
     public func deletePracticeLoop(id: UUID) async {
         let trackID = currentTrackPracticeLoops.first(where: { $0.id == id })?.trackID ?? currentTrack?.id
         if let database {
-            try? await database.deletePracticeLoop(id: id)
+            guard await keepsMark({ try await database.deletePracticeLoop(id: id) }) else { return }
             try? await database.upsertSidecarTombstone(SidecarTombstone(
                 entityKind: SidecarMergeEngine.EntityKind.practiceLoop,
                 entityID: id.uuidString,
@@ -3458,6 +3474,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     public func refreshBookmarksForCurrentTrack() async {
+        if markProblem != nil { markProblem = nil } // it was about the song before
         guard let track = currentTrack, let database else {
             currentTrackBookmarks = []
             return
@@ -3490,7 +3507,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             name: resolvedName
         )
         if let database {
-            try? await database.upsertBookmark(bookmark)
+            guard await keepsMark({ try await database.upsertBookmark(bookmark) }) else { return nil }
             await refreshBookmarksForCurrentTrack()
         } else {
             currentTrackBookmarks.append(bookmark)
@@ -3502,7 +3519,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func deleteBookmark(_ bookmark: TrackBookmark) async {
         if let database {
-            try? await database.deleteBookmark(id: bookmark.id)
+            guard await keepsMark({ try await database.deleteBookmark(id: bookmark.id) }) else { return }
             try? await database.upsertSidecarTombstone(SidecarTombstone(
                 entityKind: SidecarMergeEngine.EntityKind.bookmark,
                 entityID: bookmark.id.uuidString,

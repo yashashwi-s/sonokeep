@@ -67,6 +67,11 @@ public final class StudioLinkSessionController: ObservableObject {
     private var meterPollTask: Task<Void, Never>?
     private var connectionGeneration: UInt64 = 0
 
+    /// The Mac that is being connected to at this moment.
+    public func isConnecting(to peerID: String) -> Bool {
+        connectionState == .connecting && selectedPeerID == peerID
+    }
+
     public var isPollingActive: Bool {
         session != nil && connectionState.isConnected && !activeViewerTokens.isEmpty && !activeSceneViewerTokens.isEmpty
     }
@@ -583,6 +588,12 @@ public struct StudioLinkConsoleView: View {
 
     // MARK: - TLS-PSK Connection Card
 
+    private func peerStatus(isActive: Bool, isConnecting: Bool, inRange: Bool) -> LocalizedStringKey {
+        if isActive { return "Connected and encrypted" }
+        if isConnecting { return "Connecting…" }
+        return inRange ? "In range on Wi-Fi" : "Not discovered yet"
+    }
+
     private var connectionHeaderCard: some View {
         consoleCard(
             title: String(localized: "ENCRYPTED CONNECTION"),
@@ -614,13 +625,14 @@ public struct StudioLinkConsoleView: View {
                                 }
                                 return false
                             }()
+                            let isConnecting = console.isConnecting(to: peer.peerID)
                             HStack(spacing: 10) {
                                 Image(systemName: isActivePeer ? "lock.shield.fill" : "laptopcomputer")
                                     .foregroundStyle(isActivePeer ? palette.celadonHigh.color : palette.secondaryInk.color)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(peer.displayName)
                                         .font(.subheadline.weight(.semibold))
-                                    Text(isActivePeer ? "Connected and encrypted" : (inRange ? "In range on Wi-Fi" : "Not discovered yet"))
+                                    Text(peerStatus(isActive: isActivePeer, isConnecting: isConnecting, inRange: inRange))
                                         .font(.caption2)
                                         .foregroundStyle(palette.secondaryInk.color)
                                 }
@@ -634,6 +646,17 @@ public struct StudioLinkConsoleView: View {
                                     .frame(minHeight: 44)
                                     .contentShape(Rectangle())
                                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(criticalAlertColor.opacity(0.6), lineWidth: hairline))
+                                    .buttonStyle(.plain)
+                                } else if isConnecting {
+                                    ProgressView()
+                                    Button("Cancel") {
+                                        console.disconnect()
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
                                     .buttonStyle(.plain)
                                 } else {
                                     Button("Connect") {

@@ -1070,6 +1070,8 @@ private struct NowPlayingStage: View {
                 if let bookmark = await controller.addBookmark(at: position),
                    controller.currentTrackBookmarks.contains(where: { $0.id == bookmark.id }) {
                     feedback = ArtworkFeedback(text: String(localized: "Bookmark added"), symbol: "bookmark.fill")
+                } else if let problem = controller.markProblem {
+                    feedback = ArtworkFeedback(text: problem, symbol: "exclamationmark.triangle")
                 }
             }
         }
