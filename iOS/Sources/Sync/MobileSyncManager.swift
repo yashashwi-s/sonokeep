@@ -392,6 +392,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private let notificationCenter: NotificationCenter
     private let autoSyncDebounceSeconds: TimeInterval
     private let autoSyncCooldownSeconds: TimeInterval
+    private let staleDiscoveryGraceSeconds: TimeInterval
 
     private var persistedState: MobilePersistedSyncState
     private var cachedEndpointsByPeerID: [String: NWEndpoint] = [:]
@@ -412,6 +413,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private var discoverySuspendedInBackground = false
     private var isOvernightDiscoveryActive = false
     private var autoSyncDebounceTask: Task<Void, Never>?
+    private var staleDiscoveryGraceTask: Task<Void, Never>?
     var lastAutoSyncCompletedAtByPeer: [String: Date] = [:]
     /// When automatic sync last tried each Mac, whatever came of it.
     var lastAutoSyncStartedAtByPeer: [String: Date] = [:]
@@ -442,6 +444,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         observeAppLifecycle: Bool = true,
         autoSyncDebounceSeconds: TimeInterval = 2.0,
         autoSyncCooldownSeconds: TimeInterval = 15.0,
+        staleDiscoveryGraceSeconds: TimeInterval = 3.0,
         studioDefaults: UserDefaults = .standard,
         albumNotesStore: LocalAlbumNotesStore? = nil,
         studioCustomisationProvider: (@Sendable () async -> SyncedStudioCustomisation?)? = nil,
@@ -465,6 +468,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         self.notificationCenter = notificationCenter
         self.autoSyncDebounceSeconds = max(0.05, autoSyncDebounceSeconds)
         self.autoSyncCooldownSeconds = max(0, autoSyncCooldownSeconds)
+        self.staleDiscoveryGraceSeconds = max(0.01, staleDiscoveryGraceSeconds)
 
         let loadedState = Self.loadPersistedState(from: self.stateFileURL)
         let resolvedPeerID = localPeerID ?? loadedState?.localPeerID ?? UUID().uuidString
@@ -506,6 +510,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
         peerBrowser.stop()
         autoSyncDebounceTask?.cancel()
+        staleDiscoveryGraceTask?.cancel()
         activeSyncTask?.cancel()
     }
 
@@ -544,6 +549,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     public func stopDiscovery() {
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
+        staleDiscoveryGraceTask?.cancel()
+        staleDiscoveryGraceTask = nil
         isDiscoveryActive = false
         discoverySuspendedInBackground = false
         peerBrowser.stop()
@@ -555,6 +562,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     /// Injects discovered Macs directly (used by `SyncPeerBrowser` callbacks and unit tests).
     public func handleDiscoveredMacsUpdate(_ macs: [SyncDiscoveredMac]) {
+        staleDiscoveryGraceTask?.cancel()
+        staleDiscoveryGraceTask = nil
         discoveredMacs = macs
         for mac in macs {
             cachedEndpointsByPeerID[mac.peerID] = mac.endpoint
@@ -1380,6 +1389,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
+        staleDiscoveryGraceTask?.cancel()
+        staleDiscoveryGraceTask = nil
         if !isOvernightDiscoveryActive {
             let wantsDiscovery = isDiscoveryActive
                 || !discoveryViewers.isEmpty
@@ -1428,6 +1439,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     }
 
     public func handleAppDidBecomeActive() {
+        let wasInBackground = !isAppInForeground
         isAppInForeground = true
         endLegacyBackgroundTaskIfNeeded()
         updateForegroundKeepAwake()
@@ -1438,6 +1450,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             || isLocalNetworkOff
         discoverySuspendedInBackground = false
 
+        var restartedDiscovery = false
         if wantsDiscovery {
             if case .idle = phase, !discoveredMacs.isEmpty {
                 isDiscoveryActive = true
@@ -1447,10 +1460,16 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             } else {
                 peerBrowser.start()
             }
+            restartedDiscovery = true
         } else if case .searching = phase {
             // A search does not survive the app being suspended, or Local Network being turned on in Settings.
             isDiscoveryActive = true
             peerBrowser.start()
+            restartedDiscovery = true
+        }
+
+        if wasInBackground, restartedDiscovery, !discoveredMacs.isEmpty {
+            scheduleStaleDiscoveryGraceClear()
         }
 
         if case .pausedBackground = phase {
@@ -1461,6 +1480,20 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     await self?.syncNow()
                 }
             }
+        }
+    }
+
+    /// Clears stale Bonjour results if no fresh discovery update arrives after returning from background,
+    /// while avoiding UI flicker when a Mac on the same network re-advertises immediately.
+    private func scheduleStaleDiscoveryGraceClear() {
+        staleDiscoveryGraceTask?.cancel()
+        let delayNanos = UInt64(staleDiscoveryGraceSeconds * 1_000_000_000)
+        staleDiscoveryGraceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delayNanos)
+            guard !Task.isCancelled, let self else { return }
+            self.staleDiscoveryGraceTask = nil
+            guard self.isAppInForeground, self.isDiscoveryActive, !self.discoveredMacs.isEmpty else { return }
+            self.discoveredMacs = []
         }
     }
 

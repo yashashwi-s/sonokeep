@@ -89,7 +89,10 @@ final class MobileNeonSyncTests: XCTestCase {
         XCTAssertEqual(plan.missingHashTracks.map(\.id), [unhashable.id])
     }
 
-    private func makeIsolatedManager(database: LibraryDatabase) -> MobileSyncManager {
+    private func makeIsolatedManager(
+        database: LibraryDatabase,
+        staleDiscoveryGraceSeconds: TimeInterval = 3.0
+    ) -> MobileSyncManager {
         let scheduler = MobileSyncScheduler(
             database: database,
             musicDirectoryURL: tempDir.appendingPathComponent("Music", isDirectory: true),
@@ -101,7 +104,8 @@ final class MobileNeonSyncTests: XCTestCase {
             pskStore: InMemorySyncPSKStore(),
             scheduler: scheduler,
             stateDirectoryURL: tempDir,
-            observeAppLifecycle: false
+            observeAppLifecycle: false,
+            staleDiscoveryGraceSeconds: staleDiscoveryGraceSeconds
         )
     }
 
@@ -308,6 +312,51 @@ final class MobileNeonSyncTests: XCTestCase {
         XCTAssertNil(s4.lastRetryAt)
         XCTAssertFalse(
             MobileSyncManager.shouldRetryMissingHashPull(missingHashIDs: s4.ids, lastRetryAt: s4.lastRetryAt, now: t2.addingTimeInterval(40))
+        )
+    }
+
+    func testStaleDiscoveredMacsClearedAfterForegroundGraceUnlessRediscovered() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeIsolatedManager(database: db, staleDiscoveryGraceSeconds: 0.05)
+        defer { manager.stopDiscovery() }
+
+        let homeMac = SyncDiscoveredMac(
+            peerID: "mac-home-57",
+            displayName: "Home Mac",
+            endpoint: .hostPort(host: "192.168.1.42", port: 54321),
+            txtRecords: [:]
+        )
+
+        // (a) Returning to foreground away from home: no Mac re-advertises -> stale list clears after grace period.
+        manager.startDiscovery()
+        manager.handleDiscoveredMacsUpdate([homeMac])
+        XCTAssertEqual(manager.discoveredMacs.map(\.peerID), [homeMac.peerID])
+
+        manager.handleAppDidEnterBackground()
+        manager.handleAppDidBecomeActive()
+        XCTAssertEqual(
+            manager.discoveredMacs.map(\.peerID),
+            [homeMac.peerID],
+            "Discovered Macs must not immediately flicker empty on foreground resume"
+        )
+
+        try await Task.sleep(nanoseconds: 120_000_000)
+        XCTAssertTrue(
+            manager.discoveredMacs.isEmpty,
+            "Stale discoveredMacs must clear once the foreground grace period elapses with no fresh update"
+        )
+
+        // (b) Returning to foreground at home: Mac answers within grace period -> task is cancelled, list stays intact.
+        manager.handleDiscoveredMacsUpdate([homeMac])
+        manager.handleAppDidEnterBackground()
+        manager.handleAppDidBecomeActive()
+        try await Task.sleep(nanoseconds: 15_000_000)
+        manager.handleDiscoveredMacsUpdate([homeMac])
+        try await Task.sleep(nanoseconds: 120_000_000)
+        XCTAssertEqual(
+            manager.discoveredMacs.map(\.peerID),
+            [homeMac.peerID],
+            "A fresh discovery update within the grace period must cancel the stale clear without flicker"
         )
     }
 }
