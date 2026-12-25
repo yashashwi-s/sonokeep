@@ -519,8 +519,11 @@ public enum SyncMergeEngine {
         for entry in onlyThere where !entry.isDeleted {
             if let double = onlyHere[entry.trackID]?.popLast() { byEntryID[double.entryID] = nil }
         }
+        // Entries made up after such a stop carry the date of the playlist, which came from the other side as well.
+        let theirDates = [remote.metadataUpdatedAt] + remote.entries.flatMap { [$0.updatedAt, $0.effectiveTimestamp] }
         for entry in onlyThere where entry.isDeleted {
-            guard let mine = onlyHere[entry.trackID]?.last, mine.effectiveTimestamp <= entry.effectiveTimestamp else { continue }
+            guard let mine = onlyHere[entry.trackID]?.last, mine.effectiveTimestamp <= entry.effectiveTimestamp
+                    || theirDates.contains(where: { abs($0.timeIntervalSince(mine.updatedAt)) < 0.000_5 }) else { continue }
             byEntryID[mine.entryID] = nil
             onlyHere[entry.trackID]?.removeLast()
         }

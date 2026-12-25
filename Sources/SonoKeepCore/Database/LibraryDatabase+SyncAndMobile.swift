@@ -506,9 +506,22 @@ extension LibraryDatabase {
     }
 
     /// Saves another device's smart playlist unless the one here is newer. Returns whether it was saved.
+    /// One that was deleted here comes back with its edit. It then has to be newer than every version there was, or
+    /// another phone that has a later one keeps that for good.
     public func upsertSmartPlaylistUnlessOlder(_ playlist: SmartPlaylist, originDeviceID: String) throws -> Bool {
         try withTransaction {
-            if let stored = try fetchSmartPlaylist(id: playlist.id), playlist.dateModified < stored.dateModified { return false }
+            var playlist = playlist
+            if let stored = try fetchSmartPlaylist(id: playlist.id) {
+                if playlist.dateModified < stored.dateModified { return false }
+            } else {
+                let stmt = try prepare("SELECT MAX(updated_at) FROM change_log WHERE entity_type = ? AND entity_id = ?;")
+                defer { sqlite3_finalize(stmt) }
+                Self.bindText(stmt, 1, ChangeLogEntityType.smartPlaylist.rawValue)
+                Self.bindText(stmt, 2, playlist.id.uuidString)
+                if sqlite3_step(stmt) == SQLITE_ROW, let last = Self.columnOptionalDate(stmt, 0) {
+                    playlist.dateModified = SyncMergeEngine.nextMonotonicTimestamp(after: last, now: playlist.dateModified)
+                }
+            }
             try upsertSmartPlaylist(playlist, originDeviceID: originDeviceID)
             return true
         }

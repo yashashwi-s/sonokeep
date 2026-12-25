@@ -1046,7 +1046,9 @@ private final class SyncWorld {
             guard let list = try await mac.database.fetchManualPlaylist(id: id) else { continue }
             let wanted = songs.subtracting(removed[id, default: []])
             let found = Set(list.trackIDs)
-            if unsure.contains(id), list.trackIDs.count == found.count { continue }
+            // With two phones an edit can also bring back a playlist without what a third device changed after the deletion.
+            let isBack = phones.count > 1 && deletedOnce.contains("playlist|\(id)")
+            if isBack || unsure.contains(id), list.trackIDs.count == found.count { continue }
             if !found.isSubset(of: wanted.union(mayReturn[id, default: []])) || !wanted.subtracting(maybeGone[id, default: []]).isSubset(of: found)
                 || list.trackIDs.count != found.count {
                 problems.append("songs in \(list.name): \(list.trackIDs.count) instead of \(wanted.count)")
