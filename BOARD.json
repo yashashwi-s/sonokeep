@@ -1,10 +1,10 @@
 {
  "area": "mac",
- "updated": "2026-12-25T05:12:52Z",
- "now": "Going through the player and the windows for faults; the test Mac checks what is written.",
+ "updated": "2026-12-25T05:17:07Z",
+ "now": "Going through settings, the inbox and the first start for faults; the test Mac checks what is written.",
  "limits": {
-  "at": "2026-12-25T05:12:52Z",
-  "window": 19,
+  "at": "2026-12-25T05:17:07Z",
+  "window": 21,
   "reset": "2026-12-25T09:50:00Z",
   "week": 55
  },
@@ -981,6 +981,61 @@
     "d77cba8e",
     "8d7b2644",
     "7a5781a0"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-64",
+   "title": "Mute and the volume slider work for the radio too",
+   "type": "bug",
+   "status": "testing",
+   "note": "They only changed the songs; a station played on as loud as before. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:17:07Z",
+   "commits": [
+    "ac13dbbc"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-65",
+   "title": "Play, Stop and Undo always mean the song you see",
+   "type": "bug",
+   "status": "testing",
+   "note": "After Clear Queue the next song could still start; a clicked song could start another one when songs before it were offline; a restored queue or session forgot the place in the song; Restart after Stop threw the queue away; Play from headphones did nothing in a large library; a station clicked while a song was opening went off again. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:17:07Z",
+   "commits": [
+    "2376eb76",
+    "c94eabfe",
+    "7e04a6ef",
+    "b3aac5ed",
+    "71c4c377",
+    "f3456552",
+    "52abd25d",
+    "52e59cd5",
+    "557c125b",
+    "ad9819b3",
+    "ce76464e"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "MAC-66",
+   "title": "Return pressed twice makes one playlist, and buttons that do nothing are grey",
+   "type": "bug",
+   "status": "testing",
+   "note": "Also: a limit typed in a smart playlist is saved; station lists can be chosen in the import window; with the radio on, Next and Seek no longer move the paused song unheard; Quick Peek shows the station; Delete in the queue window takes the right song. Written, not proved yet: the test Mac has to check it.",
+   "updated": "2026-12-25T05:17:07Z",
+   "commits": [
+    "a288e1cb",
+    "31743e5b",
+    "aba43902",
+    "0cb8ad3b",
+    "dc0f24b7",
+    "2ff670f8",
+    "e8969ea9"
    ],
    "media": [],
    "comments": []
