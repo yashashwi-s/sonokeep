@@ -2482,7 +2482,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         try Task.checkCancellation()
 
         try await putBackIntoPlaylists(
-            Set(tracksNeedingTransfer.map(\.id)).subtracting(localTracksByID.keys), originDeviceID: peer.peerID
+            Set(tracksNeedingTransfer.map(\.id)).subtracting(localTracksByID.ids), originDeviceID: peer.peerID
         )
 
         // 2. Apply compact change_log entries (e.g., 1 rating change in 50k tracks, or deletions).
