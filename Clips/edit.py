@@ -13,7 +13,8 @@
   pan     {at, seconds, to: [x, y]}: the one calm movement of the picture, in the last part. The size stays
   beside  {left, right, crop, seconds, names, under}: at the end two still pictures of this recording side by side, to compare them
   caption [{"text", "from", "to", "at": [x, y]}] small plain lines, seconds of the finished clip, 1.8 seconds or longer
-While nothing moves the recording holds no new pictures, so it is filled up to 60 a second before anything is cut; otherwise the time would be wrong.
+While nothing moves the recording holds no new pictures, so it is filled up to 60 a second before anything is cut; otherwise the time would be wrong. After the last movement
+the last picture stays, as it did on the screen.
 Parts are joined by a short dissolve only where nothing moves. The speed is never changed and no picture is invented."""
 import json, os, re, subprocess, sys
 
@@ -52,7 +53,7 @@ def make(name, crop, w, h, captions, rate):
     else: moved = x, y
     for i, (a, b) in enumerate(parts):
         if i == len(parts) - 1: x, y = moved
-        g.append(f"[0:v]fps=60:start_time=0,trim={a}:{b},setpts=PTS-STARTPTS,crop={cw}:{ch}:{x}:{y},scale={seenwide}:{round(min(h, ch / cw * seenwide) / 2) * 2}:flags=lanczos,pad={w}:{h}:0:{'0' if cut.get('strip') and w > h else cut.get('top', '(oh-ih)/2') if w == h else '(oh-ih)/2'}:0xf4f1ea,format=yuv420p,settb=1/60[v{i}]")
+        g.append(f"[0:v]fps=60:start_time=0,tpad=stop_mode=clone:stop_duration=20,trim={a}:{b},setpts=PTS-STARTPTS,crop={cw}:{ch}:{x}:{y},scale={seenwide}:{round(min(h, ch / cw * seenwide) / 2) * 2}:flags=lanczos,pad={w}:{h}:0:{'0' if cut.get('strip') and w > h else cut.get('top', '(oh-ih)/2') if w == h else '(oh-ih)/2'}:0xf4f1ea,format=yuv420p,settb=1/60[v{i}]")
         if audio: g.append(f"[0:a]atrim={a}:{b},asetpts=PTS-STARTPTS[a{i}]")
     v, a, length = "v0", "a0", parts[0][1] - parts[0][0]
     for i in range(1, len(parts)):
