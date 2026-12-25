@@ -8,6 +8,7 @@ import XCTest
 ///   mark <name>            notes the moment, so that the cut finds it again in every language
 ///   mac <request>          asks record.py for something only the Mac can do (see there)
 ///   tap <what> | tap~ <part of it> | touch <x> <y> | hold <seconds> <what> | see <seconds> <part of it>
+///   switch <part of it>       flips a switch by its knob
 ///   slide <x1> <y1> <x2> <y2> <seconds> [<rest in seconds>]      a finger that starts and stops softly
 ///   drag~ <seconds> <dx> <dy> <part of it>       takes hold of something and moves it by part of the screen
 ///   scroll <x> <y1> <y2> <pictures> <in|on|out|both>   for slow clips: one small step for each picture of the finished
@@ -160,6 +161,10 @@ final class Robot: XCTestCase {
             guard let found = waitFor(rest, partly: verb == "tap~", seconds: 6) else { return "not on screen" }
             let place = found.frame, middle = CGPoint(x: place.midX, y: place.midY)
             return Finger.follow([NSValue(cgPoint: middle)], times: [0], lift: 0.07, orientation: XCUIDevice.shared.orientation == .landscapeLeft ? 3 : 1)
+        case "switch": // the knob at the end of the row; the words beside it do nothing
+            guard let found = waitFor(rest, partly: true, seconds: 6) else { return "not on screen" }
+            return Finger.follow([NSValue(cgPoint: CGPoint(x: found.frame.maxX - 45, y: found.frame.midY))], times: [0], lift: 0.07,
+                                 orientation: XCUIDevice.shared.orientation == .landscapeLeft ? 3 : 1)
         case "touch":
             let n = numbers(rest)
             guard n.count == 2 else { return "bad step" }
@@ -201,7 +206,15 @@ final class Robot: XCTestCase {
             return move(from, CGPoint(x: from.x + app.frame.width * dx, y: from.y + app.frame.height * dy), seconds, press: 0.25)
         case "find":
             for _ in 0..<14 {
-                if element(rest, partly: true) != nil { return nil }
+                if element(rest, partly: true) != nil {
+                    Thread.sleep(forTimeInterval: 0.8) // until the page rests. Under the bars a tap would hit the bar.
+                    if let found = element(rest, partly: true)?.frame.midY {
+                        let place = (found - app.frame.minY) / app.frame.height
+                        if place > 0.2, place < 0.84 { return nil }
+                        _ = move(point(0.5, 0.5), point(0.5, place > 0.5 ? 0.3 : 0.7), 0.5)
+                        continue
+                    }
+                }
                 _ = move(point(0.5, 0.7), point(0.5, 0.35), 0.4)
             }
             return "not found after scrolling"

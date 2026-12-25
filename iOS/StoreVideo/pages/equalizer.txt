@@ -21,6 +21,7 @@ mark open
 tap {Equalizer and Audio Lab}
 sleep 1.4
 end
+only iphone
 touch 0.84 0.372
 sleep 1
 shot on
@@ -51,6 +52,38 @@ sleep 0.3
 end
 shot drawn
 tree drawn
+only ipad
+touch 0.789 0.315
+sleep 1
+shot on
+tree on
+# First the preamp, so that the app never has to warn: a band goes up, "Set Preamp", the band goes back.
+slide 0.2410 0.512 0.2410 0.4763 0.4
+sleep 1.5
+tap~ {Set Preamp to %@}
+sleep 1.5
+slide 0.2410 0.512 0.2410 0.5477 0.4
+sleep 1
+shot ready
+clip draw slow
+sleep 0.1
+mark draw
+slide 0.2410 0.548 0.2410 0.5203 0.45 0.02
+slide 0.3041 0.548 0.3041 0.5240 0.45 0.02
+slide 0.3640 0.548 0.3640 0.5360 0.45 0.02
+slide 0.4271 0.548 0.4271 0.5563 0.45 0.02
+slide 0.4901 0.548 0.4901 0.5637 0.45 0.02
+slide 0.5516 0.548 0.5516 0.5582 0.45 0.02
+slide 0.6131 0.548 0.6131 0.5425 0.45 0.02
+slide 0.6746 0.548 0.6746 0.5332 0.45 0.02
+slide 0.7361 0.548 0.7361 0.5258 0.45 0.02
+slide 0.7976 0.548 0.7976 0.5305 0.45 0.02
+mark draw-end
+sleep 0.3
+end
+shot drawn
+tree drawn
+all
 clip compare slow
 sleep 0.2
 mark compare
@@ -77,7 +110,11 @@ mark airpods
 tap~ AirPods
 sleep 0.8
 mark switch
+only iphone
 touch 0.84 0.318
+only ipad
+touch 0.789 0.2645
+all
 sleep 0.8
 end
 shot airpods

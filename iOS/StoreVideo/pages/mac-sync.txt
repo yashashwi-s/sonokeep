@@ -46,7 +46,11 @@ launch
 sleep 5
 shot home after pairing
 tree home after pairing
+only iphone
 ? tap~ {From Your Mac}|{Sync from Your Mac}
+only ipad
+tap {Mac Sync}
+all
 sleep 4
 shot mac sync
 tree mac sync
@@ -54,7 +58,7 @@ tree mac sync
 sleep 2
 shot scope
 tree scope
-touch 0.87 0.205
+switch {Sync Entire Library}
 sleep 1
 shot scope chosen
 clip sync
@@ -65,8 +69,10 @@ sleep 9
 end
 shot synced
 tree synced
+only iphone
 tap {Done}
 sleep 1
+all
 tap {Library}
 sleep 1
 tap~ {Albums},

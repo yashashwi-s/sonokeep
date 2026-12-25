@@ -55,3 +55,13 @@ end
 shot gapless
 tree gapless
 all
+only ipad
+slide 0.035 0.703 0.425 0.703 1.2 0.5
+sleep 0.5
+clip gapless
+sleep 0.3
+mark gapless
+sleep 20
+end
+shot gapless
+all

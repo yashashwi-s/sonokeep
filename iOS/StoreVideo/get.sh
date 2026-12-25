@@ -11,6 +11,6 @@ one() {
   rm -rf "${to:?}/$name"; unzip -qo "$to/$name.zip" -d "$to"; rm "$to/$name.zip"; echo "$id" > "$to/$name.id"; echo "new: $name"
 }
 export -f one; export to repo
-gh api "repos/$repo/releases/495869507" --jq '.assets[]|select(.name|test("^store-rec-.*[.]zip$"))|"\(.id) \(.name[10:-4])"' |
+for n in 1 2 3 4 5; do gh api "repos/$repo/releases/495869507/assets?per_page=100&page=$n"; done | jq -r '.[]|select(.name|test("^store-rec-.*[.]zip$"))|"\(.id) \(.name[10:-4])"' |
   while read -r id name; do [ $# -eq 0 ] || [[ " $* " == *" $name "* ]] || continue; echo "$id $name"; done |
   xargs -P 6 -L 1 bash -c 'one "$@"' _
