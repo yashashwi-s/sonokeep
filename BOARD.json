@@ -1,7 +1,7 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T08:50:50Z",
-  "now": "All repairs of this round wait for the check on a real Mac and a simulated iPhone.",
+  "updated": "2026-12-25T09:16:42Z",
+  "now": "Everything is saved. Waiting until 15:22 for the new time window and for the check on a real Mac.",
   "cards": [
     {
       "id": "SND-1",
@@ -694,9 +694,9 @@
   ],
   "replies": [],
   "limits": {
-    "at": "2026-12-25T08:50:14Z",
-    "window": 82,
+    "at": "2026-12-25T09:16:31Z",
+    "window": 88,
     "reset": "2026-12-25T09:50:00Z",
-    "week": 63
+    "week": 64
   }
 }
