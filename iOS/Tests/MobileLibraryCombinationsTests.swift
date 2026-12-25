@@ -205,4 +205,26 @@ final class MobileLibraryCombinationsTests: XCTestCase {
         XCTAssertTrue(kept.filePath.hasSuffix("/Archive/Old.wav"))
         XCTAssertFalse(kept.isOffline)
     }
+
+    // MARK: - The queue
+
+    @MainActor
+    func testSongsThatLeaveTheLibraryLeaveTheQueueToo() async throws {
+        let stays = Track(filePath: "/a.flac", title: "Stays"), leaves = Track(filePath: "/b.flac", title: "Leaves")
+        try await database.upsertTracks([stays, leaves])
+        let suite = "SonoKeepCombinations-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = MobileLibraryStore(database: database, inMemory: true, userDefaults: defaults)
+        var gone = Set<UUID>()
+        store.onTracksGone = { gone.formUnion($0) }
+        await store.reload()
+        XCTAssertEqual(gone, [])
+
+        // A sync removes songs in the database, not through the library.
+        try await database.deleteTracks(ids: [leaves.id])
+        await store.reload()
+        for _ in 0..<100 where gone.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(gone, [leaves.id])
+    }
 }

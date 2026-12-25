@@ -547,6 +547,8 @@ public final class MobileLibraryStore: ObservableObject {
     /// For several songs at once, so the player looks through its queue once instead of once per song.
     var onTracksUpdated: (([Track]) -> Void)?
     public var onTracksDeleted: ((Set<UUID>) -> Void)?
+    /// For songs that left the library without being removed in it: a sync, an unlinked folder, a deleted file.
+    var onTracksGone: ((Set<UUID>) -> Void)?
     /// Runs while the songs are still in the library.
     var beforeTracksDeleted: ((Set<UUID>) async -> Void)?
 
@@ -825,6 +827,9 @@ public final class MobileLibraryStore: ObservableObject {
             }
             onTracksDeleted = { [weak concrete] deletedIDs in
                 concrete?.removeTracks(withIDs: deletedIDs)
+            }
+            onTracksGone = { [weak concrete] goneIDs in
+                concrete?.removeTracks(withIDs: goneIDs)
             }
         }
     }
@@ -2400,16 +2405,23 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     /// The queue keeps the path each song had. After its folder or drive got another place, the player would not find it.
+    /// Songs that are no longer in the library leave the queue too: their files are deleted or can't be opened any more.
     private func tellPlayerAboutMovedSongs(before: SongTable, now songs: [Track]) {
         guard before.count > 0 else { return }
         Task { [weak self] in
-            let moved = await Task.detached(priority: .userInitiated) {
-                songs.compactMap { song -> UUID? in
+            let (moved, gone) = await Task.detached(priority: .userInitiated) { () -> ([UUID], Set<UUID>) in
+                var left = Set(before.ids)
+                let moved = songs.compactMap { song -> UUID? in
+                    left.remove(song.id)
                     guard let old = before.shared(song.id), old.song.filePath != song.filePath else { return nil }
                     return song.id
                 }
+                return (moved, left)
             }.value
-            guard let self, !moved.isEmpty else { return }
+            guard let self else { return }
+            let stillGone = gone.filter { !self.tracksByID.contains($0) }
+            if !stillGone.isEmpty { self.onTracksGone?(stillGone) }
+            guard !moved.isEmpty else { return }
             self.tellPlayer(moved.compactMap { self.tracksByID[$0] })
         }
     }
