@@ -300,23 +300,35 @@ public struct MobileDraggableTrackPreview: View {
 
 public struct MobileStackedTracksDragPreview: View {
     public let tracks: [Track]
+    private let firstTrack: Track?
+    private let totalCount: Int
     @Environment(\.mobileThemePalette) private var palette
 
-    public init(tracks: [Track]) { self.tracks = tracks }
+    public init(tracks: [Track]) {
+        self.tracks = tracks
+        self.firstTrack = tracks.first
+        self.totalCount = tracks.count
+    }
+
+    init(firstTrack: Track, count: Int) {
+        self.tracks = []
+        self.firstTrack = firstTrack
+        self.totalCount = count
+    }
 
     public var body: some View {
-        if let first = tracks.first {
+        if let first = firstTrack {
             MobileDraggableTrackPreview(item: MobileDraggableTrack(track: first), artworkTrack: first)
                 .frame(maxWidth: 260)
                 .background {
-                    if tracks.count > 1 {
+                    if totalCount > 1 {
                         RoundedRectangle(cornerRadius: MobileDesignTokens.controlRadius)
                             .fill(.regularMaterial).rotationEffect(.degrees(-4))
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if tracks.count > 1 {
-                        Text("+\(tracks.count - 1)")
+                    if totalCount > 1 {
+                        Text("+\(totalCount - 1)")
                             .font(.caption.bold().monospacedDigit())
                             .foregroundStyle(palette.onFill).padding(6)
                             .background(palette.accentButtonFill, in: Capsule())
@@ -547,6 +559,28 @@ public extension View {
             draggable(
                 MobileDraggableTrack(track: first, additionalTrackIDs: tracks.dropFirst().map(\.id), fromQueue: fromQueue)
             ) { MobileStackedTracksDragPreview(tracks: tracks) }
+        } else {
+            self
+        }
+    }
+
+    /// Defers building `additionalTrackIDs()` until a drag begins and avoids retaining a 50,000-song
+    /// `[Track]` queue array inside SwiftUI's `draggable` autoclosure or preview view.
+    @ViewBuilder
+    internal func mobileDraggableTracks(
+        firstTrack: Track?,
+        count: Int,
+        fromQueue: Bool = false,
+        additionalTrackIDs: @escaping () -> [UUID]
+    ) -> some View {
+        if let first = firstTrack, count > 0 {
+            draggable(
+                MobileDraggableTrack(
+                    track: first,
+                    additionalTrackIDs: additionalTrackIDs(),
+                    fromQueue: fromQueue
+                )
+            ) { MobileStackedTracksDragPreview(firstTrack: first, count: count) }
         } else {
             self
         }

@@ -654,4 +654,144 @@ final class MobileNeonPlaybackBatteryTests: XCTestCase {
         XCTAssertEqual(moreRec.completions, [true])
         XCTAssertEqual(moreRec.rescheduleCount, 1)
     }
+
+    // MARK: - NIO-5: iPad Queue State CoW Avoidance & Zero-Copy Up Next Slices
+
+    func testIPadNowPlayingStateWithoutQueueAvoidsCoWAndPreservesCountAndMark() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let player = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: tempDir,
+            userDefaults: makeIsolatedDefaults("ipad-queue-cow"),
+            enableSystemIntegration: false
+        )
+        defer { player.stopPlayback() }
+
+        let count = 200
+        func makeQueue() -> [Track] {
+            (0..<count).map { index in
+                Track(
+                    filePath: tempDir.appendingPathComponent("q-\(index).flac").path,
+                    format: .flac,
+                    sampleRate: 48_000,
+                    bitDepth: 16,
+                    channels: 2,
+                    durationSeconds: 180,
+                    title: "Queue Song \(index)",
+                    artists: ["Artist"],
+                    album: "Album",
+                    albumArtists: ["Artist"]
+                )
+            }
+        }
+        await player.play(tracks: makeQueue(), startingAt: 10, sourceLabel: nil, elapsedSeconds: 0, startPaused: true)
+
+        // Capture full mark in a nested scope so the temporary full state releases playback.queue immediately.
+        let expectedMark: IPadNowPlayingState.QueueMark? = {
+            IPadNowPlayingState(from: player).markOfQueue
+        }()
+        XCTAssertNotNil(expectedMark)
+
+        let stripped = IPadNowPlayingState(from: player).withoutQueue(revision: player.queueRevision)
+        XCTAssertTrue(stripped.queue.isEmpty)
+        XCTAssertEqual(stripped.queueCount, count)
+        XCTAssertTrue(stripped.canSkipForward)
+        XCTAssertNil(stripped.markOfQueue, "Stripped state leaves markOfQueue nil for 1-arg QueueRows safety")
+        XCTAssertEqual(stripped.resolvedQueueMark(from: player), expectedMark)
+
+        let cache = IPadDefaultUpNextPanel.QueueRows()
+        let plainRows = IPadDefaultUpNextPanel.rows(for: player.queue)
+        let resolvedRowsFirst = cache.rows(for: stripped, playback: player)
+        let resolvedRowsSecond = cache.rows(for: stripped, playback: player)
+        XCTAssertEqual(resolvedRowsFirst.map(\.id), plainRows.map(\.id))
+        XCTAssertEqual(resolvedRowsSecond.map(\.id), plainRows.map(\.id))
+
+        // Mutating a single track while holding `stripped` must mutate `player.queue` in place (0 CoW copy).
+        var firstMutation = player.queue[5]
+        firstMutation.rating = 80
+        let ptrBeforeStrippedMutation = player.queue.withUnsafeBufferPointer { $0.baseAddress }
+        withExtendedLifetime(stripped) {
+            player.syncUpdatedTracks([firstMutation])
+        }
+        let ptrAfterStrippedMutation = player.queue.withUnsafeBufferPointer { $0.baseAddress }
+        XCTAssertEqual(
+            ptrBeforeStrippedMutation,
+            ptrAfterStrippedMutation,
+            "Holding withoutQueue(revision:) state must NOT trigger a CoW copy of playback.queue"
+        )
+        XCTAssertEqual(player.queue[5].rating, 80)
+
+        let afterStripped = IPadNowPlayingState(from: player).withoutQueue(revision: player.queueRevision)
+        XCTAssertNotEqual(stripped, afterStripped, "Revision bump must still trigger state diff")
+
+        // Contrast: holding a full snapshot with materialized `queue` forces a CoW reallocation.
+        let heldFull = IPadNowPlayingState(from: player)
+        var secondMutation = player.queue[6]
+        secondMutation.rating = 100
+        let ptrBeforeFullMutation = player.queue.withUnsafeBufferPointer { $0.baseAddress }
+        withExtendedLifetime(heldFull) {
+            player.syncUpdatedTracks([secondMutation])
+        }
+        let ptrAfterFullMutation = player.queue.withUnsafeBufferPointer { $0.baseAddress }
+        XCTAssertNotEqual(
+            ptrBeforeFullMutation,
+            ptrAfterFullMutation,
+            "Sanity check: holding a full state with queue triggers CoW reallocation"
+        )
+    }
+
+    func testIPadNowPlayingStateResolvedQueueFallbackAndUpNextSliceDeleteMapping() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let player = MobilePlaybackController(
+            database: db,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: tempDir,
+            userDefaults: makeIsolatedDefaults("ipad-queue-fallback"),
+            enableSystemIntegration: false
+        )
+        defer { player.stopPlayback() }
+
+        let tracks = (0..<12).map { index in
+            Track(
+                filePath: tempDir.appendingPathComponent("fb-\(index).flac").path,
+                format: .flac,
+                sampleRate: 48_000,
+                bitDepth: 16,
+                channels: 2,
+                durationSeconds: 120,
+                title: "Fallback Song \(index)",
+                artists: ["Artist"],
+                album: "Album",
+                albumArtists: ["Artist"]
+            )
+        }
+        await player.play(tracks: tracks, startingAt: 4, sourceLabel: nil, elapsedSeconds: 0, startPaused: true)
+
+        let stripped = IPadNowPlayingState(from: player).withoutQueue(revision: player.queueRevision)
+        XCTAssertEqual(stripped.resolvedQueue(from: player).map(\.id), tracks.map(\.id))
+        XCTAssertTrue(stripped.resolvedQueue(from: nil).isEmpty, "Stripped state falls back to empty state.queue when playback is nil")
+
+        // Standalone/preview states with explicit `queue` (not stripped) keep their own songs regardless of playback.
+        let previewTracks = Array(tracks.reversed().prefix(3))
+        let previewState = IPadNowPlayingState(queue: previewTracks)
+        XCTAssertEqual(previewState.queueCount, 3)
+        XCTAssertEqual(previewState.resolvedQueue(from: nil).map(\.id), previewTracks.map(\.id))
+        XCTAssertEqual(previewState.resolvedQueue(from: player).map(\.id), previewTracks.map(\.id))
+
+        // Verify zero-copy ArraySlice `.onDelete` index mapping for both Before and Up Next sections.
+        let entries = IPadDefaultUpNextPanel.rows(for: tracks)
+        let currentIdx = 4
+        let previousSlice = entries[0..<currentIdx]
+        let upcomingSlice = entries[(currentIdx + 1)..<entries.count]
+
+        XCTAssertEqual(
+            IPadDefaultUpNextPanel.mappedQueueIndices(for: IndexSet([0, 2, 99]), in: previousSlice),
+            IndexSet([0, 2])
+        )
+        XCTAssertEqual(
+            IPadDefaultUpNextPanel.mappedQueueIndices(for: IndexSet([0, 3, 99]), in: upcomingSlice),
+            IndexSet([5, 8])
+        )
+    }
 }

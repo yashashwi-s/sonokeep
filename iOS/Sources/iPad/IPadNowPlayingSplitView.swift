@@ -66,8 +66,12 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     public var isMiniPlayerVisible: Bool {
         currentTrack != nil && !isMiniPlayerDismissed
     }
+    /// Total number of songs in the queue, whether materialized in `queue` or stripped via `withoutQueue(revision:)`.
+    public var queueCount: Int {
+        leftOutSongs ?? queue.count
+    }
     public var canSkipForward: Bool {
-        currentTrack != nil && (currentQueueIndex + 1 < (leftOutSongs ?? queue.count) || repeatMode == .all)
+        currentTrack != nil && (currentQueueIndex + 1 < queueCount || repeatMode == .all)
     }
     /// How many songs the queue has when they are left out of `queue`.
     private(set) var leftOutSongs: Int?
@@ -88,14 +92,35 @@ public struct IPadNowPlayingState: Sendable, Equatable {
     private var queueMark = HiddenQueueMark()
     var markOfQueue: QueueMark? { queueMark.value }
 
-    /// For the iPhone, whose pages ask the player for its queue. This state is kept to compare it with the next one, and
-    /// a queue in it made the player copy all songs for each heart and each counted play, and compare them one by one.
+    /// Strips the materialized `queue` array while keeping its count and revision so `MainShellNowPlayingBridge`
+    /// and SwiftUI view diffs on both iPhone and iPad never retain a second reference to a 50,000-song queue
+    /// (which would force ~65 MB CoW copies on single-track edits and O(n) element-by-element equality diffs).
     func withoutQueue(revision: Int) -> IPadNowPlayingState {
         var state = self
         state.leftOutSongs = queue.count
         state.queueRevision = revision
         state.queue = []
         return state
+    }
+
+    /// Returns the live queue from `playback` when songs were stripped via `withoutQueue(revision:)`,
+    /// falling back to `queue` for previews and standalone tests where `playback` is nil or `queue` is populated.
+    @MainActor
+    func resolvedQueue(from playback: MobilePlaybackController?) -> [Track] {
+        if leftOutSongs != nil, let playback {
+            return playback.queue
+        }
+        return queue
+    }
+
+    /// Cache key for `IPadDefaultUpNextPanel.QueueRows` that works both for full snapshots and stripped snapshots
+    /// backed by a live `MobilePlaybackController`.
+    @MainActor
+    func resolvedQueueMark(from playback: MobilePlaybackController?) -> QueueMark? {
+        if leftOutSongs != nil, let playback {
+            return QueueMark(player: ObjectIdentifier(playback), revision: playback.queueRevision)
+        }
+        return markOfQueue
     }
 
     public static let empty = IPadNowPlayingState()
@@ -816,7 +841,7 @@ public struct IPadNowPlayingSplitView<
     }
 
     private func errorBanner(_ message: String) -> some View {
-        let canSkip = state.queueError == nil && state.canSkipForward && state.queue.count > 1
+        let canSkip = state.queueError == nil && state.canSkipForward && state.queueCount > 1
         return HStack(spacing: MobileDesignTokens.space8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(palette.criticalColor)
@@ -1950,15 +1975,28 @@ public struct IPadDefaultUpNextPanel: View {
         let index: Int
     }
 
+    private var activeController: MobilePlaybackController? {
+        playback ?? studio.playback
+    }
+
     /// The rows of the queue shown last. The page is drawn again at every play, pause and change of song, and the queue
     /// is mostly the same then.
     final class QueueRows {
         private var known: (mark: IPadNowPlayingState.QueueMark, rows: [QueueRowEntry])?
 
         func rows(for state: IPadNowPlayingState) -> [QueueRowEntry] {
-            guard let mark = state.markOfQueue else { return IPadDefaultUpNextPanel.rows(for: state.queue) }
-            if let known, known.mark == mark, known.rows.count == state.queue.count { return known.rows }
-            let rows = IPadDefaultUpNextPanel.rows(for: state.queue)
+            rows(for: state.queue, mark: state.markOfQueue)
+        }
+
+        @MainActor
+        func rows(for state: IPadNowPlayingState, playback: MobilePlaybackController?) -> [QueueRowEntry] {
+            rows(for: state.resolvedQueue(from: playback), mark: state.resolvedQueueMark(from: playback))
+        }
+
+        private func rows(for queue: [Track], mark: IPadNowPlayingState.QueueMark?) -> [QueueRowEntry] {
+            guard let mark else { return IPadDefaultUpNextPanel.rows(for: queue) }
+            if let known, known.mark == mark, known.rows.count == queue.count { return known.rows }
+            let rows = IPadDefaultUpNextPanel.rows(for: queue)
             known = (mark, rows)
             return rows
         }
@@ -1977,8 +2015,19 @@ public struct IPadDefaultUpNextPanel: View {
         }
     }
 
+    /// Maps SwiftUI's 0-based `.onDelete` offsets back to queue indices for zero-copy `ArraySlice` sections.
+    nonisolated static func mappedQueueIndices(
+        for offsets: IndexSet,
+        in entries: ArraySlice<QueueRowEntry>
+    ) -> IndexSet {
+        IndexSet(offsets.compactMap { offset in
+            let sliceIndex = entries.startIndex + offset
+            return entries.indices.contains(sliceIndex) ? entries[sliceIndex].index : nil
+        })
+    }
+
     public var body: some View {
-        let entries = queueRows.rows(for: state)
+        let entries = queueRows.rows(for: state, playback: activeController)
         VStack(spacing: 0) {
             queueHeader(count: entries.count)
                 .padding(.horizontal, MobileDesignTokens.space16)
@@ -2008,9 +2057,9 @@ public struct IPadDefaultUpNextPanel: View {
                         } else {
                             let currentIdx = state.currentQueueIndex
                             let previousEnd = min(max(0, currentIdx), entries.count)
-                            let previousEntries = Array(entries[0..<previousEnd])
+                            let previousEntries = entries[0..<previousEnd]
                             let upcomingStart = min(entries.count, max(0, currentIdx + 1))
-                            let upcomingEntries = Array(entries[upcomingStart..<entries.count])
+                            let upcomingEntries = entries[upcomingStart..<entries.count]
 
                             if !previousEntries.isEmpty {
                                 Section("Before This Song") {
@@ -2018,7 +2067,7 @@ public struct IPadDefaultUpNextPanel: View {
                                         queueRow(entry: entry)
                                     }
                                     .onDelete { offsets in
-                                        let mapped = IndexSet(offsets.compactMap { previousEntries.indices.contains($0) ? previousEntries[$0].index : nil })
+                                        let mapped = Self.mappedQueueIndices(for: offsets, in: previousEntries)
                                         guard !mapped.isEmpty else { return }
                                         actions.onRemoveQueueItems(mapped)
                                     }
@@ -2037,7 +2086,7 @@ public struct IPadDefaultUpNextPanel: View {
                                         queueRow(entry: entry)
                                     }
                                     .onDelete { offsets in
-                                        let mapped = IndexSet(offsets.compactMap { upcomingEntries.indices.contains($0) ? upcomingEntries[$0].index : nil })
+                                        let mapped = Self.mappedQueueIndices(for: offsets, in: upcomingEntries)
                                         guard !mapped.isEmpty else { return }
                                         actions.onRemoveQueueItems(mapped)
                                     }
@@ -2163,54 +2212,58 @@ public struct IPadDefaultUpNextPanel: View {
         .mobilePointerHover(.highlight)
     }
 
+    @ViewBuilder
     private func queueRow(entry: QueueRowEntry) -> some View {
+        let queue = state.resolvedQueue(from: activeController)
         let index = entry.index
-        let track = state.queue[index]
-        let isCurrent = index == state.currentQueueIndex
-        let artist = MobileDesignTokens.artistDisplayName(for: track)
-        let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
-        let subtitle = album.isEmpty ? artist : "\(artist) · \(album)"
+        if queue.indices.contains(index) {
+            let track = queue[index]
+            let isCurrent = index == state.currentQueueIndex
+            let artist = MobileDesignTokens.artistDisplayName(for: track)
+            let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            let subtitle = album.isEmpty ? artist : "\(artist) · \(album)"
 
-        return Button {
-            guard state.queue.indices.contains(index) else { return }
-            actions.onSelectQueueIndex(index)
-        } label: {
-            HStack(spacing: MobileDesignTokens.space12) {
-                Image(systemName: isCurrent ? (state.isPlaying ? "waveform" : "speaker.wave.2.fill") : "music.note")
-                    .font(.caption)
-                    .foregroundStyle(isCurrent ? palette.accentColor : palette.tertiaryInk)
-                    .mobileIconColumn(20)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(MobileDesignTokens.trackDisplayTitle(for: track))
-                        .font(.body.weight(isCurrent ? .semibold : .regular))
-                        .foregroundStyle(isCurrent ? palette.accentColor : palette.primaryInk)
-                        .lineLimit(1)
-
-                    Text(subtitle)
+            Button {
+                guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
+                actions.onSelectQueueIndex(index)
+            } label: {
+                HStack(spacing: MobileDesignTokens.space12) {
+                    Image(systemName: isCurrent ? (state.isPlaying ? "waveform" : "speaker.wave.2.fill") : "music.note")
                         .font(.caption)
+                        .foregroundStyle(isCurrent ? palette.accentColor : palette.tertiaryInk)
+                        .mobileIconColumn(20)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(MobileDesignTokens.trackDisplayTitle(for: track))
+                            .font(.body.weight(isCurrent ? .semibold : .regular))
+                            .foregroundStyle(isCurrent ? palette.accentColor : palette.primaryInk)
+                            .lineLimit(1)
+
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+
+                    Text(MobileDesignTokens.formatDuration(track.effectiveDurationSeconds))
+                        .font(MobileDesignTokens.timestampFont)
                         .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(1)
                 }
-
-                Spacer()
-
-                Text(MobileDesignTokens.formatDuration(track.effectiveDurationSeconds))
-                    .font(MobileDesignTokens.timestampFont)
-                    .foregroundStyle(palette.secondaryInk)
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .listRowBackground(Color.clear)
+            .mobilePointerHover(.highlight)
+            .mobileDraggableTrack(track, fromQueue: true)
+            .contextMenu { queueRowMenu(index: index, isCurrent: isCurrent) } // a mouse cannot swipe a row
+            .focused($focusedQueueIndex, equals: index)
+            .id(entry.id)
+            .accessibilityLabel("\(MobileDesignTokens.trackDisplayTitle(for: track)) by \(artist)")
+            .accessibilityValue(isCurrent ? (state.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")
         }
-        .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
-        .mobilePointerHover(.highlight)
-        .mobileDraggableTrack(track, fromQueue: true)
-        .contextMenu { queueRowMenu(index: index, isCurrent: isCurrent) } // a mouse cannot swipe a row
-        .focused($focusedQueueIndex, equals: index)
-        .id(entry.id)
-        .accessibilityLabel("\(MobileDesignTokens.trackDisplayTitle(for: track)) by \(artist)")
-        .accessibilityValue(isCurrent ? (state.isPlaying ? "Playing" : "Current song") : "Position \(index + 1)")
     }
 }
 
@@ -2218,12 +2271,12 @@ private extension IPadDefaultUpNextPanel {
     @ViewBuilder
     func queueRowMenu(index: Int, isCurrent: Bool) -> some View {
         Button("Play", systemImage: "play") {
-            guard state.queue.indices.contains(index) else { return }
+            guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
             actions.onSelectQueueIndex(index)
         }
         if !isCurrent {
             Button("Remove", systemImage: "trash", role: .destructive) {
-                guard state.queue.indices.contains(index) else { return }
+                guard state.resolvedQueue(from: activeController).indices.contains(index) else { return }
                 actions.onRemoveQueueItems(IndexSet(integer: index))
             }
         }
@@ -2264,7 +2317,7 @@ public struct IPadDefaultSavedQueuesPanel: View {
 
                 Spacer()
 
-                if !state.queue.isEmpty {
+                if state.queueCount > 0 {
                     Button {
                         newQueueName = defaultQueueName
                         showingSavePrompt = true

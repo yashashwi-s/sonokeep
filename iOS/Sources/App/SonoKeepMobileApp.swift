@@ -661,9 +661,7 @@ private final class MainShellNowPlayingBridge: ObservableObject {
     }
 
     private static func state(of playback: MobilePlaybackController) -> IPadNowPlayingState {
-        let state = IPadNowPlayingState(from: playback)
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return state }
-        return state.withoutQueue(revision: playback.queueRevision)
+        IPadNowPlayingState(from: playback).withoutQueue(revision: playback.queueRevision)
     }
 }
 
@@ -1663,7 +1661,7 @@ private struct IPadNowPlayingSheetHost: View {
     }
 
     var body: some View {
-        let state = IPadNowPlayingState(from: playback)
+        let state = IPadNowPlayingState(from: playback).withoutQueue(revision: playback.queueRevision)
         let actions = container.makeNowPlayingActions(
             openNowPlayingWindow: {
                 openNowPlayingWindow()
@@ -1692,6 +1690,7 @@ private struct IPadNowPlayingSheetHost: View {
             }
         )
         .environment(\.nowPlayingLibrary, libraryStore)
+        .environment(\.mobilePlaybackController, playback)
         .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
         .sheet(item: $localSheet) { sheet in
             switch sheet {
@@ -1745,7 +1744,7 @@ private struct SonoKeepNowPlayingSceneRoot: View {
 
     var body: some View {
         IPadNowPlayingWindowView(
-            state: IPadNowPlayingState(from: playback),
+            state: IPadNowPlayingState(from: playback).withoutQueue(revision: playback.queueRevision),
             actions: container.makeNowPlayingActions(
                 showLibraryWindow: { openWindow(id: MobileWindowID.main) },
                 onOpenEQ: { localSheet = .eq },
