@@ -517,7 +517,7 @@ public struct AudioDevicePickerView: View {
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
-                    .frame(width: embedded ? 180 : 150)
+                    .frame(width: embedded ? 180 : 150, alignment: .trailing)
                 }
 
                 HStack(alignment: .center, spacing: 12) {
@@ -542,7 +542,7 @@ public struct AudioDevicePickerView: View {
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
-                    .frame(width: embedded ? 180 : 150)
+                    .frame(width: embedded ? 180 : 150, alignment: .trailing)
                 }
 
                 HStack(alignment: .center, spacing: 12) {
@@ -582,7 +582,7 @@ public struct AudioDevicePickerView: View {
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
-                    .frame(width: embedded ? 180 : 150)
+                    .frame(width: embedded ? 180 : 150, alignment: .trailing)
                 }
 
                 if let matched = cachedAutoEQMatch,
