@@ -1114,10 +1114,15 @@ final class MobileSyncClientTests: XCTestCase {
         let fixture = try writeFixtureAudio(name: "LargeMaster.flac", byteCount: fileSize, seed: 7)
         let track = makeTrack(title: "Symphony No. 9", fileSize: Int64(fileSize), contentSHA256: fixture.sha256)
 
+        let playlist = ManualPlaylist(name: "Evening", trackIDs: [track.id])
+
         await handler.setFile(sha256: fixture.sha256, url: fixture.url)
         await handler.configure(
-            entries: [ChangeLogEntry(seq: 1, entityType: .track, entityID: track.id.uuidString, op: .upsert)],
-            tracks: [track]
+            entries: [
+                ChangeLogEntry(seq: 1, entityType: .track, entityID: track.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 2, entityType: .manualPlaylist, entityID: playlist.id.uuidString, op: .upsert)
+            ],
+            tracks: [track], manualPlaylists: [playlist]
         )
 
         _ = try await server.startSyncListener(advertiseBonjour: false)
@@ -1129,13 +1134,15 @@ final class MobileSyncClientTests: XCTestCase {
         let safetyReserve: Int64 = 1 * 1024 * 1024  // 1 MiB safety reserve -> required = 6 MiB, shortfall = 4 MiB
         let expectedShortfall: Int64 = Int64(fileSize) + safetyReserve - availableBytes
 
+        let center = NotificationCenter()
         let manager = makeManager(
             database: db,
             pskStore: phoneStore,
             idleTimer: idleTimer,
             chunkSize: 256 * 1024,
             safetyReserveBytes: safetyReserve,
-            availableBytesProvider: { availableBytes }
+            availableBytesProvider: { availableBytes },
+            notificationCenter: center
         )
 
         let pairingEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!)
@@ -1148,6 +1155,10 @@ final class MobileSyncClientTests: XCTestCase {
         let syncPort = try XCTUnwrap(syncPortVal)
         let syncEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: syncPort)!)
 
+        // The playlist is saved before the first song. It must not stay hidden until the app is started again.
+        let libraryIsTold = expectation(
+            forNotification: .sonoKeepMobileLibraryDidChange, object: nil, notificationCenter: center
+        )
         do {
             _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
             XCTFail("Expected storageFull error")
@@ -1155,6 +1166,10 @@ final class MobileSyncClientTests: XCTestCase {
             XCTAssertEqual(avail, availableBytes)
             XCTAssertEqual(shortfall, expectedShortfall)
         }
+
+        await fulfillment(of: [libraryIsTold], timeout: 5)
+        let savedPlaylist = try await db.fetchManualPlaylist(id: playlist.id)
+        XCTAssertNotNil(savedPlaylist)
 
         XCTAssertEqual(manager.phase, .storageFull(neededBytes: expectedShortfall, availableBytes: availableBytes))
         XCTAssertEqual(manager.phase.statusLine, "Not enough space. Free 5 MB to continue")
