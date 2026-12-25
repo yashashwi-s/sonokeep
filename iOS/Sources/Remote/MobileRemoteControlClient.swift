@@ -94,6 +94,13 @@ public final class MobileRemoteControlClient: ObservableObject {
     @Published private(set) var storageMessage: String?
 
     public var isConnected: Bool { connectionState == .connected }
+    var keepsMacOnPage: Bool { Self.keepsMacOnPage(in: connectionState) }
+
+    /// While the Mac is asked again, its music and the search stay in place.
+    nonisolated static func keepsMacOnPage(in state: ConnectionState) -> Bool {
+        state == .connected || state == .reconnecting
+    }
+
     var canForget: Bool {
         savedPairing != nil || !hostAddress.isEmpty || !pairingToken.isEmpty || storageMessage != nil
     }

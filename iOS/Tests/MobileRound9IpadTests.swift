@@ -103,4 +103,13 @@ final class MobileRound9IpadTests: XCTestCase {
         workspace.returnToOrigin()
         XCTAssertEqual(workspace.shownSurface, .map)
     }
+
+    /// A single missed answer emptied the page of the Mac Remote for a moment.
+    func testTheMacStaysOnThePageWhileItIsAskedAgain() {
+        XCTAssertTrue(MobileRemoteControlClient.keepsMacOnPage(in: .connected))
+        XCTAssertTrue(MobileRemoteControlClient.keepsMacOnPage(in: .reconnecting))
+        XCTAssertFalse(MobileRemoteControlClient.keepsMacOnPage(in: .connecting))
+        XCTAssertFalse(MobileRemoteControlClient.keepsMacOnPage(in: .disconnected))
+        XCTAssertFalse(MobileRemoteControlClient.keepsMacOnPage(in: .failed("Gone")))
+    }
 }
