@@ -85,15 +85,6 @@ public struct WaveLEditionCompareState: Equatable, Sendable {
     }
 }
 
-/// Key and tempo chosen between a measurement and the file's own tags.
-struct EffectiveHarmonics: Sendable, Equatable {
-    var key: HarmonicKey?
-    var keyConfidence: Double
-    var isKeyFromTag: Bool
-    var bpm: Double?
-    var bpmConfidence: Double
-}
-
 // MARK: - Wave L State & Workflows (L1–L4, All Functional Features 100% Free)
 
 @MainActor
@@ -946,40 +937,11 @@ public extension AppState {
         Self.effectiveHarmonics(for: track, analysis: harmonicAnalysis(for: track.id)).bpm
     }
 
-    /// Picks key and tempo for `track`. A measurement below 35% confidence is close to a guess,
-    /// so it never replaces a tag the user already has.
     internal nonisolated static func effectiveHarmonics(
         for track: Track,
         analysis: TrackHarmonicAnalysis?
     ) -> EffectiveHarmonics {
-        let minimumConfidence = 0.35
-        let taggedKey = track.musicalKey.flatMap(HarmonicKey.parse)
-        let taggedBPM = track.bpm.map(Double.init)
-        var result = EffectiveHarmonics(
-            key: taggedKey,
-            keyConfidence: taggedKey != nil ? 1.0 : 0.0,
-            isKeyFromTag: taggedKey != nil,
-            bpm: taggedBPM,
-            bpmConfidence: taggedBPM != nil ? 1.0 : 0.0
-        )
-        guard let analysis else { return result }
-        if let measured = analysis.key, taggedKey == nil || analysis.confidence >= minimumConfidence {
-            result.key = measured
-            result.keyConfidence = analysis.confidence
-            result.isKeyFromTag = false
-        }
-        if let measured = analysis.bpm, taggedBPM == nil || analysis.bpmConfidence >= minimumConfidence {
-            result.bpm = taggedBPM.flatMap { isSameTempo($0, inAnotherOctave: measured) ? $0 : nil } ?? measured
-            result.bpmConfidence = analysis.bpmConfidence
-        }
-        return result
-    }
-
-    /// The measurement cannot tell 85 from 170 beats per minute, so a tag that says exactly half or double is right.
-    private nonisolated static func isSameTempo(_ tagged: Double, inAnotherOctave measured: Double) -> Bool {
-        guard tagged > 0, measured > 0 else { return false }
-        let octaves = abs(log2(tagged / measured))
-        return abs(octaves - 1) < 0.06
+        EffectiveHarmonics(track: track, analysis: analysis)
     }
 
     /// Library key counts across all 24 keys (real measured + tagged counts for the Braun Camelot dial).
@@ -998,20 +960,9 @@ public extension AppState {
 
     private func buildHarmonicProfiles(for tracks: [Track]) -> [HarmonicTrackProfile] {
         tracks.map { track in
-            let energy = sonicEnergyByTrackID[track.id] ?? 0.5
-            if let analysis = harmonicAnalysesByTrackID[track.id] {
-                let resolved = Self.effectiveHarmonics(for: track, analysis: analysis)
-                return HarmonicTrackProfile(
-                    trackID: track.id,
-                    key: resolved.key,
-                    keyConfidence: resolved.keyConfidence,
-                    tuningCents: analysis.tuningCents,
-                    bpm: resolved.bpm,
-                    bpmConfidence: resolved.bpmConfidence,
-                    energy: energy
-                )
-            }
-            return HarmonicTrackProfile(track: track, energy: energy)
+            HarmonicTrackProfile(
+                track: track, analysis: harmonicAnalysesByTrackID[track.id], energy: sonicEnergyByTrackID[track.id] ?? 0.5
+            )
         }
     }
 
@@ -1252,14 +1203,16 @@ public extension AppState {
             guard let analysis = harmonicAnalysesByTrackID[track.id] else { continue }
             var copy = tracksByID[track.id] ?? track
             var changed = false
-            if let key = analysis.key {
+            // The same choice as on screen, and never a guess: a file keeps what is written into it.
+            let resolved = EffectiveHarmonics(track: copy, analysis: analysis)
+            if let key = resolved.key, !resolved.isKeyFromTag, resolved.isKeyReliable {
                 let code = key.camelotCode
                 if copy.musicalKey != code {
                     copy.musicalKey = code
                     changed = true
                 }
             }
-            if let bpm = analysis.bpm, bpm > 0 {
+            if let bpm = resolved.bpm, bpm > 0, resolved.isBPMReliable {
                 let rounded = Int(clamped: bpm.rounded())
                 if copy.bpm != rounded {
                     copy.bpm = rounded

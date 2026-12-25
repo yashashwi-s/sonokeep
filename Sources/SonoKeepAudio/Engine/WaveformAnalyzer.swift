@@ -390,8 +390,8 @@ public final class WaveformAnalyzer: Sendable {
                 rmsBins[i] = Float(sqrt(sumSqBins[i] / Double(countBins[i])))
             }
 
+            normalizeEnvelope(&rmsBins, loudest: peakBins.max() ?? 0)
             normalizeEnvelope(&peakBins)
-            normalizeEnvelope(&rmsBins)
             if legacyCount > 0 {
                 normalizeEnvelope(&legacyPeaks)
             }
@@ -443,8 +443,8 @@ public final class WaveformAnalyzer: Sendable {
             }
 
             var (peakBins, rmsBins) = ampAccum.finalize()
+            normalizeEnvelope(&rmsBins, loudest: peakBins.max() ?? 0)
             normalizeEnvelope(&peakBins)
-            normalizeEnvelope(&rmsBins)
             let spectralBins = spectralAccum?.finalize()
             let legacyPeaks: [Float] = legacyPeakBins.map { Self.resampleBins(peakBins, to: $0) } ?? []
 
@@ -461,10 +461,13 @@ public final class WaveformAnalyzer: Sendable {
         }
     }
 
-    private static func normalizeEnvelope(_ values: inout [Float]) {
+    /// Scales to `loudest`, or to the largest value. Peaks and RMS of a song share one scale: they are drawn over each
+    /// other, and the distance between them is what shows how dynamic the music is.
+    private static func normalizeEnvelope(_ values: inout [Float], loudest: Float? = nil) {
         guard !values.isEmpty else { return }
         var maxVal: Float = 0
         vDSP_maxv(values, 1, &maxVal, vDSP_Length(values.count))
+        maxVal = loudest ?? maxVal
         guard maxVal > 1e-6 else {
             for i in 0..<values.count { values[i] = 0 }
             return

@@ -1372,7 +1372,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         }
         crossfeedDSP.processStereo(left: left, right: right, frameCount: frameCount)
         clippingDetector.observeStereo(left: left, right: right, frameCount: frameCount)
-        let dspActive = auditionGainActive
+        // Turning a song down needs no limiter. In a blind test it would then sit in the way of only one of the two songs.
+        let dspActive = (auditionGainActive && currentAuditionLinearGain > 1)
             || equalizerDSP.isAudioThreadActive
             || nightContourDSP.isAudioThreadEngaged
             || convolutionEngine.isAudioThreadEngaged
@@ -3216,7 +3217,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         stereoMatrixDSP.processStereo(left: left, right: right, frameCount: frameCount)
         crossfeedDSP.processStereo(left: left, right: right, frameCount: frameCount)
         clippingDetector.observeStereo(left: left, right: right, frameCount: frameCount)
-        let dspActive = auditionGainActive
+        // Turning a song down needs no limiter. In a blind test it would then sit in the way of only one of the two songs.
+        let dspActive = (auditionGainActive && currentAuditionLinearGain > 1)
             || equalizerDSP.isEffectivelyActive
             || nightContourDSP.isAudioThreadEngaged
             || convolutionEngine.isAudioThreadEngaged

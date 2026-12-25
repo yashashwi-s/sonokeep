@@ -68,27 +68,16 @@ public struct HarmonicTrackProfile: Codable, Sendable, Hashable, Identifiable {
         self.energy = energy.isFinite ? min(1, max(0, energy)) : 0.5
     }
 
-    /// Builds a profile from library tags (key and BPM tags) when no analysis exists yet.
-    public init(track: Track, energy: Double = 0.5) {
+    /// Builds a profile from the measurement and the library tags, whichever `EffectiveHarmonics` trusts.
+    public init(track: Track, analysis: TrackHarmonicAnalysis? = nil, energy: Double = 0.5) {
+        let harmonics = EffectiveHarmonics(track: track, analysis: analysis)
         self.init(
             trackID: track.id,
-            key: track.musicalKey.flatMap(HarmonicKey.parse),
-            keyConfidence: 1.0,
-            bpm: track.bpm.map(Double.init),
-            bpmConfidence: 1.0,
-            energy: energy
-        )
-    }
-
-    /// Builds a profile from a stored on-device analysis.
-    public init(analysis: TrackHarmonicAnalysis, energy: Double = 0.5) {
-        self.init(
-            trackID: analysis.trackID,
-            key: analysis.key,
-            keyConfidence: analysis.confidence,
-            tuningCents: analysis.tuningCents,
-            bpm: analysis.bpm,
-            bpmConfidence: analysis.bpmConfidence,
+            key: harmonics.key,
+            keyConfidence: harmonics.keyConfidence,
+            tuningCents: analysis?.tuningCents ?? 0,
+            bpm: harmonics.bpm,
+            bpmConfidence: harmonics.bpmConfidence,
             energy: energy
         )
     }

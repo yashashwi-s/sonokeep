@@ -223,7 +223,7 @@ public struct MobileABXView: View {
                     .frame(minHeight: 44)
 
                 if let override = loudnessMatchOverrideDb {
-                    Text(String(localized: "Using measured master fingerprint trim for B: \(shownNumber("%+.2f", override)) dB"))
+                    Text("Measured loudness match: \(LevelMatch(gainForB: override).label)")
                         .font(.system(.caption, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(palette.celadonHigh.color)
@@ -328,8 +328,8 @@ public struct MobileABXView: View {
                     .monospacedDigit()
                     .tracking(0.8)
                 Spacer()
-                Text(engine.config?.loudnessMatchEnabled == true
-                     ? String(localized: "B trim \(shownNumber("%+.2f", engine.loudnessMatchGainDbForB)) dB")
+                Text(engine.config?.loudnessMatchEnabled == true && engine.config?.hasMeasuredLoudnessMatch == true
+                     ? engine.levelMatch.label
                      : String(localized: "Loudness match OFF"))
                     .font(.system(.caption2, design: .monospaced))
                     .monospacedDigit()
@@ -600,18 +600,21 @@ public struct MobileABXView: View {
         isAuditioning = true
         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
 
-        let rawStart = engine.alignedStartPosition(for: slot, fromPositionA: config.loopStartSeconds)
+        // The same moment of the music in A and B, so that the start doesn't give X away.
+        let range = config.sharedRangeInA
+        let startInA = max(range.first, min(config.loopStartSeconds, range.last))
+        let rawStart = engine.alignedStartPosition(for: slot, fromPositionA: startInA)
         let targetDuration = targetTrack.effectiveDurationSeconds
         let startSeconds = targetDuration > 0.5 ? min(max(0, rawStart), max(0, targetDuration - 0.5)) : max(0, rawStart)
         let isTrackB = (targetTrack.id == config.trackB.id) && (config.trackA.id != config.trackB.id)
-        let gainTrimDb = isTrackB ? engine.loudnessMatchGainDbForB : 0.0
+        let gainTrimDb = isTrackB ? engine.levelMatch.trimBDb : engine.levelMatch.trimADb
 
         // A and B play for the same length of time, whatever their own lengths and offset. Otherwise
         // the moment a clip ends would give away which one X is.
         let durA = config.trackA.effectiveDurationSeconds
         let durB = config.trackB.effectiveDurationSeconds
-        let restOfA = durA - engine.alignedStartPosition(for: .a, fromPositionA: config.loopStartSeconds)
-        let restOfB = durB - engine.alignedStartPosition(for: .b, fromPositionA: config.loopStartSeconds)
+        let restOfA = durA - engine.alignedStartPosition(for: .a, fromPositionA: startInA)
+        let restOfB = durB - engine.alignedStartPosition(for: .b, fromPositionA: startInA)
         let commonStopLimit: Double? = (durA > 0 && durB > 0)
             ? startSeconds + max(0.35, min(restOfA, restOfB) - 0.15)
             : nil

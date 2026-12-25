@@ -129,7 +129,8 @@ public struct SpectralWaveformColumn: Sendable, Equatable {
 /// Deterministic geometry, downsampling, color-mixing, and 4× loupe calculations for K1 Spectral Waveform.
 public enum SpectralWaveformLayout: Sendable {
     public static let canonicalAnalysisBuckets: Int = 1_536
-    public static let currentSpectralVersion: Int = 1
+    /// 2: RMS uses the scale of the peaks.
+    public static let currentSpectralVersion: Int = 2
     public static let lowCrossoverHz: Double = 160.0
     public static let highCrossoverHz: Double = 2_500.0
 
