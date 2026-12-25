@@ -1,6 +1,6 @@
 {
   "area": "sound",
-  "updated": "2026-12-25T07:50:00Z",
+  "updated": "2026-12-25T08:05:00Z",
   "now": "Looking for faults in backups, room correction, file tools and phone pairing.",
   "cards": [
     {
@@ -548,6 +548,17 @@
       "status": "doing",
       "note": "Thousands of random situations are tried in the parts that had few tests so far. Faults that turn up are repaired one by one.",
       "updated": "2026-12-25T07:50:00Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "SND-39",
+      "title": "A song that could not go back to the inbox folder was not mentioned",
+      "type": "bug",
+      "status": "testing",
+      "note": "When filing albums into the library fails or is stopped, everything goes back. If one song could not go back, because something new lay in its place, nobody was told. Now the message names it. Proved with a test here; the check on a real Mac comes next.",
+      "updated": "2026-12-25T08:05:00Z",
       "commits": [],
       "media": [],
       "comments": []

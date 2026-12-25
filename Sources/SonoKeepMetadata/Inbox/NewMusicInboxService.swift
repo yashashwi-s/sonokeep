@@ -1501,10 +1501,21 @@ public final class NewMusicInboxService: @unchecked Sendable {
             }
         } catch {
             // Atomic rollback of the entire batch on any failure
-            _ = try? FileOrganizer.undoMoves(allCompletedSidecarMoves, policy: policy)
-            _ = try? FileOrganizer.undoMoves(allCompletedTrackMoves, policy: policy)
+            let fm = FileManager.default
+            let toRestore = (allCompletedTrackMoves + allCompletedSidecarMoves).filter {
+                // A file that is back already needs nothing.
+                fm.fileExists(atPath: $0.destinationPath) || !fm.fileExists(atPath: $0.sourcePath)
+            }
+            var problems = FileOrganizer.rollbackCompletedMoves(toRestore, fileManager: fm)
             for dir in newDirs.reversed() { FileOrganizer.pruneEmptyDirectory(dir) }
-            throw error
+            guard !problems.isEmpty else { throw error }
+            // Some files are still in the library: the user has to hear which.
+            var reason = error.localizedDescription
+            if let inner = error as? FileOrganizerRollbackError {
+                reason = inner.primaryErrorDescription
+                problems = inner.rollbackFailures + problems
+            }
+            throw FileOrganizerRollbackError(primaryErrorDescription: reason, rollbackFailures: problems)
         }
 
         let finalTransactions = completedTransactions
