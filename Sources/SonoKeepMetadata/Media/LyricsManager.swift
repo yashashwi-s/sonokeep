@@ -28,7 +28,7 @@ public enum LyricsManager {
                 let key = ns.substring(with: m.range(at: 1)).lowercased()
                 let val = ns.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespaces)
                 metadata[key] = val
-                if key == "offset", let ms = Double(val) {
+                if key == "offset", let ms = Double(val), ms.isFinite {
                     // Per the LRC specification, a positive offset shifts lyrics earlier (subtracted from timestamps).
                     offsetSec = -ms / 1000.0
                 }

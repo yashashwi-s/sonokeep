@@ -301,4 +301,39 @@ final class MetadataPathSafetyTests: XCTestCase {
         XCTAssertEqual(written.path, sidecarURL.path)
         XCTAssertTrue(FileManager.default.fileExists(atPath: sidecarURL.path))
     }
+
+    func testLRCBuilderAndLyricsManagerOffsetHandling() {
+        let lrcWithOffset = """
+        [ti:Track]
+        [00:00.20]Clamped line
+        [00:02.00]Shifted line
+        [offset:500]
+        """
+        let builderLines = LRCBuilderEngine.parseLines(from: lrcWithOffset)
+        XCTAssertEqual(builderLines.count, 2)
+        XCTAssertEqual(builderLines[0].timestampSeconds ?? -1, 0.0, accuracy: 0.001)
+        XCTAssertEqual(builderLines[1].timestampSeconds ?? -1, 1.5, accuracy: 0.001)
+
+        let negativeOffsetLRC = """
+        [offset:-250]
+        [00:10.00]Delayed line
+        """
+        let delayed = LRCBuilderEngine.parseLines(from: negativeOffsetLRC)
+        XCTAssertEqual(delayed.count, 1)
+        XCTAssertEqual(delayed[0].timestampSeconds ?? -1, 10.25, accuracy: 0.001)
+
+        for badOffset in ["nan", "inf", "-inf"] {
+            let badLRC = """
+            [offset:\(badOffset)]
+            [00:12.50]Steady line
+            """
+            let parsedBuilder = LRCBuilderEngine.parseLines(from: badLRC)
+            XCTAssertEqual(parsedBuilder.count, 1)
+            XCTAssertEqual(parsedBuilder[0].timestampSeconds ?? -1, 12.50, accuracy: 0.001)
+
+            let parsedManager = LyricsManager.parseLRC(badLRC).lines
+            XCTAssertEqual(parsedManager.count, 1)
+            XCTAssertEqual(parsedManager[0].timestampSeconds, 12.50, accuracy: 0.001)
+        }
+    }
 }
