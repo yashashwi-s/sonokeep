@@ -376,11 +376,8 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 if primaryDecoder.currentFrame >= lEnd {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
-<<<<<<< HEAD
                     primaryOutputFramesProduced = Int64((loopStartSeconds * outputSampleRate).rounded())
-=======
                     loopSeam.wrapped(sampleRate: outputSampleRate)
->>>>>>> origin/claude/sound-library
                     transitions.append(
                         MobileGaplessTransition(
                             frameOffsetInBlock: totalProduced,
@@ -427,11 +424,8 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                 if primaryDecoder.currentFrame >= lEnd || framesRead < maxFramesBeforeB {
                     try primaryDecoder.seek(toFrame: lStart)
                     primaryResampler.reset()
-<<<<<<< HEAD
                     primaryOutputFramesProduced = Int64((loopStartSeconds * outputSampleRate).rounded())
-=======
                     loopSeam.wrapped(sampleRate: outputSampleRate)
->>>>>>> origin/claude/sound-library
                     transitions.append(
                         MobileGaplessTransition(
                             frameOffsetInBlock: totalProduced,
