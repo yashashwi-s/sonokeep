@@ -115,7 +115,8 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         while offset < fileData.count, let next = try? NativeOpusDecoder(data: fileData, from: offset, fileName: "") {
             if next.info.channels == info.channels, next.info.totalFrames > 0 {
                 parts.append(Part(offset: offset, firstFrame: total))
-                total += next.info.totalFrames
+                let (sum, overflow) = total.addingReportingOverflow(next.info.totalFrames)
+                total = overflow ? Int64.max : sum
             }
             offset = next.endOffset
             next.close()

@@ -28,14 +28,14 @@ internal struct BinaryReader {
     }
 
     mutating func skip(_ count: Int) throws {
-        guard count >= 0 && offset + count <= data.count else {
+        guard count >= 0 && offset >= 0 && offset <= data.count && count <= data.count - offset else {
             throw SonoKeepError.tagParseFailure("Skip out of bounds: \(count) at offset \(offset)")
         }
         offset += count
     }
 
     mutating func readBytes(_ count: Int) throws -> Data {
-        guard count >= 0 && offset + count <= data.count else {
+        guard count >= 0 && offset >= 0 && offset <= data.count && count <= data.count - offset else {
             throw SonoKeepError.tagParseFailure("Unexpected EOF reading \(count) bytes at offset \(offset)")
         }
         let start = data.startIndex + offset

@@ -583,7 +583,7 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
         return try readStereoFramesCubicFallback(from: decoder, left: left, right: right, maxOutputFrames: maxOutputFrames)
     }
 
-    private func readStereoFramesCubicFallback(
+    internal func readStereoFramesCubicFallback(
         from decoder: any PCMStreamDecoder,
         left: UnsafeMutablePointer<Float>,
         right: UnsafeMutablePointer<Float>,
@@ -616,12 +616,15 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
             produced += 1
             fracPos += step
 
-            let consume = Int(floor(fracPos)) - 2
-            if consume > 1024 {
-                srcLeft.removeFirst(consume)
-                srcRight.removeFirst(consume)
-                srcAvailable -= consume
-                fracPos -= Double(consume)
+            let rawConsume = Int(floor(fracPos)) - 2
+            if rawConsume > 1024 {
+                let consume = min(min(srcLeft.count, srcRight.count), rawConsume)
+                if consume > 0 {
+                    srcLeft.removeFirst(consume)
+                    srcRight.removeFirst(consume)
+                    srcAvailable = min(srcLeft.count, srcRight.count)
+                    fracPos -= Double(consume)
+                }
             }
         }
         return produced
