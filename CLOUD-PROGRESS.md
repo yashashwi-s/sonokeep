@@ -23,6 +23,7 @@ Written after it, not checked:
 - claude/mac-app-wip-review3, merged: a complete type-check on Linux against stand-ins found no new build error in everything merged until 11:13; two playback faults repaired (017249cd, 57a19f38). It does not know Apple's real signatures.
 - claude/mac-app-wip-design, merged: 72867e00 to fe74ca32 (`PageDesignTests`, pictures `songs-marks`, `insights`, `import-panel`, `dark-duplicates`, `dark-health` to look at). Its e4ca8f68 (marks at the end of the title column) is taken back: the mark would stand far from its title. Instead the header moves (ba6b55e3).
 - claude/mac-app-wip-libs, merged and read: libraries can be renamed and removed (530fdd43, `LibraryRenameAndRemoveTests`). If `testOnlyItsOwnFolderGoesToTheTrashAndOpensAgainFromThere` is red, first see whether the machine lets a test use the Trash. The last new feature; after 12:00 only repairs and polish.
+- claude/mac-app-wip-sheets, merged and read: 25 pictures (`testSheetsAndSettings`; look first at `settings-general`, `settings-workspace`, `settings-libraryAndBackups`, `smart-group`) and 13 repairs in Settings and sheets, most without a test. For the owner to decide some day: "Customize" in the toolbar and "Customisation Studio" in the panel are two names for one thing.
 - A second team works on claude/neon-* since 11:00 (speed, library and sync, playback, safety): leave those subjects to it.
 Decided: no undo for Remove Source with its songs. It asks first, and bringing back songs, playlists, ratings and folder permission exactly is too risky before the launch.
 
