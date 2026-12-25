@@ -330,12 +330,41 @@ public struct LyricsData: Codable, Sendable, Hashable {
 
     public var parsedSyncedLines: [SyncedLyricLine] {
         guard let syncedLRC, !syncedLRC.isEmpty else { return [] }
-        var lines: [SyncedLyricLine] = []
-        let pattern = #"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
-        for rawLine in syncedLRC.components(separatedBy: .newlines) {
-            let nsLine = rawLine as NSString
-            let matches = regex.matches(in: rawLine, range: NSRange(location: 0, length: nsLine.length))
+        let metaRegex = try? NSRegularExpression(pattern: #"^\[([a-zA-Z]+):(.*)\]$"#)
+        guard let timeRegex = try? NSRegularExpression(pattern: #"\[(\d{1,3}):(\d{2})(?:[\.:](\d{1,3}))?\]"#) else {
+            return []
+        }
+
+        let rawLines = syncedLRC.components(separatedBy: .newlines)
+        var offsetSec: Double = 0.0
+
+        // First pass: collect [offset:ms] header tag (positive offset shifts lyrics earlier).
+        for rawLine in rawLines {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            let nsLine = trimmed as NSString
+            let fullRange = NSRange(location: 0, length: nsLine.length)
+            if !timeRegex.matches(in: trimmed, range: fullRange).isEmpty {
+                continue
+            }
+            if let metaMatch = metaRegex?.firstMatch(in: trimmed, range: fullRange) {
+                let key = nsLine.substring(with: metaMatch.range(at: 1)).lowercased()
+                if key == "offset" {
+                    let val = nsLine.substring(with: metaMatch.range(at: 2)).trimmingCharacters(in: .whitespaces)
+                    if let ms = Double(val) {
+                        offsetSec = -ms / 1000.0
+                    }
+                }
+            }
+        }
+
+        // Second pass: collect timestamped lyric lines with explicit insertion index for stable ordering.
+        var indexedLines: [(index: Int, line: SyncedLyricLine)] = []
+        for rawLine in rawLines {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            let nsLine = trimmed as NSString
+            let matches = timeRegex.matches(in: trimmed, range: NSRange(location: 0, length: nsLine.length))
             guard !matches.isEmpty else { continue }
             let lastEnd = matches.last!.range.location + matches.last!.range.length
             let rawText = nsLine.substring(from: lastEnd).trimmingCharacters(in: .whitespaces)
@@ -348,12 +377,25 @@ public struct LyricsData: Codable, Sendable, Hashable {
                     let divisor = pow(10.0, Double(fracStr.count))
                     frac = (Double(fracStr) ?? 0) / divisor
                 }
-                let lineTS = min * 60 + sec + frac
-                let parsed = SyncedLyricLine.parseEnhancedWords(from: rawText, lineTimestamp: lineTS)
-                lines.append(SyncedLyricLine(timestampSeconds: lineTS, text: parsed.plainText, words: parsed.words))
+                let lineTS = max(0.0, min * 60.0 + sec + frac + offsetSec)
+                let parsed = SyncedLyricLine.parseEnhancedWords(
+                    from: rawText,
+                    lineTimestamp: lineTS,
+                    offsetSeconds: offsetSec
+                )
+                indexedLines.append((
+                    indexedLines.count,
+                    SyncedLyricLine(timestampSeconds: lineTS, text: parsed.plainText, words: parsed.words)
+                ))
             }
         }
-        return lines.sorted { $0.timestampSeconds < $1.timestampSeconds }
+
+        return indexedLines.sorted { lhs, rhs in
+            if lhs.line.timestampSeconds != rhs.line.timestampSeconds {
+                return lhs.line.timestampSeconds < rhs.line.timestampSeconds
+            }
+            return lhs.index < rhs.index
+        }.map(\.line)
     }
 }
 
