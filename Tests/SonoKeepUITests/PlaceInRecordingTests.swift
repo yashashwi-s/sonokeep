@@ -108,7 +108,7 @@ final class PlaceInRecordingTests: XCTestCase {
     /// The drive goes away in the middle and comes back.
     func testPlayGoesOnWhereTheDriveWentAway() async throws {
         let songs = try await playRecording()
-        state.sources = [LibrarySource(name: "Drive", rootPath: folder.path)]
+        state.sources = [LibrarySource(name: "Drive", rootPath: folder.path, lastScanDate: Date())]
         let away = folder.deletingLastPathComponent().appendingPathComponent("Away", isDirectory: true)
         try FileManager.default.moveItem(at: folder, to: away)
         state.playbackEngine.onReadError?(songs[0], CocoaError(.fileReadCorruptFile))

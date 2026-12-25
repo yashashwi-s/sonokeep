@@ -168,7 +168,7 @@ final class EndOfTrackTests: XCTestCase {
     func testTheMusicWaitsAtTheSongWhenItsDriveIsGone() async throws {
         let songs = try await play(seconds: [20, 20])
         let folder = URL(fileURLWithPath: songs[0].filePath).deletingLastPathComponent()
-        state.sources = [LibrarySource(name: "Drive", rootPath: folder.path)]
+        state.sources = [LibrarySource(name: "Drive", rootPath: folder.path, lastScanDate: Date())]
         // A drive that is gone: the folder is not at its place any more.
         let away = folder.deletingLastPathComponent().appendingPathComponent("Away-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.moveItem(at: folder, to: away)

@@ -1073,7 +1073,7 @@ final class AppStateIntegrationTests: XCTestCase {
         // Seed the source into SQLite (without the crashed transaction in SQLite!)
         let seedState = AppState(appDataDirectory: appDataDir, inMemory: false)
         await seedState.bootstrap()
-        let source = LibrarySource(name: "Managed", rootPath: managedDir.path, managementMode: .managed)
+        let source = LibrarySource(name: "Managed", rootPath: managedDir.path, managementMode: .managed, lastScanDate: Date())
         try await seedState.database.upsertSource(source)
         diskTrack.sourceID = source.id
         try await seedState.database.upsertTracks([diskTrack])

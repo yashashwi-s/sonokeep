@@ -923,7 +923,7 @@ final class Wave3WorkspaceTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: rootDir) }
         let state = await makeDiskState(rootDir: rootDir)
 
-        let source = LibrarySource(name: "Watch Root", rootPath: rootDir.path, watchEnabled: true)
+        let source = LibrarySource(name: "Watch Root", rootPath: rootDir.path, watchEnabled: true, lastScanDate: Date())
         try await state.database.upsertSource(source)
         state.sources = [source]
 
@@ -969,7 +969,7 @@ final class Wave3WorkspaceTests: XCTestCase {
         try makeTestFLAC(at: seedURL, title: "Seed A")
 
         let state = await makeDiskState(rootDir: rootDir)
-        let sourceA = LibrarySource(name: "Net Watch A", rootPath: watchDirA.path, isNetwork: true, watchEnabled: true)
+        let sourceA = LibrarySource(name: "Net Watch A", rootPath: watchDirA.path, isNetwork: true, watchEnabled: true, lastScanDate: Date())
         try await state.database.upsertSource(sourceA)
         state.sources = [sourceA]
         state.startFolderWatchers()

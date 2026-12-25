@@ -23,7 +23,7 @@ final class LibraryBackupAndRelinkTests: XCTestCase {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
         try await openState()
-        source = LibrarySource(name: "Music", rootPath: musicDir.path, watchEnabled: false)
+        source = LibrarySource(name: "Music", rootPath: musicDir.path, watchEnabled: false, lastScanDate: Date())
         try await state.database.upsertSource(source)
         state.sources = [source]
     }
@@ -240,7 +240,7 @@ final class LibraryBackupAndRelinkTests: XCTestCase {
         // Moved to another library folder and already added there as a new song by a scan.
         let secondFolder = tempDir.appendingPathComponent("Second", isDirectory: true)
         try FileManager.default.createDirectory(at: secondFolder, withIntermediateDirectories: true)
-        let second = LibrarySource(name: "Second", rootPath: secondFolder.path, watchEnabled: false)
+        let second = LibrarySource(name: "Second", rootPath: secondFolder.path, watchEnabled: false, lastScanDate: Date())
         try await state.database.upsertSource(second)
         state.sources = [source, second]
         let moved = secondFolder.appendingPathComponent("Renamed.wav")

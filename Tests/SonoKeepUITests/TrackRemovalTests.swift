@@ -161,7 +161,7 @@ final class TrackRemovalTests: XCTestCase {
         let state = AppState(inMemory: true)
         await state.ensureBootstrapped()
 
-        let src = LibrarySource(name: "Removable Source", rootPath: tmpDir.path)
+        let src = LibrarySource(name: "Removable Source", rootPath: tmpDir.path, lastScanDate: Date())
         try await state.database.upsertSource(src)
         state.sources = try await state.database.fetchSources()
 

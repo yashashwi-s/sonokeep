@@ -27,7 +27,7 @@ final class DataSafetyRegressionTests: XCTestCase {
             launchOverrides: LaunchOverrides(suppressOnboarding: true)
         )
         await state.bootstrap()
-        source = LibrarySource(name: "Music", rootPath: musicDir.path, watchEnabled: false)
+        source = LibrarySource(name: "Music", rootPath: musicDir.path, watchEnabled: false, lastScanDate: Date())
         try await state.database.upsertSource(source)
         state.sources = [source]
     }
