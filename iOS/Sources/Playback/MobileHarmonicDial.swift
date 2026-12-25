@@ -654,7 +654,26 @@ public struct MobileHarmonicDial: View {
             analysesByTrackID[track.id] = measured
             analysesRevision &+= 1
         }
-        missingCount = (try? await store.database.countTracksMissingHarmonicAnalysis()) ?? 0
+        await updateMissingCount()
+    }
+
+    /// The songs that "Analyze Library" can do something about. DSD songs can't be analyzed here.
+    nonisolated static func songsToAnalyze(in tracks: [Track], known: [UUID: TrackHarmonicAnalysis]) -> [Track] {
+        tracks.filter { track in
+            guard !track.isOffline, !track.isCorrupt, !track.format.isDSD else { return false }
+            guard let analysis = known[track.id] else { return true }
+            return analysis.analyzerVersion < TrackHarmonicAnalysis.currentAnalyzerVersion
+        }
+    }
+
+    private func updateMissingCount() async {
+        let tracks = store.tracks
+        let known = analysesByTrackID
+        let count = await Task.detached(priority: .userInitiated) {
+            Self.songsToAnalyze(in: tracks, known: known).count
+        }.value
+        guard !Task.isCancelled else { return }
+        missingCount = count
     }
 
     private func analyzeSingleTrack(_ target: Track) async {
@@ -666,7 +685,7 @@ public struct MobileHarmonicDial: View {
             try await store.database.upsertHarmonicAnalysis(result)
             analysesByTrackID[target.id] = result
             analysesRevision &+= 1
-            missingCount = (try? await store.database.countTracksMissingHarmonicAnalysis()) ?? 0
+            await updateMissingCount()
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         } catch {
             statusMessage = error.plainText
@@ -687,7 +706,7 @@ public struct MobileHarmonicDial: View {
             return
         }
 
-        let candidates = store.tracks.filter { !$0.isOffline && !$0.format.isDSD && analysesByTrackID[$0.id] == nil }
+        let candidates = Self.songsToAnalyze(in: store.tracks, known: analysesByTrackID)
         guard !candidates.isEmpty else { return }
 
         isScanningLibrary = true

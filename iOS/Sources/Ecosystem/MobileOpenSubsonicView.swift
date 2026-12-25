@@ -146,7 +146,9 @@ private struct ServerBrowser: View {
                 }
             }
             Spacer(minLength: 8)
-            Button("Stop") { request?.cancel() }
+            Button("Stop") {
+                if loadingDetail { request?.cancel() } else { servers.stopCatalogRequest() }
+            }
                 .buttonStyle(.bordered)
         }
         .frame(minHeight: 44)
@@ -220,7 +222,7 @@ private struct ServerBrowser: View {
                 Button {
                     let selectedOrder = order
                     detailError = nil
-                    request = Task {
+                    servers.startCatalogRequest {
                         guard await servers.testConnection(for: profile),
                               servers.activeProfile?.id == profile.id else { return }
                         await servers.loadCatalog(albumListType: selectedOrder.listType)
@@ -340,7 +342,7 @@ private struct ServerBrowser: View {
         query = text
         searchedQuery = ""
         detailError = nil
-        request = Task {
+        servers.startCatalogRequest {
             await servers.searchServer(query: text)
             if servers.lastError == nil, !Task.isCancelled { searchedQuery = text }
         }

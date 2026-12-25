@@ -224,6 +224,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     /// Its queue decides which downloaded songs may not be evicted yet.
     /// The player whose queue holds songs from here. It has to hear when one of their files moves.
     weak var queueOwner: MobilePlaybackController?
+    /// Connecting, loading the catalog or searching. It goes on when its page is closed, so Stop has to find it again.
+    private var catalogRequest: Task<Void, Never>?
     private var snapshotSaveTask: Task<Void, Never>?
     private var snapshotWrites: Task<Void, Never>?
     private var listDownloadTask: Task<Void, Never>?
@@ -560,6 +562,14 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             password: password,
             session: urlSession
         )
+    }
+
+    func startCatalogRequest(_ work: @escaping @MainActor () async -> Void) {
+        catalogRequest = Task { await work() }
+    }
+
+    func stopCatalogRequest() {
+        catalogRequest?.cancel()
     }
 
     @discardableResult

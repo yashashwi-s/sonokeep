@@ -1484,6 +1484,11 @@ public struct MobileEditionCompareView: View {
                     auditionGainTrimDb: trimDb
                 )
                 guard !Task.isCancelled, auditionGeneration == generation, isAuditioning else { return }
+                guard engine.status == .playing else {
+                    stopAudition()
+                    analysisError = String(localized: "Audio playback could not start.")
+                    return
+                }
                 auditionBasePosA = startA
                 auditionStartWallTime = Date()
                 startAuditionClock(generation: generation)
@@ -1497,6 +1502,19 @@ public struct MobileEditionCompareView: View {
         }
     }
 
+    enum AuditionStep { case run, hold, stop }
+
+    /// What the playhead does while the player is in this state. A call only holds the song, and it goes on afterwards.
+    /// Unplugged headphones or the end of the file end it.
+    nonisolated static func auditionStep(status: PlaybackStatus, isInterrupted: Bool) -> AuditionStep {
+        switch status {
+        case .playing: return .run
+        case .loading: return .hold
+        case .paused: return isInterrupted ? .hold : .stop
+        case .stopped: return .stop
+        }
+    }
+
     private func startAuditionClock(generation: UInt64) {
         auditionClockTask?.cancel()
         auditionClockTask = Task { @MainActor in
@@ -1504,6 +1522,17 @@ public struct MobileEditionCompareView: View {
                 try? await Task.sleep(nanoseconds: 100_000_000)
                 guard !Task.isCancelled, isAuditioning, auditionGeneration == generation else { break }
                 guard !waveformScrubActive, let start = auditionStartWallTime else { continue }
+                guard let engine = playback?.engine else { break }
+                let step = Self.auditionStep(status: engine.status, isInterrupted: engine.isInterrupted)
+                if step == .stop {
+                    stopAudition()
+                    break
+                }
+                if step == .hold {
+                    auditionBasePosA = auditionPositionA
+                    auditionStartWallTime = Date()
+                    continue
+                }
                 let nextPos = auditionBasePosA + Date().timeIntervalSince(start)
                 if nextPos >= sharedDurationSeconds {
                     auditionPositionA = 0

@@ -287,13 +287,24 @@ struct MobileSessionLines: View {
         var seen = Set<UUID>()
         let tracks = (target == nil ? result.discographyOccurrences.map(\.trackID) :
                       result.orderedWitnessTrackIDs).filter { seen.insert($0).inserted }
-        let draft = RouteDraft(orderedIDs: tracks, pinnedIndices: Array(tracks.indices))
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Button(wm("lines.follow")) { workspace.perform { try await workspace.commit(draft, action: .play) } }
+                Button(wm("lines.follow")) {
+                    workspace.perform {
+                        let route = try await draft(tracks)
+                        try await workspace.commit(route, action: .play)
+                    }
+                }
                     .buttonStyle(MobileTextButtonStyle()).bold()
                 Spacer()
-                Button(wm("map.title")) { workspace.open(.map, draft: draft) }
+                Button(wm("map.title")) {
+                    workspace.perform {
+                        let route = try await draft(tracks)
+                        // The pages may have been closed meanwhile.
+                        guard workspace.root != nil else { return }
+                        workspace.open(.map, draft: route)
+                    }
+                }
                     .buttonStyle(MobileTextButtonStyle())
                     .disabled(tracks.count > 50)
             }
@@ -303,6 +314,15 @@ struct MobileSessionLines: View {
                     .foregroundStyle(ink.secondaryInk.color)
             }
         }.disabled(tracks.isEmpty)
+    }
+
+    /// A list of everything by one name leaves out what can't be played here, as its rows say. A way from one name to
+    /// another needs each of its songs.
+    private func draft(_ tracks: [UUID]) async throws -> RouteDraft {
+        var ids = tracks
+        if target == nil { ids = await workspace.playable(tracks) }
+        guard !ids.isEmpty else { throw MobileMusicError.unavailable }
+        return RouteDraft(orderedIDs: ids, pinnedIndices: Array(ids.indices))
     }
 
     private func index() {
