@@ -14,31 +14,36 @@
 
 For this branch: The iPhone and iPad app.
 
-## State (25 December, fourth cloud run, since 00:42)
+## State (25 December, 07:00, end of the fourth cloud run)
 
-R-32 (phone's half): 8c96e7e, a song that breaks off keeps its place (MobilePlaybackEdgeTests). R-22: 0fc9ac1, the same rule as bc6df64 on claude/sound-library (MobileSyncedDeletionTests). Both are built and tested in f09ea33, with MobileToolScreenSizeTests and the servers.
-Read again by a second helper and repaired: 7b30a77 a281bde ee33a19 37ffb89 35242e3 5f8fb14 (MobileReviewedPlaybackTests, MobileReviewedSyncTests), and f09ea33 (servers, MobileConnectTests). a70b678: MobileToolScreenSizeTests opens player, settings and tools in five sizes. 
-A reviewer's day (wt4-journey, MobileJourneyTests): 1110b14 8362d8e 8969fff 3f9725a 3d039c8 0f34259 084687f 4cd2c07 eff9804 59987b8 c6fd109, and f2fdb6b. Green on both in e3c87ac. New rule: never read a song, work, and save it later; use `database.changeMobileTracks(ids) { song in ... }` (SongChanges.swift).
-Still small and open from there: the app killed while sample songs are added leaves WAV files in Music/ListeningRoom-v1; a song deleted while a rescan reads its changed file can come back as a new song.
-Widgets, iPad, touch (wt4-touch, MobileTouchAndWindowsTests): a18f1d7 1465628 90b5192 8427def 0810d6d, and 6f39234 (a repeating passage renews the Live Activity). Green on both in e3c87ac.
-Small, open from there: with two iPad windows, "Couldn't Resume Queue" and "Import Failed" show in both (SavedQueueResumeFeedback), and Stop beside "Contacting server" works only in the window that asked. Widgets ask for a refresh every 30 minutes, on purpose (they recover after a restart).
-A day offline, permissions, Siri, tools (wt4-offline, MobileOfflineDayTests): a459334 d816e8a a16bb4c ed3d20c 2727873 e2e862f, and efb177b (loudness scan). Green on both in e3c87ac.
-Decision: "Pause SonoKeep" and "Resume SonoKeep" both run Play or Pause and stay so. Separate actions need two more App Shortcuts, and all ten allowed ones are used.
-REVIEW.md, 25 December (MobileSecondReaderLibraryTests, MobilePlayerSecondReaderTests; green on both in e3c87ac): R-76 (DSD, taken from claude/sound-library), R-47 34e85eb, R-65 1ef8abd, R-44 6fd1df4, R-73 fe74823, R-46 43d26e4, R-75 0558300 (no test), R-67 e2a31c3 (`shownName`, only where names are shown), R-62 4236e5c, R-74 192b53d, R-48 b2e95e8, R-71 2b944fd, R-43 87d9502, R-49 59b972b. R-34 R-63 R-68 R-69 were repaired here before.
-When claude/sound-library comes in: the body of `mobileLook(keeping:)` (MobileAppearanceCoordinator.swift) becomes `toAppearancePreferences(keeping: current)`.
-The widget shows the station while the radio plays: c79d30d. "Various Artists" is translated on screen: 19e3362, green in 3174b06.
-68aea5b: built, all iPhone tests passed except MobileReviewedSyncTests.testTheNightTaskRuns... (it used iOS's real task planner, which throws in tests; the app registers its tasks at launch). Corrected. A test with MobileSyncBackgroundTasks always needs its own `taskSubmitter`.
-REVIEW.md, second round (green on both in e3c87ac): R-87 7d4bbc4, R-90 0208f0c and dbe65fd, R-83 R-84 R-85 R-89 dbe65fd (the Live Activity ends while a station is on, the system shows the station itself). R-88 stays, it errs on the safe side. R-86 left open: a song taken out of a playlist by hand and deleted from the phone while a sync runs stays in the Mac's playlist; making up for it later needs a note that survives the deletion.
-Small features, 25 December morning (MobileFirstHourTests; wait for a check): c71500b order of Songs and Albums remembered, 4cb5630 marked songs to the queue, 8ddbe51 playlist shown by title, artist, album (only the page, stored order untouched), 4f31af8 recently used playlists; polish 5a238c1 47340f5 cdd8b18.
-Left out, with reason: marking several songs in playlists, albums and folders (second selection mode on several pages, after the launch); search field inside Songs and Artists (crowds the iPad's toolbar, nobody can look); sorting a playlist for good (cannot be undone); "Recently added" as playlist order (only the date in the library is known); remembering Albums' Archive or Rack view (the owner could decide).
-Memory for 50,000 songs (wt6-large, MobileMemoryTests; waits for a check): 66adbe0 17108dd 6e8853a 20c5da2 21304f5 40069a4 f7a6fa2 3d2164f 346a6b2 6b1ef79 97ec45b 2c362da ece80b0, and a97f615. Estimates from the size of a Track (1,312 bytes without texts, measured on Linux): steady 630 to 320 MB, while reading again 1.4 to 0.8 GB. Not measured on a device.
-Rules since then: artists, genres, folders and smart playlists hold `SharedSong` (Library/SharedSongs.swift); use `.songs` for rows and counts, `.tracks` copies every song. `queue` in the player is not @Published any more, objectWillChange still fires.
-Left for after the launch: a copy-on-write box in Track.swift (shared with the Mac), AlbumGrouper.swift:302 (about 150 MB for a moment), the search index (about 65 MB), the saved queue in a file of its own (2.3 MB in UserDefaults at 50,000 songs), the queue in the iPad's shell.
-Left until after the launch, with R-30: a Mac restored from a backup does not get the phone's older ratings, hearts and playlist edits again (pushOutboundMutations, lastOutSeq), and its new plays reach the phone only once they pass the old count (mergePulledTrack). Sending everything again could count plays twice.
-Small, open: AudioDecoder.swift:260 has an English message that shows for about two seconds.
-When claude/sound-library comes in: MobileSyncManager already uses SyncMergeEngine.mergePulledTrack; take its tests for it from there.
+GREEN on both, everything: 6f9f2161 (404 iPhone tests, 1 skipped: file protection, needs a real device; all Mac tests). What was done stands ticket by ticket with commits in BOARD.json (IOS-32 to IOS-55).
+Tests of this round: MobileReviewedPlaybackTests, MobileReviewedSyncTests, MobileJourneyTests, MobileTouchAndWindowsTests, MobileOfflineDayTests, MobileSecondReaderLibraryTests, MobilePlayerSecondReaderTests, MobileFirstHourTests, MobileMemoryTests, MobileToolScreenSizeTests.
+REVIEW.md: every finding for ios up to R-90 is repaired, except R-30, R-86 and R-88 (left on purpose, reasons below).
+
+**Rules from this round**
+- Never read a song, work, and save it later: `database.changeMobileTracks(ids) { song in ... }` (Import/SongChanges.swift).
+- Artists, genres, folders and smart playlists hold `SharedSong` (Library/SharedSongs.swift): `.songs` for rows and counts, `.tracks` copies every song. `queue` in the player is not @Published, objectWillChange still fires.
+- Names of albums and artists are shown with `.shownName` (Library/StandInNames.swift).
+- A test with MobileSyncBackgroundTasks needs its own `taskSubmitter`, iOS throws in tests otherwise.
+- Syntax check on Linux: `docker run --rm -v "$PWD":/w:ro -w /w swift:6.2-noble swiftc -frontend -parse FILES` (start dockerd first). It does not see a missing `import SonoKeepCore`; look for that by hand in new files.
+
+**When claude/sound-library comes in:** MobileSyncManager already uses SyncMergeEngine.mergePulledTrack, take its tests from there; the body of `mobileLook(keeping:)` (MobileAppearanceCoordinator.swift) becomes `toAppearancePreferences(keeping: current)`; the DSD change is the same on both.
+
+**Open, small**
+- Two iPad windows: "Couldn't Resume Queue" and "Import Failed" show in both (SavedQueueResumeFeedback in SonoKeepMobileApp.swift); Stop beside "Contacting server" works only in the window that asked.
+- The app killed while sample songs are added leaves WAV files in Music/ListeningRoom-v1. A song deleted while a rescan reads its changed file can come back as a new song.
+- AudioDecoder.swift:260 has an English message that shows for about two seconds.
+
+**Left on purpose**
+- R-86: a song taken out of a playlist by hand and deleted from the phone while a sync runs stays in the Mac's playlist. R-88 errs on the safe side.
+- A Mac restored from a backup does not get the phone's older ratings, hearts and playlist edits again (pushOutboundMutations, lastOutSeq). Sending everything again could count plays twice (with R-30, after the launch).
+- "Pause SonoKeep" and "Resume SonoKeep" both run Play or Pause: all ten App Shortcuts that Apple allows are used.
+- Widgets ask for a refresh every 30 minutes: they recover that way after a restart.
+- Not built: marking several songs in playlists, albums and folders (second selection mode); search field inside Songs and Artists (crowds the iPad's toolbar, nobody can look); sorting a playlist for good (cannot be undone); Albums remembering the Archive or Rack view (the owner could decide).
+- Memory, after the launch: a copy-on-write box in Track.swift (shared with the Mac), AlbumGrouper.swift:302 (about 150 MB for a moment), the search index (about 65 MB), the saved queue in a file of its own (2.3 MB in UserDefaults at 50,000 songs), the queue in the iPad's shell. All numbers are estimates, none was measured on a device.
+
+**Only a real device can prove:** IOS-7 and IOS-43 on the board, lyrics with a trackpad, the Live Activity after iOS ended the app, memory with a large library.
 wip branches: nothing in them is missing here; they can't be deleted from the cloud.
-Syntax check on Linux: `docker run --rm -v "$PWD":/w:ro -w /w swift:6.2-noble swiftc -frontend -parse FILES` (start dockerd first).
 
 ### Third cloud run (24 December)
 

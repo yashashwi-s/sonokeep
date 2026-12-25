@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-25T01:13:22Z",
- "now": "The repeated check of the iPhone app is waiting for or running on a machine. Nothing new is started until it is through.",
+ "updated": "2026-12-25T01:27:13Z",
+ "now": "Everything written so far passes on the iPhone and the Mac. This round is finished, the next one looks for more.",
  "limits": {
-  "at": "2026-12-25T00:32:29Z",
-  "window": 42,
+  "at": "2026-12-25T01:12:47Z",
+  "window": 51,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 45
+  "week": 47
  },
  "cards": [
   {
@@ -877,9 +877,9 @@
    "id": "IOS-53",
    "title": "A library of 50,000 songs on a real phone",
    "type": "speed",
-   "status": "testing",
-   "note": "iOS ends apps that take too much memory. With 50,000 songs the app needed about 630 MB, and twice as much for a moment while it read the library; now it is about 320 MB. These are calculations, partly measured on another computer, not on an iPhone. A heart, a rating or a tap in a long list no longer copies the whole list, Shuffle answers in about half the time, and the app reads the library only once when it starts. Written with tests, the check is to come.",
-   "updated": "2026-12-25T00:11:18Z",
+   "status": "done",
+   "note": "iOS ends apps that take too much memory. With 50,000 songs the app needed about 630 MB, and twice as much for a moment while it read the library; now it is about 320 MB. These are calculations, partly measured on another computer, not on an iPhone. A heart, a rating or a tap in a long list no longer copies the whole list, Shuffle answers in about half the time, and the app reads the library only once when it starts. Proved: everything was built, all Mac tests and 403 iPhone tests passed (one more needs a real device).",
+   "updated": "2026-12-25T01:27:13Z",
    "commits": [
     "66adbe0",
     "17108dd",
@@ -903,9 +903,9 @@
    "id": "IOS-54",
    "title": "Small things people look for in the first hour",
    "type": "feature",
-   "status": "testing",
-   "note": "Songs and Albums keep the order you chose. Several marked songs can be played or queued at once. A playlist can be shown by title, artist or album, and its own order stays as it is. With more than eight playlists, the last three you used stand at the top of Add to Playlist. Each can be taken out again on its own. Written with tests, the check is to come.",
-   "updated": "2026-12-24T23:59:42Z",
+   "status": "done",
+   "note": "Songs and Albums keep the order you chose. Several marked songs can be played or queued at once. A playlist can be shown by title, artist or album, and its own order stays as it is. With more than eight playlists, the last three you used stand at the top of Add to Playlist. Each can be taken out again on its own. Proved: everything was built, all Mac tests and 403 iPhone tests passed (one more needs a real device).",
+   "updated": "2026-12-25T01:27:13Z",
    "commits": [
     "c71500b",
     "4cb5630",
@@ -919,9 +919,9 @@
    "id": "IOS-55",
    "title": "Clearer menus and words",
    "type": "polish",
-   "status": "testing",
-   "note": "The player's menu begins with what you do every day: playlist, heart, stars, album. The measuring tools stand last. An open playlist can be played next or queued. In Folders, Hierarchical and Flat are now called Folder by Folder and All in One List. The check is to come.",
-   "updated": "2026-12-24T23:59:42Z",
+   "status": "done",
+   "note": "The player's menu begins with what you do every day: playlist, heart, stars, album. The measuring tools stand last. An open playlist can be played next or queued. In Folders, Hierarchical and Flat are now called Folder by Folder and All in One List. Proved: everything was built, all Mac tests and 403 iPhone tests passed (one more needs a real device).",
+   "updated": "2026-12-25T01:27:13Z",
    "commits": [
     "5a238c1",
     "47340f5",
