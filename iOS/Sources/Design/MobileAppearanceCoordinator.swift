@@ -544,9 +544,9 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
                editedFree.look.accentScope != .fullAtmosphere {
                 merged.lastFreeAccentScope = editedFree.look.accentScope
             }
-            if saved.look.accentScope != .fullAtmosphere {
-                merged.look.accentScope = editedFree.look.accentScope
-            }
+            // `mergingFreeChanges` has already written the new one, also over a full atmosphere that has to stay.
+            merged.look.accentScope = saved.look.accentScope == .fullAtmosphere
+                ? .fullAtmosphere : editedFree.look.accentScope
             if !saved.listening.mobileStage.isStudioPass {
                 merged.listening.mobileStage = editedFree.listening.mobileStage
             }
@@ -853,24 +853,10 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
 }
 
 extension StudioThemeDocument {
-    /// The look in this file. What the file does not say, such as stage, meter, lyrics and saved colors, stays as it is.
-    /// Once `toAppearancePreferences(keeping:)` from the Mac's branch is here, it takes the place of this body.
+    /// The look in this file. What the file does not say, such as saved colors and, in older files, stage, meter and
+    /// lyrics, stays as it is.
     func mobileLook(keeping current: StudioAppearancePreferences) -> StudioAppearancePreferences {
-        let standard = StudioAppearancePreferences.default
-        var look = toAppearancePreferences()
-        if look.recentCustomHexes.isEmpty { look.recentCustomHexes = current.recentCustomHexes }
-        look.lastFreeSkin = look.skin.isStudioPass ? current.lastFreeSkin : look.skin
-        look.lastFreeAccent = look.accentSource.isStudioPass ? current.lastFreeAccent : look.accentSource
-        if look.stageStyle == standard.stageStyle { look.stageStyle = current.stageStyle }
-        if look.meterFace == standard.meterFace { look.meterFace = current.meterFace }
-        if look.linerTreatment == standard.linerTreatment { look.linerTreatment = current.linerTreatment }
-        if look.lyricsTreatment == standard.lyricsTreatment { look.lyricsTreatment = current.lyricsTreatment }
-        if look.spectrogramPalette == standard.spectrogramPalette { look.spectrogramPalette = current.spectrogramPalette }
-        if look.waveformPresentation == standard.waveformPresentation {
-            look.waveformPresentation = current.waveformPresentation
-        }
-        look.appIcon = current.appIcon
-        return look
+        toAppearancePreferences(keeping: current)
     }
 }
 
