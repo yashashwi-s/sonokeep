@@ -8,19 +8,14 @@
  },
  "stills": [
   0,
-  1,
   3,
   5,
-  7,
-  8,
-  9,
-  11,
-  12.5,
-  13.5,
-  15,
+  15.5,
   16.5,
-  18,
-  19.5
+  17.5,
+  18.2,
+  18.9,
+  19.8
  ],
  "shots": [
   {
@@ -81,9 +76,16 @@
   {
    "clip": "presets",
    "from": "presets",
-   "len": 4,
+   "len": 2,
    "say": "preset",
    "wait": 0.3,
+   "fade": 0.1
+  },
+  {
+   "clip": "presets",
+   "from": "second",
+   "len": 2,
+   "say": "preset",
    "fade": 0.1
   }
  ]
