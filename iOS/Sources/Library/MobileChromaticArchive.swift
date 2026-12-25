@@ -436,7 +436,10 @@ struct MobileChromaticArchive: View {
             }
             HStack(spacing: 0) {
                 railButton("Play", "play.fill") { store.playAlbum(album) }
-                railButton("Add to Queue", "text.append") { store.addToQueue(album.tracks) }
+                railButton("Add to Queue", "text.append") {
+                    store.addToQueue(album.tracks)
+                    MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+                }
                 railButton("Open Album", "square.stack") { destination = album.id }
                 railButton("Reverse Sleeve", "arrow.triangle.2.circlepath") { reverse = album }
             }
